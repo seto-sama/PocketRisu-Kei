@@ -45,7 +45,12 @@
     function formatAge(createdAt: number): string {
         const seconds = Math.round((createdAt - Date.now()) / 1000)
         const steps: [Intl.RelativeTimeFormatUnit, number][] = [
-            ['second', 60], ['minute', 60], ['hour', 24], ['day', 7], ['week', 5], ['month', 12],
+            ['second', 60],
+            ['minute', 60],
+            ['hour', 24],
+            ['day', 7],
+            ['week', 5],
+            ['month', 12],
         ]
         let value = seconds
         for (const [unit, size] of steps) {
@@ -106,7 +111,7 @@
     ariaLabel={language.keiClipboardHistory}
     contentClass="max-h-[80dvh] gap-3"
     bodyClass="flex min-h-0 flex-col gap-3"
-    onCloseAutoFocus={(event) => {
+    onCloseAutoFocus={event => {
         event.preventDefault()
         applyKeiClipboardChoice(chosen)
         chosen = null
@@ -134,7 +139,9 @@
 
         <Command.List
             class="min-h-24 overflow-y-auto"
-            onpointermove={() => { keyboardNavigating = false }}
+            onpointermove={() => {
+                keyboardNavigating = false
+            }}
             onkeydown={handleRowActionKeydown}
         >
             <Command.Viewport class="flex flex-col gap-1.5">
@@ -145,8 +152,14 @@
                         class="risu-interactive-surface group flex items-start gap-2 rounded-md border border-darkborderc px-3 py-2"
                         data-selected={keyboardNavigating && highlightedId === entry.id}
                     >
-                        <Command.Item value={entry.id} onSelect={() => choose(entry)} class="min-w-0 flex-1 cursor-pointer">
-                            <p class="line-clamp-3 whitespace-pre-wrap break-words text-sm text-maintext">{entry.text}</p>
+                        <Command.Item
+                            value={entry.id}
+                            onSelect={() => choose(entry)}
+                            class="min-w-0 flex-1 cursor-pointer"
+                        >
+                            <p class="line-clamp-3 whitespace-pre-wrap break-words text-sm text-maintext">
+                                {entry.text}
+                            </p>
                             <p class="mt-1 flex items-center gap-1 text-xs text-subtext">
                                 {#if entry.pinned}<PinIcon size={12} />{/if}
                                 <span>{formatAge(entry.createdAt)}</span>
@@ -154,11 +167,18 @@
                                 <span>{entry.text.length.toLocaleString()}</span>
                             </p>
                         </Command.Item>
-                        <IconButtonGroup size="sm" className="-mr-1 shrink-0 opacity-70 group-hover:opacity-100"
-                            onkeydown={(event: KeyboardEvent) => { if (event.key === 'Enter') event.stopPropagation() }}>
+                        <IconButtonGroup
+                            size="sm"
+                            className="-mr-1 shrink-0 opacity-70 group-hover:opacity-100"
+                            onkeydown={(event: KeyboardEvent) => {
+                                if (event.key === 'Enter') event.stopPropagation()
+                            }}
+                        >
                             <IconButton
                                 title={language.keiClipboardCopyToSystem}
-                                onclick={() => { void copyToSystem(entry) }}
+                                onclick={() => {
+                                    void copyToSystem(entry)
+                                }}
                             >
                                 <ClipboardCopyIcon />
                             </IconButton>
@@ -188,9 +208,14 @@
     {#snippet footer()}
         <div class="flex w-full flex-wrap items-center justify-between gap-2">
             <span class="hidden text-xs text-subtext sm:inline">{language.keiClipboardHint}</span>
-            <Button variant="outline" size="sm" disabled={!hasUnpinned} onclick={async () => {
-                if (await alertConfirm(language.keiClipboardClearConfirm)) clearKeiClipboard()
-            }}>
+            <Button
+                variant="outline"
+                size="sm"
+                disabled={!hasUnpinned}
+                onclick={async () => {
+                    if (await alertConfirm(language.keiClipboardClearConfirm)) clearKeiClipboard()
+                }}
+            >
                 {language.keiClipboardClear}
             </Button>
         </div>

@@ -11,9 +11,15 @@ vi.mock('./factory', () => ({
     getRpcAbortSignalMetadata: vi.fn(),
     setRpcAbortSignalMetadata: vi.fn(),
     SandboxHost: class {
-        constructor(api: unknown) { bridge.apis.push(api) }
-        run(_iframe: HTMLIFrameElement, script: string) { bridge.scripts.push(script) }
-        terminate() { bridge.terminate() }
+        constructor(api: unknown) {
+            bridge.apis.push(api)
+        }
+        run(_iframe: HTMLIFrameElement, script: string) {
+            bridge.scripts.push(script)
+        }
+        terminate() {
+            bridge.terminate()
+        }
     },
 }))
 vi.mock('../pluginApi.svelte', async importOriginal => {
@@ -40,7 +46,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
     }
 })
 
-import { DBState } from '../../stores.svelte'
+import { additionalChatMenu, additionalHamburgerMenu, chatPanelStore, DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
@@ -71,12 +77,12 @@ afterEach(async () => {
 it('protects Kei routes and keeps provider ancillary requests on the server transport', async () => {
     DBState.db = {
         plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {}, pluginStorageMeta: {},
+        pluginCustomStorage: {},
+        pluginStorageMeta: {},
     } as any
     await loadPlugins()
     const api = bridge.apis[0]
-    await expect(api.nativeFetch('/api/characters', { method: 'GET' }))
-        .rejects.toThrow('read-only assets')
+    await expect(api.nativeFetch('/api/characters', { method: 'GET' })).rejects.toThrow('read-only assets')
     expect(bridge.nativeFetch).not.toHaveBeenCalled()
 
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -123,9 +129,8 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
         llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
     })
     expect(new Headers(providerOptions.headers).get('authorization')).toBe('Bearer provider-token')
-    for (const injected of [
-        'serverProviderAuth', 'networkRoute', 'chatId', 'generationRequest', 'interceptor',
-    ]) expect(providerOptions).not.toHaveProperty(injected)
+    for (const injected of ['serverProviderAuth', 'networkRoute', 'chatId', 'generationRequest', 'interceptor'])
+        expect(providerOptions).not.toHaveProperty(injected)
     expect(providerOptions).not.toHaveProperty('redirect')
 
     const [, legacyOptions] = bridge.nativeFetch.mock.calls[1]
@@ -151,7 +156,9 @@ it('preserves pre-encoded generation bodies in legacy provider requests', async 
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     api.addProvider('provider', async () => {
         const response = await api.risuFetch('https://api.example/v1/chat/completions', {
-            method: 'POST', body, headers: { 'Content-Type': 'application/json' },
+            method: 'POST',
+            body,
+            headers: { 'Content-Type': 'application/json' },
         })
         return { success: response.ok, content: 'done' }
     })
@@ -162,7 +169,12 @@ it('preserves pre-encoded generation bodies in legacy provider requests', async 
             llmExecutionPolicy: { kind: 'workflow', durability: 'required', providerRoute: 'server' },
             generationRequest: {
                 job: { chatId: 'chat', jobType: 'model' },
-                workflow: { workflowId: 'workflow', executionId: 'execution', stepKey: 'model', dependency: { placeholder } },
+                workflow: {
+                    workflowId: 'workflow',
+                    executionId: 'execution',
+                    stepKey: 'model',
+                    dependency: { placeholder },
+                },
             },
         },
     })
@@ -183,12 +195,17 @@ it('supports discovery and token exchange without an active provider callback', 
     const api = bridge.apis[0]
     const url = 'https://api.example/v1/models'
     await api.nativeFetch(url, { method: 'GET' })
-    expect(bridge.nativeFetch.mock.lastCall).toEqual([url, expect.objectContaining({
-        llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
-    })])
+    expect(bridge.nativeFetch.mock.lastCall).toEqual([
+        url,
+        expect.objectContaining({
+            llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
+        }),
+    ])
     const body = 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=test'
     await api.nativeFetch('https://oauth2.googleapis.com/token', {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
     })
     const [, options] = bridge.nativeFetch.mock.lastCall!
     expect(options.body).toBe(body)
@@ -197,9 +214,33 @@ it('supports discovery and token exchange without an active provider callback', 
 })
 
 it.each([
-    { body: 'text', encoded: '"text"', contentType: 'application/json', response: '{"value":1}', data: { value: 1 }, ok: true, rawResponse: false },
-    { body: new URLSearchParams({ key: 'a b' }), encoded: 'key=a+b', contentType: 'application/x-www-form-urlencoded', response: 'binary', data: new TextEncoder().encode('binary'), ok: true, rawResponse: true },
-    { body: undefined, encoded: '', contentType: 'application/json', response: 'not JSON', data: 'not JSON', ok: false, rawResponse: false },
+    {
+        body: 'text',
+        encoded: '"text"',
+        contentType: 'application/json',
+        response: '{"value":1}',
+        data: { value: 1 },
+        ok: true,
+        rawResponse: false,
+    },
+    {
+        body: new URLSearchParams({ key: 'a b' }),
+        encoded: 'key=a+b',
+        contentType: 'application/x-www-form-urlencoded',
+        response: 'binary',
+        data: new TextEncoder().encode('binary'),
+        ok: true,
+        rawResponse: true,
+    },
+    {
+        body: undefined,
+        encoded: '',
+        contentType: 'application/json',
+        response: 'not JSON',
+        data: 'not JSON',
+        ok: false,
+        rawResponse: false,
+    },
 ])('preserves legacy risuFetch encoding and response behavior ($contentType, raw=$rawResponse)', async test => {
     DBState.db = {
         plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
@@ -211,7 +252,8 @@ it.each([
     bridge.nativeFetch.mockResolvedValueOnce(new Response(test.response, { status: 200 }))
 
     const result = await bridge.apis[0].risuFetch('http://localhost:8188/prompt', {
-        body: test.body, rawResponse: test.rawResponse,
+        body: test.body,
+        rawResponse: test.rawResponse,
     })
 
     expect(result).toMatchObject({ ok: test.ok, status: 200, data: test.data })
@@ -226,7 +268,8 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
             { name: 'old', version: 2, enabled: true, script: 'old source' },
             { name: 'current', version: '3.0', enabled: true, script: 'current source' },
         ],
-        pluginCustomStorage: {}, pluginStorageMeta: {},
+        pluginCustomStorage: {},
+        pluginStorageMeta: {},
     } as any
     await loadPlugins()
     expect(bridge.scripts).toEqual(['current source'])
@@ -319,7 +362,9 @@ it('shares replacer permission with output chat listeners and removes both on un
     await api.addRisuChatListener('output', listener)
 
     expect(alertConfirm).toHaveBeenCalledOnce()
-    expect(await [...pluginRuntime.replacerbeforeRequest][0]([], 'model')).toEqual([{ role: 'user', content: 'replaced' }])
+    expect(await [...pluginRuntime.replacerbeforeRequest][0]([], 'model')).toEqual([
+        { role: 'user', content: 'replaced' },
+    ])
     const output = { char: {}, chat: {}, characterIndex: 0, chatIndex: 0, messageIndex: 0 }
     for (const registered of pluginRuntime.chatOutput) await registered(output as any)
     expect(listener).toHaveBeenCalledExactlyOnceWith(output)
@@ -386,7 +431,9 @@ describe('database write permissions', () => {
     it('preserves edits made during approval and permits a fresh retry', async () => {
         const api = bridge.apis[0]
         let approve!: (granted: boolean) => void
-        const consent = new Promise<boolean>(resolve => { approve = resolve })
+        const consent = new Promise<boolean>(resolve => {
+            approve = resolve
+        })
         vi.mocked(alertConfirm).mockReturnValueOnce(consent)
         const writes = Promise.all([
             expect(api.setDatabaseLite({ temperature: 0.7 })).rejects.toThrow('Read the data again and retry'),
@@ -413,7 +460,12 @@ describe('database write permissions', () => {
         const character = api.getCharacterFromIndex(0)
         character.triggerscript = [
             { comment: '', type: 'start', conditions: [], effect: [{ type: 'triggercode', code: 'retired source' }] },
-            { comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'setvar', var: 'counter', operator: '=', value: '1' }] },
+            {
+                comment: 'Legacy',
+                type: 'manual',
+                conditions: [],
+                effect: [{ type: 'setvar', var: 'counter', operator: '=', value: '1' }],
+            },
         ]
 
         await api.setCharacterToIndex(0, character)
@@ -424,6 +476,22 @@ describe('database write permissions', () => {
         ])
         expect(recordRemoved).toHaveBeenCalledWith([expect.objectContaining({ code: 'retired source' })])
     })
+})
+
+it('keeps a button in its original menu on replacement and removes UI parts by ID', async () => {
+    await loadPlugins()
+    const api = bridge.apis[0]
+    const callback = vi.fn()
+    const button = { id: 'tools', name: 'Tools', icon: '', iconType: 'none' }
+    expect(api.registerButton({ ...button, location: 'hamburger' }, callback)).toEqual({ id: 'tools' })
+    expect(api.registerButton({ ...button, name: 'Updated', location: 'chat' }, callback)).toEqual({ id: 'tools' })
+    expect(additionalChatMenu).toHaveLength(0)
+    expect(additionalHamburgerMenu.map(item => item.name)).toEqual(['Updated'])
+    expect(api.setChatPanel('<b>Tools</b>', { id: 'tools' })).toEqual({ id: 'tools' })
+    expect(api.unregisterUIPart('tools')).toBeUndefined()
+    expect(additionalHamburgerMenu).toHaveLength(0)
+    expect(chatPanelStore).toHaveLength(0)
+    expect(DBState.db.sidebarMenuPluginOwners).not.toHaveProperty('plugin:tools')
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {
@@ -471,8 +539,18 @@ it('targets DOM event listeners to their elements and detaches them on remove or
     second.removeEventListener('click', firstListenerId)
     otherRoot.removeEventListener('click', firstListenerId)
 
-    firstNode.dispatchEvent(new MouseEvent('click', { bubbles: false }))
-    expect(firstListener).toHaveBeenCalledOnce()
+    firstNode.dispatchEvent(new MouseEvent('click', { clientX: 12, altKey: true, button: 1 }))
+    expect(firstListener).toHaveBeenCalledExactlyOnceWith({
+        type: 'click',
+        clientX: 12,
+        clientY: 0,
+        button: 1,
+        buttons: 0,
+        altKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        metaKey: false,
+    })
     expect(secondListener).not.toHaveBeenCalled()
     expect(parentListener).not.toHaveBeenCalled()
     expect(rootListener).not.toHaveBeenCalled()
@@ -595,10 +673,9 @@ it('shares denials by code and resets them without affecting other code', async 
     const [first, second, different] = bridge.apis
     vi.mocked(alertConfirm).mockResolvedValueOnce(false)
 
-    await expect(Promise.all([
-        first.requestPluginPermission('db'),
-        second.requestPluginPermission('db'),
-    ])).resolves.toEqual([false, false])
+    await expect(
+        Promise.all([first.requestPluginPermission('db'), second.requestPluginPermission('db')]),
+    ).resolves.toEqual([false, false])
     expect(alertConfirm).toHaveBeenCalledOnce()
     expect(alertNormalWait).toHaveBeenCalledOnce()
 
@@ -617,8 +694,12 @@ it('keeps denial guidance open until dismissed before serving the next permissio
     const api = bridge.apis[0]
     let showGuide!: () => void
     let closeGuide!: () => void
-    const shown = new Promise<void>(resolve => { showGuide = resolve })
-    const dismissed = new Promise<void>(resolve => { closeGuide = resolve })
+    const shown = new Promise<void>(resolve => {
+        showGuide = resolve
+    })
+    const dismissed = new Promise<void>(resolve => {
+        closeGuide = resolve
+    })
     vi.mocked(alertNormalWait).mockImplementationOnce(() => {
         showGuide()
         return dismissed

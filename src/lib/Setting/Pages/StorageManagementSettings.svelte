@@ -9,11 +9,14 @@
 </script>
 
 <SettingPage title={language.storageManagement}>
-    <SettingTabs tabs={[
-        { label: language.systemDashboard, value: 0 },
-        { label: language.systemBackups, value: 1 },
-        { label: language.pluginStorageTab, value: 2 },
-    ]} bind:selected={settingsMenu.system} />
+    <SettingTabs
+        tabs={[
+            { label: language.systemDashboard, value: 0 },
+            { label: language.systemBackups, value: 1 },
+            { label: language.pluginStorageTab, value: 2 },
+        ]}
+        bind:selected={settingsMenu.system}
+    />
 
     {#if settingsMenu.system === 0}
         <SystemDashboard />

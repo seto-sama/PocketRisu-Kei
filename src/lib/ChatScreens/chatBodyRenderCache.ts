@@ -24,10 +24,7 @@ function scheduleCommitFrame(): void {
         let committedEntries = 0
         while (pendingCommits.length > 0) {
             const next = pendingCommits[0]
-            if (
-                committedEntries > 0
-                && committedCharacters + next.characters > MAX_COMMIT_CHARACTERS_PER_FRAME
-            ) break
+            if (committedEntries > 0 && committedCharacters + next.characters > MAX_COMMIT_CHARACTERS_PER_FRAME) break
             pendingCommits.shift()
             committedCharacters += next.characters
             committedEntries += 1
@@ -37,14 +34,13 @@ function scheduleCommitFrame(): void {
     }
     if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(flush)
-    }
-    else {
+    } else {
         setTimeout(flush, 0)
     }
 }
 
 export function waitForChatBodyRenderCacheCommit(characters: number): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
         pendingCommits.push({ characters, resolve })
         scheduleCommitFrame()
     })
@@ -58,11 +54,12 @@ export function getChatBodyRenderCache(
 ): ChatBodyRenderCacheEntry | null {
     const entry = cache.get(key)
     if (
-        !entry
-        || entry.sourceData !== sourceData
-        || entry.translationCacheRevision !== translationCacheRevision
-        || (expectedTranslated !== undefined && entry.translated !== expectedTranslated)
-    ) return null
+        !entry ||
+        entry.sourceData !== sourceData ||
+        entry.translationCacheRevision !== translationCacheRevision ||
+        (expectedTranslated !== undefined && entry.translated !== expectedTranslated)
+    )
+        return null
     cache.delete(key)
     cache.set(key, entry)
     return entry

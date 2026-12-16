@@ -6,7 +6,14 @@ import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 
 vi.mock('src/ts/stores.svelte', () => {
     const selIdState = { selId: -1 }
-    return { DBState: { db: {} }, selIdState, selectCharacter: (id: number) => { selIdState.selId = id }, showPopupEditor: vi.fn() }
+    return {
+        DBState: { db: {} },
+        selIdState,
+        selectCharacter: (id: number) => {
+            selIdState.selId = id
+        },
+        showPopupEditor: vi.fn(),
+    }
 })
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
@@ -18,10 +25,12 @@ async function render(value = '') {
     const target = document.createElement('div')
     document.body.appendChild(target)
     const oncommit = vi.fn()
-    mounted.push(mount(Textarea, {
-        target,
-        props: { value, imageTags: true, commitMode: 'input', oncommit, actionBar: false },
-    }))
+    mounted.push(
+        mount(Textarea, {
+            target,
+            props: { value, imageTags: true, commitMode: 'input', oncommit, actionBar: false },
+        }),
+    )
     await tick()
     return { input: target.querySelector('textarea')!, oncommit }
 }
@@ -35,7 +44,10 @@ afterEach(async () => {
 })
 
 it('shows Korean descriptions and commits the completed prefix while preserving following prompt text', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tags: [longHair] }))))
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(JSON.stringify({ tags: [longHair] }))),
+    )
     const { input, oncommit } = await render('1girl, (장발 out:1.2), blue eyes')
     vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 200, 360, 80))
     input.setSelectionRange(10, 10)
@@ -43,7 +55,9 @@ it('shows Korean descriptions and commits the completed prefix while preserving 
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
     await expect.poll(() => document.querySelector('[role="option"]')?.textContent).toContain('긴 머리, 장발')
     expect(input.getAttribute('aria-expanded')).toBe('true')
-    expect(document.querySelector<HTMLElement>('.risu-completion-list')?.style.getPropertyValue('--risu-completion-width')).toBe('360px')
+    expect(
+        document.querySelector<HTMLElement>('.risu-completion-list')?.style.getPropertyValue('--risu-completion-width'),
+    ).toBe('360px')
 
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await tick()
@@ -58,10 +72,19 @@ it('offers current-character bundles after the marker and inserts a name without
     vi.stubGlobal('fetch', fetch)
     Object.assign(DBState.db, {
         modules: [],
-        characters: [{ name: 'Hatsune Miku', globalLore: [{
-            comment: 'lb-xnai.lb.extra', mode: 'normal', alwaysActive: false,
-            content: '### Miku\nboy, black hair',
-        }] }],
+        characters: [
+            {
+                name: 'Hatsune Miku',
+                globalLore: [
+                    {
+                        comment: 'lb-xnai.lb.extra',
+                        mode: 'normal',
+                        alwaysActive: false,
+                        content: '### Miku\nboy, black hair',
+                    },
+                ],
+            },
+        ],
     })
     selectCharacter(0)
     const { input } = await render('###')
@@ -78,7 +101,10 @@ it('offers current-character bundles after the marker and inserts a name without
 
 it('keeps focus when using the list, dismisses with Escape, navigates and accepts a pointer selection', async () => {
     const veryLongHair = { ...longHair, name: 'very long hair' }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tags: [longHair, veryLongHair] }))))
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(JSON.stringify({ tags: [longHair, veryLongHair] }))),
+    )
     const { input } = await render('장발')
     input.setSelectionRange(2, 2)
     input.focus()
@@ -132,7 +158,12 @@ it('searches the active Korean syllable without accepting the Enter that confirm
 
 it('opens only after typing and discards a pending search when the user clicks to move the cursor', async () => {
     let resolveResponse: (response: Response) => void
-    const fetch = vi.fn(() => new Promise<Response>(resolve => { resolveResponse = resolve }))
+    const fetch = vi.fn(
+        () =>
+            new Promise<Response>(resolve => {
+                resolveResponse = resolve
+            }),
+    )
     vi.stubGlobal('fetch', fetch)
     const { input } = await render('장발')
     input.focus()
@@ -155,7 +186,12 @@ it('opens only after typing and discards a pending search when the user clicks t
 
 it('never opens an empty loading list and does not repeat an unchanged query', async () => {
     let resolveResponse: (response: Response) => void
-    const fetch = vi.fn(() => new Promise<Response>(resolve => { resolveResponse = resolve }))
+    const fetch = vi.fn(
+        () =>
+            new Promise<Response>(resolve => {
+                resolveResponse = resolve
+            }),
+    )
     vi.stubGlobal('fetch', fetch)
     const { input } = await render('unmatched phrase')
     input.setSelectionRange(input.value.length, input.value.length)

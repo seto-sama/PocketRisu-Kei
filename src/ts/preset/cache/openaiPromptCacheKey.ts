@@ -26,9 +26,7 @@ function getRawPresetPrefix(promptTemplate: readonly PromptItem[]): readonly Pro
     for (let index = 0; index < promptTemplate.length; index++) {
         if (promptTemplate[index].type === 'cache') lastCachePoint = index
     }
-    const throughFinalCachePoint = lastCachePoint === -1
-        ? promptTemplate
-        : promptTemplate.slice(0, lastCachePoint)
+    const throughFinalCachePoint = lastCachePoint === -1 ? promptTemplate : promptTemplate.slice(0, lastCachePoint)
     return throughFinalCachePoint.filter(item => item.type !== 'cache')
 }
 

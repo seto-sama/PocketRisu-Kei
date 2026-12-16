@@ -1,7 +1,21 @@
-import { collectionFields, databaseToEntities, entitiesToDatabase, diffEntities, entityKey } from '../../../shared/entities.mjs'
+import type { Database } from './database.svelte'
+import {
+    collectionFields,
+    databaseToEntities,
+    entitiesToDatabase,
+    diffEntities,
+    entityKey,
+} from '../../../shared/entities.mjs'
 import { chatToStub } from '../../../shared/chatShape.mjs'
-import { characterToPersistentShape, characterWithServerBaseline, rootValueWithServerBaseline } from './persistenceShape'
+import {
+    characterToPersistentShape,
+    characterWithServerBaseline,
+    rootValueWithServerBaseline,
+} from './persistenceShape'
 import { normalizeJSON } from './normalizeJSON'
+
+type BaselineCharacter = { chaId: string; name?: string; chats?: object[] }
+type BaselineData = object & { characters?: BaselineCharacter[]; pluginCustomStorage?: unknown }
 
 export type SaveChanges = {
     character: string[]
@@ -13,57 +27,68 @@ export type SaveChanges = {
     pluginCustomStorage: boolean
 }
 
-const collectionChangeKeys: Record<string, 'botPreset' | 'modules' | 'plugins'> = {
-    botPresets: 'botPreset', modules: 'modules', plugins: 'plugins',
-}
+export const saveFieldKeys = {
+    botPresets: 'botPreset',
+    modules: 'modules',
+    plugins: 'plugins',
+    pluginCustomStorage: 'pluginCustomStorage',
+} as const
 
 export class EntityBaseline {
     private entries = new Map<string, ReturnType<typeof databaseToEntities>[number]>()
-    private json = new Map<string, string>()
 
     private persistentEntry(
         target: ReturnType<typeof databaseToEntities>[number]['target'],
-        value: any,
+        value: unknown,
         preserveOwned: boolean,
     ) {
-        const key = entityKey(target)
-        const baseline = this.entries.get(key)?.value
+        const baseline = preserveOwned ? this.entries.get(entityKey(target))?.value : undefined
         if (target.kind === 'character') {
+            const character = value as BaselineCharacter
             value = {
-                ...(preserveOwned ? characterWithServerBaseline(value, baseline) : characterToPersistentShape(value)),
-                chats: (value.chats ?? []).map((chat: any) => chatToStub({ ...chat, _stub: false })),
+                ...(preserveOwned
+                    ? characterWithServerBaseline(character, baseline)
+                    : characterToPersistentShape(character)),
+                chats: (character.chats ?? []).map(chat => chatToStub({ ...chat, _stub: false })),
             }
         } else if (target.kind === 'settings' && preserveOwned) {
-            value = Object.fromEntries(Object.entries(value).map(([field, current]) =>
-                [field, rootValueWithServerBaseline(field, current, baseline?.[field])]))
+            value = Object.fromEntries(
+                Object.entries(value).map(([field, current]) => [
+                    field,
+                    rootValueWithServerBaseline(field, current, baseline?.[field]),
+                ]),
+            )
         }
-        let serialized: string | undefined
-        try { serialized = JSON.stringify(value) } catch {}
-        const normalized = serialized !== undefined && this.json.get(key) === serialized
-            ? baseline : normalizeJSON(value)
-        return { target, value: normalized }
+        return { target, value: normalizeJSON(value) }
     }
 
-    private persistentEntries(data: any, preserveOwned: boolean) {
-        return databaseToEntities(data).map(({ target, value }) =>
-            this.persistentEntry(target, value, preserveOwned))
+    private persistentEntries(data: BaselineData, preserveOwned: boolean) {
+        return databaseToEntities(data).map(({ target, value }) => this.persistentEntry(target, value, preserveOwned))
     }
 
     private install(entries: ReturnType<typeof databaseToEntities>) {
         this.entries = new Map(entries.map(entry => [entityKey(entry.target), entry]))
-        this.json = new Map(entries.map(entry => [entityKey(entry.target), JSON.stringify(entry.value)]))
     }
 
-    async init(data: any) { this.install(this.persistentEntries(data, false)) }
+    async init(data: object) {
+        this.install(this.persistentEntries(data, false))
+    }
 
-    getBaselineSnapshot(): any { return structuredClone(entitiesToDatabase([...this.entries.values()])) }
+    /** Entries are replaced on edit. The save queue can retain this view but must not mutate it. */
+    getBaselineView(): Database & Record<string, unknown> {
+        return entitiesToDatabase([...this.entries.values()]) as Database & Record<string, unknown>
+    }
 
-    private setScoped(data: any, changes: SaveChanges) {
+    private setScoped(data: BaselineData, changes: SaveChanges) {
         data ??= {}
         const previous: ReturnType<typeof databaseToEntities> = []
         const next: ReturnType<typeof databaseToEntities> = []
         const updates = new Map<string, ReturnType<typeof databaseToEntities>[number] | undefined>()
-        const update = (target: ReturnType<typeof databaseToEntities>[number]['target'], value: any, exists = true) => {
+        const update = (
+            target: ReturnType<typeof databaseToEntities>[number]['target'],
+            value: unknown,
+            exists = true,
+        ) => {
             const key = entityKey(target)
             const before = this.entries.get(key)
             if (before) previous.push(before)
@@ -75,36 +100,35 @@ export class EntityBaseline {
             updates.set(key, entry)
             next.push(entry)
         }
-        const updateCollection = (field: string) => {
-            const target = { kind: 'collection', field }
-            update(target, data[field], Object.hasOwn(data, field))
-        }
-
         if (changes.root) {
-            const settings: Record<string, any> = {}
-            for (const field of Object.keys(data)) {
-                if (field === 'characters' || field === 'pluginCustomStorage' || Object.hasOwn(collectionFields, field)) continue
-                Object.defineProperty(settings, field, { value: data[field], enumerable: true, configurable: true, writable: true })
-            }
-            update({ kind: 'settings' }, settings)
+            const settings = Object.keys(data).filter(field =>
+                field !== 'characters' && field !== 'pluginCustomStorage' && !Object.hasOwn(collectionFields, field),
+            )
+            update({ kind: 'settings' }, Object.fromEntries(settings.map(field => [field, data[field]])))
         }
         for (const field of Object.keys(collectionFields)) {
-            if (changes[collectionChangeKeys[field] ?? 'root']) updateCollection(field)
+            if (changes[saveFieldKeys[field] ?? 'root']) {
+                update({ kind: 'collection', field }, data[field], Object.hasOwn(data, field))
+            }
         }
         if (changes.pluginCustomStorage) {
             update({ kind: 'plugin-storage' }, data.pluginCustomStorage, data.pluginCustomStorage !== undefined)
         }
         if (changes.character.length > 0) {
             const characters = data.characters ?? []
-            const characterById = new Map<string, any>(characters.map(character => [character.chaId, character]))
+            const characterById = new Map<string, BaselineCharacter>(
+                characters.map(character => [character.chaId, character]),
+            )
             const currentIds = characters.map(character => character.chaId)
-            const previousIndex = this.entries.get('character-index')?.value ?? []
-            update({ kind: 'character-index' }, currentIds.map(chaId => ({ chaId })))
+            const previousIndex: Pick<BaselineCharacter, 'chaId'>[] = this.entries.get('character-index')?.value ?? []
+            update(
+                { kind: 'character-index' },
+                currentIds.map(chaId => ({ chaId })),
+            )
 
             const changedIds = new Set(changes.character)
-            const currentIdSet = new Set(currentIds)
-            const previousIds = new Set<string>(previousIndex.map((entry: any) => entry.chaId))
-            for (const chaId of previousIds) if (!currentIdSet.has(chaId)) changedIds.add(chaId)
+            const previousIds = new Set<string>(previousIndex.map(entry => entry.chaId))
+            for (const chaId of previousIds) if (!characterById.has(chaId)) changedIds.add(chaId)
             for (const chaId of currentIds) {
                 if (!previousIds.has(chaId)) changedIds.add(chaId)
             }
@@ -117,18 +141,13 @@ export class EntityBaseline {
 
         const operations = diffEntities(previous, next)
         for (const [key, entry] of updates) {
-            if (entry) {
-                this.entries.set(key, entry)
-                this.json.set(key, JSON.stringify(entry.value))
-            } else {
-                this.entries.delete(key)
-                this.json.delete(key)
-            }
+            if (entry) this.entries.set(key, entry)
+            else this.entries.delete(key)
         }
         return { operations }
     }
 
-    async set(data: any, changes?: SaveChanges) {
+    async set(data: object, changes?: SaveChanges) {
         if (changes) return this.setScoped(data, changes)
         const next = this.persistentEntries(data, true)
         const operations = diffEntities([...this.entries.values()], next)

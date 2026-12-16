@@ -15,13 +15,16 @@ export interface ImageTagBundle {
     source: string
 }
 
-type BundleDatabase = { modules: RisuModule[] } & Partial<Pick<Database, 'username' | 'personas' | 'showPersonaInSidebar'>>
+type BundleDatabase = { modules: RisuModule[] } & Partial<
+    Pick<Database, 'username' | 'personas' | 'showPersonaInSidebar'>
+>
 type BundleCharacter = Pick<character, 'name' | 'globalLore'> & Partial<Pick<character, 'nickname' | 'chats' | 'chaId'>>
 
 function findBundleLorebook(module?: RisuModule): loreBook | undefined {
     if (!module?.imageTagBundleLorebookId) return undefined
-    return module.lorebook?.find(book => book.mode !== 'folder'
-        && book.extentions?.risu_imageTagBundleId === module.imageTagBundleLorebookId)
+    return module.lorebook?.find(
+        book => book.mode !== 'folder' && book.extentions?.risu_imageTagBundleId === module.imageTagBundleLorebookId,
+    )
 }
 
 function parseImageTagBundles(content: string, source: string): ImageTagBundle[] {
@@ -34,14 +37,25 @@ function parseImageTagBundles(content: string, source: string): ImageTagBundle[]
 }
 
 export function listImageTagBundles(db: BundleDatabase, currentCharacter?: BundleCharacter): ImageTagBundle[] {
-    const persona = getChatBoundPersona({ personas: db.personas, showPersonaInSidebar: db.showPersonaInSidebar },
-        currentCharacter?.chats?.[getChatPage(currentCharacter)])
-    const names = { char: currentCharacter?.nickname || currentCharacter?.name, user: persona?.name ?? db.username ?? 'User' }
-    const resolveNames = (text: string) => text.replace(/\{\{(char|user)\}\}/gi,
-        (match, name: string) => names[name.toLowerCase() as keyof typeof names] ?? match)
+    const persona = getChatBoundPersona(
+        { personas: db.personas, showPersonaInSidebar: db.showPersonaInSidebar },
+        currentCharacter?.chats?.[getChatPage(currentCharacter)],
+    )
+    const names = {
+        char: currentCharacter?.nickname || currentCharacter?.name,
+        user: persona?.name ?? db.username ?? 'User',
+    }
+    const resolveNames = (text: string) =>
+        text.replace(
+            /\{\{(char|user)\}\}/gi,
+            (match, name: string) => names[name.toLowerCase() as keyof typeof names] ?? match,
+        )
     const sources = [
         ...(currentCharacter?.globalLore ?? [])
-            .filter(book => book.mode !== 'folder' && book.comment.trim() === CHARACTER_TAG_LOREBOOK_NAME && !book.alwaysActive)
+            .filter(
+                book =>
+                    book.mode !== 'folder' && book.comment.trim() === CHARACTER_TAG_LOREBOOK_NAME && !book.alwaysActive,
+            )
             .map(book => ({ book, source: currentCharacter!.name })),
         ...db.modules.flatMap(module => {
             const book = findBundleLorebook(module)
@@ -69,10 +83,14 @@ export function searchImageTagBundles(query: string, bundles: ImageTagBundle[]):
     return bundles.filter(bundle => bundle.name.toLowerCase().includes(name))
 }
 
-export function expandImageTagBundles(prompt: string, bundles: ImageTagBundle[]): { prompt: string; bundleNames: string[] } {
+export function expandImageTagBundles(
+    prompt: string,
+    bundles: ImageTagBundle[],
+): { prompt: string; bundleNames: string[] } {
     if (!bundles.length || !prompt.includes('###')) return { prompt, bundleNames: [] }
     const byName = new Map(bundles.map(bundle => [bundle.name.toLowerCase(), bundle]))
-    const names = [...byName.keys()].sort((left, right) => right.length - left.length)
+    const names = [...byName.keys()]
+        .sort((left, right) => right.length - left.length)
         .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     const references = new RegExp(`(?<!#)###[\\t ]*(${names.join('|')})(?=[\\t ]*(?:$|[,|.\\r\\n:}\\])<]))`, 'gi')
     const bundleNames = new Set<string>()
@@ -85,21 +103,32 @@ export function expandImageTagBundles(prompt: string, bundles: ImageTagBundle[])
 }
 
 export function getImageTagBundleLorebook(db: BundleDatabase, moduleId?: string): loreBook | undefined {
-    const module = db.modules.find(item => moduleId ? item.id === moduleId : item.namespace === IMAGE_STYLE_PRESET_MODULE_NAMESPACE)
+    const module = db.modules.find(item =>
+        moduleId ? item.id === moduleId : item.namespace === IMAGE_STYLE_PRESET_MODULE_NAMESPACE,
+    )
     return findBundleLorebook(module)
 }
 
 export function saveImageTagBundleLorebook(db: BundleDatabase, content: string, moduleId?: string): void {
     const existing = getImageTagBundleLorebook(db, moduleId)
-    if (existing) { existing.content = content; return }
+    if (existing) {
+        existing.content = content
+        return
+    }
     const module = db.modules.find(item => item.id === moduleId) ?? ensureImageStylePresetModule(db)
     module.lorebook ??= []
     const id = createEntityId()
     module.lorebook.push({
-        key: '', secondkey: '', insertorder: 1000,
-        comment: language.imageCharacterPreset, content,
+        key: '',
+        secondkey: '',
+        insertorder: 1000,
+        comment: language.imageCharacterPreset,
+        content,
         extentions: { risu_case_sensitive: false, risu_imageTagBundleId: id },
-        mode: 'normal', alwaysActive: false, selective: false, useRegex: false,
+        mode: 'normal',
+        alwaysActive: false,
+        selective: false,
+        useRegex: false,
     })
     module.imageTagBundleLorebookId = id
 }

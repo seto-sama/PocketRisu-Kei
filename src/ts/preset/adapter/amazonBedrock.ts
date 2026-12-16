@@ -1,9 +1,6 @@
 import { AwsV4Signer } from 'aws4fetch'
 import type { ModelPreset } from '../types.ts'
-import {
-    BEDROCK_CUSTOM_PATH_REGION,
-    buildBedrockConverseEndpointUrl,
-} from './bedrockEndpoint.ts'
+import { BEDROCK_CUSTOM_PATH_REGION, buildBedrockConverseEndpointUrl } from './bedrockEndpoint.ts'
 import {
     ModelPresetAdapterError,
     extractErrorDetails,
@@ -126,11 +123,7 @@ async function prepareAmazonBedrockBody(
         abortSignal: options.abortSignal,
     })
     const region = resolveBedrockRegion(preset)
-    prepared.url = buildBedrockConverseEndpointUrl(
-        region,
-        preset.profileSnapshot.modelId,
-        stream,
-    )
+    prepared.url = buildBedrockConverseEndpointUrl(region, preset.profileSnapshot.modelId, stream)
 
     const { system, chat } = collectSystemAndChat(options.messages)
     prepared.body.messages = toBedrockMessages(chat)
@@ -148,9 +141,7 @@ async function prepareAmazonBedrockBody(
     delete prepared.body.model
     delete prepared.body.stream
     prepared.headers['Content-Type'] = 'application/json'
-    prepared.headers.Accept = stream
-        ? 'application/vnd.amazon.eventstream'
-        : 'application/json'
+    prepared.headers.Accept = stream ? 'application/vnd.amazon.eventstream' : 'application/json'
     return applyBedrockAuthentication(prepared, credential, region)
 }
 
@@ -186,25 +177,18 @@ export function parseBedrockCredential(value: string | undefined): ParsedBedrock
     try {
         raw = JSON.parse(trimmed)
     } catch (cause) {
-        throw new ModelPresetAdapterError(
-            'auth',
-            'Amazon Bedrock AWS credentials JSON is malformed',
-            { retryable: false, fallbackEligible: false, cause },
-        )
+        throw new ModelPresetAdapterError('auth', 'Amazon Bedrock AWS credentials JSON is malformed', {
+            retryable: false,
+            fallbackEligible: false,
+            cause,
+        })
     }
     if (!isPlainObject(raw)) throw authError('Amazon Bedrock AWS credentials must be a JSON object')
     const accessKeyId = pickString(raw, 'accessKeyId', 'aws_access_key_id', 'AWS_ACCESS_KEY_ID')
-    const secretAccessKey = pickString(
-        raw,
-        'secretAccessKey',
-        'aws_secret_access_key',
-        'AWS_SECRET_ACCESS_KEY',
-    )
+    const secretAccessKey = pickString(raw, 'secretAccessKey', 'aws_secret_access_key', 'AWS_SECRET_ACCESS_KEY')
     const sessionToken = pickString(raw, 'sessionToken', 'aws_session_token', 'AWS_SESSION_TOKEN')
     if (!accessKeyId || !secretAccessKey) {
-        throw authError(
-            'Amazon Bedrock AWS credentials JSON requires accessKeyId and secretAccessKey',
-        )
+        throw authError('Amazon Bedrock AWS credentials JSON requires accessKeyId and secretAccessKey')
     }
     return {
         kind: 'iam',
@@ -271,20 +255,23 @@ function toBedrockMessages(messages: AdapterChatMessage[]): BedrockWireMessage[]
         if (message.role === 'tool') {
             appendMessage(result, {
                 role: 'user',
-                content: [{
-                    toolResult: {
-                        toolUseId: message.toolCallId ?? '',
-                        content: [{ text: message.content }],
+                content: [
+                    {
+                        toolResult: {
+                            toolUseId: message.toolCallId ?? '',
+                            content: [{ text: message.content }],
+                        },
                     },
-                }],
+                ],
             })
             continue
         }
 
         const role = message.role === 'assistant' ? 'assistant' : 'user'
-        const echoed = role === 'assistant' && Array.isArray(message.providerEcho)
-            ? structuredClone(message.providerEcho) as BedrockContentBlock[]
-            : undefined
+        const echoed =
+            role === 'assistant' && Array.isArray(message.providerEcho)
+                ? (structuredClone(message.providerEcho) as BedrockContentBlock[])
+                : undefined
         const content = echoed ?? toBedrockContent(message)
         appendMessage(result, { role, content })
     }
@@ -400,9 +387,7 @@ export function parseAmazonBedrockResponse(raw: unknown): AdapterChatResponse {
             if (isPlainObject(reasoningText) && typeof reasoningText.text === 'string') {
                 reasoning.push({
                     text: reasoningText.text,
-                    signature: typeof reasoningText.signature === 'string'
-                        ? reasoningText.signature
-                        : undefined,
+                    signature: typeof reasoningText.signature === 'string' ? reasoningText.signature : undefined,
                 })
             } else if (typeof block.reasoningContent.redactedContent === 'string') {
                 reasoning.push({ redactedData: block.reasoningContent.redactedContent })
@@ -426,14 +411,10 @@ export function parseAmazonBedrockStreamEvent(
 ): AdapterChatStreamDelta | undefined {
     if (!isPlainObject(raw)) return undefined
     if (eventType === 'contentBlockDelta' && isPlainObject(raw.delta)) {
-        const reasoningContent = isPlainObject(raw.delta.reasoningContent)
-            ? raw.delta.reasoningContent
-            : undefined
+        const reasoningContent = isPlainObject(raw.delta.reasoningContent) ? raw.delta.reasoningContent : undefined
         return {
             textDelta: typeof raw.delta.text === 'string' ? raw.delta.text : '',
-            reasoningDelta: typeof reasoningContent?.text === 'string'
-                ? reasoningContent.text
-                : undefined,
+            reasoningDelta: typeof reasoningContent?.text === 'string' ? reasoningContent.text : undefined,
         }
     }
     if (eventType === 'messageStop') {
@@ -534,19 +515,14 @@ function parseEventJson(payload: Uint8Array): unknown {
     try {
         return JSON.parse(new TextDecoder().decode(payload))
     } catch (cause) {
-        throw new ModelPresetAdapterError(
-            'parse',
-            'Failed to parse Amazon Bedrock stream event JSON',
-            { cause },
-        )
+        throw new ModelPresetAdapterError('parse', 'Failed to parse Amazon Bedrock stream event JSON', { cause })
     }
 }
 
 function bedrockStreamError(message: AwsEventMessage): ModelPresetAdapterError {
     const raw = parseEventJson(message.payload)
-    const fallback = message.headers[':exception-type']
-        ?? message.headers[':error-code']
-        ?? 'Amazon Bedrock stream error'
+    const fallback =
+        message.headers[':exception-type'] ?? message.headers[':error-code'] ?? 'Amazon Bedrock stream error'
     return new ModelPresetAdapterError('server', messageFromPayload(raw, fallback))
 }
 
@@ -588,7 +564,7 @@ function parseUsage(value: unknown): AdapterUsage | undefined {
         completionTokens: finite(value.outputTokens),
         totalTokens: finite(value.totalTokens),
     }
-    return Object.values(usage).some((entry) => entry !== undefined) ? usage : undefined
+    return Object.values(usage).some(entry => entry !== undefined) ? usage : undefined
 }
 
 function finite(value: unknown): number | undefined {
@@ -603,11 +579,7 @@ function pickString(source: Record<string, unknown>, ...keys: string[]): string 
     return undefined
 }
 
-function setHeader(
-    headers: Record<string, string>,
-    name: string,
-    value: string,
-): Record<string, string> {
+function setHeader(headers: Record<string, string>, name: string, value: string): Record<string, string> {
     const next: Record<string, string> = {}
     for (const [key, existing] of Object.entries(headers)) {
         if (key.toLowerCase() !== name.toLowerCase()) next[key] = existing

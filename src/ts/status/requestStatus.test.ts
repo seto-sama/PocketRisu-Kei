@@ -39,16 +39,32 @@ describe('computeTokPerSec', () => {
         { name: 'no samples', samples: [], now: 1000, expected: 0 },
         { name: 'one sample', samples: [{ at: 1000, tokens: 5 }], now: 1000, expected: 0 },
         {
-            name: 'growing counts', now: 2000, expected: 50,
-            samples: [{ at: 0, tokens: 0 }, { at: 2000, tokens: 100 }],
+            name: 'growing counts',
+            now: 2000,
+            expected: 50,
+            samples: [
+                { at: 0, tokens: 0 },
+                { at: 2000, tokens: 100 },
+            ],
         },
         {
-            name: 'old samples', now: 5000, expected: 50,
-            samples: [{ at: 0, tokens: 0 }, { at: 3000, tokens: 30 }, { at: 5000, tokens: 130 }],
+            name: 'old samples',
+            now: 5000,
+            expected: 50,
+            samples: [
+                { at: 0, tokens: 0 },
+                { at: 3000, tokens: 30 },
+                { at: 5000, tokens: 130 },
+            ],
         },
         {
-            name: 'unchanged counts', now: 1000, expected: 0,
-            samples: [{ at: 0, tokens: 50 }, { at: 1000, tokens: 50 }],
+            name: 'unchanged counts',
+            now: 1000,
+            expected: 0,
+            samples: [
+                { at: 0, tokens: 50 },
+                { at: 1000, tokens: 50 },
+            ],
         },
     ])('handles $name', ({ samples, now, expected }) => {
         expect(computeTokPerSec(samples, now)).toBe(expected)
@@ -58,12 +74,22 @@ describe('computeTokPerSec', () => {
 describe('trimSamples', () => {
     it.each([
         {
-            name: 'within the window', now: 5000,
-            samples: [{ at: 0, tokens: 0 }, { at: 4000, tokens: 40 }], expected: [{ at: 4000, tokens: 40 }],
+            name: 'within the window',
+            now: 5000,
+            samples: [
+                { at: 0, tokens: 0 },
+                { at: 4000, tokens: 40 },
+            ],
+            expected: [{ at: 4000, tokens: 40 }],
         },
         {
-            name: 'after the window empties', now: 10000,
-            samples: [{ at: 0, tokens: 0 }, { at: 100, tokens: 10 }], expected: [{ at: 100, tokens: 10 }],
+            name: 'after the window empties',
+            now: 10000,
+            samples: [
+                { at: 0, tokens: 0 },
+                { at: 100, tokens: 10 },
+            ],
+            expected: [{ at: 100, tokens: 10 }],
         },
     ])('keeps the latest sample $name', ({ samples, now, expected }) => {
         expect(trimSamples(samples, now, 3000)).toEqual(expected)
@@ -72,10 +98,12 @@ describe('trimSamples', () => {
 
 describe('request lifecycle', () => {
     it('uses the shared request id for recovered main and auxiliary jobs', () => {
-        expect(requestStatusIdForJob({
-            jobId: 'server-job',
-            chatId: 'aux-request',
-        })).toBe('aux-request')
+        expect(
+            requestStatusIdForJob({
+                jobId: 'server-job',
+                chatId: 'aux-request',
+            }),
+        ).toBe('aux-request')
         expect(requestStatusIdForJob({ jobId: 'legacy-job' })).toBe('legacy-job')
     })
 
@@ -98,8 +126,12 @@ describe('request lifecycle', () => {
         const controller = new AbortController()
         const onServerCancel = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined)
         startStatus('g1', {
-            kind: 'main', label: 'Synthetic', now: 100, onServerCancel,
-            abortSignal: controller.signal, onCancel: () => controller.abort(),
+            kind: 'main',
+            label: 'Synthetic',
+            now: 100,
+            onServerCancel,
+            abortSignal: controller.signal,
+            onCancel: () => controller.abort(),
         })
 
         await expect(getRequestCancellation('g1')!()).rejects.toThrow('Offline')
@@ -112,7 +144,9 @@ describe('request lifecycle', () => {
         const controller = new AbortController()
         if (alreadyAborted) controller.abort()
         startStatus('g1', {
-            kind: 'main', label: 'gpt', now: 100,
+            kind: 'main',
+            label: 'gpt',
+            now: 100,
             abortSignal: controller.signal,
         })
         if (!alreadyAborted) controller.abort()
@@ -139,7 +173,9 @@ describe('request lifecycle', () => {
         markPhase('g1', 'stalled', 30)
         appendText('g1', { response: 'ef' }, 40)
         expect(requestStatuses.get('g1')).toMatchObject({
-            phase: 'responding', thinkingText: 'ab', responseText: 'cdef',
+            phase: 'responding',
+            thinkingText: 'ab',
+            responseText: 'cdef',
         })
     })
 
@@ -182,24 +218,28 @@ describe('request lifecycle', () => {
         expect(requestStatuses.get('g1')).toMatchObject({ phase: outcome, endedAt: 10, responseText: '' })
     })
 
-    it.each([false, true])('reopens failed attempts and restores cancellation (already aborted: %s)', alreadyAborted => {
-        const controller = new AbortController()
-        startStatus('g1', { kind: 'main', label: 'x', now: Date.now(), abortSignal: controller.signal })
-        endStatus('g1', 'failed', { now: Date.now(), error: 'Synthetic failure' })
-        vi.advanceTimersByTime(STATUS_TICK_MS)
+    it.each([false, true])(
+        'reopens failed attempts and restores cancellation (already aborted: %s)',
+        alreadyAborted => {
+            const controller = new AbortController()
+            startStatus('g1', { kind: 'main', label: 'x', now: Date.now(), abortSignal: controller.signal })
+            endStatus('g1', 'failed', { now: Date.now(), error: 'Synthetic failure' })
+            vi.advanceTimersByTime(STATUS_TICK_MS)
 
-        markPhase('g1', 'responding', Date.now())
-        expect(requestStatuses.get('g1')?.phase).toBe('failed')
-        if (alreadyAborted) controller.abort()
-        markPhase('g1', 'retrying', Date.now(), controller.signal)
-        expect(requestStatuses.get('g1')).toMatchObject({
-            phase: alreadyAborted ? 'aborted' : 'retrying', retryAttempt: 1,
-        })
-        expect(requestStatuses.get('g1')?.error).toBeUndefined()
-        if (!alreadyAborted) expect(requestStatuses.get('g1')?.endedAt).toBeUndefined()
-        controller.abort()
-        expect(requestStatuses.get('g1')?.phase).toBe('aborted')
-    })
+            markPhase('g1', 'responding', Date.now())
+            expect(requestStatuses.get('g1')?.phase).toBe('failed')
+            if (alreadyAborted) controller.abort()
+            markPhase('g1', 'retrying', Date.now(), controller.signal)
+            expect(requestStatuses.get('g1')).toMatchObject({
+                phase: alreadyAborted ? 'aborted' : 'retrying',
+                retryAttempt: 1,
+            })
+            expect(requestStatuses.get('g1')?.error).toBeUndefined()
+            if (!alreadyAborted) expect(requestStatuses.get('g1')?.endedAt).toBeUndefined()
+            controller.abort()
+            expect(requestStatuses.get('g1')?.phase).toBe('aborted')
+        },
+    )
 
     it('ignores updates for an unknown request', () => {
         markPhase('nope', 'thinking', 0)
@@ -213,8 +253,10 @@ describe('request lifecycle', () => {
 describe('tick-time tokenization', () => {
     it.each([
         {
-            name: 'injected tokenizer', counter: async (text: string) => Math.ceil(text.length / 2),
-            thinkingTokens: 2, responseTokens: 3,
+            name: 'injected tokenizer',
+            counter: async (text: string) => Math.ceil(text.length / 2),
+            thinkingTokens: 2,
+            responseTokens: 3,
         },
         { name: 'character estimate', counter: null, thinkingTokens: 1, responseTokens: 2 },
     ])('recounts accumulated text with the $name', async ({ counter, thinkingTokens, responseTokens }) => {
@@ -227,7 +269,7 @@ describe('tick-time tokenization', () => {
     })
 
     it('endStatus does a final recount when no usage is provided', async () => {
-        setStatusTokenCounter(async (text) => text.length)
+        setStatusTokenCounter(async text => text.length)
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { response: 'hello' }, 10)
         endStatus('g1', 'done', { now: 20 })
@@ -237,8 +279,13 @@ describe('tick-time tokenization', () => {
 
     it('enriches an already-terminal server status with later provider usage', async () => {
         let release!: () => void
-        const gate = new Promise<void>(resolve => { release = resolve })
-        setStatusTokenCounter(async text => { await gate; return text.length })
+        const gate = new Promise<void>(resolve => {
+            release = resolve
+        })
+        setStatusTokenCounter(async text => {
+            await gate
+            return text.length
+        })
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { response: 'hello' }, 10)
 
@@ -255,8 +302,13 @@ describe('tick-time tokenization', () => {
 
     it('final recount does not clobber a restarted request (retry reuses id)', async () => {
         let release!: () => void
-        const gate = new Promise<void>((r) => { release = r })
-        setStatusTokenCounter(async (text) => { await gate; return text.length })
+        const gate = new Promise<void>(r => {
+            release = r
+        })
+        setStatusTokenCounter(async text => {
+            await gate
+            return text.length
+        })
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { response: 'aaaaa' }, 10)
         endStatus('g1', 'done', { now: 20 })
@@ -265,7 +317,9 @@ describe('tick-time tokenization', () => {
         release()
         await settleRequestStatusTokenization()
         expect(requestStatuses.get('g1')).toMatchObject({
-            phase: 'responding', responseText: 'bb', responseTokens: 0,
+            phase: 'responding',
+            responseText: 'bb',
+            responseTokens: 0,
         })
     })
 })

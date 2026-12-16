@@ -1,21 +1,32 @@
 import { describe, expect, test } from 'vitest'
-import type { triggerscript } from './triggers'
+import type { triggerscript } from './triggerTypes'
 import { migrateTriggerV1ToV2 } from './triggerV1Migration'
 
 describe('Trigger V1 conversion', () => {
     test('preserves trigger metadata and nests V1 conditions as current V2 blocks', () => {
-        const source: triggerscript[] = [{
-            comment: 'Legacy event',
-            type: 'output',
-            lowLevelAccess: true,
-            moduleId: 'module-a',
-            conditions: [{ type: 'var', var: 'enabled', operator: 'true', value: '' }, {
-                type: 'exists', value: 'needle', type2: 'strict', depth: 4,
-            }, {
-                type: 'chatindex', operator: '>=', value: '3',
-            }],
-            effect: [{ type: 'stop' }],
-        }]
+        const source: triggerscript[] = [
+            {
+                comment: 'Legacy event',
+                type: 'output',
+                lowLevelAccess: true,
+                moduleId: 'module-a',
+                conditions: [
+                    { type: 'var', var: 'enabled', operator: 'true', value: '' },
+                    {
+                        type: 'exists',
+                        value: 'needle',
+                        type2: 'strict',
+                        depth: 4,
+                    },
+                    {
+                        type: 'chatindex',
+                        operator: '>=',
+                        value: '3',
+                    },
+                ],
+                effect: [{ type: 'stop' }],
+            },
+        ]
 
         const result = migrateTriggerV1ToV2(source)
 
@@ -44,48 +55,76 @@ describe('Trigger V1 conversion', () => {
     })
 
     test('maps LLMs, alerts, selection separators, and output variables', () => {
-        const source: triggerscript[] = [{
-            comment: 'effects',
-            type: 'manual',
-            conditions: [],
-            effect: [
-                { type: 'runLLM', value: 'main', inputVar: 'mainResult' },
-                { type: 'runAxLLM', value: 'aux', inputVar: 'auxResult' },
-                { type: 'showAlert', alertType: 'error', value: 'problem', inputVar: '' },
-                { type: 'showAlert', alertType: 'input', value: 'question', inputVar: 'answer' },
-                { type: 'showAlert', alertType: 'select', value: 'a§b§c', inputVar: 'choice' },
-            ],
-        }]
+        const source: triggerscript[] = [
+            {
+                comment: 'effects',
+                type: 'manual',
+                conditions: [],
+                effect: [
+                    { type: 'runLLM', value: 'main', inputVar: 'mainResult' },
+                    { type: 'runAxLLM', value: 'aux', inputVar: 'auxResult' },
+                    { type: 'showAlert', alertType: 'error', value: 'problem', inputVar: '' },
+                    { type: 'showAlert', alertType: 'input', value: 'question', inputVar: 'answer' },
+                    { type: 'showAlert', alertType: 'select', value: 'a§b§c', inputVar: 'choice' },
+                ],
+            },
+        ]
 
         const effects = migrateTriggerV1ToV2(source)[1].effect
         expect(effects).toEqual([
-            { type: 'v2RunLLM', value: 'main', valueType: 'value', model: 'model', streaming: false, outputVar: 'mainResult', indent: 0 },
-            { type: 'v2RunLLM', value: 'aux', valueType: 'value', model: 'submodel', streaming: false, outputVar: 'auxResult', indent: 0 },
+            {
+                type: 'v2RunLLM',
+                value: 'main',
+                valueType: 'value',
+                model: 'model',
+                streaming: false,
+                outputVar: 'mainResult',
+                indent: 0,
+            },
+            {
+                type: 'v2RunLLM',
+                value: 'aux',
+                valueType: 'value',
+                model: 'submodel',
+                streaming: false,
+                outputVar: 'auxResult',
+                indent: 0,
+            },
             { type: 'v2ShowAlert', value: 'problem', valueType: 'value', indent: 0 },
             { type: 'v2GetAlertInput', display: 'question', displayType: 'value', outputVar: 'answer', indent: 0 },
-            { type: 'v2GetAlertSelect', display: '', displayType: 'value', value: 'a|b|c', valueType: 'value', outputVar: 'choice', indent: 0 },
+            {
+                type: 'v2GetAlertSelect',
+                display: '',
+                displayType: 'value',
+                value: 'a|b|c',
+                valueType: 'value',
+                outputVar: 'choice',
+                indent: 0,
+            },
         ])
     })
 
     test('maps every remaining V1 effect to its current V2 equivalent', () => {
-        const source: triggerscript[] = [{
-            comment: 'all effects',
-            type: 'start',
-            conditions: [],
-            effect: [
-                { type: 'setvar', operator: '+=', var: 'count', value: '2' },
-                { type: 'cutchat', start: '1', end: '3' },
-                { type: 'modifychat', index: '0', value: 'edited' },
-                { type: 'runImgGen', value: 'image', negValue: 'bad', inputVar: 'imageResult' },
-                { type: 'extractRegex', value: 'abc', regex: '(a)', flags: 'g', result: '$1', inputVar: 'match' },
-                { type: 'checkSimilarity', source: 'query', value: 'a§b', inputVar: 'similar' },
-                { type: 'sendAIprompt' },
-                { type: 'systemprompt', location: 'historyend', value: 'system' },
-                { type: 'impersonate', role: 'char', value: 'hello' },
-                { type: 'command', value: '/command' },
-                { type: 'runtrigger', value: 'Another event' },
-            ],
-        }]
+        const source: triggerscript[] = [
+            {
+                comment: 'all effects',
+                type: 'start',
+                conditions: [],
+                effect: [
+                    { type: 'setvar', operator: '+=', var: 'count', value: '2' },
+                    { type: 'cutchat', start: '1', end: '3' },
+                    { type: 'modifychat', index: '0', value: 'edited' },
+                    { type: 'runImgGen', value: 'image', negValue: 'bad', inputVar: 'imageResult' },
+                    { type: 'extractRegex', value: 'abc', regex: '(a)', flags: 'g', result: '$1', inputVar: 'match' },
+                    { type: 'checkSimilarity', source: 'query', value: 'a§b', inputVar: 'similar' },
+                    { type: 'sendAIprompt' },
+                    { type: 'systemprompt', location: 'historyend', value: 'system' },
+                    { type: 'impersonate', role: 'char', value: 'hello' },
+                    { type: 'command', value: '/command' },
+                    { type: 'runtrigger', value: 'Another event' },
+                ],
+            },
+        ]
 
         const effects = migrateTriggerV1ToV2(source)[1].effect
         expect(effects.map(effect => effect.type)).toEqual([
@@ -108,9 +147,14 @@ describe('Trigger V1 conversion', () => {
     })
 
     test('creates a V2 header for an otherwise empty V1 collection', () => {
-        const source: triggerscript[] = [{
-            comment: 'empty', type: 'manual', conditions: [], effect: [],
-        }]
+        const source: triggerscript[] = [
+            {
+                comment: 'empty',
+                type: 'manual',
+                conditions: [],
+                effect: [],
+            },
+        ]
 
         const result = migrateTriggerV1ToV2(source)
 
@@ -119,16 +163,26 @@ describe('Trigger V1 conversion', () => {
     })
 
     test('does not mutate persisted input or rewrite Lua and existing V2 triggers', () => {
-        const source: triggerscript[] = [{
-            comment: '', type: 'manual', conditions: [],
-            effect: [{ type: 'v2Header', code: '', indent: 0 }],
-        }, {
-            comment: 'Current', type: 'manual', conditions: [],
-            effect: [{ type: 'v2ShowAlert', value: 'ok', valueType: 'value', indent: 0 }],
-        }, {
-            comment: 'Lua', type: 'start', conditions: [],
-            effect: [{ type: 'triggerlua', code: 'function onStart() end' }],
-        }]
+        const source: triggerscript[] = [
+            {
+                comment: '',
+                type: 'manual',
+                conditions: [],
+                effect: [{ type: 'v2Header', code: '', indent: 0 }],
+            },
+            {
+                comment: 'Current',
+                type: 'manual',
+                conditions: [],
+                effect: [{ type: 'v2ShowAlert', value: 'ok', valueType: 'value', indent: 0 }],
+            },
+            {
+                comment: 'Lua',
+                type: 'start',
+                conditions: [],
+                effect: [{ type: 'triggerlua', code: 'function onStart() end' }],
+            },
+        ]
         const snapshot = structuredClone(source)
 
         const result = migrateTriggerV1ToV2(source)
@@ -136,5 +190,4 @@ describe('Trigger V1 conversion', () => {
         expect(result).toBe(source)
         expect(source).toEqual(snapshot)
     })
-
 })

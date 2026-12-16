@@ -29,7 +29,7 @@ export interface ResponseBodyDetails {
 
 interface ParsedSseBlock {
     event: string | undefined
-    data: any
+    data: { type?: unknown; delta?: unknown } | undefined
     raw: string
 }
 
@@ -51,9 +51,7 @@ export function formatRequestBody(body: string): string {
     }
 }
 
-export function getResponseBodyDetails(
-    log: Pick<FetchLog, 'response' | 'url' | 'body'>,
-): ResponseBodyDetails | null {
+export function getResponseBodyDetails(log: Pick<FetchLog, 'response' | 'url' | 'body'>): ResponseBodyDetails | null {
     const detailBlocks = new Map<string, ParsedSseBlock[]>()
     const remainderBlocks: ParsedSseBlock[] = []
     for (const block of log.response.split(/\r\n\r\n|\n\n|\r\r/)) {
@@ -62,11 +60,12 @@ export function getResponseBodyDetails(
         const parsed = parseReadableSseBlock(trimmed)
         const dataType = typeof parsed.data?.type === 'string' ? parsed.data.type : undefined
 
-        const eventType = parsed.event && DETAIL_RESPONSE_EVENTS.has(parsed.event)
-            ? parsed.event
-            : dataType && DETAIL_RESPONSE_EVENTS.has(dataType)
-                ? dataType
-                : null
+        const eventType =
+            parsed.event && DETAIL_RESPONSE_EVENTS.has(parsed.event)
+                ? parsed.event
+                : dataType && DETAIL_RESPONSE_EVENTS.has(dataType)
+                  ? dataType
+                  : null
         if (eventType) {
             const blocks = detailBlocks.get(eventType) ?? []
             blocks.push(parsed)
@@ -106,29 +105,23 @@ function parseReadableSseBlock(raw: string): ParsedSseBlock {
 
 function formatReadableSseBlocks(blocks: ParsedSseBlock[], showEventName: boolean): string {
     // Delta fragments are most useful as the reconstructed text they produced.
-    if (
-        !showEventName
-        && blocks.length > 0
-        && blocks.every(block => typeof block.data?.delta === 'string')
-    ) {
+    if (!showEventName && blocks.length > 0 && blocks.every(block => typeof block.data?.delta === 'string')) {
         return blocks.map(block => block.data.delta).join('')
     }
 
-    return blocks.map(block => {
-        const content = block.data === undefined
-            ? block.raw
-            : formatReadableEventData(block.data)
-        return showEventName && block.event
-            ? `event: ${block.event}\n\n${content}`
-            : content
-    }).join('\n\n---\n\n')
+    return blocks
+        .map(block => {
+            const content = block.data === undefined ? block.raw : formatReadableEventData(block.data)
+            return showEventName && block.event ? `event: ${block.event}\n\n${content}` : content
+        })
+        .join('\n\n---\n\n')
 }
 
-function formatReadableEventData(data: any): string {
+function formatReadableEventData(data: unknown): string {
     return formatReadableValue(data, 0)
 }
 
-function formatReadableValue(value: any, depth: number): string {
+function formatReadableValue(value: unknown, depth: number): string {
     if (typeof value === 'string') return formatReadableString(value, depth)
     if (value === null || typeof value !== 'object') {
         return JSON.stringify(value)
@@ -161,23 +154,27 @@ function formatReadableString(value: string, depth: number): string {
         .join('\n')}`
 }
 
-function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' | 'body'>): any | null {
+function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' | 'body'>) {
     const chunks = parseSseJsonChunks(response)
     if (chunks.length === 0) return null
-    const isChatCompletionStream = chunks.every(chunk => chunk?.object === 'chat.completion.chunk')
-        || (isChatCompletionLog(log) && chunks.every(chunk => Array.isArray(chunk?.choices)))
+    const isChatCompletionStream =
+        chunks.every(chunk => chunk?.object === 'chat.completion.chunk') ||
+        (isChatCompletionLog(log) && chunks.every(chunk => Array.isArray(chunk?.choices)))
     if (!isChatCompletionStream) return null
 
     const first = chunks[0]
-    const choices = new Map<number, {
-        index: number
-        role?: string
-        content: string
-        reasoningContent: string
-        toolCalls: any[]
-        finishReason: string | null
-    }>()
-    let usage: any
+    const choices = new Map<
+        number,
+        {
+            index: number
+            role?: string
+            content: string
+            reasoningContent: string
+            toolCalls: StreamingToolCall[]
+            finishReason: string | null
+        }
+    >()
+    let usage: unknown
 
     for (const chunk of chunks) {
         if (chunk.usage) usage = chunk.usage
@@ -207,25 +204,52 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
         object: 'chat.completion',
         created: first.created,
         model: first.model,
-        choices: Array.from(choices.values()).sort((a, b) => a.index - b.index).map(choice => {
-            const message: any = {
-                role: choice.role ?? 'assistant',
-                content: choice.content,
-            }
-            if (choice.reasoningContent) message.reasoning_content = choice.reasoningContent
-            if (choice.toolCalls.length > 0) message.tool_calls = choice.toolCalls
-            return {
-                index: choice.index,
-                message,
-                finish_reason: choice.finishReason,
-            }
-        }),
+        choices: Array.from(choices.values())
+            .sort((a, b) => a.index - b.index)
+            .map(choice => {
+                const message: Record<string, unknown> = {
+                    role: choice.role ?? 'assistant',
+                    content: choice.content,
+                }
+                if (choice.reasoningContent) message.reasoning_content = choice.reasoningContent
+                if (choice.toolCalls.length > 0) message.tool_calls = choice.toolCalls
+                return {
+                    index: choice.index,
+                    message,
+                    finish_reason: choice.finishReason,
+                }
+            }),
         ...(usage ? { usage } : {}),
     }
 }
 
-function parseSseJsonChunks(response: string): any[] {
-    const chunks: any[] = []
+interface StreamingToolCall {
+    index?: number
+    id?: string
+    type?: string
+    function?: { name?: string; arguments?: string }
+}
+interface CompletionChunk {
+    object?: string
+    id?: string
+    created?: number
+    model?: string
+    usage?: unknown
+    choices?: {
+        index?: number
+        finish_reason?: string | null
+        delta?: {
+            role?: string
+            content?: string
+            reasoning_content?: string
+            reasoning?: string
+            tool_calls?: StreamingToolCall[]
+        }
+    }[]
+}
+
+function parseSseJsonChunks(response: string) {
+    const chunks: CompletionChunk[] = []
     for (const block of response.split(/\r\n\r\n|\n\n|\r\r/)) {
         const event = parseSseEventBlock(block)
         const data = event?.data.trim() ?? ''
@@ -252,7 +276,7 @@ function isChatCompletionLog(log: Pick<FetchLog, 'url' | 'body'>): boolean {
     }
 }
 
-function mergeStreamingToolCalls(target: any[], incoming: any[]) {
+function mergeStreamingToolCalls(target: StreamingToolCall[], incoming: StreamingToolCall[]) {
     for (const toolCall of incoming) {
         const index = Number.isInteger(toolCall.index) ? toolCall.index : target.length
         const existing = target[index] ?? {

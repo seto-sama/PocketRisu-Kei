@@ -1,9 +1,9 @@
 import { JsonRecord, jsonRowsBlob } from '../jsonExport'
 import { exportChatRows } from './chatProjections'
-import { getDatabase } from "./database.svelte";
-import { downloadFile } from "../globalApi.svelte";
-import { alertError, notifySuccess } from "../alert.svelte";
-import { language } from "src/lang";
+import { getDatabase } from './database.svelte'
+import { downloadFile } from '../globalApi.svelte'
+import { alertError, notifySuccess } from '../alert.svelte'
+import { language } from 'src/lang'
 
 async function* datasetEntries() {
     for await (const { owner, chat } of exportChatRows(getDatabase().characters)) {

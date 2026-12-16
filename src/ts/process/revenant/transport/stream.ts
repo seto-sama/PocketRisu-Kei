@@ -1,8 +1,8 @@
-import { BINARY_MESSAGE_CONTENT_TYPE, encodeGenerationRequest } from './protocol'
+import { encodeGenerationRequest } from './protocol'
 import {
     createRevenantGenerationAuth,
     getRevenantGenerationMetadata,
-    getRevenantGenerationSyncClientId,
+    generationRequest,
     requestRevenantJobCancel,
     setRevenantGenerationLocallyObserved,
     trackRevenantGenerationJob,
@@ -13,9 +13,7 @@ import {
     readDecodedChatEvents,
     type DecodedChatProgress,
 } from '../../../preset/adapter/decodedEvents'
-import type {
-    AdapterUsage,
-} from '../../../preset/adapter/types'
+import type { AdapterUsage } from '../../../preset/adapter/types'
 import type {
     RecoverableAuxiliaryJob,
     RecoverableGenerationJob,
@@ -66,9 +64,13 @@ export function subscribeRecoverableGeneration(
     // Paced like a local stream so a one-event-per-token tail cannot force a render per token.
     let snapshots!: ReadableStreamDefaultController<RecoveryProjectionSnapshot>
     const delivered = (async () => {
-        const reader = paceSnapshotStream(new ReadableStream<RecoveryProjectionSnapshot>({
-            start(sink) { snapshots = sink },
-        })).getReader()
+        const reader = paceSnapshotStream(
+            new ReadableStream<RecoveryProjectionSnapshot>({
+                start(sink) {
+                    snapshots = sink
+                },
+            }),
+        ).getReader()
         controller.signal.addEventListener('abort', () => void reader.cancel(), { once: true })
         try {
             while (true) {
@@ -99,14 +101,22 @@ export function subscribeRecoverableGeneration(
         await delivered
         if (!controller.signal.aborted) report()
     }
-    void openRecoverableJournalStream(job, controller.signal, value => {
-        terminal = value
-    }, finishCatchUp, handlers.onProviderStarted)
-        .then(stream => foldRecoverableEvents(job, stream, snapshot => {
-            if (snapshot.progress.usage) usage = snapshot.progress.usage
-            latest = snapshot
-            publishLatest()
-        }))
+    void openRecoverableJournalStream(
+        job,
+        controller.signal,
+        value => {
+            terminal = value
+        },
+        finishCatchUp,
+        handlers.onProviderStarted,
+    )
+        .then(stream =>
+            foldRecoverableEvents(job, stream, snapshot => {
+                if (snapshot.progress.usage) usage = snapshot.progress.usage
+                latest = snapshot
+                publishLatest()
+            }),
+        )
         .then(
             () => finish(() => handlers.onDone?.(terminal, usage)),
             error => finish(() => handlers.onError?.(error)),
@@ -117,9 +127,7 @@ export function subscribeRecoverableGeneration(
     }
 }
 
-export async function readRecoverableGenerationContent(
-    job: RecoverableJournalJob,
-): Promise<string> {
+export async function readRecoverableGenerationContent(job: RecoverableJournalJob): Promise<string> {
     if (job.projection?.content) return job.projection.content
     return foldRecoverableEvents(job, await openRecoverableJournalStream(job))
 }
@@ -129,8 +137,7 @@ async function foldRecoverableEvents(
     stream: ReadableStream<Uint8Array>,
     onSnapshot?: (snapshot: RecoveryProjectionSnapshot) => void,
 ): Promise<string> {
-    if (job.responseStatus !== undefined
-        && (job.responseStatus < 200 || job.responseStatus >= 300)) {
+    if (job.responseStatus !== undefined && (job.responseStatus < 200 || job.responseStatus >= 300)) {
         await stream.cancel()
         throw new Error(`Provider request failed with HTTP ${job.responseStatus}`)
     }
@@ -166,8 +173,7 @@ async function openRecoverableJournalStream(
     }
     let snapshot: Uint8Array | undefined = new Uint8Array(await snapshotResponse.arrayBuffer())
     const snapshotOffset = Number(snapshotResponse.headers.get('x-risu-journal-offset'))
-    if (!Number.isSafeInteger(snapshotOffset) || snapshotOffset < 0
-        || snapshotOffset !== snapshot.length) {
+    if (!Number.isSafeInteger(snapshotOffset) || snapshotOffset < 0 || snapshotOffset !== snapshot.length) {
         throw new Error('Invalid generation journal snapshot offset')
     }
     const liveStream = openRevenantJournalSocket({
@@ -186,73 +192,69 @@ async function openRecoverableJournalStream(
     const liveReader = liveStream.getReader()
     let snapshotConsumed = false
     // No prefetch: the second pull waits until the snapshot chunk is fully processed, giving one render.
-    return new ReadableStream<Uint8Array>({
-        async pull(controller) {
-            if (snapshot) {
-                const bytes = snapshot
-                snapshot = undefined
-                if (bytes.length > 0) {
-                    controller.enqueue(bytes)
-                    return
+    return new ReadableStream<Uint8Array>(
+        {
+            async pull(controller) {
+                if (snapshot) {
+                    const bytes = snapshot
+                    snapshot = undefined
+                    if (bytes.length > 0) {
+                        controller.enqueue(bytes)
+                        return
+                    }
                 }
-            }
-            if (!snapshotConsumed) {
-                snapshotConsumed = true
-                onSnapshotConsumed?.()
-            }
-            const next = await liveReader.read()
-            if (next.done) controller.close()
-            else controller.enqueue(next.value)
+                if (!snapshotConsumed) {
+                    snapshotConsumed = true
+                    onSnapshotConsumed?.()
+                }
+                const next = await liveReader.read()
+                if (next.done) controller.close()
+                else controller.enqueue(next.value)
+            },
+            cancel(reason) {
+                return liveReader.cancel(reason)
+            },
         },
-        cancel(reason) {
-            return liveReader.cancel(reason)
-        },
-    }, { highWaterMark: 0 })
+        { highWaterMark: 0 },
+    )
 }
 
-export async function fetchViaGenerationJob(url: string, arg: {
-    serverProviderAuth?: import('../../../network/transportTypes').ServerProviderAuth
-    responseDecoder?: import('../../../preset/adapter/types').AdapterResponseDecoder
-    method: string
-    headers: Record<string, string>
-    body?: Uint8Array
-    signal?: AbortSignal
-    requestTimeoutMs?: number
-    onJobCreated?: RevenantJobCreatedHandler
-    onProviderStarted?: (startedAt: number) => void
-    onTerminal?: (terminal: RevenantGenerationTerminal) => void
-    generationRequest: RevenantGenerationRequest
-}): Promise<Response> {
-    const auth = await createRevenantGenerationAuth()
-
-    const jobRes = await fetch('/api/generation/kometes', {
-        method: 'POST',
-        headers: {
-            'Content-Type': BINARY_MESSAGE_CONTENT_TYPE,
-            'risu-auth': auth,
-            'x-sync-client-id': getRevenantGenerationSyncClientId(),
-        },
-        body: encodeGenerationRequest({
-            url,
-            method: arg.method,
-            headers: arg.headers,
-            serverProviderAuth: arg.serverProviderAuth,
-            body: arg.body,
-            timeoutMs: arg.requestTimeoutMs,
-            heartbeatSec: defaultGenerationHeartbeatSec,
-            ...arg.generationRequest.job,
-            workflowId: arg.generationRequest.workflow?.workflowId,
-            workflowStepKey: arg.generationRequest.workflow?.stepKey,
-            workflowStepExecutionId: arg.generationRequest.workflow?.executionId,
-            workflowDependency: arg.generationRequest.workflow?.dependency,
-            workflowClientAction: arg.generationRequest.workflow?.clientAction,
-            responseDecoder: arg.responseDecoder ?? arg.generationRequest.job.responseDecoder,
-            ...(arg.generationRequest.job.chatId
-                ? getRevenantGenerationMetadata(arg.generationRequest.job.chatId)
-                : undefined),
-        }),
-        signal: arg.signal,
+export async function fetchViaGenerationJob(
+    url: string,
+    arg: {
+        serverProviderAuth?: import('../../../network/transportTypes').ServerProviderAuth
+        responseDecoder?: import('../../../preset/adapter/types').AdapterResponseDecoder
+        method: string
+        headers: Record<string, string>
+        body?: Uint8Array
+        signal?: AbortSignal
+        requestTimeoutMs?: number
+        onJobCreated?: RevenantJobCreatedHandler
+        onProviderStarted?: (startedAt: number) => void
+        onTerminal?: (terminal: RevenantGenerationTerminal) => void
+        generationRequest: RevenantGenerationRequest
+    },
+): Promise<Response> {
+    const { job, workflow } = arg.generationRequest
+    const body = encodeGenerationRequest({
+        url,
+        method: arg.method,
+        headers: arg.headers,
+        serverProviderAuth: arg.serverProviderAuth,
+        body: arg.body,
+        timeoutMs: arg.requestTimeoutMs,
+        heartbeatSec: defaultGenerationHeartbeatSec,
+        ...job,
+        workflowId: workflow?.workflowId,
+        workflowStepKey: workflow?.stepKey,
+        workflowStepExecutionId: workflow?.executionId,
+        workflowDependency: workflow?.dependency,
+        workflowClientAction: workflow?.clientAction,
+        responseDecoder: arg.responseDecoder ?? job.responseDecoder,
+        ...(job.chatId ? getRevenantGenerationMetadata(job.chatId) : undefined),
     })
+    const request = await generationRequest(body)
+    const jobRes = await fetch('/api/generation/kometes', { method: 'POST', ...request, signal: arg.signal })
 
     if (!jobRes.ok) {
         const payload = await readApiErrorPayload(jobRes)
@@ -267,16 +269,12 @@ export async function fetchViaGenerationJob(url: string, arg: {
         )
     }
 
-    const { jobId, createdAt, workflowId } = await jobRes.json() as {
+    const { jobId, createdAt, workflowId } = (await jobRes.json()) as {
         jobId?: unknown
         createdAt?: unknown
         workflowId?: string
     }
-    if (
-        typeof jobId !== 'string'
-        || typeof createdAt !== 'number'
-        || !Number.isFinite(createdAt)
-    ) {
+    if (typeof jobId !== 'string' || typeof createdAt !== 'number' || !Number.isFinite(createdAt)) {
         throw new Error('Invalid generation job registration response')
     }
     arg.onJobCreated?.(jobId, createdAt)
@@ -284,16 +282,16 @@ export async function fetchViaGenerationJob(url: string, arg: {
     if (workflowId) {
         observeRevenantWorkflowRequests(workflowId, arg.signal)
     }
-    if (arg.generationRequest.job.jobType === 'model' && arg.generationRequest.job.chatId) {
-        trackRevenantGenerationJob(arg.generationRequest.job.chatId, jobId)
+    if (job.jobType === 'model' && job.chatId) {
+        trackRevenantGenerationJob(job.chatId, jobId)
     }
     return openGenerationJobResponse(
         jobId,
-        auth,
+        request.headers['risu-auth'],
         arg.signal,
         arg.onProviderStarted,
         arg.onTerminal,
-        !arg.generationRequest.workflow?.workflowId,
+        !workflow?.workflowId,
         arg.responseDecoder ? 'events' : undefined,
     )
 }
@@ -322,19 +320,22 @@ function openGenerationJobResponse(
                 const decoded = format === 'events' && status >= 200 && status < 300
                 const bodyHeaders = decoded
                     ? {
-                        ...Object.fromEntries(Object.entries(headers)
-                            .filter(([key]) => !/^content-(type|length|encoding)$/i.test(key))),
-                        'content-type': 'application/x-ndjson',
-                    }
+                          ...Object.fromEntries(
+                              Object.entries(headers).filter(([key]) => !/^content-(type|length|encoding)$/i.test(key)),
+                          ),
+                          'content-type': 'application/x-ndjson',
+                      }
                     : headers
-                resolve(new Response(stream, {
-                    status,
-                    headers: {
-                        ...bodyHeaders,
-                        'x-risu-revenant-generation': '1',
-                        'x-risu-generation-job-id': jobId,
-                    },
-                }))
+                resolve(
+                    new Response(stream, {
+                        status,
+                        headers: {
+                            ...bodyHeaders,
+                            'x-risu-revenant-generation': '1',
+                            'x-risu-generation-job-id': jobId,
+                        },
+                    }),
+                )
             },
             onFatal(error) {
                 setRevenantGenerationLocallyObserved(jobId, false)

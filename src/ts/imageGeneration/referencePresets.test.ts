@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { getEnabledNAIReferencePresetIds, resolveNAIReferencePresets, type NAIReferencePreset } from './novelaiReference'
+import {
+    getEnabledNAIReferencePresetIds,
+    resolveNAIReferencePresets,
+    type NAIReferencePreset,
+} from './novelaiReference'
 import { normalizeImageReferencePresetState, type ImageReferencePresetDatabase } from './referencePresets'
 
 describe('image reference presets', () => {
     it('caps saved presets at 16 references and drops stale enabled ids', () => {
         const state = {
-            imageReferencePresets: [{
-                id: 'many', mode: 'other',
-                preciseReferences: Array.from({ length: 17 }, () => ({ id: 'same', type: 'style', strength: 1, fidelity: 1 })),
-            }],
+            imageReferencePresets: [
+                {
+                    id: 'many',
+                    mode: 'other',
+                    preciseReferences: Array.from({ length: 17 }, () => ({
+                        id: 'same',
+                        type: 'style',
+                        strength: 1,
+                        fidelity: 1,
+                    })),
+                },
+            ],
             imageReferencePresetIds: ['many', 'deleted', 'many'],
         } as unknown as ImageReferencePresetDatabase
 
@@ -24,22 +36,41 @@ describe('image reference presets', () => {
 
 describe('resolving enabled reference presets', () => {
     const precise = (id: string, count = 1): NAIReferencePreset => ({
-        id, name: id, mode: 'reference', vibeReferences: [],
+        id,
+        name: id,
+        mode: 'reference',
+        vibeReferences: [],
         preciseReferences: Array.from({ length: count }, (_, index) => ({
-            id: `${id}-${index}`, image: `assets/${id}.png`, type: 'style', strength: 1, fidelity: 1,
+            id: `${id}-${index}`,
+            image: `assets/${id}.png`,
+            type: 'style',
+            strength: 1,
+            fidelity: 1,
         })),
     })
     const vibe = (id: string, model: string): NAIReferencePreset => ({
-        id, name: id, mode: 'vibe', preciseReferences: [],
-        vibeReferences: [{
-            id, strength: 1,
-            data: {
-                identifier: 'novelai-vibe-transfer', version: 1, type: 'encoding',
-                id, name: id, image: '', thumbnail: '', createdAt: 0,
-                encodings: { [model]: { a: { encoding: id, params: { information_extracted: 1 } } } },
-                importInfo: { model, information_extracted: 1, strength: 1 },
+        id,
+        name: id,
+        mode: 'vibe',
+        preciseReferences: [],
+        vibeReferences: [
+            {
+                id,
+                strength: 1,
+                data: {
+                    identifier: 'novelai-vibe-transfer',
+                    version: 1,
+                    type: 'encoding',
+                    id,
+                    name: id,
+                    image: '',
+                    thumbnail: '',
+                    createdAt: 0,
+                    encodings: { [model]: { a: { encoding: id, params: { information_extracted: 1 } } } },
+                    importInfo: { model, information_extracted: 1, strength: 1 },
+                },
             },
-        }],
+        ],
     })
 
     it('applies global presets before chat presets, deduplicates them and skips ones exceeding the total limit', () => {
@@ -62,22 +93,32 @@ describe('resolving enabled reference presets', () => {
         const resolved = resolveNAIReferencePresets(presets, ['empty', 'vibe', 'precise'], 'nai-diffusion-4-5-full')
 
         expect(resolved).toMatchObject({
-            mode: 'vibe', appliedIds: ['vibe'], preciseReferences: [], vibeReferences: presets[1].vibeReferences,
+            mode: 'vibe',
+            appliedIds: ['vibe'],
+            preciseReferences: [],
+            vibeReferences: presets[1].vibeReferences,
         })
     })
 
-    it.each(['nai-diffusion-4-5-full', 'nai-diffusion-5-full'])('skips incompatible vibes without blocking precise references for %s', model => {
-        const presets = [vibe('v4-only', 'v4full'), precise('style', 10)]
+    it.each(['nai-diffusion-4-5-full', 'nai-diffusion-5-full'])(
+        'skips incompatible vibes without blocking precise references for %s',
+        model => {
+            const presets = [vibe('v4-only', 'v4full'), precise('style', 10)]
 
-        const resolved = resolveNAIReferencePresets(presets, ['v4-only', 'style'], model)
+            const resolved = resolveNAIReferencePresets(presets, ['v4-only', 'style'], model)
 
-        expect(resolved).toMatchObject({ mode: 'reference', appliedIds: ['style'], count: 10 })
-    })
+            expect(resolved).toMatchObject({ mode: 'reference', appliedIds: ['style'], count: 10 })
+        },
+    )
 
     it('returns no references for a model that supports neither mode', () => {
         const presets = [vibe('vibe', 'v4full'), precise('style')]
 
-        expect(resolveNAIReferencePresets(presets, ['vibe', 'style'], 'nai-diffusion-3'))
-            .toMatchObject({ preciseReferences: [], vibeReferences: [], appliedIds: [], count: 0 })
+        expect(resolveNAIReferencePresets(presets, ['vibe', 'style'], 'nai-diffusion-3')).toMatchObject({
+            preciseReferences: [],
+            vibeReferences: [],
+            appliedIds: [],
+            count: 0,
+        })
     })
 })

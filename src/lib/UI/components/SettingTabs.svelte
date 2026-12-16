@@ -1,16 +1,16 @@
 <script lang="ts">
-    import { Tabs, mergeProps } from 'bits-ui';
-    import { cn } from 'src/lib/utils';
-    import Tooltip from './Tooltip.svelte';
-    import type { Snippet } from 'svelte';
-    import MiniSettingsPopup from './MiniSettingsPopup.svelte';
+    import { Tabs, mergeProps } from 'bits-ui'
+    import { cn } from 'src/lib/utils'
+    import Tooltip from './Tooltip.svelte'
+    import type { Snippet } from 'svelte'
+    import MiniSettingsPopup from './MiniSettingsPopup.svelte'
 
     interface Tab {
-        label: string;
-        value: number;
-        description?: string;
-        contextMenu?: Snippet;
-        onContextMenuOpen?: () => void;
+        label: string
+        value: number
+        description?: string
+        contextMenu?: Snippet
+        onContextMenuOpen?: () => void
     }
 
     let {
@@ -19,11 +19,11 @@
         className = '',
         control,
     }: {
-        tabs: Tab[];
-        selected?: number;
-        className?: string;
-        control?: Snippet;
-    } = $props();
+        tabs: Tab[]
+        selected?: number
+        className?: string
+        control?: Snippet
+    } = $props()
 </script>
 
 {#snippet tabContent(tab: Tab)}
@@ -45,9 +45,7 @@
             <button
                 {...mergeProps(props, tabProps)}
                 class="relative px-4 py-2 text-sm whitespace-nowrap shrink-0 transition-colors
-                    {selected === tab.value
-                        ? 'text-maintext'
-                        : 'text-subtext risu-interactive-foreground'}"
+                    {selected === tab.value ? 'text-maintext' : 'text-subtext risu-interactive-foreground'}"
             >
                 {tab.label}
                 {#if selected === tab.value}
@@ -60,9 +58,9 @@
 
 <Tabs.Root
     value={String(selected)}
-    onValueChange={(value) => selected = Number(value)}
+    onValueChange={value => (selected = Number(value))}
     activationMode="manual"
-    class={cn("flex w-full items-center gap-2 border-b border-darkborderc mb-4", className)}
+    class={cn('flex w-full items-center gap-2 border-b border-darkborderc mb-4', className)}
 >
     <Tabs.List class="setting-tabs flex min-w-0 flex-1 overflow-x-auto">
         {#each tabs as tab}

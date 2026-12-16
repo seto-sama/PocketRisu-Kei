@@ -13,16 +13,34 @@ beforeEach(() => {
     clearUndoHistory()
     vi.clearAllMocks()
     mocks.DBState.db = {
-        modules: [{ id: 'module-1', name: 'one' }, { id: 'module-2', name: 'two' }],
+        modules: [
+            { id: 'module-1', name: 'one' },
+            { id: 'module-2', name: 'two' },
+        ],
         enabledModules: ['module-1', 'module-2'],
         personaEnabledModules: { persona: ['module-1'] },
         moduleModelBindings: { 'module-1': 'model' },
-        characters: [{ chaId: 'character-1', name: 'name', modules: ['module-1'], chats: [{ id: 'chat', modules: ['module-1', 'module-2'] }] }],
-        activePromptPresetId: 'preset-1', botPresets: [{ id: 'preset-1' }, { id: 'preset-2' }],
-        promptTemplate: [{ type: 'plain', role: 'system', text: 'first' }, { type: 'chat', rangeStart: 0, rangeEnd: 'end' }],
-        plugins: [{ name: 'plugin-1', script: 'code', enabled: true }, { name: 'plugin-2', script: 'other' }],
+        characters: [
+            {
+                chaId: 'character-1',
+                name: 'name',
+                modules: ['module-1'],
+                chats: [{ id: 'chat', modules: ['module-1', 'module-2'] }],
+            },
+        ],
+        activePromptPresetId: 'preset-1',
+        botPresets: [{ id: 'preset-1' }, { id: 'preset-2' }],
+        promptTemplate: [
+            { type: 'plain', role: 'system', text: 'first' },
+            { type: 'chat', rangeStart: 0, rangeEnd: 'end' },
+        ],
+        plugins: [
+            { name: 'plugin-1', script: 'code', enabled: true },
+            { name: 'plugin-2', script: 'other' },
+        ],
         currentPluginProvider: 'plugin-1',
-        sidebarMenuOrder: ['home', 'plugin-menu', 'other-menu'], sidebarMenuHidden: ['plugin-menu'],
+        sidebarMenuOrder: ['home', 'plugin-menu', 'other-menu'],
+        sidebarMenuHidden: ['plugin-menu'],
         sidebarMenuPluginOwners: { 'plugin-menu': 'plugin-1', 'other-menu': 'plugin-2' },
         pluginCustomStorage: { userData: 'keep me' },
     }

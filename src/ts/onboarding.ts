@@ -56,7 +56,7 @@ export function parseMultipleValue(value: string | undefined): string[] {
     try {
         const parsed = JSON.parse(value)
         if (Array.isArray(parsed)) {
-            return parsed.map((v) => String(v))
+            return parsed.map(v => String(v))
         }
     } catch {}
     return [value]
@@ -66,7 +66,7 @@ export function stringifyMultipleValue(values: string[]): string {
     return JSON.stringify(values)
 }
 
-export function getOptionValue(option: { label: string, value: string }): string {
+export function getOptionValue(option: { label: string; value: string }): string {
     return option.value !== '' ? option.value : option.label
 }
 
@@ -92,7 +92,10 @@ export function isQuestionAnswered(question: OnboardingQuestion, answers: Record
     return !!value && value.trim() !== ''
 }
 
-export async function applyOnboardingAnswers(target: ChatWorkingCopyTarget, answers: Record<string, string>): Promise<boolean> {
+export async function applyOnboardingAnswers(
+    target: ChatWorkingCopyTarget,
+    answers: Record<string, string>,
+): Promise<boolean> {
     const origin = resolveTriggerOrigin(target)
     if (!origin || origin.chat._placeholder) {
         return false
@@ -102,7 +105,7 @@ export async function applyOnboardingAnswers(target: ChatWorkingCopyTarget, answ
     for (const [varName, value] of entries) {
         setChatVarOf(chat, varName, value)
     }
-    if (!await commitTriggerChat(target, chat)) {
+    if (!(await commitTriggerChat(target, chat))) {
         return false
     }
     // Rendered messages and background HTML may read the new variables.
@@ -126,17 +129,19 @@ export function normalizeOnboarding(raw: unknown): CharacterOnboarding | undefin
         description: str(data.description),
         html: str(data.html),
         floatingButton: data.floatingButton === true,
-        questions: questions.filter((q) => q && typeof q === 'object').map((q) => ({
-            id: str(q.id) || createEntityId(),
-            title: str(q.title),
-            description: str(q.description),
-            type: q.type === 'multiple' || q.type === 'text' ? q.type : 'single',
-            varName: str(q.varName),
-            required: q.required === true,
-            placeholder: str(q.placeholder),
-            options: (Array.isArray(q.options) ? q.options : [])
-                .filter((o) => o && typeof o === 'object')
-                .map((o) => ({ label: str(o.label), value: str(o.value) })),
-        })),
+        questions: questions
+            .filter(q => q && typeof q === 'object')
+            .map(q => ({
+                id: str(q.id) || createEntityId(),
+                title: str(q.title),
+                description: str(q.description),
+                type: q.type === 'multiple' || q.type === 'text' ? q.type : 'single',
+                varName: str(q.varName),
+                required: q.required === true,
+                placeholder: str(q.placeholder),
+                options: (Array.isArray(q.options) ? q.options : [])
+                    .filter(o => o && typeof o === 'object')
+                    .map(o => ({ label: str(o.label), value: str(o.value) })),
+            })),
     }
 }

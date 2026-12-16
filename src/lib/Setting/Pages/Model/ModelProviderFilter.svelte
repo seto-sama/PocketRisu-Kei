@@ -1,83 +1,88 @@
 <script lang="ts">
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    import { ListFilterIcon, SearchIcon } from "@lucide/svelte";
-    import { language } from "src/lang";
-    import { DBState } from "src/ts/stores.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
+    import { ListFilterIcon, SearchIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import { DBState } from 'src/ts/stores.svelte'
     import {
         getOfficialRegistry,
         getOfficialRegistryId,
         listFilterableProviderGroups,
         resolveProviderFilterHiddenIds,
-    } from "src/ts/preset/registry";
-    import Button from "../../../UI/components/Button.svelte";
-    import Dialog from "../../../UI/components/Dialog.svelte";
-    import Input from "../../../UI/components/Input.svelte";
-    import Switch from "../../../UI/components/Switch.svelte";
-    import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
+    } from 'src/ts/preset/registry'
+    import Button from '../../../UI/components/Button.svelte'
+    import Dialog from '../../../UI/components/Dialog.svelte'
+    import Input from '../../../UI/components/Input.svelte'
+    import Switch from '../../../UI/components/Switch.svelte'
+    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
 
-    let open = $state(false);
-    let query = $state("");
-    let draftHiddenProviderIds = $state<string[]>([]);
+    let open = $state(false)
+    let query = $state('')
+    let draftHiddenProviderIds = $state<string[]>([])
 
-    const registry = $derived(getOfficialRegistry());
-    const providers = $derived(listFilterableProviderGroups(registry, getOfficialRegistryId()));
-    const hiddenProviderIds = $derived(resolveProviderFilterHiddenIds(
-        providers.map(provider => provider.id),
-        DBState.db.modelProfileVisibleProviderIds,
-        DBState.db.modelProfileProviderFilterInitialized === true,
-        DBState.db.modelProfileHiddenProviderIds,
-    ));
-    const draftHiddenProviderSet = $derived(new Set(draftHiddenProviderIds));
+    const registry = $derived(getOfficialRegistry())
+    const providers = $derived(listFilterableProviderGroups(registry, getOfficialRegistryId()))
+    const hiddenProviderIds = $derived(
+        resolveProviderFilterHiddenIds(
+            providers.map(provider => provider.id),
+            DBState.db.modelProfileVisibleProviderIds,
+            DBState.db.modelProfileProviderFilterInitialized === true,
+            DBState.db.modelProfileHiddenProviderIds,
+        ),
+    )
+    const draftHiddenProviderSet = $derived(new Set(draftHiddenProviderIds))
     const visibleProviderCount = $derived(
         providers.reduce((count, provider) => count + (hiddenProviderIds.has(provider.id) ? 0 : 1), 0),
-    );
+    )
     const filteredProviders = $derived.by(() => {
-        const normalized = query.trim().toLowerCase();
-        if (!normalized) return providers;
-        return providers.filter(provider =>
-            provider.label.toLowerCase().includes(normalized)
-            || provider.id.toLowerCase().includes(normalized)
-        );
-    });
+        const normalized = query.trim().toLowerCase()
+        if (!normalized) return providers
+        return providers.filter(
+            provider =>
+                provider.label.toLowerCase().includes(normalized) || provider.id.toLowerCase().includes(normalized),
+        )
+    })
 
     function writeHiddenProviderIds(next: Set<string>) {
-        DBState.db.modelProfileProviderFilterInitialized = true;
-        const currentProviderIds = new Set(providers.map(provider => provider.id));
-        const temporarilyMissingVisibleIds = (DBState.db.modelProfileVisibleProviderIds ?? [])
-            .filter(providerId => !currentProviderIds.has(providerId));
-        DBState.db.modelProfileVisibleProviderIds = [...new Set([
-            ...temporarilyMissingVisibleIds,
-            ...providers.filter(provider => !next.has(provider.id)).map(provider => provider.id),
-        ])].sort();
-        delete DBState.db.modelProfileHiddenProviderIds;
+        DBState.db.modelProfileProviderFilterInitialized = true
+        const currentProviderIds = new Set(providers.map(provider => provider.id))
+        const temporarilyMissingVisibleIds = (DBState.db.modelProfileVisibleProviderIds ?? []).filter(
+            providerId => !currentProviderIds.has(providerId),
+        )
+        DBState.db.modelProfileVisibleProviderIds = [
+            ...new Set([
+                ...temporarilyMissingVisibleIds,
+                ...providers.filter(provider => !next.has(provider.id)).map(provider => provider.id),
+            ]),
+        ].sort()
+        delete DBState.db.modelProfileHiddenProviderIds
     }
 
     function setProviderVisible(providerId: string, visible: boolean) {
-        const next = new Set(draftHiddenProviderSet);
-        if (visible) next.delete(providerId);
-        else next.add(providerId);
-        draftHiddenProviderIds = [...next].sort();
+        const next = new Set(draftHiddenProviderSet)
+        if (visible) next.delete(providerId)
+        else next.add(providerId)
+        draftHiddenProviderIds = [...next].sort()
     }
 
     function setAllProvidersVisible(visible: boolean) {
         if (visible) {
-            draftHiddenProviderIds = [];
-            return;
+            draftHiddenProviderIds = []
+            return
         }
-        const next = new Set(draftHiddenProviderSet);
-        for (const provider of providers) next.add(provider.id);
-        draftHiddenProviderIds = [...next].sort();
+        const next = new Set(draftHiddenProviderSet)
+        for (const provider of providers) next.add(provider.id)
+        draftHiddenProviderIds = [...next].sort()
     }
 
     function openDialog() {
-        query = "";
-        draftHiddenProviderIds = [...hiddenProviderIds].sort();
-        open = true;
+        query = ''
+        draftHiddenProviderIds = [...hiddenProviderIds].sort()
+        open = true
     }
 
     function saveDialog() {
-        writeHiddenProviderIds(new Set(draftHiddenProviderSet));
-        open = false;
+        writeHiddenProviderIds(new Set(draftHiddenProviderSet))
+        open = false
     }
 </script>
 
@@ -98,12 +103,7 @@
     </Button>
 </div>
 
-<Dialog
-    bind:open
-    size="lg"
-    contentClass="overflow-hidden"
-    bodyClass="flex min-h-0 flex-col gap-4"
->
+<Dialog bind:open size="lg" contentClass="overflow-hidden" bodyClass="flex min-h-0 flex-col gap-4">
     {#snippet title()}{language.modelProviderFilterDialogTitle}{/snippet}
     {#snippet description()}{language.modelProviderFilterDialogDescription}{/snippet}
 
@@ -149,7 +149,7 @@
                             <Switch
                                 checked={!draftHiddenProviderSet.has(provider.id)}
                                 ariaLabel={`${provider.label}: ${language.modelProviderFilter}`}
-                                onCheckedChange={(checked) => setProviderVisible(provider.id, checked)}
+                                onCheckedChange={checked => setProviderVisible(provider.id, checked)}
                             />
                         {/snippet}
                     </SettingLayout>

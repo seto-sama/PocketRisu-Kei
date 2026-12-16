@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { decode, encode } from 'msgpackr';
+import { decode, encode } from './utils/messagePack.js';
 import { decodeRisuSave, encodeRisuSave, decompressBuffer } from './utils/risuSave.js';
 import {
     exportPromptPresetSelection,

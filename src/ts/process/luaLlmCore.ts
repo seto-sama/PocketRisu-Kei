@@ -1,7 +1,12 @@
 import type { ModelModeExtended } from './revenant/types.ts'
 
-export const LUA_AX_LLM_MODES = ['memory', 'otherAx', 'submodel', 'translate'] as const satisfies readonly ModelModeExtended[]
-export type LuaAxLlmMode = typeof LUA_AX_LLM_MODES[number]
+export const LUA_AX_LLM_MODES = [
+    'memory',
+    'otherAx',
+    'submodel',
+    'translate',
+] as const satisfies readonly ModelModeExtended[]
+export type LuaAxLlmMode = (typeof LUA_AX_LLM_MODES)[number]
 
 /** The emotion auxiliary slot was retired; callers that still ask for it get otherAx. */
 export function retireEmotionMode<T>(mode: T): T | 'otherAx' {
@@ -30,11 +35,9 @@ export function normalizeLuaLlmPrompt(value: unknown): LuaLlmMessage[] {
     const parsed = typeof value === 'string' ? JSON.parse(value) : value
     if (!Array.isArray(parsed)) throw new TypeError('Lua LLM prompt must be an array')
     return parsed.map(item => {
-        const source = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+        const source = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
         const rawRole = String(source.role ?? 'assistant')
-        const role = rawRole === 'system' || rawRole === 'sys' ? 'system'
-            : rawRole === 'user' ? 'user'
-                : 'assistant'
+        const role = rawRole === 'system' || rawRole === 'sys' ? 'system' : rawRole === 'user' ? 'user' : 'assistant'
         return { role, content: String(source.content ?? source.data ?? '') }
     })
 }
@@ -42,8 +45,12 @@ export function normalizeLuaLlmPrompt(value: unknown): LuaLlmMessage[] {
 function stableJson(value: unknown): string {
     return JSON.stringify(value, (_key, item) =>
         item && typeof item === 'object' && !Array.isArray(item)
-            ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
-            : item
+            ? Object.fromEntries(
+                  Object.keys(item)
+                      .sort()
+                      .map(key => [key, item[key]]),
+              )
+            : item,
     )
 }
 
@@ -60,11 +67,8 @@ export function parseLuaLlmOptions(value: unknown): Record<string, unknown> {
     if (!value) return {}
     try {
         const parsed = typeof value === 'string' ? JSON.parse(value) : value
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-            ? parsed as Record<string, unknown>
-            : {}
-    }
-    catch {
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+    } catch {
         return {}
     }
 }
@@ -86,7 +90,7 @@ export function extractLuaLlmInlays(message: LuaLlmMessage): {
 
 export function normalizeLuaLlmResult(value: unknown): LuaLlmResult {
     if (value && typeof value === 'object') {
-        const source = value as { success?: unknown, result?: unknown }
+        const source = value as { success?: unknown; result?: unknown }
         if (typeof source.success === 'boolean') {
             return { success: source.success, result: String(source.result ?? '') }
         }

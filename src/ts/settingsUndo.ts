@@ -29,9 +29,11 @@ export function deleteModuleWithUndo(id: string): void {
     const result = removePresetItem(db.modules, -1, id, 0)
     if (!result.changed) return
     const before = moduleState()
-    const affectedCharacters = before.characters.filter(character =>
-        character.modules?.includes(id) || character.chats.some(chat => chat.modules?.includes(id)),
-    ).map(character => character.chaId)
+    const affectedCharacters = before.characters
+        .filter(
+            character => character.modules?.includes(id) || character.chats.some(chat => chat.modules?.includes(id)),
+        )
+        .map(character => character.chaId)
     db.enabledModules = db.enabledModules.filter(moduleId => moduleId !== id)
     for (const [personaId, modules] of Object.entries(db.personaEnabledModules ?? {})) {
         db.personaEnabledModules[personaId] = modules.filter(moduleId => moduleId !== id)
@@ -44,7 +46,7 @@ export function deleteModuleWithUndo(id: string): void {
         before,
         after: moduleState(),
         read: moduleState,
-        write: async (restored) => {
+        write: async restored => {
             const db = DBState.db
             db.modules = restored.modules
             db.enabledModules = restored.enabledModules
@@ -121,9 +123,11 @@ export async function deletePluginWithUndo(name: string): Promise<void> {
     recordPatchUndo({
         before,
         after,
-        prepare: async () => { await unloaded.catch(() => {}) },
+        prepare: async () => {
+            await unloaded.catch(() => {})
+        },
         read: () => pluginState(name),
-        write: async (restored) => {
+        write: async restored => {
             const { plugin, ...preferences } = restored
             Object.assign(DBState.db, preferences)
             if (!DBState.db.plugins.some(item => item.name === name)) {

@@ -13,7 +13,7 @@ export const PLUGIN_MODEL_ID_PREFIX = 'pluginmodel:::'
 export const PLUGIN_REGISTRY_ID = 'plugins'
 export const PLUGIN_PROVIDER_BASE_ID = 'developer-plugin'
 
-const DEFAULT_PARAMETERS = [
+export const DEFAULT_PLUGIN_PARAMETERS = [
     'temperature',
     'top_p',
     'frequency_penalty',
@@ -156,9 +156,7 @@ export interface PluginModelDefinition {
 }
 
 function providerNameFromModelId(id: string): string {
-    return id.startsWith(PLUGIN_MODEL_ID_PREFIX)
-        ? id.slice(PLUGIN_MODEL_ID_PREFIX.length)
-        : id
+    return id.startsWith(PLUGIN_MODEL_ID_PREFIX) ? id.slice(PLUGIN_MODEL_ID_PREFIX.length) : id
 }
 
 // Keep API 2.x providers out of presets for security compatibility.
@@ -180,14 +178,14 @@ export function listPluginModels(metadata: readonly LLMModel[]): PluginModelDefi
 }
 
 function parameterKeys(model?: LLMModel): string[] {
-    const supported = model?.parameters?.length ? model.parameters : [...DEFAULT_PARAMETERS]
-    return ['max_tokens', ...supported].filter((key, index, all) =>
-        PARAMETER_SCHEMA[key] !== undefined && all.indexOf(key) === index
+    const supported = model?.parameters?.length ? model.parameters : DEFAULT_PLUGIN_PARAMETERS
+    return ['max_tokens', ...supported].filter(
+        (key, index, all) => PARAMETER_SCHEMA[key] !== undefined && all.indexOf(key) === index,
     )
 }
 
 function buildSchema(model?: LLMModel): RegistryFieldSchema[] {
-    return parameterKeys(model).map((key) => ({
+    return parameterKeys(model).map(key => ({
         key,
         ...PARAMETER_SCHEMA[key],
         // Reuse body mapping so prompt-parameter overrides reach plugins.
@@ -245,16 +243,26 @@ function buildUiFields(schema: RegistryFieldSchema[]): RegistryUiField[] {
 function toRegistryTokenizer(tokenizer: LLMTokenizer | undefined): RegistryTokenizer | undefined {
     switch (tokenizer) {
         case LLMTokenizer.tiktokenCl100kBase:
-        case LLMTokenizer.tiktokenO200Base: return 'tik'
-        case LLMTokenizer.Mistral: return 'mistral'
-        case LLMTokenizer.Llama: return 'llama'
-        case LLMTokenizer.Llama3: return 'llama3'
-        case LLMTokenizer.NovelAI: return 'novelai'
-        case LLMTokenizer.Claude: return 'claude'
-        case LLMTokenizer.NovelList: return 'novellist'
-        case LLMTokenizer.Gemma: return 'gemma'
-        case LLMTokenizer.DeepSeek: return 'deepseek'
-        default: return undefined
+        case LLMTokenizer.tiktokenO200Base:
+            return 'tik'
+        case LLMTokenizer.Mistral:
+            return 'mistral'
+        case LLMTokenizer.Llama:
+            return 'llama'
+        case LLMTokenizer.Llama3:
+            return 'llama3'
+        case LLMTokenizer.NovelAI:
+            return 'novelai'
+        case LLMTokenizer.Claude:
+            return 'claude'
+        case LLMTokenizer.NovelList:
+            return 'novellist'
+        case LLMTokenizer.Gemma:
+            return 'gemma'
+        case LLMTokenizer.DeepSeek:
+            return 'deepseek'
+        default:
+            return undefined
     }
 }
 
@@ -262,10 +270,7 @@ function profileId(providerName: string): string {
     return `plugin:${providerName}`
 }
 
-export function buildPluginRegistry(
-    definitions: readonly PluginModelDefinition[],
-    description: string,
-): RegistryCache {
+export function buildPluginRegistry(definitions: readonly PluginModelDefinition[], description: string): RegistryCache {
     const profiles: Record<string, ModelProfile> = {}
 
     for (const definition of definitions) {
@@ -282,9 +287,7 @@ export function buildPluginRegistry(
             endpoint: { kind: 'static', url: `plugin://${encodeURIComponent(definition.providerName)}` },
             auth: { kind: 'none', fields: [] },
             defaults: Object.fromEntries(
-                schema
-                    .filter((field) => field.default !== undefined)
-                    .map((field) => [field.key, field.default]),
+                schema.filter(field => field.default !== undefined).map(field => [field.key, field.default]),
             ),
             schema,
             uiSchema: {
@@ -295,9 +298,7 @@ export function buildPluginRegistry(
                 ],
                 fields: buildUiFields(schema),
             },
-            capabilities: definition.metadata?.flags.includes(LLMFlags.hasStreaming)
-                ? ['streaming']
-                : [],
+            capabilities: definition.metadata?.flags.includes(LLMFlags.hasStreaming) ? ['streaming'] : [],
             recommendedTokenizer: toRegistryTokenizer(definition.metadata?.tokenizer),
             sourceUrls: [],
         }
@@ -329,13 +330,16 @@ export function buildPluginRegistry(
     }
 }
 
-export function pluginPresetAbilityDefaults(modelId: string, metadata: readonly LLMModel[]): {
+export function pluginPresetAbilityDefaults(
+    modelId: string,
+    metadata: readonly LLMModel[],
+): {
     foldSystemPrompt?: boolean
     keepFirstSystemPrompt?: boolean
     alternateRole?: boolean
     startWithUserInput?: boolean
 } {
-    const model = metadata.find((entry) => entry.id === modelId)
+    const model = metadata.find(entry => entry.id === modelId)
     const flags = model?.flags ?? [LLMFlags.hasFullSystemPrompt]
     return {
         foldSystemPrompt: !flags.includes(LLMFlags.hasFullSystemPrompt),
@@ -364,7 +368,7 @@ export function pluginArgumentValues(
         if (!PARAMETER_SCHEMA[field.key]) continue
         const value = Object.prototype.hasOwnProperty.call(userValues, field.key)
             ? userValues[field.key]
-            : field.default ?? profile.defaults[field.key]
+            : (field.default ?? profile.defaults[field.key])
         if (value !== undefined) out[field.key] = value
     }
     return out

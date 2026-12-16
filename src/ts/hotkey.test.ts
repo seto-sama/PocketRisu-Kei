@@ -2,7 +2,6 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-
 vi.mock('./alert.svelte', async () => {
     return {
         alertRequestData: vi.fn(),
@@ -20,12 +19,28 @@ vi.mock('./stores.svelte', () => {
     const selIdState = { selId: -1 }
     return {
         settingsMenu: { adminStats: 0 },
-        uiState: { botMakerMode: false, safeMode: false, sidebarDevTool: false, sideBarOpen: true, settingsOpen: false },
-        overlayState: { hypaV3PresetListOpen: false, modelPresetListOpen: false, personaListOpen: false, presetListOpen: false, themePresetListOpen: false, realmOpen: false, personaSelectCallback: null },
+        uiState: {
+            botMakerMode: false,
+            safeMode: false,
+            sidebarDevTool: false,
+            sideBarOpen: true,
+            settingsOpen: false,
+        },
+        overlayState: {
+            hypaV3PresetListOpen: false,
+            modelPresetListOpen: false,
+            personaListOpen: false,
+            presetListOpen: false,
+            themePresetListOpen: false,
+            realmOpen: false,
+            personaSelectCallback: null,
+        },
         QuickSettings: { open: false, index: 0 },
         popUpEditorStore: { open: false },
         selIdState,
-        selectCharacter: (id: number) => { selIdState.selId = id },
+        selectCharacter: (id: number) => {
+            selIdState.selId = id
+        },
     }
 })
 vi.mock('src/lang', () => ({ language: {} }))
@@ -41,11 +56,7 @@ import { onPopupEditorRequest } from './gui/editableField'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
 import { getDatabase } from './storage/database.svelte'
-import {
-    QuickSettings,
-    uiState,
-    selectCharacter,
-} from './stores.svelte'
+import { QuickSettings, uiState, selectCharacter } from './stores.svelte'
 
 afterEach(() => {
     document.body.replaceChildren()
@@ -58,22 +69,27 @@ describe('hotkeyMatches', () => {
     it('requires an exact, case-insensitive modifier match', () => {
         const hotkey = { key: 'R', ctrl: true, alt: true, action: 'reroll' }
 
-        expect(hotkeyMatches(
-            hotkey,
-            new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true }),
-        )).toBe(true)
-        expect(hotkeyMatches(
-            hotkey,
-            new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true, shiftKey: true }),
-        )).toBe(false)
-        expect(hotkeyMatches(
-            { key: 'v', shift: true, meta: true, action: 'keiClipboard' },
-            new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
-        )).toBe(false)
-        expect(hotkeyMatches(
-            { key: 'v', shift: true, meta: true, action: 'keiClipboard' },
-            new KeyboardEvent('keydown', { key: 'V', shiftKey: true, metaKey: true }),
-        )).toBe(true)
+        expect(hotkeyMatches(hotkey, new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true }))).toBe(
+            true,
+        )
+        expect(
+            hotkeyMatches(
+                hotkey,
+                new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true, shiftKey: true }),
+            ),
+        ).toBe(false)
+        expect(
+            hotkeyMatches(
+                { key: 'v', shift: true, meta: true, action: 'keiClipboard' },
+                new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
+            ),
+        ).toBe(false)
+        expect(
+            hotkeyMatches(
+                { key: 'v', shift: true, meta: true, action: 'keiClipboard' },
+                new KeyboardEvent('keydown', { key: 'V', shiftKey: true, metaKey: true }),
+            ),
+        ).toBe(true)
     })
 
     it('does not capture unmodified or Shift-only keys while typing in an input', () => {
@@ -81,21 +97,24 @@ describe('hotkeyMatches', () => {
         document.body.appendChild(input)
         input.focus()
 
-        expect(hotkeyMatches(
-            { key: ' ', action: 'focusInput' },
-            new KeyboardEvent('keydown', { key: ' ' }),
-        )).toBe(false)
-        expect(hotkeyMatches(
-            { key: 'v', shift: true, action: 'keiClipboard' },
-            new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
-        )).toBe(false)
+        expect(hotkeyMatches({ key: ' ', action: 'focusInput' }, new KeyboardEvent('keydown', { key: ' ' }))).toBe(
+            false,
+        )
+        expect(
+            hotkeyMatches(
+                { key: 'v', shift: true, action: 'keiClipboard' },
+                new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
+            ),
+        ).toBe(false)
     })
 
     it('does not match a disabled hotkey', () => {
-        expect(hotkeyMatches(
-            { key: 'g', ctrl: true, disabled: true, action: 'scrollToActiveChar' },
-            new KeyboardEvent('keydown', { key: 'g', ctrlKey: true }),
-        )).toBe(false)
+        expect(
+            hotkeyMatches(
+                { key: 'g', ctrl: true, disabled: true, action: 'scrollToActiveChar' },
+                new KeyboardEvent('keydown', { key: 'g', ctrlKey: true }),
+            ),
+        ).toBe(false)
     })
 })
 
@@ -171,7 +190,10 @@ describe('application hotkeys', () => {
         configureHotkey(hotkey)
         for (const tag of ['textarea', 'input', 'div']) {
             const field = document.createElement(tag)
-            if (tag === 'div') { field.contentEditable = 'true'; field.tabIndex = 0 }
+            if (tag === 'div') {
+                field.contentEditable = 'true'
+                field.tabIndex = 0
+            }
             document.body.append(field)
             field.focus()
             expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
@@ -281,19 +303,17 @@ describe('application hotkeys', () => {
 
 describe('getSidebarCharacterOrder', () => {
     it('uses root and folder placement instead of character names', () => {
-        expect(getSidebarCharacterOrder({
-            characters: [
-                { chaId: 'alpha' },
-                { chaId: 'beta' },
-                { chaId: 'gamma' },
-                { chaId: 'trashed', trashTime: 1 },
-            ],
-            characterOrder: [
-                'gamma',
-                { data: ['beta', 'missing', 'trashed'] },
-                'alpha',
-            ],
-        })).toEqual(['gamma', 'beta', 'alpha'])
+        expect(
+            getSidebarCharacterOrder({
+                characters: [
+                    { chaId: 'alpha' },
+                    { chaId: 'beta' },
+                    { chaId: 'gamma' },
+                    { chaId: 'trashed', trashTime: 1 },
+                ],
+                characterOrder: ['gamma', { data: ['beta', 'missing', 'trashed'] }, 'alpha'],
+            }),
+        ).toEqual(['gamma', 'beta', 'alpha'])
     })
 })
 
@@ -317,7 +337,7 @@ describe('findMostVisibleMessageAction', () => {
             { top: -100, bottom: 200 },
             { top: 200, bottom: 550 },
             { top: 450, bottom: 650 },
-        ].map((bounds) => {
+        ].map(bounds => {
             const message = document.createElement('div')
             message.dataset.chatIndex = '0'
             const action = document.createElement('button')

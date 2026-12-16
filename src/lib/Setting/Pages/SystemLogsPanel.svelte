@@ -1,6 +1,6 @@
 <script lang="ts">
     import { formatLogTimestamp } from './logTime'
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
     import Badge from '../../UI/components/Badge.svelte'
@@ -68,7 +68,10 @@
 
     let expanded = $state<Record<number, boolean>>({})
     const clearAllFilters = () => {
-        levelFilter = ''; originFilter = ''; sourceFilter = ''; deviceFilter = ''
+        levelFilter = ''
+        originFilter = ''
+        sourceFilter = ''
+        deviceFilter = ''
         explicitOnly = true
         search = ''
     }
@@ -81,8 +84,12 @@
     }
     const serverFilter = $derived<ServerFilter>({
         search: search.trim(),
-        excludeLevels: levelFilter ? (['error', 'warning', 'info'] as LogLevel[]).filter(level => level !== levelFilter) : [],
-        excludeOrigins: originFilter ? (['client', 'server'] as LogOrigin[]).filter(origin => origin !== originFilter) : [],
+        excludeLevels: levelFilter
+            ? (['error', 'warning', 'info'] as LogLevel[]).filter(level => level !== levelFilter)
+            : [],
+        excludeOrigins: originFilter
+            ? (['client', 'server'] as LogOrigin[]).filter(origin => origin !== originFilter)
+            : [],
         excludeBackground: explicitOnly,
     })
 
@@ -210,7 +217,10 @@
         const set = new Set<string>()
         for (const e of entries) {
             const k = sourceKey(e)
-            if (!set.has(k)) { set.add(k); seen.push(k) }
+            if (!set.has(k)) {
+                set.add(k)
+                seen.push(k)
+            }
         }
         return explicitOnly ? seen.filter(s => !BACKGROUND_SOURCES.has(s)) : seen
     })
@@ -220,13 +230,16 @@
         const set = new Set<string>()
         for (const e of entries) {
             const k = deviceKey(e)
-            if (!set.has(k)) { set.add(k); seen.push({ key: k, entry: e }) }
+            if (!set.has(k)) {
+                set.add(k)
+                seen.push({ key: k, entry: e })
+            }
         }
         return seen
     })
 
     const displayed = $derived.by(() => {
-        return entries.filter((e) => {
+        return entries.filter(e => {
             if (levelFilter && e.level !== levelFilter) return false
             if (originFilter && e.origin !== originFilter) return false
 
@@ -238,7 +251,7 @@
     })
 
     const activeFilterCount = $derived(
-        Number(!!levelFilter) + Number(!!originFilter) + Number(!!sourceFilter) + Number(!!deviceFilter)
+        Number(!!levelFilter) + Number(!!originFilter) + Number(!!sourceFilter) + Number(!!deviceFilter),
     )
 
     let cachedLocale: string | null = null
@@ -312,8 +325,14 @@
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
-    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}
-        activeCount={activeFilterCount} clearLabel={language.systemLogsFilterClear} onClear={clearAllFilters}>
+    <SettingLayout
+        variant="filter"
+        title={language.systemLogsFilters}
+        bind:open={filtersOpen}
+        activeCount={activeFilterCount}
+        clearLabel={language.systemLogsFilterClear}
+        onClear={clearAllFilters}
+    >
         <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div class="flex flex-col gap-1 text-xs text-subtext">
                 <span>{language.systemLogsFilterLevel}</span>
@@ -343,11 +362,18 @@
                 <span>{language.systemLogsFilterDevice}</span>
                 <Select bind:value={deviceFilter} size="sm">
                     <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
-                    {#each availableDevices as dev (dev.key)}<SelectOption value={dev.key}>{deviceLabel(dev.entry)}</SelectOption>{/each}
+                    {#each availableDevices as dev (dev.key)}<SelectOption value={dev.key}>
+                            {deviceLabel(dev.entry)}
+                        </SelectOption>{/each}
                 </Select>
             </div>
         </div>
-        <SettingLayout variant="row" title={language.systemLogsExplicitOnly} description={language.help.systemLogsExplicitOnlyHint} className="!border-t-0">
+        <SettingLayout
+            variant="row"
+            title={language.systemLogsExplicitOnly}
+            description={language.help.systemLogsExplicitOnlyHint}
+            className="!border-t-0"
+        >
             {#snippet control()}<Switch bind:checked={explicitOnly} />{/snippet}
         </SettingLayout>
     </SettingLayout>
@@ -355,23 +381,30 @@
     <SettingLayout variant="search">
         <Input bind:value={search} commitMode="debounce" placeholder={language.systemLogsSearchPlaceholder} />
         {#snippet control()}
-        <Button variant="outline" size="default" onclick={copyAllFiltered}>
-            <CopyIcon />
-            <span class="hidden sm:inline">{language.systemLogsCopyAll}</span>
-        </Button>
-        <Button variant="destructive" size="default" onclick={handleClearAll}>
-            <Trash2Icon />
-            <span class="hidden sm:inline">{language.deleteAll}</span>
-        </Button>
+            <Button variant="outline" size="default" onclick={copyAllFiltered}>
+                <CopyIcon />
+                <span class="hidden sm:inline">{language.systemLogsCopyAll}</span>
+            </Button>
+            <Button variant="destructive" size="default" onclick={handleClearAll}>
+                <Trash2Icon />
+                <span class="hidden sm:inline">{language.deleteAll}</span>
+            </Button>
         {/snippet}
     </SettingLayout>
 </div>
 
-<SettingLayout variant="status" shownCount={displayed.length} totalCount={totalCount} {loading}
-    error={loadError ? `${language.systemLogsFailedLoad}: ${loadError}` : null} />
+<SettingLayout
+    variant="status"
+    shownCount={displayed.length}
+    {totalCount}
+    {loading}
+    error={loadError ? `${language.systemLogsFailedLoad}: ${loadError}` : null}
+/>
 
 {#if !loading && !loadError && displayed.length === 0}
-    <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
+    <div
+        class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30"
+    >
         <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
         {#if search.trim() || activeFilterCount > 0 || entries.length > 0}
             <EmptyState />
@@ -381,13 +414,18 @@
     </div>
 {:else if displayed.length > 0}
     <SettingLayout variant="list">
-            {#each displayed as entry (entry.id)}
-                <Collapsible.Root
-                    open={expanded[entry.id] === true}
-                    onOpenChange={(v) => { expanded = { ...expanded, [entry.id]: v } }}
-                >
-                    <Collapsible.Trigger class="w-full text-left group">
-                        <SettingLayout variant="item" className="gap-2 risu-interactive-surface group-focus-visible:bg-selected/30">
+        {#each displayed as entry (entry.id)}
+            <Collapsible.Root
+                open={expanded[entry.id] === true}
+                onOpenChange={v => {
+                    expanded = { ...expanded, [entry.id]: v }
+                }}
+            >
+                <Collapsible.Trigger class="w-full text-left group">
+                    <SettingLayout
+                        variant="item"
+                        className="gap-2 risu-interactive-surface group-focus-visible:bg-selected/30"
+                    >
                         <Badge variant={levelVariant(entry.level)} className="shrink-0">
                             {#if entry.level === 'error'}
                                 <CircleXIcon size={12} />
@@ -399,9 +437,13 @@
                             <span class="hidden sm:inline">{entry.level}</span>
                         </Badge>
 
-                        <Tooltip className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal">
+                        <Tooltip
+                            className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal"
+                        >
                             {#snippet trigger(props)}
-                                <span {...props} class="text-subtext text-xs shrink-0 tabular-nums cursor-help">{formatRelative(entry.timestamp)}</span>
+                                <span {...props} class="text-subtext text-xs shrink-0 tabular-nums cursor-help">
+                                    {formatRelative(entry.timestamp)}
+                                </span>
                             {/snippet}
                             {formatLogTimestamp(entry.timestamp)}
                         </Tooltip>
@@ -414,7 +456,10 @@
 
                         <span
                             class="shrink-0 cursor-pointer"
-                            onclick={(e) => { e.stopPropagation(); deviceFilter = deviceFilter === deviceKey(entry) ? '' : deviceKey(entry) }}
+                            onclick={e => {
+                                e.stopPropagation()
+                                deviceFilter = deviceFilter === deviceKey(entry) ? '' : deviceKey(entry)
+                            }}
                         >
                             <Badge variant={deviceFilter === deviceKey(entry) ? 'secondary' : 'default'}>
                                 {#if deviceKind(entry) === 'server'}
@@ -428,39 +473,57 @@
                             </Badge>
                         </span>
 
-                        <ChevronDownIcon size={16} class="shrink-0 text-subtext transition-transform group-data-[state=open]:rotate-180" />
-                        </SettingLayout>
-                    </Collapsible.Trigger>
+                        <ChevronDownIcon
+                            size={16}
+                            class="shrink-0 text-subtext transition-transform group-data-[state=open]:rotate-180"
+                        />
+                    </SettingLayout>
+                </Collapsible.Trigger>
 
-                    <Collapsible.Content class="bg-darkbg/60">
-                        <div class="p-3 text-xs text-subtext space-y-2">
-                            {#if entry.description}
-                                <pre class="whitespace-pre-wrap break-all bg-lightbg/50 border border-darkborderc/50 rounded p-2 text-maintext font-mono">{entry.description}</pre>
-                            {/if}
-                            <div class="flex flex-wrap gap-x-4 gap-y-1">
-                                <span><span class="text-subtext/70">timestamp:</span> {formatLogTimestamp(entry.timestamp)}</span>
-                                <span><span class="text-subtext/70">origin:</span> {entry.origin}</span>
-                                {#if entry.source}<span><span class="text-subtext/70">source:</span> {entry.source}</span>{/if}
-                                {#if entry.platform}<span><span class="text-subtext/70">platform:</span> {entry.platform}</span>{/if}
-                                {#if entry.clientId}<span><span class="text-subtext/70">client:</span> #{entry.clientId}</span>{/if}
-                            </div>
-                            {#if entry.userAgent}
-                                <div class="break-all"><span class="text-subtext/70">user-agent:</span> {entry.userAgent}</div>
-                            {/if}
-                            <div class="pt-1 flex gap-2">
-                                <Button variant="outline" size="sm" onclick={() => copyEntry(entry)}>
-                                    <CopyIcon />
-                                    <span>{language.copy}</span>
-                                </Button>
-                                <Button variant="destructive" size="sm" onclick={() => deleteEntry(entry)}>
-                                    <Trash2Icon />
-                                    <span>{language.delete}</span>
-                                </Button>
-                            </div>
+                <Collapsible.Content class="bg-darkbg/60">
+                    <div class="p-3 text-xs text-subtext space-y-2">
+                        {#if entry.description}
+                            <pre
+                                class="whitespace-pre-wrap break-all bg-lightbg/50 border border-darkborderc/50 rounded p-2 text-maintext font-mono">{entry.description}</pre>
+                        {/if}
+                        <div class="flex flex-wrap gap-x-4 gap-y-1">
+                            <span>
+                                <span class="text-subtext/70">timestamp:</span>
+                                {formatLogTimestamp(entry.timestamp)}
+                            </span>
+                            <span><span class="text-subtext/70">origin:</span> {entry.origin}</span>
+                            {#if entry.source}<span>
+                                    <span class="text-subtext/70">source:</span>
+                                    {entry.source}
+                                </span>{/if}
+                            {#if entry.platform}<span>
+                                    <span class="text-subtext/70">platform:</span>
+                                    {entry.platform}
+                                </span>{/if}
+                            {#if entry.clientId}<span>
+                                    <span class="text-subtext/70">client:</span> #{entry.clientId}
+                                </span>{/if}
                         </div>
-                    </Collapsible.Content>
-                </Collapsible.Root>
-            {/each}
+                        {#if entry.userAgent}
+                            <div class="break-all">
+                                <span class="text-subtext/70">user-agent:</span>
+                                {entry.userAgent}
+                            </div>
+                        {/if}
+                        <div class="pt-1 flex gap-2">
+                            <Button variant="outline" size="sm" onclick={() => copyEntry(entry)}>
+                                <CopyIcon />
+                                <span>{language.copy}</span>
+                            </Button>
+                            <Button variant="destructive" size="sm" onclick={() => deleteEntry(entry)}>
+                                <Trash2Icon />
+                                <span>{language.delete}</span>
+                            </Button>
+                        </div>
+                    </div>
+                </Collapsible.Content>
+            </Collapsible.Root>
+        {/each}
     </SettingLayout>
 {/if}
 

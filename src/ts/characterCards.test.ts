@@ -37,7 +37,9 @@ vi.mock('./globalApi.svelte', () => {
             }
             return result
         }
-        append(chunk: Uint8Array) { this.chunks.push(chunk) }
+        append(chunk: Uint8Array) {
+            this.chunks.push(chunk)
+        }
     }
     return {
         AppendableBuffer,
@@ -49,9 +51,13 @@ vi.mock('./globalApi.svelte', () => {
         LocalWriter: class {},
         VirtualWriter: class {
             buf = new AppendableBuffer()
-            get blob() { return new Blob([this.buf.buffer]) }
+            get blob() {
+                return new Blob([this.buf.buffer])
+            }
             close() {}
-            write(data: Uint8Array) { this.buf.append(data) }
+            write(data: Uint8Array) {
+                this.buf.append(data)
+            }
         },
         checkCharOrder: vi.fn(),
         forageStorage: {},
@@ -63,21 +69,21 @@ vi.mock('./globalApi.svelte', () => {
 })
 
 vi.mock('./alert.svelte', () => ({
-        alertCardExport: vi.fn(),
-        alertConfirm: mocks.alertConfirm,
-        alertClear: mocks.alertClear,
-        alertError: mocks.alertError,
-        setAlert: mocks.setAlert,
-        alertProgress: mocks.alertProgress,
-        alertTOS: vi.fn(),
-        alertWait: vi.fn(),
-        notifySuccess: mocks.notifySuccess,
-        notifyError: vi.fn(),
+    alertCardExport: vi.fn(),
+    alertConfirm: mocks.alertConfirm,
+    alertClear: mocks.alertClear,
+    alertError: mocks.alertError,
+    setAlert: mocks.setAlert,
+    alertProgress: mocks.alertProgress,
+    alertTOS: vi.fn(),
+    alertWait: vi.fn(),
+    notifySuccess: mocks.notifySuccess,
+    notifyError: vi.fn(),
 }))
 
 vi.mock('./media', () => ({
-        compressImage: mocks.compressImage,
-        getImageType: mocks.getImageType,
+    compressImage: mocks.compressImage,
+    getImageType: mocks.getImageType,
 }))
 
 vi.mock('./process/files/inlays', () => ({ reencodeImage: mocks.reencodeImage }))
@@ -117,11 +123,15 @@ vi.mock('./process/processzip', () => ({
     },
     CharXWriter: class {
         writer: { write(data: Uint8Array): void }
-        constructor(writer: { write(data: Uint8Array): void }) { this.writer = writer }
+        constructor(writer: { write(data: Uint8Array): void }) {
+            this.writer = writer
+        }
         async init() {}
         async write(_key: string, _data: Uint8Array | string) {}
         async writeJpeg() {}
-        async end() { await this.writer.write(new Uint8Array([67, 72, 65, 82, 88])) }
+        async end() {
+            await this.writer.write(new Uint8Array([67, 72, 65, 82, 88]))
+        }
     },
 }))
 
@@ -129,21 +139,36 @@ vi.mock('./pngChunk', () => ({
     PngChunk: {
         streamWriter: class {
             writer: { write(data: Uint8Array): void }
-            constructor(_image: Uint8Array, writer: { write(data: Uint8Array): void }) { this.writer = writer }
+            constructor(_image: Uint8Array, writer: { write(data: Uint8Array): void }) {
+                this.writer = writer
+            }
             async init() {}
-            async write(_key: string, _data: Uint8Array | string) { this.writer.write(new Uint8Array([1])) }
+            async write(_key: string, _data: Uint8Array | string) {
+                this.writer.write(new Uint8Array([1]))
+            }
             async end() {}
         },
         readGenerator: vi.fn(),
     },
 }))
 vi.mock('./characters', () => ({ characterFormatUpdate: vi.fn(), migrateEmotionImagesToAssets: vi.fn() }))
-vi.mock('./interchangeability', () => ({ convertCharacterToModule: vi.fn((char: { name: string }) => ({ name: char.name })), convertModuleToCharacter: vi.fn() }))
+vi.mock('./interchangeability', () => ({
+    convertCharacterToModule: vi.fn((char: { name: string }) => ({ name: char.name })),
+    convertModuleToCharacter: vi.fn(),
+}))
 vi.mock('./process/moduleSelection', () => ({ getEnabledModules: vi.fn() }))
-vi.mock('./routing', () => ({ AddonSettingsTab: {}, openAddonSettings: vi.fn(), openSettings: vi.fn(), SettingsRoute: {} }))
+vi.mock('./routing', () => ({
+    AddonSettingsTab: {},
+    openAddonSettings: vi.fn(),
+    openSettings: vi.fn(),
+    SettingsRoute: {},
+}))
 vi.mock('./process/zip', () => ({ zip: {} }))
 vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
-vi.mock('./download', async importOriginal => ({ ...await importOriginal<typeof import('./download')>(), downloadFile: mocks.downloadFile }))
+vi.mock('./download', async importOriginal => ({
+    ...(await importOriginal<typeof import('./download')>()),
+    downloadFile: mocks.downloadFile,
+}))
 vi.mock('src/lang', () => ({
     language: {
         lowLevelAccessConfirm: 'Allow low-level access?',
@@ -160,7 +185,9 @@ import { convertModuleToCharacter } from './interchangeability'
 
 function deferred<T>() {
     let resolve!: (value: T) => void
-    const promise = new Promise<T>(done => { resolve = done })
+    const promise = new Promise<T>(done => {
+        resolve = done
+    })
     return { promise, resolve }
 }
 
@@ -200,7 +227,10 @@ describe('character export downloads', () => {
     })
 
     it('packages stored assets on the server without fetching them individually', async () => {
-        const char = character([['a/b', 'assets/a.png', 'png'], ['a_b', 'assets/b.png', 'png']])
+        const char = character([
+            ['a/b', 'assets/a.png', 'png'],
+            ['a_b', 'assets/b.png', 'png'],
+        ])
         char.image = 'assets/avatar.png'
         mocks.storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, 1, 4], needsCompression: false })
         mocks.storage.exportCharX.mockImplementationOnce(async (entries, card, _module, _avatar, write) => {
@@ -217,10 +247,14 @@ describe('character export downloads', () => {
     })
 
     it('keeps image conversion and source order for batch-loaded inline JSON assets', async () => {
-        const char = character([['a', 'assets/a.png', 'png'], ['b', 'assets/b.png', 'png']])
+        const char = character([
+            ['a', 'assets/a.png', 'png'],
+            ['b', 'assets/b.png', 'png'],
+        ])
         mocks.storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, 1], needsCompression: false })
         mocks.getItems.mockResolvedValueOnce([
-            { key: 'assets/b.png', value: Uint8Array.of(2) }, { key: 'assets/a.png', value: Uint8Array.of(1) },
+            { key: 'assets/b.png', value: Uint8Array.of(2) },
+            { key: 'assets/a.png', value: Uint8Array.of(1) },
         ])
         mocks.compressImage.mockImplementationOnce(async () => Uint8Array.of(3))
         await exportCharacterCard(char, 'json', { spec: 'v3' })
@@ -249,14 +283,16 @@ describe('character export downloads', () => {
             return new Uint8Array([1, 2, 3])
         })
         const events: string[] = []
-        mocks.downloadFile.mockImplementation(async () => { events.push('download') })
-        mocks.notifySuccess.mockImplementation(() => { events.push('toast') })
+        mocks.downloadFile.mockImplementation(async () => {
+            events.push('download')
+        })
+        mocks.notifySuccess.mockImplementation(() => {
+            events.push('toast')
+        })
 
-        const exporting = exportCharacterCard(
-            character([['asset.png', 'attached-asset', 'png']]),
-            'charx',
-            { spec: 'v3' },
-        )
+        const exporting = exportCharacterCard(character([['asset.png', 'attached-asset', 'png']]), 'charx', {
+            spec: 'v3',
+        })
 
         await expect.poll(() => mocks.readImage).toHaveBeenCalledWith('attached-asset')
         expect(mocks.downloadFile).not.toHaveBeenCalled()
@@ -276,11 +312,7 @@ describe('character export downloads', () => {
             return new Uint8Array([1, 2, 3])
         })
 
-        await exportCharacterCard(
-            character([['asset.png', 'broken-asset', 'png']]),
-            'charx',
-            { spec: 'v3' },
-        )
+        await exportCharacterCard(character([['asset.png', 'broken-asset', 'png']]), 'charx', { spec: 'v3' })
 
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
@@ -293,10 +325,12 @@ describe('character export downloads', () => {
             return new Uint8Array([1, 2, 3])
         })
 
-        await expect(exportCharacterCard(character([['asset.png', 'broken-external-asset', 'png']]), 'charx', {
-            spec: 'v3',
-            writer: { write: vi.fn() } as any,
-        })).rejects.toThrow('asset read failed')
+        await expect(
+            exportCharacterCard(character([['asset.png', 'broken-external-asset', 'png']]), 'charx', {
+                spec: 'v3',
+                writer: { write: vi.fn() } as any,
+            }),
+        ).rejects.toThrow('asset read failed')
 
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
@@ -310,8 +344,12 @@ describe('character export downloads', () => {
             return new Uint8Array([1, 2, 3])
         })
         const events: string[] = []
-        mocks.downloadFile.mockImplementation(async () => { events.push('download') })
-        mocks.notifySuccess.mockImplementation(() => { events.push('toast') })
+        mocks.downloadFile.mockImplementation(async () => {
+            events.push('download')
+        })
+        mocks.notifySuccess.mockImplementation(() => {
+            events.push('toast')
+        })
 
         const exporting = exportModuleLegacy({
             name: 'Test Module',
@@ -358,18 +396,19 @@ describe('character export downloads', () => {
             return new Uint8Array([1, 2, 3])
         })
 
-        await expect(exportModuleLegacy({
-            name: 'Test Module',
-            description: '',
-            id: 'module-id',
-            assets: [['asset.png', 'broken-module-asset', 'png']],
-        })).rejects.toThrow('asset read failed')
+        await expect(
+            exportModuleLegacy({
+                name: 'Test Module',
+                description: '',
+                id: 'module-id',
+                assets: [['asset.png', 'broken-module-asset', 'png']],
+            }),
+        ).rejects.toThrow('asset read failed')
 
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
     })
 })
-
 
 describe('low-level import cancellation', () => {
     const lowLevelCard = (spec: 'chara_card_v2' | 'chara_card_v3') => ({
@@ -395,9 +434,7 @@ describe('low-level import cancellation', () => {
         mocks.cardData = JSON.stringify(lowLevelCard(spec))
         const data = new TextEncoder().encode(mocks.cardData)
 
-        const result = module
-            ? await importModule({ name, data })
-            : await importCharacterProcess({ name, data })
+        const result = module ? await importModule({ name, data }) : await importCharacterProcess({ name, data })
 
         expect(result).toBe(module ? false : null)
         expect(mocks.alertConfirm).toHaveBeenCalledOnce()
@@ -452,7 +489,10 @@ it('rejects a V1 card with the converter hint instead of importing it', async ()
 it('keeps the legacy depth prompt from the card extensions', async () => {
     vi.clearAllMocks()
     mocks.db.characters = []
-    const card = { spec: 'chara_card_v3', data: { name: 'Card', extensions: { depth_prompt: { depth: 4, prompt: 'Stay in voice' } }, assets: [] } }
+    const card = {
+        spec: 'chara_card_v3',
+        data: { name: 'Card', extensions: { depth_prompt: { depth: 4, prompt: 'Stay in voice' } }, assets: [] },
+    }
 
     await importCharacterProcess({ name: 'card.json', data: new TextEncoder().encode(JSON.stringify(card)) })
 
@@ -460,7 +500,9 @@ it('keeps the legacy depth prompt from the card extensions', async () => {
     expect(mocks.db.characters[0]).not.toHaveProperty('extentions.depth_prompt')
 })
 
-const legacyTriggers = (): triggerscript[] => [{ comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'stop' }] }]
+const legacyTriggers = (): triggerscript[] => [
+    { comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'stop' }] },
+]
 const currentTriggers = [
     { effect: [{ type: 'v2Header' }] },
     { comment: 'Legacy', effect: [{ type: 'v2StopPromptSending' }] },
@@ -468,12 +510,20 @@ const currentTriggers = [
 
 it('converts imported character triggers to V2 before storing them', async () => {
     mocks.db.characters = []
-    const card = { spec: 'chara_card_v3', data: { name: 'Synthetic character', extensions: { risuai: { triggerscript: legacyTriggers() } }, assets: [] } }
+    const card = {
+        spec: 'chara_card_v3',
+        data: { name: 'Synthetic character', extensions: { risuai: { triggerscript: legacyTriggers() } }, assets: [] },
+    }
     await importCharacterProcess({ name: 'card.json', data: new TextEncoder().encode(JSON.stringify(card)) })
     expect(mocks.db.characters[0].triggerscript).toMatchObject(currentTriggers)
 })
 
 it('converts imported module triggers to V2 before storing them', async () => {
-    const module = await prepareImportedModule({ id: '', name: 'Synthetic module', description: '', trigger: legacyTriggers() })
+    const module = await prepareImportedModule({
+        id: '',
+        name: 'Synthetic module',
+        description: '',
+        trigger: legacyTriggers(),
+    })
     expect(module?.trigger).toMatchObject(currentTriggers)
 })

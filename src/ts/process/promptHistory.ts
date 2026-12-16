@@ -1,6 +1,6 @@
 import type { OpenAIChat } from './index.svelte'
 import type { PromptItem, PromptItemChat } from './prompt'
-import type { additonalSysPrompt } from './triggers'
+import type { additonalSysPrompt } from './triggerTypes'
 
 function selectRange(chats: OpenAIChat[], card: PromptItemChat) {
     if (card.rangeStart === -1000) return chats.slice()

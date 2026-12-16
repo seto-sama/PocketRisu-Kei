@@ -15,9 +15,7 @@ afterEach(() => {
     vi.restoreAllMocks()
 })
 
-function responseSnapshot(
-    overrides: Partial<ChatResponseSnapshot> = {},
-): ChatResponseSnapshot {
+function responseSnapshot(overrides: Partial<ChatResponseSnapshot> = {}): ChatResponseSnapshot {
     return {
         roomKey: 'character:room',
         messageKey: 'response-1',
@@ -29,10 +27,7 @@ function responseSnapshot(
     }
 }
 
-function setScrollMetrics(
-    container: HTMLElement,
-    metrics: { scrollHeight: number; clientHeight: number },
-) {
+function setScrollMetrics(container: HTMLElement, metrics: { scrollHeight: number; clientHeight: number }) {
     let scrollTop = container.scrollTop
     Object.defineProperties(container, {
         scrollHeight: {
@@ -48,10 +43,7 @@ function setScrollMetrics(
             configurable: true,
             get: () => scrollTop,
             set: value => {
-                scrollTop = Math.max(
-                    0,
-                    Math.min(Number(value), metrics.scrollHeight - metrics.clientHeight),
-                )
+                scrollTop = Math.max(0, Math.min(Number(value), metrics.scrollHeight - metrics.clientHeight))
             },
         },
     })
@@ -135,7 +127,9 @@ function createFractionalLayout() {
     const bottom = () => top() + layout.reply
     setScrollMetrics(container, {
         clientHeight: 200,
-        get scrollHeight() { return bottom() },
+        get scrollHeight() {
+            return bottom()
+        },
     })
     container.scrollTo = (({ top }: ScrollToOptions) => {
         container.scrollTop = top!
@@ -158,21 +152,23 @@ function createRerenderLayout() {
     container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
     // happy-dom lays out no text, so a character sits at its block's top unless a test places it.
     const textRects = new Map<Node, () => DOMRect>()
-    const boxOf = (node: Node) => textRects.get(node)?.()
-        ?? (node instanceof Element ? node : node.parentElement!).getBoundingClientRect()
+    const boxOf = (node: Node) =>
+        textRects.get(node)?.() ?? (node instanceof Element ? node : node.parentElement!).getBoundingClientRect()
     vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
-        const first = boxOf(this.startContainer instanceof Text
-            ? this.startContainer
-            : this.startContainer.childNodes[this.startOffset])
-        const last = boxOf(this.endContainer instanceof Text
-            ? this.endContainer
-            : this.endContainer.childNodes[this.endOffset - 1])
+        const first = boxOf(
+            this.startContainer instanceof Text
+                ? this.startContainer
+                : this.startContainer.childNodes[this.startOffset],
+        )
+        const last = boxOf(
+            this.endContainer instanceof Text ? this.endContainer : this.endContainer.childNodes[this.endOffset - 1],
+        )
         return new DOMRect(first.left, first.top, first.width, last.bottom - first.top)
     })
     const addMessage = (layoutTop: number, height: number | (() => number)) => {
         const message = document.createElement('div')
-        message.getBoundingClientRect = () => new DOMRect(
-            0, layoutTop - container.scrollTop, 300, typeof height === 'number' ? height : height())
+        message.getBoundingClientRect = () =>
+            new DOMRect(0, layoutTop - container.scrollTop, 300, typeof height === 'number' ? height : height())
         container.appendChild(message)
         return message
     }
@@ -209,10 +205,15 @@ describe('new response completion timing', () => {
             isResponding: false,
         })
 
-        expect(didNewResponseComplete(previous, responseSnapshot({
-            hasContent: true,
-            isResponding: false,
-        }))).toBe(true)
+        expect(
+            didNewResponseComplete(
+                previous,
+                responseSnapshot({
+                    hasContent: true,
+                    isResponding: false,
+                }),
+            ),
+        ).toBe(true)
     })
 
     it('does not trigger twice or across room and generation changes', () => {
@@ -220,43 +221,55 @@ describe('new response completion timing', () => {
         expect(didNewResponseComplete(completed, completed)).toBe(false)
 
         const populated = responseSnapshot({ hasContent: true })
-        expect(didNewResponseComplete(populated, {
-            ...completed,
-            roomKey: 'character:other-room',
-        })).toBe(false)
-        expect(didNewResponseComplete(populated, {
-            ...completed,
-            messageKey: 'other-generation',
-        })).toBe(false)
+        expect(
+            didNewResponseComplete(populated, {
+                ...completed,
+                roomKey: 'character:other-room',
+            }),
+        ).toBe(false)
+        expect(
+            didNewResponseComplete(populated, {
+                ...completed,
+                messageKey: 'other-generation',
+            }),
+        ).toBe(false)
     })
 })
 
 describe('completed response behavior', () => {
     it('selects scroll, notification, or no action from one policy', () => {
-        expect(getCompletedResponseAction({
-            autoScroll: true,
-            alwaysScroll: false,
-            buttonEnabled: true,
-            nearBottom: false,
-        })).toBe('notify')
-        expect(getCompletedResponseAction({
-            autoScroll: false,
-            alwaysScroll: false,
-            buttonEnabled: true,
-            nearBottom: false,
-        })).toBe('notify')
-        expect(getCompletedResponseAction({
-            autoScroll: true,
-            alwaysScroll: false,
-            buttonEnabled: true,
-            nearBottom: true,
-        })).toBe('none')
-        expect(getCompletedResponseAction({
-            autoScroll: true,
-            alwaysScroll: true,
-            buttonEnabled: true,
-            nearBottom: false,
-        })).toBe('scroll')
+        expect(
+            getCompletedResponseAction({
+                autoScroll: true,
+                alwaysScroll: false,
+                buttonEnabled: true,
+                nearBottom: false,
+            }),
+        ).toBe('notify')
+        expect(
+            getCompletedResponseAction({
+                autoScroll: false,
+                alwaysScroll: false,
+                buttonEnabled: true,
+                nearBottom: false,
+            }),
+        ).toBe('notify')
+        expect(
+            getCompletedResponseAction({
+                autoScroll: true,
+                alwaysScroll: false,
+                buttonEnabled: true,
+                nearBottom: true,
+            }),
+        ).toBe('none')
+        expect(
+            getCompletedResponseAction({
+                autoScroll: true,
+                alwaysScroll: true,
+                buttonEnabled: true,
+                nearBottom: false,
+            }),
+        ).toBe('scroll')
     })
 })
 
@@ -303,13 +316,15 @@ describe('forward chat scroll controller', () => {
     it('aligns the bottom before paint when a message reflows and the room first overflows', () => {
         const { observers, container, target, layout, end, controller } = createFractionalLayout()
         layout.reply = 999.7
-        observers.notifyResize([{
-            target,
-            borderBoxSize: [{ inlineSize: 90, blockSize: layout.reply }],
-            contentRect: new DOMRect(0, 0, 90, layout.reply),
-            contentBoxSize: [],
-            devicePixelContentBoxSize: [],
-        }])
+        observers.notifyResize([
+            {
+                target,
+                borderBoxSize: [{ inlineSize: 90, blockSize: layout.reply }],
+                contentRect: new DOMRect(0, 0, 90, layout.reply),
+                contentBoxSize: [],
+                devicePixelContentBoxSize: [],
+            },
+        ])
         expect(container.scrollTop * devicePixelRatio).toBeCloseTo(1000)
         expect(end.getBoundingClientRect().bottom).toBeCloseTo(200)
         controller.destroy()
@@ -455,15 +470,15 @@ describe('forward chat scroll controller', () => {
                 writes += 1
             },
         })
-        vi.spyOn(container, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, 0, 100, 200))
+        vi.spyOn(container, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 100, 200))
         vi.spyOn(phase, 'getBoundingClientRect').mockImplementation(() => {
             const height = Number.parseFloat(phase.style.height || '0')
             return new DOMRect(0, 0, 100, height)
         })
         let anchorBottom = 200
-        vi.spyOn(nativeAnchor, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, anchorBottom - 1, 100, 1))
+        vi.spyOn(nativeAnchor, 'getBoundingClientRect').mockImplementation(
+            () => new DOMRect(0, anchorBottom - 1, 100, 1),
+        )
         const controller = createController(container)
         observers.flushFrames()
 
@@ -552,13 +567,25 @@ describe('forward chat scroll controller', () => {
         controller.destroy()
     })
 
-    const SOURCE = ['The rain kept falling on the old roof.', 'He did not answer for a long time.', 'Morning came without a sound.']
-    const TRANSLATION = ['낡은 지붕 위로 비가 계속 내렸다.', '그는 오랫동안 대답하지 않았다.', '아침은 소리 없이 찾아왔다.']
+    const SOURCE = [
+        'The rain kept falling on the old roof.',
+        'He did not answer for a long time.',
+        'Morning came without a sound.',
+    ]
+    const TRANSLATION = [
+        '낡은 지붕 위로 비가 계속 내렸다.',
+        '그는 오랫동안 대답하지 않았다.',
+        '아침은 소리 없이 찾아왔다.',
+    ]
     const paragraphs = (texts: string[]) => texts.map(text => `<p>${text}</p>`).join('')
-    const quoted = (texts: string[]) => `<p>${texts[0]}</p><blockquote><p>${texts[1]}</p></blockquote><p>${texts[2]}</p>`
+    const quoted = (texts: string[]) =>
+        `<p>${texts[0]}</p><blockquote><p>${texts[1]}</p></blockquote><p>${texts[2]}</p>`
     const FIXTURES = {
         quoted: { original: quoted(SOURCE), translated: quoted(TRANSLATION) },
-        merged: { original: paragraphs(SOURCE), translated: `<p>${TRANSLATION[0]}<br>${TRANSLATION[1]}</p><p>${TRANSLATION[2]}</p>` },
+        merged: {
+            original: paragraphs(SOURCE),
+            translated: `<p>${TRANSLATION[0]}<br>${TRANSLATION[1]}</p><p>${TRANSLATION[2]}</p>`,
+        },
         glossed: {
             original: paragraphs(['Alice watched the rain fall on the old roof.', ...SOURCE.slice(1)]),
             translated: `<p>앨리스(Alice)는 낡은 지붕 위로 비가 내리는 것을 지켜봤다.<br>${TRANSLATION[1]}</p><p>${TRANSLATION[2]}</p>`,
@@ -572,105 +599,115 @@ describe('forward chat scroll controller', () => {
         ['merged', 'original', 'bilingual', 1250, 1450],
         ['merged', 'bilingual', 'original', 1450, 1250],
         ['glossed', 'original', 'bilingual', 1250, 1450],
-    ] as const)('keeps the matched text start in place when a %s %s view switches to %s', (fixture, from, to, readTop, expected) => {
-        const { original, translated } = FIXTURES[fixture]
-        const views = { original, translated, bilingual: composeBilingualHtml(original, translated, 'ko') }
-        const { observers, container, metrics, textRects, addMessage, readAt } = createRerenderLayout()
-        const at = (top: number, height: number) => () => new DOMRect(0, top - container.scrollTop, 300, height)
-        let messageHeight = 0
-        const message = addMessage(1000, () => messageHeight)
-        const show = (view: keyof typeof views) => {
-            message.innerHTML = views[view]
-            let top = 1000
-            for (const element of message.querySelectorAll('p')) {
-                const blockTop = top
-                if (view === 'bilingual') {
-                    let runTop: number | null = null
-                    for (const node of element.childNodes) {
-                        if (node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR)) {
-                            textRects.set(node.firstChild!, at(top, 150))
-                            top += 150
-                            runTop = null
-                            continue
+    ] as const)(
+        'keeps the matched text start in place when a %s %s view switches to %s',
+        (fixture, from, to, readTop, expected) => {
+            const { original, translated } = FIXTURES[fixture]
+            const views = { original, translated, bilingual: composeBilingualHtml(original, translated, 'ko') }
+            const { observers, container, metrics, textRects, addMessage, readAt } = createRerenderLayout()
+            const at = (top: number, height: number) => () => new DOMRect(0, top - container.scrollTop, 300, height)
+            let messageHeight = 0
+            const message = addMessage(1000, () => messageHeight)
+            const show = (view: keyof typeof views) => {
+                message.innerHTML = views[view]
+                let top = 1000
+                for (const element of message.querySelectorAll('p')) {
+                    const blockTop = top
+                    if (view === 'bilingual') {
+                        let runTop: number | null = null
+                        for (const node of element.childNodes) {
+                            if (node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR)) {
+                                textRects.set(node.firstChild!, at(top, 150))
+                                top += 150
+                                runTop = null
+                                continue
+                            }
+                            if (runTop === null) {
+                                runTop = top
+                                top += 250
+                            }
+                            textRects.set(node.firstChild ?? node, at(runTop, 250))
                         }
-                        if (runTop === null) {
-                            runTop = top
-                            top += 250
-                        }
-                        textRects.set(node.firstChild ?? node, at(runTop, 250))
-                    }
+                    } else top += 200
+                    element.getBoundingClientRect = at(blockTop, top - blockTop)
                 }
-                else top += 200
-                element.getBoundingClientRect = at(blockTop, top - blockTop)
+                messageHeight = top - 1000
+                metrics.scrollHeight = 1400 + messageHeight
             }
-            messageHeight = top - 1000
-            metrics.scrollHeight = 1400 + messageHeight
-        }
-        show(from)
-        const controller = createController(container)
-        observers.flushFrames()
-        readAt(readTop)
+            show(from)
+            const controller = createController(container)
+            observers.flushFrames()
+            readAt(readTop)
 
-        const release = controller.preserveElementPosition(message, { followLayout: true })
-        show(to)
-        release()
-        observers.notifyResize()
-        observers.flushFrames()
+            const release = controller.preserveElementPosition(message, { followLayout: true })
+            show(to)
+            release()
+            observers.notifyResize()
+            observers.flushFrames()
 
-        expect(container.scrollTop).toBe(expected)
-        controller.destroy()
-    })
+            expect(container.scrollTop).toBe(expected)
+            controller.destroy()
+        },
+    )
 
     it.each([
         ['original', 'bilingual', 1250, 1370],
         ['bilingual', 'translated', 1300, 1180],
         ['bilingual', 'original', 1250, 1190],
-    ] as const)('keeps the styled dialogue or narration read in place when the %s view switches to %s', (from, to, readTop, expected) => {
-        const quote = (text: string) => `<mark risu-mark="blockquote2">"${text}"</mark>`
-        const original = `<p>She smiled at the door. ${quote('Are you coming with me tonight?')} She asked quietly. ${quote('I will wait for you by the gate.')}</p>`
-        const translated = `<p>그녀는 문 쪽을 보며 미소 지었다. ${quote('오늘 밤 나랑 같이 갈 거야?')} 그녀가 조용히 물었다. ${quote('문 옆에서 기다릴게.')}</p>`
-        const views = { original, translated, bilingual: composeBilingualHtml(original, translated, 'ko') }
-        const { observers, container, metrics, textRects, addMessage, readAt } = createRerenderLayout()
-        const at = (top: number, height: number) => () => new DOMRect(0, top - container.scrollTop, 300, height)
-        let messageHeight = 0
-        const message = addMessage(1000, () => messageHeight)
-        const show = (view: keyof typeof views) => {
-            message.innerHTML = views[view]
-            const paragraph = message.querySelector('p')!
-            let top = 1000
-            for (const node of paragraph.childNodes) {
-                const height = !node.textContent?.trim() ? 0
-                    : node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR) ? 60 : 100
-                const box = at(top, height)
-                if (node instanceof Element) {
-                    node.getBoundingClientRect = box
-                    for (const text of node.querySelectorAll('*')) text.getBoundingClientRect = box
-                    for (const text of [...node.childNodes, ...node.querySelectorAll('*')].flatMap(child => [...child.childNodes, child])) {
-                        if (text instanceof Text) textRects.set(text, box)
-                    }
+    ] as const)(
+        'keeps the styled dialogue or narration read in place when the %s view switches to %s',
+        (from, to, readTop, expected) => {
+            const quote = (text: string) => `<mark risu-mark="blockquote2">"${text}"</mark>`
+            const original = `<p>She smiled at the door. ${quote('Are you coming with me tonight?')} She asked quietly. ${quote('I will wait for you by the gate.')}</p>`
+            const translated = `<p>그녀는 문 쪽을 보며 미소 지었다. ${quote('오늘 밤 나랑 같이 갈 거야?')} 그녀가 조용히 물었다. ${quote('문 옆에서 기다릴게.')}</p>`
+            const views = { original, translated, bilingual: composeBilingualHtml(original, translated, 'ko') }
+            const { observers, container, metrics, textRects, addMessage, readAt } = createRerenderLayout()
+            const at = (top: number, height: number) => () => new DOMRect(0, top - container.scrollTop, 300, height)
+            let messageHeight = 0
+            const message = addMessage(1000, () => messageHeight)
+            const show = (view: keyof typeof views) => {
+                message.innerHTML = views[view]
+                const paragraph = message.querySelector('p')!
+                let top = 1000
+                for (const node of paragraph.childNodes) {
+                    const height = !node.textContent?.trim()
+                        ? 0
+                        : node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR)
+                          ? 60
+                          : 100
+                    const box = at(top, height)
+                    if (node instanceof Element) {
+                        node.getBoundingClientRect = box
+                        for (const text of node.querySelectorAll('*')) text.getBoundingClientRect = box
+                        for (const text of [...node.childNodes, ...node.querySelectorAll('*')].flatMap(child => [
+                            ...child.childNodes,
+                            child,
+                        ])) {
+                            if (text instanceof Text) textRects.set(text, box)
+                        }
+                    } else textRects.set(node, box)
+                    top += height
                 }
-                else textRects.set(node, box)
-                top += height
+                paragraph.getBoundingClientRect = at(1000, top - 1000)
+                // More of the message follows, so it spans the view and its end doesn't take over.
+                messageHeight = top - 1000 + 300
+                metrics.scrollHeight = 1400 + messageHeight
             }
-            paragraph.getBoundingClientRect = at(1000, top - 1000)
-            // More of the message follows, so it spans the view and its end doesn't take over.
-            messageHeight = top - 1000 + 300
-            metrics.scrollHeight = 1400 + messageHeight
-        }
-        show(from)
-        const controller = createController(container)
-        observers.flushFrames()
-        readAt(readTop)
+            show(from)
+            const controller = createController(container)
+            observers.flushFrames()
+            readAt(readTop)
 
-        const release = controller.preserveElementPosition(message, { followLayout: true })
-        show(to)
-        release()
-        observers.notifyResize()
-        observers.flushFrames()
+            const release = controller.preserveElementPosition(message, { followLayout: true })
+            show(to)
+            release()
+            observers.notifyResize()
+            observers.flushFrames()
 
-        expect(container.scrollTop).toBe(expected)
-        controller.destroy()
-    })
+            expect(container.scrollTop).toBe(expected)
+            controller.destroy()
+        },
+    )
 
     it.each([
         ['the paragraph filling the view when the message spans it', true, 1380],
@@ -680,10 +717,12 @@ describe('forward chat scroll controller', () => {
         const below = paragraphBelow ? 200 : 0
         let messageHeight = 400 + below
         const message = addMessage(1000, () => messageHeight)
-        const render = (firstHeight: number, secondHeight: number) => message.replaceChildren(
-            paragraph('The rain kept falling.', 1000, firstHeight),
-            paragraph('He did not answer.', 1000 + firstHeight, secondHeight),
-            ...paragraphBelow ? [paragraph('Morning came.', 1000 + firstHeight + secondHeight, below)] : [])
+        const render = (firstHeight: number, secondHeight: number) =>
+            message.replaceChildren(
+                paragraph('The rain kept falling.', 1000, firstHeight),
+                paragraph('He did not answer.', 1000 + firstHeight, secondHeight),
+                ...(paragraphBelow ? [paragraph('Morning came.', 1000 + firstHeight + secondHeight, below)] : []),
+            )
         render(220, 180)
         const controller = createController(container)
         observers.flushFrames()
@@ -702,11 +741,19 @@ describe('forward chat scroll controller', () => {
     })
 
     it.each([
-        ['a right-click', 'before', (container: HTMLElement) => container.dispatchEvent(new PointerEvent('pointerdown', { button: 2 }))],
-        ['a long-press on a resting finger', 'before', (container: HTMLElement) => {
-            container.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }))
-            touch(container, 'touchstart', 100)
-        }],
+        [
+            'a right-click',
+            'before',
+            (container: HTMLElement) => container.dispatchEvent(new PointerEvent('pointerdown', { button: 2 })),
+        ],
+        [
+            'a long-press on a resting finger',
+            'before',
+            (container: HTMLElement) => {
+                container.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }))
+                touch(container, 'touchstart', 100)
+            },
+        ],
         ['a tap during an earlier hold', 'after', (container: HTMLElement) => touch(container, 'touchstart', 100)],
     ] as const)('keeps a hold through %s', (_label, order, press) => {
         const { observers, container, metrics, addMessage, paragraph, readAt } = createRerenderLayout()
@@ -732,12 +779,24 @@ describe('forward chat scroll controller', () => {
     })
 
     it.each([
-        ['a re-render during a touch scroll', 'before', (container: HTMLElement) => {
-            touch(container, 'touchstart', 100)
-            touch(container, 'touchmove', 140)
-        }],
-        ['a wheel during a hold', 'after', (container: HTMLElement) => container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))],
-        ['a scroll key during a hold', 'after', (_container: HTMLElement) => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }))],
+        [
+            'a re-render during a touch scroll',
+            'before',
+            (container: HTMLElement) => {
+                touch(container, 'touchstart', 100)
+                touch(container, 'touchmove', 140)
+            },
+        ],
+        [
+            'a wheel during a hold',
+            'after',
+            (container: HTMLElement) => container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 })),
+        ],
+        [
+            'a scroll key during a hold',
+            'after',
+            (_container: HTMLElement) => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' })),
+        ],
     ] as const)('leaves the position to the reader on %s', (_label, order, takeOver) => {
         const { observers, container, metrics, addMessage, readAt } = createRerenderLayout()
         const reading = addMessage(1000, 600)
@@ -799,14 +858,8 @@ describe('forward chat scroll controller', () => {
         container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
         let messageHeight = 1000
         const messageLayoutTop = 900
-        message.getBoundingClientRect = () => new DOMRect(
-            0,
-            messageLayoutTop - container.scrollTop,
-            300,
-            messageHeight,
-        )
-        const viewportMiddleFraction = () =>
-            (100 - message.getBoundingClientRect().top) / messageHeight
+        message.getBoundingClientRect = () => new DOMRect(0, messageLayoutTop - container.scrollTop, 300, messageHeight)
+        const viewportMiddleFraction = () => (100 - message.getBoundingClientRect().top) / messageHeight
         const controller = createController(container)
         observers.flushFrames()
         container.scrollTop = 1000
@@ -853,12 +906,7 @@ describe('forward chat scroll controller', () => {
         const initialScrollTop = 1000
         let messageHeight = 100
         let messageLayoutTop = viewportTop + initialScrollTop
-        message.getBoundingClientRect = () => new DOMRect(
-            0,
-            messageLayoutTop - container.scrollTop,
-            300,
-            messageHeight,
-        )
+        message.getBoundingClientRect = () => new DOMRect(0, messageLayoutTop - container.scrollTop, 300, messageHeight)
         const edgePosition = () => {
             const rect = message.getBoundingClientRect()
             return edge === 'bottom' ? rect.bottom : rect.top
@@ -891,12 +939,7 @@ describe('forward chat scroll controller', () => {
         setScrollMetrics(container, metrics)
         container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
         let messageLayoutTop = 120
-        visibleMessage.getBoundingClientRect = () => new DOMRect(
-            0,
-            messageLayoutTop - container.scrollTop,
-            300,
-            100,
-        )
+        visibleMessage.getBoundingClientRect = () => new DOMRect(0, messageLayoutTop - container.scrollTop, 300, 100)
         const controller = createController(container)
         observers.flushFrames()
         container.scrollTop = 100

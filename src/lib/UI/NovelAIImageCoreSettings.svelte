@@ -13,7 +13,13 @@
     import SelectOption from './components/SelectOption.svelte'
     import Select from './components/Select.svelte'
     import Button from './components/Button.svelte'
-    import { getNAIImageBaseModel, getNAIImageEffort, getNAIImageFixedSettings, NAI_V5_FULL_MODELS, type NAIImageEffort } from 'src/ts/imageGeneration/novelaiEffort'
+    import {
+        getNAIImageBaseModel,
+        getNAIImageEffort,
+        getNAIImageFixedSettings,
+        NAI_V5_FULL_MODELS,
+        type NAIImageEffort,
+    } from 'src/ts/imageGeneration/novelaiEffort'
 
     interface Props {
         settings: NAIImageCoreSettings
@@ -48,9 +54,21 @@
 </script>
 
 {#if getNAIImageBaseModel(settings.NAIImgModel) === NAI_V5_FULL_MODELS.high}
-    <SettingLayout variant="row" title={language.imageSettings.effort} description={fixedSettings ? `${language.imageSettings.effortHint} ${language.imageSettings.mediumEffortHint}` : language.imageSettings.effortHint}>
+    <SettingLayout
+        variant="row"
+        title={language.imageSettings.effort}
+        description={fixedSettings
+            ? `${language.imageSettings.effortHint} ${language.imageSettings.mediumEffortHint}`
+            : language.imageSettings.effortHint}
+    >
         {#snippet control()}
-            <Select className="w-(--risu-control-width) text-sm" size="sm" value={getNAIImageEffort(settings.NAIImgModel)} onchange={(event) => settings.NAIImgModel = NAI_V5_FULL_MODELS[event.currentTarget.value as NAIImageEffort]}>
+            <Select
+                className="w-(--risu-control-width) text-sm"
+                size="sm"
+                value={getNAIImageEffort(settings.NAIImgModel)}
+                onchange={event =>
+                    (settings.NAIImgModel = NAI_V5_FULL_MODELS[event.currentTarget.value as NAIImageEffort])}
+            >
                 <SelectOption value="high">High</SelectOption>
                 <SelectOption value="medium">Medium</SelectOption>
             </Select>
@@ -81,7 +99,7 @@
                 className="w-(--risu-control-width) text-sm"
                 size="sm"
                 value={settings.NAIImgSizePreset}
-                onchange={(event) => applySizePreset(event.currentTarget.value as NAIImageSizePreset)}
+                onchange={event => applySizePreset(event.currentTarget.value as NAIImageSizePreset)}
             >
                 <SelectOption value="small">{language.imageSettings.sizeSmall}</SelectOption>
                 <SelectOption value="normal">{language.imageSettings.sizeNormal}</SelectOption>
@@ -92,28 +110,72 @@
     {/snippet}
 </SettingLayout>
 {#if settings.NAIImgSizePreset === 'custom'}
-    <SettingLayout variant="row" title={language.imageSettings.width} description={language.help.naiWidth}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" min={0} max={2048} bind:value={settings.NAIImgConfig.width}/>{/snippet}</SettingLayout>
-    <SettingLayout variant="row" title={language.imageSettings.height} description={language.help.naiHeight}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" min={0} max={2048} bind:value={settings.NAIImgConfig.height}/>{/snippet}</SettingLayout>
+    <SettingLayout variant="row" title={language.imageSettings.width} description={language.help.naiWidth}>
+        {#snippet control()}<NumberInput
+                className="w-(--risu-control-width) text-sm"
+                size="sm"
+                min={0}
+                max={2048}
+                bind:value={settings.NAIImgConfig.width}
+            />{/snippet}
+    </SettingLayout>
+    <SettingLayout variant="row" title={language.imageSettings.height} description={language.help.naiHeight}>
+        {#snippet control()}<NumberInput
+                className="w-(--risu-control-width) text-sm"
+                size="sm"
+                min={0}
+                max={2048}
+                bind:value={settings.NAIImgConfig.height}
+            />{/snippet}
+    </SettingLayout>
 {/if}
 <SettingLayout variant="row" title={language.imageSettings.sampler} description={language.help.naiSampler}>
     {#snippet control()}
-        <Select className="w-(--risu-control-width) text-sm" size="sm" disabled={!!fixedSettings} bind:value={() => fixedSettings?.sampler ?? settings.NAIImgConfig.sampler, (value) => { if (!fixedSettings) settings.NAIImgConfig.sampler = value }}>
-            {#each samplerOptions as [value, label]}
+        <Select
+            className="w-(--risu-control-width) text-sm"
+            size="sm"
+            disabled={!!fixedSettings}
+            bind:value={
+                () => fixedSettings?.sampler ?? settings.NAIImgConfig.sampler,
+                value => {
+                    if (!fixedSettings) settings.NAIImgConfig.sampler = value
+                }
+            }
+        >
+            {#each samplerOptions as [value, label] (value)}
                 <SelectOption {value}>{label}</SelectOption>
             {/each}
         </Select>
     {/snippet}
 </SettingLayout>
-<SettingLayout variant="row" title={language.imageSettings.noiseSchedule} description={language.help.naiNoiseSchedule}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.noise_schedule}>
-    <SelectOption value="native">native</SelectOption>
-    <SelectOption value="karras">karras</SelectOption>
-    <SelectOption value="exponential">exponential</SelectOption>
-    <SelectOption value="polyexponential">polyexponential</SelectOption>
-</Select>{/snippet}</SettingLayout>
+<SettingLayout variant="row" title={language.imageSettings.noiseSchedule} description={language.help.naiNoiseSchedule}>
+    {#snippet control()}<Select
+            className="w-(--risu-control-width) text-sm"
+            size="sm"
+            bind:value={settings.NAIImgConfig.noise_schedule}
+        >
+            <SelectOption value="native">native</SelectOption>
+            <SelectOption value="karras">karras</SelectOption>
+            <SelectOption value="exponential">exponential</SelectOption>
+            <SelectOption value="polyexponential">polyexponential</SelectOption>
+        </Select>{/snippet}
+</SettingLayout>
 <SettingLayout variant="row" title={language.imageSettings.steps} description={language.help.naiSteps}>
     {#snippet control()}
         <div class="w-(--risu-control-width)">
-            <Slider min={1} max={28} step={1} inputWidth="w-16" disabled={!!fixedSettings} bind:value={() => fixedSettings?.steps ?? settings.NAIImgConfig.steps, (value) => { if (!fixedSettings) settings.NAIImgConfig.steps = value }} />
+            <Slider
+                min={1}
+                max={28}
+                step={1}
+                inputWidth="w-16"
+                disabled={!!fixedSettings}
+                bind:value={
+                    () => fixedSettings?.steps ?? settings.NAIImgConfig.steps,
+                    value => {
+                        if (!fixedSettings) settings.NAIImgConfig.steps = value
+                    }
+                }
+            />
         </div>
     {/snippet}
 </SettingLayout>
@@ -127,7 +189,20 @@
 <SettingLayout variant="row" title={language.imageSettings.cfgRescale} description={language.help.naiCFGRescale}>
     {#snippet control()}
         <div class="w-(--risu-control-width)">
-            <Slider min={0} max={1} step={0.01} fixed={2} inputWidth="w-16" disabled={!!fixedSettings} bind:value={() => fixedSettings?.cfg_rescale ?? settings.NAIImgConfig.cfg_rescale, (value) => { if (!fixedSettings) settings.NAIImgConfig.cfg_rescale = value }} />
+            <Slider
+                min={0}
+                max={1}
+                step={0.01}
+                fixed={2}
+                inputWidth="w-16"
+                disabled={!!fixedSettings}
+                bind:value={
+                    () => fixedSettings?.cfg_rescale ?? settings.NAIImgConfig.cfg_rescale,
+                    value => {
+                        if (!fixedSettings) settings.NAIImgConfig.cfg_rescale = value
+                    }
+                }
+            />
         </div>
     {/snippet}
 </SettingLayout>

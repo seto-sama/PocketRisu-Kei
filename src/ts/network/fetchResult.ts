@@ -8,9 +8,7 @@ export async function readGlobalFetchResponse(response: Response, rawResponse = 
     try {
         return { ok: response.ok, data: JSON.parse(text), headers, status }
     } catch {
-        const data = text.startsWith('<!DOCTYPE')
-            ? 'Responded HTML. Is your URL, API key, and password correct?'
-            : text
+        const data = text.startsWith('<!DOCTYPE') ? 'Responded HTML. Is your URL, API key, and password correct?' : text
         return { ok: false, data, headers, status }
     }
 }

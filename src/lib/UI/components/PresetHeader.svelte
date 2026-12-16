@@ -1,18 +1,18 @@
 <script lang="ts">
-    import { ChevronRightIcon } from "@lucide/svelte";
-    import Button from "./Button.svelte";
-    import { contextAction } from "src/ts/gui/longtouch";
-    import type { ButtonVariant } from "./Button.types";
+    import { ChevronRightIcon } from '@lucide/svelte'
+    import Button from './Button.svelte'
+    import { contextAction } from 'src/ts/gui/longtouch'
+    import type { ButtonVariant } from './Button.types'
 
     interface Props {
-        label: string;
-        activeName: string;
-        onManage: () => void;
-        onContextMenu?: (event: MouseEvent) => void;
-        compact?: boolean;
-        disabled?: boolean;
-        variant?: ButtonVariant;
-        className?: string;
+        label: string
+        activeName: string
+        onManage: () => void
+        onContextMenu?: (event: MouseEvent) => void
+        compact?: boolean
+        disabled?: boolean
+        variant?: ButtonVariant
+        className?: string
     }
 
     let {
@@ -24,12 +24,12 @@
         disabled = false,
         variant = 'secondary',
         className = '',
-    }: Props = $props();
+    }: Props = $props()
 
     function handleKeydown(e: KeyboardEvent) {
         if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onManage();
+            e.preventDefault()
+            onManage()
         }
     }
 </script>

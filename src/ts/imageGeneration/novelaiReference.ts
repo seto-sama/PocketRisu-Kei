@@ -64,11 +64,11 @@ export interface NAIReferencePreset {
 
 export function limitNAIReferenceList<T extends { id: string }>(entries: T[]): T[] {
     const ids = new Set<string>()
-    return entries.filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+    return entries
+        .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
         .slice(0, MAX_NAI_REFERENCES)
         .map(entry => {
-            const id = typeof entry.id === 'string' && entry.id && !ids.has(entry.id)
-                ? entry.id : createEntityId()
+            const id = typeof entry.id === 'string' && entry.id && !ids.has(entry.id) ? entry.id : createEntityId()
             ids.add(id)
             return id === entry.id ? entry : { ...entry, id }
         })
@@ -82,14 +82,17 @@ export function getNAIImageVibeModel(model: string): string | undefined {
 // Encodings only work with the model they were made for, so other models' entries are never sent.
 export function getNAIVibeEncodings(reference: NAIVibeReference, generationModel: string): NAIVibeEncoding[] {
     const model = getNAIImageVibeModel(generationModel)
-    return Object.values((model && reference.data?.encodings?.[model]) || {})
-        .filter(encoding => typeof encoding?.encoding === 'string' && encoding.encoding.length > 0)
+    return Object.values((model && reference.data?.encodings?.[model]) || {}).filter(
+        encoding => typeof encoding?.encoding === 'string' && encoding.encoding.length > 0,
+    )
 }
 
 export function getNAIVibeEncoding(reference: NAIVibeReference, generationModel: string) {
     const encodings = getNAIVibeEncodings(reference, generationModel)
-    return encodings.find(encoding => Number(encoding.params?.information_extracted) === reference.informationExtracted)
-        ?? encodings[0]
+    return (
+        encodings.find(encoding => Number(encoding.params?.information_extracted) === reference.informationExtracted) ??
+        encodings[0]
+    )
 }
 
 export function getNAIPreciseReferenceVersion(model: string) {
@@ -111,7 +114,7 @@ export function getNAIReferenceType(type: unknown, supportsOutfit: boolean): NAI
 }
 
 export function getNAIPreferSameOutfit(type: NAIReferenceType, preference?: boolean) {
-    return preference ?? (type === 'character&style')
+    return preference ?? type === 'character&style'
 }
 
 export function getNAIReferenceStrengthMax(version: number | undefined) {
@@ -144,7 +147,7 @@ export function countNAIReferencePresetEntries(preset: NAIReferencePreset, model
 }
 
 export function getEnabledNAIReferencePresetIds(globalIds: unknown, chatIds: unknown): string[] {
-    const ids = [globalIds, chatIds].flatMap(value => Array.isArray(value) ? value : [])
+    const ids = [globalIds, chatIds].flatMap(value => (Array.isArray(value) ? value : []))
     return [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0))]
 }
 
@@ -157,10 +160,16 @@ export interface ResolvedNAIReferences {
 }
 
 // The first applicable preset fixes the mode because NovelAI cannot mix vibe and precise references.
-export function resolveNAIReferencePresets(presets: unknown, enabledIds: string[], model: string): ResolvedNAIReferences {
-    const byId = new Map((Array.isArray(presets) ? presets as NAIReferencePreset[] : [])
-        .filter(preset => preset && typeof preset.id === 'string')
-        .map(preset => [preset.id, preset]))
+export function resolveNAIReferencePresets(
+    presets: unknown,
+    enabledIds: string[],
+    model: string,
+): ResolvedNAIReferences {
+    const byId = new Map(
+        (Array.isArray(presets) ? (presets as NAIReferencePreset[]) : [])
+            .filter(preset => preset && typeof preset.id === 'string')
+            .map(preset => [preset.id, preset]),
+    )
     const result: ResolvedNAIReferences = { preciseReferences: [], vibeReferences: [], appliedIds: [], count: 0 }
     for (const id of enabledIds) {
         const preset = byId.get(id)
@@ -169,7 +178,8 @@ export function resolveNAIReferencePresets(presets: unknown, enabledIds: string[
         if (count === 0 || (result.mode && result.mode !== preset.mode)) continue
         if (result.count + count > MAX_NAI_REFERENCES) continue
         result.mode = preset.mode
-        if (preset.mode === 'vibe') result.vibeReferences.push(...getConfiguredNAIVibeReferences(preset.vibeReferences, model))
+        if (preset.mode === 'vibe')
+            result.vibeReferences.push(...getConfiguredNAIVibeReferences(preset.vibeReferences, model))
         else result.preciseReferences.push(...getConfiguredNAIPreciseReferences(preset.preciseReferences))
         result.appliedIds.push(id)
         result.count += count

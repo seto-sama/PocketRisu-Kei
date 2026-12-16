@@ -23,29 +23,35 @@ function collect(stream: ReadableStream<Record<string, string>>) {
 }
 
 describe('presetSnapshotStream', () => {
-    beforeEach(() => { vi.useFakeTimers() })
-    afterEach(() => { vi.useRealTimers() })
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
 
     test('emits the first delta at once and the coalesced tail at the end', async () => {
-        const { snapshots, done } = collect(presetSnapshotStream(
-            genOf({ textDelta: 'a' }, { textDelta: 'b' }, { textDelta: 'c' }),
-        ))
+        const { snapshots, done } = collect(
+            presetSnapshotStream(genOf({ textDelta: 'a' }, { textDelta: 'b' }, { textDelta: 'c' })),
+        )
         await done
         expect(snapshots).toEqual(['a', 'abc'])
         expect(vi.getTimerCount()).toBe(0)
     })
 
     test('prefixes accumulated reasoning as a Thoughts block', async () => {
-        const { snapshots, done } = collect(presetSnapshotStream(
-            genOf({ reasoningDelta: 'why' }, { textDelta: 'answer' }),
-        ))
+        const { snapshots, done } = collect(
+            presetSnapshotStream(genOf({ reasoningDelta: 'why' }, { textDelta: 'answer' })),
+        )
         await done
         expect(snapshots.at(-1)).toBe('<Thoughts>\nwhy\n</Thoughts>\n\nanswer')
     })
 
     function pausedResponse() {
         let release!: () => void
-        const gate = new Promise<void>(resolve => { release = resolve })
+        const gate = new Promise<void>(resolve => {
+            release = resolve
+        })
         async function* generate() {
             yield { textDelta: 'a' }
             yield { textDelta: 'b' }
@@ -87,28 +93,37 @@ describe('presetSnapshotStream', () => {
         const { stream, release } = pausedResponse()
         const onDelta = vi.fn()
         const onFinish = vi.fn()
-        const reader = paceSnapshotStream(createRetryingSnapshotStream({
-            createAttempt: () => presetSnapshotStream(stream, { onDelta, onFinish }),
-            retryDelayMs: () => null,
-        })).getReader()
+        const reader = paceSnapshotStream(
+            createRetryingSnapshotStream({
+                createAttempt: () => presetSnapshotStream(stream, { onDelta, onFinish }),
+                retryDelayMs: () => null,
+            }),
+        ).getReader()
         await reader.read()
         await reader.cancel(DETACH_STREAM)
         expect(onFinish).not.toHaveBeenCalled()
         release()
         await vi.advanceTimersByTimeAsync(60)
-        expect(onDelta).toHaveBeenLastCalledWith(
-            expect.objectContaining({ textDelta: 'c' }), { thinking: '', response: 'abc' },
-        )
+        expect(onDelta).toHaveBeenLastCalledWith(expect.objectContaining({ textDelta: 'c' }), {
+            thinking: '',
+            response: 'abc',
+        })
         expect(onFinish).toHaveBeenCalledExactlyOnceWith('done', { completionTokens: 3 })
     })
 
     test('reports every delta and the last usage when the stream completes', async () => {
         const onDelta = vi.fn()
         const onFinish = vi.fn()
-        const { done } = collect(presetSnapshotStream(
-            genOf({ reasoningDelta: 'why' }, { textDelta: 'a' }, { textDelta: 'b', usage: { completionTokens: 7 } }),
-            { onDelta, onFinish },
-        ))
+        const { done } = collect(
+            presetSnapshotStream(
+                genOf(
+                    { reasoningDelta: 'why' },
+                    { textDelta: 'a' },
+                    { textDelta: 'b', usage: { completionTokens: 7 } },
+                ),
+                { onDelta, onFinish },
+            ),
+        )
         await done
         expect(onDelta).toHaveBeenCalledTimes(3)
         expect(onFinish).toHaveBeenCalledExactlyOnceWith('done', { completionTokens: 7 })
@@ -202,13 +217,21 @@ describe('createRetryingSnapshotStream', () => {
 
 function controllableSource() {
     let controller!: ReadableStreamDefaultController<string>
-    const stream = new ReadableStream<string>({ start(c) { controller = c } })
+    const stream = new ReadableStream<string>({
+        start(c) {
+            controller = c
+        },
+    })
     return { stream, controller }
 }
 
 describe('paceSnapshotStream', () => {
-    beforeEach(() => { vi.useFakeTimers() })
-    afterEach(() => { vi.useRealTimers() })
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
 
     test('delivers only the newest snapshot available at read time', async () => {
         const source = controllableSource()
@@ -233,7 +256,9 @@ describe('paceSnapshotStream', () => {
         await vi.advanceTimersByTimeAsync(100)
         source.controller.enqueue('ab')
         let next: string | undefined
-        void reader.read().then(result => { next = result.value })
+        void reader.read().then(result => {
+            next = result.value
+        })
 
         await vi.advanceTimersByTimeAsync(90)
         source.controller.enqueue('abc')
@@ -279,7 +304,9 @@ describe('paceSnapshotStream', () => {
         // main thread for 100ms before the pacer's first timer can fire.
         setTimeout(() => vi.setSystemTime(Date.now() + 100), 0)
         let next: string | undefined
-        void reader.read().then(result => { next = result.value })
+        void reader.read().then(result => {
+            next = result.value
+        })
         source.controller.enqueue('ab')
 
         await vi.advanceTimersByTimeAsync(50)

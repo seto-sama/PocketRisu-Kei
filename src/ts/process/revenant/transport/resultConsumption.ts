@@ -1,9 +1,6 @@
 import { consumeRecoverableAuxiliaryGeneration } from '../auxiliary'
 
-export type RevenantAuxiliaryResultPolicy =
-    | 'automatic'
-    | 'caller'
-    | 'retain-success'
+export type RevenantAuxiliaryResultPolicy = 'automatic' | 'caller' | 'retain-success'
 
 // `retain-success` leaves the final success for its domain to commit; failures and superseded attempts are cleaned.
 export function auxiliaryResultJobIdsToConsume(
@@ -20,9 +17,7 @@ export function auxiliaryResultJobIdsToConsume(
 }
 
 export async function consumeRevenantAuxiliaryResults(jobIds: Iterable<string>): Promise<void> {
-    await Promise.all(
-        [...new Set(jobIds)].map(jobId => consumeRecoverableAuxiliaryGeneration(jobId)),
-    )
+    await Promise.all([...new Set(jobIds)].map(jobId => consumeRecoverableAuxiliaryGeneration(jobId)))
 }
 
 // Consume only after EOF; cancellation and decode errors are left to cancellation or recovery.
@@ -56,8 +51,7 @@ export function consumeOnStreamCompletion<T>(
                 }
                 last = item.value
                 controller.enqueue(item.value)
-            }
-            catch (error) {
+            } catch (error) {
                 reader?.releaseLock()
                 reader = undefined
                 controller.error(error)
@@ -69,8 +63,7 @@ export function consumeOnStreamCompletion<T>(
             if (!activeReader) return
             try {
                 await activeReader.cancel(reason)
-            }
-            finally {
+            } finally {
                 activeReader.releaseLock()
             }
         },

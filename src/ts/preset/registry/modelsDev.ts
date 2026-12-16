@@ -9,10 +9,7 @@ import type {
 } from '../types.ts'
 import recipeFile from './recipes/models-dev.json' with { type: 'json' }
 import { CLOUDFLARE_GATEWAY_ID_HEADER } from '../adapter/cloudflareEndpoint.ts'
-import {
-    buildProtocolProfile,
-    type ProfileProtocol,
-} from '../profile/protocolDefinitions.ts'
+import { buildProtocolProfile, type ProfileProtocol } from '../profile/protocolDefinitions.ts'
 
 export const MODELS_DEV_REGISTRY_ID = 'models-dev'
 export const MODELS_DEV_API_URL = 'https://models.dev/api.json'
@@ -187,14 +184,10 @@ function buildProfile(
 
     const endpointKind = endpointKindFor(effective)
     const baseId = baseIdFor(provider.id, effective)
-    const credentialKey = effective.credentialKey
-        ?? (effective.auth === 'google-service-account' ? 'serviceAccountJson' : 'apiKey')
+    const credentialKey =
+        effective.credentialKey ?? (effective.auth === 'google-service-account' ? 'serviceAccountJson' : 'apiKey')
     const displayName = effective.displayName ?? provider.name
-    const sourceUrls = uniqueUrls([
-        provider.doc,
-        ...(effective.sourceUrls ?? []),
-        DEFAULT_SOURCE,
-    ])
+    const sourceUrls = uniqueUrls([provider.doc, ...(effective.sourceUrls ?? []), DEFAULT_SOURCE])
     const protocolProfile = buildProtocolProfile(
         effective.protocol,
         {
@@ -216,10 +209,7 @@ function buildProfile(
         },
     )
     const capabilities = capabilitiesFor(model, provider.id, protocolProfile.adapterKind)
-    const updatedAt = Math.max(
-        parseDate(model.last_updated) ?? 0,
-        protocolProfile.updatedAt,
-    )
+    const updatedAt = Math.max(parseDate(model.last_updated) ?? 0, protocolProfile.updatedAt)
     const profileId = `${provider.id}:${model.id}`
 
     return {
@@ -249,19 +239,12 @@ function buildProfile(
             displayName: model.name,
             providerBaseId: baseId,
             profileStatus: model.status === 'deprecated' ? 'deprecated' : 'current',
-            statusReason: model.status && model.status !== 'deprecated'
-                ? `models.dev status: ${model.status}`
-                : undefined,
+            statusReason:
+                model.status && model.status !== 'deprecated' ? `models.dev status: ${model.status}` : undefined,
             description: descriptionFor(model),
             modelReleaseDate: model.release_date,
             knowledgeCutoff: model.knowledge,
-            tags: uniqueStrings([
-                provider.id,
-                model.family,
-                model.status,
-                effective.protocol,
-                'models.dev',
-            ]),
+            tags: uniqueStrings([provider.id, model.family, model.status, effective.protocol, 'models.dev']),
             modelId: protocolProfile.modelId,
             endpoint,
             auth: {
@@ -290,32 +273,24 @@ function resolveRecipe(provider: ModelsDevProvider, model: ModelsDevModel): Effe
     const fromPackage = recipes.packages[npm] ?? {}
     const providerRecipe = recipes.providers[provider.id]
     // Provider recipes describe the default wire; model SDK overrides need an explicit route.
-    const providerRecipeDefinesWire = providerRecipe !== undefined && (
-        providerRecipe.protocol !== undefined
-        || providerRecipe.auth !== undefined
-        || providerRecipe.api !== undefined
-        || providerRecipe.path !== undefined
-        || providerRecipe.endpointKind !== undefined
-    )
-    const modelPackageOverride = model.provider?.npm
-        && model.provider.npm !== provider.npm
-        ? model.provider.npm
-        : undefined
-    const allowedModelPackage = modelPackageOverride !== undefined
-        && providerRecipe?.modelProviderPackages?.includes(modelPackageOverride) === true
-    if (
-        providerRecipeDefinesWire
-        && modelPackageOverride
-        && !providerRecipe.lockProviderWire
-        && !allowedModelPackage
-    ) {
+    const providerRecipeDefinesWire =
+        providerRecipe !== undefined &&
+        (providerRecipe.protocol !== undefined ||
+            providerRecipe.auth !== undefined ||
+            providerRecipe.api !== undefined ||
+            providerRecipe.path !== undefined ||
+            providerRecipe.endpointKind !== undefined)
+    const modelPackageOverride =
+        model.provider?.npm && model.provider.npm !== provider.npm ? model.provider.npm : undefined
+    const allowedModelPackage =
+        modelPackageOverride !== undefined &&
+        providerRecipe?.modelProviderPackages?.includes(modelPackageOverride) === true
+    if (providerRecipeDefinesWire && modelPackageOverride && !providerRecipe.lockProviderWire && !allowedModelPackage) {
         return undefined
     }
     const author = model.id.split('/', 1)[0]?.toLowerCase()
     const authorRoute = author ? providerRecipe?.authorRoutes?.[author] : undefined
-    const fromProvider = providerRecipe
-        ? { ...providerRecipe, ...authorRoute }
-        : {}
+    const fromProvider = providerRecipe ? { ...providerRecipe, ...authorRoute } : {}
     const merged: WireRecipe = allowedModelPackage
         ? { ...fromProvider, ...fromPackage }
         : { ...fromPackage, ...fromProvider }
@@ -324,9 +299,9 @@ function resolveRecipe(provider: ModelsDevProvider, model: ModelsDevModel): Effe
         merged.protocol = 'openai-responses'
         merged.path = 'responses'
     } else if (
-        !merged.lockProviderWire
-        && model.provider?.shape === 'completions'
-        && merged.protocol === 'openai-responses'
+        !merged.lockProviderWire &&
+        model.provider?.shape === 'completions' &&
+        merged.protocol === 'openai-responses'
     ) {
         merged.protocol = 'openai-chat'
         merged.path = 'chat/completions'
@@ -354,8 +329,8 @@ function buildEndpoint(
     }
 
     const api = recipe.lockProviderWire
-        ? recipe.api ?? provider.api
-        : model.provider?.api ?? provider.api ?? recipe.api
+        ? (recipe.api ?? provider.api)
+        : (model.provider?.api ?? provider.api ?? recipe.api)
     if (!api || !safeRemoteBase(api)) return undefined
     return {
         kind: 'static',
@@ -377,9 +352,11 @@ function supportsPresetModel(provider: ModelsDevProvider, model: ModelsDevModel)
 }
 
 function isDirectOpenAiImageModel(providerId: string, model: ModelsDevModel): boolean {
-    return providerId === 'openai'
-        && model.family?.toLowerCase() === 'gpt-image'
-        && model.modalities?.output?.includes('image') === true
+    return (
+        providerId === 'openai' &&
+        model.family?.toLowerCase() === 'gpt-image' &&
+        model.modalities?.output?.includes('image') === true
+    )
 }
 
 function safeRemoteBase(value: string): boolean {
@@ -399,20 +376,15 @@ function appendPath(base: string, suffix?: string): string {
 }
 
 function bedrockMantlePath(api: string | undefined, suffix?: string): string {
-    const prefix = api?.match(/api\.aws\/([^$?]+)/u)?.[1]?.replace(/^\/+|\/+$/gu, '')
-        ?? 'v1'
+    const prefix = api?.match(/api\.aws\/([^$?]+)/u)?.[1]?.replace(/^\/+|\/+$/gu, '') ?? 'v1'
     return appendPath(prefix, suffix)
 }
 
 function baseIdFor(providerId: string, recipe: EffectiveRecipe): string {
     if (recipe.baseProviderId) {
-        return recipe.protocol === 'openai-responses'
-            ? `${recipe.baseProviderId}--responses`
-            : recipe.baseProviderId
+        return recipe.protocol === 'openai-responses' ? `${recipe.baseProviderId}--responses` : recipe.baseProviderId
     }
-    return recipe.protocol === 'openai-responses'
-        ? `${providerId}--responses`
-        : providerId
+    return recipe.protocol === 'openai-responses' ? `${providerId}--responses` : providerId
 }
 
 function endpointKindFor(recipe: EffectiveRecipe): EndpointKind {
@@ -421,9 +393,7 @@ function endpointKindFor(recipe: EffectiveRecipe): EndpointKind {
 }
 
 function reasoningEfforts(model: ModelsDevModel): string[] {
-    const values = model.reasoning_options
-        ?.find((option) => option?.type === 'effort')
-        ?.values
+    const values = model.reasoning_options?.find(option => option?.type === 'effort')?.values
     return Array.isArray(values)
         ? uniqueStrings(values.filter((value): value is string => typeof value === 'string'))
         : []
@@ -439,11 +409,8 @@ function capabilitiesFor(model: ModelsDevModel, providerId: string, adapterKind:
     if (model.structured_output) capabilities.push('json')
     if (model.reasoning) capabilities.push('reasoning')
     // A cache price signals support; Gemini proxies may not implement cachedContents.
-    if (
-        adapterKind === 'google-gemini'
-        && GEMINI_CACHE_PROVIDER_IDS.has(providerId)
-        && model.cost?.cache_read != null
-    ) capabilities.push('cache')
+    if (adapterKind === 'google-gemini' && GEMINI_CACHE_PROVIDER_IDS.has(providerId) && model.cost?.cache_read != null)
+        capabilities.push('cache')
     return capabilities
 }
 
@@ -452,7 +419,9 @@ function descriptionFor(model: ModelsDevModel): string {
         model.description ? `${model.description.replace(/[.\s]+$/, '')}.` : undefined,
         model.family ? `Family: ${model.family}.` : undefined,
         'Model metadata supplied by models.dev.',
-    ].filter(Boolean).join(' ')
+    ]
+        .filter(Boolean)
+        .join(' ')
 }
 
 function parseDate(value?: string): number | undefined {
@@ -474,7 +443,7 @@ function uniqueStrings(values: Array<string | undefined>): string[] {
 }
 
 function uniqueUrls(values: Array<string | undefined>): string[] {
-    return uniqueStrings(values).filter((value) => {
+    return uniqueStrings(values).filter(value => {
         try {
             return new URL(value).protocol === 'https:'
         } catch {

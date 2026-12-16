@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import MarkdownIt from 'markdown-it'
-import {
-    splitStableMarkdownBlocks,
-    StreamingMarkdownBlockRenderer,
-} from './streamingMarkdownBlocks'
+import { splitStableMarkdownBlocks, StreamingMarkdownBlockRenderer } from './streamingMarkdownBlocks'
 
 describe('stable streaming Markdown blocks', () => {
     it('freezes complete prose blocks and retains the unfinished tail', () => {
@@ -38,19 +35,11 @@ describe('stable streaming Markdown blocks', () => {
         const parse = vi.fn(async (source: string) => `<parsed>${source}</parsed>`)
         const renderer = new StreamingMarkdownBlockRenderer()
 
-        const incomplete = await renderer.render(
-            '<div class="asset"><img src="a.png">',
-            'message',
-            parse,
-        )
+        const incomplete = await renderer.render('<div class="asset"><img src="a.png">', 'message', parse)
         expect(incomplete.tail.html).toBe('')
         expect(parse).not.toHaveBeenCalled()
 
-        const complete = await renderer.render(
-            '<div class="asset"><img src="a.png"></div>\nTail',
-            'message',
-            parse,
-        )
+        const complete = await renderer.render('<div class="asset"><img src="a.png"></div>\nTail', 'message', parse)
         expect(complete.stableBlocks).toHaveLength(1)
         expect(complete.stableBlocks[0].source).toBe('<div class="asset"><img src="a.png"></div>\n')
         expect(parse).toHaveBeenCalledWith('<div class="asset"><img src="a.png"></div>\n')
@@ -66,12 +55,7 @@ describe('stable streaming Markdown blocks', () => {
         expect(first.stableBlocks.map(block => block.source)).toEqual(['One.\n\n'])
         expect(second.stableBlocks.map(block => block.source)).toEqual(['One.\n\n', 'Two.\n\n'])
         expect(second.stableBlocks[0]).toBe(first.stableBlocks[0])
-        expect(parse.mock.calls.map(([source]) => source)).toEqual([
-            'One.\n\n',
-            'Tw',
-            'Two.\n\n',
-            'Th',
-        ])
+        expect(parse.mock.calls.map(([source]) => source)).toEqual(['One.\n\n', 'Tw', 'Two.\n\n', 'Th'])
     })
 
     it('invalidates cached blocks when prepared source or context changes', async () => {
@@ -89,11 +73,7 @@ describe('stable streaming Markdown blocks', () => {
         const markdown = new MarkdownIt()
         const source = '# Heading\n\nFirst **bold** paragraph.\n\nMutable tail'
         const renderer = new StreamingMarkdownBlockRenderer()
-        const incremental = await renderer.render(
-            source,
-            'message',
-            async part => markdown.render(part),
-        )
+        const incremental = await renderer.render(source, 'message', async part => markdown.render(part))
 
         expect(incremental.html).toBe(markdown.render(source))
     })
@@ -104,8 +84,7 @@ describe('stable streaming Markdown blocks', () => {
         await renderer.render('Stable.\n\nTail', 'message', parse)
         parse.mockClear()
 
-        await expect(renderer.renderFinal('Stable.\n\nFinished.', parse))
-            .resolves.toBe('STABLE.\n\nFINISHED.')
+        await expect(renderer.renderFinal('Stable.\n\nFinished.', parse)).resolves.toBe('STABLE.\n\nFINISHED.')
         expect(parse).toHaveBeenCalledOnce()
         expect(parse).toHaveBeenCalledWith('Stable.\n\nFinished.')
 

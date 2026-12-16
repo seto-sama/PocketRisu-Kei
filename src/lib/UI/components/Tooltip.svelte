@@ -51,7 +51,7 @@
     }
 
     function canOpen() {
-        return !overflowOnly || !!triggerNode && triggerNode.scrollWidth > triggerNode.clientWidth
+        return !overflowOnly || (!!triggerNode && triggerNode.scrollWidth > triggerNode.clientWidth)
     }
 
     function setOpen(value: boolean) {
@@ -68,10 +68,10 @@
         if (disabled) return
         const stopLongPress = !clickToOpen
             ? longpress(pinOpen, {
-                pointerTypes: ['touch', 'pen'],
-                preventClick: true,
-                shouldStart: () => !node.closest(LONG_PRESS_OWNER),
-            })(node)
+                  pointerTypes: ['touch', 'pen'],
+                  preventClick: true,
+                  shouldStart: () => !node.closest(LONG_PRESS_OWNER),
+              })(node)
             : undefined
         function handleClick(event: MouseEvent) {
             if (clickToOpen) {
@@ -106,7 +106,7 @@
 
     provideOverlayLayer(() => open)
 
-    const hasArrow = $derived(arrow ?? (side !== undefined))
+    const hasArrow = $derived(arrow ?? side !== undefined)
 
     const contentClass = $derived(
         cn(
@@ -129,7 +129,12 @@
 </script>
 
 <Tooltip.Provider {delayDuration}>
-    <Tooltip.Root bind:open={() => open, setOpen} {disabled} disableCloseOnTriggerClick={clickToOpen || pinned} ignoreNonKeyboardFocus>
+    <Tooltip.Root
+        bind:open={() => open, setOpen}
+        {disabled}
+        disableCloseOnTriggerClick={clickToOpen || pinned}
+        ignoreNonKeyboardFocus
+    >
         <Tooltip.Trigger bind:ref={triggerNode}>
             {#snippet child({ props })}
                 {@render trigger({ ...props, [interactionKey]: attachInteraction })}
@@ -144,7 +149,7 @@
                     {sideOffset}
                     {collisionPadding}
                     {side}
-                    onEscapeKeydown={(event) => {
+                    onEscapeKeydown={event => {
                         event.preventDefault()
                         close()
                     }}
@@ -180,11 +185,7 @@
     }
 
     :global(.tooltip-bubble.tooltip-glass) {
-        background: color-mix(
-            in srgb,
-            var(--risu-theme-darkbg) 75%,
-            transparent
-        );
+        background: color-mix(in srgb, var(--risu-theme-darkbg) 75%, transparent);
         -webkit-backdrop-filter: blur(4px);
         backdrop-filter: blur(4px);
     }

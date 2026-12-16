@@ -4,70 +4,74 @@ import { getCharacter } from './utils'
 import { type character } from 'src/ts/storage/database.svelte'
 
 export class ChatHandler extends MCPToolHandler {
-  getTools(): MCPTool[] {
-    return [
-      {
-        name: 'risu-get-chat-history',
-        description: 'Get the chat history with user and a Risuai character. ordered by time, newest first.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            id: {
-              type: 'string',
-              description:
-                'The ID or name of the Risuai character. This can be a character name or ID. if its blank string, it will use the current character.',
+    getTools(): MCPTool[] {
+        return [
+            {
+                name: 'risu-get-chat-history',
+                description: 'Get the chat history with user and a Risuai character. ordered by time, newest first.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        id: {
+                            type: 'string',
+                            description:
+                                'The ID or name of the Risuai character. This can be a character name or ID. if its blank string, it will use the current character.',
+                        },
+                        count: {
+                            type: 'integer',
+                            description: 'The number of chat history entries to retrieve. maximum and default is 20.',
+                            default: 20,
+                        },
+                        offset: {
+                            type: 'integer',
+                            description:
+                                'The offset to start retrieving chat history entries from. This is useful for pagination.',
+                        },
+                    },
+                    required: ['id'],
+                },
             },
-            count: {
-              type: 'integer',
-              description: 'The number of chat history entries to retrieve. maximum and default is 20.',
-              default: 20,
-            },
-            offset: {
-              type: 'integer',
-              description: 'The offset to start retrieving chat history entries from. This is useful for pagination.',
-            },
-          },
-          required: ['id'],
-        },
-      },
-    ]
-  }
-
-  async handle(toolName: string, args: any): Promise<RPCToolCallContent[] | null> {
-    if (toolName === 'risu-get-chat-history') {
-      return await this.getChatHistory(args.id, args.count, args.offset)
+        ]
     }
-    return null
-  }
 
-  async getChatHistory(id: string, count: number = 20, offset: number = 0): Promise<RPCToolCallContent[]> {
-    const char: character = getCharacter(id)
-    if (!char) {
-      return [
-        {
-          type: 'text',
-          text: `Error: Character with ID ${id} not found.`,
-        },
-      ]
+    async handle(
+        toolName: string,
+        args: { id: string; count?: number; offset?: number },
+    ): Promise<RPCToolCallContent[] | null> {
+        if (toolName === 'risu-get-chat-history') {
+            return await this.getChatHistory(args.id, args.count, args.offset)
+        }
+        return null
     }
-    if (count > 100) count = 100
-    if (count < 1) count = 1
-    if (offset < 0) offset = 0
 
-    const reversedMessages = [...char.chats[getChatPage(char)].message].reverse()
+    async getChatHistory(id: string, count: number = 20, offset: number = 0): Promise<RPCToolCallContent[]> {
+        const char: character = getCharacter(id)
+        if (!char) {
+            return [
+                {
+                    type: 'text',
+                    text: `Error: Character with ID ${id} not found.`,
+                },
+            ]
+        }
+        if (count > 100) count = 100
+        if (count < 1) count = 1
+        if (offset < 0) offset = 0
 
-    const history = reversedMessages.slice(offset, offset + count)
+        const reversedMessages = [...char.chats[getChatPage(char)].message].reverse()
 
-    const ordered = history.map((entry) => ({
-      type: 'text',
-      text: `${entry.role === 'char' ? char.name : 'User'}: ${entry.data}`,
-    }))
+        const history = reversedMessages.slice(offset, offset + count)
 
-    return [
-      {
-        type: 'text',
-        text: JSON.stringify(ordered),
-      },
-    ]
-  }
+        const ordered = history.map(entry => ({
+            type: 'text',
+            text: `${entry.role === 'char' ? char.name : 'User'}: ${entry.data}`,
+        }))
+
+        return [
+            {
+                type: 'text',
+                text: JSON.stringify(ordered),
+            },
+        ]
+    }
 }

@@ -30,24 +30,28 @@ describe('image style presets', () => {
     })
 
     it('prepends ordinary preset prompts to modal input', () => {
-        expect(applyImageStylePreset(
-            '[Positive]\nwatercolor, soft light\n\n[Negative]\nphoto',
-            '1girl, cafe',
-            'blurry',
-        )).toEqual({
+        expect(
+            applyImageStylePreset('[Positive]\nwatercolor, soft light\n\n[Negative]\nphoto', '1girl, cafe', 'blurry'),
+        ).toEqual({
             prompt: 'watercolor, soft light,\n1girl, cafe',
             negativePrompt: 'photo,\nblurry',
         })
     })
 
     it('stores a generation preset binding before Positive without leaking it into prompts', () => {
-        const { content } = createImageStylePreset({ modules: [] }, 'Ink', 'ink', 'photo', { imageGenerationPresetId: 'bound-id' })
+        const { content } = createImageStylePreset({ modules: [] }, 'Ink', 'ink', 'photo', {
+            imageGenerationPresetId: 'bound-id',
+        })
 
         expect(content).toBe('[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
-        expect(applyImageStylePreset(content, 'portrait', 'blurry'))
-            .toEqual({ prompt: 'ink,\nportrait', negativePrompt: 'photo,\nblurry' })
-        expect(parseImageStylePresetContent('[Positive]\nink\n\n[Negative]\nphoto\n\n[Binding]\nlate-id').imageGenerationPresetId)
-            .toBe('')
+        expect(applyImageStylePreset(content, 'portrait', 'blurry')).toEqual({
+            prompt: 'ink,\nportrait',
+            negativePrompt: 'photo,\nblurry',
+        })
+        expect(
+            parseImageStylePresetContent('[Positive]\nink\n\n[Negative]\nphoto\n\n[Binding]\nlate-id')
+                .imageGenerationPresetId,
+        ).toBe('')
     })
 
     it('keeps a preamble ahead of the binding when re-saving', () => {
@@ -55,8 +59,12 @@ describe('image style presets', () => {
         const saved = formatImageStylePresetContent(parsed.positive, parsed.negative, 'bound-id', parsed.preamble)
 
         expect(saved).toBe('Style notes\n\n[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
-        expect(parseImageStylePresetContent(saved))
-            .toEqual({ preamble: 'Style notes', positive: 'ink', negative: 'photo', imageGenerationPresetId: 'bound-id' })
+        expect(parseImageStylePresetContent(saved)).toEqual({
+            preamble: 'Style notes',
+            positive: 'ink',
+            negative: 'photo',
+            imageGenerationPresetId: 'bound-id',
+        })
     })
 
     it('selects a bound generation preset by stable UUID and ignores stale bindings', () => {
@@ -65,15 +73,13 @@ describe('image style presets', () => {
             imageGenerationPresetId: 0,
         }
 
-        expect(applyImageStylePresetBinding(
-            db,
-            '[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto',
-        )).toBe(true)
+        expect(applyImageStylePresetBinding(db, '[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')).toBe(
+            true,
+        )
         expect(db.imageGenerationPresetId).toBe(1)
-        expect(applyImageStylePresetBinding(
-            db,
-            '[Binding]\ndeleted-id\n\n[Positive]\nink\n\n[Negative]\nphoto',
-        )).toBe(false)
+        expect(applyImageStylePresetBinding(db, '[Binding]\ndeleted-id\n\n[Positive]\nink\n\n[Negative]\nphoto')).toBe(
+            false,
+        )
         expect(db.imageGenerationPresetId).toBe(1)
     })
 
@@ -98,11 +104,13 @@ describe('image style presets', () => {
     })
 
     it('supports placeholders used by third-party inlay modules', () => {
-        expect(applyImageStylePreset(
-            '[Positive]\nartist tag, {prompt}, {char}\n\n[Negative]\nlowres, {prompt}',
-            '2girls, outdoors',
-            'bad hands',
-        )).toEqual({
+        expect(
+            applyImageStylePreset(
+                '[Positive]\nartist tag, {prompt}, {char}\n\n[Negative]\nlowres, {prompt}',
+                '2girls, outdoors',
+                'bad hands',
+            ),
+        ).toEqual({
             prompt: 'artist tag, 2girls, outdoors,',
             negativePrompt: 'lowres, bad hands',
         })

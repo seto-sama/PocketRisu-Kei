@@ -1,7 +1,6 @@
-
-import type { SettingItem } from './types';
-import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte';
-import { syncMobileBackNavigationGuard } from '../mobileBackNavigation';
+import type { SettingItem } from './types'
+import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte'
+import { syncMobileBackNavigationGuard } from '../mobileBackNavigation'
 
 export const accessibilitySettingsItems: SettingItem[] = [
     {
@@ -10,7 +9,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'confirmReroll',
         bindKey: 'confirmReroll',
         helpKey: 'confirmReroll',
-        keywords: ['reroll', 'regenerate', 'confirm', 'message']
+        keywords: ['reroll', 'regenerate', 'confirm', 'message'],
     },
     {
         id: 'acc.confirmMessageDelete',
@@ -18,7 +17,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'confirmMessageDelete',
         bindKey: 'confirmMessageDelete',
         helpKey: 'confirmMessageDelete',
-        keywords: ['delete', 'remove', 'confirm', 'message']
+        keywords: ['delete', 'remove', 'confirm', 'message'],
     },
     {
         id: 'acc.showPreviousChatSwipeButtons',
@@ -26,7 +25,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'showPreviousChatSwipeButtons',
         bindKey: 'showPreviousChatSwipeButtons',
         helpKey: 'showPreviousChatSwipeButtons',
-        keywords: ['previous', 'chat', 'swipe', 'alternate', 'greeting', 'message']
+        keywords: ['previous', 'chat', 'swipe', 'alternate', 'greeting', 'message'],
     },
     {
         id: 'acc.fixedChatTextarea',
@@ -34,7 +33,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'fixedChatTextarea',
         bindKey: 'fixedChatTextarea',
         helpKey: 'fixedChatTextarea',
-        keywords: ['fixed', 'chat', 'textarea', 'input']
+        keywords: ['fixed', 'chat', 'textarea', 'input'],
     },
     {
         id: 'acc.clickToEdit',
@@ -42,7 +41,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'clickToEdit',
         bindKey: 'clickToEdit',
         helpKey: 'clickToEdit',
-        keywords: ['click', 'edit', 'message']
+        keywords: ['click', 'edit', 'message'],
     },
     {
         id: 'acc.enableBlockPartialEdit',
@@ -50,7 +49,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'enableBlockPartialEdit',
         bindKey: 'enableBlockPartialEdit',
         helpKey: 'enableBlockPartialEdit',
-        keywords: ['partial', 'edit', 'block', 'hover']
+        keywords: ['partial', 'edit', 'block', 'hover'],
     },
     {
         id: 'acc.showInputActionBar',
@@ -58,7 +57,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'showInputActionBar',
         bindKey: 'showInputActionBar',
         helpKey: 'showInputActionBar',
-        keywords: ['input', 'action', 'bar', 'toolbar', 'copy', 'reset', 'expand', 'editor']
+        keywords: ['input', 'action', 'bar', 'toolbar', 'copy', 'reset', 'expand', 'editor'],
     },
     {
         id: 'acc.enableDragPartialEdit',
@@ -66,7 +65,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'enableDragPartialEdit',
         bindKey: 'enableDragPartialEdit',
         helpKey: 'enableDragPartialEdit',
-        keywords: ['partial', 'edit', 'drag', 'selection']
+        keywords: ['partial', 'edit', 'drag', 'selection'],
     },
     {
         id: 'acc.botSettingAtStart',
@@ -74,7 +73,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'botSettingAtStart',
         bindKey: 'botSettingAtStart',
         helpKey: 'botSettingAtStart',
-        keywords: ['bot', 'setting', 'start', 'open']
+        keywords: ['bot', 'setting', 'start', 'open'],
     },
     {
         id: 'acc.showMenuChatList',
@@ -82,7 +81,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'showMenuChatList',
         bindKey: 'showMenuChatList',
         helpKey: 'showMenuChatList',
-        keywords: ['menu', 'chat', 'list', 'show']
+        keywords: ['menu', 'chat', 'list', 'show'],
     },
     {
         id: 'acc.goCharacterOnImport',
@@ -90,7 +89,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'goCharacterOnImport',
         bindKey: 'goCharacterOnImport',
         helpKey: 'goCharacterOnImport',
-        keywords: ['character', 'import', 'navigate']
+        keywords: ['character', 'import', 'navigate'],
     },
     {
         id: 'acc.sideMenuRerollButton',
@@ -98,7 +97,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'sideMenuRerollButton',
         bindKey: 'sideMenuRerollButton',
         helpKey: 'sideMenuRerollButton',
-        keywords: ['side', 'menu', 'reroll', 'button']
+        keywords: ['side', 'menu', 'reroll', 'button'],
     },
     {
         id: 'acc.autoScrollToNewMessage',
@@ -106,7 +105,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'autoScrollToNewMessage',
         bindKey: 'autoScrollToNewMessage',
         helpKey: 'autoScrollToNewMessage',
-        keywords: ['auto', 'scroll', 'new', 'message']
+        keywords: ['auto', 'scroll', 'new', 'message'],
     },
     {
         id: 'acc.newMessageButtonStyle',
@@ -122,9 +121,9 @@ export const accessibilitySettingsItems: SettingItem[] = [
                 { value: 'bottom-left', labelKey: 'newMessageButtonBottomLeft' },
                 { value: 'floating-circle', labelKey: 'newMessageButtonFloatingCircle' },
                 { value: 'right-center', labelKey: 'newMessageButtonRightCenter' },
-                { value: 'top-bar', labelKey: 'newMessageButtonTopBar' }
-            ]
-        }
+                { value: 'top-bar', labelKey: 'newMessageButtonTopBar' },
+            ],
+        },
     },
     {
         id: 'acc.stickyChatToolbar',
@@ -132,8 +131,8 @@ export const accessibilitySettingsItems: SettingItem[] = [
         labelKey: 'stickyChatToolbar',
         bindKey: 'stickyChatToolbar',
         helpKey: 'stickyChatToolbar',
-        condition: (ctx) => getStickyChatToolbarVariant(ctx.db.theme) !== null,
-        keywords: ['sticky', 'chat', 'toolbar', 'request', 'info', 'scroll']
+        condition: ctx => getStickyChatToolbarVariant(ctx.db.theme) !== null,
+        keywords: ['sticky', 'chat', 'toolbar', 'request', 'info', 'scroll'],
     },
     {
         id: 'acc.chatLoadInitialPages',
@@ -247,7 +246,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
         bindKey: 'disableMobileBackNavigation',
         helpKey: 'disableMobileBackNavigation',
         keywords: ['mobile', 'browser', 'back', 'navigation', 'history', 'disable'],
-        onChange: (enabled) => syncMobileBackNavigationGuard(Boolean(enabled), true),
+        onChange: enabled => syncMobileBackNavigationGuard(Boolean(enabled), true),
     },
     {
         id: 'acc.disableToggleBinding',
@@ -257,20 +256,18 @@ export const accessibilitySettingsItems: SettingItem[] = [
         options: { reverse: true },
         helpKey: 'disableToggleBinding',
         keywords: ['sidebar', 'toggle', 'binding', 'chat', 'show'],
-        onChange: (disabled) => {
+        onChange: disabled => {
             if (!disabled) {
-                const chat = getCurrentChat();
-                if (chat) loadTogglesFromChat(chat);
+                const chat = getCurrentChat()
+                if (chat) loadTogglesFromChat(chat)
             }
-        }
-    }
-];
+        },
+    },
+]
 
 // The flat array above stays the source of truth and search index.
 const pick = (ids: string[]): SettingItem[] =>
-    ids
-        .map((id) => accessibilitySettingsItems.find((i) => i.id === id))
-        .filter((i): i is SettingItem => !!i);
+    ids.map(id => accessibilitySettingsItems.find(i => i.id === id)).filter((i): i is SettingItem => !!i)
 
 export const accessibilityEditingItems = pick([
     'acc.confirmReroll',
@@ -280,7 +277,7 @@ export const accessibilityEditingItems = pick([
     'acc.enableBlockPartialEdit',
     'acc.enableDragPartialEdit',
     'acc.showInputActionBar',
-]);
+])
 
 export const accessibilityScrollItems = pick([
     'acc.autoScrollToNewMessage',
@@ -290,7 +287,7 @@ export const accessibilityScrollItems = pick([
     'acc.fixedChatTextarea',
     'acc.chatLoadInitialPages',
     'acc.chatLoadAdditionalPages',
-]);
+])
 
 export const accessibilityChatPanelItems = pick([
     'acc.showModelInSidebar',
@@ -298,17 +295,11 @@ export const accessibilityChatPanelItems = pick([
     'acc.showPersonaInSidebar',
     'acc.disableToggleBinding',
     'acc.showModuleSidebar',
-]);
+])
 
-export const accessibilityInputItems = pick([
-    'acc.showMenuChatList',
-    'acc.sideMenuRerollButton',
-]);
+export const accessibilityInputItems = pick(['acc.showMenuChatList', 'acc.sideMenuRerollButton'])
 
-export const accessibilityMenuBarItems = pick([
-    'acc.hamburgerButtonBottom',
-    'acc.hideLeftBarCollapseButton',
-]);
+export const accessibilityMenuBarItems = pick(['acc.hamburgerButtonBottom', 'acc.hideLeftBarCollapseButton'])
 
 export const accessibilityOtherItems = pick([
     'acc.botSettingAtStart',
@@ -317,4 +308,4 @@ export const accessibilityOtherItems = pick([
     'acc.keiClipboard',
     'acc.keepSessionAlive',
     'acc.disableMobileBackNavigation',
-]);
+])

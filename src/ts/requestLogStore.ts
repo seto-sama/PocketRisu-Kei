@@ -4,7 +4,7 @@ import { getLogClientId } from './log'
 
 export interface FetchLogSummary {
     id: string
-    success: boolean,
+    success: boolean
     date: string
     timestamp: number
     url: string
@@ -48,12 +48,14 @@ function getFetchLogPlatform(): string {
     return mobile ? 'Mobile' : 'Desktop'
 }
 
-export function createFetchLogEntry(log: Omit<FetchLog, 'id' | 'timestamp' | 'clientId' | 'platform'> & {
-    id?: string
-    timestamp?: number
-    clientId?: string
-    platform?: string
-}): FetchLog {
+export function createFetchLogEntry(
+    log: Omit<FetchLog, 'id' | 'timestamp' | 'clientId' | 'platform'> & {
+        id?: string
+        timestamp?: number
+        clientId?: string
+        platform?: string
+    },
+): FetchLog {
     return {
         ...log,
         id: log.id ?? createEntityId(),
@@ -63,7 +65,7 @@ export function createFetchLogEntry(log: Omit<FetchLog, 'id' | 'timestamp' | 'cl
     }
 }
 
-export function formatFetchLogValue(value: any): string {
+export function formatFetchLogValue(value: unknown): string {
     if (typeof value === 'string') return value
     const formatted = JSON.stringify(value, null, 2)
     return formatted === undefined ? '' : formatted
@@ -109,13 +111,10 @@ export async function setServerFetchLogLimit(createAuth: CreateAuth, maxBytes: n
         body: JSON.stringify({ maxBytes }),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.json() as RequestLogStorage
+    return (await res.json()) as RequestLogStorage
 }
 
-export async function getServerFetchLogById(
-    id: string,
-    createAuth: CreateAuth,
-): Promise<FetchLog> {
+export async function getServerFetchLogById(id: string, createAuth: CreateAuth): Promise<FetchLog> {
     const auth = await createAuth()
     if (!auth) throw new Error('Node auth unavailable')
     const res = await fetch(`/api/logs/requests/${encodeURIComponent(id)}`, {

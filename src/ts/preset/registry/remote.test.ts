@@ -1,6 +1,7 @@
+import type { ModelsDevCatalog } from './modelsDev'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const storeStub = vi.hoisted(() => ({ DBState: { db: {} as any } }))
+const storeStub = vi.hoisted(() => ({ DBState: { db: {} as RemoteRegistryDependencies['db'] } }))
 vi.mock('src/ts/stores.svelte', () => storeStub)
 vi.mock('src/ts/globalApi.svelte', () => ({
     fetchNative: () => Promise.reject(new Error('default fetch must not be used in this test')),
@@ -22,7 +23,7 @@ import {
 import { getOfficialRegistryId } from './loader'
 
 const NOW = 1_800_000_000_000
-let testDb: Record<string, any>
+let testDb: RemoteRegistryDependencies['db']
 const state = {
     body: '',
     status: 200,
@@ -30,9 +31,7 @@ const state = {
     persistent: null as unknown,
 }
 
-function dependencies(
-    overrides: RemoteRegistryDependencies = {},
-): RemoteRegistryDependencies {
+function dependencies(overrides: RemoteRegistryDependencies = {}): RemoteRegistryDependencies {
     return {
         db: testDb,
         now: () => NOW,
@@ -40,8 +39,10 @@ function dependencies(
             state.fetchCount += 1
             return new Response(state.body, { status: state.status })
         },
-        readCache: async () => state.persistent as any,
-        writeCache: async (_key, value) => { state.persistent = value },
+        readCache: async <T>() => state.persistent as T,
+        writeCache: async (_key, value) => {
+            state.persistent = value
+        },
         ...overrides,
     }
 }
@@ -91,10 +92,13 @@ describe('syncRemoteRegistry', () => {
 
         expect(result).toMatchObject({ ok: true, changed: true, downloaded: true })
         expect(state.fetchCount).toBe(1)
-        expect((state.persistent as any).catalog.demo.models.chat).toBeTruthy()
-        expect((await getModelsDevCatalog(deps))?.demo.models.chat.cost)
-            .toEqual({ input: 1, output: 4, cache_read: 0.1 })
-        expect(testDb.modelProfileRegistryCache).toBeUndefined()
+        expect(state.persistent).toMatchObject({ catalog: { demo: { models: { chat: expect.any(Object) } } } })
+        expect((await getModelsDevCatalog(deps))?.demo.models.chat.cost).toEqual({
+            input: 1,
+            output: 4,
+            cache_read: 0.1,
+        })
+        expect(testDb).not.toHaveProperty('modelProfileRegistryCache')
 
         const entry = getOfficialRegistry().registries[getOfficialRegistryId()]
         expect(entry?.profiles?.['demo:chat']).toBeTruthy()
@@ -114,8 +118,7 @@ describe('syncRemoteRegistry', () => {
 
         expect(result).toMatchObject({ ok: true, changed: false, downloaded: false })
         expect(state.fetchCount).toBe(0)
-        expect(getOfficialRegistry().registries[getOfficialRegistryId()]
-            ?.profiles?.['demo:chat']).toBeTruthy()
+        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
     })
 
     it('keeps Developer profiles visible when models.dev fails', async () => {
@@ -131,14 +134,13 @@ describe('syncRemoteRegistry', () => {
     it('force refreshes even when the in-memory catalog is fresh', async () => {
         const deps = dependencies()
         await syncRemoteRegistry(false, deps)
-        const updated = catalog() as any
+        const updated: ModelsDevCatalog = catalog()
         updated.demo.models.next = { ...updated.demo.models.chat, id: 'next', name: 'Next' }
         state.body = JSON.stringify(updated)
 
         await syncRemoteRegistry(true, deps)
 
-        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles)
-            .toHaveProperty('demo:next')
+        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles).toHaveProperty('demo:next')
     })
 
     it('migrates the legacy hidden filter and leaves later providers off', async () => {
@@ -151,7 +153,7 @@ describe('syncRemoteRegistry', () => {
         expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
         expect(testDb.modelProfileHiddenProviderIds).toBeUndefined()
 
-        const updated = catalog() as any
+        const updated: ModelsDevCatalog = catalog()
         updated.newcomer = {
             ...updated.demo,
             id: 'newcomer',

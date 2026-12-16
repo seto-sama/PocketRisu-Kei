@@ -53,7 +53,12 @@ describe('enabled modules', () => {
         const chat = { modules: ['chat-module', 'namespaced'] } as Chat
 
         expect(getEnabledModules(db, char, chat).map(module => module.id)).toEqual([
-            'global', 'persona-module', 'character-module', 'chat-module', 'namespaced', 'integrated',
+            'global',
+            'persona-module',
+            'character-module',
+            'chat-module',
+            'namespaced',
+            'integrated',
         ])
     })
 

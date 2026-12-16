@@ -1,5 +1,4 @@
-
-import type { SettingItem } from './types';
+import type { SettingItem } from './types'
 
 export const promptPresetPromptItems: SettingItem[] = [
     {
@@ -8,7 +7,7 @@ export const promptPresetPromptItems: SettingItem[] = [
         componentId: 'PromptEditorSection',
         keywords: ['mainPrompt', 'jailbreak', 'globalNote', 'formatingOrder', 'promptTemplate'],
     },
-];
+]
 
 /** Parameters stored by a prompt preset and optionally applied to a ModelPreset. */
 export const promptPresetParameterItems: SettingItem[] = [
@@ -103,4 +102,4 @@ export const promptPresetParameterItems: SettingItem[] = [
         options: { min: 0, max: 200, multiple: 0.01, fixed: 2, disableable: true, defaultValue: 70 },
         keywords: ['presence', 'penalty'],
     },
-];
+]

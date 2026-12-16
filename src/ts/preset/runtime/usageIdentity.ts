@@ -4,10 +4,7 @@ import { MODELS_DEV_REGISTRY_ID } from '../registry/modelsDev.ts'
 
 export function modelsDevUsageIdentity(
     preset: ModelPreset,
-): Pick<
-    RevenantProviderJobSpec,
-    'usageProviderId' | 'usageModelId' | 'usageServiceTier'
-> | undefined {
+): Pick<RevenantProviderJobSpec, 'usageProviderId' | 'usageModelId' | 'usageServiceTier'> | undefined {
     const source = preset.sourceProfile
     if (source?.registryId !== MODELS_DEV_REGISTRY_ID) return undefined
 

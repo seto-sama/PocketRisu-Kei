@@ -32,7 +32,9 @@ export function maskUntranslatable(source: string): MaskedTranslationSource {
             })
             if (mode === 'preview') return restored
             // A placeholder the translator dropped must not lose its element.
-            const missing = segments.flatMap((segment, index) => used.has(index) ? [] : [{ segment, ...layout.anchors[index] }])
+            const missing = segments.flatMap((segment, index) =>
+                used.has(index) ? [] : [{ segment, ...layout.anchors[index] }],
+            )
             return missing.length ? reinsert(restored, missing, layout.bodyParagraphs) : restored
         },
     }
@@ -61,10 +63,7 @@ function placeholderLayout(masked: string, count: number) {
         const paragraph = isBody.slice(0, Math.max(0, at)).filter(Boolean).length
         anchors.push({
             paragraph,
-            placement: !isBody[at] ? 'own'
-                : !before.trim() ? 'start'
-                : /\n[ \t]*$/.test(before) ? 'line'
-                : 'inline',
+            placement: !isBody[at] ? 'own' : !before.trim() ? 'start' : /\n[ \t]*$/.test(before) ? 'line' : 'inline',
         })
     }
     return { anchors, bodyParagraphs: Math.max(1, isBody.filter(Boolean).length) }
@@ -76,8 +75,9 @@ function reinsert(translated: string, missing: (Anchor & { segment: string })[],
     const paragraphs = (parts.length + 1) / 2
     // Maps a position in 0..from onto 0..to.
     const scale = (position: number, from: number, to: number) =>
-        from === to ? position : Math.round(position * to / Math.max(1, from))
-    const within = (anchor: Anchor) => 2 * Math.min(paragraphs - 1, scale(anchor.paragraph, bodyParagraphs - 1, paragraphs - 1))
+        from === to ? position : Math.round((position * to) / Math.max(1, from))
+    const within = (anchor: Anchor) =>
+        2 * Math.min(paragraphs - 1, scale(anchor.paragraph, bodyParagraphs - 1, paragraphs - 1))
 
     for (const anchor of missing) {
         if (anchor.placement === 'line') parts[within(anchor)] += '\n' + anchor.segment
@@ -101,13 +101,11 @@ export function stripTranslationPlaceholders(source: string) {
 
 export function stripIncompleteTranslationPlaceholder(source: string) {
     // A snapshot may end anywhere inside the opening or closing tag.
-    const text = source.replace(/<x-notrans\b[^>]*[^\/>]>\s*(?:<[^>]*)?$/i, '')
+    const text = source.replace(/<x-notrans\b[^>]*[^/>]>\s*(?:<[^>]*)?$/i, '')
     const start = text.lastIndexOf('<')
     if (start < 0) return text
     const tail = text.slice(start).toLowerCase()
-    return '<x-notrans'.startsWith(tail) || /^<x-notrans\b[^>]*$/.test(tail)
-        ? text.slice(0, start)
-        : text
+    return '<x-notrans'.startsWith(tail) || /^<x-notrans\b[^>]*$/.test(tail) ? text.slice(0, start) : text
 }
 
 export function hasTranslationPlaceholders(source: string) {

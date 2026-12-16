@@ -23,7 +23,7 @@ export interface AdapterRequestContext {
 export interface AdapterResponseDecoder {
     adapterKind: 'openai-compatible' | 'openai-responses' | 'anthropic-messages' | 'google-gemini' | 'amazon-bedrock'
     stream: boolean
-    reasoning?: { includeNative: boolean, thinkTagFallback: boolean }
+    reasoning?: { includeNative: boolean; thinkTagFallback: boolean }
     imageGeneration?: boolean
     batchCustomId?: string
 }

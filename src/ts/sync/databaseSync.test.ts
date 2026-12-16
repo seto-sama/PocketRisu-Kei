@@ -9,23 +9,33 @@ const state = vi.hoisted(() => ({
     syncedDatabase: vi.fn(),
 }))
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.database, isChatStub: () => false }))
-vi.mock('../storage/autoStorage', () => ({ forageStorage: {
-    getEntitySnapshot: state.getEntitySnapshot,
-    realStorage: { fetchChatState: state.fetchChatState },
-} }))
+vi.mock('../storage/autoStorage', () => ({
+    forageStorage: {
+        getEntitySnapshot: state.getEntitySnapshot,
+        realStorage: { fetchChatState: state.fetchChatState },
+    },
+}))
 
 import { reconcileHydratedChats, reconcileServerDatabase, registerSyncedDatabaseHandler } from './databaseSync'
 import { fetchChatFromServer, getFetchedChatState } from '../storage/chatStorage'
 import {
-    acknowledgeChatCommit, createChatCommitSnapshot, discardAllChatWorkingCopies,
-    discardAllChatGenerationProjections, markChatWorkingCopyDirty, pruneChatServerStates,
+    acknowledgeChatCommit,
+    createChatCommitSnapshot,
+    discardAllChatWorkingCopies,
+    discardAllChatGenerationProjections,
+    markChatWorkingCopyDirty,
+    pruneChatServerStates,
     recordChatServerState,
 } from '../storage/chatWorkingCopy'
 
-const chat = () => ({
-    id: 'room', name: 'Room', note: '', localLore: [],
-    message: [{ chatId: 'message', role: 'user', data: 'original' }],
-}) as any
+const chat = () =>
+    ({
+        id: 'room',
+        name: 'Room',
+        note: '',
+        localLore: [],
+        message: [{ chatId: 'message', role: 'user', data: 'original' }],
+    }) as any
 const database = (body: any) => ({ characters: [{ chaId: 'character', chats: [body] }] }) as any
 
 beforeEach(() => {
@@ -57,8 +67,7 @@ it('preserves pending edits and their original conflict guards when installing a
     reconcileHydratedChats(incoming, [{ characterId: 'character', chatId: 'room', read: getFetchedChatState(fetched) }])
     const merged = incoming.characters[0].chats[0]
     expect(merged.message).toEqual([live.message[0], remote.message[1]])
-    expect(() => applyDelta(remote, createChatCommitSnapshot('character', merged).changes))
-        .toThrow(DeltaConflictError)
+    expect(() => applyDelta(remote, createChatCommitSnapshot('character', merged).changes)).toThrow(DeltaConflictError)
 })
 
 it('keeps a newer acknowledged save when an older fetched body arrives', async () => {
@@ -97,10 +106,12 @@ it('preserves live settings when a scoped entity read is merged into the sync da
     const target = { kind: 'character', id: 'character' }
     state.getEntitySnapshot.mockResolvedValueOnce({
         initialized: true,
-        entries: [{
-            target,
-            value: { chaId: 'character', name: 'server character', chats: [] },
-        }],
+        entries: [
+            {
+                target,
+                value: { chaId: 'character', name: 'server character', chats: [] },
+            },
+        ],
         etag: 'partial-etag',
         revision: 7,
     })
@@ -121,10 +132,12 @@ it('turns a chat-only invalidation into a character-scoped entity read', async (
     state.database = { characters: [{ chaId: 'character', chats: [] }] }
     state.getEntitySnapshot.mockResolvedValueOnce({
         initialized: true,
-        entries: [{
-            target: { kind: 'character', id: 'character' },
-            value: { chaId: 'character', chats: [] },
-        }],
+        entries: [
+            {
+                target: { kind: 'character', id: 'character' },
+                value: { chaId: 'character', chats: [] },
+            },
+        ],
         etag: 'chat-etag',
         revision: 8,
     })

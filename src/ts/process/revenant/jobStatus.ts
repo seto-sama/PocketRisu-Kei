@@ -21,17 +21,16 @@ interface RevenantRequestStatusSession {
 }
 
 const requestStatusSessions = new Map<string, RevenantRequestStatusSession>()
-const terminalWorkflowOutcomes = new Map<string, {
-    outcome: RevenantTerminalRequestOutcome
-    endedAt: number
-}>()
+const terminalWorkflowOutcomes = new Map<
+    string,
+    {
+        outcome: RevenantTerminalRequestOutcome
+        endedAt: number
+    }
+>()
 const MAX_TERMINAL_WORKFLOW_OUTCOMES = 256
 
-function rememberTerminalWorkflow(
-    workflowId: string,
-    outcome: RevenantTerminalRequestOutcome,
-    endedAt: number,
-): void {
+function rememberTerminalWorkflow(workflowId: string, outcome: RevenantTerminalRequestOutcome, endedAt: number): void {
     terminalWorkflowOutcomes.delete(workflowId)
     terminalWorkflowOutcomes.set(workflowId, { outcome, endedAt })
     while (terminalWorkflowOutcomes.size > MAX_TERMINAL_WORKFLOW_OUTCOMES) {
@@ -89,9 +88,7 @@ export function registerRevenantRequestStatus(input: {
     if (hasRequestStatus(input.statusId)) {
         bindRevenantRequestCancellation(input.jobId)
     }
-    const terminal = input.workflowId
-        ? terminalWorkflowOutcomes.get(input.workflowId)
-        : undefined
+    const terminal = input.workflowId ? terminalWorkflowOutcomes.get(input.workflowId) : undefined
     if (terminal) {
         endStatus(input.statusId, terminal.outcome, { now: terminal.endedAt })
         requestStatusSessions.delete(input.jobId)
@@ -111,9 +108,7 @@ export function finishRevenantJobRequestStatus(
         endStatus(statusId, outcome, {
             now: Date.now(),
             usage,
-            ...(outcome === 'failed' && terminal.finishReason
-                ? { error: terminal.finishReason }
-                : {}),
+            ...(outcome === 'failed' && terminal.finishReason ? { error: terminal.finishReason } : {}),
         })
     }
     requestStatusSessions.delete(jobId)
@@ -121,7 +116,7 @@ export function finishRevenantJobRequestStatus(
 
 export function appendRevenantJobRequestText(
     jobId: string,
-    delta: { thinking?: string, response?: string },
+    delta: { thinking?: string; response?: string },
     now = Date.now(),
 ): boolean {
     const session = requestStatusSessions.get(jobId)
@@ -132,7 +127,7 @@ export function appendRevenantJobRequestText(
 
 export function observeRevenantJobRequestText(
     jobId: string,
-    text: { thinking?: string, response?: string },
+    text: { thinking?: string; response?: string },
     now = Date.now(),
 ): boolean {
     const session = requestStatusSessions.get(jobId)

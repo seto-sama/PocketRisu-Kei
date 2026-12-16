@@ -10,11 +10,7 @@
         onDelete?: () => void | Promise<void>
     }
 
-    let {
-        onCopy,
-        onDownload,
-        onDelete,
-    }: Props = $props()
+    let { onCopy, onDownload, onDelete }: Props = $props()
     const runAction = createSingleFlightRunner('AssetViewerAction')
 </script>
 
@@ -29,7 +25,12 @@
     </IconButton>
 {/if}
 {#if onDelete}
-    <IconButton tone="destructive" onclick={() => runAction('delete', onDelete)} title={language.delete} className="text-maintext">
+    <IconButton
+        tone="destructive"
+        onclick={() => runAction('delete', onDelete)}
+        title={language.delete}
+        className="text-maintext"
+    >
         <Trash2Icon />
     </IconButton>
 {/if}

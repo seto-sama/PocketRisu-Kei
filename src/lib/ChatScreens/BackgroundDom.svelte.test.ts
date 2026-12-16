@@ -13,8 +13,12 @@ it('keeps module styles during display refresh and ignores late results after sw
     selectCharacter(0)
     uiState.moduleBackgroundEmbedding = '<style>button { height: 32px }</style>'
     let finish!: (html: string) => void
-    parse.mockResolvedValueOnce(uiState.moduleBackgroundEmbedding)
-        .mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    parse.mockResolvedValueOnce(uiState.moduleBackgroundEmbedding).mockImplementation(
+        () =>
+            new Promise(resolve => {
+                finish = resolve
+            }),
+    )
     const target = document.createElement('div')
     const component = mount(BackgroundDom, { target })
     try {

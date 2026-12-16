@@ -26,7 +26,7 @@ export function createKeepAliveAudio() {
     writeString(36, 'data')
     view.setUint32(40, samples * 2, true)
     for (let i = 0; i < samples; i++) {
-        const value = Math.sin(2 * Math.PI * frequency * i / sampleRate) * amplitude
+        const value = Math.sin((2 * Math.PI * frequency * i) / sampleRate) * amplitude
         view.setInt16(44 + i * 2, Math.round(value * 32767), true)
     }
 

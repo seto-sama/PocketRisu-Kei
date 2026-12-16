@@ -1,9 +1,4 @@
-import type {
-    AdapterChatMessage,
-    AdapterChatResponse,
-    AdapterReasoningPart,
-    AdapterToolCall,
-} from './types'
+import type { AdapterChatMessage, AdapterChatResponse, AdapterReasoningPart, AdapterToolCall } from './types'
 
 // Persisted markers let tool calls round-trip on the next request.
 export interface ToolStepResult {
@@ -22,10 +17,7 @@ export interface ToolLoopDeps {
     abortSignal?: AbortSignal
 }
 
-export async function runToolLoop(
-    initial: AdapterChatMessage[],
-    deps: ToolLoopDeps,
-): Promise<string> {
+export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopDeps): Promise<string> {
     const convo = initial.slice()
     const parts: string[] = []
     let executedAny = false
@@ -50,7 +42,13 @@ export async function runToolLoop(
         }
         // Keep the assistant tool call before results; some models reject follow-ups
         // that omit their previous reasoning or signature.
-        convo.push({ role: 'assistant', content: response.text, toolCalls: calls, reasoning: response.reasoning, providerEcho: response.providerEcho })
+        convo.push({
+            role: 'assistant',
+            content: response.text,
+            toolCalls: calls,
+            reasoning: response.reasoning,
+            providerEcho: response.providerEcho,
+        })
         for (const call of calls) {
             // Return partial output so outer retries cannot replay tools already run.
             if (deps.abortSignal?.aborted) {
@@ -75,5 +73,5 @@ export async function runToolLoop(
 }
 
 function joinParts(parts: string[]): string {
-    return parts.filter((p) => p.length > 0).join('\n\n')
+    return parts.filter(p => p.length > 0).join('\n\n')
 }

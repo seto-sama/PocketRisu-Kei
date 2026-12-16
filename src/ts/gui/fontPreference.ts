@@ -32,8 +32,7 @@ export function applyFontPreference(font: string, customFont: string) {
         if (localStorage.getItem(FONT_PREFERENCE_KEY) !== serialized) {
             localStorage.setItem(FONT_PREFERENCE_KEY, serialized)
         }
-    } catch {
-    }
+    } catch {}
 }
 
 /** Runs before mounting the app, without loading the database or modules. */
@@ -43,11 +42,14 @@ export function applyEarlyFontPreference() {
         if (!cached) return
         const selection = JSON.parse(cached)
         if (typeof selection?.family !== 'string' || !selection.family.trim()) return
-        if (selection.weight !== null && (
-            typeof selection.weight !== 'number'
-            || !Number.isFinite(selection.weight)
-            || selection.weight < 1 || selection.weight > 1000
-        )) return
+        if (
+            selection.weight !== null &&
+            (typeof selection.weight !== 'number' ||
+                !Number.isFinite(selection.weight) ||
+                selection.weight < 1 ||
+                selection.weight > 1000)
+        )
+            return
         renderFont(selection)
     } catch {
         // Missing/invalid presentation cache must not interrupt startup.

@@ -33,7 +33,9 @@
     let sources = $state<PromptSource[][]>([])
     let chatml = $state<string | null>(null)
     let requestJson = $state<string | null>(null)
-    const hasContent = $derived(!!error || (displayedMode === 'json' ? requestJson : displayedMode === 'chatml' ? chatml : messages) !== null)
+    const hasContent = $derived(
+        !!error || (displayedMode === 'json' ? requestJson : displayedMode === 'chatml' ? chatml : messages) !== null,
+    )
 
     const typeOptions = [
         { value: 'chat', label: language.devToolPromptPreview.chat },
@@ -102,7 +104,9 @@
 </script>
 
 {#snippet marker(text: string)}
-    <div class="rounded-xl border border-dashed border-darkborderc bg-darkbg/40 px-3 py-2 text-xs font-medium text-subtext">
+    <div
+        class="rounded-xl border border-dashed border-darkborderc bg-darkbg/40 px-3 py-2 text-xs font-medium text-subtext"
+    >
         {text}
     </div>
 {/snippet}
@@ -127,23 +131,36 @@
             disabled={loading}
         />
 
-        <IconButton className="ml-auto" onclick={() => open = false} title={language.close} aria-label={language.close}>
+        <IconButton
+            className="ml-auto"
+            onclick={() => (open = false)}
+            title={language.close}
+            aria-label={language.close}
+        >
             <XIcon size={20} />
         </IconButton>
     </div>
 
     <div class="relative min-h-80 flex-1 overflow-y-auto px-3 py-4">
         {#if loading && hasContent}
-            <div class="absolute inset-0 z-10 flex min-h-72 items-center justify-center bg-darkbg/60 text-sm text-subtext backdrop-blur-[1px]">
+            <div
+                class="absolute inset-0 z-10 flex min-h-72 items-center justify-center bg-darkbg/60 text-sm text-subtext backdrop-blur-[1px]"
+            >
                 {language.devToolTokens.loading}
             </div>
         {/if}
         {#if error}
             <div class="rounded-md border border-danger/50 bg-danger/10 p-3 text-sm text-danger">{error}</div>
         {:else if displayedMode === 'json' && requestJson !== null}
-            <pre class="max-w-full overflow-auto whitespace-pre-wrap rounded-xl border border-darkborderc bg-lightbg p-3 text-sm text-maintext"><code>{requestJson}</code></pre>
+            <pre
+                class="max-w-full overflow-auto whitespace-pre-wrap rounded-xl border border-darkborderc bg-lightbg p-3 text-sm text-maintext"><code
+                    >{requestJson}</code
+                ></pre>
         {:else if displayedMode === 'chatml' && chatml !== null}
-            <pre class="max-w-full overflow-auto whitespace-pre-wrap rounded-xl border border-darkborderc bg-lightbg p-3 text-sm text-maintext"><code>{chatml}</code></pre>
+            <pre
+                class="max-w-full overflow-auto whitespace-pre-wrap rounded-xl border border-darkborderc bg-lightbg p-3 text-sm text-maintext"><code
+                    >{chatml}</code
+                ></pre>
         {:else if displayedMode === 'chat' && messages !== null}
             <div class="grid gap-3">
                 {#each messages as message, index (index)}
@@ -151,7 +168,9 @@
                     <article class="flex flex-col gap-2 rounded-xl border border-darkborderc bg-lightbg p-3">
                         <div class="flex min-w-0 flex-col gap-0.5">
                             <h3 class="text-base text-maintext [overflow-wrap:anywhere]">
-                                {messageSources.length ? messageSources.map(source => source.name).join(' + ') : message.role}
+                                {messageSources.length
+                                    ? messageSources.map(source => source.name).join(' + ')
+                                    : message.role}
                             </h3>
                             <span class="text-xs text-subtext">
                                 {[
@@ -159,10 +178,15 @@
                                     messageSources.length > 0 && message.role,
                                     message.multimodals?.length && `${message.multimodals.length} non-text`,
                                     message.thoughts?.length && `${message.thoughts.length} thought`,
-                                ].filter(Boolean).join(' · ')}
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
                             </span>
                         </div>
-                        <pre class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code>{message.content}</code></pre>
+                        <pre
+                            class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code
+                                >{message.content}</code
+                            ></pre>
                     </article>
                     {#if summaryPending && message.memo === 'supaMemory'}
                         {@render marker(language.devToolPromptPreview.summaryPending)}
@@ -173,7 +197,12 @@
                 {/each}
             </div>
         {:else}
-            <EmptyState title={loading ? language.devToolTokens.loading : language.devToolPreview.request} description="" size="sm" className="min-h-72" />
+            <EmptyState
+                title={loading ? language.devToolTokens.loading : language.devToolPreview.request}
+                description=""
+                size="sm"
+                className="min-h-72"
+            />
         {/if}
     </div>
 </Dialog>

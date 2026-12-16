@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    publicStats,
-    syncPublicStatsVisibility,
-} from './publicStats.svelte'
+import { publicStats, syncPublicStatsVisibility } from './publicStats.svelte'
 
 describe('public statistics visibility', () => {
     beforeEach(() => {
@@ -37,9 +34,11 @@ describe('public statistics visibility', () => {
 
     it('ignores a response that finishes after statistics are hidden', async () => {
         let resolveResponse!: (response: Response) => void
-        vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(resolve => {
-            resolveResponse = resolve
-        }))
+        vi.spyOn(globalThis, 'fetch').mockReturnValue(
+            new Promise(resolve => {
+                resolveResponse = resolve
+            }),
+        )
 
         const loading = syncPublicStatsVisibility(false)
         await syncPublicStatsVisibility(true)

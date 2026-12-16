@@ -70,14 +70,10 @@ describe('applyAuth', () => {
 
 describe('appendQuery', () => {
     test('escapes key and value', () => {
-        expect(appendQuery('https://demo.test/v1', 'a b', 'c=d&e')).toBe(
-            'https://demo.test/v1?a%20b=c%3Dd%26e',
-        )
+        expect(appendQuery('https://demo.test/v1', 'a b', 'c=d&e')).toBe('https://demo.test/v1?a%20b=c%3Dd%26e')
     })
 
     test('appends with & to existing query', () => {
-        expect(appendQuery('https://demo.test/v1?x=1', 'y', '2')).toBe(
-            'https://demo.test/v1?x=1&y=2',
-        )
+        expect(appendQuery('https://demo.test/v1?x=1', 'y', '2')).toBe('https://demo.test/v1?x=1&y=2')
     })
 })

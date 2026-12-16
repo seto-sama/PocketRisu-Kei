@@ -1,7 +1,5 @@
 export function getPhysicalPixelQuantum(devicePixelRatio: number) {
-    return Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
-        ? 1 / devicePixelRatio
-        : 1
+    return Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? 1 / devicePixelRatio : 1
 }
 
 export function snapCssLengthToPhysicalPixel(length: number, devicePixelRatio: number) {

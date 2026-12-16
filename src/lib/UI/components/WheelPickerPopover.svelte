@@ -32,7 +32,7 @@
     let popupStyle = $state('')
     let positionFrame: number | null = null
     let alignmentFrame: number | null = null
-    const edgeSpace = $derived((visibleItems - 1) * itemHeight / 2)
+    const edgeSpace = $derived(((visibleItems - 1) * itemHeight) / 2)
 
     function positionPopup() {
         if (!trigger || !ref) return
@@ -59,10 +59,11 @@
         if (!trigger || !ref) return
         positionPopup()
         const index = options.findIndex(option => option.value === selectedValue)
-        if (index >= 0) alignmentFrame = requestAnimationFrame(() => {
-            alignmentFrame = null
-            if (ref) ref.scrollTop = index * itemHeight
-        })
+        if (index >= 0)
+            alignmentFrame = requestAnimationFrame(() => {
+                alignmentFrame = null
+                if (ref) ref.scrollTop = index * itemHeight
+            })
         document.addEventListener('pointerdown', handleOutside, true)
         window.addEventListener('resize', schedulePosition)
         window.addEventListener('scroll', schedulePosition, true)

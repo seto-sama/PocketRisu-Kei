@@ -4,7 +4,7 @@
     import NovelAIImageCoreSettings from './NovelAIImageCoreSettings.svelte'
 
     let { settings: initial }: { settings: NAIImageCoreSettings } = $props()
-    let settings = $state(structuredClone(untrack(() => initial)))
+    const settings = $state(structuredClone(untrack(() => initial)))
 </script>
 
 <NovelAIImageCoreSettings {settings} />

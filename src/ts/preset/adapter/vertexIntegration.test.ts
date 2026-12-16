@@ -47,10 +47,7 @@ function vertexPreset(userValues: Record<string, unknown>): ModelPreset {
     return {
         id: 'preset-vertex',
         name: 'Vertex Preset',
-        profileSnapshot: resolveSnapshot(
-            registry,
-            'google-vertex:google/gemini-2.5-pro',
-        ),
+        profileSnapshot: resolveSnapshot(registry, 'google-vertex:google/gemini-2.5-pro'),
         userValues,
         createdAt: 1,
         updatedAt: 1,
@@ -63,7 +60,7 @@ function stubCache(accessToken: string) {
         calls,
         cache: createServiceAccountTokenCache({
             now: () => 1_000_000,
-            exchange: async (input) => {
+            exchange: async input => {
                 calls.push(input)
                 return {
                     accessToken,
@@ -97,7 +94,7 @@ describe('Vertex Gemini models.dev recipe integration', () => {
 
     test.each(['server', 'deferred'] as const)(
         'uses only the selected saved account after direct entry (%s auth)',
-        async (authMode) => {
+        async authMode => {
             const { cache, calls } = stubCache('ya29.selected')
             const preset = vertexPreset({
                 serviceAccountJson: JSON.stringify({

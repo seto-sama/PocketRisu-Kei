@@ -1,13 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { clearRequestStatusAction, setRequestStatusActions, type RequestStatusActions } from "./requestStatusActions"
+import { clearRequestStatusAction, setRequestStatusActions, type RequestStatusActions } from './requestStatusActions'
 
 export type RequestPhase =
-    | 'connecting'
-    | 'thinking'
-    | 'responding'
-    | 'retrying'
-    | 'stalled'
-    | 'done' | 'failed' | 'aborted'
+    'connecting' | 'thinking' | 'responding' | 'retrying' | 'stalled' | 'done' | 'failed' | 'aborted'
 
 export type RequestKind = 'main' | 'translate' | 'memory' | 'sub' | 'image'
 
@@ -37,12 +32,12 @@ export interface RequestStatusEntry {
     retryAttempt?: number
     badges: StatusBadge[]
     error?: string
-    progress?: { value: number, max: number, node?: string }
+    progress?: { value: number; max: number; node?: string }
     // Tokenized once per tick rather than per chunk, which would be O(n²) over a stream.
     thinkingText: string
     responseText: string
     textDirty: boolean
-    tokenSamples: { at: number, tokens: number }[]
+    tokenSamples: { at: number; tokens: number }[]
 }
 
 export const requestStatuses = new SvelteMap<string, RequestStatusEntry>()
@@ -51,7 +46,7 @@ export function hasRequestStatus(id: string): boolean {
     return requestStatuses.has(id)
 }
 
-export function requestStatusIdForJob(job: { jobId: string, chatId?: string }): string {
+export function requestStatusIdForJob(job: { jobId: string; chatId?: string }): string {
     return job.chatId || job.jobId
 }
 
@@ -86,12 +81,12 @@ export const STATUS_TICK_MS = 400
 export const STATUS_ABANDON_MS = 20 * 60 * 1000
 
 export function computeTokPerSec(
-    samples: { at: number, tokens: number }[],
+    samples: { at: number; tokens: number }[],
     now: number,
     windowMs: number = TOK_PER_SEC_WINDOW_MS,
 ): number {
     const cutoff = now - windowMs
-    const inWindow = samples.filter((s) => s.at >= cutoff)
+    const inWindow = samples.filter(s => s.at >= cutoff)
     if (inWindow.length < 2) return 0
     const first = inWindow[0]
     const last = inWindow[inWindow.length - 1]
@@ -103,12 +98,12 @@ export function computeTokPerSec(
 }
 
 export function trimSamples(
-    samples: { at: number, tokens: number }[],
+    samples: { at: number; tokens: number }[],
     now: number,
     windowMs: number = TOK_PER_SEC_WINDOW_MS,
-): { at: number, tokens: number }[] {
+): { at: number; tokens: number }[] {
     const cutoff = now - windowMs
-    const trimmed = samples.filter((s) => s.at >= cutoff)
+    const trimmed = samples.filter(s => s.at >= cutoff)
     if (trimmed.length === 0 && samples.length > 0) {
         return [samples[samples.length - 1]]
     }
@@ -121,8 +116,8 @@ function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEn
     const tokenSamples = trimSamples(entry.tokenSamples, now)
     const tokPerSec = computeTokPerSec(tokenSamples, now)
 
-    const stalled = now - entry.lastChunkAt > STALL_THRESHOLD_MS
-        && (entry.phase === 'thinking' || entry.phase === 'responding')
+    const stalled =
+        now - entry.lastChunkAt > STALL_THRESHOLD_MS && (entry.phase === 'thinking' || entry.phase === 'responding')
     const phase = stalled ? 'stalled' : entry.phase
     return { ...entry, tokenSamples, tokPerSec, phase }
 }
@@ -155,8 +150,7 @@ function bindAbortSignal(id: string, signal?: AbortSignal): void {
     const onAbort = () => endStatus(id, 'aborted', { now: Date.now() })
     if (signal.aborted) {
         onAbort()
-    }
-    else {
+    } else {
         signal.addEventListener('abort', onAbort, { once: true })
         abortBindings.set(id, () => signal.removeEventListener('abort', onAbort))
     }
@@ -187,12 +181,15 @@ export function startStatus(id: string, init: StartStatusInit): void {
 }
 
 export function markPhase(id: string, phase: RequestPhase, now: number, abortSignal?: AbortSignal): void {
-    update(id, (e) => {
+    update(id, e => {
         // Only an explicitly scheduled retry can reopen a failed attempt.
         if (isTerminalPhase(e.phase) && !(e.phase === 'failed' && phase === 'retrying')) return e
         const retryAttempt = phase === 'retrying' ? (e.retryAttempt ?? 0) + 1 : e.retryAttempt
         return {
-            ...e, phase, lastChunkAt: now, retryAttempt,
+            ...e,
+            phase,
+            lastChunkAt: now,
+            retryAttempt,
             ...(phase === 'retrying' ? { error: undefined, endedAt: undefined } : {}),
         }
     })
@@ -203,19 +200,13 @@ export function markPhase(id: string, phase: RequestPhase, now: number, abortSig
     }
 }
 
-export function appendText(
-    id: string,
-    delta: { thinking?: string, response?: string },
-    now: number,
-): void {
-    update(id, (e) => {
+export function appendText(id: string, delta: { thinking?: string; response?: string }, now: number): void {
+    update(id, e => {
         if (isTerminalPhase(e.phase)) return e
         const thinkingText = e.thinkingText + (delta.thinking ?? '')
         const responseText = e.responseText + (delta.response ?? '')
         const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
-        const phase: RequestPhase = delta.response ? 'responding'
-            : delta.thinking ? 'thinking'
-            : e.phase
+        const phase: RequestPhase = delta.response ? 'responding' : delta.thinking ? 'thinking' : e.phase
         return {
             ...e,
             phase,
@@ -228,22 +219,14 @@ export function appendText(
     })
 }
 
-export function observeText(
-    id: string,
-    text: { thinking?: string, response?: string },
-    now: number,
-): void {
-    update(id, (e) => {
+export function observeText(id: string, text: { thinking?: string; response?: string }, now: number): void {
+    update(id, e => {
         if (isTerminalPhase(e.phase)) return e
         const thinkingText = text.thinking ?? e.thinkingText
         const responseText = text.response ?? e.responseText
-        const phase: RequestPhase = responseText ? 'responding'
-            : thinkingText ? 'thinking'
-            : e.phase
+        const phase: RequestPhase = responseText ? 'responding' : thinkingText ? 'thinking' : e.phase
         if (e.thinkingText === thinkingText && e.responseText === responseText) {
-            return phase !== e.phase
-                ? { ...e, phase, lastChunkAt: now }
-                : e
+            return phase !== e.phase ? { ...e, phase, lastChunkAt: now } : e
         }
         const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
         return {
@@ -259,27 +242,31 @@ export function observeText(
 }
 
 export function addBadge(id: string, badge: StatusBadge): void {
-    update(id, (e) => {
-        const badges = e.badges.filter((b) => b.key !== badge.key).concat(badge)
+    update(id, e => {
+        const badges = e.badges.filter(b => b.key !== badge.key).concat(badge)
         return { ...e, badges }
     })
 }
 
 export function setStatusProgress(
     id: string,
-    progress: { value: number, max: number, node?: string },
+    progress: { value: number; max: number; node?: string },
     now = Date.now(),
 ): void {
     if (!Number.isFinite(progress.value) || !Number.isFinite(progress.max) || progress.max <= 0) return
-    update(id, (entry) => isTerminalPhase(entry.phase) ? entry : {
-        ...entry,
-        progress: {
-            value: Math.max(0, Math.min(progress.value, progress.max)),
-            max: progress.max,
-            ...(progress.node ? { node: progress.node } : {}),
-        },
-        lastChunkAt: now,
-    })
+    update(id, entry =>
+        isTerminalPhase(entry.phase)
+            ? entry
+            : {
+                  ...entry,
+                  progress: {
+                      value: Math.max(0, Math.min(progress.value, progress.max)),
+                      max: progress.max,
+                      ...(progress.node ? { node: progress.node } : {}),
+                  },
+                  lastChunkAt: now,
+              },
+    )
 }
 
 export interface EndStatusUsage {
@@ -289,8 +276,7 @@ export interface EndStatusUsage {
 
 async function countStatusTokens(thinkingText: string, responseText: string): Promise<Required<EndStatusUsage>> {
     const counter = tokenCounter
-    const count = async (text: string) => !text ? 0
-        : counter ? counter(text) : estimateTokenCount(text)
+    const count = async (text: string) => (!text ? 0 : counter ? counter(text) : estimateTokenCount(text))
     const [thinkingTokens, responseTokens] = await Promise.all([count(thinkingText), count(responseText)])
     return { thinkingTokens, responseTokens }
 }
@@ -298,10 +284,10 @@ async function countStatusTokens(thinkingText: string, responseText: string): Pr
 export function endStatus(
     id: string,
     outcome: 'done' | 'failed' | 'aborted',
-    opts: { now: number, usage?: EndStatusUsage, error?: string } = { now: 0 },
+    opts: { now: number; usage?: EndStatusUsage; error?: string } = { now: 0 },
 ): void {
     let recountBase: EndStatusUsage | undefined
-    update(id, (e) => {
+    update(id, e => {
         // A request can end through several paths; the first terminal write wins.
         if (isTerminalPhase(e.phase)) {
             if (!opts.usage && opts.error === undefined) return e
@@ -340,14 +326,12 @@ async function finalRecount(id: string, recountBase: EndStatusUsage): Promise<vo
     const responseText = e.responseText
     try {
         const { thinkingTokens, responseTokens } = await countStatusTokens(thinkingText, responseText)
-        update(id, (cur) => {
+        update(id, cur => {
             // Don't clobber a retry that reused the id; write only to the same terminal entry.
             if (!isTerminalPhase(cur.phase)) return cur
             if (cur.thinkingText !== thinkingText || cur.responseText !== responseText) return cur
-            if (
-                cur.thinkingTokens !== recountBase.thinkingTokens
-                || cur.responseTokens !== recountBase.responseTokens
-            ) return cur
+            if (cur.thinkingTokens !== recountBase.thinkingTokens || cur.responseTokens !== recountBase.responseTokens)
+                return cur
             return { ...cur, thinkingTokens, responseTokens }
         })
     } catch {}
@@ -376,7 +360,7 @@ export async function refreshRequestStatusTokenCounts(): Promise<void> {
     for (const [id, e] of snapshot) {
         if (!e.textDirty || tokenizing.has(id) || isTerminalPhase(e.phase)) continue
         if (!e.thinkingText && !e.responseText) {
-            update(id, (cur) => (cur.textDirty ? { ...cur, textDirty: false } : cur))
+            update(id, cur => (cur.textDirty ? { ...cur, textDirty: false } : cur))
             continue
         }
         tokenizing.add(id)
@@ -384,7 +368,7 @@ export async function refreshRequestStatusTokenCounts(): Promise<void> {
         const responseText = e.responseText
         try {
             const { thinkingTokens, responseTokens } = await countStatusTokens(thinkingText, responseText)
-            update(id, (cur) => {
+            update(id, cur => {
                 // endStatus already wrote the authoritative usage.
                 if (isTerminalPhase(cur.phase)) return cur
                 // New text during tokenization keeps it dirty for the next tick.

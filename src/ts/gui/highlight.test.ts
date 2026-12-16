@@ -22,13 +22,7 @@ describe('getCBSHighlightRanges', () => {
         const text = '{{#when::{{#each::{{#puredisplay::{{#escape::{{char}}}}}}}}}}}}'
         const types = new Set(getCBSHighlightRanges(text).map(([, type]) => type))
 
-        expect([...types]).toEqual(expect.arrayContaining([
-            'cbsnest0',
-            'cbsnest1',
-            'cbsnest2',
-            'cbsnest3',
-            'cbsnest4',
-        ]))
+        expect([...types]).toEqual(expect.arrayContaining(['cbsnest0', 'cbsnest1', 'cbsnest2', 'cbsnest3', 'cbsnest4']))
     })
 
     it('keeps supported legacy block syntax without a strike-through', () => {
@@ -42,12 +36,14 @@ describe('getCBSHighlightRanges', () => {
         const text = '{{#if {{? {{getglobalvar::toggle_model}}=3}}}}'
         const ranges = getCBSHighlightRanges(text)
 
-        expect(ranges).toEqual(expect.arrayContaining([
-            [[0, 6], 'cbsnest1'],
-            [[6, 10], 'cbsnest2'],
-            [[10, 40], 'cbsnest3'],
-            [[40, 44], 'cbsnest2'],
-            [[44, 46], 'cbsnest1'],
-        ]))
+        expect(ranges).toEqual(
+            expect.arrayContaining([
+                [[0, 6], 'cbsnest1'],
+                [[6, 10], 'cbsnest2'],
+                [[10, 40], 'cbsnest3'],
+                [[40, 44], 'cbsnest2'],
+                [[44, 46], 'cbsnest1'],
+            ]),
+        )
     })
 })

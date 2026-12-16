@@ -40,9 +40,9 @@ describe('Dialog', () => {
         mounted.push(component)
         await tick()
 
-        document.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-        )
+        document
+            .querySelector<HTMLElement>('[role="dialog"]')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
         await tick()
 
         return trigger
@@ -59,20 +59,22 @@ describe('Dialog', () => {
     })
 
     it('leaves a keepMounted dialog unmounted before its first opening', async () => {
-        mounted.push(mount(Dialog, {
-            target: document.body,
-            props: {
-                keepMounted: true,
-                children: createRawSnippet(() => ({ render: () => '<input />' })),
-            },
-        }))
+        mounted.push(
+            mount(Dialog, {
+                target: document.body,
+                props: {
+                    keepMounted: true,
+                    children: createRawSnippet(() => ({ render: () => '<input />' })),
+                },
+            }),
+        )
         await tick()
 
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         expect(document.querySelector('input')).toBeNull()
     })
 
-    it('preserves a keepMounted dialog\'s draft while closed and releases scroll', async () => {
+    it("preserves a keepMounted dialog's draft while closed and releases scroll", async () => {
         const component = mount(Dialog, {
             target: document.body,
             props: {
@@ -86,9 +88,9 @@ describe('Dialog', () => {
         await tick()
         document.querySelector<HTMLInputElement>('[data-testid="kept"]')!.value = 'draft'
 
-        document.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-        )
+        document
+            .querySelector<HTMLElement>('[role="dialog"]')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
         await tick()
 
         const input = document.querySelector<HTMLInputElement>('[data-testid="kept"]')
@@ -158,29 +160,27 @@ describe('Dialog', () => {
         mounted.push(component)
         await tick()
 
-        const order = [
-            'first-control',
-            'second-control',
-            'footer-control',
-            'title-help',
-            'body-help',
-        ]
+        const order = ['first-control', 'second-control', 'footer-control', 'title-help', 'body-help']
         const first = document.querySelector<HTMLElement>('[data-testid="first-control"]')!
         expect(document.activeElement).toBe(first)
         first.focus()
         for (const testId of order.slice(1)) {
-            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {
+            document.activeElement?.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    key: 'Tab',
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            )
+            expect(document.activeElement).toBe(document.querySelector(`[data-testid="${testId}"]`))
+        }
+        document.activeElement?.dispatchEvent(
+            new KeyboardEvent('keydown', {
                 key: 'Tab',
                 bubbles: true,
                 cancelable: true,
-            }))
-            expect(document.activeElement).toBe(document.querySelector(`[data-testid="${testId}"]`))
-        }
-        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Tab',
-            bubbles: true,
-            cancelable: true,
-        }))
+            }),
+        )
         expect(document.activeElement).toBe(document.querySelector('[data-risu-dialog-close]'))
     })
 
@@ -268,13 +268,15 @@ describe('Dialog', () => {
             { altKey: true },
             { shiftKey: true },
         ]) {
-            dialog.dispatchEvent(new KeyboardEvent('keydown', {
-                key: 'Enter',
-                code: 'Enter',
-                bubbles: true,
-                cancelable: true,
-                ...init,
-            }))
+            dialog.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    key: 'Enter',
+                    code: 'Enter',
+                    bubbles: true,
+                    cancelable: true,
+                    ...init,
+                }),
+            )
         }
 
         expect(onConfirm).not.toHaveBeenCalled()
@@ -286,9 +288,9 @@ describe('Dialog', () => {
         mounted.push(mount(DialogStackHarness, { target }))
         await tick()
 
-        document.querySelector<HTMLElement>('[role="alertdialog"]')!.dispatchEvent(
-            new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-        )
+        document
+            .querySelector<HTMLElement>('[role="alertdialog"]')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
         await tick()
 
         expect(document.querySelector('[role="alertdialog"][data-state="open"]')).toBeNull()
@@ -313,8 +315,11 @@ describe('Dialog', () => {
         mounted.push(component)
         await tick()
 
-        const parentLayer = Number(document.querySelector<HTMLElement>('[data-testid="open-sibling-dialog"]')
-            ?.closest<HTMLElement>('[data-risu-overlay-layer]')?.dataset.risuOverlayLayer)
+        const parentLayer = Number(
+            document
+                .querySelector<HTMLElement>('[data-testid="open-sibling-dialog"]')
+                ?.closest<HTMLElement>('[data-risu-overlay-layer]')?.dataset.risuOverlayLayer,
+        )
         document.querySelector<HTMLButtonElement>('[data-testid="open-sibling-dialog"]')!.click()
         await tick()
 
@@ -338,12 +343,14 @@ describe('Dialog', () => {
         await tick()
 
         const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
-        dialog.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Escape',
-            code: 'Escape',
-            bubbles: true,
-            cancelable: true,
-        }))
+        dialog.dispatchEvent(
+            new KeyboardEvent('keydown', {
+                key: 'Escape',
+                code: 'Escape',
+                bubbles: true,
+                cancelable: true,
+            }),
+        )
         await tick()
 
         expect(onRequestClose).toHaveBeenCalledTimes(1)
@@ -363,14 +370,14 @@ describe('Dialog', () => {
         mounted.push(component)
         await tick()
 
-        document.querySelector<HTMLElement>('[data-slot="select-trigger"]')!.dispatchEvent(
-            new PointerEvent('pointerdown', { bubbles: true }),
-        )
+        document
+            .querySelector<HTMLElement>('[data-slot="select-trigger"]')!
+            .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
         await tick()
 
-        const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')
-            ?.dataset.risuOverlayLayer)
-        const selectLayerRoot = document.querySelector<HTMLElement>('[role="listbox"]')
+        const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')?.dataset.risuOverlayLayer)
+        const selectLayerRoot = document
+            .querySelector<HTMLElement>('[role="listbox"]')
             ?.closest<HTMLElement>('[data-risu-overlay-layer]')
         const selectLayer = Number(selectLayerRoot?.dataset.risuOverlayLayer)
         expect(selectLayer).toBeGreaterThan(dialogLayer)
@@ -399,8 +406,7 @@ describe('Dialog', () => {
         document.querySelector<HTMLButtonElement>('[data-testid="menu-trigger"]')!.click()
         await tick()
 
-        const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')
-            ?.dataset.risuOverlayLayer)
+        const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')?.dataset.risuOverlayLayer)
         const menu = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!
         const menuLayerRoot = menu.closest<HTMLElement>('[data-risu-overlay-layer]')!
         const menuLayer = Number(menuLayerRoot.dataset.risuOverlayLayer)

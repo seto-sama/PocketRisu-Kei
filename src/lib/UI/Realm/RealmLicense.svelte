@@ -1,17 +1,17 @@
 <script lang="ts">
-    import { CreativeCommonsIcon } from "@lucide/svelte";
-    import { CCLicenseData } from "src/ts/licenses";
-    import { openURL } from "src/ts/globalApi.svelte";
-    import Button from "../components/Button.svelte";
-    import Tooltip from "../components/Tooltip.svelte";
-    import { language } from "src/lang";
+    import { CreativeCommonsIcon } from '@lucide/svelte'
+    import { CCLicenseData } from 'src/ts/licenses'
+    import { openURL } from 'src/ts/globalApi.svelte'
+    import Button from '../components/Button.svelte'
+    import Tooltip from '../components/Tooltip.svelte'
+    import { language } from 'src/lang'
 
     interface Props {
-        license?: string;
+        license?: string
     }
 
-    let { license = "" }: Props = $props();
-    const data = $derived(Object.hasOwn(CCLicenseData, license) ? CCLicenseData[license] : undefined);
+    let { license = '' }: Props = $props()
+    const data = $derived(Object.hasOwn(CCLicenseData, license) ? CCLicenseData[license] : undefined)
 </script>
 
 {#if data}

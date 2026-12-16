@@ -26,9 +26,7 @@ export function makeServiceAccountJson(overrides: Record<string, unknown> = {}) 
     })
 }
 
-export function makeServiceAccountFixture(
-    overrides: Partial<ParsedServiceAccount> = {},
-): ParsedServiceAccount {
+export function makeServiceAccountFixture(overrides: Partial<ParsedServiceAccount> = {}): ParsedServiceAccount {
     const { pem } = getTestKeyPair()
     const sa: ParsedServiceAccount = {
         type: 'service_account',

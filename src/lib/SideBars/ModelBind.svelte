@@ -1,42 +1,42 @@
 <script lang="ts">
-    import { DBState, selIdState } from "src/ts/stores.svelte";
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte'
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
-    import { language } from "src/lang";
-    import { ChevronDownIcon } from "@lucide/svelte";
-    import { Collapsible } from "bits-ui";
-    import ModelPresetList from "../UI/ModelPresetList.svelte";
-    import Switch from "../UI/components/Switch.svelte";
-    import Button from "../UI/components/Button.svelte";
-    import { emptyModelBinding } from "src/ts/preset/types";
+    import { language } from 'src/lang'
+    import { ChevronDownIcon } from '@lucide/svelte'
+    import { Collapsible } from 'bits-ui'
+    import ModelPresetList from '../UI/ModelPresetList.svelte'
+    import Switch from '../UI/components/Switch.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import { emptyModelBinding } from 'src/ts/preset/types'
 
     let currentChat = $derived(
-        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
-    );
+        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
+    )
 
-    let auxExpanded = $state(false);
+    let auxExpanded = $state(false)
 
     // Svelte bindings reject undefined, so seed legacy chats and normalize each field.
     function ensureBinding() {
-        if (!currentChat) return;
+        if (!currentChat) return
         if (!currentChat.modelBinding) {
-            const def = DBState.db.defaultModelBinding;
-            currentChat.modelBinding = def ? structuredClone($state.snapshot(def)) : emptyModelBinding();
+            const def = DBState.db.defaultModelBinding
+            currentChat.modelBinding = def ? structuredClone($state.snapshot(def)) : emptyModelBinding()
         }
-        const b = currentChat.modelBinding;
-        b.main ??= '';
-        b.sub ??= '';
-        b.separateAux ??= false;
-        b.aux ??= { memory: '', translate: '', otherAx: '' };
-        b.aux.memory ??= '';
-        b.aux.translate ??= '';
-        b.aux.otherAx ??= '';
+        const b = currentChat.modelBinding
+        b.main ??= ''
+        b.sub ??= ''
+        b.separateAux ??= false
+        b.aux ??= { memory: '', translate: '', otherAx: '' }
+        b.aux.memory ??= ''
+        b.aux.translate ??= ''
+        b.aux.otherAx ??= ''
     }
 
     // All chats use model-preset mode; legacy mode fields are ignored.
     $effect(() => {
-        if (currentChat) ensureBinding();
-    });
+        if (currentChat) ensureBinding()
+    })
 </script>
 
 <div class="flex flex-col gap-1 mt-4">
@@ -66,11 +66,26 @@
                                 <Switch className="shrink-0" bind:checked={currentChat.modelBinding.separateAux} />
                             </div>
                             <div class="text-[11px] text-subtext px-1">{language.axModelMemory}</div>
-                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.memory} />
+                            <ModelPresetList
+                                showConfigure
+                                blankable
+                                disabled={!currentChat.modelBinding.separateAux}
+                                bind:value={currentChat.modelBinding.aux.memory}
+                            />
                             <div class="text-[11px] text-subtext px-1">{language.axModelTranslate}</div>
-                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.translate} />
+                            <ModelPresetList
+                                showConfigure
+                                blankable
+                                disabled={!currentChat.modelBinding.separateAux}
+                                bind:value={currentChat.modelBinding.aux.translate}
+                            />
                             <div class="text-[11px] text-subtext px-1">{language.axModelOther}</div>
-                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.otherAx} />
+                            <ModelPresetList
+                                showConfigure
+                                blankable
+                                disabled={!currentChat.modelBinding.separateAux}
+                                bind:value={currentChat.modelBinding.aux.otherAx}
+                            />
                         </div>
                     {/if}
                 {/snippet}

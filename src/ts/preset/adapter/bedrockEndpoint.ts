@@ -14,10 +14,7 @@ export function buildBedrockConverseEndpointUrl(
     return `https://bedrock-runtime.${region}.${domain}/model/${encodeURIComponent(modelId)}/${operation}`
 }
 
-export function buildBedrockMantleEndpointUrl(
-    regionInput: string | undefined,
-    pathInput = 'v1/responses',
-): string {
+export function buildBedrockMantleEndpointUrl(regionInput: string | undefined, pathInput = 'v1/responses'): string {
     const region = sanitize(regionInput, 'region')
     const path = pathInput.replace(/^\/+|\/+$/gu, '')
     if (!path || !/^[a-z0-9/_-]+$/iu.test(path) || path.includes('..')) {

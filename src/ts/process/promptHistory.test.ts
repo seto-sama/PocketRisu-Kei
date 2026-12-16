@@ -15,7 +15,9 @@ it('inserts trigger instructions around the last turn without shifting split ran
     const { cards, tail } = prepareHistoryCards([older, latest], history, last, false, trigger)
     expect(cards.get(older)).toEqual([previous])
     expect(cards.get(latest)).toEqual([
-        { role: 'system', content: 'before' }, last, { role: 'system', content: 'after' },
+        { role: 'system', content: 'before' },
+        last,
+        { role: 'system', content: 'after' },
     ])
     expect(tail).toEqual([{ role: 'system', content: 'end' }])
 })

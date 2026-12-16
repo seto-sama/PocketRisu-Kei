@@ -31,13 +31,16 @@ function dialogs() {
 }
 
 async function key(key: string, repeat = false) {
-    dialogs().at(-1)!.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }))
+    dialogs()
+        .at(-1)!
+        .dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }))
     await tick()
 }
 
 async function choose(label: string) {
-    const button = [...dialogs().at(-1)!.querySelectorAll<HTMLButtonElement>('button')]
-        .find(button => button.textContent?.trim() === label)
+    const button = [...dialogs().at(-1)!.querySelectorAll<HTMLButtonElement>('button')].find(
+        button => button.textContent?.trim() === label,
+    )
     expect(button).toBeDefined()
     button!.click()
     await tick()

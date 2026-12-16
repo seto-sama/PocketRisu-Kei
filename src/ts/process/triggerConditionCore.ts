@@ -9,26 +9,36 @@ export type TriggerConditionContext = {
 
 function compare(left: string, operator: unknown, right: string): boolean {
     switch (operator) {
-        case 'true': return left === 'true' || left === '1'
-        case '=': return left === right
-        case '!=': return left !== right
-        case '>': return Number(left) > Number(right)
-        case '<': return Number(left) < Number(right)
-        case '>=': return Number(left) >= Number(right)
-        case '<=': return Number(left) <= Number(right)
-        case 'null': return left === 'null'
-        default: return false
+        case 'true':
+            return left === 'true' || left === '1'
+        case '=':
+            return left === right
+        case '!=':
+            return left !== right
+        case '>':
+            return Number(left) > Number(right)
+        case '<':
+            return Number(left) < Number(right)
+        case '>=':
+            return Number(left) >= Number(right)
+        case '<=':
+            return Number(left) <= Number(right)
+        case 'null':
+            return left === 'null'
+        default:
+            return false
     }
 }
 
 export function evaluateTriggerConditions(context: TriggerConditionContext): boolean {
     for (const condition of context.conditions) {
         if (condition.type === 'var' || condition.type === 'value' || condition.type === 'chatindex') {
-            const rawLeft = condition.type === 'var'
-                ? context.getVar(String(condition.var ?? ''))
-                : condition.type === 'chatindex'
-                    ? String(context.messages.length)
-                    : String(condition.var ?? '')
+            const rawLeft =
+                condition.type === 'var'
+                    ? context.getVar(String(condition.var ?? ''))
+                    : condition.type === 'chatindex'
+                      ? String(context.messages.length)
+                      : String(condition.var ?? '')
             const left = context.render(rawLeft)
             const right = context.render(condition.value)
             if (!compare(left, condition.operator, right)) return false
@@ -43,16 +53,13 @@ export function evaluateTriggerConditions(context: TriggerConditionContext): boo
         const source = messages.map(message => message.data ?? '').join(' ')
         if (condition.type2 === 'strict') {
             if (!source.split(' ').includes(value)) return false
-        }
-        else if (condition.type2 === 'regex') {
+        } else if (condition.type2 === 'regex') {
             try {
                 if (!new RegExp(value).test(source)) return false
-            }
-            catch {
+            } catch {
                 return false
             }
-        }
-        else if (!source.toLocaleLowerCase().includes(value.toLocaleLowerCase())) return false
+        } else if (!source.toLocaleLowerCase().includes(value.toLocaleLowerCase())) return false
     }
     return true
 }

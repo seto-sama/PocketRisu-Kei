@@ -2,16 +2,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat, character } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
-    DBState: { db: { characters: [] as character[] } }, selIdState: { selId: 0 },
-    save: vi.fn(async (_options?: unknown) => {}), hydrate: vi.fn(), create: vi.fn(), saveChat: vi.fn(),
+    DBState: { db: { characters: [] as character[] } },
+    selIdState: { selId: 0 },
+    save: vi.fn(async (_options?: unknown) => {}),
+    hydrate: vi.fn(),
+    create: vi.fn(),
+    saveChat: vi.fn(),
 }))
 vi.mock('./stores.svelte', () => ({
-    DBState: mocks.DBState, selIdState: mocks.selIdState,
-    selectCharacter: (index: number) => { mocks.selIdState.selId = index },
+    DBState: mocks.DBState,
+    selIdState: mocks.selIdState,
+    selectCharacter: (index: number) => {
+        mocks.selIdState.selId = index
+    },
     invalidateChatMessageRender: vi.fn(),
 }))
 vi.mock('./globalApi.svelte', () => ({
-    requestImmediateSave: mocks.save, createPersistedChat: mocks.create,
+    requestImmediateSave: mocks.save,
+    createPersistedChat: mocks.create,
     changeChatTo: vi.fn(),
 }))
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: mocks.hydrate, saveChatToServer: mocks.saveChat }))
@@ -23,7 +31,13 @@ import { canUndo, clearUndoHistory, undoLastAction } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 
 function room(id: string): Chat {
-    return { id, name: id, note: 'notes', localLore: [], message: ['a', 'b', 'c', 'd'].map(chatId => ({ chatId, data: chatId, role: 'user' })) }
+    return {
+        id,
+        name: id,
+        note: 'notes',
+        localLore: [],
+        message: ['a', 'b', 'c', 'd'].map(chatId => ({ chatId, data: chatId, role: 'user' })),
+    }
 }
 function owner(chats = [room('room-1'), room('room-2')]): character {
     return { chaId: 'character-1', chats, chatFolders: [] } as unknown as character
@@ -35,7 +49,10 @@ beforeEach(() => {
     mocks.DBState.db.characters = [owner()]
     mocks.selIdState.selId = 0
     mocks.hydrate.mockImplementation(async (character: character, index: number) => character.chats[index])
-    mocks.create.mockImplementation(async (character: character, chat: Chat, index: number) => { character.chats.splice(index, 0, chat); return chat })
+    mocks.create.mockImplementation(async (character: character, chat: Chat, index: number) => {
+        character.chats.splice(index, 0, chat)
+        return chat
+    })
     setChatPage(mocks.DBState.db.characters[0], 0)
 })
 
@@ -59,7 +76,10 @@ describe('deleted messages and chats', () => {
         const character = mocks.DBState.db.characters[0]
         const original = room('room-2')
         character.chats[1] = { ...original, message: [], _placeholder: true }
-        mocks.hydrate.mockImplementation(async (character: character, index: number) => { character.chats[index] = original; return original })
+        mocks.hydrate.mockImplementation(async (character: character, index: number) => {
+            character.chats[index] = original
+            return original
+        })
         await deleteChat(character.chaId, original.id)
         expect(character.chats.map(chat => chat.id)).toEqual(['room-1'])
         mocks.DBState.db.characters.push({ ...owner(), chaId: 'another' })
@@ -127,7 +147,10 @@ describe('deleted messages and chats', () => {
         const chat = character.chats[0]
         const message = chat.message[3]
         Object.assign(message, {
-            role: 'char', data: 'second', swipes: ['first', 'second'], swipeId: 1,
+            role: 'char',
+            data: 'second',
+            swipes: ['first', 'second'],
+            swipeId: 1,
             swipeMetadata: [{ chatId: 'first-id' }, { chatId: 'd' }],
         })
         const snapshot = structuredClone(message)

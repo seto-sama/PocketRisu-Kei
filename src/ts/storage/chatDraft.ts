@@ -1,5 +1,5 @@
-import { forageStorage } from "./autoStorage"
-import { createDebouncedDraftWriter } from "./draftPersistence"
+import { forageStorage } from './autoStorage'
+import { createDebouncedDraftWriter } from './draftPersistence'
 
 // Separate keys preserve drafts across unmounts without re-uploading chat content.
 // Serialize writes so a delayed save cannot resurrect a sent draft; sweep orphans at boot.
@@ -22,9 +22,14 @@ let indexLoading: Promise<void> | null = null
 async function ensureIndex(): Promise<void> {
     if (draftKeys) return
     if (!indexLoading) {
-        indexLoading = forageStorage.keys(PREFIX)
-            .then((keys) => { draftKeys = new Set(keys) })
-            .catch(() => { draftKeys = new Set() })
+        indexLoading = forageStorage
+            .keys(PREFIX)
+            .then(keys => {
+                draftKeys = new Set(keys)
+            })
+            .catch(() => {
+                draftKeys = new Set()
+            })
     }
     await indexLoading
 }
@@ -40,7 +45,10 @@ function enqueue(op: () => Promise<void>): Promise<void> {
 }
 
 async function persistSave(key: string, draft: ChatDraft): Promise<void> {
-    if (!draft.m) { await persistRemove(key); return }
+    if (!draft.m) {
+        await persistRemove(key)
+        return
+    }
     await ensureIndex()
     const bytes = new TextEncoder().encode(JSON.stringify(draft))
     maybeSaved.add(key) // mark before the write: the server may keep it even if the response is lost

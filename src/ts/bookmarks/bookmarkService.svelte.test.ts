@@ -7,17 +7,24 @@ const mocks = vi.hoisted(() => ({
     deleteBookmark: vi.fn(),
     fetchBookmarkCompatibility: vi.fn(),
 }))
-const dbState = vi.hoisted(() => ({ db: { bookmarkTags: [] as { id: string, name: string }[] } }))
+const dbState = vi.hoisted(() => ({ db: { bookmarkTags: [] as { id: string; name: string }[] } }))
 
 vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks } }))
 vi.mock('../stores.svelte', () => ({ DBState: dbState }))
 
 const catalog = {
     revision: 1,
-    entries: [{
-        characterId: 'character-1', chatId: 'room-1', messageId: 'message-1',
-        name: 'Saved', preview: 'Body', sortOrder: 0, tagIds: [],
-    }],
+    entries: [
+        {
+            characterId: 'character-1',
+            chatId: 'room-1',
+            messageId: 'message-1',
+            name: 'Saved',
+            preview: 'Body',
+            sortOrder: 0,
+            tagIds: [],
+        },
+    ],
 }
 
 describe('server bookmark client', () => {
@@ -26,13 +33,20 @@ describe('server bookmark client', () => {
     beforeEach(async () => {
         vi.clearAllMocks()
         vi.resetModules()
-        dbState.db.bookmarkTags = [{ id: 'tag-1', name: 'Tag' }, { id: 'tag-2', name: 'Unused' }]
+        dbState.db.bookmarkTags = [
+            { id: 'tag-1', name: 'Tag' },
+            { id: 'tag-2', name: 'Unused' },
+        ]
         service = await import('./bookmarkService.svelte')
     })
 
     it('deduplicates an in-flight catalog request', async () => {
         let resolve!: (value: typeof catalog) => void
-        mocks.fetchBookmarkCatalog.mockReturnValue(new Promise(r => { resolve = r }))
+        mocks.fetchBookmarkCatalog.mockReturnValue(
+            new Promise(r => {
+                resolve = r
+            }),
+        )
 
         const first = service.ensureBookmarkCatalog()
         const second = service.ensureBookmarkCatalog()
@@ -45,16 +59,22 @@ describe('server bookmark client', () => {
 
     it('installs the catalog returned by a bookmark mutation', async () => {
         mocks.putBookmark.mockResolvedValue(catalog)
-        await service.createBookmark({
-            characterId: 'character-1', chatId: 'room-1', messageId: 'message-1',
-        }, 'Saved')
+        await service.createBookmark(
+            {
+                characterId: 'character-1',
+                chatId: 'room-1',
+                messageId: 'message-1',
+            },
+            'Saved',
+        )
 
         expect(mocks.putBookmark).toHaveBeenCalledWith({
-            characterId: 'character-1', chatId: 'room-1', messageId: 'message-1', name: 'Saved',
+            characterId: 'character-1',
+            chatId: 'room-1',
+            messageId: 'message-1',
+            name: 'Saved',
         })
-        expect(service.bookmarkState.keys).toContain(
-            service.bookmarkKey(catalog.entries[0]),
-        )
+        expect(service.bookmarkState.keys).toContain(service.bookmarkKey(catalog.entries[0]))
     })
 
     it('does not let a stale response overwrite a newer mutation revision', async () => {
@@ -69,18 +89,23 @@ describe('server bookmark client', () => {
 
     it('uses one compatibility response to prepare chat export clones', async () => {
         mocks.fetchBookmarkCompatibility.mockResolvedValue({
-            entries: [{
-                characterId: 'character-1',
-                chatId: 'room-1',
-                data: {
-                    bookmarks: ['message-1'],
-                    bookmarkNames: { 'message-1': 'Saved' },
-                    bookmarkTagIds: { 'message-1': ['tag-1'] },
+            entries: [
+                {
+                    characterId: 'character-1',
+                    chatId: 'room-1',
+                    data: {
+                        bookmarks: ['message-1'],
+                        bookmarkNames: { 'message-1': 'Saved' },
+                        bookmarkTagIds: { 'message-1': ['tag-1'] },
+                    },
                 },
-            }],
+            ],
         })
         const source = {
-            id: 'room-1', name: 'Room', note: '', localLore: [],
+            id: 'room-1',
+            name: 'Room',
+            note: '',
+            localLore: [],
             message: [{ chatId: 'message-1', role: 'char', data: 'Body' }],
         } as any
 

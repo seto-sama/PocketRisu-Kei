@@ -35,7 +35,9 @@ export function openSidebarFolderMenu(id: string) {
 }
 
 export function findChatFolder(characterId: string, folderId: string) {
-    return DBState.db.characters.find(character => character?.chaId === characterId)?.chatFolders?.find(folder => folder.id === folderId)
+    return DBState.db.characters
+        .find(character => character?.chaId === characterId)
+        ?.chatFolders?.find(folder => folder.id === folderId)
 }
 
 export function updateChatFolder(

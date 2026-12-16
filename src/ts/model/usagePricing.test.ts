@@ -18,14 +18,16 @@ const catalog: ModelsDevCatalog = {
                     cache_read: 0.2,
                     cache_write: 2.5,
                     reasoning: 12,
-                    tiers: [{
-                        input: 4,
-                        output: 15,
-                        cache_read: 0.4,
-                        cache_write: 5,
-                        reasoning: 18,
-                        tier: { type: 'context', size: 200_000 },
-                    }],
+                    tiers: [
+                        {
+                            input: 4,
+                            output: 15,
+                            cache_read: 0.4,
+                            cache_write: 5,
+                            reasoning: 18,
+                            tier: { type: 'context', size: 200_000 },
+                        },
+                    ],
                 },
             },
         },
@@ -49,12 +51,10 @@ describe('models.dev usage pricing', () => {
             reasoningTokens: 100,
         })
 
-        expect(value).toBeCloseTo(
-            (700 * 2 + 200 * 0.2 + 100 * 2.5 + 400 * 10 + 100 * 12) / 1_000_000,
-        )
+        expect(value).toBeCloseTo((700 * 2 + 200 * 0.2 + 100 * 2.5 + 400 * 10 + 100 * 12) / 1_000_000)
     })
 
-    it.each(['flex', 'batch'])('applies the %s 50% discount', (serviceTier) => {
+    it.each(['flex', 'batch'])('applies the %s 50% discount', serviceTier => {
         const standard = estimateModelsDevUsageCost(catalog, {
             provider: 'openai',
             model: 'demo',
@@ -73,20 +73,24 @@ describe('models.dev usage pricing', () => {
     })
 
     it('uses context tiers and keeps provider-reported gateway cost authoritative', () => {
-        expect(estimateModelsDevUsageCost(catalog, {
-            provider: 'openai',
-            model: 'demo',
-            promptTokens: 200_001,
-            completionTokens: 1,
-        })).toBeCloseTo((200_001 * 4 + 15) / 1_000_000)
+        expect(
+            estimateModelsDevUsageCost(catalog, {
+                provider: 'openai',
+                model: 'demo',
+                promptTokens: 200_001,
+                completionTokens: 1,
+            }),
+        ).toBeCloseTo((200_001 * 4 + 15) / 1_000_000)
 
-        expect(estimateModelsDevUsageCost(catalog, {
-            provider: 'openai',
-            model: 'demo',
-            promptTokens: 1_000,
-            completionTokens: 500,
-            serviceTier: 'flex',
-            gatewayCost: 0.123,
-        })).toBe(0.123)
+        expect(
+            estimateModelsDevUsageCost(catalog, {
+                provider: 'openai',
+                model: 'demo',
+                promptTokens: 1_000,
+                completionTokens: 500,
+                serviceTier: 'flex',
+                gatewayCost: 0.123,
+            }),
+        ).toBe(0.123)
     })
 })

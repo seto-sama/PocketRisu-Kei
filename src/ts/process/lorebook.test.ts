@@ -50,13 +50,14 @@ const lore = (overrides: Partial<loreBook>): loreBook => ({
     ...overrides,
 })
 
-const makeCharacter = (globalLore: loreBook[], tokenBudget = 100): character => ({
-    globalLore,
-    chats: [],
-    loreSettings: { scanDepth: 10, tokenBudget, recursiveScanning: false },
-} as character)
+const makeCharacter = (globalLore: loreBook[], tokenBudget = 100): character =>
+    ({
+        globalLore,
+        chats: [],
+        loreSettings: { scanDepth: 10, tokenBudget, recursiveScanning: false },
+    }) as character
 
-const makeChat = (message: Message[] = [], localLore: loreBook[] = []): Chat => ({ message, localLore } as Chat)
+const makeChat = (message: Message[] = [], localLore: loreBook[] = []): Chat => ({ message, localLore }) as Chat
 
 describe('lorebook prompt regressions', () => {
     beforeEach(() => {
@@ -78,16 +79,23 @@ describe('lorebook prompt regressions', () => {
             { role: 'user', data: 'needle' },
         ])
 
-        const result = await loadLoreBookV3Prompt({ character, chat, includeModuleLorebooks: false, updateActivationState: false })
+        const result = await loadLoreBookV3Prompt({
+            character,
+            chat,
+            includeModuleLorebooks: false,
+            updateActivationState: false,
+        })
 
         expect(result.actives.map(({ source }) => source).sort()).toEqual(['forced', 'literal', 'matched'])
-        expect(result.actives).toEqual(expect.arrayContaining([
-            expect.objectContaining({ source: 'literal', matches: [] }),
-            expect.objectContaining({ source: 'forced', matches: [] }),
-            expect.objectContaining({
-                source: 'matched',
-                matches: [{ keyword: 'needle', source: 'message 1' }],
-            }),
-        ]))
+        expect(result.actives).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: 'literal', matches: [] }),
+                expect.objectContaining({ source: 'forced', matches: [] }),
+                expect.objectContaining({
+                    source: 'matched',
+                    matches: [{ keyword: 'needle', source: 'message 1' }],
+                }),
+            ]),
+        )
     })
 })

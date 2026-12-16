@@ -15,9 +15,7 @@ export interface CoordinatedRevenantGeneration<T> {
 export function combineProviderStartedHandlers(
     ...handlers: Array<((startedAt: number) => void) | undefined>
 ): ((startedAt: number) => void) | undefined {
-    const activeHandlers = handlers.filter(
-        (handler): handler is (startedAt: number) => void => !!handler,
-    )
+    const activeHandlers = handlers.filter((handler): handler is (startedAt: number) => void => !!handler)
     if (activeHandlers.length === 0) return undefined
     return startedAt => {
         for (const handler of activeHandlers) handler(startedAt)
@@ -39,22 +37,24 @@ export function coordinateRevenantGeneration<T>(
         settleRegistration(jobId)
     }
 
-    const result = Promise.resolve().then(() => start({
-        onJobCreated(jobId, createdAt) {
-            settleOnce(jobId)
-            options.onJobCreated?.(jobId, createdAt)
-        },
-        onJobRegistrationUnavailable(error) {
-            settleOnce(undefined)
-            options.onJobRegistrationUnavailable?.(error)
-        },
-        onProviderStarted(startedAt) {
-            options.onProviderStarted?.(startedAt)
-        },
-        onTerminal(terminal) {
-            options.onTerminal?.(terminal)
-        },
-    }))
+    const result = Promise.resolve().then(() =>
+        start({
+            onJobCreated(jobId, createdAt) {
+                settleOnce(jobId)
+                options.onJobCreated?.(jobId, createdAt)
+            },
+            onJobRegistrationUnavailable(error) {
+                settleOnce(undefined)
+                options.onJobRegistrationUnavailable?.(error)
+            },
+            onProviderStarted(startedAt) {
+                options.onProviderStarted?.(startedAt)
+            },
+            onTerminal(terminal) {
+                options.onTerminal?.(terminal)
+            },
+        }),
+    )
 
     // A live stream handle precedes registration; wait for its transport to report the outcome.
     void result.then(

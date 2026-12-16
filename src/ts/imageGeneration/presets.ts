@@ -1,27 +1,40 @@
-import type { Database, NAIImgConfig } from '../storage/database.svelte'
+import type { Database, NAIImgConfig } from '../storage/databaseTypes'
 import { normalizePresetTagFields, normalizeTagIds, type PresetTagFields } from '../preset/tags'
-import { appendPresetItem, duplicatePresetItem, movePresetItem, removePresetItem } from '../preset/collection'
+import {
+    appendPresetItem,
+    clonePresetWithNewId,
+    duplicatePresetItem,
+    movePresetItem,
+    removePresetItem,
+} from '../preset/collection'
 import { createEntityId } from '../id'
-import { cloneChatValue } from '../storage/chatWorkingCopy'
+import { cloneStoredValue } from '../storage/cloneStoredValue'
 
 export type NAIImageSizePreset = 'small' | 'normal' | 'large' | 'custom'
 export type NAIImageOrientation = 'landscape' | 'portrait' | 'square'
 export type ImageGenerationProvider = '' | 'novelai' | 'comfyui'
 
-function normalizeImageGenerationProvider(value: unknown): ImageGenerationProvider {
+export function normalizeImageGenerationProvider(value: unknown): ImageGenerationProvider {
     return value === 'novelai' || value === 'comfyui' ? value : ''
 }
 
+export function normalizeComfyConfig(
+    config: Partial<Database['comfyConfig']> | undefined,
+    fallback: Database['comfyConfig'] = { workflow: '', timeout: 30 },
+): Database['comfyConfig'] {
+    return {
+        ...config,
+        workflow: config?.workflow ?? fallback.workflow,
+        timeout: config?.timeout ?? fallback.timeout,
+    }
+}
+
 function normalizeNAIImageSizePreset(value: unknown): NAIImageSizePreset {
-    return value === 'small' || value === 'normal' || value === 'large' || value === 'custom'
-        ? value
-        : 'custom'
+    return value === 'small' || value === 'normal' || value === 'large' || value === 'custom' ? value : 'custom'
 }
 
 function normalizeNAIImageOrientation(value: unknown): NAIImageOrientation {
-    return value === 'landscape' || value === 'portrait' || value === 'square'
-        ? value
-        : 'landscape'
+    return value === 'landscape' || value === 'portrait' || value === 'square' ? value : 'landscape'
 }
 
 const NAI_IMAGE_SIZE_BASE = {
@@ -62,9 +75,7 @@ export interface NAIImageCoreSettings {
     >
 }
 
-export function captureNAIImageCoreSettings(
-    settings: ImageGenerationPresetSettings,
-): NAIImageCoreSettings {
+export function captureNAIImageCoreSettings(settings: ImageGenerationPresetSettings): NAIImageCoreSettings {
     const config = settings.NAIImgConfig
     return {
         NAIImgModel: settings.NAIImgModel,
@@ -93,10 +104,7 @@ interface ImageGenerationPresetLabels {
     fallbackName: (index: number) => string
 }
 
-type ImageGenerationPresetCollection = Pick<
-    Database,
-    'imageGenerationPresets' | 'imageGenerationPresetId'
->
+type ImageGenerationPresetCollection = Pick<Database, 'imageGenerationPresets' | 'imageGenerationPresetId'>
 
 export function appendImageGenerationPreset(
     db: ImageGenerationPresetCollection,
@@ -113,21 +121,17 @@ export function duplicateImageGenerationPreset(
     index: number,
     copyLabel: string,
 ): ImageGenerationPreset | undefined {
-    const result = duplicatePresetItem(db.imageGenerationPresets, index, source => {
-        const preset = createImageGenerationPreset(`${source.name} ${copyLabel}`, source.settings)
-        preset.tagIds = cloneChatValue(source.tagIds)
-        return preset
-    })
+    const result = duplicatePresetItem(db.imageGenerationPresets, index, source => ({
+        ...clonePresetWithNewId(source),
+        name: `${source.name} ${copyLabel}`,
+    }))
     if (!result.changed) return undefined
     db.imageGenerationPresets = result.items
     db.imageGenerationPresetId = result.selectedIndex
     return result.item
 }
 
-export function removeImageGenerationPreset(
-    db: ImageGenerationPresetCollection,
-    index: number,
-): boolean {
+export function removeImageGenerationPreset(db: ImageGenerationPresetCollection, index: number): boolean {
     const result = removePresetItem(db.imageGenerationPresets, db.imageGenerationPresetId, index)
     if (!result.changed) return false
     db.imageGenerationPresets = result.items
@@ -161,20 +165,18 @@ type ImageGenerationDatabase = Pick<
     | 'imageGenerationPresetId'
 >
 
-function captureImageGenerationPresetSettings(
-    db: ImageGenerationDatabase,
-): ImageGenerationPresetSettings {
+function imageGenerationDefaults(db: ImageGenerationDatabase): ImageGenerationPresetSettings {
     return {
         sdProvider: normalizeImageGenerationProvider(db.sdProvider),
         NAIApiKey: db.NAIApiKey,
-        imageApiKeyRefs: cloneChatValue(db.imageApiKeyRefs ?? {}),
+        imageApiKeyRefs: db.imageApiKeyRefs ?? {},
         NAIImgModel: db.NAIImgModel,
-        NAIImgConfig: cloneChatValue(db.NAIImgConfig),
+        NAIImgConfig: db.NAIImgConfig,
         NAIImgSizePreset: 'custom',
         NAIImgOrientation: 'landscape',
         animaArtistTagCompatibility: false,
         comfyUiUrl: db.comfyUiUrl,
-        comfyConfig: cloneChatValue(db.comfyConfig),
+        comfyConfig: db.comfyConfig,
     }
 }
 
@@ -185,7 +187,7 @@ export function createImageGenerationPreset(
     return {
         id: createEntityId(),
         name,
-        settings: cloneChatValue(settings),
+        settings: cloneStoredValue(settings),
     }
 }
 
@@ -194,10 +196,14 @@ const IMAGE_GENERATION_PRESET_FILE_TYPE = 'risu-image-generation-preset'
 // API keys stay on this device; importing fills them in from the current preset instead.
 export function encodeImageGenerationPresetFile(preset: ImageGenerationPreset): string {
     const { NAIApiKey: _apiKey, imageApiKeyRefs: _apiKeyRefs, ...settings } = preset.settings
-    return JSON.stringify({
-        type: IMAGE_GENERATION_PRESET_FILE_TYPE,
-        data: { name: preset.name, tagIds: preset.tagIds, settings },
-    }, null, 2)
+    return JSON.stringify(
+        {
+            type: IMAGE_GENERATION_PRESET_FILE_TYPE,
+            data: { name: preset.name, tagIds: preset.tagIds, settings },
+        },
+        null,
+        2,
+    )
 }
 
 export function decodeImageGenerationPresetFile(
@@ -207,45 +213,36 @@ export function decodeImageGenerationPresetFile(
 ): ImageGenerationPreset {
     const container = JSON.parse(new TextDecoder().decode(data))
     const imported = container?.data
-    if (container?.type !== IMAGE_GENERATION_PRESET_FILE_TYPE
-        || typeof imported?.name !== 'string'
-        || typeof imported?.settings?.sdProvider !== 'string'
-        || typeof imported?.settings?.NAIImgConfig !== 'object'
-        || typeof imported?.settings?.comfyConfig !== 'object') {
+    if (
+        container?.type !== IMAGE_GENERATION_PRESET_FILE_TYPE ||
+        typeof imported?.name !== 'string' ||
+        typeof imported?.settings?.sdProvider !== 'string' ||
+        typeof imported?.settings?.NAIImgConfig !== 'object' ||
+        typeof imported?.settings?.comfyConfig !== 'object'
+    ) {
         throw new Error(invalidMessage)
     }
-    const preset = createImageGenerationPreset(
-        imported.name,
-        normalizeImageGenerationPresetSettings(
-            imported.settings as Partial<ImageGenerationPresetSettings>,
-            fallback,
-        ),
-    )
+    const preset = createImageGenerationPreset(imported.name, mergeImageGenerationSettings(imported.settings, fallback))
     preset.tagIds = normalizeTagIds(imported.tagIds ?? imported.folderId)
     return preset
 }
 
-function normalizeImageGenerationPresetSettings(
+function mergeImageGenerationSettings(
     value: Partial<ImageGenerationPresetSettings> | undefined,
     fallback: ImageGenerationPresetSettings,
 ): ImageGenerationPresetSettings {
-    const defaults = cloneChatValue(fallback)
-    const saved = cloneChatValue(value ?? {})
     return {
-        ...defaults,
-        ...saved,
+        ...fallback,
+        ...value,
         sdProvider: normalizeImageGenerationProvider(value?.sdProvider),
-        imageApiKeyRefs: saved.imageApiKeyRefs ?? defaults.imageApiKeyRefs,
+        imageApiKeyRefs: value?.imageApiKeyRefs ?? fallback.imageApiKeyRefs,
         NAIImgConfig: {
-            ...defaults.NAIImgConfig,
-            ...saved.NAIImgConfig,
+            ...fallback.NAIImgConfig,
+            ...value?.NAIImgConfig,
         },
         NAIImgSizePreset: normalizeNAIImageSizePreset(value?.NAIImgSizePreset),
         NAIImgOrientation: normalizeNAIImageOrientation(value?.NAIImgOrientation),
-        comfyConfig: {
-            workflow: value?.comfyConfig?.workflow ?? fallback.comfyConfig.workflow,
-            timeout: value?.comfyConfig?.timeout ?? fallback.comfyConfig.timeout,
-        },
+        comfyConfig: normalizeComfyConfig(value?.comfyConfig, fallback.comfyConfig),
     }
 }
 
@@ -256,35 +253,27 @@ export function normalizeImageGenerationPresetState(
         fallbackName: index => `Preset ${index + 1}`,
     },
 ): void {
-    const currentSettings = captureImageGenerationPresetSettings(db)
+    const currentSettings = imageGenerationDefaults(db)
     if (!Array.isArray(db.imageGenerationPresets) || db.imageGenerationPresets.length === 0) {
-        db.imageGenerationPresets = [
-            createImageGenerationPreset(labels.defaultName, currentSettings),
-        ]
+        db.imageGenerationPresets = [createImageGenerationPreset(labels.defaultName, currentSettings)]
     } else {
-        db.imageGenerationPresets = db.imageGenerationPresets.map((preset, index) => normalizePresetTagFields({
-            ...preset,
-            id: typeof preset?.id === 'string' && preset.id ? preset.id : createEntityId(),
-            name: typeof preset?.name === 'string' && preset.name
-                ? preset.name
-                : labels.fallbackName(index),
-            settings: normalizeImageGenerationPresetSettings(preset?.settings, currentSettings),
-        }))
+        db.imageGenerationPresets = db.imageGenerationPresets.map((preset, index) =>
+            normalizePresetTagFields({
+                ...preset,
+                id: typeof preset?.id === 'string' && preset.id ? preset.id : createEntityId(),
+                name: typeof preset?.name === 'string' && preset.name ? preset.name : labels.fallbackName(index),
+                settings: cloneStoredValue(mergeImageGenerationSettings(preset?.settings, currentSettings)),
+            }),
+        )
     }
 
     db.imageGenerationPresetTags ??= []
-    const selectedIndex = Number.isInteger(db.imageGenerationPresetId)
-        ? db.imageGenerationPresetId
-        : 0
-    db.imageGenerationPresetId = Math.min(
-        Math.max(selectedIndex, 0),
-        db.imageGenerationPresets.length - 1,
-    )
+    const selectedIndex = Number.isInteger(db.imageGenerationPresetId) ? db.imageGenerationPresetId : 0
+    db.imageGenerationPresetId = Math.min(Math.max(selectedIndex, 0), db.imageGenerationPresets.length - 1)
 }
 
 export function getCurrentImageGenerationPreset(
     db: Pick<Database, 'imageGenerationPresets' | 'imageGenerationPresetId'>,
 ): ImageGenerationPreset {
-    return db.imageGenerationPresets[db.imageGenerationPresetId]
-        ?? db.imageGenerationPresets[0]
+    return db.imageGenerationPresets[db.imageGenerationPresetId] ?? db.imageGenerationPresets[0]
 }

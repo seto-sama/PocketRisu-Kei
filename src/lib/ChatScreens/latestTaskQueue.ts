@@ -27,11 +27,9 @@ export function createLatestTaskQueue<TRequest, TResult>(
         try {
             const result = await run(task.request)
             task.waiters.forEach(waiter => waiter.resolve(result))
-        }
-        catch (error) {
+        } catch (error) {
             task.waiters.forEach(waiter => waiter.reject(error))
-        }
-        finally {
+        } finally {
             running = false
             if (!destroyed && pending) {
                 const next = pending
@@ -58,8 +56,7 @@ export function createLatestTaskQueue<TRequest, TResult>(
                 if (pending) {
                     pending.request = request
                     pending.waiters.push(waiter)
-                }
-                else {
+                } else {
                     pending = { request, waiters: [waiter] }
                 }
             })

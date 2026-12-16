@@ -12,11 +12,7 @@ type LegacyPresetTagFields = PresetTagFields & {
 }
 
 export function normalizeTagIds(value: unknown): string[] | undefined {
-    const values = typeof value === 'string'
-        ? [value]
-        : Array.isArray(value)
-            ? value
-            : []
+    const values = typeof value === 'string' ? [value] : Array.isArray(value) ? value : []
     const normalized = [...new Set(values.filter((id): id is string => typeof id === 'string' && id.length > 0))]
     return normalized.length > 0 ? normalized : undefined
 }
@@ -44,16 +40,14 @@ export function removePresetTag(tagIds: string[] | undefined, tagId: string): st
 
 export function togglePresetTag(tagIds: string[] | undefined, tagId: string | undefined): string[] | undefined {
     if (!tagId) return undefined
-    return tagIds?.includes(tagId)
-        ? removePresetTag(tagIds, tagId)
-        : addPresetTag(tagIds, tagId)
+    return tagIds?.includes(tagId) ? removePresetTag(tagIds, tagId) : addPresetTag(tagIds, tagId)
 }
 
 export function toggleItemTag<T extends PresetTagFields>(items: T[], index: number, tagId: string | undefined): T[] {
     if (!items[index]) return items
-    return items.map((item, itemIndex) => itemIndex === index
-        ? { ...item, tagIds: togglePresetTag(item.tagIds, tagId) }
-        : item)
+    return items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, tagIds: togglePresetTag(item.tagIds, tagId) } : item,
+    )
 }
 
 export function removeTagFromItems<T extends PresetTagFields>(items: T[], tagId: string): T[] {

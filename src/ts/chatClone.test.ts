@@ -66,11 +66,7 @@ describe('reissueMessageIds', () => {
         branch.message = branch.message.slice(0, 2)
         reissueMessageIds(branch, sourceIds)
 
-        expect(branch.hypaV3Data?.summaries.map(summary => summary.text)).toEqual([
-            'first',
-            'middle',
-            'legacy orphan',
-        ])
+        expect(branch.hypaV3Data?.summaries.map(summary => summary.text)).toEqual(['first', 'middle', 'legacy orphan'])
         expect(branch.hypaV3Data?.metrics).toBeUndefined()
         expect(branch.bookmarks).toEqual([branch.message[0].chatId])
         expect(Object.keys(branch.bookmarkNames ?? {})).toEqual([branch.message[0].chatId])

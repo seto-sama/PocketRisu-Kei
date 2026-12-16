@@ -22,10 +22,12 @@ describe('translateStackTrace', () => {
         fetchMock.mockResolvedValue(Response.json(sourceMap))
         const unmapped = '    at unknown (https://app.example.test/assets/synthetic.js:3:0)'
 
-        expect(await translateStackTrace(`Error: synthetic failure
+        expect(
+            await translateStackTrace(`Error: synthetic failure
     at compiled (https://app.example.test/assets/synthetic.js:1:0)
     at compiled (https://app.example.test/assets/synthetic.js:2:0)
-${unmapped}`)).toEqual({
+${unmapped}`),
+        ).toEqual({
             stackTrace: `Error: synthetic failure
     at originalFunction (src/synthetic.ts:1:0)
     at src/synthetic.ts:2:0
@@ -40,7 +42,8 @@ ${unmapped}`,
         ['unmapped location', () => Response.json({ ...sourceMap, mappings: '' })],
     ] as const)('preserves the original stack for a %s', async (_label, response) => {
         fetchMock.mockResolvedValue(response())
-        const stackTrace = 'Error: synthetic failure\n    at compiled (https://app.example.test/assets/synthetic.js:1:0)'
+        const stackTrace =
+            'Error: synthetic failure\n    at compiled (https://app.example.test/assets/synthetic.js:1:0)'
 
         expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
     })

@@ -1,23 +1,23 @@
 <script lang="ts" module>
-    export type AccordionVariant = 'card' | 'plain' | 'indent';
+    export type AccordionVariant = 'card' | 'plain' | 'indent'
 </script>
 
 <script lang="ts">
-    import { Collapsible } from 'bits-ui';
-    import { ChevronDownIcon } from '@lucide/svelte';
-    import { cn } from 'src/lib/utils';
-    import type { Snippet } from 'svelte';
+    import { Collapsible } from 'bits-ui'
+    import { ChevronDownIcon } from '@lucide/svelte'
+    import { cn } from 'src/lib/utils'
+    import type { Snippet } from 'svelte'
 
     interface Props {
-        name?: string;
-        variant?: AccordionVariant;
-        open?: boolean;
-        disabled?: boolean;
-        trigger?: Snippet;
-        extras?: Snippet;
-        children?: Snippet;
-        class?: string;
-        bodyClass?: string;
+        name?: string
+        variant?: AccordionVariant
+        open?: boolean
+        disabled?: boolean
+        trigger?: Snippet
+        extras?: Snippet
+        children?: Snippet
+        class?: string
+        bodyClass?: string
     }
 
     let {
@@ -30,25 +30,23 @@
         children,
         class: className = '',
         bodyClass = '',
-    }: Props = $props();
+    }: Props = $props()
 
     const wrapperClass = $derived(
-        variant === 'card'
-            ? 'border border-darkborderc rounded-md overflow-hidden'
-            : 'flex flex-col'
-    );
+        variant === 'card' ? 'border border-darkborderc rounded-md overflow-hidden' : 'flex flex-col',
+    )
 
     const bodyInnerClass = $derived(
         variant === 'card'
             ? 'border-t border-darkborderc p-2'
             : variant === 'indent'
-                ? 'ml-3 pl-3 border-l border-darkborderc py-1'
-                : ''
-    );
+              ? 'ml-3 pl-3 border-l border-darkborderc py-1'
+              : '',
+    )
 
     const triggerBase =
         'h-10 inline-flex items-center gap-2 border border-transparent text-base font-medium text-left ' +
-        'disabled:opacity-50 disabled:pointer-events-none';
+        'disabled:opacity-50 disabled:pointer-events-none'
 </script>
 
 {#snippet label()}
@@ -60,10 +58,7 @@
 {/snippet}
 
 {#snippet chevron()}
-    <ChevronDownIcon
-        size={16}
-        class={cn('shrink-0 transition-transform duration-150', open && 'rotate-180')}
-    />
+    <ChevronDownIcon size={16} class={cn('shrink-0 transition-transform duration-150', open && 'rotate-180')} />
 {/snippet}
 
 <Collapsible.Root bind:open {disabled} class={cn(wrapperClass, className)}>

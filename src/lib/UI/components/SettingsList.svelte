@@ -1,21 +1,21 @@
 <script lang="ts" module>
-    export type SettingsListSpacing = 'divided' | 'spaced' | 'none';
+    export type SettingsListSpacing = 'divided' | 'spaced' | 'none'
 </script>
 
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import type { HTMLAttributes } from 'svelte/elements';
-    import { cn } from 'src/lib/utils';
+    import type { Snippet } from 'svelte'
+    import type { HTMLAttributes } from 'svelte/elements'
+    import { cn } from 'src/lib/utils'
 
     type Props = HTMLAttributes<HTMLDivElement> & {
-        variant?: 'list' | 'row';
-        spacing?: SettingsListSpacing;
-        size?: 'default' | 'compact';
-        align?: 'center' | 'start';
-        layout?: 'flex' | 'grid';
-        children?: Snippet;
-        className?: string;
-    };
+        variant?: 'list' | 'row'
+        spacing?: SettingsListSpacing
+        size?: 'default' | 'compact'
+        align?: 'center' | 'start'
+        layout?: 'flex' | 'grid'
+        children?: Snippet
+        className?: string
+    }
 
     let {
         variant = 'list',
@@ -26,7 +26,7 @@
         children,
         className = '',
         ...rest
-    }: Props = $props();
+    }: Props = $props()
 </script>
 
 {#if variant === 'row'}

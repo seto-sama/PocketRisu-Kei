@@ -12,7 +12,11 @@ function formatArg(arg: unknown): string {
     if (arg instanceof Error) return arg.stack || arg.message || String(arg)
     if (arg === null || arg === undefined) return String(arg)
     if (typeof arg === 'string') return arg
-    try { return JSON.stringify(arg) } catch { return String(arg) }
+    try {
+        return JSON.stringify(arg)
+    } catch {
+        return String(arg)
+    }
 }
 
 function buildEntry(args: unknown[]): { message: string; description?: string } {
@@ -33,8 +37,11 @@ function patch(level: LogLevel, orig: (...a: unknown[]) => void): (...a: unknown
             try {
                 const { message, description } = buildEntry(args)
                 addLog({ level, message, description, source: 'console' })
-            } catch { /* never crash callers */ }
-            finally { inLog = false }
+            } catch {
+                /* never crash callers */
+            } finally {
+                inLog = false
+            }
         }
         orig.apply(console, args)
     }
@@ -48,17 +55,18 @@ function installConsolePatch() {
 function installGlobalHandlers() {
     if (typeof window === 'undefined') return
 
-    window.addEventListener('error', (ev) => {
+    window.addEventListener('error', ev => {
         const err = ev.error instanceof Error ? ev.error : null
         addLog({
             level: 'error',
             message: ev.message || 'uncaught error',
-            description: err?.stack ?? (ev.filename ? `at ${ev.filename}:${ev.lineno ?? '?'}:${ev.colno ?? '?'}` : undefined),
+            description:
+                err?.stack ?? (ev.filename ? `at ${ev.filename}:${ev.lineno ?? '?'}:${ev.colno ?? '?'}` : undefined),
             source: 'uncaught',
         })
     })
 
-    window.addEventListener('unhandledrejection', (ev) => {
+    window.addEventListener('unhandledrejection', ev => {
         const reason = ev.reason
         const err = reason instanceof Error ? reason : null
         addLog({

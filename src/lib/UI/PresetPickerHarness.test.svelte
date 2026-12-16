@@ -1,6 +1,6 @@
 <script lang="ts">
-    import PresetPickerLayout from './PresetPickerLayout.svelte';
-    import InlineEditableName from './components/InlineEditableName.svelte';
+    import PresetPickerLayout from './PresetPickerLayout.svelte'
+    import InlineEditableName from './components/InlineEditableName.svelte'
 
     let {
         onSelect = (_index: number) => {},
@@ -12,15 +12,15 @@
         noneSelected = true,
         configure,
     }: {
-        onSelect?: (index: number) => void;
-        onSelectNone?: () => void;
-        onDelete?: (index: number) => void;
-        onDuplicate?: (index: number) => void;
-        names?: string[];
-        selectedItemIndex?: number;
-        noneSelected?: boolean;
-        configure?: () => void;
-    } = $props();
+        onSelect?: (index: number) => void
+        onSelectNone?: () => void
+        onDelete?: (index: number) => void
+        onDuplicate?: (index: number) => void
+        names?: string[]
+        selectedItemIndex?: number
+        noneSelected?: boolean
+        configure?: () => void
+    } = $props()
 </script>
 
 <PresetPickerLayout

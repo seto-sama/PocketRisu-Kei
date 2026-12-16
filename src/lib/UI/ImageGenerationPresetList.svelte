@@ -22,12 +22,7 @@
         onConfigure?: () => void
     }
 
-    let {
-        compact = false,
-        open = $bindable(false),
-        showConfigure = false,
-        onConfigure = () => {},
-    }: Props = $props()
+    let { compact = false, open = $bindable(false), showConfigure = false, onConfigure = () => {} }: Props = $props()
 
     let editorOpen = $state(false)
     let editingPresetId = $state('')
@@ -101,14 +96,16 @@
     bind:open
     configure={showConfigure ? configure : undefined}
     onDeleted={closeEditorFor}
-    itemActions={(index) => [{ label: language.edit, icon: SquarePenIcon, onSelect: () => startEdit(index) }]}
+    itemActions={index => [{ label: language.edit, icon: SquarePenIcon, onSelect: () => startEdit(index) }]}
 />
 
 <PresetBindingTrigger
     {compact}
     label={language.imageGenerationPreset}
     activeName={selectedPreset?.name ?? language.modelPresetDeleted}
-    onOpen={() => { open = true }}
+    onOpen={() => {
+        open = true
+    }}
     onEdit={selectedPreset ? () => startEdit(selectedItemIndex) : undefined}
     state={selectedPreset ? 'selected' : 'warning'}
 />
@@ -125,7 +122,14 @@
         </div>
     {/if}
     {#snippet footer()}
-        <Button variant="outline" onclick={() => { editorOpen = false }}>{language.cancel}</Button>
+        <Button
+            variant="outline"
+            onclick={() => {
+                editorOpen = false
+            }}
+        >
+            {language.cancel}
+        </Button>
         <Button variant="primary" disabled={!editorName.trim()} onclick={saveEditor}>{language.confirm}</Button>
     {/snippet}
 </Dialog>

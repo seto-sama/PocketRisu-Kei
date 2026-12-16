@@ -24,7 +24,7 @@ export async function purgeOrphanAssets(): Promise<OrphanAssetPurgeResult> {
         },
     })
     const payload = await response.json().catch(() => ({}))
-    if(!response.ok){
+    if (!response.ok) {
         throw new Error(payload?.error || `HTTP ${response.status}`)
     }
     return payload as OrphanAssetPurgeResult

@@ -1,6 +1,15 @@
 <script lang="ts">
-    import { BookImageIcon, CircleQuestionMarkIcon, Grid3x3Icon, ImageIcon, ImagesIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import {
+        BookImageIcon,
+        CircleQuestionMarkIcon,
+        Grid3x3Icon,
+        ImageIcon,
+        ImagesIcon,
+        MenuIcon,
+        UserPlusIcon,
+        XIcon,
+    } from '@lucide/svelte'
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
     import { language } from 'src/lang'
     import Button from '../UI/components/Button.svelte'
@@ -27,16 +36,29 @@
     import { parseCharacterPrompts } from 'src/ts/imageGeneration/characterPrompts'
     import { applyImageStylePreset, joinImagePrompts, loadImageStylePresets } from 'src/ts/imageGeneration/stylePresets'
     import { parseSDStudioPresets, type SDStudioPrompt } from 'src/ts/imageGeneration/sdStudioPresets'
-    import { expandImageTagBundles, getImageTagBundleLorebook, listImageTagBundles, saveImageTagBundleLorebook } from 'src/ts/imageGeneration/tagBundles'
+    import {
+        expandImageTagBundles,
+        getImageTagBundleLorebook,
+        listImageTagBundles,
+        saveImageTagBundleLorebook,
+    } from 'src/ts/imageGeneration/tagBundles'
     import NumberInput from '../UI/components/NumberInput.svelte'
     import Help from 'src/lib/Others/Help.svelte'
     import { getActiveImageGenerationWorkflow } from 'src/ts/process/revenant/workflow'
-    import { generateImageWorkflowSequence, nextNovelAIRequestDelayMs, observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
+    import {
+        generateImageWorkflowSequence,
+        nextNovelAIRequestDelayMs,
+        observeRevenantImageGenerationWorkflow,
+    } from 'src/ts/process/revenant/workflow/imageWorkflow'
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
     import type { RevenantWorkflow } from 'src/ts/process/revenant'
 
     const DRAFT_STORAGE_KEY = 'risu-image-generation-cache'
-    interface ImageGenerationDraft { prompt: string; negativePrompt: string; seed?: number }
+    interface ImageGenerationDraft {
+        prompt: string
+        negativePrompt: string
+        seed?: number
+    }
     const draftStore = createBrowserDraftStore<ImageGenerationDraft>(DRAFT_STORAGE_KEY)
 
     interface Props {
@@ -59,19 +81,23 @@
     let sdPreset = $state<{ name: string; prompts: SDStudioPrompt[] } | null>(null)
     let recovering = false
     const imageSettings = $derived(getCurrentImageGenerationPreset(DBState.db).settings)
-    const mediumEffort = $derived(imageSettings.sdProvider === 'novelai' && getNAIImageEffort(imageSettings.NAIImgModel) === 'medium')
+    const mediumEffort = $derived(
+        imageSettings.sdProvider === 'novelai' && getNAIImageEffort(imageSettings.NAIImgModel) === 'medium',
+    )
 
     onMount(() => {
-        const cached = draftStore.load() as (Omit<ImageGenerationDraft, 'seed'> & {
-            seed?: number | string
-            draft?: ImageGenerationDraft
-        }) | null
+        const cached = draftStore.load() as
+            | (Omit<ImageGenerationDraft, 'seed'> & {
+                  seed?: number | string
+                  draft?: ImageGenerationDraft
+              })
+            | null
         // Accept the wrapper shape stored by an earlier version of the draft.
         const draft = cached?.draft ?? cached
-        if(typeof draft?.prompt === 'string') prompt = draft.prompt
-        if(typeof draft?.negativePrompt === 'string') negativePrompt = draft.negativePrompt
-        if(typeof draft?.seed === 'number' && Number.isFinite(draft.seed)) seed = draft.seed
-        else if(typeof draft?.seed === 'string' && draft.seed.trim() && Number.isFinite(Number(draft.seed))) {
+        if (typeof draft?.prompt === 'string') prompt = draft.prompt
+        if (typeof draft?.negativePrompt === 'string') negativePrompt = draft.negativePrompt
+        if (typeof draft?.seed === 'number' && Number.isFinite(draft.seed)) seed = draft.seed
+        else if (typeof draft?.seed === 'string' && draft.seed.trim() && Number.isFinite(Number(draft.seed))) {
             seed = Number(draft.seed)
         }
     })
@@ -101,11 +127,9 @@
             if (!workflow) return
             generating = true
             await observeRevenantImageGenerationWorkflow(workflow, () => activateWorkflow(workflow))
-        }
-        catch(error) {
+        } catch (error) {
             notifyError(`${error}`)
-        }
-        finally {
+        } finally {
             generating = false
             cancelRequested = false
             recovering = false
@@ -113,15 +137,16 @@
     }
 
     $effect(() => {
-        character.chaId
-        character.chats?.[getChatPage(character)]?.id
+        void character.chaId
+        void character.chats?.[getChatPage(character)]?.id
         // Tracking recovery's generating/recovering writes would cause a loop on failed or busy claims.
         untrack(() => void recoverActiveWorkflow())
     })
 
     function editTagBundles() {
-        const moduleId = loadImageStylePresets(DBState.db)
-            .find(item => item.id === DBState.db.imageStylePresetId)?.moduleId
+        const moduleId = loadImageStylePresets(DBState.db).find(
+            item => item.id === DBState.db.imageStylePresetId,
+        )?.moduleId
         showPopupEditor({
             title: language.imageCharacterPresetSettings,
             helpKey: 'imageCharacterPresets',
@@ -137,29 +162,29 @@
             if (!file) return
             const prompts = parseSDStudioPresets(new TextDecoder().decode(file.data))
             sdPreset = { name: file.name.replace(/\.json$/i, ''), prompts }
-        }
-        catch {
+        } catch {
             notifyError(language.sdPresetInvalid)
         }
     }
 
     async function generate() {
         const trimmedPrompt = prompt.trim()
-        if((!trimmedPrompt && !sdPreset) || generating) return
-        if(!getCurrentImageGenerationPreset(DBState.db).settings.sdProvider) {
+        if ((!trimmedPrompt && !sdPreset) || generating) return
+        if (!getCurrentImageGenerationPreset(DBState.db).settings.sdProvider) {
             notifyError(language.imageProviderNotConfigured)
             return
         }
         const targetChat = character.chats[getChatPage(character)]
-        if(!targetChat?.id) return
+        if (!targetChat?.id) return
         const target = { characterId: character.chaId, chatId: targetChat.id }
 
         generating = true
         cancelRequested = false
         try {
             const trimmedNegativePrompt = negativePrompt.trim()
-            const stylePreset = loadImageStylePresets(DBState.db)
-                .find(item => item.id === DBState.db.imageStylePresetId)
+            const stylePreset = loadImageStylePresets(DBState.db).find(
+                item => item.id === DBState.db.imageStylePresetId,
+            )
             const requestPrompt = stylePreset
                 ? applyImageStylePreset(stylePreset.content, trimmedPrompt, trimmedNegativePrompt)
                 : { prompt: trimmedPrompt, negativePrompt: trimmedNegativePrompt }
@@ -185,16 +210,16 @@
             })
             await generateImageWorkflowSequence(requests, {
                 onActivate: activateWorkflow,
-                onStart: pending => { queuedImages = pending },
+                onStart: pending => {
+                    queuedImages = pending
+                },
                 shouldStop: () => cancelRequested,
                 delayMs: currentPreset.settings.sdProvider === 'novelai' ? nextNovelAIRequestDelayMs : undefined,
             })
             if (!cancelRequested) open = false
-        }
-        catch(error) {
+        } catch (error) {
             notifyError(`${error}`)
-        }
-        finally {
+        } finally {
             generating = false
             cancelRequested = false
             queuedImages = 0
@@ -219,7 +244,14 @@
         <div class="flex flex-col gap-2">
             <div class="flex min-h-8 items-center justify-between gap-3">
                 <span class="text-sm text-maintext">{language.imageGenerationPreset}</span>
-                <ImageGenerationPresetList compact bind:open={presetPickerOpen} showConfigure onConfigure={() => { open = false }} />
+                <ImageGenerationPresetList
+                    compact
+                    bind:open={presetPickerOpen}
+                    showConfigure
+                    onConfigure={() => {
+                        open = false
+                    }}
+                />
             </div>
             <div class="flex min-h-8 items-center justify-between gap-3">
                 <span class="text-sm text-maintext">{language.imageStylePreset}</span>
@@ -248,10 +280,25 @@
             </label>
             <label class="flex flex-col gap-1 text-sm text-maintext">
                 <span>{language.negativePrompt}</span>
-                <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags readonly={mediumEffort} className={mediumEffort ? 'opacity-50' : ''} />
+                <Textarea
+                    bind:value={negativePrompt}
+                    fullwidth
+                    commitMode="input"
+                    onInput={cacheDraft}
+                    imageTags
+                    readonly={mediumEffort}
+                    className={mediumEffort ? 'opacity-50' : ''}
+                />
             </label>
         </div>
-        <ImageReferencePresetList mode="toggle" {character} bind:open={referencePickerOpen} onConfigure={() => { open = false }} />
+        <ImageReferencePresetList
+            mode="toggle"
+            {character}
+            bind:open={referencePickerOpen}
+            onConfigure={() => {
+                open = false
+            }}
+        />
         <CharacterPositionDialog bind:open={characterPositionOpen} bind:prompt onChange={cacheDraft} />
     </div>
 
@@ -261,7 +308,13 @@
                 <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
                         {#snippet child({ props })}
-                            <Button {...props} size="icon" variant="outline" aria-label={language.tools} title={language.tools}>
+                            <Button
+                                {...props}
+                                size="icon"
+                                variant="outline"
+                                aria-label={language.tools}
+                                title={language.tools}
+                            >
                                 <MenuIcon />
                             </Button>
                         {/snippet}
@@ -271,12 +324,20 @@
                             <BookImageIcon />
                             <span>{language.imageCharacterPresetSettings}</span>
                         </DropdownMenu.Item>
-                        <DropdownMenu.Item onSelect={() => { referencePickerOpen = true }}>
+                        <DropdownMenu.Item
+                            onSelect={() => {
+                                referencePickerOpen = true
+                            }}
+                        >
                             <ImagesIcon />
                             <span>{language.imageReferenceSettings}</span>
                         </DropdownMenu.Item>
                         {#if hasCharacters}
-                            <DropdownMenu.Item onSelect={() => { characterPositionOpen = true }}>
+                            <DropdownMenu.Item
+                                onSelect={() => {
+                                    characterPositionOpen = true
+                                }}
+                            >
                                 <Grid3x3Icon />
                                 <span>{language.characterPosition}</span>
                                 <DropdownMenuHelp text={language.characterPositionHelp} />
@@ -285,7 +346,11 @@
                             <!-- Without characters the whole item acts as its help button. -->
                             <Tooltip clickToOpen>
                                 {#snippet trigger(props)}
-                                    <DropdownMenu.Item {...props} closeOnSelect={false} onSelect={(event) => event.preventDefault()}>
+                                    <DropdownMenu.Item
+                                        {...props}
+                                        closeOnSelect={false}
+                                        onSelect={event => event.preventDefault()}
+                                    >
                                         <Grid3x3Icon />
                                         <span>{language.characterPosition}</span>
                                         <CircleQuestionMarkIcon class="ml-auto text-subtext" />
@@ -305,25 +370,47 @@
                     <div class="flex min-w-0 items-center gap-1 text-subtext">
                         <Tooltip>
                             {#snippet trigger(props)}
-                                <button {...props} type="button" data-risu-help class="min-w-0 truncate text-xs cursor-help">
+                                <button
+                                    {...props}
+                                    type="button"
+                                    data-risu-help
+                                    class="min-w-0 truncate text-xs cursor-help"
+                                >
                                     {language.sdPresetQueued}
                                 </button>
                             {/snippet}
                             <div>{language.imageStylePresetName}: {sdPreset.name}</div>
                             <div>{language.sdPresetCount(sdPreset.prompts.length)}</div>
                         </Tooltip>
-                        <IconButton size="xs" title={language.remove} onclick={() => { sdPreset = null }}><XIcon /></IconButton>
+                        <IconButton
+                            size="xs"
+                            title={language.remove}
+                            onclick={() => {
+                                sdPreset = null
+                            }}
+                        >
+                            <XIcon />
+                        </IconButton>
                     </div>
                 {/if}
             </div>
             <div class="flex items-center gap-2">
-                <Button variant="outline" onclick={() => { open = false }}>
+                <Button
+                    variant="outline"
+                    onclick={() => {
+                        open = false
+                    }}
+                >
                     {generating ? language.close : language.cancel}
                 </Button>
-                <Button variant={generating ? 'destructive' : 'primary'} disabled={generating ? cancelRequested || queuedImages === 0 : (!prompt.trim() && !sdPreset)} onclick={() => {
-                    if (generating) cancelRequested = true
-                    else void generate()
-                }}>
+                <Button
+                    variant={generating ? 'destructive' : 'primary'}
+                    disabled={generating ? cancelRequested || queuedImages === 0 : !prompt.trim() && !sdPreset}
+                    onclick={() => {
+                        if (generating) cancelRequested = true
+                        else void generate()
+                    }}
+                >
                     {#if generating}<XIcon />{:else}<ImageIcon />{/if}
                     {generating ? language.cancel : language.generateImage}
                 </Button>

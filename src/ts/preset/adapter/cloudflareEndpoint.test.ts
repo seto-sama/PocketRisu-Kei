@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { ModelPresetAdapterError } from './error'
-import {
-    buildCloudflareAiEndpointUrl,
-    normalizeCloudflareAiModelId,
-} from './cloudflareEndpoint'
+import { buildCloudflareAiEndpointUrl, normalizeCloudflareAiModelId } from './cloudflareEndpoint'
 
 describe('normalizeCloudflareAiModelId', () => {
     test.each([
@@ -25,9 +22,7 @@ describe('buildCloudflareAiEndpointUrl', () => {
     })
 
     test('trims the account id', () => {
-        expect(buildCloudflareAiEndpointUrl('  account-id  ')).toContain(
-            '/accounts/account-id/ai/v1/chat/completions',
-        )
+        expect(buildCloudflareAiEndpointUrl('  account-id  ')).toContain('/accounts/account-id/ai/v1/chat/completions')
     })
 
     test('builds the Responses and Anthropic Messages endpoints', () => {

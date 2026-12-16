@@ -5,10 +5,12 @@ import type { EntityPatch } from './storage/nodeStorage'
 
 const mocks = vi.hoisted(() => {
     const database: any = {
-        characters: [{
-            chaId: 'character-1',
-            chats: [{ id: 'chat-1', message: [], name: 'Chat' }],
-        }],
+        characters: [
+            {
+                chaId: 'character-1',
+                chats: [{ id: 'chat-1', message: [], name: 'Chat' }],
+            },
+        ],
         botPresets: [{ id: 'preset-1', name: 'Preset' }],
         activePromptPresetId: 'preset-1',
         modules: [],
@@ -21,12 +23,25 @@ const mocks = vi.hoisted(() => {
     const markBootstrapApplied = vi.fn()
     const fetchBookmarkCompatibility = vi.fn()
     const fetchBookmarkCatalog = vi.fn()
-    const dirtyChats: { characterId: string, chatId: string }[] = []
+    const dirtyChats: { characterId: string; chatId: string }[] = []
     const savedChatSnapshots: any[] = []
     const saveChatToServer = vi.fn(async (_characterId: string, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, markBootstrapApplied, fetchBookmarkCompatibility, fetchBookmarkCatalog, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
+    return {
+        database,
+        dbState,
+        patchEntities,
+        fetchChatFromServer,
+        saveChatToServer,
+        savedChatSnapshots,
+        dirtyChats,
+        markBootstrapApplied,
+        fetchBookmarkCompatibility,
+        fetchBookmarkCatalog,
+        saveLoopReady: false,
+        syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null,
+    }
 })
 
 vi.mock('./stores.svelte', () => ({
@@ -43,7 +58,9 @@ vi.mock('./stores.svelte', () => ({
 
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.dbState.db,
-    setDatabase: (database: unknown) => { mocks.dbState.db = database },
+    setDatabase: (database: unknown) => {
+        mocks.dbState.db = database
+    },
     getCurrentCharacter: () => mocks.dbState.db.characters[0],
     pocketKeiVer: 'test',
     loadTogglesFromChat() {},
@@ -57,8 +74,10 @@ vi.mock('./storage/autoStorage', () => ({
         setDbEtag() {},
         markBootstrapApplied: mocks.markBootstrapApplied,
         patchEntities: mocks.patchEntities,
-        realStorage: { fetchBookmarkCompatibility: mocks.fetchBookmarkCompatibility,
-            fetchBookmarkCatalog: mocks.fetchBookmarkCatalog },
+        realStorage: {
+            fetchBookmarkCompatibility: mocks.fetchBookmarkCompatibility,
+            fetchBookmarkCatalog: mocks.fetchBookmarkCatalog,
+        },
     },
 }))
 
@@ -90,7 +109,9 @@ vi.mock('./storage/nodeStorage', () => ({
     getSyncClientId: () => 'test-client',
 }))
 vi.mock('./sync/databaseSync', () => ({
-    registerSyncedDatabaseHandler(handler: typeof mocks.syncHandler) { mocks.syncHandler = handler },
+    registerSyncedDatabaseHandler(handler: typeof mocks.syncHandler) {
+        mocks.syncHandler = handler
+    },
     reconcileHydratedChats() {},
 }))
 vi.mock('./util', () => ({
@@ -111,7 +132,9 @@ describe('saveDb immediate saves', () => {
     let revision = 0
 
     beforeAll(async () => {
-        void saveDb().catch(error => { startupError = error })
+        void saveDb().catch(error => {
+            startupError = error
+        })
         await vi.waitFor(() => {
             if (startupError) throw startupError
             expect(mocks.saveLoopReady).toBe(true)
@@ -121,7 +144,9 @@ describe('saveDb immediate saves', () => {
     beforeEach(async () => {
         revision++
         mocks.patchEntities.mockReset().mockImplementation(async () => ({
-            success: true, etag: `etag-${++revision}`, revision,
+            success: true,
+            etag: `etag-${++revision}`,
+            revision,
         }))
         mocks.fetchChatFromServer.mockReset().mockImplementation(async (_characterId, id) => ({ id, message: [] }))
         mocks.saveChatToServer.mockReset().mockImplementation(async (_characterId, _id, chat) => {
@@ -132,7 +157,8 @@ describe('saveDb immediate saves', () => {
         mocks.fetchBookmarkCompatibility.mockReset()
         mocks.dirtyChats.length = 0
         await mocks.syncHandler!(structuredClone(mocks.database), 'initial', {
-            authoritativeChatReset: true, revision,
+            authoritativeChatReset: true,
+            revision,
         })
         mocks.markBootstrapApplied.mockClear()
     })
@@ -140,14 +166,34 @@ describe('saveDb immediate saves', () => {
     it('copies server bookmarks into independent chats and drops references beyond a branch cut', async () => {
         const character = mocks.dbState.db.characters[0]
         const source = character.chats[0]
-        source.message = [{ chatId: 'one', data: 'First' }, { chatId: 'two', data: 'Second' }]
-        mocks.fetchBookmarkCompatibility.mockResolvedValue({ entries: [{ chatId: source.id, data: {
-            bookmarks: ['one', 'two'], bookmarkNames: { one: 'Saved' }, bookmarkTagIds: { one: ['tag'] },
-        } }] })
+        source.message = [
+            { chatId: 'one', data: 'First' },
+            { chatId: 'two', data: 'Second' },
+        ]
+        mocks.fetchBookmarkCompatibility.mockResolvedValue({
+            entries: [
+                {
+                    chatId: source.id,
+                    data: {
+                        bookmarks: ['one', 'two'],
+                        bookmarkNames: { one: 'Saved' },
+                        bookmarkTagIds: { one: ['tag'] },
+                    },
+                },
+            ],
+        })
 
         for (const type of ['Copy', 'Branch'] as const) {
-            const copy = await createPersistedChatCopy(character, source, type,
-                type === 'Branch' ? chat => { chat.message = chat.message.slice(0, 1) } : undefined)
+            const copy = await createPersistedChatCopy(
+                character,
+                source,
+                type,
+                type === 'Branch'
+                    ? chat => {
+                          chat.message = chat.message.slice(0, 1)
+                      }
+                    : undefined,
+            )
             const saved = mocks.savedChatSnapshots.find(chat => chat.id === copy.id)
             expect(saved.bookmarks).toEqual(saved.message.map((message: any) => message.chatId))
             expect(saved.message).toHaveLength(type === 'Copy' ? 2 : 1)
@@ -163,12 +209,14 @@ describe('saveDb immediate saves', () => {
     it('persists a chat edit submitted by an immediate save while another is in flight', async () => {
         mocks.dbState.db.characters[0].name = 'metadata edit before save'
         let finishFirstWrite: (() => void) | undefined
-        mocks.patchEntities
-            .mockImplementationOnce(() => new Promise(resolve => {
-                finishFirstWrite = () => {
-                    resolve({ success: true, etag: `etag-${++revision}`, revision })
-                }
-            }))
+        mocks.patchEntities.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    finishFirstWrite = () => {
+                        resolve({ success: true, etag: `etag-${++revision}`, revision })
+                    }
+                }),
+        )
 
         const firstSave = requestImmediateSave({
             characterIds: ['character-1'],
@@ -196,9 +244,17 @@ describe('saveDb immediate saves', () => {
 
     it('creates imported metadata before its chat body and retries a partial failure without recreating the parent', async () => {
         const events: string[] = []
-        const imported = { chaId: 'imported-character', name: 'Imported', chats: [{
-            id: 'imported-chat', name: 'Imported chat', message: [{ chatId: 'imported-message', data: 'synthetic import' }],
-        }] }
+        const imported = {
+            chaId: 'imported-character',
+            name: 'Imported',
+            chats: [
+                {
+                    id: 'imported-chat',
+                    name: 'Imported chat',
+                    message: [{ chatId: 'imported-message', data: 'synthetic import' }],
+                },
+            ],
+        }
         mocks.dbState.db.characters.push(imported)
         mocks.patchEntities.mockImplementationOnce(async () => {
             events.push('metadata')
@@ -258,11 +314,13 @@ describe('saveDb immediate saves', () => {
 
         expect(mocks.patchEntities).toHaveBeenCalledOnce()
         const [{ operations }] = mocks.patchEntities.mock.calls[0]
-        expect(operations.map(({ target }: any) => target)).toEqual(expect.arrayContaining([
-            { kind: 'settings' },
-            { kind: 'collection', field: 'plugins' },
-            { kind: 'plugin-storage' },
-        ]))
+        expect(operations.map(({ target }: any) => target)).toEqual(
+            expect.arrayContaining([
+                { kind: 'settings' },
+                { kind: 'collection', field: 'plugins' },
+                { kind: 'plugin-storage' },
+            ]),
+        )
     })
 
     it('merges partial entity reads without reverting acknowledged settings or pending unrelated edits', async () => {
@@ -271,7 +329,7 @@ describe('saveDb immediate saves', () => {
         await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
         const baseline = new EntityBaseline()
         await baseline.init(mocks.dbState.db)
-        const remote = baseline.getBaselineSnapshot()
+        const remote = baseline.getBaselineView()
         const character = { ...remote.characters[0], name: 'remote character name' }
         remote.characters[0] = character
         remote.acknowledgedSetting = 'stale response setting'
@@ -303,5 +361,4 @@ describe('saveDb immediate saves', () => {
             window.removeEventListener('risu-sync-refresh-requested', refresh)
         }
     })
-
 })

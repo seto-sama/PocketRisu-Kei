@@ -11,7 +11,11 @@
         setCharacterPosition,
     } from 'src/ts/imageGeneration/characterPrompts'
 
-    let { open = $bindable(false), prompt = $bindable(''), onChange }: {
+    let {
+        open = $bindable(false),
+        prompt = $bindable(''),
+        onChange,
+    }: {
         open?: boolean
         prompt?: string
         onChange?: () => void
@@ -43,8 +47,18 @@
     <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1">
             {#each characters as character, index (index)}
-                <Button variant={index === selected ? 'primary' : 'outline'} size="sm" className="justify-start" onclick={() => { selected = index }}>
-                    <span class="min-w-0 truncate">{language.characterPositionCharacter(index + 1)} {character.prompt}</span>
+                <Button
+                    variant={index === selected ? 'primary' : 'outline'}
+                    size="sm"
+                    className="justify-start"
+                    onclick={() => {
+                        selected = index
+                    }}
+                >
+                    <span class="min-w-0 truncate">
+                        {language.characterPositionCharacter(index + 1)}
+                        {character.prompt}
+                    </span>
                     <span class="shrink-0">: {positions[index] ?? language.characterPositionUnset}</span>
                 </Button>
             {/each}
@@ -53,7 +67,9 @@
             {#each rows as row (row)}
                 {#each columns as column (column)}
                     {@const position = `${column}${row}`}
-                    {@const occupants = positions.flatMap((occupied, index) => occupied === position ? [index + 1] : [])}
+                    {@const occupants = positions.flatMap((occupied, index) =>
+                        occupied === position ? [index + 1] : [],
+                    )}
                     <button
                         type="button"
                         title={position}
@@ -62,17 +78,30 @@
                             'aspect-square rounded-sm border text-[10px] leading-none',
                             positions[selected] === position
                                 ? 'border-transparent bg-primary text-on-primary'
-                                : occupants.length ? 'border-darkborderc bg-selected text-maintext' : 'border-darkborderc text-subtext',
+                                : occupants.length
+                                  ? 'border-darkborderc bg-selected text-maintext'
+                                  : 'border-darkborderc text-subtext',
                         ]}
-                        onclick={() => { positions[selected] = position }}
-                    >{occupants.join(',') || (position === 'E5' ? '·' : '')}</button>
+                        onclick={() => {
+                            positions[selected] = position
+                        }}
+                    >
+                        {occupants.join(',') || (position === 'E5' ? '·' : '')}
+                    </button>
                 {/each}
             {/each}
         </div>
     </div>
     {#snippet footer()}
         <div class="flex w-full items-center justify-between gap-2">
-            <Button variant="outline" onclick={() => { positions = positions.map(() => undefined) }}>{language.reset}</Button>
+            <Button
+                variant="outline"
+                onclick={() => {
+                    positions = positions.map(() => undefined)
+                }}
+            >
+                {language.reset}
+            </Button>
             <Button variant="primary" onclick={save}>{language.save}</Button>
         </div>
     {/snippet}

@@ -18,9 +18,7 @@ export function requestRetryDelayMs(
     maxRetries: number,
     random: () => number = Math.random,
 ): number | null {
-    const retryBudget = Number.isFinite(maxRetries)
-        ? Math.max(0, Math.floor(maxRetries))
-        : 0
+    const retryBudget = Number.isFinite(maxRetries) ? Math.max(0, Math.floor(maxRetries)) : 0
     if (retryAttempt < 1 || retryAttempt > retryBudget) return null
     if (!failure.failByServerError) return 0
 

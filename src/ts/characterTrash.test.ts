@@ -3,15 +3,27 @@ import { moveToTrash, restoreFromTrash } from './characterTrash'
 import type { character, folder } from './storage/database.svelte'
 
 const char = (chaId: string) => ({ chaId }) as character
-const folderEntry = (data: string[]): folder =>
-    ({ id: 'F', name: 'Folder', color: 'red', localOnly: true, imgFile: 'assets/f.png', data })
+const folderEntry = (data: string[]): folder => ({
+    id: 'F',
+    name: 'Folder',
+    color: 'red',
+    localOnly: true,
+    imgFile: 'assets/f.png',
+    data,
+})
 
 describe('character trash folders', () => {
     it('recreates a folder that was dropped while empty', () => {
         const order: (string | folder)[] = ['top', folderEntry(['c1'])]
         const c1 = char('c1')
         moveToTrash(order, c1)
-        expect(c1.trashFolder).toEqual({ id: 'F', name: 'Folder', color: 'red', localOnly: true, imgFile: 'assets/f.png' })
+        expect(c1.trashFolder).toEqual({
+            id: 'F',
+            name: 'Folder',
+            color: 'red',
+            localOnly: true,
+            imgFile: 'assets/f.png',
+        })
 
         order.splice(1, 1) // checkCharOrder drops the now-empty folder
         restoreFromTrash(order, c1)

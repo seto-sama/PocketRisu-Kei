@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.db,
     getCharacterByIndex: (index: number) => mocks.db.characters[index],
-    setCharacterByIndex: (index: number, character: character) => { mocks.db.characters[index] = character },
+    setCharacterByIndex: (index: number, character: character) => {
+        mocks.db.characters[index] = character
+    },
     getCurrentChat: () => null,
     newChatModelDefaults: () => ({}),
 }))
@@ -21,7 +23,9 @@ vi.mock('./stores.svelte', () => {
     const selIdState = { selId: -1 }
     return {
         selIdState,
-        selectCharacter: (id: number) => { selIdState.selId = id },
+        selectCharacter: (id: number) => {
+            selIdState.selId = id
+        },
         uiState: { chatDeselected: false },
         dismissClaimedLoadingOverlay: vi.fn(),
     }
@@ -51,26 +55,36 @@ beforeEach(() => {
     selectCharacter(-1)
 })
 
-it.each([-1, 0])('preserves selection %i when file selection is cancelled and the last character is trashed', async selected => {
-    selectCharacter(selected)
+it.each([-1, 0])(
+    'preserves selection %i when file selection is cancelled and the last character is trashed',
+    async selected => {
+        selectCharacter(selected)
 
-    await addCharacter()
+        await addCharacter()
 
-    expect(selIdState.selId).toBe(selected)
-})
+        expect(selIdState.selId).toBe(selected)
+    },
+)
 
-it.each(['invalid.json', 'cancelled.zip'])('keeps the current screen when importing %s adds no character', async name => {
-    mocks.selectFileByDom.mockResolvedValue([new File([''], name)])
+it.each(['invalid.json', 'cancelled.zip'])(
+    'keeps the current screen when importing %s adds no character',
+    async name => {
+        mocks.selectFileByDom.mockResolvedValue([new File([''], name)])
 
-    await addCharacter()
+        await addCharacter()
 
-    expect(selIdState.selId).toBe(-1)
-})
+        expect(selIdState.selId).toBe(-1)
+    },
+)
 
 it('selects the last new character after importing character and package files', async () => {
     mocks.selectFileByDom.mockResolvedValue([new File([''], 'card.charx'), new File([''], 'package.zip')])
-    mocks.importCharacterProcess.mockImplementation(async () => { mocks.db.characters.push(createBlankChar()) })
-    mocks.importCharacterPackage.mockImplementation(async () => { mocks.db.characters.push(createBlankChar()) })
+    mocks.importCharacterProcess.mockImplementation(async () => {
+        mocks.db.characters.push(createBlankChar())
+    })
+    mocks.importCharacterPackage.mockImplementation(async () => {
+        mocks.db.characters.push(createBlankChar())
+    })
 
     await addCharacter()
 
@@ -109,7 +123,11 @@ it('moves legacy emotion images into additional assets and enables the asset pro
     const char = {
         ...createBlankChar(),
         additionalAssets: [['happy', 'assets/happy.png', 'png']],
-        emotionImages: [['happy', 'assets/happy.png'], ['happy', 'assets/happy-2.webp'], ['sad', 'assets/sad']],
+        emotionImages: [
+            ['happy', 'assets/happy.png'],
+            ['happy', 'assets/happy-2.webp'],
+            ['sad', 'assets/sad'],
+        ],
         viewScreen: 'emotion',
         inlayViewScreen: true,
     } as character

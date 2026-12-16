@@ -1,7 +1,6 @@
 /// <reference types="svelte" />
 /// <reference types="vite/client" />
 
-
 declare module 'virtual:pocketrisu-local-fonts.css' {}
 
 declare module 'virtual:pocketrisu-local-font-families' {

@@ -13,3 +13,8 @@ describe('partial edit fuzzy matching', () => {
         expect(findRanges(source, selection)[0].method).toBe('bigram')
     })
 })
+
+it('returns one exact match per line in document order', () => {
+    const matches = findRanges('alpha alpha\nbeta\nalpha', 'alpha')
+    expect(matches.map(match => match.start)).toEqual([0, 17])
+})

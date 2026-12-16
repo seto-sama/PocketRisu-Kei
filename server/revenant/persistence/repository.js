@@ -1,4 +1,5 @@
 import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS, UI_EFFECTS_ACTION } from '../postprocessSteps.js';
+import { valuesEqual } from '../../../shared/guardedDelta.mjs';
 import { encodeChunk, decodeChunk, CODEC_ZSTD } from '../../chunkStore.js';
 import { isUniqueConstraintError, withTransaction } from '../../sqlite.js';
 import { encodeGenerationRequest, decodeGenerationRequest } from '../protocol.js';
@@ -34,7 +35,57 @@ function hasCompletedChat(step) {
 }
 
 function encodeStepMetadata(step) {
-    return hasCompletedChat(step) ? encodeSnapshot(step.metadata) : jsonOrNull(step.metadata);
+    if (!hasCompletedChat(step)) return jsonOrNull(step.metadata);
+    const { chat } = step.metadata;
+    const base = step.inputChat;
+    if (!base?.id || base.id !== chat.id || !Array.isArray(base.message) || !Array.isArray(chat.message)) {
+        return encodeSnapshot(step.metadata);
+    }
+
+    // Every checkpoint refers directly to the immutable input, never to a discarded earlier step.
+    const edits = [];
+    for (let i = 0; i < chat.message.length; i++) {
+        if (i >= base.message.length || !valuesEqual(base.message[i], chat.message[i])) {
+            edits.push([i, chat.message[i]]);
+        }
+    }
+    if (edits.length === chat.message.length) return encodeSnapshot(step.metadata);
+    const message = { inputLength: base.message.length, length: chat.message.length, edits };
+    return encodeSnapshot({ ...step.metadata, chat: { ...chat, message } });
+}
+
+function restoreMessages(base, chatId, delta) {
+    if (!base?.id || base.id !== chatId || base.message.length !== delta.inputLength) {
+        throw new Error('Missing or mismatched workflow checkpoint input');
+    }
+    const messages = base.message.slice(0, delta.length);
+    for (const [index, value] of delta.edits) {
+        if (!Number.isSafeInteger(index) || index < 0 || index > messages.length) {
+            throw new Error('Invalid workflow checkpoint edit');
+        }
+        messages[index] = value;
+    }
+    if (messages.length !== delta.length) throw new Error('Invalid workflow checkpoint length');
+    return messages;
+}
+
+function decodeStepMetadata(row, inputChat) {
+    const metadata = decodeSnapshot(row.metadata);
+    const chat = metadata?.chat;
+    const delta = chat?.message;
+    if (!Array.isArray(delta?.edits)) return metadata;
+
+    // Workflow summaries drop the chat, so only read the input when a stage needs messages.
+    let messages;
+    metadata.chat = {
+        ...chat,
+        get message() {
+            return messages ??= restoreMessages(
+                inputChat ?? getGenerationWorkflowInputChat(row.zodiac_id), chat.id, delta,
+            );
+        },
+    };
+    return metadata;
 }
 
 const getJobRow = jobId => sql.get`SELECT * FROM kometes WHERE komet_id = ${jobId}`;
@@ -95,14 +146,22 @@ withTransaction(db, () => {
     }
 });
 
-function rowToWorkflowStep(row) {
+function rowToWorkflowStep(row, inputChat) {
+    // Status checks and step claims shouldn't inflate a whole chat checkpoint.
+    let metadata;
     return {
         key: row.step_key,
         order: row.step_order,
         kind: row.kind,
         recoveryPolicy: row.recovery_policy,
         status: row.status,
-        metadata: row.metadata ? decodeSnapshot(row.metadata) : undefined,
+        get metadata() {
+            if (row.metadata) {
+                metadata = decodeStepMetadata(row, inputChat);
+                row.metadata = null;
+            }
+            return metadata;
+        },
         startedAt: row.started_at || undefined,
         completedAt: row.completed_at || undefined,
         updatedAt: row.updated_at,
@@ -128,7 +187,7 @@ function rowToStepExecution(row) {
     };
 }
 
-function rowToWorkflow(row, includeSteps = true) {
+function rowToWorkflow(row, includeSteps = true, inputChat = undefined) {
     if (!row) return null;
     return {
         workflowId: row.zodiac_id,
@@ -145,7 +204,7 @@ function rowToWorkflow(row, includeSteps = true) {
                 SELECT * FROM zodiac_steps
                 WHERE zodiac_id = ${row.zodiac_id}
                 ORDER BY step_order ASC
-            `.map(rowToWorkflowStep) }
+            `.map(step => rowToWorkflowStep(step, inputChat)) }
             : {}),
     };
 }
@@ -157,8 +216,8 @@ function getGenerationWorkflowInputChat(workflowId) {
     return snapshot?.input_chat ? decodeSnapshot(snapshot.input_chat) : undefined;
 }
 
-function getGenerationWorkflow(workflowId, includeSteps = true) {
-    return rowToWorkflow(getWorkflowRow(workflowId), includeSteps);
+function getGenerationWorkflow(workflowId, includeSteps = true, inputChat = undefined) {
+    return rowToWorkflow(getWorkflowRow(workflowId), includeSteps, inputChat);
 }
 
 function getActiveGenerationWorkflow(characterId, roomId, includeSteps = true) {
@@ -192,18 +251,17 @@ function listReadyChatWorkflowJobs(limit = 20) {
         .map(row => getGenerationJob(row.komet_id, false));
 }
 
-function claimGenerationWorkflowStep(workflowId, stepKey, expectedStatus = 'pending') {
+function claimGenerationWorkflowStep(workflowId, stepKey) {
     const now = Date.now();
-    if (sql.run`
+    return sql.run`
         UPDATE zodiac_steps
         SET status = 'running', started_at = COALESCE(started_at, ${now}), updated_at = ${now}
-        WHERE zodiac_id = ${workflowId} AND step_key = ${stepKey} AND status = ${expectedStatus}
+        WHERE zodiac_id = ${workflowId} AND step_key = ${stepKey} AND status = 'pending'
           AND EXISTS (
               SELECT 1 FROM zodiacs
               WHERE zodiac_id = ${workflowId} AND status = 'active'
           )
-    `.changes !== 1) return null;
-    return getGenerationWorkflow(workflowId);
+    `.changes === 1;
 }
 
 function parseStepMetadata(row) {
@@ -309,12 +367,7 @@ function consumeGenerationWorkflowClientActionJobs(workflowId, actionId) {
 
 function createGenerationWorkflow(input) {
     const now = Date.now();
-    const inputChat = input.context?.inputCommit?.chat;
-    let context = input.context;
-    if (inputChat) {
-        const { inputCommit: _inputCommit, ...workflowContext } = input.context;
-        context = workflowContext;
-    }
+    const { context, inputChat } = input;
     let activeWorkflowId;
     try {
         withTransaction(db, () => {

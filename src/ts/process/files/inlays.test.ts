@@ -86,8 +86,8 @@ vi.mock('src/ts/storage/nodeStorage', () => {
         }
         async getItems(keys: string[]) {
             return keys
-                .filter((key) => nodeStorageMap.has(key))
-                .map((key) => ({ key, value: Buffer.from(nodeStorageMap.get(key)!) }))
+                .filter(key => nodeStorageMap.has(key))
+                .map(key => ({ key, value: Buffer.from(nodeStorageMap.get(key)!) }))
         }
     }
     return {
@@ -210,7 +210,11 @@ describe('getInlayAssetBlob', () => {
         const bytes = new Uint8Array([0, 255, 128, 1])
         await inlays.setInlayAsset('blob-id', {
             data: new Blob([bytes], { type: 'image/png' }),
-            ext: 'png', height: 64, width: 64, name: 'blob.png', type: 'image',
+            ext: 'png',
+            height: 64,
+            width: 64,
+            name: 'blob.png',
+            type: 'image',
         })
         const wire = decodeInlayAsset(nodeStorageMap.get('inlay/blob-id')!)
         expect(wire.bytes).toEqual(bytes)
@@ -221,7 +225,6 @@ describe('getInlayAssetBlob', () => {
         expect(result!.data.type).toBe('image/png')
         expect(new Uint8Array(await result!.data.arrayBuffer())).toEqual(bytes)
     })
-
 })
 
 describe('getCharacterChatIndex', () => {
@@ -286,21 +289,29 @@ describe('listInlayExplorerItems', () => {
             meta: imageMeta,
         })
 
-        const infoOnlyValue = new TextEncoder().encode(JSON.stringify({
-            ext: 'mp3',
-            name: 'audio-file.mp3',
-            type: 'audio',
-        }))
-        nodeStorageMap.set('inlay/audio-1', encodeInlayAsset({
-            mime: 'audio/mp3',
-            ext: 'mp3',
-            name: 'audio-file.mp3',
-            type: 'audio',
-        }, new Uint8Array([97])))
+        const infoOnlyValue = new TextEncoder().encode(
+            JSON.stringify({
+                ext: 'mp3',
+                name: 'audio-file.mp3',
+                type: 'audio',
+            }),
+        )
+        nodeStorageMap.set(
+            'inlay/audio-1',
+            encodeInlayAsset(
+                {
+                    mime: 'audio/mp3',
+                    ext: 'mp3',
+                    name: 'audio-file.mp3',
+                    type: 'audio',
+                },
+                new Uint8Array([97]),
+            ),
+        )
         nodeStorageMap.set('inlay_info/audio-1', infoOnlyValue)
 
         const result = await inlays.listInlayExplorerItems()
-        const byId = Object.fromEntries(result.map((item) => [item.id, item]))
+        const byId = Object.fromEntries(result.map(item => [item.id, item]))
 
         expect(byId['img-1']).toMatchObject({
             ext: 'png',
@@ -320,7 +331,7 @@ describe('listInlayExplorerItems', () => {
 })
 
 describe('postInlayAsset', () => {
-    test.each(['notes.txt', 'clip.mp4.exe', 'no-extension'])('rejects unsupported file name %s', async (name) => {
+    test.each(['notes.txt', 'clip.mp4.exe', 'no-extension'])('rejects unsupported file name %s', async name => {
         expect(await inlays.postInlayAsset({ name, data: new Uint8Array([0x00]) })).toBeNull()
     })
 
@@ -358,29 +369,27 @@ describe('fitInlayImageSize', () => {
     const maxPixels = 1024 * 1024
 
     test('keeps dimensions inside the pixel budget unchanged', () => {
-        fc.assert(fc.property(
-            fc.integer({ min: 1, max: 1024 }),
-            fc.integer({ min: 1, max: 1024 }),
-            (width, height) => {
+        fc.assert(
+            fc.property(fc.integer({ min: 1, max: 1024 }), fc.integer({ min: 1, max: 1024 }), (width, height) => {
                 expect(inlays.fitInlayImageSize(width, height, maxPixels)).toEqual({ width, height })
-            },
-        ))
+            }),
+        )
     })
 
     test('fits large images within the budget while preserving their aspect ratio', () => {
-        fc.assert(fc.property(
-            fc.integer({ min: 1, max: 10_000 }),
-            fc.integer({ min: 1, max: 10_000 }),
-            (width, height) => {
+        fc.assert(
+            fc.property(fc.integer({ min: 1, max: 10_000 }), fc.integer({ min: 1, max: 10_000 }), (width, height) => {
                 const fitted = inlays.fitInlayImageSize(width, height, maxPixels)
                 expect(fitted.width * fitted.height).toBeLessThanOrEqual(maxPixels)
                 expect(fitted.width).toBeGreaterThan(0)
                 expect(fitted.height).toBeGreaterThan(0)
                 if (width * height > maxPixels) {
-                    expect(Math.abs(width / height - fitted.width / fitted.height) / (width / height)).toBeLessThan(0.01)
+                    expect(Math.abs(width / height - fitted.width / fitted.height) / (width / height)).toBeLessThan(
+                        0.01,
+                    )
                 }
-            },
-        ))
+            }),
+        )
     })
 
     test('keeps the 1216 x 832 NAI default inside the 1K pixel budget', () => {
@@ -470,12 +479,20 @@ describe('set -> get round-trip', () => {
     test('preserves metadata through setInlayAsset -> getInlayAsset', async () => {
         const asset: InlayAsset = {
             data: new Blob(['data'], { type: 'application/octet-stream' }),
-            ext: 'custom', height: 480, width: 640, name: 'named asset', type: 'image',
+            ext: 'custom',
+            height: 480,
+            width: 640,
+            name: 'named asset',
+            type: 'image',
         }
         await inlays.setInlayAsset('metadata-round-trip', asset)
         expect(await inlays.getInlayAsset('metadata-round-trip')).toMatchObject({
-            data: expect.any(String), ext: 'custom', height: 480, width: 640,
-            name: 'named asset', type: 'image',
+            data: expect.any(String),
+            ext: 'custom',
+            height: 480,
+            width: 640,
+            name: 'named asset',
+            type: 'image',
         })
     })
 })
@@ -484,7 +501,12 @@ describe('set -> remove -> get', () => {
     test('removes a stored asset from cache and persistence', async () => {
         const id = 'remove-round-trip'
         await inlays.setInlayAsset(id, {
-            data: new Blob(['x']), ext: 'png', height: 1, width: 1, name: 'tmp.png', type: 'image',
+            data: new Blob(['x']),
+            ext: 'png',
+            height: 1,
+            width: 1,
+            name: 'tmp.png',
+            type: 'image',
         })
         expect(await inlays.getInlayAsset(id)).not.toBeNull()
         await inlays.removeInlayAsset(id)
@@ -492,24 +514,54 @@ describe('set -> remove -> get', () => {
     })
 })
 
-
 describe('inlay reference scan', () => {
     test('protects references in unopened chats, alternate greetings, chat variables, swipes and summaries', async () => {
-        getDatabaseMock.mockReturnValue({ characters: [{ chaId: 'char',
-            firstMessage: '{{inlay::greeting}}', alternateGreetings: ['{{inlayed::alternate}}'],
-            chats: [
-                { id: 'unopened', _placeholder: true, message: [] },
-                { id: 'opened', message: [], scriptstate: { $portrait: '{{inlay::variable}}', $turn: 3 } },
+        getDatabaseMock.mockReturnValue({
+            characters: [
+                {
+                    chaId: 'char',
+                    firstMessage: '{{inlay::greeting}}',
+                    alternateGreetings: ['{{inlayed::alternate}}'],
+                    chats: [
+                        { id: 'unopened', _placeholder: true, message: [] },
+                        { id: 'opened', message: [], scriptstate: { $portrait: '{{inlay::variable}}', $turn: 3 } },
+                    ],
+                },
             ],
-        }] })
-        scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 1, totalMessages: 1, refCounts: { used: 1, swipe: 1, summary: 1 } })
-        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({ greeting: 1, alternate: 1, variable: 1, used: 1, swipe: 1, summary: 1 })
-        scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 2, totalMessages: 1, refCounts: { 'new-reference': 1 } })
-        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts['new-reference']).toBe(1)
+        })
+        scanReferencesMock.mockResolvedValue({
+            kind: 'inlay',
+            scannedAt: 1,
+            totalMessages: 1,
+            refCounts: { used: 1, swipe: 1, summary: 1 },
+        })
+        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({
+            greeting: 1,
+            alternate: 1,
+            variable: 1,
+            used: 1,
+            swipe: 1,
+            summary: 1,
+        })
+        scanReferencesMock.mockResolvedValue({
+            kind: 'inlay',
+            scannedAt: 2,
+            totalMessages: 1,
+            refCounts: { 'new-reference': 1 },
+        })
+        expect(
+            (await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts[
+                'new-reference'
+            ],
+        ).toBe(1)
     })
     test('never classifies assets as unused after an incomplete scan', async () => {
-        getDatabaseMock.mockReturnValue({ characters: [{ chaId: 'char', chats: [{ id: 'unopened', _placeholder: true }] }] })
+        getDatabaseMock.mockReturnValue({
+            characters: [{ chaId: 'char', chats: [{ id: 'unopened', _placeholder: true }] }],
+        })
         scanReferencesMock.mockRejectedValue(new Error('offline'))
-        await expect(inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).rejects.toThrow('offline')
+        await expect(inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).rejects.toThrow(
+            'offline',
+        )
     })
 })

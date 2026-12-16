@@ -41,7 +41,10 @@ it('keeps Korean search results visible and exposes their descriptions and categ
     expect(search).toHaveBeenCalledWith('미쿠', expect.any(AbortSignal))
     expect(result).toMatchObject({ from: 7, to: 9, filter: false })
     expect(result!.options[0]).toMatchObject({
-        label: 'hatsune miku', apply: 'hatsune miku, ', detail: 'Character · 100', description: '하츠네 미쿠',
+        label: 'hatsune miku',
+        apply: 'hatsune miku, ',
+        detail: 'Character · 100',
+        description: '하츠네 미쿠',
     })
     expect(result!.options[1].detail).toBe('Meta')
     expect(status).toHaveBeenLastCalledWith('idle')
@@ -59,9 +62,13 @@ it('completes a weighted local bundle reference without requesting Danbooru tags
     const state = EditorState.create({ doc })
     const result = await source(new CompletionContext(state, cursor, false))
     expect(result!.options[0]).toMatchObject({
-        label: '### Miku', detail: 'Hatsune Miku', description: 'boy, black hair',
+        label: '### Miku',
+        detail: 'Hatsune Miku',
+        description: 'boy, black hair',
     })
-    expect(doc.slice(0, result!.from) + result!.options[0].apply + doc.slice(result!.to!)).toBe('{{{### Miku}}}, outdoors')
+    expect(doc.slice(0, result!.from) + result!.options[0].apply + doc.slice(result!.to!)).toBe(
+        '{{{### Miku}}}, outdoors',
+    )
     expect(search).not.toHaveBeenCalled()
 })
 
@@ -69,7 +76,10 @@ it('reports a failed search without throwing or changing the prompt', async () =
     const status = vi.fn()
     const state = EditorState.create({ doc: '장발' })
     const source = createImageTagCompletionSource({
-        search: async () => { throw new Error('offline') }, onStatus: status,
+        search: async () => {
+            throw new Error('offline')
+        },
+        onStatus: status,
     })
     expect(await source(new CompletionContext(state, 2, false))).toBeNull()
     expect(status.mock.calls.map(([value]) => value)).toEqual(['idle', 'error'])

@@ -44,15 +44,17 @@ describe('ModelPresetAdapterError', () => {
             ['unsupported', false, false],
             ['unknown', false, false],
         ] as const) {
-            expect(new ModelPresetAdapterError(kind, 'failure'))
-                .toMatchObject({ retryable, fallbackEligible })
+            expect(new ModelPresetAdapterError(kind, 'failure')).toMatchObject({ retryable, fallbackEligible })
         }
     })
 
     test('serializes error details and explicit policy overrides', () => {
         const cause = new Error('underlying')
         const err = new ModelPresetAdapterError('server', 'boom', {
-            status: 502, cause, retryable: false, fallbackEligible: false,
+            status: 502,
+            cause,
+            retryable: false,
+            fallbackEligible: false,
         })
         expect(err.toAdapterError()).toEqual({
             kind: 'server',
@@ -105,8 +107,7 @@ describe('normalizeHttpStatus', () => {
         [503, 'server'],
         [600, 'unknown'],
     ])('classifies HTTP %i as %s', (status, kind) => {
-        expect(normalizeHttpStatus(status))
-            .toMatchObject({ status, kind, message: `HTTP ${status}` })
+        expect(normalizeHttpStatus(status)).toMatchObject({ status, kind, message: `HTTP ${status}` })
     })
 
     test('429 with Retry-After remains retryable', () => {
@@ -121,8 +122,11 @@ describe('normalizeHttpStatus', () => {
         ['Resource exhausted. Please try again later.', '429', true],
         ['Resource has been exhausted (e.g. check quota).', undefined, false],
     ])('determines retry policy for 429 message %j', (message, providerCode, retryable) => {
-        expect(normalizeHttpStatus(429, message, { providerCode }))
-            .toMatchObject({ kind: 'rate-limit', retryable, fallbackEligible: false })
+        expect(normalizeHttpStatus(429, message, { providerCode })).toMatchObject({
+            kind: 'rate-limit',
+            retryable,
+            fallbackEligible: false,
+        })
     })
 })
 
@@ -145,15 +149,23 @@ describe('parseRetryAfterMs', () => {
 
 describe('normalizeProviderStreamError', () => {
     test('uses the normal HTTP classification when a stream payload includes status', () => {
-        expect(normalizeProviderStreamError({ status: 503, message: 'busy' }, 'fallback'))
-            .toMatchObject({ kind: 'server', retryable: true, fallbackEligible: true })
+        expect(normalizeProviderStreamError({ status: 503, message: 'busy' }, 'fallback')).toMatchObject({
+            kind: 'server',
+            retryable: true,
+            fallbackEligible: true,
+        })
     })
 
     test('recognizes status-less provider overload messages', () => {
-        expect(normalizeProviderStreamError({
-            type: 'server_error',
-            message: 'Too many requests',
-        }, 'fallback')).toMatchObject({
+        expect(
+            normalizeProviderStreamError(
+                {
+                    type: 'server_error',
+                    message: 'Too many requests',
+                },
+                'fallback',
+            ),
+        ).toMatchObject({
             kind: 'rate-limit',
             retryable: true,
             fallbackEligible: false,

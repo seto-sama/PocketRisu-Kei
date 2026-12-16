@@ -1,3 +1,4 @@
+import { cloneStoredValue } from '../../../storage/cloneStoredValue.ts'
 import type { Chat, Message } from '../../../storage/database.svelte'
 import type { RevenantRerollSnapshot } from '../types'
 import { buildRerollSwipeMetadata } from './chatGenerationTarget'
@@ -15,14 +16,11 @@ function clearRecoveryDisplay(message: Message): void {
 }
 
 /** Preserve received bytes on cancellation, matching a locally cancelled stream. */
-export function applyCancelledGenerationProjection(
-    chat: Chat,
-    projection: CancelledGenerationProjection,
-): void {
+export function applyCancelledGenerationProjection(chat: Chat, projection: CancelledGenerationProjection): void {
     const content = projection.content
     const snapshot = projection.rerollSnapshot
-    const target = projection.targetMessage
-        ?? chat.message.find(message => message?.chatId === projection.messageChatId)
+    const target =
+        projection.targetMessage ?? chat.message.find(message => message?.chatId === projection.messageChatId)
 
     if (!content.trim()) {
         if (snapshot) {
@@ -32,10 +30,10 @@ export function applyCancelledGenerationProjection(
                 structuredClone(snapshot.targetMessage),
                 ...structuredClone(snapshot.trailingMessages),
             )
-        }
-        else {
-            chat.message = chat.message.filter(message =>
-                message !== target && message?.chatId !== projection.messageChatId)
+        } else {
+            chat.message = chat.message.filter(
+                message => message !== target && message?.chatId !== projection.messageChatId,
+            )
         }
         if (target) clearRecoveryDisplay(target)
         chat.isStreaming = false
@@ -48,25 +46,27 @@ export function applyCancelledGenerationProjection(
             : [snapshot.targetMessage.data]
         const committed: Message = {
             ...structuredClone(snapshot.targetMessage),
-            ...(target ? {
-                saying: target.saying,
-                time: target.time,
-                generationInfo: target.generationInfo,
-                promptInfo: target.promptInfo,
-            } : {}),
+            ...(target
+                ? {
+                      saying: target.saying,
+                      time: target.time,
+                      generationInfo: target.generationInfo,
+                      promptInfo: target.promptInfo,
+                  }
+                : {}),
             role: 'char',
             data: content,
             chatId: projection.messageChatId,
             swipes: [...previousSwipes, content],
             swipeId: previousSwipes.length,
             swipeMetadata: target?.swipeMetadata
-                ? structuredClone(target.swipeMetadata)
+                ? cloneStoredValue(target.swipeMetadata)
                 : buildRerollSwipeMetadata(snapshot.targetMessage, {
-                    chatId: projection.messageChatId,
-                    time: target?.time,
-                    generationInfo: target?.generationInfo,
-                    promptInfo: target?.promptInfo,
-                }),
+                      chatId: projection.messageChatId,
+                      time: target?.time,
+                      generationInfo: target?.generationInfo,
+                      promptInfo: target?.promptInfo,
+                  }),
         }
         clearRecoveryDisplay(committed)
         chat.message.splice(
@@ -75,13 +75,11 @@ export function applyCancelledGenerationProjection(
             committed,
             ...structuredClone(snapshot.trailingMessages),
         )
-    }
-    else if (target) {
+    } else if (target) {
         target.data = content
         target.chatId = projection.messageChatId
         clearRecoveryDisplay(target)
-    }
-    else {
+    } else {
         chat.message.push({
             role: 'char',
             data: content,

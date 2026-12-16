@@ -25,22 +25,27 @@ function requestBodyText(body: unknown): string | undefined {
 }
 
 function requestBodyObject(body: unknown, text: string | undefined): Record<string, unknown> | undefined {
-    if (body && typeof body === 'object' && !Array.isArray(body)
-        && !(body instanceof Uint8Array) && !(body instanceof ArrayBuffer)) {
+    if (
+        body &&
+        typeof body === 'object' &&
+        !Array.isArray(body) &&
+        !(body instanceof Uint8Array) &&
+        !(body instanceof ArrayBuffer)
+    ) {
         return body as Record<string, unknown>
     }
     if (!text) return undefined
     try {
         const parsed: unknown = JSON.parse(text)
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-            ? parsed as Record<string, unknown>
+            ? (parsed as Record<string, unknown>)
             : undefined
     } catch {
         return undefined
     }
 }
 
-function requestUrl(url: string): { hostname: string, pathname: string } {
+function requestUrl(url: string): { hostname: string; pathname: string } {
     try {
         const parsed = new URL(url, 'https://plugin.invalid')
         return {
@@ -61,18 +66,24 @@ function requestHeaders(headers: unknown): Record<string, string> {
 }
 
 function isGenerationEndpoint(pathname: string): boolean {
-    return /\/(?:chat\/completions|completions|responses|messages|converse|converse-stream|predictions)\/?$/.test(pathname)
-        || /:(?:generatecontent|streamgeneratecontent)$/.test(pathname)
-        || /\/(?:invoke|invoke-with-response-stream)\/?$/.test(pathname)
-        || /\/(?:api\/)?(?:chat|generate|generate-stream)\/?$/.test(pathname)
+    return (
+        /\/(?:chat\/completions|completions|responses|messages|converse|converse-stream|predictions)\/?$/.test(
+            pathname,
+        ) ||
+        /:(?:generatecontent|streamgeneratecontent)$/.test(pathname) ||
+        /\/(?:invoke|invoke-with-response-stream)\/?$/.test(pathname) ||
+        /\/(?:api\/)?(?:chat|generate|generate-stream)\/?$/.test(pathname)
+    )
 }
 
 function isAncillaryEndpoint(pathname: string): boolean {
-    return /\/(?:oauth2?|openid-connect)(?:\/|$)/.test(pathname)
-        || /\/(?:token|tokens)(?:\/|$)/.test(pathname)
-        || /\/cachedcontents(?:\/|$)/.test(pathname)
-        || /:(?:counttokens)$/.test(pathname)
-        || /\/(?:count_tokens|embeddings|models|moderations)(?:\/|$)/.test(pathname)
+    return (
+        /\/(?:oauth2?|openid-connect)(?:\/|$)/.test(pathname) ||
+        /\/(?:token|tokens)(?:\/|$)/.test(pathname) ||
+        /\/cachedcontents(?:\/|$)/.test(pathname) ||
+        /:(?:counttokens)$/.test(pathname) ||
+        /\/(?:count_tokens|embeddings|models|moderations)(?:\/|$)/.test(pathname)
+    )
 }
 
 function hasGenerationBodyShape(body: Record<string, unknown> | undefined): boolean {
@@ -90,28 +101,25 @@ function inferAdapterKind(
     headers: Record<string, string>,
 ): AdapterResponseDecoder['adapterKind'] {
     if (
-        hostname.includes('bedrock-runtime')
-        || pathname.includes('invoke-with-response-stream')
-        || headers['content-type']?.includes('application/vnd.amazon.eventstream')
-    ) return 'amazon-bedrock'
+        hostname.includes('bedrock-runtime') ||
+        pathname.includes('invoke-with-response-stream') ||
+        headers['content-type']?.includes('application/vnd.amazon.eventstream')
+    )
+        return 'amazon-bedrock'
     if (
-        pathname.endsWith(':generatecontent')
-        || pathname.endsWith(':streamgeneratecontent')
-        || Array.isArray(body?.['contents'])
-    ) return 'google-gemini'
-    if (
-        pathname.endsWith('/messages')
-        || headers['anthropic-version'] !== undefined
-    ) return 'anthropic-messages'
-    if (
-        pathname.endsWith('/responses')
-        || ('input' in (body ?? {}) && !Array.isArray(body?.['messages']))
-    ) return 'openai-responses'
+        pathname.endsWith(':generatecontent') ||
+        pathname.endsWith(':streamgeneratecontent') ||
+        Array.isArray(body?.['contents'])
+    )
+        return 'google-gemini'
+    if (pathname.endsWith('/messages') || headers['anthropic-version'] !== undefined) return 'anthropic-messages'
+    if (pathname.endsWith('/responses') || ('input' in (body ?? {}) && !Array.isArray(body?.['messages'])))
+        return 'openai-responses'
     return 'openai-compatible'
 }
 
 // Only the request still carrying the deferred prompt placeholder inherits workflow dependencies;
- // auth, model-list, cache and usage calls stay normal network requests.
+// auth, model-list, cache and usage calls stay normal network requests.
 export function classifyPluginProviderFetch(
     url: string,
     options: PluginProviderFetchOptions | undefined,
@@ -135,11 +143,12 @@ export function classifyPluginProviderFetch(
     }
 
     const headers = requestHeaders(options?.headers)
-    const stream = body?.['stream'] === true
-        || pathname.endsWith(':streamgeneratecontent')
-        || pathname.endsWith('/invoke-with-response-stream')
-        || headers['accept']?.includes('text/event-stream') === true
-        || headers['accept']?.includes('application/vnd.amazon.eventstream') === true
+    const stream =
+        body?.['stream'] === true ||
+        pathname.endsWith(':streamgeneratecontent') ||
+        pathname.endsWith('/invoke-with-response-stream') ||
+        headers['accept']?.includes('text/event-stream') === true ||
+        headers['accept']?.includes('application/vnd.amazon.eventstream') === true
     return {
         generation: true,
         responseDecoder: {

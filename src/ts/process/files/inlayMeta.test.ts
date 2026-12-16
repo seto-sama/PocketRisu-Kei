@@ -21,11 +21,8 @@ vi.mock('src/ts/storage/nodeStorage', () => ({
         }
 
         async getItems(keys: string[]) {
-            return keys
-                .filter(key => storage.has(key))
-                .map(key => ({ key, value: storage.get(key)! }))
+            return keys.filter(key => storage.has(key)).map(key => ({ key, value: storage.get(key)! }))
         }
-
     },
 }))
 
@@ -51,15 +48,22 @@ describe('inlay image generation metadata', () => {
     })
 
     test('drops an invalid seed without dropping the prompts', async () => {
-        storage.set('inlay_info/invalid-seed', new TextEncoder().encode(JSON.stringify({ meta: {
-            createdAt: 1,
-            updatedAt: 2,
-            imageGeneration: {
-                prompt: 'positive',
-                negativePrompt: 'negative',
-                seed: 'not-a-number',
-            },
-        } })))
+        storage.set(
+            'inlay_info/invalid-seed',
+            new TextEncoder().encode(
+                JSON.stringify({
+                    meta: {
+                        createdAt: 1,
+                        updatedAt: 2,
+                        imageGeneration: {
+                            prompt: 'positive',
+                            negativePrompt: 'negative',
+                            seed: 'not-a-number',
+                        },
+                    },
+                }),
+            ),
+        )
 
         expect(await getInlayMeta('invalid-seed')).toMatchObject({
             imageGeneration: {

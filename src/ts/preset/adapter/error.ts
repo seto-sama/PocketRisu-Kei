@@ -20,12 +20,14 @@ const RETRYABLE_RATE_LIMIT_CODES = new Set([
     'throttlingexception',
     'toomanyrequests',
 ])
-const RETRYABLE_RATE_LIMIT_MESSAGE_PATTERN = /(?:\bhttp\s+(?:429|503|529)\b|too[\s_-]*many[\s_-]*requests|rate[\s_-]*limit|throttl(?:e|ed|ing)|overload(?:ed)?|resource[_\s-]*exhausted|\b(?:rpm|tpm)\b|requests?\s+per\s+(?:second|minute)|tokens?\s+per\s+minute|capacity.{0,24}(?:temporar|exceed|unavailable))/i
+const RETRYABLE_RATE_LIMIT_MESSAGE_PATTERN =
+    /(?:\bhttp\s+(?:429|503|529)\b|too[\s_-]*many[\s_-]*requests|rate[\s_-]*limit|throttl(?:e|ed|ing)|overload(?:ed)?|resource[_\s-]*exhausted|\b(?:rpm|tpm)\b|requests?\s+per\s+(?:second|minute)|tokens?\s+per\s+minute|capacity.{0,24}(?:temporar|exceed|unavailable))/i
 
 function isRetryableRateLimitSignal(message: string, providerCode?: string): boolean {
-    const hasRetryableCode = providerCode?.split(/\s+/u).some((code) => (
-        RETRYABLE_RATE_LIMIT_CODES.has(code.toLowerCase().replace(/[^a-z0-9]+/gu, ''))
-    )) ?? false
+    const hasRetryableCode =
+        providerCode
+            ?.split(/\s+/u)
+            .some(code => RETRYABLE_RATE_LIMIT_CODES.has(code.toLowerCase().replace(/[^a-z0-9]+/gu, ''))) ?? false
     return hasRetryableCode || RETRYABLE_RATE_LIMIT_MESSAGE_PATTERN.test(message)
 }
 
@@ -137,16 +139,15 @@ export function extractErrorDetails(bodyText: string): ExtractedErrorDetails {
             status?: unknown
             error_description?: unknown
         }
-        const nested = typeof parsed?.error === 'object' && parsed.error !== null
-            ? parsed.error as { message?: unknown; code?: unknown; type?: unknown }
-            : undefined
-        const rawCode = [nested?.code, nested?.type, parsed?.code, parsed?.type, parsed?.status]
-            .find(value => typeof value === 'string' || typeof value === 'number')
+        const nested =
+            typeof parsed?.error === 'object' && parsed.error !== null
+                ? (parsed.error as { message?: unknown; code?: unknown; type?: unknown })
+                : undefined
+        const rawCode = [nested?.code, nested?.type, parsed?.code, parsed?.type, parsed?.status].find(
+            value => typeof value === 'string' || typeof value === 'number',
+        )
         const code = rawCode === undefined ? {} : { code: String(rawCode) }
-        if (
-            nested
-            && typeof nested.message === 'string'
-        ) {
+        if (nested && typeof nested.message === 'string') {
             return { message: nested.message, ...code }
         }
         if (typeof parsed?.message === 'string') return { message: parsed.message, ...code }
@@ -195,11 +196,7 @@ export function normalizeHttpStatus(
         return new ModelPresetAdapterError('rate-limit', resolvedMessage, {
             status,
             ...errorOptions,
-            retryable: isRetryableRateLimitError(
-                message,
-                providerCode,
-                errorOptions.retryAfterMs,
-            ),
+            retryable: isRetryableRateLimitError(message, providerCode, errorOptions.retryAfterMs),
         })
     }
     if (status >= 400 && status < 500) {
@@ -221,9 +218,7 @@ export function parseRetryAfterMs(value: string | null, now: number = Date.now()
 
     if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
         const seconds = Number(trimmed)
-        return Number.isFinite(seconds) && seconds >= 0
-            ? Math.ceil(seconds * 1_000)
-            : undefined
+        return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1_000) : undefined
     }
 
     const timestamp = Date.parse(trimmed)
@@ -231,26 +226,21 @@ export function parseRetryAfterMs(value: string | null, now: number = Date.now()
     return Math.max(0, timestamp - now)
 }
 
-const TRANSIENT_OVERLOAD_PATTERN = /(?:\bhttp\s+(?:429|503|529)\b|too many requests|rate[\s_-]*limit|resource[_\s-]*exhausted|overload(?:ed)?)/i
+const TRANSIENT_OVERLOAD_PATTERN =
+    /(?:\bhttp\s+(?:429|503|529)\b|too many requests|rate[\s_-]*limit|resource[_\s-]*exhausted|overload(?:ed)?)/i
 
 export function isTransientOverloadMessage(message: string): boolean {
     return TRANSIENT_OVERLOAD_PATTERN.test(message)
 }
 
-export function normalizeProviderStreamError(
-    payload: unknown,
-    fallbackMessage: string,
-): ModelPresetAdapterError {
-    const value = payload && typeof payload === 'object'
-        ? payload as Record<string, unknown>
-        : {}
+export function normalizeProviderStreamError(payload: unknown, fallbackMessage: string): ModelPresetAdapterError {
+    const value = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
     const providerMessage = typeof value.message === 'string' ? value.message : undefined
     const message = providerMessage ?? fallbackMessage
-    const status = [value.status, value.status_code, value.http_status]
-        .find(candidate => typeof candidate === 'number') as number | undefined
-    const providerCode = [value.code, value.type]
-        .filter(candidate => typeof candidate === 'string')
-        .join(' ')
+    const status = [value.status, value.status_code, value.http_status].find(
+        candidate => typeof candidate === 'number',
+    ) as number | undefined
+    const providerCode = [value.code, value.type].filter(candidate => typeof candidate === 'string').join(' ')
     if (status !== undefined) {
         const normalized = normalizeHttpStatus(status, providerMessage, { providerCode })
         if (normalized) return normalized

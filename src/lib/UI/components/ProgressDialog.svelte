@@ -1,18 +1,18 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import { LoaderIcon } from '@lucide/svelte';
-    import { language } from 'src/lang';
-    import Dialog from './Dialog.svelte';
+    import type { Snippet } from 'svelte'
+    import { LoaderIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import Dialog from './Dialog.svelte'
 
     interface Props {
-        open?: boolean;
-        title?: string;
-        message?: string;
-        progress?: number | null;
-        progressDetail?: string;
-        icon?: Snippet;
-        footer?: Snippet;
-        children?: Snippet;
+        open?: boolean
+        title?: string
+        message?: string
+        progress?: number | null
+        progressDetail?: string
+        icon?: Snippet
+        footer?: Snippet
+        children?: Snippet
     }
 
     let {
@@ -24,11 +24,9 @@
         icon,
         footer,
         children,
-    }: Props = $props();
+    }: Props = $props()
 
-    const clampedProgress = $derived(
-        progress == null ? null : Math.max(0, Math.min(100, progress))
-    );
+    const clampedProgress = $derived(progress == null ? null : Math.max(0, Math.min(100, progress)))
 </script>
 
 <Dialog bind:open closable={false} dismissible={false} size="sm" {footer}>
@@ -59,7 +57,8 @@
             ></div>
         </div>
         <p class="mt-1 text-xs text-subtext text-right">
-            {#if progressDetail}{progressDetail} · {/if}{Math.floor(clampedProgress)}%
+            {#if progressDetail}{progressDetail} ·
+            {/if}{Math.floor(clampedProgress)}%
         </p>
     {/if}
 </Dialog>

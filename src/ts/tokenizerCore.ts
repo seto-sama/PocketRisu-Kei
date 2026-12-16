@@ -18,22 +18,28 @@ export interface TokenizerSources {
     loadTokenizerConfig(file: string): Promise<object>
 }
 
-function memoizeUntilFailure<T>(load: (key: string) => Promise<T>) {
-    const pending = new Map<string, Promise<T>>()
+// Bounded so interleaved tokenizers stay loaded without retaining every vocabulary.
+function memoizeRecent<T>(load: (key: string) => Promise<T>, limit = 3) {
+    const cache = new Map<string, Promise<T>>()
     return (key: string) => {
-        let value = pending.get(key)
-        if (!value) {
+        let value = cache.get(key)
+        if (value) cache.delete(key)
+        else {
             value = load(key)
-            pending.set(key, value)
-            value.catch(() => pending.delete(key))
+            const loaded = value
+            loaded.catch(() => {
+                if (cache.get(key) === loaded) cache.delete(key)
+            })
         }
+        cache.set(key, value)
+        if (cache.size > limit) cache.delete(cache.keys().next().value!)
         return value
     }
 }
 
 export function createTokenEncoder(sources: TokenizerSources) {
-    const tiktoken = memoizeUntilFailure(() => sources.loadTiktoken())
-    const jsonTokenizer = memoizeUntilFailure(async (file): Promise<Tokenizer> => {
+    const tiktoken = memoizeRecent(() => sources.loadTiktoken())
+    const jsonTokenizer = memoizeRecent(async (file): Promise<Tokenizer> => {
         const { Tokenizer } = await import('@huggingface/tokenizers')
         return new Tokenizer(await sources.loadTokenizerConfig(file), {})
     })

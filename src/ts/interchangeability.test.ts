@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
 // Mock stores to prevent the top-level moduleUpdate effect from accessing the DB during import.
-vi.mock(import('src/ts/stores.svelte'), () => ({
-    DBState: { db: { characters: [], enabledModules: [], modules: [] } },
-    selIdState: { selId: 0 },
-} as any))
+vi.mock(
+    import('src/ts/stores.svelte'),
+    () =>
+        ({
+            DBState: { db: { characters: [], enabledModules: [], modules: [] } },
+            selIdState: { selId: 0 },
+        }) as any,
+)
 
-import {
-    convertCharacterToModule,
-    convertModuleToCharacter,
-} from './interchangeability'
+import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { createBlankChar } from './blankCharacter'
 
 function makeChar() {
@@ -24,11 +25,19 @@ function makeChar() {
     c.loreExt = { risu_imageTagBundleLorebookId: 'a2b8d6c0-73ee-4320-9c6b-36e0ff204dd0' }
     c.hideChatIcon = true
     c.customscript = [{ comment: 'c1', in: 'a', out: 'b', type: 'editinput' }] as any
-    c.globalLore = [{
-        key: 'k', secondkey: '', insertorder: 1, comment: 'real lore',
-        content: 'lore body', mode: 'normal', alwaysActive: false, selective: false,
-        extentions: { risu_case_sensitive: false, risu_imageTagBundleId: c.loreExt.risu_imageTagBundleLorebookId },
-    }] as any
+    c.globalLore = [
+        {
+            key: 'k',
+            secondkey: '',
+            insertorder: 1,
+            comment: 'real lore',
+            content: 'lore body',
+            mode: 'normal',
+            alwaysActive: false,
+            selective: false,
+            extentions: { risu_case_sensitive: false, risu_imageTagBundleId: c.loreExt.risu_imageTagBundleLorebookId },
+        },
+    ] as any
     c.lowLevelAccess = true
     c.image = 'asset://icon.png'
     return c
@@ -45,11 +54,11 @@ describe('interchangeability: character <-> module round-trip', () => {
         expect(m.namespace).toBe(c.moduleNamespace)
         expect(m.imageTagBundleLorebookId).toBe(c.loreExt.risu_imageTagBundleLorebookId)
         expect(m.hideIcon).toBe(true)
-        const contents = (m.lorebook ?? []).map((l) => l.content)
-        expect(contents.some((x) => x.startsWith('@@indicator character_desc'))).toBe(true)
-        expect(contents.some((x) => x.startsWith('@@indicator character_first_message'))).toBe(true)
-        expect(contents.some((x) => x.startsWith('@@indicator replace_global_note'))).toBe(true)
-        expect(contents.some((x) => x === 'lore body')).toBe(true)
+        const contents = (m.lorebook ?? []).map(l => l.content)
+        expect(contents.some(x => x.startsWith('@@indicator character_desc'))).toBe(true)
+        expect(contents.some(x => x.startsWith('@@indicator character_first_message'))).toBe(true)
+        expect(contents.some(x => x.startsWith('@@indicator replace_global_note'))).toBe(true)
+        expect(contents.some(x => x === 'lore body')).toBe(true)
     })
 
     it('round-trips key fields losslessly (char -> module -> char)', () => {
@@ -62,13 +71,15 @@ describe('interchangeability: character <-> module round-trip', () => {
         expect(back.replaceGlobalNote).toBe(c.replaceGlobalNote)
         expect(back.moduleNamespace).toBe(c.moduleNamespace)
         expect(back.loreExt).toEqual(c.loreExt)
-        expect(back.globalLore.find(lore => lore.content === 'lore body')?.extentions).toEqual(c.globalLore[0].extentions)
+        expect(back.globalLore.find(lore => lore.content === 'lore body')?.extentions).toEqual(
+            c.globalLore[0].extentions,
+        )
         expect(back.hideChatIcon).toBe(c.hideChatIcon)
         expect(back.customscript).toEqual(c.customscript)
         expect(back.lowLevelAccess).toBe(c.lowLevelAccess)
         expect(back.image).toBe(c.image)
-        expect(back.globalLore.some((l) => l.content === 'lore body')).toBe(true)
-        expect(back.globalLore.some((l) => l.content.startsWith('@@indicator'))).toBe(false)
+        expect(back.globalLore.some(l => l.content === 'lore body')).toBe(true)
+        expect(back.globalLore.some(l => l.content.startsWith('@@indicator'))).toBe(false)
     })
 
     it('does not mutate the source character', () => {
@@ -81,15 +92,15 @@ describe('interchangeability: character <-> module round-trip', () => {
     it('does not mutate the source module (mirror direction)', () => {
         const m = convertCharacterToModule(makeChar())
         const loreLenBefore = m.lorebook.length
-        const indicatorsBefore = m.lorebook.filter((l) => l.content.startsWith('@@indicator')).length
+        const indicatorsBefore = m.lorebook.filter(l => l.content.startsWith('@@indicator')).length
         convertModuleToCharacter(m)
         expect(m.lorebook.length).toBe(loreLenBefore)
-        expect(m.lorebook.filter((l) => l.content.startsWith('@@indicator')).length).toBe(indicatorsBefore)
+        expect(m.lorebook.filter(l => l.content.startsWith('@@indicator')).length).toBe(indicatorsBefore)
     })
 
     it('reads the legacy phi marker into the live global note field', () => {
         const m = convertCharacterToModule(makeChar())
-        const globalNote = m.lorebook.find((l) => l.content.startsWith('@@indicator replace_global_note'))
+        const globalNote = m.lorebook.find(l => l.content.startsWith('@@indicator replace_global_note'))
         expect(globalNote).toBeDefined()
         globalNote!.content = globalNote!.content.replace('replace_global_note', 'phi')
 

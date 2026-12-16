@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ db: {} as any }))
-vi.mock('../stores.svelte', () => ({ DBState: { get db() { return mocks.db } } }))
+vi.mock('../stores.svelte', () => ({
+    DBState: {
+        get db() {
+            return mocks.db
+        },
+    },
+}))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))

@@ -4,14 +4,14 @@
  * This file provides TypeScript type definitions for the Risuai Plugin API v3.0.
  * All API methods are accessed through the global `risuai` object.
  * All API methods that isn't documented here are considered internal or subject to change without deprecation, and should not be used by plugin developers.
- * 
+ *
  * @important **ALL METHODS RETURN PROMISES**
  *
  * Due to the iframe-based sandboxing architecture, ALL method calls go through
  * postMessage communication, which makes them asynchronous. Even methods that
  * appear synchronous in the implementation (like log(), showContainer(), etc.)
  * return Promises when called from the plugin iframe.
- * 
+ *
  * for DOM, we recommend using iframe-based UI which uses standard document API
  * instead of accessing the main document directly via getRootDocument(),
  * unless absolutely necessary.
@@ -105,19 +105,19 @@
  */
 interface InlayAssetForPlugin {
     /** Creation time in milliseconds since the Unix epoch, when recorded */
-    created?: number;
+    created?: number
     /** Base64 data URI */
-    data: string;
+    data: string
     /** File extension without a leading dot */
-    ext: string;
+    ext: string
     /** Original asset filename */
-    name: string;
+    name: string
     /** Asset category */
-    type: 'image' | 'video' | 'audio';
+    type: 'image' | 'video' | 'audio'
     /** Pixel height for images and videos */
-    height?: number;
+    height?: number
     /** Pixel width for images and videos */
-    width?: number;
+    width?: number
 }
 
 /**
@@ -125,50 +125,50 @@ interface InlayAssetForPlugin {
  */
 interface MCPToolDef {
     /** Tool name */
-    name: string;
+    name: string
     /** Tool description */
-    description: string;
+    description: string
     /** JSON schema for input validation */
-    inputSchema: any;
+    inputSchema: any
     /** Annotations for the tool, can be used for documentation or metadata */
-    annotations?: any;
+    annotations?: any
 }
 
 /**
  * Text content returned from an MCP tool call
  */
 interface MCPToolCallTextContent {
-    type: 'text';
-    text: string;
+    type: 'text'
+    text: string
 }
 
 /**
  * Image or audio content returned from an MCP tool call
  */
 interface MCPToolCallImageAudioContent {
-    type: 'image' | 'audio';
+    type: 'image' | 'audio'
     /** Base64 encoded data */
-    data: string;
+    data: string
     /** e.g. 'image/png', 'image/jpeg' */
-    mimeType: string;
+    mimeType: string
 }
 
 /**
  * Resource content returned from an MCP tool call
  */
 interface MCPToolCallResourceContent {
-    type: 'resource';
+    type: 'resource'
     resource: {
-        uri: string;
-        mimeType: string;
-        text: string;
-    };
+        uri: string
+        mimeType: string
+        text: string
+    }
 }
 
 /**
  * Content types that can be returned from an MCP tool call
  */
-type MCPToolCallContent = MCPToolCallTextContent | MCPToolCallImageAudioContent | MCPToolCallResourceContent;
+type MCPToolCallContent = MCPToolCallTextContent | MCPToolCallImageAudioContent | MCPToolCallResourceContent
 
 // ============================================================================
 // TTS Hook Types
@@ -180,11 +180,11 @@ type MCPToolCallContent = MCPToolCallTextContent | MCPToolCallImageAudioContent 
  */
 interface BeforeTTSContext {
     /** The text that will be sent to the TTS provider. */
-    text: string;
+    text: string
     /** The provider the current character is configured to use (e.g. 'elevenlab', 'gptsovits'). */
-    ttsMode: string;
+    ttsMode: string
     /** The stable character id (character.chaId). Use risuai.getCharacter() if you need the full object. */
-    characterId: string;
+    characterId: string
 }
 
 /**
@@ -192,9 +192,9 @@ interface BeforeTTSContext {
  */
 interface BeforeTTSResult {
     /** Replace the text that will be synthesized. */
-    text?: string;
+    text?: string
     /** If true, abort the entire TTS playback for this message (no subsequent hooks run, no audio is played). */
-    skip?: boolean;
+    skip?: boolean
 }
 
 /**
@@ -204,13 +204,13 @@ interface BeforeTTSResult {
  */
 interface AfterTTSContext {
     /** Raw encoded audio as returned by the provider (mp3, wav, etc.). */
-    audio: ArrayBuffer;
+    audio: ArrayBuffer
     /** MIME type of the audio (e.g. 'audio/mpeg', 'audio/wav'). Best-effort. */
-    mimeType: string;
+    mimeType: string
     /** The provider that produced this audio. */
-    ttsMode: string;
+    ttsMode: string
     /** Stable character id. */
-    characterId: string;
+    characterId: string
 }
 
 /**
@@ -218,11 +218,11 @@ interface AfterTTSContext {
  */
 interface AfterTTSResult {
     /** Replace the audio bytes that will be played. If you change the codec, set mimeType too. */
-    audio?: ArrayBuffer;
+    audio?: ArrayBuffer
     /** Updated MIME type (if you changed the codec). */
-    mimeType?: string;
+    mimeType?: string
     /** If true, skip playback entirely (hooks after this one are not called). */
-    skip?: boolean;
+    skip?: boolean
 }
 
 // ============================================================================
@@ -233,13 +233,13 @@ interface AfterTTSResult {
  * OpenAI-format chat message
  */
 interface OpenAIChat {
-    role: 'system' | 'user' | 'assistant' | 'function';
-    content: string;
-    name?: string;
+    role: 'system' | 'user' | 'assistant' | 'function'
+    content: string
+    name?: string
     function_call?: {
-        name: string;
-        arguments: string;
-    };
+        name: string
+        arguments: string
+    }
 }
 
 /**
@@ -247,70 +247,70 @@ interface OpenAIChat {
  */
 
 interface UIPartResponse {
-    id: string;
+    id: string
 }
 
 /**
  * Container display mode
  */
-type ContainerMode = 'fullscreen';
+type ContainerMode = 'fullscreen'
 
 /**
  * Icon type for UI elements
  */
-type IconType = 'html' | 'img' | 'none';
+type IconType = 'html' | 'img' | 'none'
 
 /**
  * Script handler mode
  */
-type ScriptMode = 'display' | 'output' | 'input' | 'process';
+type ScriptMode = 'display' | 'output' | 'input' | 'process'
 
 /**
  * Replacer type
  */
-type ReplacerType = 'beforeRequest' | 'afterRequest';
+type ReplacerType = 'beforeRequest' | 'afterRequest'
 
 /** Argument passed to chat lifecycle listeners. */
 type ChatOutputListenerArg = {
     /** Current character snapshot. */
-    char: any;
+    char: any
     /** Current chat snapshot. */
-    chat: any;
+    chat: any
     /** Index of the character in the database. Use with `setCharacterToIndex`. */
-    characterIndex: number;
+    characterIndex: number
     /** Index of the chat within the character. Use with `setChatToIndex`. */
-    chatIndex: number;
+    chatIndex: number
     /** Index of the generated message, or -1 if post-processing removed it. */
-    messageIndex: number;
-};
+    messageIndex: number
+}
 
 /**
  * Risuai Plugin definition
  */
 interface RisuPlugin {
     /** Plugin name (identifier) */
-    name: string;
+    name: string
     /** Display name shown in UI */
-    displayName?: string;
+    displayName?: string
     /** Plugin script code */
-    script: string;
+    script: string
     /** Argument type definitions */
-    arguments: { [key: string]: 'int' | 'string' | string[] };
+    arguments: { [key: string]: 'int' | 'string' | string[] }
     /** Actual argument values */
-    realArg: { [key: string]: number | string };
+    realArg: { [key: string]: number | string }
     /** API version */
-    version?: 1 | 2 | '2.1' | '3.0';
+    version?: 1 | 2 | '2.1' | '3.0'
     /** Custom links for plugin UI */
     customLink: {
-        link: string;
-        hoverText?: string;
-    }[];
+        link: string
+        hoverText?: string
+    }[]
     /** Argument metadata */
-    argMeta: { [key: string]: {[key: string]: string} };
+    argMeta: { [key: string]: { [key: string]: string } }
     /** Plugin version string */
-    versionOfPlugin?: string;
+    versionOfPlugin?: string
     /** Update check URL */
-    updateURL?: string;
+    updateURL?: string
 }
 
 /**
@@ -318,37 +318,37 @@ interface RisuPlugin {
  */
 interface RisuModule {
     /** Module name */
-    name: string;
+    name: string
     /** Module description */
-    description: string;
+    description: string
     /** User-defined tags used by module pickers */
-    tagIds?: string[];
+    tagIds?: string[]
     /** @deprecated Legacy import field; use tagIds */
-    folderId?: string;
+    folderId?: string
     /** Lorebook entries */
-    lorebook?: any[];
+    lorebook?: any[]
     /** Regex scripts */
-    regex?: any[];
+    regex?: any[]
     /** CommonJS code */
-    cjs?: string;
+    cjs?: string
     /** Trigger scripts */
-    trigger?: any[];
+    trigger?: any[]
     /** Module ID */
-    id: string;
+    id: string
     /** Low level system access */
-    lowLevelAccess?: boolean;
+    lowLevelAccess?: boolean
     /** Hide icon in UI */
-    hideIcon?: boolean;
+    hideIcon?: boolean
     /** Background embedding */
-    backgroundEmbedding?: string;
+    backgroundEmbedding?: string
     /** Module assets */
-    assets?: [string, string, string][];
+    assets?: [string, string, string][]
     /** Module namespace */
-    namespace?: string;
+    namespace?: string
     /** Custom module toggle */
-    customModuleToggle?: string;
+    customModuleToggle?: string
     /** MCP module configuration */
-    mcp?: any;
+    mcp?: any
 }
 
 /**
@@ -356,17 +356,17 @@ interface RisuModule {
  */
 interface Persona {
     /** Persona prompt/description */
-    personaPrompt: string;
+    personaPrompt: string
     /** Persona name */
-    name: string;
+    name: string
     /** Persona icon */
-    icon: string;
+    icon: string
     /** Use large portrait */
-    largePortrait?: boolean;
+    largePortrait?: boolean
     /** Persona ID */
-    id?: string;
+    id?: string
     /** Persona note */
-    note?: string;
+    note?: string
 }
 
 /**
@@ -375,57 +375,57 @@ interface Persona {
  */
 interface DatabaseSubset {
     /** Array of characters and group chats */
-    characters?: any[];
+    characters?: any[]
     /** Risuai modules */
-    modules?: RisuModule[];
+    modules?: RisuModule[]
     /** Enabled module IDs */
-    enabledModules?: string[];
+    enabledModules?: string[]
     /** Module integration settings */
-    moduleIntergration?: string;
+    moduleIntergration?: string
     /** Plugin V2 instances */
-    pluginV2?: RisuPlugin[];
+    pluginV2?: RisuPlugin[]
     /** User personas */
-    personas?: Persona[];
+    personas?: Persona[]
     /** Plugin instances */
-    plugins?: RisuPlugin[];
+    plugins?: RisuPlugin[]
     /** Plugin custom storage object */
-    pluginCustomStorage?: {[key: string]: any};
+    pluginCustomStorage?: { [key: string]: any }
     /** AI temperature setting (0-100) */
-    temperature?: number;
+    temperature?: number
     /** Maximum context tokens */
-    maxContext?: number;
+    maxContext?: number
     /** Maximum response tokens */
-    maxResponse?: number;
+    maxResponse?: number
     /** Frequency penalty (0-100) */
-    frequencyPenalty?: number;
+    frequencyPenalty?: number
     /** Presence penalty (0-100) */
-    PresensePenalty?: number;
+    PresensePenalty?: number
     /** UI theme name */
-    theme?: string;
+    theme?: string
     /** Text theme name */
-    textTheme?: string;
+    textTheme?: string
     /** Line height setting */
-    lineHeight?: number;
+    lineHeight?: number
     /** Use separate models for auxiliary models */
-    seperateModelsForAxModels?: boolean;
+    seperateModelsForAxModels?: boolean
     /** Separate model configurations */
     seperateModels?: {
-        memory: string;
-        emotion: string;
-        translate: string;
-        otherAx: string;
-    };
+        memory: string
+        emotion: string
+        translate: string
+        otherAx: string
+    }
     /** Custom CSS styles */
-    customCSS?: string;
+    customCSS?: string
     /** Custom GUI HTML */
-    guiHTML?: string;
+    guiHTML?: string
     /** Color scheme name */
-    colorSchemeName?: string;
+    colorSchemeName?: string
 }
 
 type DatabaseWriteSubset = Omit<DatabaseSubset, 'modules'> & {
-    modules?: (Omit<RisuModule, 'id'> & { id?: string })[];
-};
+    modules?: (Omit<RisuModule, 'id'> & { id?: string })[]
+}
 
 // ============================================================================
 // Color Scheme & Text Theme Types
@@ -435,54 +435,54 @@ type DatabaseWriteSubset = Omit<DatabaseSubset, 'modules'> & {
  * Color scheme definition for UI theming.
  */
 interface ColorScheme {
-    lightbg: string;
-    darkbg: string;
-    lightborderc: string;
-    selected: string;
-    danger: string;
-    maintext: string;
-    subtext: string;
-    white?: string;
-    black?: string;
-    darkborderc: string;
-    button: string;
-    type: 'light' | 'dark';
+    lightbg: string
+    darkbg: string
+    lightborderc: string
+    selected: string
+    danger: string
+    maintext: string
+    subtext: string
+    white?: string
+    black?: string
+    darkborderc: string
+    button: string
+    type: 'light' | 'dark'
 }
 
 interface LegacyColorScheme {
     /** @deprecated Use `lightbg`. */
-    bgcolor: string;
-    darkbg: string;
+    bgcolor: string
+    darkbg: string
     /** @deprecated Use `lightborderc`. */
-    borderc: string;
-    selected: string;
+    borderc: string
+    selected: string
     /** @deprecated Use `danger`. */
-    draculared: string;
+    draculared: string
     /** @deprecated Use `maintext`. */
-    textcolor: string;
+    textcolor: string
     /** @deprecated Use `subtext`. */
-    textcolor2: string;
-    white?: string;
-    black?: string;
+    textcolor2: string
+    white?: string
+    black?: string
     /** @deprecated Use `darkborderc`. */
-    darkBorderc: string;
+    darkBorderc: string
     /** @deprecated Use `button`. */
-    darkbutton: string;
-    type: 'light' | 'dark';
+    darkbutton: string
+    type: 'light' | 'dark'
 }
 
-type ColorSchemeWithLegacyAliases = ColorScheme & LegacyColorScheme;
+type ColorSchemeWithLegacyAliases = ColorScheme & LegacyColorScheme
 
 /**
  * Custom text theme definition for chat text colors.
  */
 interface CustomTextTheme {
-    FontColorStandard: string;
-    FontColorBold: string;
-    FontColorItalic: string;
-    FontColorItalicBold: string;
-    FontColorQuote1: string;
-    FontColorQuote2: string;
+    FontColorStandard: string
+    FontColorBold: string
+    FontColorItalic: string
+    FontColorItalicBold: string
+    FontColorQuote1: string
+    FontColorQuote2: string
 }
 
 // ============================================================================
@@ -517,44 +517,44 @@ interface SafeElement {
      * Appends a child element
      * @param child - The child element to append
      */
-    appendChild(child: SafeElement): Promise<void>;
+    appendChild(child: SafeElement): Promise<void>
 
     /**
      * Removes a child element
      * @param child - The child element to remove
      */
-    removeChild(child: SafeElement): Promise<void>;
+    removeChild(child: SafeElement): Promise<void>
 
     /**
      * Replaces a child element with a new element
      * @param newChild - The new child element
      * @param oldChild - The old child element to replace
      */
-    replaceChild(newChild: SafeElement, oldChild: SafeElement): Promise<void>;
+    replaceChild(newChild: SafeElement, oldChild: SafeElement): Promise<void>
 
     /**
      * Replaces this element with another element
      * @param newElement - The element to replace with
      */
-    replaceWith(newElement: SafeElement): Promise<void>;
+    replaceWith(newElement: SafeElement): Promise<void>
 
     /**
      * Clones this element
      * @param deep - If true, clones descendants as well
      * @returns A cloned SafeElement
      */
-    cloneNode(deep?: boolean): Promise<SafeElement>;
+    cloneNode(deep?: boolean): Promise<SafeElement>
 
     /**
      * Prepends a child element at the beginning
      * @param child - The child element to prepend
      */
-    prepend(child: SafeElement): Promise<void>;
+    prepend(child: SafeElement): Promise<void>
 
     /**
      * Removes this element from the DOM
      */
-    remove(): Promise<void>;
+    remove(): Promise<void>
 
     // ========== Text Content ==========
 
@@ -562,25 +562,25 @@ interface SafeElement {
      * Gets the inner text of this element
      * @returns The inner text
      */
-    innerText(): Promise<string>;
+    innerText(): Promise<string>
 
     /**
      * Gets the text content of this element
      * @returns The text content
      */
-    textContent(): Promise<string | null>;
+    textContent(): Promise<string | null>
 
     /**
      * Sets the text content of this element
      * @param value - The text content to set
      */
-    setTextContent(value: string): Promise<void>;
+    setTextContent(value: string): Promise<void>
 
     /**
      * Sets the inner text of this element
      * @param value - The inner text to set
      */
-    setInnerText(value: string): Promise<void>;
+    setInnerText(value: string): Promise<void>
 
     // ========== HTML Content (Auto-Sanitized) ==========
 
@@ -588,13 +588,13 @@ interface SafeElement {
      * Gets the inner HTML of this element
      * @returns The inner HTML
      */
-    getInnerHTML(): Promise<string>;
+    getInnerHTML(): Promise<string>
 
     /**
      * Gets the outer HTML of this element
      * @returns The outer HTML
      */
-    getOuterHTML(): Promise<string>;
+    getOuterHTML(): Promise<string>
 
     /**
      * Sets the inner HTML of this element (automatically sanitized with DOMPurify)
@@ -609,13 +609,13 @@ interface SafeElement {
      * await element.setInnerHTML('<script>alert("XSS")</script>'); // Results in empty element
      * ```
      */
-    setInnerHTML(value: string): Promise<void>;
+    setInnerHTML(value: string): Promise<void>
 
     /**
      * Sets the outer HTML of this element (automatically sanitized with DOMPurify)
      * @param value - The HTML content to set (scripts will be removed)
      */
-    setOuterHTML(value: string): Promise<void>;
+    setOuterHTML(value: string): Promise<void>
 
     // ========== Attributes (Restricted) ==========
 
@@ -634,7 +634,7 @@ interface SafeElement {
      * await element.setAttribute('onclick', 'alert()'); // Error!
      * ```
      */
-    setAttribute(name: string, value: string): Promise<void>;
+    setAttribute(name: string, value: string): Promise<void>
 
     /**
      * Gets a custom attribute (only 'x-' prefixed attributes allowed)
@@ -642,7 +642,7 @@ interface SafeElement {
      * @returns The attribute value or null
      * @throws Error if attribute name doesn't start with 'x-'
      */
-    getAttribute(name: string): Promise<string | null>;
+    getAttribute(name: string): Promise<string | null>
 
     // ========== Styling ==========
 
@@ -657,20 +657,20 @@ interface SafeElement {
      * await element.setStyle('fontSize', '16px');
      * ```
      */
-    setStyle(property: string, value: string): Promise<void>;
+    setStyle(property: string, value: string): Promise<void>
 
     /**
      * Gets a style property value
      * @param property - CSS property name
      * @returns The style property value
      */
-    getStyle(property: string): Promise<string>;
+    getStyle(property: string): Promise<string>
 
     /**
      * Gets the style attribute as a string
      * @returns The style attribute value
      */
-    getStyleAttribute(): Promise<string>;
+    getStyleAttribute(): Promise<string>
 
     /**
      * Sets the style attribute as a string
@@ -681,45 +681,45 @@ interface SafeElement {
      * await element.setStyleAttribute('color: red; font-size: 16px; margin: 10px;');
      * ```
      */
-    setStyleAttribute(value: string): Promise<void>;
+    setStyleAttribute(value: string): Promise<void>
 
     /**
      * Adds a CSS class
      * @param className - Class name to add
      */
-    addClass(className: string): Promise<void>;
+    addClass(className: string): Promise<void>
 
     /**
      * Removes a CSS class
      * @param className - Class name to remove
      */
-    removeClass(className: string): Promise<void>;
+    removeClass(className: string): Promise<void>
 
     /**
      * Sets the class name(s)
      * @param className - Space-separated class names
      */
-    setClassName(className: string): Promise<void>;
+    setClassName(className: string): Promise<void>
 
     /**
      * Gets the class name(s)
      * @returns Space-separated class names
      */
-    getClassName(): Promise<string>;
+    getClassName(): Promise<string>
 
     /**
      * Checks if element has a specific class
      * @param className - Class name to check
      * @returns True if element has the class
      */
-    hasClass(className: string): Promise<boolean>;
+    hasClass(className: string): Promise<boolean>
 
     // ========== Focus ==========
 
     /**
      * Focuses this element
      */
-    focus(): Promise<void>;
+    focus(): Promise<void>
 
     // ========== Traversal and Querying ==========
 
@@ -727,48 +727,48 @@ interface SafeElement {
      * Gets all child elements
      * @returns SafeClassArray of child SafeElements
      */
-    getChildren(): Promise<SafeClassArray<SafeElement>>;
+    getChildren(): Promise<SafeClassArray<SafeElement>>
 
     /**
      * Gets the parent element
      * @returns Parent SafeElement or null
      */
-    getParent(): Promise<SafeElement | null>;
+    getParent(): Promise<SafeElement | null>
 
     /**
      * Queries all descendant elements matching a selector
      * @param selector - CSS selector
      * @returns SafeClassArray of matching SafeElements
      */
-    querySelectorAll(selector: string): Promise<SafeClassArray<SafeElement>>;
+    querySelectorAll(selector: string): Promise<SafeClassArray<SafeElement>>
 
     /**
      * Queries the first descendant element matching a selector
      * @param selector - CSS selector
      * @returns Matching SafeElement or null
      */
-    querySelector(selector: string): Promise<SafeElement | null>;
+    querySelector(selector: string): Promise<SafeElement | null>
 
     /**
      * Gets an element by ID
      * @param id - Element ID
      * @returns SafeElement or null
      */
-    getElementById(id: string): Promise<SafeElement | null>;
+    getElementById(id: string): Promise<SafeElement | null>
 
     /**
      * Gets elements by class name
      * @param className - Class name
      * @returns SafeClassArray of matching SafeElements
      */
-    getElementsByClassName(className: string): Promise<SafeClassArray<SafeElement>>;
+    getElementsByClassName(className: string): Promise<SafeClassArray<SafeElement>>
 
     /**
      * Checks if element matches a selector
      * @param selector - CSS selector
      * @returns True if element matches
      */
-    matches(selector: string): Promise<boolean>;
+    matches(selector: string): Promise<boolean>
 
     // ========== Dimensions and Position ==========
 
@@ -776,37 +776,37 @@ interface SafeElement {
      * Gets the client height
      * @returns Client height in pixels
      */
-    clientHeight(): Promise<number>;
+    clientHeight(): Promise<number>
 
     /**
      * Gets the client width
      * @returns Client width in pixels
      */
-    clientWidth(): Promise<number>;
+    clientWidth(): Promise<number>
 
     /**
      * Gets the top border width
      * @returns Top border width in pixels
      */
-    clientTop(): Promise<number>;
+    clientTop(): Promise<number>
 
     /**
      * Gets the left border width
      * @returns Left border width in pixels
      */
-    clientLeft(): Promise<number>;
+    clientLeft(): Promise<number>
 
     /**
      * Gets the bounding rectangle
      * @returns DOMRect object
      */
-    getBoundingClientRect(): Promise<DOMRect>;
+    getBoundingClientRect(): Promise<DOMRect>
 
     /**
      * Gets all client rectangles
      * @returns DOMRectList object
      */
-    getClientRects(): Promise<DOMRectList>;
+    getClientRects(): Promise<DOMRectList>
 
     // ========== Node Information ==========
 
@@ -814,13 +814,13 @@ interface SafeElement {
      * Gets the node name (tag name)
      * @returns Node name (e.g., "DIV")
      */
-    nodeName(): Promise<string>;
+    nodeName(): Promise<string>
 
     /**
      * Gets the node type
      * @returns Node type (1 for ELEMENT_NODE)
      */
-    nodeType(): Promise<number>;
+    nodeType(): Promise<number>
 
     // ========== Event Listeners ==========
 
@@ -840,7 +840,7 @@ interface SafeElement {
      * - Keyboard: keydown, keyup, keypress
      *
      * listener function receives trimmed event object with common properties only.
-     * 
+     *
      * @example
      * ```typescript
      * const id = await element.addEventListener('click', async (event) => {
@@ -854,8 +854,8 @@ interface SafeElement {
     addEventListener(
         type: string,
         listener: (event: any) => void,
-        options?: boolean | AddEventListenerOptions
-    ): Promise<string>;
+        options?: boolean | AddEventListenerOptions,
+    ): Promise<string>
 
     /**
      * Removes an event listener using its ID
@@ -863,17 +863,13 @@ interface SafeElement {
      * @param id - Listener ID returned by addEventListener
      * @param options - Event listener options
      */
-    removeEventListener(
-        type: string,
-        id: string,
-        options?: boolean | EventListenerOptions
-    ): Promise<void>;
+    removeEventListener(type: string, id: string, options?: boolean | EventListenerOptions): Promise<void>
 
     /**
      * Scrolls the element into view
      * @param options - Scroll options or boolean for alignment
      */
-    scrollIntoView(options?: boolean | ScrollIntoViewOptions): Promise<void>;
+    scrollIntoView(options?: boolean | ScrollIntoViewOptions): Promise<void>
 }
 
 // ============================================================================
@@ -886,9 +882,9 @@ interface SafeElement {
  *
  * Note that this SHOULD NOT be used unless absolutely necessary.
  * use other risuai APIs whenever possible, especially using iframe UI
- * 
+ *
  * Additional restrictions might be added in the future for user safety, including breaking changes.
- * 
+ *
  * @example
  * ```typescript
  * const doc = risuai.getRootDocument();
@@ -915,7 +911,7 @@ interface SafeDocument extends SafeElement {
      * const custom = doc.createElement('custom-element'); // Creates <div> instead
      * ```
      */
-    createElement(tagName: string): SafeElement;
+    createElement(tagName: string): SafeElement
 
     /**
      * Creates an anchor element with URL validation
@@ -930,7 +926,7 @@ interface SafeDocument extends SafeElement {
      * const bad = doc.createAnchorElement('javascript:alert()'); // href becomes '#'
      * ```
      */
-    createAnchorElement(href: string): SafeElement;
+    createAnchorElement(href: string): SafeElement
 }
 
 // ============================================================================
@@ -944,22 +940,22 @@ interface SafeDocument extends SafeElement {
  *
  * @example
  * ```typescript
- * 
+ *
  * const safeArray = mySafeArray //provided from some API
- * 
+ *
  * // We recommend using helper function unwarpSafeArray and handle it
  * const array = await risuai.unwarpSafeArray(safeArray);
  * for(const item of array){
  *  console.log(item);
  * }
- * 
+ *
  * // You can still use the SafeClassArray methods directly though
  * const length = await safeArray.length();
  * for(let i = 0; i < length; i++){
  *   const item = await safeArray.at(i);
  *   console.log(item);
  * }
- * 
+ *
  * ```
  */
 interface SafeClassArray<T> {
@@ -968,19 +964,19 @@ interface SafeClassArray<T> {
      * @param index - Array index (supports negative indexing)
      * @returns Item at index or undefined
      */
-    at(index: number): Promise<T | undefined>;
+    at(index: number): Promise<T | undefined>
 
     /**
      * Gets the length of the array
      * @returns Number of items in array
      */
-    length(): Promise<number>;
+    length(): Promise<number>
 
     /**
      * Adds an item to the end of the array
      * @param item - Item to add
      */
-    push(item: T): Promise<void>;
+    push(item: T): Promise<void>
 }
 
 // ============================================================================
@@ -992,19 +988,19 @@ interface SafeClassArray<T> {
  */
 interface SafeMutationRecord {
     /** Type of mutation */
-    getType(): Promise<string>;
+    getType(): Promise<string>
     /** Target element of mutation */
-    getTarget(): Promise<SafeElement>;
+    getTarget(): Promise<SafeElement>
     /** Added nodes in mutation (HTML elements only) */
-    getAddedNodes(): Promise<SafeClassArray<SafeElement>>;
+    getAddedNodes(): Promise<SafeClassArray<SafeElement>>
     /** Removed nodes in mutation (HTML elements only) */
-    getRemovedNodes(): Promise<SafeClassArray<SafeElement>>;
+    getRemovedNodes(): Promise<SafeClassArray<SafeElement>>
 }
 
 /**
  * Callback for SafeMutationObserver
  */
-type SafeMutationCallback = (mutations: SafeClassArray<SafeMutationRecord>) => void;
+type SafeMutationCallback = (mutations: SafeClassArray<SafeMutationRecord>) => void
 
 /**
  * SafeMutationObserver watches for DOM changes in the main document
@@ -1016,7 +1012,7 @@ interface SafeMutationObserver {
      * @param options - MutationObserver options
      * @returns Promise that resolves when observer is set up
      */
-    observe(element: SafeElement, options: MutationObserverInit): Promise<void>;
+    observe(element: SafeElement, options: MutationObserverInit): Promise<void>
 }
 
 // ============================================================================
@@ -1047,7 +1043,7 @@ interface PluginStorage {
      * @param key - Storage key
      * @returns Promise resolving to stored value or null
      */
-    getItem(key: string): Promise<any | null>;
+    getItem(key: string): Promise<any | null>
 
     /**
      * Sets an item in storage
@@ -1055,39 +1051,39 @@ interface PluginStorage {
      * @param value - Value to store (any JSON-serializable value)
      * @returns Promise that resolves when item is stored
      */
-    setItem(key: string, value: any): Promise<void>;
+    setItem(key: string, value: any): Promise<void>
 
     /**
      * Removes an item from storage
      * @param key - Storage key
      * @returns Promise that resolves when item is removed
      */
-    removeItem(key: string): Promise<void>;
+    removeItem(key: string): Promise<void>
 
     /**
      * Clears all items from storage
      * @returns Promise that resolves when storage is cleared
      */
-    clear(): Promise<void>;
+    clear(): Promise<void>
 
     /**
      * Gets a key by index
      * @param index - Key index
      * @returns Promise resolving to key name or null
      */
-    key(index: number): Promise<any | null>;
+    key(index: number): Promise<any | null>
 
     /**
      * Gets all storage keys
      * @returns Promise resolving to array of key names
      */
-    keys(): Promise<string[]>;
+    keys(): Promise<string[]>
 
     /**
      * Gets the number of items in storage
      * @returns Promise resolving to item count
      */
-    length(): Promise<number>;
+    length(): Promise<number>
 }
 
 /**
@@ -1120,7 +1116,7 @@ interface SafeLocalPluginStorage {
      * @param key - Storage key
      * @returns Promise resolving to stored value or null
      */
-    getItem<T>(key: string): Promise<T | null>;
+    getItem<T>(key: string): Promise<T | null>
 
     /**
      * Sets an item in storage
@@ -1128,26 +1124,26 @@ interface SafeLocalPluginStorage {
      * @param value - Structured value to store, including Blob, ArrayBuffer, and typed arrays
      * @returns Promise that resolves when item is stored
      */
-    setItem<T>(key: string, value: T): Promise<void>;
+    setItem<T>(key: string, value: T): Promise<void>
 
     /**
      * Removes an item from storage
      * @param key - Storage key
      * @returns Promise that resolves when item is removed
      */
-    removeItem(key: string): Promise<void>;
+    removeItem(key: string): Promise<void>
 
     /**
      * Gets all storage keys
      * @returns Promise resolving to array of key names
      */
-    keys(): Promise<string[]>;
+    keys(): Promise<string[]>
 
     /**
      * Clears all items from storage
      * @returns Promise that resolves when storage is cleared
      */
-    clear(): Promise<void>;
+    clear(): Promise<void>
 }
 
 /**
@@ -1163,13 +1159,13 @@ interface SafeLocalPluginStorage {
  * ```
  */
 interface SafeLocalStorage {
-    getItem(key: string): Promise<string | null>;
-    setItem(key: string, value: string): Promise<void>;
-    removeItem(key: string): Promise<void>;
-    clear(): Promise<void>;
-    key(index: number): Promise<string | null>;
-    keys(): Promise<string[]>;
-    length(): Promise<number>;
+    getItem(key: string): Promise<string | null>
+    setItem(key: string, value: string): Promise<void>
+    removeItem(key: string): Promise<void>
+    clear(): Promise<void>
+    key(index: number): Promise<string | null>
+    keys(): Promise<string[]>
+    length(): Promise<number>
 }
 
 // ============================================================================
@@ -1181,25 +1177,25 @@ interface SafeLocalStorage {
  */
 interface ProviderArguments {
     /** Chat message history */
-    prompt_chat: OpenAIChat[];
+    prompt_chat: OpenAIChat[]
     /** Temperature setting */
-    temperature: number;
+    temperature: number
     /** Maximum tokens to generate */
-    max_tokens: number;
+    max_tokens: number
     /** Frequency penalty */
-    frequency_penalty: number;
+    frequency_penalty: number
     /** Minimum probability */
-    min_p: number;
+    min_p: number
     /** Presence penalty */
-    presence_penalty: number;
+    presence_penalty: number
     /** Repetition penalty */
-    repetition_penalty: number;
+    repetition_penalty: number
     /** Top-K sampling */
-    top_k: number;
+    top_k: number
     /** Top-P sampling */
-    top_p: number;
+    top_p: number
     /** Generation mode */
-    mode: string;
+    mode: string
 }
 
 /**
@@ -1207,18 +1203,15 @@ interface ProviderArguments {
  */
 interface ProviderResponse {
     /** Whether the request was successful */
-    success: boolean;
+    success: boolean
     /** Generated content (string or stream) */
-    content: string | ReadableStream<string>;
+    content: string | ReadableStream<string>
 }
 
 /**
  * Provider function type
  */
-type ProviderFunction = (
-    args: ProviderArguments,
-    abortSignal?: AbortSignal
-) => Promise<ProviderResponse>;
+type ProviderFunction = (args: ProviderArguments, abortSignal?: AbortSignal) => Promise<ProviderResponse>
 
 /**
  * Provider options
@@ -1230,11 +1223,11 @@ interface ProviderOptions {
      * the name passed to addProvider().
      */
     model?: {
-        name?: string;
-        shortName?: string;
-        fullName?: string;
-        internalID?: string;
-        flags?: number[];
+        name?: string
+        shortName?: string
+        fullName?: string
+        internalID?: string
+        flags?: number[]
         parameters?: Array<
             | 'temperature'
             | 'top_k'
@@ -1247,9 +1240,9 @@ interface ProviderOptions {
             | 'reasoning_effort'
             | 'thinking_tokens'
             | 'verbosity'
-        >;
-        tokenizer?: number;
-    };
+        >
+        tokenizer?: number
+    }
 }
 
 // ============================================================================
@@ -1268,10 +1261,10 @@ interface RisuaiPluginAPI {
     // ========== Version Information ==========
 
     /** API version string */
-    apiVersion: string;
+    apiVersion: string
 
     /** Array of compatible API versions */
-    apiVersionCompatibleWith: string[];
+    apiVersionCompatibleWith: string[]
 
     // ========== Logging ==========
 
@@ -1287,7 +1280,7 @@ interface RisuaiPluginAPI {
      * // Output: [Risuai Plugin: YourPlugin] Plugin initialized
      * ```
      */
-    log(message: string): Promise<void>;
+    log(message: string): Promise<void>
 
     // ========== Container Management ==========
 
@@ -1304,13 +1297,13 @@ interface RisuaiPluginAPI {
      * document.body.innerHTML = '<h1>My Plugin UI</h1>';
      * ```
      */
-    showContainer(mode: ContainerMode): Promise<void>;
+    showContainer(mode: ContainerMode): Promise<void>
 
     /**
      * Hides the plugin's iframe container
      * @returns Promise that resolves when container is hidden
      */
-    hideContainer(): Promise<void>;
+    hideContainer(): Promise<void>
 
     // ========== DOM Access ==========
 
@@ -1324,14 +1317,14 @@ interface RisuaiPluginAPI {
      * const element = await doc.querySelector('.chat-container');
      * ```
      */
-    getRootDocument(): Promise<SafeDocument>;
+    getRootDocument(): Promise<SafeDocument>
 
     /**
      * Creates a mutation observer for monitoring DOM changes
      * @param callback - Callback function for mutations
      * @returns Promise resolving to SafeMutationObserver instance
      */
-    createMutationObserver(callback: SafeMutationCallback): Promise<SafeMutationObserver>;
+    createMutationObserver(callback: SafeMutationCallback): Promise<SafeMutationObserver>
 
     // ========== Character APIs ==========
 
@@ -1345,7 +1338,7 @@ interface RisuaiPluginAPI {
      * console.log(`Current character: ${char.name}`);
      * ```
      */
-    getCharacter(): Promise<any>;
+    getCharacter(): Promise<any>
 
     /**
      * Sets the current character
@@ -1360,24 +1353,24 @@ interface RisuaiPluginAPI {
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
      * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      */
-    setCharacter(character: any): Promise<void>;
+    setCharacter(character: any): Promise<void>
 
     /**
      * @deprecated Use getCharacter() instead
      */
-    getChar(): Promise<any>;
+    getChar(): Promise<any>
 
     /**
      * @deprecated Use setCharacter() instead
      */
-    setChar(character: any): Promise<void>;
+    setChar(character: any): Promise<void>
 
-        /**
+    /**
      * Gets a character by index
      * @param index - Character index
      * @returns Character object or null if not found
      */
-    getCharacterFromIndex(index: number): Promise<any|null>;
+    getCharacterFromIndex(index: number): Promise<any | null>
 
     /**
      * Saves a character at a specific index
@@ -1386,7 +1379,7 @@ interface RisuaiPluginAPI {
      * @param index - Character index
      * @param character - Character object to save
      */
-    setCharacterToIndex(index: number, character: any): Promise<void>;
+    setCharacterToIndex(index: number, character: any): Promise<void>
 
     /**
      * Gets a chat by index
@@ -1397,7 +1390,7 @@ interface RisuaiPluginAPI {
      * @param chatIndex - Chat index
      * @returns Chat object or null if not found
      */
-    getChatFromIndex(characterIndex: number, chatIndex: number): Promise<any|null>;
+    getChatFromIndex(characterIndex: number, chatIndex: number): Promise<any | null>
 
     /**
      * Parses Risu CBS macros using the currently selected character and active chat.
@@ -1416,29 +1409,31 @@ interface RisuaiPluginAPI {
      * });
      * ```
      */
-    parseRisuChat(text: string, options?: {
-        /** Existing message index used by chat-aware CBS macros. Defaults to -1. */
-        messageIndex?: number;
-        /** Message role used by role-aware CBS macros. */
-        role?: string;
-        /**
-         * Run the editprocess script pipeline after CBS parsing.
-         * This can invoke plugin handlers and action scripts that modify the active chat.
-         */
-        processRegex?: boolean;
-        /** Enable chat variable writes from CBS macros. */
-        runVar?: boolean;
-        /** Remove unresolved variable macros. */
-        rmVar?: boolean;
-        /** Use tokenizer-accurate parsing behavior where supported. */
-        tokenizeAccurate?: boolean;
-        /** Additional CBS condition flags. */
-        cbsConditions?: {
-            firstmsg?: boolean;
-            chatRole?: string;
-        };
-    }): Promise<string>;
-    
+    parseRisuChat(
+        text: string,
+        options?: {
+            /** Existing message index used by chat-aware CBS macros. Defaults to -1. */
+            messageIndex?: number
+            /** Message role used by role-aware CBS macros. */
+            role?: string
+            /**
+             * Run the editprocess script pipeline after CBS parsing.
+             * This can invoke plugin handlers and action scripts that modify the active chat.
+             */
+            processRegex?: boolean
+            /** Enable chat variable writes from CBS macros. */
+            runVar?: boolean
+            /** Remove unresolved variable macros. */
+            rmVar?: boolean
+            /** Use tokenizer-accurate parsing behavior where supported. */
+            tokenizeAccurate?: boolean
+            /** Additional CBS condition flags. */
+            cbsConditions?: {
+                firstmsg?: boolean
+                chatRole?: string
+            }
+        },
+    ): Promise<string>
 
     /**
      * Saves a chat at a specific index
@@ -1451,19 +1446,19 @@ interface RisuaiPluginAPI {
      * @param chatIndex - Chat index
      * @param chat - Chat object to save
      */
-    setChatToIndex(characterIndex: number, chatIndex: number, chat: any): Promise<void>;
+    setChatToIndex(characterIndex: number, chatIndex: number, chat: any): Promise<void>
 
     /**
      * Gets the current character index
      * @returns Current character index
      */
-    getCurrentCharacterIndex(): Promise<number>;
+    getCurrentCharacterIndex(): Promise<number>
 
     /**
      * Gets the current chat index
      * @returns Current chat index
      */
-    getCurrentChatIndex: () => Promise<number>;
+    getCurrentChatIndex: () => Promise<number>
 
     /**
      * Gets raw lorebook entries for the current character or group, the
@@ -1473,15 +1468,15 @@ interface RisuaiPluginAPI {
      *
      * @returns Raw lorebook entries from the current character/chat/module sources
      */
-    getCurrentLorebookEntries(): Promise<any[]>;
+    getCurrentLorebookEntries(): Promise<any[]>
 
     // ========== Storage APIs ==========
 
     /** Plugin-specific storage included in save files and synced across devices */
-    pluginStorage: PluginStorage;
+    pluginStorage: PluginStorage
 
     /** Server-backed string storage shared between plugins and synced across devices */
-    safeLocalStorage: SafeLocalStorage;
+    safeLocalStorage: SafeLocalStorage
 
     /**
      * Gets server-backed persistent storage shared between plugins and synced across devices, outside of save files
@@ -1494,7 +1489,7 @@ interface RisuaiPluginAPI {
      * const value = await storage.getItem('myKey');
      * ```
      */
-    getLocalPluginStorage(): Promise<SafeLocalPluginStorage>;
+    getLocalPluginStorage(): Promise<SafeLocalPluginStorage>
 
     /**
      * Gets a plugin argument value
@@ -1507,24 +1502,24 @@ interface RisuaiPluginAPI {
      * const apiKey = await risuai.getArgument('api_key');
      * ```
      */
-    getArgument(key: string): Promise<string | number | undefined>;
+    getArgument(key: string): Promise<string | number | undefined>
 
     /**
      * Sets a plugin argument value
      * @param key - Argument key
      * @param value - Value to set
      */
-    setArgument(key: string, value: string | number): Promise<void>;
+    setArgument(key: string, value: string | number): Promise<void>
 
     /**
      * @deprecated Use getArgument() instead
      */
-    getArg(arg: string): any;
+    getArg(arg: string): any
 
     /**
      * @deprecated Use setArgument() instead
      */
-    setArg(arg: string, value: string | number): void;
+    setArg(arg: string, value: string | number): void
 
     // ========== Database APIs ==========
 
@@ -1540,7 +1535,7 @@ interface RisuaiPluginAPI {
      * customCSS, guiHTML, colorSchemeName, characterOrder, selectedPersona
      *
      * Use includeOnly to limit which keys to retrieve for better performance.
-     * 
+     *
      * @example
      * ```typescript
      * const db = await risuai.getDatabase();
@@ -1549,7 +1544,7 @@ interface RisuaiPluginAPI {
      * }
      * ```
      */
-    getDatabase(includeOnly:string[]|'all' = 'all'): Promise<DatabaseSubset|null>;
+    getDatabase(includeOnly: string[] | 'all' = 'all'): Promise<DatabaseSubset | null>
 
     /**
      * Sets the database (lightweight save)
@@ -1558,7 +1553,7 @@ interface RisuaiPluginAPI {
      * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
-    setDatabaseLite(db: DatabaseWriteSubset): Promise<void>;
+    setDatabaseLite(db: DatabaseWriteSubset): Promise<void>
 
     /**
      * Sets the database (full save with sync)
@@ -1567,7 +1562,7 @@ interface RisuaiPluginAPI {
      * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
-    setDatabase(db: DatabaseWriteSubset): Promise<void>;
+    setDatabase(db: DatabaseWriteSubset): Promise<void>
 
     // ========== Color Scheme APIs ==========
 
@@ -1576,19 +1571,19 @@ interface RisuaiPluginAPI {
      * Available presets: 'default', 'dark', 'light', 'cherry', 'galaxy', 'nature', 'realblack', 'monokai-light', 'monokai-black'
      * @param name - Preset color scheme name
      */
-    changeColorScheme(name: string): Promise<void>;
+    changeColorScheme(name: string): Promise<void>
 
     /**
      * Apply a custom color scheme. Automatically sets colorSchemeName to 'custom'.
      * @param scheme - ColorScheme object with all color values
      */
-    setColorScheme(scheme: ColorScheme | LegacyColorScheme): Promise<void>;
+    setColorScheme(scheme: ColorScheme | LegacyColorScheme): Promise<void>
 
     /**
      * Get the current color scheme name and values.
      * @returns Object with name and scheme
      */
-    getColorScheme(): Promise<{ name: string; scheme: ColorSchemeWithLegacyAliases }>;
+    getColorScheme(): Promise<{ name: string; scheme: ColorSchemeWithLegacyAliases }>
 
     // ========== Text Theme APIs ==========
 
@@ -1596,19 +1591,19 @@ interface RisuaiPluginAPI {
      * Change to a preset text theme.
      * @param name - 'standard' | 'highcontrast'
      */
-    changeTextTheme(name: string): Promise<void>;
+    changeTextTheme(name: string): Promise<void>
 
     /**
      * Apply a custom text theme. Automatically sets textTheme to 'custom'.
      * @param theme - CustomTextTheme object with all font color values
      */
-    setCustomTextTheme(theme: CustomTextTheme): Promise<void>;
+    setCustomTextTheme(theme: CustomTextTheme): Promise<void>
 
     /**
      * Get the current text theme name and custom theme values.
      * @returns Object with name and customTheme
      */
-    getTextTheme(): Promise<{ name: string; customTheme: CustomTextTheme }>;
+    getTextTheme(): Promise<{ name: string; customTheme: CustomTextTheme }>
 
     // ========== Network APIs ==========
 
@@ -1618,7 +1613,7 @@ interface RisuaiPluginAPI {
      * @param options - Fetch options
      * @returns Response promise
      */
-    nativeFetch(url: string, options?: RequestInit): Promise<Response>;
+    nativeFetch(url: string, options?: RequestInit): Promise<Response>
 
     /**
      * Saves a secret header for network requests, for protected Headers (like Authorization) that are stripped by Risuai for security.
@@ -1628,7 +1623,7 @@ interface RisuaiPluginAPI {
      * @param key - Header key (e.g., 'Authorization')
      * @param value - Header value.
      */
-    saveSecretHeader(key: string, prefix: string, value: string|string[]): Promise<void>;
+    saveSecretHeader(key: string, prefix: string, value: string | string[]): Promise<void>
 
     // ========== UI Registration ==========
 
@@ -1661,9 +1656,8 @@ interface RisuaiPluginAPI {
         callback: () => void | Promise<void>,
         icon?: string,
         iconType?: IconType,
-        id?: string
-    ): Promise<UIPartResponse>;
-
+        id?: string,
+    ): Promise<UIPartResponse>
 
     /**
      * Registers a floating action button.
@@ -1702,19 +1696,22 @@ interface RisuaiPluginAPI {
      * });
      * ```
      */
-    registerButton(arg:  {
-        name: string,
-        icon: string,
-        iconType: 'html'|'img'|'none',
-        location?: 'action'|'chat'|'hamburger',
-        id?: string
-    }, callback: () => void): Promise<UIPartResponse>;
+    registerButton(
+        arg: {
+            name: string
+            icon: string
+            iconType: 'html' | 'img' | 'none'
+            location?: 'action' | 'chat' | 'hamburger'
+            id?: string
+        },
+        callback: () => void,
+    ): Promise<UIPartResponse>
 
     /**
      * Unregisters a UI part
      * @param id - UI part ID returned during registration
      */
-    unregisterUIPart(id: string): Promise<void>;
+    unregisterUIPart(id: string): Promise<void>
 
     // ========== MCP APIs ==========
 
@@ -1751,14 +1748,14 @@ interface RisuaiPluginAPI {
      */
     registerMCP(
         arg: {
-            identifier: string;
-            name: string;
-            version: string;
-            description: string;
+            identifier: string
+            name: string
+            version: string
+            description: string
         },
         getToolList: () => Promise<MCPToolDef[]>,
-        callTool: (toolName: string, content: any) => Promise<MCPToolCallContent[]>
-    ): Promise<void>;
+        callTool: (toolName: string, content: any) => Promise<MCPToolCallContent[]>,
+    ): Promise<void>
 
     /**
      * Unregisters a previously registered MCP module
@@ -1769,7 +1766,7 @@ interface RisuaiPluginAPI {
      * await risuai.unregisterMCP('plugin:my-tools');
      * ```
      */
-    unregisterMCP(identifier: string): Promise<void>;
+    unregisterMCP(identifier: string): Promise<void>
 
     // ========== Provider APIs ==========
 
@@ -1801,11 +1798,7 @@ interface RisuaiPluginAPI {
      * );
      * ```
      */
-    addProvider(
-        name: string,
-        func: ProviderFunction,
-        options?: ProviderOptions
-    ): Promise<void>;
+    addProvider(name: string, func: ProviderFunction, options?: ProviderOptions): Promise<void>
 
     // ========== TTS Hooks ==========
 
@@ -1836,7 +1829,7 @@ interface RisuaiPluginAPI {
      */
     addTTSPreprocessor(
         func: (ctx: BeforeTTSContext) => Promise<BeforeTTSResult | void> | BeforeTTSResult | void,
-    ): Promise<void>;
+    ): Promise<void>
 
     /**
      * Registers a postprocessor that runs after synthesis, just before playback.
@@ -1861,7 +1854,7 @@ interface RisuaiPluginAPI {
      */
     addTTSPostprocessor(
         func: (ctx: AfterTTSContext) => Promise<AfterTTSResult | void> | AfterTTSResult | void,
-    ): Promise<void>;
+    ): Promise<void>
 
     // ========== Script Handlers ==========
 
@@ -1885,8 +1878,8 @@ interface RisuaiPluginAPI {
      */
     addRisuScriptHandler(
         mode: ScriptMode,
-        func: (content: string) => string | null | undefined | Promise<string | null | undefined>
-    ): Promise<void>;
+        func: (content: string) => string | null | undefined | Promise<string | null | undefined>,
+    ): Promise<void>
 
     /**
      * Removes a script handler
@@ -1895,8 +1888,8 @@ interface RisuaiPluginAPI {
      */
     removeRisuScriptHandler(
         mode: ScriptMode,
-        func: (content: string) => string | null | undefined | Promise<string | null | undefined>
-    ): Promise<void>;
+        func: (content: string) => string | null | undefined | Promise<string | null | undefined>,
+    ): Promise<void>
 
     // ========== Replacers ==========
 
@@ -1927,22 +1920,19 @@ interface RisuaiPluginAPI {
      */
     addRisuReplacer(
         type: 'beforeRequest',
-        func: (messages: OpenAIChat[], type: string) => OpenAIChat[] | Promise<OpenAIChat[]>
-    ): Promise<void>;
+        func: (messages: OpenAIChat[], type: string) => OpenAIChat[] | Promise<OpenAIChat[]>,
+    ): Promise<void>
     addRisuReplacer(
         type: 'afterRequest',
-        func: (content: string, type: string) => string | Promise<string>
-    ): Promise<void>;
+        func: (content: string, type: string) => string | Promise<string>,
+    ): Promise<void>
 
     /**
      * Removes a replacer
      * @param type - Replacer type
      * @param func - Replacer function to remove
      */
-    removeRisuReplacer(
-        type: ReplacerType,
-        func: Function
-    ): Promise<void>;
+    removeRisuReplacer(type: ReplacerType, func: Function): Promise<void>
 
     /**
      * Adds a listener that runs after the canonical model output is committed,
@@ -1951,16 +1941,10 @@ interface RisuaiPluginAPI {
      * persisted data through the indexed character/chat APIs instead of modifying
      * these snapshots.
      */
-    addRisuChatListener(
-        mode: 'output',
-        func: (arg: ChatOutputListenerArg) => void | Promise<void>
-    ): Promise<void>;
+    addRisuChatListener(mode: 'output', func: (arg: ChatOutputListenerArg) => void | Promise<void>): Promise<void>
 
     /** Removes a previously registered chat listener. */
-    removeRisuChatListener(
-        mode: 'output',
-        func: (arg: ChatOutputListenerArg) => void | Promise<void>
-    ): Promise<void>;
+    removeRisuChatListener(mode: 'output', func: (arg: ChatOutputListenerArg) => void | Promise<void>): Promise<void>
 
     // ========== Body Interceptors ==========
 
@@ -1985,9 +1969,7 @@ interface RisuaiPluginAPI {
      * }
      * ```
      */
-    registerBodyIntercepter(
-        callback: (body: any, type: string) => any
-    ): Promise<{ id: string } | null>;
+    registerBodyIntercepter(callback: (body: any, type: string) => any): Promise<{ id: string } | null>
 
     /**
      * Unregisters a previously registered body interceptor
@@ -1998,7 +1980,7 @@ interface RisuaiPluginAPI {
      * await risuai.unregisterBodyIntercepter(interceptor.id);
      * ```
      */
-    unregisterBodyIntercepter(id: string): Promise<void>;
+    unregisterBodyIntercepter(id: string): Promise<void>
 
     // ========== Asset Management ==========
 
@@ -2007,7 +1989,7 @@ interface RisuaiPluginAPI {
      * @param path - Asset path
      * @returns Image data
      */
-    readImage(path?: string): Promise<any>;
+    readImage(path?: string): Promise<any>
 
     /**
      * Reads a user-attached inlay asset by UUID. Raw chat messages refer to
@@ -2027,7 +2009,7 @@ interface RisuaiPluginAPI {
      * }
      * ```
      */
-    readInlay(id: string): Promise<InlayAssetForPlugin | null>;
+    readInlay(id: string): Promise<InlayAssetForPlugin | null>
 
     /**
      * Stores an image as an inlay asset and returns its UUID. The image is
@@ -2047,53 +2029,56 @@ interface RisuaiPluginAPI {
      * if (id) message += `{{inlayed::${id}}}`;
      * ```
      */
-    createInlay(data: Uint8Array | string, options?: { name?: string }): Promise<string | null>;
+    createInlay(data: Uint8Array | string, options?: { name?: string }): Promise<string | null>
 
     /**
      * Saves an asset
      * @param data - Asset data
      * @returns Saved asset path
      */
-    saveAsset(data: any): Promise<string>;
+    saveAsset(data: any): Promise<string>
 
     // ========== Plugin Management ==========
 
     /**
      * Reloads all plugins
      */
-    loadPlugins(): Promise<void>;
+    loadPlugins(): Promise<void>
 
     /**
      * Registers an unload function called when plugin is unloaded
      */
-    onUnload(func: () => void | Promise<void>): Promise<void>;
+    onUnload(func: () => void | Promise<void>): Promise<void>
 
     /**
      * Gets the fetch logs
      * @returns Array of fetch log entries or null if consent not given
-    */
-    getFetchLogs(): Promise<{
-        url: string;
-        body: string;
-        status?: number;
-        response?: string;
-        error?: string;
-        timestamp: number;
-    }[]|null>;
+     */
+    getFetchLogs(): Promise<
+        | {
+              url: string
+              body: string
+              status?: number
+              response?: string
+              error?: string
+              timestamp: number
+          }[]
+        | null
+    >
 
     /**
      * Checks and corrects character order in the database
      */
-    checkCharOrder(): Promise<void>;
+    checkCharOrder(): Promise<void>
 
     /**
      * Gets runtime information about Risuai environment
      * @returns Object containing apiVersion, platform, and saveMethod
      */
     getRuntimeInfo(): Promise<{
-        apiVersion: string;
-        platform: string;
-        saveMethod: string;
+        apiVersion: string
+        platform: string
+        saveMethod: string
     }>
 
     /**
@@ -2101,29 +2086,28 @@ interface RisuaiPluginAPI {
      * @param permission - Permission string (e.g. 'fetchLogs'|'db'|'dbWrite'|'mainDom')
      * @returns True if permission granted, false otherwise
      */
-    requestPluginPermission(permission: string): Promise<boolean>;
+    requestPluginPermission(permission: string): Promise<boolean>
 
     /**
      * Unwraps a SafeClassArray into a standard array
      * @param safeArray - The SafeClassArray to unwrap
      * @returns Standard array of items
      */
-    unwarpSafeArray<T>(safeArray: SafeClassArray<T>): Promise<T[]>;
+    unwarpSafeArray<T>(safeArray: SafeClassArray<T>): Promise<T[]>
 
     /**
      * Searches the LLM translation cache for entries whose key contains the given partial key
      * @param partialKey - A substring to match against cache keys
      * @returns Array of matching cache entries with key and value
      */
-    searchTranslationCache(partialKey: string): Promise<{key: string, value: string}[]>;
+    searchTranslationCache(partialKey: string): Promise<{ key: string; value: string }[]>
 
     /**
      * Gets a single entry from the LLM translation cache by exact key
      * @param key - The exact cache key to look up
      * @returns The cached translation or null if not found
      */
-    getTranslationCache(key: string): Promise<string | null>;
-
+    getTranslationCache(key: string): Promise<string | null>
 
     // ========== Model Requesters ==========
 
@@ -2141,17 +2125,13 @@ interface RisuaiPluginAPI {
      *   Loop avoidance becomes the opting-in plugin's responsibility.
      * @returns The model's response, which may be a string or a stream depending on the mode
      */
-    runLLMModel(options: {
-        messages: any[];
-        mode: string;
-        allowPlugins?: boolean;
-    }): Promise<any>;
+    runLLMModel(options: { messages: any[]; mode: string; allowPlugins?: boolean }): Promise<any>
 
     /**
      * Sends a chat message as if it were sent by the user, triggering the normal chat processing flow.
      * @param message - The chat message to send, if string is a blank message, it will trigger the send action without adding a new message.
      */
-    sendChat(message: string): Promise<void>;
+    sendChat(message: string): Promise<void>
 
     /**
      * Registers a listener for a named plugin channel (IPC between plugins).
@@ -2159,7 +2139,7 @@ interface RisuaiPluginAPI {
      * @param callback - Function to call when a message is received on this channel
      * @remarks This API is subject to change. API might be changed, deprecated, or removed in the future without prior notice.
      */
-    addPluginChannelListener(channelName: string, callback: Function): Promise<void>;
+    addPluginChannelListener(channelName: string, callback: Function): Promise<void>
 
     /**
      * Sends a message to another plugin's named channel (IPC between plugins).
@@ -2168,7 +2148,7 @@ interface RisuaiPluginAPI {
      * @param message - The message payload to send
      * @remarks This API is subject to change. API might be changed, deprecated, or removed in the future without prior notice.
      */
-    postPluginChannelMessage(pluginName: string, channelName: string, message: any): Promise<void>;
+    postPluginChannelMessage(pluginName: string, channelName: string, message: any): Promise<void>
 }
 
 // ============================================================================
@@ -2178,9 +2158,9 @@ interface RisuaiPluginAPI {
 /**
  * Global Risuai API object available in all plugins
  */
-declare const risuai: RisuaiPluginAPI;
+declare const risuai: RisuaiPluginAPI
 
 /**
  * Global Risuai API object available in all plugins, alias for `risuai`
  */
-declare const Risuai: RisuaiPluginAPI;
+declare const Risuai: RisuaiPluginAPI

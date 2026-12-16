@@ -107,17 +107,20 @@ async function sendGeminiRequest(
     cacheTurn: GeminiCacheTurn | null,
     stream: boolean,
 ): Promise<Response> {
-    const send = (body: Record<string, unknown>) => sendPreparedRequest(
-        { ...prepared, body }, options, {
+    const send = (body: Record<string, unknown>) =>
+        sendPreparedRequest({ ...prepared, body }, options, {
             accept: stream ? 'text/event-stream' : undefined,
             responseDecoder: { adapterKind: 'google-gemini', stream },
-        },
-    )
+        })
     try {
         return await send(cacheTurn ? cacheTurn.body : prepared.body)
     } catch (err) {
-        if (!cacheTurn?.appliedCache || !(err instanceof ModelPresetAdapterError)
-            || (err.status !== 403 && err.status !== 404)) throw err
+        if (
+            !cacheTurn?.appliedCache ||
+            !(err instanceof ModelPresetAdapterError) ||
+            (err.status !== 403 && err.status !== 404)
+        )
+            throw err
         // A missing or inaccessible cache gets one retry with the full prompt.
         cacheTurn.invalidateAppliedCache()
         return send(prepared.body)
@@ -141,11 +144,7 @@ export async function* decodeGeminiStream(
             try {
                 raw = JSON.parse(event.data)
             } catch (err) {
-                throw new ModelPresetAdapterError(
-                    'parse',
-                    'Failed to parse Gemini stream chunk JSON',
-                    { cause: err },
-                )
+                throw new ModelPresetAdapterError('parse', 'Failed to parse Gemini stream chunk JSON', { cause: err })
             }
             onRaw?.(raw)
             const delta = parseGeminiStreamDelta(raw)
@@ -198,9 +197,7 @@ async function prepareGeminiBody(
         delete prepared.body.tools
         delete prepared.body.toolConfig
     }
-    const generationConfig = isPlainObject(prepared.body.generationConfig)
-        ? { ...prepared.body.generationConfig }
-        : {}
+    const generationConfig = isPlainObject(prepared.body.generationConfig) ? { ...prepared.body.generationConfig } : {}
     applyVisionQuality(generationConfig, preset)
     if (options.structuredOutput) {
         generationConfig.responseMimeType = 'application/json'
@@ -224,18 +221,12 @@ async function prepareGeminiBody(
     return { ...prepared, modelId, cacheBoundary: resolvedBoundary }
 }
 
-function applyIncludeThoughts(
-    generationConfig: Record<string, unknown>,
-    preset: ModelPreset,
-): void {
-    const thinkingConfig = isPlainObject(generationConfig.thinkingConfig)
-        ? { ...generationConfig.thinkingConfig }
-        : {}
-    const hasStandardThinking = thinkingConfig.thinkingLevel !== undefined
-        || thinkingConfig.thinkingBudget !== undefined
+function applyIncludeThoughts(generationConfig: Record<string, unknown>, preset: ModelPreset): void {
+    const thinkingConfig = isPlainObject(generationConfig.thinkingConfig) ? { ...generationConfig.thinkingConfig } : {}
+    const hasStandardThinking =
+        thinkingConfig.thinkingLevel !== undefined || thinkingConfig.thinkingBudget !== undefined
     const shouldInclude = isCustomPreset(preset)
-        ? resolveCustomReasoningEffort(preset) !== undefined
-            || hasCustomFlag(preset, 'geminiIncludeThoughts')
+        ? resolveCustomReasoningEffort(preset) !== undefined || hasCustomFlag(preset, 'geminiIncludeThoughts')
         : hasStandardThinking
     if (!shouldInclude) return
 
@@ -243,23 +234,19 @@ function applyIncludeThoughts(
     generationConfig.thinkingConfig = thinkingConfig
 }
 
-function applyResponseModalities(
-    generationConfig: Record<string, unknown>,
-    preset: ModelPreset,
-): void {
+function applyResponseModalities(generationConfig: Record<string, unknown>, preset: ModelPreset): void {
     const imageOutput = hasPresetImageOutput(preset)
     const audioOutput = hasPresetFlag(preset, 'hasAudioOutput')
     if (!imageOutput && !audioOutput) return
 
     generationConfig.responseModalities = imageOutput
-        ? hasFixedImageOutput(preset) ? ['IMAGE'] : ['TEXT', 'IMAGE']
+        ? hasFixedImageOutput(preset)
+            ? ['IMAGE']
+            : ['TEXT', 'IMAGE']
         : ['TEXT', 'AUDIO']
 }
 
-function applyVisionQuality(
-    generationConfig: Record<string, unknown>,
-    preset: ModelPreset,
-): void {
+function applyVisionQuality(generationConfig: Record<string, unknown>, preset: ModelPreset): void {
     const quality = preset.gptVisionQuality
     if (quality === undefined) return
     if (quality === 'low' || quality === 'medium' || quality === 'high') {
@@ -329,7 +316,7 @@ function toGeminiContents(chat: AdapterChatMessage[]): {
         if (message.role === 'assistant') {
             const parts = Array.isArray(message.providerEcho)
                 ? (message.providerEcho as GeminiPart[])
-                : restoreGeminiParts(message, parseToolArgs) ?? toModelParts(message)
+                : (restoreGeminiParts(message, parseToolArgs) ?? toModelParts(message))
             out.push({ role: 'model', parts })
         } else {
             out.push({ role: 'user', parts: toUserParts(message) })
@@ -369,7 +356,10 @@ function toModelParts(message: AdapterChatMessage): GeminiPart[] {
         parts.push({ text: message.content })
     }
     for (const call of message.toolCalls ?? []) {
-        const functionCall: NonNullable<GeminiPart['functionCall']> = { name: call.name, args: parseToolArgs(call.arguments) }
+        const functionCall: NonNullable<GeminiPart['functionCall']> = {
+            name: call.name,
+            args: parseToolArgs(call.arguments),
+        }
         if (call.id) functionCall.id = call.id
         const fc: GeminiPart = { functionCall }
         if (call.signature) fc.thoughtSignature = call.signature
@@ -381,8 +371,11 @@ function toModelParts(message: AdapterChatMessage): GeminiPart[] {
 
 function parseToolArgs(args: string): unknown {
     if (!args) return {}
-    try { return JSON.parse(args) }
-    catch { return {} }
+    try {
+        return JSON.parse(args)
+    } catch {
+        return {}
+    }
 }
 
 export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
@@ -400,12 +393,11 @@ export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
         throw new ModelPresetAdapterError('parse', 'First Gemini candidate is not an object')
     }
     const parsed = parseGeminiParts(first['content'])
-    const finishReason = typeof first['finishReason'] === 'string'
-        ? (first['finishReason'] as string)
-        : undefined
-    const echoParts = isPlainObject(first['content']) && Array.isArray((first['content'] as Record<string, unknown>)['parts'])
-        ? (first['content'] as Record<string, unknown>)['parts']
-        : undefined
+    const finishReason = typeof first['finishReason'] === 'string' ? (first['finishReason'] as string) : undefined
+    const echoParts =
+        isPlainObject(first['content']) && Array.isArray((first['content'] as Record<string, unknown>)['parts'])
+            ? (first['content'] as Record<string, unknown>)['parts']
+            : undefined
     return {
         text: parsed.text,
         media: parsed.media.length > 0 ? parsed.media : undefined,
@@ -431,9 +423,8 @@ function parseGeminiParts(content: unknown): {
     if (isPlainObject(content) && Array.isArray(content['parts'])) {
         for (const part of content['parts']) {
             if (!isPlainObject(part)) continue
-            const signature = typeof part['thoughtSignature'] === 'string'
-                ? (part['thoughtSignature'] as string)
-                : undefined
+            const signature =
+                typeof part['thoughtSignature'] === 'string' ? (part['thoughtSignature'] as string) : undefined
             const fn = part['functionCall']
             if (isPlainObject(fn) && typeof fn['name'] === 'string') {
                 toolCalls.push({
@@ -450,9 +441,9 @@ function parseGeminiParts(content: unknown): {
                 const mime = inlineData['mimeType']
                 const data = inlineData['data']
                 if (
-                    typeof mime === 'string'
-                    && typeof data === 'string'
-                    && (mime.startsWith('image/') || mime.startsWith('audio/'))
+                    typeof mime === 'string' &&
+                    typeof data === 'string' &&
+                    (mime.startsWith('image/') || mime.startsWith('audio/'))
                 ) {
                     media.push({
                         kind: mime.startsWith('image/') ? 'image' : 'audio',
@@ -495,14 +486,14 @@ function throwIfPromptBlocked(feedback: unknown): void {
     if (!isPlainObject(feedback)) return
     const reason = feedback['blockReason']
     if (typeof reason !== 'string' || reason.length === 0) return
-    const message = typeof feedback['blockReasonMessage'] === 'string' && (feedback['blockReasonMessage'] as string).length > 0
-        ? (feedback['blockReasonMessage'] as string)
-        : reason
-    throw new ModelPresetAdapterError(
-        'invalid-request',
-        `Gemini blocked the prompt: ${message}`,
-        { retryable: false, fallbackEligible: false },
-    )
+    const message =
+        typeof feedback['blockReasonMessage'] === 'string' && (feedback['blockReasonMessage'] as string).length > 0
+            ? (feedback['blockReasonMessage'] as string)
+            : reason
+    throw new ModelPresetAdapterError('invalid-request', `Gemini blocked the prompt: ${message}`, {
+        retryable: false,
+        fallbackEligible: false,
+    })
 }
 
 function splitStreamParts(content: unknown): { text: string; reasoning: string } {
@@ -535,10 +526,10 @@ function parseGeminiUsage(raw: unknown): AdapterUsage | undefined {
         usage.cachedTokens = raw['cachedContentTokenCount'] as number
     }
     if (
-        usage.promptTokens === undefined
-        && usage.completionTokens === undefined
-        && usage.totalTokens === undefined
-        && usage.cachedTokens === undefined
+        usage.promptTokens === undefined &&
+        usage.completionTokens === undefined &&
+        usage.totalTokens === undefined &&
+        usage.cachedTokens === undefined
     ) {
         return undefined
     }

@@ -8,11 +8,7 @@ import { previewGoogleChatRequest } from './googleGemini'
 import { previewChatRequest } from './openaiCompatible'
 import { previewResponsesRequest } from './openaiResponses'
 import { previewAnthropicChatRequest } from './anthropicMessages'
-import {
-    hasCustomFlag,
-    resolveCustomRuntimePreset,
-    resolvePresetAuth,
-} from './customPreset'
+import { hasCustomFlag, resolveCustomRuntimePreset, resolvePresetAuth } from './customPreset'
 
 function preset(values: Record<string, unknown>): ModelPreset {
     return {
@@ -146,7 +142,7 @@ describe('Developer Custom preset', () => {
 
     test.each(['openai-chat', 'openai-responses'] as const)(
         'treats reasoning effort none as disabled for %s',
-        (customFormat) => {
+        customFormat => {
             const value = preset({ customFormat, reasoning_effort: 'none' })
             const result = buildPreparedRequest({
                 preset: value,
@@ -162,7 +158,7 @@ describe('Developer Custom preset', () => {
 
     test.each(['openai-chat', 'openai-responses', 'anthropic-messages'] as const)(
         'ignores a saved Budget effort the profile no longer offers for %s',
-        (customFormat) => {
+        customFormat => {
             const value = preset({
                 customFormat,
                 reasoning_effort: 'budget',
@@ -175,8 +171,7 @@ describe('Developer Custom preset', () => {
             expect(result.body).not.toHaveProperty('reasoning_effort')
             expect(result.body).not.toHaveProperty('reasoning')
             expect(result.body).not.toHaveProperty('thinking')
-            expect(resolveCustomRuntimePreset(value).profileSnapshot.capabilities)
-                .not.toContain('reasoning')
+            expect(resolveCustomRuntimePreset(value).profileSnapshot.capabilities).not.toContain('reasoning')
         },
     )
 
@@ -354,8 +349,7 @@ describe('Developer Custom preset', () => {
 
         expect(result.body).not.toHaveProperty('thinking')
         expect(result.body).not.toHaveProperty('output_config')
-        expect(resolveCustomRuntimePreset(value).profileSnapshot.capabilities)
-            .not.toContain('reasoning')
+        expect(resolveCustomRuntimePreset(value).profileSnapshot.capabilities).not.toContain('reasoning')
     })
 
     test('keeps a complete Gemini endpoint valid and preserves query auth', async () => {
@@ -400,11 +394,7 @@ describe('Developer Custom preset', () => {
             reasoning_effort: 'high',
             verbosity: 'medium',
         })
-        const responses = await previewResponsesRequest(
-            responsesPreset,
-            { messages },
-            { apiKey: 'key' },
-        )
+        const responses = await previewResponsesRequest(responsesPreset, { messages }, { apiKey: 'key' })
         expect(responses.body).toMatchObject({
             model: 'my-model',
             max_output_tokens: 200,
@@ -422,11 +412,7 @@ describe('Developer Custom preset', () => {
             frequency_penalty: 1,
             repetition_penalty: 1.2,
         })
-        const anthropic = await previewAnthropicChatRequest(
-            anthropicPreset,
-            { messages },
-            { apiKey: 'key' },
-        )
+        const anthropic = await previewAnthropicChatRequest(anthropicPreset, { messages }, { apiKey: 'key' })
         expect(anthropic.body).toMatchObject({
             model: 'my-model',
             system: 'System',
@@ -444,28 +430,25 @@ describe('Developer Custom preset', () => {
     test.each([
         ['moonshotai/kimi-k3', 'partial'],
         ['deepseek-ai/deepseek-v4', 'prefix'],
-    ] as const)(
-        'uses hasPrefill to select the %s model-specific prefill extension',
-        async (modelId, extension) => {
-            const result = await previewChatRequest(
-                preset({ modelId, customFlag_hasPrefill: true }),
-                {
-                    messages: [
-                        { role: 'user', content: 'Continue this' },
-                        { role: 'assistant', content: 'Answer: ' },
-                    ],
-                },
-                { apiKey: 'key' },
-            )
-            const messages = result.body.messages as Array<Record<string, unknown>>
+    ] as const)('uses hasPrefill to select the %s model-specific prefill extension', async (modelId, extension) => {
+        const result = await previewChatRequest(
+            preset({ modelId, customFlag_hasPrefill: true }),
+            {
+                messages: [
+                    { role: 'user', content: 'Continue this' },
+                    { role: 'assistant', content: 'Answer: ' },
+                ],
+            },
+            { apiKey: 'key' },
+        )
+        const messages = result.body.messages as Array<Record<string, unknown>>
 
-            expect(messages[1]).toMatchObject({
-                role: 'assistant',
-                content: 'Answer: ',
-                [extension]: true,
-            })
-        },
-    )
+        expect(messages[1]).toMatchObject({
+            role: 'assistant',
+            content: 'Answer: ',
+            [extension]: true,
+        })
+    })
 
     test('does not apply provider-specific prefill extensions when hasPrefill is off', async () => {
         const result = await previewChatRequest(
@@ -504,13 +487,7 @@ describe('Developer Custom preset', () => {
         const runtime = resolveCustomRuntimePreset(stored)
 
         expect(runtime).not.toBe(stored)
-        expect(runtime.profileSnapshot.capabilities).toEqual([
-            'streaming',
-            'tools',
-            'json',
-            'vision',
-            'reasoning',
-        ])
+        expect(runtime.profileSnapshot.capabilities).toEqual(['streaming', 'tools', 'json', 'vision', 'reasoning'])
         expect(runtime.imageInput).toBe(true)
         expect(runtime.foldSystemPrompt).toBe(true)
         expect(runtime.keepFirstSystemPrompt).toBe(true)

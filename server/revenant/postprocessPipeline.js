@@ -1,5 +1,6 @@
 import { executeRevenantLua } from './luaExecutor.js';
-import { executeRevenantOutputTriggers } from './triggerExecutor.js';
+import { mergeStageMutations, UI_EFFECTS_ACTION } from './postprocessSteps.js';
+import { findLastActiveResponseIndex } from '../../src/ts/storage/messageContent.ts';
 import { resolveReplayAction } from './replayAction.js';
 
 import { runRevenantOutputTransform } from '../../src/ts/process/revenant/postprocess/postprocess.ts';
@@ -47,7 +48,7 @@ function createGeneratedMessage(job, recipe, text, current = {}) {
 }
 
 function applyGeneratedMessage(chat, recipe, job, text) {
-    const result = structuredClone(chat);
+    const result = { ...chat, message: chat.message.slice() };
     const snapshot = recipe.rerollSnapshot;
     let targetIndex = result.message.findIndex(message => message?.chatId === recipe.messageChatId);
 
@@ -84,25 +85,28 @@ function applyGeneratedMessage(chat, recipe, job, text) {
     return result;
 }
 
+// Stage mutations replace character and database fields. Lua, regex and triggers clone the chat they edit.
+function stageRecipe(recipe, mutations) {
+    return {
+        ...recipe,
+        character: { ...recipe.character, ...mutations?.character },
+        database: { ...recipe.database, ...mutations?.database },
+    };
+}
+
 async function runRevenantOutputStage(options) {
-    const recipe = structuredClone(options.recipe);
+    const recipe = stageRecipe(options.recipe);
     const responses = options.responses || {};
     let text = options.text;
-    let chat = structuredClone(recipe.chat);
+    let chat = recipe.chat;
     const foregroundEffects = [];
     const errors = [];
     const mutations = {};
 
-    const mergeMutations = patch => {
-        if (patch?.character) {
-            mutations.character = { ...(mutations.character || {}), ...patch.character };
-            Object.assign(recipe.character, structuredClone(patch.character));
-        }
-        if (patch?.database) {
-            mutations.database = { ...(mutations.database || {}), ...patch.database };
-            Object.assign(recipe.database, structuredClone(patch.database));
-        }
-    };
+    const outcome = (status, result) => ({
+        status, foregroundEffects, errors, ...result,
+        ...(Object.keys(mutations).length ? { mutations } : {}),
+    });
 
     for (const script of outputLuaScripts(recipe)) {
         try {
@@ -118,12 +122,9 @@ async function runRevenantOutputStage(options) {
                 actionNamespace: `edit-output.${script.triggerIndex}`,
             });
             foregroundEffects.push(...result.foregroundEffects);
-            mergeMutations(result.mutations);
+            mergeStageMutations(mutations, result.mutations, recipe);
             if (result.status === 'waiting_client') {
-                return {
-                    status: 'waiting_client', action: result.action, foregroundEffects, errors,
-                    ...(Object.keys(mutations).length > 0 ? { mutations } : {}),
-                };
+                return outcome('waiting_client', { action: result.action });
             }
             text = result.data;
             chat = result.chat;
@@ -136,40 +137,33 @@ async function runRevenantOutputStage(options) {
     // Plugin edit handlers live only in the browser; same slot as processScriptFull.
     if (recipe.pluginEditOutput) {
         const plugin = resolveReplayAction(responses, 'edit-output.plugin', 'plugin.edit-output', { text });
-        if (!plugin.available) {
-            return {
-                status: 'waiting_client', action: plugin.action, foregroundEffects, errors,
-                ...(Object.keys(mutations).length > 0 ? { mutations } : {}),
-            };
-        }
+        if (!plugin.available) return outcome('waiting_client', { action: plugin.action });
         if (typeof plugin.value === 'string') text = plugin.value;
     }
 
     const transformed = await options.transformOutput(text, recipe, chat);
     errors.push(...transformed.errors);
     chat = applyGeneratedMessage(transformed.chat, recipe, options.job, transformed.text);
+    return outcome('completed', { text: transformed.text, chat });
+}
+
+function runForegroundStage(database, output, trigger, responses) {
+    const { chat } = trigger;
+    const effects = [...(output.foregroundEffects ?? []), ...(trigger.foregroundEffects ?? [])];
+    const text = chat.message[findLastActiveResponseIndex(chat.message)]?.data;
+    if (text && database?.notification) effects.push({ kind: 'notification', text });
+    if (text && database?.ttsEnabled && database.ttsAutoSpeech) effects.push({ kind: 'tts', text });
+    if (trigger.resend === true) effects.push({ kind: 'chat.resend' });
+
+    const { available, action, value } = resolveReplayAction(responses, UI_EFFECTS_ACTION, 'ui.effects', { effects, chat });
+    if (effects.length && !available) return { status: 'waiting_client', action };
     return {
         status: 'completed',
-        text: transformed.text,
-        chat,
-        foregroundEffects,
-        errors,
-        ...(Object.keys(mutations).length > 0 ? { mutations } : {}),
+        chat: value?.chat?.id === chat.id && Array.isArray(value.chat.message) ? value.chat : chat,
+        foregroundEffects: effects,
+        ...(available ? { responses: { [UI_EFFECTS_ACTION]: true } } : {}),
     };
 }
 
-async function runRevenantTriggerStage(options) {
-    return executeRevenantOutputTriggers({
-        recipe: structuredClone(options.recipe),
-        chat: options.chat,
-        text: options.text,
-        responses: options.responses || {},
-    });
-}
-
-export {
-    applyGeneratedMessage,
-    runRevenantOutputStage,
-    runRevenantTriggerStage,
-    runRevenantOutputTransform,
-};
+export { executeRevenantOutputTriggers as runRevenantTriggerStage } from './triggerExecutor.js';
+export { applyGeneratedMessage, runRevenantOutputStage, runRevenantOutputTransform, runForegroundStage, stageRecipe };

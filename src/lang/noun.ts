@@ -3,7 +3,7 @@ export function createNoun(locale: string) {
     return (singular: string, plural = singular) => ({
         singular,
         plural,
-        count: (value: number) => rules.select(value) === 'one' ? singular : plural,
+        count: (value: number) => (rules.select(value) === 'one' ? singular : plural),
     })
 }
 

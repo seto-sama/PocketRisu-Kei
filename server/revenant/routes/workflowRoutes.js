@@ -19,6 +19,7 @@ import {
     normalizeRevenantWorkflowPlan,
     normalizeRevenantWorkflowStepUpdate,
     normalizeRevenantWorkflowTerminalStatus,
+    resolveRevenantPostprocessChat,
 } from '../generation.js';
 import {
     getUnregisteredWorkflowRetryAfterMs,
@@ -28,6 +29,23 @@ import {
     shouldSupersedeFailedActiveWorkflow,
 } from './policy.js';
 import { codes, sendApiError } from '../../utils/apiErrors.js';
+
+// Merge bases and postprocess checkpoints stay on the server, including during recovery.
+function clientWorkflow(workflow) {
+    if (workflow.context?.kind !== 'chat-generation') return workflow;
+    const { postprocess: _postprocess, ...context } = workflow.context;
+    const steps = workflow.steps.map(step => {
+        if (!step.metadata) return step;
+        const { chat: _chat, responses: _responses, ...metadata } = step.metadata;
+        return { ...step, metadata };
+    });
+    return { ...workflow, context, steps };
+}
+
+function sendInputError(res, error) {
+    if (error?.code === codes.CHAT_CONTENT_CHANGED) return sendApiError(res, 409, error.code);
+    return res.status(error?.httpStatus || 500).send({ error: error?.message || 'Failed to prepare workflow input' });
+}
 
 function installRevenantWorkflowRoutes(app, deps) {
     const {
@@ -64,13 +82,21 @@ function installRevenantWorkflowRoutes(app, deps) {
         const characterId = typeof req.body?.characterId === 'string' ? req.body.characterId : '';
         const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId : '';
         const plan = normalizeRevenantWorkflowPlan(req.body?.plan);
-        const context = normalizeRevenantWorkflowContext(req.body?.context, characterId, roomId);
-        if (!characterId || !roomId || !plan || !context) {
-            res.status(400).send({ error: 'characterId, roomId, plan, and workflow context are required' });
-            return;
+        const submitted = normalizeRevenantWorkflowContext(req.body?.context, characterId, roomId);
+        const invalid = () => res.status(400).send({ error: 'characterId, roomId, plan, and workflow context are required' });
+        if (!characterId || !roomId || !plan || !submitted) return invalid();
+
+        const { inputCommit, ...context } = submitted;
+        let inputChat;
+        if (inputCommit) {
+            try {
+                inputChat = await deps.restoreGenerationInput(characterId, roomId, inputCommit);
+            } catch (error) {
+                return sendInputError(res, error);
+            }
+            if (resolveRevenantPostprocessChat(context, inputChat)?.id !== roomId) return invalid();
         }
         await expireUnregisteredWorkflows();
-        // A new generation supersedes older terminal output before the new input base is captured.
         acknowledgeTerminalGenerationJobsForRoom(characterId, roomId);
         const input = {
             workflowId: randomUUID(),
@@ -78,6 +104,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             roomId,
             plan,
             context,
+            inputChat,
         };
         let result = createGenerationWorkflow(input);
         if (result.busy) {
@@ -129,7 +156,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             );
             res.status(409).send({
                 error: 'A generation workflow is already active for this room',
-                ...(hasMainJob ? { workflow: result.workflow } : {}),
+                ...(hasMainJob ? { workflow: clientWorkflow(result.workflow) } : {}),
                 ...(retryAfterMs === undefined ? {} : {
                     busyReason: 'main_job_unregistered',
                     retryAfterMs,
@@ -137,26 +164,15 @@ function installRevenantWorkflowRoutes(app, deps) {
             });
             return;
         }
-        if (context.inputCommit) {
+        if (inputCommit) {
             try {
-                const workflow = await commitWorkflowInput(
-                    result.workflow,
-                    context.inputCommit,
-                    req,
-                );
-                result = {
-                    ...result,
-                    workflow,
-                };
+                result.workflow = await commitWorkflowInput(result.workflow, inputCommit);
             } catch (error) {
                 notifyRevenantWorkflowUpdated(getGenerationWorkflow(result.workflow.workflowId));
-                res.status(error?.httpStatus || 500).send({
-                    error: error?.message || 'Failed to commit workflow input',
-                });
-                return;
+                return sendInputError(res, error);
             }
         }
-        res.send({ workflow: result.workflow });
+        res.send({ workflow: clientWorkflow(result.workflow) });
     });
 
     app.get('/api/generation/zodiacs/active', async (req, res) => {
@@ -173,7 +189,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             return;
         }
         // The pre-job window belongs to the submitting page; other browsers cannot recover it.
-        res.send({ workflow: isAwaitingMainJob(workflow, listGenerationWorkflowJobs(workflow.workflowId)) ? null : workflow });
+        res.send({ workflow: isAwaitingMainJob(workflow, listGenerationWorkflowJobs(workflow.workflowId)) ? null : clientWorkflow(workflow) });
     });
 
     app.get('/api/generation/zodiacs/:workflowId', async (req, res) => {
@@ -183,7 +199,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             sendWorkflowNotFound(res);
             return;
         }
-        res.send({ workflow });
+        res.send({ workflow: clientWorkflow(workflow) });
     });
 
     app.get('/api/generation/zodiacs/:workflowId/request-status', async (req, res) => {

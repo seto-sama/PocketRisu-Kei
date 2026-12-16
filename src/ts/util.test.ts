@@ -7,20 +7,28 @@ const mocks = vi.hoisted(() => {
     }
 })
 
-vi.mock(import('./stores.svelte'), () => ({
-    DBState: mocks.dbRef,
-    selIdState: mocks.selIdState,
-} as any))
-vi.mock(import('./storage/database.svelte'), () => ({
-    getDatabase: () => mocks.dbRef.db,
-} as any))
+vi.mock(
+    import('./stores.svelte'),
+    () =>
+        ({
+            DBState: mocks.dbRef,
+            selIdState: mocks.selIdState,
+        }) as any,
+)
+vi.mock(
+    import('./storage/database.svelte'),
+    () =>
+        ({
+            getDatabase: () => mocks.dbRef.db,
+        }) as any,
+)
 
 import { getPersonaPrompt, getUserName, getUserIcon } from './util'
 
 function setup(opts: {
     globalPersonaPrompt: string
     bindedPersona?: string
-    personas?: Array<{ id: string, personaPrompt: string }>
+    personas?: Array<{ id: string; personaPrompt: string }>
 }) {
     mocks.selIdState.selId = 0
     mocks.dbRef.db = {
@@ -28,9 +36,7 @@ function setup(opts: {
         personas: opts.personas ?? [],
         characters: [
             {
-                chats: [
-                    { bindedPersona: opts.bindedPersona ?? '' },
-                ],
+                chats: [{ bindedPersona: opts.bindedPersona ?? '' }],
             },
         ],
     }
@@ -40,10 +46,9 @@ describe('getPersonaPrompt', () => {
     it('resolves name, icon, and prompt through the same binding state', () => {
         setup({ globalPersonaPrompt: 'global prompt', bindedPersona: 'p1' })
         Object.assign(mocks.dbRef.db, {
-            username: 'Global', userIcon: 'global.png',
-            personas: [
-                { id: 'p1', name: 'Bound', icon: 'bound.png', personaPrompt: 'bound prompt' },
-            ],
+            username: 'Global',
+            userIcon: 'global.png',
+            personas: [{ id: 'p1', name: 'Bound', icon: 'bound.png', personaPrompt: 'bound prompt' }],
         })
         const values = () => [getUserName(), getUserIcon(), getPersonaPrompt()]
         expect(values()).toEqual(['Bound', 'bound.png', 'bound prompt'])

@@ -1,27 +1,23 @@
 <script lang="ts">
-    import { PencilIcon } from '@lucide/svelte';
-    import { language } from 'src/lang';
-    import IconButton from './IconButton.svelte';
-    import type { InlineEditableNameController } from './InlineEditableNameController.svelte';
+    import { PencilIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import IconButton from './IconButton.svelte'
+    import type { InlineEditableNameController } from './InlineEditableNameController.svelte'
 
     interface Props {
-        controller?: InlineEditableNameController;
-        title?: string;
-        onclick?: (event: MouseEvent) => void;
+        controller?: InlineEditableNameController
+        title?: string
+        onclick?: (event: MouseEvent) => void
     }
 
-    let {
-        controller,
-        title = language.togglePresetMenuRename,
-        onclick,
-    }: Props = $props();
+    let { controller, title = language.togglePresetMenuRename, onclick }: Props = $props()
 
     function handleClick(event: MouseEvent) {
-        if (controller) controller.startEditing(event);
+        if (controller) controller.startEditing(event)
         else {
-            event.preventDefault();
-            event.stopPropagation();
-            onclick?.(event);
+            event.preventDefault()
+            event.stopPropagation()
+            onclick?.(event)
         }
     }
 </script>
