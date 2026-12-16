@@ -1,3 +1,4 @@
+import { cloneJson } from '../../../../../shared/guardedDelta.mjs'
 import type { Chat } from '../../../storage/database.svelte.ts'
 import { applyRegexScripts } from '../../regexScriptCore.ts'
 import { createRevenantRenderer } from './headlessParser.ts'
@@ -14,7 +15,7 @@ export function runRevenantOutputTransform(
     recipe: RevenantPostprocessRecipe,
     sourceChat: Chat = recipe.chat,
 ): RevenantOutputTransformResult {
-    const chat = structuredClone(sourceChat)
+    const chat: Chat = cloneJson(sourceChat)
     const chatID = chat.message.findIndex(message => message?.chatId === recipe.messageChatId)
     // Rendering mutates `chat` in place, so variable writes carry across scripts.
     const render = createRevenantRenderer(recipe, chat)

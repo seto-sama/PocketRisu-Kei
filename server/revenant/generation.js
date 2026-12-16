@@ -1,3 +1,4 @@
+import { cloneJson } from '../../shared/guardedDelta.mjs';
 import { applyPatch } from 'fast-json-patch/index.mjs';
 import { REMOTE_HYPA_MODELS } from './hypaExecutor.js';
 
@@ -35,7 +36,7 @@ function resolveRevenantPostprocessChat(context, base) {
         || !Array.isArray(recipe.chatPatch)
     ) return undefined;
     try {
-        return applyPatch(structuredClone(base), recipe.chatPatch, true, true, true).newDocument;
+        return applyPatch(cloneJson(base), recipe.chatPatch, true, true, true).newDocument;
     } catch {
         return undefined;
     }

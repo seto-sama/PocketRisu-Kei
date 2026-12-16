@@ -1,3 +1,4 @@
+import { chatKey } from '../../../../../shared/chatShape.mjs'
 import { createRevenantGenerationHeaders, generationJsonRequest } from '../transport/client'
 import { SvelteMap } from 'svelte/reactivity'
 import { createEntityId } from 'src/ts/id'
@@ -21,12 +22,8 @@ import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 
 const activeWorkflows = new SvelteMap<string, RevenantWorkflow>()
 
-function roomKey(characterId: string, roomId: string): string {
-    return `${characterId}\u0000${roomId}`
-}
-
 function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
-    const key = roomKey(workflow.characterId, workflow.roomId)
+    const key = chatKey(workflow.characterId, workflow.roomId)
     if (workflow.status === 'active') {
         activeWorkflows.set(key, workflow)
     }
@@ -39,7 +36,7 @@ function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
 
 function forgetWorkflow(workflowId: string | undefined, characterId?: string, roomId?: string): void {
     if (characterId && roomId) {
-        const key = roomKey(characterId, roomId)
+        const key = chatKey(characterId, roomId)
         activeWorkflows.delete(key)
     }
     if (workflowId) {
@@ -249,7 +246,7 @@ export function getLocalRevenantWorkflow(
     roomId: string | undefined,
 ): RevenantWorkflow | undefined {
     if (!characterId || !roomId) return undefined
-    return activeWorkflows.get(roomKey(characterId, roomId))
+    return activeWorkflows.get(chatKey(characterId, roomId))
 }
 
 export async function getActiveRevenantWorkflow(

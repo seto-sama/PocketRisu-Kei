@@ -1,3 +1,4 @@
+import { chatKey } from '../../../shared/chatShape.mjs'
 import type { CharXEntry } from './charx'
 import type { chatProjections } from '../../../shared/chatProjections.mjs'
 import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
@@ -5,7 +6,8 @@ import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/binaryMessage'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
-import { encode, decode } from 'msgpackr/index-no-eval'
+import { Packr, decode } from 'msgpackr/index-no-eval'
+import { createMessagePackEncoder } from '../../../shared/messagePack.mjs'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from 'src/lang'
 import { alertPassword } from '../alert.svelte'
@@ -29,6 +31,7 @@ import { applyChatReadDelta, readChatSyncCursor, type ChatReadBaseline, type Cha
 import type { BookmarkCatalog, BookmarkCompatibilityResult, BookmarkTarget } from '../bookmarks/bookmarkTypes'
 import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 
+const encode = createMessagePackEncoder(Packr)
 const BOOKMARKS_API_PATH = '/api/bookmarks'
 const CLIPBOARD_API_PATH = '/api/clipboard'
 
@@ -1237,7 +1240,7 @@ export class NodeStorage {
         if (da.headers.get('x-chat-delta') === '1') decoded = applyChatReadDelta(base, decoded)
         const baseline = cloneChatValue(decoded)
         const chat = normalizeChat(decoded)
-        if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
+        if (etag) this.chatEtags.set(chatKey(chaId, chatId), etag)
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
     }
 
@@ -1312,16 +1315,16 @@ export class NodeStorage {
         if (result.error)
             throw new StorageRequestError('patchChatContent', response.status, String(result.error), result.code)
         if (typeof result.etag !== 'string') throw new Error('Chat patch response has no ETag')
-        this.chatEtags.set(`${chaId}\u0000${chatId}`, result.etag)
+        this.chatEtags.set(chatKey(chaId, chatId), result.etag)
         return { etag: result.etag }
     }
 
     getChatEtag(chaId: string, chatId: string): string | undefined {
-        return this.chatEtags.get(`${chaId}\u0000${chatId}`)
+        return this.chatEtags.get(chatKey(chaId, chatId))
     }
 
     setChatEtag(chaId: string, chatId: string, etag: string): void {
-        this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
+        this.chatEtags.set(chatKey(chaId, chatId), etag)
     }
 }
 

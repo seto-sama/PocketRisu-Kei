@@ -3,7 +3,7 @@ import { withTransaction } from './sqlite.js';
 import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js';
 import { migrateAppData } from './migrations/appDataStartup.js';
 import { createLegacyRestoreService } from './dataRestore/index.js';
-import { normalizeJSON } from './utils/json.js';
+import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { createEntityId, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { migrateDatabaseTriggers } from '../src/ts/process/triggerDeprecatedV2Migration.ts';

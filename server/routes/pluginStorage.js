@@ -1,4 +1,4 @@
-import { encode, decode } from 'msgpackr';
+import { encode, decode } from '../utils/messagePack.js';
 import { binaryBodyParser, decodeBinaryRequest } from '../utils/binaryHttp.js';
 
 function installPluginStorageRoutes(app, {

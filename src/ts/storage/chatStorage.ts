@@ -5,6 +5,7 @@ import { tick } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { DeltaSave } from './deltaSave'
 import {
+    chatKey,
     chatToStub as toChatStub,
     optionalChatMetadataFields,
     chatMetadataFields,
@@ -23,6 +24,7 @@ import {
     getChatCommitBase,
     adoptChatServerState,
     recordChatServerState,
+    releaseUnchangedChat,
     shouldPersistTrackedChat,
     markChatWorkingCopyDirty,
     rebaseChatWorkingCopy,
@@ -70,18 +72,10 @@ export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     })
 }
 
-function chatKey(chaId: string, chatId: string): string {
-    return `${chaId}/${chatId}`
-}
-
 export type ChatHydrationFailure = 'missing' | 'error'
 
 const hydrationFailures = new SvelteMap<string, ChatHydrationFailure>()
 export const chatHydrationFailures: ReadonlyMap<string, ChatHydrationFailure> = hydrationFailures
-
-export function chatHydrationKey(chaId: string, chatId: string): string {
-    return chatKey(chaId, chatId)
-}
 
 function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | null): void {
     if (failure) hydrationFailures.set(key, failure)
@@ -286,6 +280,15 @@ export function isHydrating(chaId: string, chatId: string): boolean {
 }
 
 type ChatOwner = { chaId: string; chats: Chat[] }
+
+export function unloadInactiveChat(character: ChatOwner, chatId: string) {
+    const key = chatKey(character.chaId, chatId)
+    if (hydrationInFlight.has(key) || chatSaveQueues.has(key) || chatDeltaSaves.get(key)?.hasPending) return
+    const index = character.chats.findIndex(chat => chat.id === chatId)
+    const chat = character.chats[index]
+    if (!chat || chat._placeholder || !releaseUnchangedChat(character.chaId, chat)) return
+    character.chats[index] = stubToPlaceholder(chatToStub(chat))
+}
 
 export async function ensureChatHydrated(character: ChatOwner, index: number): Promise<Chat | null> {
     const { chaId } = character

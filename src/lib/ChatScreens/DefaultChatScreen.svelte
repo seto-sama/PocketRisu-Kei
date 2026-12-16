@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { chatKey } from '../../../shared/chatShape.mjs'
     import { getChatBoundPersona } from 'src/ts/chatBindingState'
 
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
@@ -35,7 +36,6 @@
     import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation'
     import {
         chatHydrationFailures,
-        chatHydrationKey,
         chatPreviews,
         ensureChatHydrated,
         flushDirtyChatToServer,
@@ -149,7 +149,7 @@
     let activeOnboarding = $derived(currentChatReady ? getActiveOnboarding(currentCharacter) : null)
     let currentChatHydrationFailure = $derived(
         currentCharacter?.chaId && currentChatSlot?.id
-            ? chatHydrationFailures.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            ? chatHydrationFailures.get(chatKey(currentCharacter.chaId, currentChatSlot.id))
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
@@ -158,7 +158,7 @@
     })
     let currentChatPreview = $derived(
         !currentChatReady && currentCharacter?.chaId && currentChatSlot?.id
-            ? chatPreviews.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            ? chatPreviews.get(chatKey(currentCharacter.chaId, currentChatSlot.id))
             : undefined,
     )
     let currentChatFmIndex = $derived.by(() => {

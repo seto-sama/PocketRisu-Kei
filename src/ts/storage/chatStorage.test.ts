@@ -1,3 +1,4 @@
+import { chatKey } from '../../../shared/chatShape.mjs'
 import { makeTestChat } from './__testChat'
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest'
 import {
@@ -6,12 +7,20 @@ import {
     convertStubsToPlaceholders,
     mergeHydratedChatWithMetadata,
     ensureChatHydrated,
+    unloadInactiveChat,
+    withChatCommitQueue,
     chatHydrationFailures,
-    chatHydrationKey,
     chatPreviews,
     loadChatPreview,
 } from './chatStorage'
 import type { Chat } from './chatTypes'
+import {
+    beginChatGenerationProjection,
+    forgetDeletedChatState,
+    getChatServerState,
+    markChatWorkingCopyDirty,
+    recordChatServerState,
+} from './chatWorkingCopy'
 import { isChatStub, type ChatStub } from './chatStub'
 
 const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))
@@ -85,8 +94,44 @@ describe('chat metadata and placeholders', () => {
     })
 })
 
+describe('inactive chat release', () => {
+    const chaId = 'inactive-owner'
+    const chat = makeTestChat({
+        folderId: 'folder',
+        message: [{ chatId: 'msg', role: 'char', data: 'original' }],
+    })
+    afterEach(() => forgetDeletedChatState(chaId, chat.id))
+
+    test('keeps the metadata and fetches the latest body when revisited', async () => {
+        const owner = { chaId, chats: [structuredClone(chat)] }
+        recordChatServerState(chaId, chat, 'v1')
+        unloadInactiveChat(owner, chat.id)
+        expect(owner.chats[0]).toEqual(stubToPlaceholder(chatToStub(chat)))
+        expect(getChatServerState(chaId, chat.id)).toBeUndefined()
+
+        const updated = { ...chat, note: 'updated' }
+        storageMocks.fetchChatState.mockResolvedValueOnce({ chat: updated, etag: 'v2' })
+        await ensureChatHydrated(owner, 0)
+        expect(owner.chats[0]).toEqual(updated)
+    })
+
+    test.each(['untracked edit', 'dirty', 'generation', 'commit'])('retains a chat during %s', async reason => {
+        const live = structuredClone(chat)
+        const owner = { chaId, chats: [live] }
+        recordChatServerState(chaId, chat, 'v1')
+        if (reason === 'untracked edit') live.message[0].data = 'edited'
+        if (reason === 'dirty') markChatWorkingCopyDirty(chaId, chat.id)
+        if (reason === 'generation') beginChatGenerationProjection(chaId, chat, { messageChatId: 'next' })
+        const unload = () => unloadInactiveChat(owner, chat.id)
+        if (reason === 'commit') await withChatCommitQueue(chaId, chat.id, async () => unload())
+        else unload()
+        expect(owner.chats[0]).toBe(live)
+        expect(getChatServerState(chaId, chat.id)?.chat).toEqual(chat)
+    })
+})
+
 describe('chat body hydration failures', () => {
-    const failureFor = (chatId = 'c1') => chatHydrationFailures.get(chatHydrationKey('character-1', chatId))
+    const failureFor = (chatId = 'c1') => chatHydrationFailures.get(chatKey('character-1', chatId))
 
     test('records a missing body on 404 without replacing the placeholder', async () => {
         const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
@@ -136,7 +181,7 @@ describe('chat body hydration failures', () => {
         const resolveFetch = deferChatFetch()
         const tail = { messages: [{ chatId: 'm9', role: 'user', data: 'newest' }], offset: 8 }
         storageMocks.fetchChatTail.mockResolvedValue(tail)
-        const preview = () => chatPreviews.get(chatHydrationKey('character-1', 'c1'))
+        const preview = () => chatPreviews.get(chatKey('character-1', 'c1'))
 
         const pending = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(true)
@@ -156,7 +201,7 @@ describe('chat body hydration failures', () => {
         const pending = ensureChatHydrated({ chaId: 'character-2', chats }, 0)
 
         await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
-        expect(chatPreviews.get(chatHydrationKey('character-2', 'c1'))).toBeUndefined()
+        expect(chatPreviews.get(chatKey('character-2', 'c1'))).toBeUndefined()
         resolveFetch(makeTestChat())
         await pending
     })

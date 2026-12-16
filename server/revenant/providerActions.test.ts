@@ -65,9 +65,9 @@ function harness(model = preset(), executorOptions = {}) {
             ? [{ jobId: 'main-job', workflowId: workflow.workflowId, projection: { content: 'main answer' } }]
             : [],
         claimGenerationWorkflowStep: (_id: string, key: string) => {
-            if (steps[key].status !== 'pending') return null
+            if (steps[key].status !== 'pending') return false
             steps[key].status = 'running'
-            return workflow
+            return true
         },
         updateGenerationWorkflowStep: (_id: string, key: string, update: any) => {
             transitions.push(update.status)

@@ -1,8 +1,9 @@
+import { chatKey } from '../../shared/chatShape.mjs'
 export { globalFetch } from './network/globalFetch'
 import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from './util'
-import { tick } from 'svelte'
+import { tick, untrack } from 'svelte'
 import streamSaver from 'streamsaver'
 import {
     setDatabase,
@@ -26,7 +27,7 @@ import {
 } from './stores.svelte'
 import { alertError, notifyError } from './alert.svelte'
 import { sha256Hex } from 'src/ts/hash'
-import { EntityBaseline, type SaveChanges } from './storage/entityBaseline'
+import { EntityBaseline, saveFieldKeys, type SaveChanges } from './storage/entityBaseline'
 import { databaseToEntities, diffEntities, entitiesToDatabase, mergeEntityEntries } from '../../shared/entities.mjs'
 import type { EntityPatch, PatchItemResult } from './storage/nodeStorage'
 import {
@@ -36,6 +37,7 @@ import {
     isHydrating,
     saveChatToServer,
     ensureChatHydrated,
+    unloadInactiveChat,
     loadChatPreview,
     convertStubsToPlaceholders,
     setChatServerEtag,
@@ -43,6 +45,7 @@ import {
 } from './storage/chatStorage'
 import { getInitialChatLoadPages } from './chatLoadPages'
 import {
+    type ChatWorkingCopyTarget,
     acknowledgeProjectionOnlyChatConflict,
     discardAllChatWorkingCopies,
     discardAllChatGenerationProjections,
@@ -202,28 +205,27 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 new Set((character.chats ?? []).map(chat => chat?.id).filter(Boolean)),
             ]),
     )
-    const changeTracker: SaveChanges = {
-        character: [],
-        chat: [],
-        root: false,
-        botPreset: false,
-        modules: false,
-        plugins: false,
-        pluginCustomStorage: false,
+    const metadataKeys = ['root', ...Object.values(saveFieldKeys)] as const
+    function emptyChanges(): SaveChanges {
+        return {
+            character: [], chat: [], root: false, botPreset: false,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        }
     }
+    let changeTracker = emptyChanges()
 
     let patcher = new EntityBaseline()
     let acceptedEntityBaseline: Database | null = null
     function acceptPatcherBaseline() {
-        acceptedEntityBaseline = patcher.getBaselineSnapshot()
+        acceptedEntityBaseline = patcher.getBaselineView()
     }
     let acceptedEntityRevision = forageStorage.getDbRevision()
     type EntitySaveSnapshot = { base: Database; local: Database }
-    async function readEntityWorkingCopy(snapshot: EntitySaveSnapshot) {
+    async function readEntityWorkingCopy(base: Database) {
         const currentPatcher = new EntityBaseline()
-        await currentPatcher.init(snapshot.base)
+        await currentPatcher.init(base)
         await currentPatcher.set(getDatabase())
-        return currentPatcher.getBaselineSnapshot()
+        return currentPatcher.getBaselineView()
     }
     const entityDeltaSave = new DeltaSave<EntitySaveSnapshot, PatchItemResult, EntityPatch>(
         async (request, snapshot) => {
@@ -242,7 +244,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 if (!result.conflict) throw error
                 const latest = await forageStorage.getBootstrapDatabase<Database>()
                 if (!latest.database) throw error
-                snapshot.local = await readEntityWorkingCopy(snapshot)
+                snapshot.local = await readEntityWorkingCopy(snapshot.base)
                 const resolved = await chooseEntitySaveConflict(snapshot.base, snapshot.local, latest.database)
                 const pendingChanges = structuredClone(changeTracker)
                 const runtime = reconcilePendingChanges(
@@ -279,32 +281,18 @@ export async function saveDb(onReady?: () => Promise<void>) {
         await patcher.init(acceptedEntityBaseline)
     }
 
-    function hasTrackedChanges(toSave: SaveChanges) {
-        return !!(
-            toSave.botPreset ||
-            toSave.modules ||
-            toSave.plugins ||
-            toSave.pluginCustomStorage ||
-            toSave.root ||
-            toSave.character.length > 0 ||
-            toSave.chat.length > 0
-        )
+    function hasMetadataChanges(changes: SaveChanges) {
+        return changes.character.length > 0 || metadataKeys.some(key => changes[key])
+    }
+
+    function hasTrackedChanges(changes: SaveChanges) {
+        return changes.chat.length > 0 || hasMetadataChanges(changes)
     }
 
     function takeTrackedChanges() {
-        const toSave = structuredClone(changeTracker)
-        clearTrackedChanges()
-        return toSave
-    }
-
-    function clearTrackedChanges() {
-        changeTracker.character = []
-        changeTracker.chat = []
-        changeTracker.root = false
-        changeTracker.botPreset = false
-        changeTracker.modules = false
-        changeTracker.plugins = false
-        changeTracker.pluginCustomStorage = false
+        const pending = changeTracker
+        changeTracker = emptyChanges()
+        return pending
     }
 
     // Install fetched/rebased state without its reactive effects counting as local save intent.
@@ -314,7 +302,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
     ) {
         changed = false
         cancelPendingSave()
-        clearTrackedChanges()
+        changeTracker = emptyChanges()
         const previousIndex = selIdState.selId
         const previousCharacterId = getDatabase()?.characters?.[previousIndex]?.chaId
         setDatabase(data)
@@ -337,7 +325,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             ),
         )
         await tick()
-        clearTrackedChanges()
+        changeTracker = emptyChanges()
         cancelPendingSave()
     }
 
@@ -359,21 +347,17 @@ export async function saveDb(onReady?: () => Promise<void>) {
             (getDatabase()?.characters ?? []).map(character => character?.chaId).filter(Boolean),
         )
         let didInitRootEffect = false
-        let didInitBotPresetEffect = false
-        let didInitModulesEffect = false
-        let didInitPluginsEffect = false
-        let didInitPluginStorageEffect = false
         let didInitGeneralEffect = false
         let trackedActiveChatKey = ''
+        const recentChats = new Map<string, ChatWorkingCopyTarget>()
+        const recentChatLimit = 3
 
         const debounceTime = 500
         let saveTimeout: ReturnType<typeof setTimeout> | null = null
 
         function saveTimeoutExecute() {
             if (syncApplying) return
-            if (saveTimeout) {
-                clearTimeout(saveTimeout)
-            }
+            cancelPendingSave()
             saveTimeout = setTimeout(() => {
                 changed = true
             }, debounceTime)
@@ -387,10 +371,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
         function flushImmediate() {
             if (syncApplying) return
-            if (saveTimeout) {
-                clearTimeout(saveTimeout)
-                saveTimeout = null
-            }
+            cancelPendingSave()
             changed = true
             void triggerSave()
             void flushServerDbKeepalive()
@@ -402,13 +383,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
         $effect(() => {
             for (const key in DBState.db) {
-                if (
-                    key !== 'characters' &&
-                    key !== 'botPresets' &&
-                    key !== 'modules' &&
-                    key !== 'plugins' &&
-                    key !== 'pluginCustomStorage'
-                ) {
+                if (key !== 'characters' && !Object.hasOwn(saveFieldKeys, key)) {
                     visitClientWritableRootValues(key, DBState.db[key], deepTouch)
                 }
             }
@@ -419,53 +394,24 @@ export async function saveDb(onReady?: () => Promise<void>) {
             changeTracker.root = true
             saveTimeoutExecute()
         })
-        $effect(() => {
-            void DBState.db.activePromptPresetId
-            try {
-                deepTouch(DBState.db.botPresets)
-            } catch (e) {
-                console.warn('[Save] deepTouch(botPresets) failed:', e)
-                return
-            }
-            if (!didInitBotPresetEffect) {
-                didInitBotPresetEffect = true
-                return
-            }
-            changeTracker.botPreset = true
-            saveTimeoutExecute()
-        })
-        $effect(() => {
-            try {
-                deepTouch(DBState.db.modules)
-            } catch (e) {
-                console.warn('[Save] deepTouch(modules) failed:', e)
-                return
-            }
-            if (!didInitModulesEffect) {
-                didInitModulesEffect = true
-                return
-            }
-            changeTracker.modules = true
-            saveTimeoutExecute()
-        })
-        $effect(() => {
-            deepTouch(DBState.db.plugins)
-            if (!didInitPluginsEffect) {
-                didInitPluginsEffect = true
-                return
-            }
-            changeTracker.plugins = true
-            saveTimeoutExecute()
-        })
-        $effect(() => {
-            deepTouch(DBState.db.pluginCustomStorage)
-            if (!didInitPluginStorageEffect) {
-                didInitPluginStorageEffect = true
-                return
-            }
-            changeTracker.pluginCustomStorage = true
-            saveTimeoutExecute()
-        })
+        for (const [field, key] of Object.entries(saveFieldKeys)) {
+            let initialized = false
+            $effect(() => {
+                if (field === 'botPresets') void DBState.db.activePromptPresetId
+                try {
+                    deepTouch(DBState.db[field])
+                } catch (error) {
+                    console.warn(`[Save] deepTouch(${field}) failed:`, error)
+                    return
+                }
+                if (!initialized) {
+                    initialized = true
+                    return
+                }
+                changeTracker[key] = true
+                saveTimeoutExecute()
+            })
+        }
         $effect(() => {
             const currentCharacterIds = (DBState?.db?.characters ?? [])
                 .map(character => character?.chaId)
@@ -483,24 +429,24 @@ export async function saveDb(onReady?: () => Promise<void>) {
             }
             knownCharacterIds = currentCharacterIdSet
 
-            if (DBState?.db?.characters?.[selIdState.selId]) {
-                const activeCharacter = DBState.db.characters[selIdState.selId]
-                for (const key in DBState.db.characters[selIdState.selId]) {
+            const activeCharacter = DBState?.db?.characters?.[selIdState.selId]
+            if (activeCharacter) {
+                for (const key in activeCharacter) {
                     // Chat bodies use their own save queue.
                     if (key !== 'chats' && isClientWritableCharacterField(key)) {
-                        deepTouch(DBState.db.characters[selIdState.selId][key])
+                        deepTouch(activeCharacter[key])
                     }
                 }
                 deepTouch(
-                    DBState.db.characters[selIdState.selId].chats.map(c => ({
+                    activeCharacter.chats.map(c => ({
                         id: c.id,
                         name: c.name,
                         lastDate: c.lastDate,
                         folderId: c.folderId,
                     })),
                 )
-                if (changeTracker.character[0] !== DBState.db.characters[selIdState.selId]?.chaId) {
-                    changeTracker.character.unshift(DBState.db.characters[selIdState.selId]?.chaId)
+                if (changeTracker.character[0] !== activeCharacter.chaId) {
+                    changeTracker.character.unshift(activeCharacter.chaId)
                 }
                 if (!syncApplying) {
                     const knownChatIds = knownChatIdsByCharacter.get(activeCharacter.chaId) ?? new Set<string>()
@@ -532,7 +478,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
             const activeChaId = activeChar?.chaId ?? ''
             const activeChatId = activeChat?.id ?? ''
-            const activeKey = activeChaId && activeChatId ? `${activeChaId}|${activeChatId}` : ''
+            const activeKey = activeChaId && activeChatId ? chatKey(activeChaId, activeChatId) : ''
 
             if (!activeKey) {
                 trackedActiveChatKey = ''
@@ -544,6 +490,16 @@ export async function saveDb(onReady?: () => Promise<void>) {
             // Selecting a different chat establishes a new baseline; only later edits are dirty.
             if (trackedActiveChatKey !== activeKey) {
                 trackedActiveChatKey = activeKey
+                recentChats.delete(activeKey)
+                recentChats.set(activeKey, { characterId: activeChaId, chatId: activeChatId })
+                if (recentChats.size > recentChatLimit) {
+                    const [key, oldest] = recentChats.entries().next().value!
+                    recentChats.delete(key)
+                    untrack(() => {
+                        const owner = getDatabase().characters.find(char => char.chaId === oldest.characterId)
+                        if (owner) unloadInactiveChat(owner, oldest.chatId)
+                    })
+                }
                 return
             }
 
@@ -598,10 +554,8 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
         let nextBaseline = data
         if (acceptedEntityBaseline && !options?.authoritativeChatReset) {
-            const localPatcher = new EntityBaseline()
-            await localPatcher.init(acceptedEntityBaseline)
-            await localPatcher.set(getDatabase())
-            const reconciled = reconcilePendingChanges(acceptedEntityBaseline, localPatcher.getBaselineSnapshot(), data)
+            const local = await readEntityWorkingCopy(acceptedEntityBaseline)
+            const reconciled = reconcilePendingChanges(acceptedEntityBaseline, local, data)
             data = reconciled.mergedValue
             nextBaseline = reconciled.baseline
         }
@@ -639,61 +593,34 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
     })
 
-    function mergeTrackedChanges(target: SaveChanges, toSave: SaveChanges) {
-        target.character = [...new Set([...toSave.character, ...target.character])]
-        const chatSeen = new Set<string>()
-        target.chat = [...toSave.chat, ...target.chat].filter(chatPair => {
-            const key = `${chatPair?.[0] ?? ''}|${chatPair?.[1] ?? ''}`
-            if (chatSeen.has(key)) {
-                return false
-            }
-            chatSeen.add(key)
-            return true
-        })
-        target.botPreset = target.botPreset || toSave.botPreset
-        target.modules = target.modules || toSave.modules
-        target.plugins = target.plugins || toSave.plugins
-        target.pluginCustomStorage = target.pluginCustomStorage || toSave.pluginCustomStorage
-        target.root = target.root || toSave.root
+    function requeueChats(chats: SaveChanges['chat']) {
+        const pairs = [...chats, ...changeTracker.chat]
+        changeTracker.chat = [...new Map(pairs.map(pair => [chatKey(...pair), pair])).values()]
     }
 
     function requeueTrackedChanges(toSave: SaveChanges) {
-        mergeTrackedChanges(changeTracker, toSave)
+        changeTracker.character = [...new Set([...toSave.character, ...changeTracker.character])]
+        requeueChats(toSave.chat)
+        for (const key of metadataKeys) changeTracker[key] ||= toSave[key]
     }
 
     function collectChatsToPersist(db: Database, toSave: SaveChanges): [string, string][] {
-        const chatsToPersist: [string, string][] = []
-        const seen = new Set<string>()
-        const pushChat = (chaId: string, chatId: string) => {
-            if (!chaId || !chatId) return
-            const key = `${chaId}|${chatId}`
-            if (seen.has(key)) return
-            seen.add(key)
-            chatsToPersist.push([chaId, chatId])
+        const chats = new Map<string, [string, string]>()
+        function add(chaId: string, chatId: string) {
+            if (chaId && chatId) chats.set(chatKey(chaId, chatId), [chaId, chatId])
         }
 
-        for (const [chaId, chatId] of toSave.chat) pushChat(chaId, chatId)
-        for (const target of listDirtyChatWorkingCopies()) pushChat(target.characterId, target.chatId)
+        for (const pair of toSave.chat) add(...pair)
+        for (const target of listDirtyChatWorkingCopies()) add(target.characterId, target.chatId)
+        const changedCharacters = new Set(toSave.character)
         for (const character of db.characters) {
-            if (knownChatIdsByCharacter.has(character.chaId)) continue
+            const known = knownChatIdsByCharacter.get(character.chaId)
+            if (known && !changedCharacters.has(character.chaId)) continue
             for (const chat of character.chats ?? []) {
-                if (chat?.id && !chat._placeholder) pushChat(character.chaId, chat.id)
+                if (chat?.id && !chat._placeholder && !known?.has(chat.id)) add(character.chaId, chat.id)
             }
         }
-
-        for (const chaId of toSave.character) {
-            const char = db.characters.find(c => c?.chaId === chaId)
-            if (!char) continue
-            const knownChatIds = knownChatIdsByCharacter.get(chaId) ?? new Set<string>()
-            for (const chat of char.chats ?? []) {
-                if (!chat?.id || chat._placeholder) continue
-                if (!knownChatIds.has(chat.id)) {
-                    pushChat(chaId, chat.id)
-                }
-            }
-        }
-
-        return chatsToPersist
+        return [...chats.values()]
     }
 
     function updateKnownChatsAfterSuccessfulSave() {
@@ -757,15 +684,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         for (const [chaId, chatId] of existingCharacterChats) {
             await persistChat(chaId, chatId)
         }
-        const hasMetadataChanges = !!(
-            toSave.root ||
-            toSave.botPreset ||
-            toSave.modules ||
-            toSave.plugins ||
-            toSave.pluginCustomStorage ||
-            toSave.character.length > 0
-        )
-        if (failedChats.length > 0 && !hasMetadataChanges) {
+        if (failedChats.length > 0 && !hasMetadataChanges(toSave)) {
             throw new ChatSaveError(failedChats, false, chatErrors)
         }
 
@@ -773,7 +692,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         const patchData = await patcher.set(db, forceFullWrite ? undefined : toSave)
         if (patchData.operations.length > 0) {
             try {
-                const baseline = patcher.getBaselineSnapshot()
+                const baseline = patcher.getBaselineView()
                 await entityDeltaSave.save(
                     { operations: patchData.operations },
                     {
@@ -843,15 +762,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 }
             } catch (error) {
                 if (error instanceof ChatSaveError && error.metadataSaved) {
-                    const failedKeys = new Set(
-                        error.failedChats.map(([characterId, chatId]) => `${characterId}|${chatId}`),
-                    )
-                    changeTracker.chat = [
-                        ...error.failedChats,
-                        ...changeTracker.chat.filter(
-                            ([characterId, chatId]) => !failedKeys.has(`${characterId}|${chatId}`),
-                        ),
-                    ]
+                    requeueChats(error.failedChats)
                 } else {
                     requeueTrackedChanges(toSave)
                 }
@@ -899,12 +810,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
         for (const target of options?.chatTargets ?? []) {
             if (!target.characterId || !target.chatId) continue
-            changeTracker.chat = [
-                [target.characterId, target.chatId],
-                ...changeTracker.chat.filter(
-                    ([characterId, chatId]) => characterId !== target.characterId || chatId !== target.chatId,
-                ),
-            ]
+            requeueChats([[target.characterId, target.chatId]])
         }
         changed = true
         await tick()

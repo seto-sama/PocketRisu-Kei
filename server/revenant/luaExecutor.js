@@ -1,3 +1,4 @@
+import { cloneJson } from '../../shared/guardedDelta.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -51,7 +52,7 @@ async function executeRevenantLua(options) {
         actionNamespace = 'lua',
     } = options;
     let data = options.data;
-    let chat = structuredClone(options.chat || recipe.chat);
+    let chat = cloneJson(options.chat || recipe.chat);
     const foregroundEffects = [];
     const mutations = {};
     const lowLevelAccess = options.lowLevelAccess ?? recipe.character?.lowLevelAccess === true;

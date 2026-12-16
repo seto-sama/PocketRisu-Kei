@@ -1,3 +1,4 @@
+import { chatKey } from '../../shared/chatShape.mjs'
 import { entityKey } from '../../shared/entities.mjs'
 import type { EntityTarget } from './storage/nodeStorage'
 import { awaitChatGenerationCanonical } from './storage/chatWorkingCopy'
@@ -5,7 +6,7 @@ import { forageStorage } from './storage/autoStorage'
 import { getSyncClientId } from './storage/nodeStorage'
 import { finishRevenantWorkflowRequestStatuses } from './process/revenant/jobStatus'
 import { emitRevenantWorkflowSyncReady, emitRevenantWorkflowUpdate } from './process/revenant/workflow'
-import { reconcileServerDatabase, syncChatKey, type SyncChatTarget } from './sync/databaseSync'
+import { reconcileServerDatabase, type SyncChatTarget } from './sync/databaseSync'
 import { refreshBookmarkCatalog } from './bookmarks/bookmarkService.svelte'
 import { refreshKeiClipboard } from './clipboard/keiClipboard.svelte'
 import {
@@ -199,7 +200,7 @@ function handleSyncMessage(message: SyncMessage) {
     }
     for (const chat of message.chats ?? []) {
         if (chat.characterId && chat.chatId) {
-            const key = syncChatKey(chat.characterId, chat.chatId)
+            const key = chatKey(chat.characterId, chat.chatId)
             pendingChats.add(key)
             if (isTerminalCanonicalReason(message.reason)) {
                 pendingTerminalCanonicalChats.add(key)
@@ -221,7 +222,7 @@ export function startSyncReceiver() {
         }
         if (!target?.characterId) pendingAllEntities = true
         if (target?.characterId && target?.chatId) {
-            const key = syncChatKey(target.characterId, target.chatId)
+            const key = chatKey(target.characterId, target.chatId)
             pendingChats.add(key)
             if (target.terminalCanonical === true) pendingTerminalCanonicalChats.add(key)
         }

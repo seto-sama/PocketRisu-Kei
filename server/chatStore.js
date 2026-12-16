@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import API_ERROR_CODES from '../shared/apiErrorCodes.json' with { type: 'json' };
-import { normalizeJSON } from './utils/json.js';
+import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts';
 import { assertChatIdentity, optionalChatMetadataFields, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { EntityIdValidationError } from '../shared/entityIds.mjs';
 import { readChatCompatibility, stripChatCompatibility } from './bookmarkStore.js';
@@ -8,7 +8,6 @@ import {
     ChatResultMergeConflict,
     mergeGenerationChatResult,
 } from './revenant/chatResultMerge.js';
-import { resolveRevenantPostprocessRecipe } from './revenant/generation.js';
 import { applyDelta, DeltaConflictError, DeltaValidationError } from '../shared/guardedDelta.mjs';
 
 const MISSING_CHAT_ETAG = 'missing';
@@ -146,7 +145,7 @@ function createCanonicalChatService(options) {
                     baseChat,
                     chat,
                     current.chat,
-                    resolveRevenantPostprocessRecipe(workflow.context, baseChat),
+                    workflow.context?.postprocess,
                     workflow.steps?.find(step => step.key === 'message.materialize')?.metadata?.responses,
                 );
             } catch (error) {

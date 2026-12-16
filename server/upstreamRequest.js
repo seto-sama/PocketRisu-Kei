@@ -1,5 +1,5 @@
 import { fetchWithRequestTimeout } from '../shared/requestTimeout.mjs';
-import { get_encoding } from '@dqbd/tiktoken';
+import { getO200kEncoding } from './openAIEncoding.js';
 import { fetch } from 'undici';
 import echoJson from '../src/ts/preset/registry/bundled/profiles/developer/echo.json' with { type: 'json' };
 import { createOutboundPolicy, OutboundTargetBlockedError } from './outboundPolicy.js';
@@ -8,8 +8,6 @@ const defaultOutboundPolicy = createOutboundPolicy();
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const BODY_HEADERS = ['content-type', 'content-length', 'content-encoding', 'content-language', 'content-location'];
-
-let echoTokenizer;
 
 const BLOCKED_REQUEST_HEADERS = new Set([
     'host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive',
@@ -184,8 +182,8 @@ async function executeEchoProviderRequest(arg) {
     const streaming = input.stream === true;
     const tokensPerSecond = Number.isFinite(input.tokensPerSecond)
         ? Math.max(1, input.tokensPerSecond) : echoDefaults.echoTokensPerSecond;
-    const tokens = streaming
-        ? (echoTokenizer ??= get_encoding('o200k_base')).encode(message, [], []) : undefined;
+    const echoTokenizer = streaming ? getO200kEncoding() : undefined;
+    const tokens = echoTokenizer?.encode(message, [], []);
     const body = new ReadableStream({
         async start(controller) {
             try {

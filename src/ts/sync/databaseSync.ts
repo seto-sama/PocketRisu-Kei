@@ -1,3 +1,4 @@
+import { chatKey } from '../../../shared/chatShape.mjs'
 import { databaseToEntities, entitiesToDatabase, mergeEntityEntries, entityKey } from '../../../shared/entities.mjs'
 import type { EntityTarget } from '../storage/nodeStorage'
 import { getDatabase, type character as Character, type Database } from '../storage/database.svelte'
@@ -48,20 +49,16 @@ async function applySyncedDatabase(data: Database, etag: string | null, options?
     await syncedDatabaseHandler(data, etag, options)
 }
 
-export function syncChatKey(characterId: string, chatId: string) {
-    return `${characterId}\u0000${chatId}`
-}
-
 /** Apply fetched bodies against the live edits at installation time, after queued saves settle. */
 export function reconcileHydratedChats(remote: Database, targets: SyncChatTarget[]) {
-    const fetched = new Map(targets.map(target => [syncChatKey(target.characterId, target.chatId), target]))
+    const fetched = new Map(targets.map(target => [chatKey(target.characterId, target.chatId), target]))
     const localCharacters = new Map(getDatabase().characters.map(character => [character.chaId, character]))
     for (const character of remote.characters ?? []) {
         const localChats = new Map((localCharacters.get(character.chaId)?.chats ?? []).map(chat => [chat.id, chat]))
         character.chats = character.chats.map(chat => {
             const live = localChats.get(chat.id)
             if (!live || live._placeholder) return chat
-            const target = fetched.get(syncChatKey(character.chaId, chat.id))
+            const target = fetched.get(chatKey(character.chaId, chat.id))
             if (!target || chat._placeholder) return mergeHydratedChatWithMetadata(live, chat)
             if (target.read && !target.read.isCurrent()) {
                 window.dispatchEvent(
@@ -121,14 +118,14 @@ export async function reconcileServerDatabase(
             const remoteChat = character.chats[index]
             if (!remoteChat?.id) continue
             const localChat = localChats.get(remoteChat.id)
-            const chatKey = syncChatKey(character.chaId, remoteChat.id)
+            const key = chatKey(character.chaId, remoteChat.id)
             const generationProjectionActive = isChatGenerationProjectionActive(character.chaId, remoteChat.id)
             const acceptsTargetedCanonical = generationProjectionActive
-                ? canApplyChatGenerationCanonical(character.chaId, remoteChat.id, terminalCanonicalChats.has(chatKey))
+                ? canApplyChatGenerationCanonical(character.chaId, remoteChat.id, terminalCanonicalChats.has(key))
                 : true
             const loaded = localChat && !localChat._placeholder
             const shouldHydrate =
-                (changedChats.has(chatKey) &&
+                (changedChats.has(key) &&
                     acceptsTargetedCanonical &&
                     (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))) ||
                 ((refreshAllChats || refresh.reconnect) && loaded)
@@ -140,7 +137,7 @@ export async function reconcileServerDatabase(
                     serverAppliedChats.push({
                         characterId: character.chaId,
                         chatId: remoteChat.id,
-                        terminalCanonical: terminalCanonicalChats.has(chatKey),
+                        terminalCanonical: terminalCanonicalChats.has(key),
                         read: getFetchedChatState(full),
                     })
                 }

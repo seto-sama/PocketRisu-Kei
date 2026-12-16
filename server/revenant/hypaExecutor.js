@@ -1,4 +1,4 @@
-import { get_encoding } from '@dqbd/tiktoken';
+import { getO200kEncoding } from '../openAIEncoding.js';
 import { selectHypaSummaries } from '../../shared/hypaSelection.mjs';
 import { createTokenEncoder } from '../../src/ts/tokenizerCore.ts';
 import { loadTokenizerConfig } from '../tokenizerAssets.js';
@@ -11,7 +11,7 @@ const REMOTE_HYPA_MODELS = new Set([
 ]);
 
 const encodeWithTokenizer = createTokenEncoder({
-    loadTiktoken: async () => get_encoding('o200k_base'),
+    loadTiktoken: async () => getO200kEncoding(),
     loadTokenizerConfig,
 });
 

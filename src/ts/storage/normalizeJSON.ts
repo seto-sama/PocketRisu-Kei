@@ -17,14 +17,7 @@ export function normalizeJSON(value: unknown, seen?: WeakSet<object>): JsonValue
     seen.add(value)
     if (Array.isArray(value)) {
         const result: JsonValue[] = []
-        for (const item of value) {
-            if (item === undefined) {
-                result.push(null)
-            } else {
-                const normalized = normalizeJSON(item, seen)
-                result.push(normalized === undefined ? null : normalized)
-            }
-        }
+        for (const item of value) result.push(normalizeJSON(item, seen) ?? null)
         seen.delete(value)
         return result
     }

@@ -5,6 +5,10 @@ export const chatMetadataFields = persistenceShape.chatMetadataFields
 export const runtimeOnlyChatFields = persistenceShape.runtimeOnlyChatFields
 export const optionalChatMetadataFields = chatMetadataFields.filter(field => field !== 'id' && field !== 'name')
 
+export function chatKey(characterId, chatId) {
+    return `${characterId}\u0000${chatId}`
+}
+
 export function assertChatIdentity(chat, chatId) {
     if (!chat || typeof chatId !== 'string' || !chatId || chat.id !== chatId || !Array.isArray(chat.message)) {
         throw new EntityIdValidationError('Chat must preserve its id and message list')
