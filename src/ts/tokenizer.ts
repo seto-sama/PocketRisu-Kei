@@ -5,30 +5,8 @@ import { risuChatParser } from './parser/cbsParser'
 import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from './process/models/modelString'
 import type { ModelPreset, RegistryTokenizer } from './preset/types'
 import { getRecentChatToken } from './chatContextTokens'
-import { createTokenEncoder, type EncodedTokens } from './tokenizerCore'
+import { createTokenEncoder } from './tokenizerCore'
 import { sleep } from './sleep'
-
-const MAX_CACHE_SIZE = 1500
-
-const encodeCache = new Map<string, EncodedTokens>()
-
-function getCachedEncoding(key: string): EncodedTokens | undefined {
-    const value = encodeCache.get(key)
-    if (value === undefined) return undefined
-
-    encodeCache.delete(key)
-    encodeCache.set(key, value)
-    return value
-}
-
-function setCachedEncoding(key: string, value: EncodedTokens): void {
-    encodeCache.delete(key)
-    encodeCache.set(key, value)
-
-    if (encodeCache.size > MAX_CACHE_SIZE) {
-        encodeCache.delete(encodeCache.keys().next().value!)
-    }
-}
 
 export const tokenizerList = [
     ['tik', 'Tiktoken'],
@@ -44,32 +22,41 @@ function getEffectiveRevenantTokenizer(): RegistryTokenizer {
 
 export const encodeWithTokenizer = createTokenEncoder({
     async loadTiktoken() {
-        const [{ Tiktoken }, o200k] = await Promise.all([import('@dqbd/tiktoken'), import('src/etc/o200k_base.json')])
-        return new Tiktoken(o200k.bpe_ranks, o200k.special_tokens, o200k.pat_str)
+        const { get_encoding } = await import('@dqbd/tiktoken')
+        return get_encoding('o200k_base')
     },
     loadTokenizerConfig: async file => (await fetch('/' + file)).json(),
 })
 
-export function encode(data: string): Promise<EncodedTokens> {
-    return encodeCached(data, getEffectiveRevenantTokenizer())
-}
+// Bound the text retained by the count cache, including long prompts.
+const MAX_COUNT_ENTRIES = 1500
+const MAX_COUNT_CHARS = 1024 * 1024
+const tokenCounts = new Map<string, number>()
+let cachedChars = 0
 
-async function encodeCached(data: string, tokenizer: string): Promise<EncodedTokens> {
-    const cacheKey = `${data}::${tokenizer}`
-    const cachedResult = getCachedEncoding(cacheKey)
-    if (cachedResult !== undefined) {
-        return cachedResult
+async function countTokens(data: string, tokenizer: string) {
+    const key = `${tokenizer}::${data}`
+    const cached = tokenCounts.get(key)
+    if (cached !== undefined) {
+        tokenCounts.delete(key)
+        tokenCounts.set(key, cached)
+        return cached
     }
 
-    const result = await encodeWithTokenizer(data, tokenizer)
-    setCachedEncoding(cacheKey, result)
-
-    return result
+    const count = (await encodeWithTokenizer(data, tokenizer)).length
+    if (key.length > MAX_COUNT_CHARS || tokenCounts.has(key)) return count
+    tokenCounts.set(key, count)
+    cachedChars += key.length
+    while (tokenCounts.size > MAX_COUNT_ENTRIES || cachedChars > MAX_COUNT_CHARS) {
+        const oldest = tokenCounts.keys().next().value!
+        tokenCounts.delete(oldest)
+        cachedChars -= oldest.length
+    }
+    return count
 }
 
-export async function tokenize(data: string) {
-    const encoded = await encode(data)
-    return encoded.length
+export function tokenize(data: string) {
+    return countTokens(data, getEffectiveRevenantTokenizer())
 }
 
 export async function tokenizeAccurate(data: string | null | undefined, consistantChar?: boolean) {
@@ -77,8 +64,7 @@ export async function tokenizeAccurate(data: string | null | undefined, consista
         tokenizeAccurate: true,
         consistantChar: consistantChar,
     })
-    const encoded = await encode(data)
-    return encoded.length
+    return tokenize(data)
 }
 
 export class ChatTokenizer {
@@ -98,8 +84,8 @@ export class ChatTokenizer {
             tokenizer: this.tokenizerOverride || getEffectiveRevenantTokenizer(),
         }
     }
-    private encodeText(data: string) {
-        return encodeCached(data, this.tokenizerOverride || getEffectiveRevenantTokenizer())
+    private countText(data: string) {
+        return countTokens(data, this.tokenizerOverride || getEffectiveRevenantTokenizer())
     }
     async tokenizeChat(
         data: OpenAIChat,
@@ -107,9 +93,9 @@ export class ChatTokenizer {
             countThoughts?: boolean
         } = {},
     ) {
-        let encoded = (await this.encodeText(data.content)).length + this.chatAdditionalTokens
+        let encoded = (await this.countText(data.content)) + this.chatAdditionalTokens
         if (data.name && this.useName === 'name') {
-            encoded += (await this.encodeText(data.name)).length + 1
+            encoded += (await this.countText(data.name)) + 1
         }
         if (data.multimodals && data.multimodals.length > 0) {
             for (const multimodal of data.multimodals) {
@@ -118,7 +104,7 @@ export class ChatTokenizer {
         }
         if (data.thoughts && data.thoughts.length > 0 && args.countThoughts) {
             for (const thought of data.thoughts) {
-                encoded += (await this.encodeText(thought)).length + 1
+                encoded += (await this.countText(thought)) + 1
             }
         }
         return encoded

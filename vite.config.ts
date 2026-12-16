@@ -48,7 +48,6 @@ export default defineConfig({
   clearScreen: false,
   build: {
     sourcemap: true,
-    // The tiktoken vocabulary chunk is large but lazy-loaded.
     chunkSizeWarningLimit: 2500,
     rolldownOptions: {
       ...rolldownOptions,

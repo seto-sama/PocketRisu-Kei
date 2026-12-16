@@ -529,7 +529,7 @@
   },
   "src/ts/process/revenant/chatGeneration.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 4
     }
   },
   "src/ts/process/revenant/jobStatus.test.ts": {
