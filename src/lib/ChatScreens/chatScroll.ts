@@ -25,11 +25,7 @@ export const CHAT_HISTORY_LOAD_THRESHOLD = 100
 
 type ChatScrollMode = 'bottom-follow' | 'history-read'
 
-function getScrollDistanceFromBottom(
-    scrollTop: number,
-    scrollHeight: number,
-    clientHeight: number,
-) {
+function getScrollDistanceFromBottom(scrollTop: number, scrollHeight: number, clientHeight: number) {
     return Math.max(0, scrollHeight - clientHeight - scrollTop)
 }
 
@@ -39,8 +35,7 @@ function isChatScrolledToBottom(
     clientHeight: number,
     epsilon = BOTTOM_EPSILON,
 ) {
-    return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight)
-        <= Math.max(0, epsilon)
+    return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight) <= Math.max(0, epsilon)
 }
 
 export function isChatNearBottom(
@@ -49,8 +44,7 @@ export function isChatNearBottom(
     clientHeight: number,
     threshold = CHAT_NEAR_BOTTOM_THRESHOLD,
 ) {
-    return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight)
-        <= Math.max(0, threshold)
+    return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight) <= Math.max(0, threshold)
 }
 
 function normalizeScrollPhaseHeight(height: number, devicePixelRatio: number) {
@@ -72,7 +66,7 @@ type PreserveElementOptions = {
 const LANDMARK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, summary, td'
 
 // Source and translation aliases reconnect the reading position after a view replaces the DOM.
-type Landmark = Map<string, { occurrence: number, position: number }>
+type Landmark = Map<string, { occurrence: number; position: number }>
 
 type LandmarkKey = {
     text: string
@@ -82,7 +76,7 @@ type LandmarkKey = {
 
 type LandmarkUnit = {
     rect: () => DOMRect
-    aliases: { text: string, start: () => DOMRect | null }[]
+    aliases: { text: string; start: () => DOMRect | null }[]
 }
 
 type LayoutAnchor = {
@@ -95,11 +89,12 @@ type LayoutAnchor = {
 }
 
 function textNodesOf(nodes: Node[]) {
-    return nodes.flatMap((root) => {
+    return nodes.flatMap(root => {
         if (root instanceof Text) return [root]
         const texts: Text[] = []
         const walker = root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) texts.push(node)
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null)
+            texts.push(node)
         return texts
     })
 }
@@ -144,7 +139,7 @@ function blockUnit(block: Element): LandmarkUnit {
 
 // Bilingual source lines stay grouped with their following narration.
 function quoteUnits(block: Element): LandmarkUnit[] {
-    const segments: { nodes: Node[], line: boolean }[] = []
+    const segments: { nodes: Node[]; line: boolean }[] = []
     let run: Node[] = []
     const endRun = () => {
         if (run.some(node => node.textContent?.trim())) segments.push({ nodes: run, line: false })
@@ -152,7 +147,9 @@ function quoteUnits(block: Element): LandmarkUnit[] {
     }
     for (const node of block.childNodes) {
         const line = node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR)
-        const quote = node instanceof Element && (node.matches(QUOTE_BLOCK_SELECTOR) || !!node.querySelector(QUOTE_BLOCK_SELECTOR))
+        const quote =
+            node instanceof Element &&
+            (node.matches(QUOTE_BLOCK_SELECTOR) || !!node.querySelector(QUOTE_BLOCK_SELECTOR))
         if (!line && !quote) {
             run.push(node)
             continue
@@ -222,10 +219,7 @@ export type ChatScrollController = {
     scrollToElement(element: HTMLElement, options: ScrollElementOptions): void
     scrollToEdge(edge: 'top' | 'bottom', behavior: ScrollBehavior): void
     navigateMessage(direction: 'prev' | 'next', behavior?: ScrollBehavior): void
-    preserveElementPosition(
-        element: HTMLElement,
-        options?: PreserveElementOptions,
-    ): () => void
+    preserveElementPosition(element: HTMLElement, options?: PreserveElementOptions): () => void
     preserveViewportPosition(options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
     preserveVisibleElement(element: HTMLElement, options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
     destroy(): void
@@ -240,16 +234,15 @@ export interface ChatResponseSnapshot {
     isResponding: boolean
 }
 
-export function didNewResponseComplete(
-    previous: ChatResponseSnapshot | null,
-    current: ChatResponseSnapshot,
-): boolean {
-    if (!previous
-        || previous.roomKey !== current.roomKey
-        || !current.isCharacterResponse
-        || !current.messageKey
-        || !current.hasContent
-        || current.isResponding) {
+export function didNewResponseComplete(previous: ChatResponseSnapshot | null, current: ChatResponseSnapshot): boolean {
+    if (
+        !previous ||
+        previous.roomKey !== current.roomKey ||
+        !current.isCharacterResponse ||
+        !current.messageKey ||
+        !current.hasContent ||
+        current.isResponding
+    ) {
         return false
     }
 
@@ -274,9 +267,7 @@ export function getCompletedResponseAction(options: {
     return 'none'
 }
 
-export function createChatScrollController(
-    container: HTMLElement,
-): ChatScrollController {
+export function createChatScrollController(container: HTMLElement): ChatScrollController {
     let destroyed = false
     let layoutFrame = 0
     let mode: ChatScrollMode = 'bottom-follow'
@@ -297,28 +288,23 @@ export function createChatScrollController(
         mode = nextMode
         container.toggleAttribute(HISTORY_READ_ATTRIBUTE, nextMode === 'history-read')
     }
-    const isAtBottom = () => isChatScrolledToBottom(
-        container.scrollTop,
-        container.scrollHeight,
-        container.clientHeight,
-    )
+    const isAtBottom = () => isChatScrolledToBottom(container.scrollTop, container.scrollHeight, container.clientHeight)
 
     const latestLayoutAnchor = () => {
         const anchors = [...layoutAnchors.values()]
         return anchors.at(-1) ?? persistentAnchor
     }
 
-    const directChildWithAttribute = (attribute: string) => Array.from(container.children)
-        .find((element): element is HTMLElement => element instanceof HTMLElement
-            && element.hasAttribute(attribute))
+    const directChildWithAttribute = (attribute: string) =>
+        Array.from(container.children).find(
+            (element): element is HTMLElement => element instanceof HTMLElement && element.hasAttribute(attribute),
+        )
 
     const nativeBottomAnchor = () => directChildWithAttribute(NATIVE_BOTTOM_ANCHOR_ATTRIBUTE)
     const scrollPhaseElement = () => directChildWithAttribute(SCROLL_PHASE_ATTRIBUTE)
 
-    const followsNativeBottomAnchor = () => mode === 'bottom-follow'
-        && !latestLayoutAnchor()
-        && Boolean(nativeBottomAnchor())
-        && isAtBottom()
+    const followsNativeBottomAnchor = () =>
+        mode === 'bottom-follow' && !latestLayoutAnchor() && Boolean(nativeBottomAnchor()) && isAtBottom()
 
     const alignScrollPhase = (targetTop?: number) => {
         const phaseElement = scrollPhaseElement()
@@ -335,14 +321,10 @@ export function createChatScrollController(
 
         // Firefox rasterizes at the content's physical pixel phase; align it to avoid alternating device rows.
         const containerRect = container.getBoundingClientRect()
-        const contentEdge = targetTop ?? (bottomAnchor.getBoundingClientRect().bottom
-            - containerRect.top
-            + container.scrollTop)
+        const contentEdge =
+            targetTop ?? bottomAnchor.getBoundingClientRect().bottom - containerRect.top + container.scrollTop
         const currentHeight = phaseElement.getBoundingClientRect().height
-        const nextHeight = normalizeScrollPhaseHeight(
-            currentHeight - contentEdge,
-            globalThis.devicePixelRatio,
-        )
+        const nextHeight = normalizeScrollPhaseHeight(currentHeight - contentEdge, globalThis.devicePixelRatio)
         if (Math.abs(nextHeight - currentHeight) <= SCROLL_PHASE_EPSILON) return false
         phaseElement.style.height = `${nextHeight}px`
         return true
@@ -385,16 +367,16 @@ export function createChatScrollController(
         if (landmark) {
             // Prefer the paragraph that started closest above the viewport.
             const viewTop = container.getBoundingClientRect().top
-            const nearer = (position: number, than: number) => position <= viewTop
-                ? than > viewTop || position > than
-                : than > viewTop && position < than
-            let match: { key: LandmarkKey, position: number } | null = null
+            const nearer = (position: number, than: number) =>
+                position <= viewTop ? than > viewTop || position > than : than > viewTop && position < than
+            let match: { key: LandmarkKey; position: number } | null = null
             forEachLandmark(anchor.element, (_rect, keys) => {
                 const key = keys.find(key => landmark.get(key.text)?.occurrence === key.occurrence)
                 const position = key && landmark.get(key.text)!.position
-                if (key && position !== undefined && (!match || nearer(position, match.position))) match = { key, position }
+                if (key && position !== undefined && (!match || nearer(position, match.position)))
+                    match = { key, position }
             })
-            const found = match as { key: LandmarkKey, position: number } | null
+            const found = match as { key: LandmarkKey; position: number } | null
             const rect = found?.key.start() ?? null
             if (found && isShown(rect)) landmarkDelta = rect.top - found.position
         }
@@ -407,9 +389,10 @@ export function createChatScrollController(
 
     const preserveAfterLayout = () => {
         if (destroyed || pointerActive || (touchActive && !holdsDuringTouch())) return
-        if (persistentAnchor?.element
-            && (!persistentAnchor.element.isConnected
-                || !container.contains(persistentAnchor.element))) {
+        if (
+            persistentAnchor?.element &&
+            (!persistentAnchor.element.isConnected || !container.contains(persistentAnchor.element))
+        ) {
             persistentAnchor = null
         }
         const anchor = latestLayoutAnchor()
@@ -436,8 +419,7 @@ export function createChatScrollController(
         if (!resizeObserver) return
         const nextElements = new Set<Element>([
             container,
-            ...Array.from(container.children)
-                .filter(element => !element.hasAttribute(SCROLL_PHASE_ATTRIBUTE)),
+            ...Array.from(container.children).filter(element => !element.hasAttribute(SCROLL_PHASE_ATTRIBUTE)),
             ...container.querySelectorAll(LAYOUT_ELEMENT_SELECTOR),
         ])
         for (const element of observedElements) {
@@ -462,16 +444,16 @@ export function createChatScrollController(
         if (event.deltaY < 0) {
             leavingBottom = true
             setMode('history-read')
-        }
-        else if (event.deltaY > 0) {
+        } else if (event.deltaY > 0) {
             leavingBottom = false
         }
     }
 
     const handleKeydown = (event: KeyboardEvent) => {
         const target = event.target
-        const typing = target instanceof HTMLElement
-            && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+        const typing =
+            target instanceof HTMLElement &&
+            (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
         if (typing || !SCROLL_KEYS.has(event.key)) return
         // Ignore scroll keys handled by another scroller.
         if (target instanceof Element && target !== document.body && !container.contains(target)) return
@@ -496,9 +478,10 @@ export function createChatScrollController(
             leavingBottom = false
             return
         }
-        const directManipulationMoved = (pointerActive || touchActive)
-            && directManipulationStart !== null
-            && Math.abs(container.scrollTop - directManipulationStart) > BOTTOM_EPSILON
+        const directManipulationMoved =
+            (pointerActive || touchActive) &&
+            directManipulationStart !== null &&
+            Math.abs(container.scrollTop - directManipulationStart) > BOTTOM_EPSILON
         if (leavingBottom || directManipulationMoved) {
             setMode('history-read')
             leavingBottom = false
@@ -575,37 +558,32 @@ export function createChatScrollController(
         if (destroyed) return
         leavingBottom = false
         persistentAnchor = null
-        setMode(edge === 'bottom' && behavior === 'instant'
-            ? 'bottom-follow'
-            : 'history-read')
+        setMode(edge === 'bottom' && behavior === 'instant' ? 'bottom-follow' : 'history-read')
         container.scrollTo({
             top: edge === 'bottom' ? maxScrollTop() : 0,
             behavior,
         })
     }
 
-    const getLoadedMessages = () => Array.from(
-        container.querySelectorAll<HTMLElement>('[data-chat-index]'),
-    )
-        .map(element => ({
-            element,
-            index: Number.parseInt(element.getAttribute('data-chat-index') ?? '', 10),
-        }))
-        .filter(message => Number.isFinite(message.index))
-        .sort((a, b) => a.index - b.index)
+    const getLoadedMessages = () =>
+        Array.from(container.querySelectorAll<HTMLElement>('[data-chat-index]'))
+            .map(element => ({
+                element,
+                index: Number.parseInt(element.getAttribute('data-chat-index') ?? '', 10),
+            }))
+            .filter(message => Number.isFinite(message.index))
+            .sort((a, b) => a.index - b.index)
 
-    const navigateMessage = (
-        direction: 'prev' | 'next',
-        behavior: ScrollBehavior = 'smooth',
-    ) => {
+    const navigateMessage = (direction: 'prev' | 'next', behavior: ScrollBehavior = 'smooth') => {
         if (destroyed) return
         const messages = getLoadedMessages()
         if (messages.length === 0) return
 
         const containerRect = container.getBoundingClientRect()
-        let currentPosition = messages.findIndex(message =>
-            message.element.getBoundingClientRect().bottom
-                > containerRect.top + MESSAGE_NAVIGATION_THRESHOLD)
+        let currentPosition = messages.findIndex(
+            message =>
+                message.element.getBoundingClientRect().bottom > containerRect.top + MESSAGE_NAVIGATION_THRESHOLD,
+        )
         if (currentPosition < 0) currentPosition = messages.length - 1
 
         if (direction === 'next') {
@@ -617,15 +595,14 @@ export function createChatScrollController(
 
         const current = messages[currentPosition]
         const currentTop = current.element.getBoundingClientRect().top
-        const target = currentTop < containerRect.top - MESSAGE_NAVIGATION_THRESHOLD
-            ? current
-            : messages[currentPosition - 1]
+        const target =
+            currentTop < containerRect.top - MESSAGE_NAVIGATION_THRESHOLD ? current : messages[currentPosition - 1]
         if (target) scrollToElement(target.element, { behavior })
     }
 
     const readingLandmark = (element: HTMLElement): Landmark | null => {
         const { top, bottom } = container.getBoundingClientRect()
-        let best: { keys: LandmarkKey[], shown: number } | null = null
+        let best: { keys: LandmarkKey[]; shown: number } | null = null
         forEachLandmark(element, (unitRect, keys) => {
             const rect = unitRect()
             const shown = Math.min(rect.bottom, bottom) - Math.max(rect.top, top)
@@ -640,10 +617,7 @@ export function createChatScrollController(
         return landmark.size > 0 ? landmark : null
     }
 
-    const preserveElementPosition = (
-        element: HTMLElement,
-        options: PreserveElementOptions = {},
-    ) => {
+    const preserveElementPosition = (element: HTMLElement, options: PreserveElementOptions = {}) => {
         if (destroyed || pointerActive || touchMoved || !container.contains(element)) return () => {}
         const { hold = 'reader', followLayout = false } = options
         const token = Symbol('chat-layout-anchor')
@@ -653,15 +627,17 @@ export function createChatScrollController(
         const spansView = hold === 'reader' && elementRect.top < view.top && elementRect.bottom > view.bottom
         const fraction = spansView
             ? ((view.top + view.bottom) / 2 - elementRect.top) / elementRect.height
-            : hold === 'top' || elementRect.top >= view.top ? 0 : 1
+            : hold === 'top' || elementRect.top >= view.top
+              ? 0
+              : 1
         const anchor: LayoutAnchor = atBottom
             ? { element: null, fraction: 1, position: 0 }
             : {
-                element,
-                fraction,
-                position: elementRect.top + elementRect.height * fraction,
-                landmark: spansView ? readingLandmark(element) : null,
-            }
+                  element,
+                  fraction,
+                  position: elementRect.top + elementRect.height * fraction,
+                  landmark: spansView ? readingLandmark(element) : null,
+              }
         layoutAnchors.set(token, anchor)
         setMode(atBottom ? 'bottom-follow' : 'history-read')
 
@@ -675,30 +651,26 @@ export function createChatScrollController(
         }
     }
 
-    const preserveViewportPosition = (
-        options: Pick<PreserveElementOptions, 'followLayout'> = {},
-    ) => {
+    const preserveViewportPosition = (options: Pick<PreserveElementOptions, 'followLayout'> = {}) => {
         const containerRect = container.getBoundingClientRect()
-        const visibleElement = Array.from(
-            container.querySelectorAll<HTMLElement>(LAYOUT_ELEMENT_SELECTOR),
-        ).find((element) => {
-            const rect = element.getBoundingClientRect()
-            return rect.bottom > containerRect.top && rect.top < containerRect.bottom
-        })
+        const visibleElement = Array.from(container.querySelectorAll<HTMLElement>(LAYOUT_ELEMENT_SELECTOR)).find(
+            element => {
+                const rect = element.getBoundingClientRect()
+                return rect.bottom > containerRect.top && rect.top < containerRect.bottom
+            },
+        )
         return visibleElement
             ? preserveElementPosition(visibleElement, {
-                hold: 'top',
-                followLayout: options.followLayout,
-            })
+                  hold: 'top',
+                  followLayout: options.followLayout,
+              })
             : () => {}
     }
 
     // Hold visible history messages to prevent scrollTop clamping during body swaps.
-    const preserveVisibleElement = (
-        element: HTMLElement,
-        options?: Pick<PreserveElementOptions, 'followLayout'>,
-    ) => {
-        if (destroyed || mode === 'bottom-follow' || persistentAnchor?.navigation || !container.contains(element)) return () => {}
+    const preserveVisibleElement = (element: HTMLElement, options?: Pick<PreserveElementOptions, 'followLayout'>) => {
+        if (destroyed || mode === 'bottom-follow' || persistentAnchor?.navigation || !container.contains(element))
+            return () => {}
         const rect = element.getBoundingClientRect()
         const containerRect = container.getBoundingClientRect()
         if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) return () => {}
@@ -734,15 +706,14 @@ export function createChatScrollController(
         scheduleLayout()
     }
 
-    resizeObserver = typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(handleObservedLayout)
-    const mutationObserver = typeof MutationObserver === 'undefined'
-        ? null
-        : new MutationObserver(() => {
-            refreshResizeObservations()
-            handleObservedLayout()
-        })
+    resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleObservedLayout)
+    const mutationObserver =
+        typeof MutationObserver === 'undefined'
+            ? null
+            : new MutationObserver(() => {
+                  refreshResizeObservations()
+                  handleObservedLayout()
+              })
 
     refreshResizeObservations()
     mutationObserver?.observe(container, { childList: true, subtree: true })

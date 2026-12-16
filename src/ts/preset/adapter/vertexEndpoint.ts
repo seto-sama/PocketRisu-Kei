@@ -22,8 +22,8 @@ function vertexBase(input: VertexEndpointInput): string {
         location === 'global'
             ? 'aiplatform.googleapis.com'
             : location === 'us' || location === 'eu'
-                ? `aiplatform.${location}.rep.googleapis.com`
-                : `${location}-aiplatform.googleapis.com`
+              ? `aiplatform.${location}.rep.googleapis.com`
+              : `${location}-aiplatform.googleapis.com`
     return `https://${host}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(location)}`
 }
 
@@ -34,9 +34,8 @@ export function resolveVertexProject(serviceAccountJson: unknown): string {
             parsed = JSON.parse(serviceAccountJson)
         } catch {}
     }
-    const projectId = parsed !== null && typeof parsed === 'object'
-        ? (parsed as Record<string, unknown>).project_id
-        : undefined
+    const projectId =
+        parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>).project_id : undefined
     if (typeof projectId === 'string' && projectId.trim().length > 0) {
         return projectId.trim()
     }
@@ -56,9 +55,7 @@ function sanitize(value: string, field: string): string {
         throw invalid(`Vertex ${field} is required`)
     }
     if (!ALLOWED.test(trimmed)) {
-        throw invalid(
-            `Vertex ${field} '${trimmed}' contains invalid characters (allowed: alphanumerics and '-')`,
-        )
+        throw invalid(`Vertex ${field} '${trimmed}' contains invalid characters (allowed: alphanumerics and '-')`)
     }
     return trimmed
 }

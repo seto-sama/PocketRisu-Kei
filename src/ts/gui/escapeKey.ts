@@ -3,7 +3,9 @@ const textEntryEscapeHandlers = new WeakMap<HTMLElement, () => boolean>()
 
 export function registerTextEntryEscapeHandler(element: HTMLElement, handler: () => boolean): () => void {
     textEntryEscapeHandlers.set(element, handler)
-    return () => { textEntryEscapeHandlers.delete(element) }
+    return () => {
+        textEntryEscapeHandlers.delete(element)
+    }
 }
 
 export function handleTextEntryEscape(element: HTMLElement): boolean {
@@ -18,9 +20,7 @@ export function requestEscapeAction(): boolean {
         bubbles: true,
         cancelable: true,
     })
-    const target = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : document.body
+    const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body
     return !target.dispatchEvent(event)
 }
 

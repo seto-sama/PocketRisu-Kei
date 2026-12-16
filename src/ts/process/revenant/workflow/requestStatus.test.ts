@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearStatus, markPhase, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from '../../../status/requestStatus'
+import {
+    clearStatus,
+    markPhase,
+    requestStatuses,
+    settleRequestStatusTokenization,
+    stopStatusTimer,
+} from '../../../status/requestStatus'
 import {
     appendRevenantJobRequestText,
     finishRevenantJobRequestStatus,
@@ -36,8 +42,14 @@ const job = (
     jobType: RevenantWorkflowRequestJob['jobType'],
     status: RevenantWorkflowRequestJob['status'],
 ): RevenantWorkflowRequestJob => ({
-    jobId: id, chatId: id, workflowId: 'workflow', roomId: 'room', jobType, status,
-    generationInfo: { model: id + ' model' }, createdAt: 10,
+    jobId: id,
+    chatId: id,
+    workflowId: 'workflow',
+    roomId: 'room',
+    jobType,
+    status,
+    generationInfo: { model: id + ' model' },
+    createdAt: 10,
 })
 
 describe('workflow request status', () => {
@@ -45,22 +57,34 @@ describe('workflow request status', () => {
         const chatId = 'synthetic-message'
         const first = { ...job('first', 'model', 'failed'), chatId, createdAt: 10, error: 'HTTP 429' }
         const second = { ...job('second', 'model', 'generating'), chatId, createdAt: 30 }
-        const register = (attempt: RevenantWorkflowRequestJob) => registerRevenantRequestStatus({
-            jobId: attempt.jobId, statusId: chatId, workflowId: 'workflow', roomId: 'room',
-            kind: 'main', label: 'Synthetic model', startedAt: attempt.createdAt,
-        })
+        const register = (attempt: RevenantWorkflowRequestJob) =>
+            registerRevenantRequestStatus({
+                jobId: attempt.jobId,
+                statusId: chatId,
+                workflowId: 'workflow',
+                roomId: 'room',
+                kind: 'main',
+                label: 'Synthetic model',
+                startedAt: attempt.createdAt,
+            })
         register(first)
         finishRevenantJobRequestStatus(first.jobId, { status: 'failed', finishReason: first.error })
         markPhase(chatId, 'retrying', 20)
         let resolveStaleSnapshot!: (snapshot: unknown) => void
-        mocks.snapshot.mockImplementationOnce(() => new Promise(resolve => { resolveStaleSnapshot = resolve }))
+        mocks.snapshot.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    resolveStaleSnapshot = resolve
+                }),
+        )
         observeRevenantWorkflowRequests('workflow', observation.signal)
         register(second)
         appendRevenantJobRequestText(second.jobId, { response: 'Synthetic answer' })
         resolveStaleSnapshot({ roomId: 'room', status: 'active', jobs: [first] })
         await vi.advanceTimersByTimeAsync(0)
         expect(requestStatuses.get(chatId)).toMatchObject({
-            phase: 'responding', responseText: 'Synthetic answer',
+            phase: 'responding',
+            responseText: 'Synthetic answer',
         })
         expect(requestStatuses.get(chatId)?.error).toBeUndefined()
 
@@ -69,26 +93,44 @@ describe('workflow request status', () => {
         await vi.advanceTimersByTimeAsync(500)
         appendRevenantJobRequestText(second.jobId, { response: 'Synthetic recovered answer' })
         expect(requestStatuses.get(chatId)).toMatchObject({
-            phase: 'responding', responseText: 'Synthetic recovered answer',
+            phase: 'responding',
+            responseText: 'Synthetic recovered answer',
         })
-        mocks.snapshot.mockResolvedValue({ roomId: 'room', status: 'completed', jobs: [
-            first, { ...second, status: 'generated' },
-        ] })
+        mocks.snapshot.mockResolvedValue({
+            roomId: 'room',
+            status: 'completed',
+            jobs: [first, { ...second, status: 'generated' }],
+        })
         await vi.advanceTimersByTimeAsync(500)
         expect(requestStatuses.get(chatId)).toMatchObject({ phase: 'done' })
         expect(requestStatuses.get(chatId)?.error).toBeUndefined()
     })
 
     it('follows job states and closes pending toasts when the workflow is cancelled', async () => {
-        mocks.snapshot.mockResolvedValueOnce({ roomId: 'room', status: 'active', jobs: [
-            job('hypa', 'memory', 'generating'), job('main', 'model', 'queued'),
-        ] }).mockResolvedValueOnce({ roomId: 'room', status: 'active', jobs: [
-            job('hypa', 'memory', 'generated'), job('main', 'model', 'generating'),
-            job('aux', 'submodel', 'generating'),
-        ] }).mockResolvedValue({ roomId: 'room', status: 'cancelled', jobs: [
-            job('hypa', 'memory', 'generated'), job('main', 'model', 'failed'),
-            job('aux', 'submodel', 'generating'),
-        ] })
+        mocks.snapshot
+            .mockResolvedValueOnce({
+                roomId: 'room',
+                status: 'active',
+                jobs: [job('hypa', 'memory', 'generating'), job('main', 'model', 'queued')],
+            })
+            .mockResolvedValueOnce({
+                roomId: 'room',
+                status: 'active',
+                jobs: [
+                    job('hypa', 'memory', 'generated'),
+                    job('main', 'model', 'generating'),
+                    job('aux', 'submodel', 'generating'),
+                ],
+            })
+            .mockResolvedValue({
+                roomId: 'room',
+                status: 'cancelled',
+                jobs: [
+                    job('hypa', 'memory', 'generated'),
+                    job('main', 'model', 'failed'),
+                    job('aux', 'submodel', 'generating'),
+                ],
+            })
         observeRevenantWorkflowRequests('workflow', observation.signal)
         observeRevenantWorkflowRequests('workflow', observation.signal)
         await vi.advanceTimersByTimeAsync(0)

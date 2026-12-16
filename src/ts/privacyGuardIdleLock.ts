@@ -11,7 +11,9 @@ interface IdleLockOptions {
 /** Runs until it locks once; it then stops watching, since locking ends the page session. */
 export function startIdleLock({ getMinutes, isBusy, lock }: IdleLockOptions) {
     let lastActivity = Date.now()
-    const markActive = () => { lastActivity = Date.now() }
+    const markActive = () => {
+        lastActivity = Date.now()
+    }
     const check = () => {
         if (isBusy()) return markActive()
         const minutes = getMinutes()
@@ -20,7 +22,9 @@ export function startIdleLock({ getMinutes, isBusy, lock }: IdleLockOptions) {
         lock()
     }
     // Background tabs throttle timers, so also check the moment the page is shown again.
-    const onVisibility = () => { if (document.visibilityState === 'visible') check() }
+    const onVisibility = () => {
+        if (document.visibilityState === 'visible') check()
+    }
     const timer = setInterval(check, CHECK_INTERVAL_MS)
     function stop() {
         clearInterval(timer)

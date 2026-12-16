@@ -13,11 +13,11 @@
             class="ml-auto inline-flex items-center border-0 bg-transparent p-0 text-subtext"
             tabindex="-1"
             aria-label={text}
-            onpointerdown={(event) => {
+            onpointerdown={event => {
                 event.preventDefault()
                 event.stopPropagation()
             }}
-            onpointerup={(event) => event.stopPropagation()}
+            onpointerup={event => event.stopPropagation()}
         >
             <CircleQuestionMarkIcon />
         </button>

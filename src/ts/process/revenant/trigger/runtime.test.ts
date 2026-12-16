@@ -4,21 +4,46 @@ import { runRevenantTriggerProgram } from './runtime'
 describe('Revenant trigger runtime', () => {
     test('owns V2 flow, permission checks, and normalized action outputs', async () => {
         const variables: Record<string, string> = {}
-        const executeAction = vi.fn(async action => action.kind === 'provider.llm'
-            ? { success: false, result: 'failed' }
-            : undefined)
+        const executeAction = vi.fn(async action =>
+            action.kind === 'provider.llm' ? { success: false, result: 'failed' } : undefined,
+        )
 
         await runRevenantTriggerProgram({
             effects: [
-                { type: 'v2IfAdvanced', source: '1', sourceType: 'value', target: '1', targetType: 'value', condition: '=', indent: 0 },
-                { type: 'v2RunLLM', value: 'prompt', valueType: 'value', model: 'model', outputVar: 'result', indent: 1 },
+                {
+                    type: 'v2IfAdvanced',
+                    source: '1',
+                    sourceType: 'value',
+                    target: '1',
+                    targetType: 'value',
+                    condition: '=',
+                    indent: 0,
+                },
+                {
+                    type: 'v2RunLLM',
+                    value: 'prompt',
+                    valueType: 'value',
+                    model: 'model',
+                    outputVar: 'result',
+                    indent: 1,
+                },
                 { type: 'v2EndIndent', indent: 1 },
-                { type: 'v2ImgGen', value: 'image', valueType: 'value', negValue: '', negValueType: 'value', outputVar: 'image', indent: 0 },
+                {
+                    type: 'v2ImgGen',
+                    value: 'image',
+                    valueType: 'value',
+                    negValue: '',
+                    negValueType: 'value',
+                    outputVar: 'image',
+                    indent: 0,
+                },
             ],
             core: {
                 render: value => String(value ?? ''),
                 getVar: key => variables[key] ?? 'null',
-                setVar: (key, value) => { variables[key] = value },
+                setVar: (key, value) => {
+                    variables[key] = value
+                },
                 declareLocal: () => {},
                 clearLocals: () => {},
             },
@@ -27,10 +52,7 @@ describe('Revenant trigger runtime', () => {
         })
 
         expect(variables.result).toBe('null')
-        expect(executeAction.mock.calls.map(([action]) => action.kind)).toEqual([
-            'provider.llm',
-            'image.generate',
-        ])
+        expect(executeAction.mock.calls.map(([action]) => action.kind)).toEqual(['provider.llm', 'image.generate'])
     })
 
     test('delegates only environment-specific effects to the host', async () => {
@@ -54,9 +76,6 @@ describe('Revenant trigger runtime', () => {
             executeUnhandled,
         })
 
-        expect(executeUnhandled.mock.calls.map(([effect]) => effect.type)).toEqual([
-            'triggerlua',
-            'v2GetDisplayState',
-        ])
+        expect(executeUnhandled.mock.calls.map(([effect]) => effect.type)).toEqual(['triggerlua', 'v2GetDisplayState'])
     })
 })

@@ -14,9 +14,7 @@ export function emitRevenantWorkflowUpdate(event: RevenantWorkflowUpdateEvent): 
     for (const listener of listeners) listener(event)
 }
 
-export function subscribeRevenantWorkflowUpdates(
-    listener: (event: RevenantWorkflowUpdateEvent) => void,
-): () => void {
+export function subscribeRevenantWorkflowUpdates(listener: (event: RevenantWorkflowUpdateEvent) => void): () => void {
     listeners.add(listener)
     return () => listeners.delete(listener)
 }
@@ -34,7 +32,7 @@ export function createRevenantWorkflowUpdateWaiter(
     workflowId: string,
     signal?: AbortSignal,
     fallbackMs = 30_000,
-): { promise: Promise<void>, cancel: () => void } {
+): { promise: Promise<void>; cancel: () => void } {
     let finish = () => {}
     const promise = new Promise<void>(resolve => {
         let settled = false

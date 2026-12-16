@@ -5,20 +5,26 @@ import type { Message } from './database.svelte'
 describe('message identity', () => {
     it('uses the room message for memory and the selected swipe for provider context', () => {
         const message: Message = {
-            role: 'char', data: 'selected', chatId: 'branch-message',
-            swipes: ['selected', 'other'], swipeId: 0,
+            role: 'char',
+            data: 'selected',
+            chatId: 'branch-message',
+            swipes: ['selected', 'other'],
+            swipeId: 0,
             swipeMetadata: [{ chatId: 'selected-response' }, { chatId: 'other-response' }],
         }
         expect(getMessagePromptIdentity(message)).toEqual({
-            memo: 'branch-message', responseId: 'selected-response',
+            memo: 'branch-message',
+            responseId: 'selected-response',
         })
         message.swipeId = 1
         expect(getMessagePromptIdentity(message)).toEqual({
-            memo: 'branch-message', responseId: 'other-response',
+            memo: 'branch-message',
+            responseId: 'other-response',
         })
         delete message.swipeMetadata
         expect(getMessagePromptIdentity(message)).toEqual({
-            memo: 'branch-message', responseId: 'branch-message',
+            memo: 'branch-message',
+            responseId: 'branch-message',
         })
     })
 
@@ -34,7 +40,6 @@ describe('message identity', () => {
     })
 
     it('preserves an imported id', () => {
-        expect(ensureMessageId({ chatId: 'imported-message' }).chatId)
-            .toBe('imported-message')
+        expect(ensureMessageId({ chatId: 'imported-message' }).chatId).toBe('imported-message')
     })
 })

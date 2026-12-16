@@ -16,15 +16,15 @@ function confirmLeavePage(): Promise<boolean> {
 }
 
 function isGuardState(state: unknown, guardId: string): boolean {
-    return typeof state === 'object'
-        && state !== null
-        && (state as Record<string, unknown>)[MOBILE_BACK_GUARD_STATE] === guardId
+    return (
+        typeof state === 'object' &&
+        state !== null &&
+        (state as Record<string, unknown>)[MOBILE_BACK_GUARD_STATE] === guardId
+    )
 }
 
 function withGuardState(state: unknown, guardId: string): Record<string, unknown> {
-    const existingState = typeof state === 'object' && state !== null
-        ? state as Record<string, unknown>
-        : {}
+    const existingState = typeof state === 'object' && state !== null ? (state as Record<string, unknown>) : {}
 
     return {
         ...existingState,

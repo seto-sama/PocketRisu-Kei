@@ -9,11 +9,7 @@ export function setObjectValue<T>(obj: T, key: string, value: unknown): T {
         if (!record[firstKey] || typeof record[firstKey] !== 'object') {
             record[firstKey] = {}
         }
-        record[firstKey] = setObjectValue(
-            record[firstKey],
-            splitKey.join('.'),
-            value,
-        )
+        record[firstKey] = setObjectValue(record[firstKey], splitKey.join('.'), value)
         return obj
     }
 
@@ -65,10 +61,7 @@ export function applyAdditionalParameters<T extends Record<string, unknown>>(
             continue
         }
 
-        if (
-            (value.startsWith('"') && value.endsWith('"'))
-            || (value.startsWith("'") && value.endsWith("'"))
-        ) {
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
             body = setObjectValue(body, key, value.slice(1, -1))
             continue
         }
@@ -84,11 +77,7 @@ export function applyAdditionalParameters<T extends Record<string, unknown>>(
         }
 
         const numberValue = Number(value)
-        body = setObjectValue(
-            body,
-            key,
-            Number.isNaN(numberValue) ? value : numberValue,
-        )
+        body = setObjectValue(body, key, Number.isNaN(numberValue) ? value : numberValue)
     }
     return body
 }

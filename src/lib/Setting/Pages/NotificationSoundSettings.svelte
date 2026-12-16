@@ -1,33 +1,42 @@
 <script lang="ts">
-    import { language } from 'src/lang';
-    import SettingPage from '../../UI/components/SettingPage.svelte';
-    import { DBState } from 'src/ts/stores.svelte';
-    import NotificationToggle from './Display/NotificationToggle.svelte';
-    import SoundSetting from './Sound/SoundSetting.svelte';
-    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte';
-    import SettingRenderer from '../SettingRenderer.svelte';
-    import type { SettingItem } from 'src/ts/setting/types';
+    import { language } from 'src/lang'
+    import SettingPage from '../../UI/components/SettingPage.svelte'
+    import { DBState } from 'src/ts/stores.svelte'
+    import NotificationToggle from './Display/NotificationToggle.svelte'
+    import SoundSetting from './Sound/SoundSetting.svelte'
+    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
+    import SettingRenderer from '../SettingRenderer.svelte'
+    import type { SettingItem } from 'src/ts/setting/types'
 
     let {
         embedded = false,
     }: {
-        embedded?: boolean;
-    } = $props();
+        embedded?: boolean
+    } = $props()
 
     const volumeItems: SettingItem[] = [
         {
-            id: 'sound.messageVolume', type: 'slider', fallbackLabel: language.groupMessageNotification,
-            bindKey: 'messageSoundVolume', options: { min: 0, max: 100, step: 1 },
+            id: 'sound.messageVolume',
+            type: 'slider',
+            fallbackLabel: language.groupMessageNotification,
+            bindKey: 'messageSoundVolume',
+            options: { min: 0, max: 100, step: 1 },
         },
         {
-            id: 'sound.translateVolume', type: 'slider', fallbackLabel: language.groupTranslateNotification,
-            bindKey: 'translateSoundVolume', options: { min: 0, max: 100, step: 1 },
+            id: 'sound.translateVolume',
+            type: 'slider',
+            fallbackLabel: language.groupTranslateNotification,
+            bindKey: 'translateSoundVolume',
+            options: { min: 0, max: 100, step: 1 },
         },
         {
-            id: 'sound.ttsVolume', type: 'slider', fallbackLabel: language.ttsVoiceVolume,
-            bindKey: 'ttsVolume', options: { min: 0, max: 100, step: 1 },
+            id: 'sound.ttsVolume',
+            type: 'slider',
+            fallbackLabel: language.ttsVoiceVolume,
+            bindKey: 'ttsVolume',
+            options: { min: 0, max: 100, step: 1 },
         },
-    ];
+    ]
 </script>
 
 {#snippet content()}

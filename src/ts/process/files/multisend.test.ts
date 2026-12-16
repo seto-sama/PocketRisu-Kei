@@ -59,7 +59,9 @@ import { postChatFile } from './multisend'
 
 function deferred() {
     let resolve!: () => void
-    const promise = new Promise<void>(done => { resolve = done })
+    const promise = new Promise<void>(done => {
+        resolve = done
+    })
     return { promise, resolve }
 }
 
@@ -74,10 +76,15 @@ beforeEach(() => {
 
 describe('postChatFile', () => {
     it('keeps successful attachments in order when one image fails', async () => {
-        vi.mocked(selectMultipleFile).mockResolvedValueOnce(['a.png', 'b.png', 'c.png'].map(name => ({ name, data: new Uint8Array() })))
+        vi.mocked(selectMultipleFile).mockResolvedValueOnce(
+            ['a.png', 'b.png', 'c.png'].map(name => ({ name, data: new Uint8Array() })),
+        )
         const error = new Error('decode failed')
         vi.mocked(postInlayAsset).mockResolvedValueOnce('a').mockRejectedValueOnce(error).mockResolvedValueOnce('c')
-        expect(await postChatFile('')).toEqual([{ type: 'asset', data: 'a' }, { type: 'asset', data: 'c' }])
+        expect(await postChatFile('')).toEqual([
+            { type: 'asset', data: 'a' },
+            { type: 'asset', data: 'c' },
+        ])
         expect(notifyError).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({ description: 'b.png' }))
     })
 
@@ -116,7 +123,11 @@ describe('postChatFile', () => {
 
     it('keeps the final line when translating a long catalog without generated entries', async () => {
         const finalLine = '# final catalog comment'
-        const source = ['# translated catalog', ...Array.from({ length: 105 }, (_, i) => `# comment ${i + 1}`), finalLine].join('\n')
+        const source = [
+            '# translated catalog',
+            ...Array.from({ length: 105 }, (_, i) => `# comment ${i + 1}`),
+            finalLine,
+        ].join('\n')
 
         await postChatFile({ name: 'messages.po', data: new TextEncoder().encode(source) })
 

@@ -1,3 +1,5 @@
+import { makeTestChat } from './__testChat'
+import type { Chat } from './chatTypes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../shared/guardedDelta.mjs'
 import { flushDirtyChatToServer, saveChatToServer, withChatCommitQueue } from './chatStorage'
@@ -10,22 +12,29 @@ import {
 
 const storage = vi.hoisted(() => {
     let etag: string | undefined
-    let savedChat: any
+    let savedChat: Chat
     let version = 0
     let beforeSave: (() => Promise<void>) | undefined
-    const persist = (chat: any) => {
+    const persist = (chat: Chat) => {
         savedChat = chat
         etag = `version-${++version}`
         return etag
     }
     return {
-        get chat() { return savedChat },
-        commit: (changes: any[]) => persist(applyDelta(savedChat, changes)),
+        get chat() {
+            return savedChat
+        },
+        commit: (changes: ReturnType<typeof createChatCommitSnapshot>['changes']) =>
+            persist(applyDelta(savedChat, changes)),
         pauseNextSave() {
             let start!: () => void
             let release!: () => void
-            const started = new Promise<void>(resolve => { start = resolve })
-            const pending = new Promise<void>(resolve => { release = resolve })
+            const started = new Promise<void>(resolve => {
+                start = resolve
+            })
+            const pending = new Promise<void>(resolve => {
+                release = resolve
+            })
             beforeSave = () => {
                 beforeSave = undefined
                 start()
@@ -43,7 +52,7 @@ const storage = vi.hoisted(() => {
             patchChatContent: async (
                 _characterId: string,
                 _chatId: string,
-                request: { changes: any[] },
+                request: { changes: ReturnType<typeof createChatCommitSnapshot>['changes'] },
             ) => {
                 const next = applyDelta(savedChat, request.changes)
                 await beforeSave?.()
@@ -64,11 +73,11 @@ beforeEach(() => {
 
 describe('chat save serialization', () => {
     it('preserves prepared variables when an earlier autosave finishes', async () => {
-        const chat = {
+        const chat = makeTestChat({
             id: 'prepared-room',
             message: [{ chatId: 'user', role: 'user', data: 'question' }],
             scriptstate: { $state: 'intermediate' },
-        } as any
+        })
         const gate = storage.pauseNextSave()
         const autosave = saveChatToServer('character', chat.id, chat)
         await gate.started
@@ -85,11 +94,11 @@ describe('chat save serialization', () => {
     })
 
     it('saves an edit made while the chat is being created', async () => {
-        const chat = {
+        const chat = makeTestChat({
             id: 'copy',
             name: 'Copy',
             message: [{ chatId: 'copied-message', role: 'user', data: 'before' }],
-        } as any
+        })
         const gate = storage.pauseNextSave()
         const creation = saveChatToServer('character', chat.id, chat)
         await gate.started
@@ -103,10 +112,10 @@ describe('chat save serialization', () => {
     })
 
     it('saves an edited answer before reroll and keeps its empty preview out of storage', async () => {
-        const chat = {
+        const chat = makeTestChat({
             id: 'room',
             message: [{ chatId: 'answer', role: 'char', data: 'edited answer' }],
-        } as any
+        })
         const edited = structuredClone(chat)
         markChatWorkingCopyDirty('character', chat.id)
         await flushDirtyChatToServer('character', chat)

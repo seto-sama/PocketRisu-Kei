@@ -18,9 +18,27 @@ export interface StableMarkdownSplit {
 const blankLineBoundary = /\r?\n[\t ]*\r?\n+/g
 const unsafeBlockLine = /^(?:[\t ]{4}|[\t ]{0,3}(?:```|~~~|>|[-+*][\t ]|\d{1,9}\.[\t ]|<[!/?A-Za-z]|\[[^\]]+\]:))/
 const stableHtmlBlockTags = new Set([
-    'address', 'article', 'aside', 'blockquote', 'details', 'dialog', 'div',
-    'fieldset', 'figure', 'footer', 'form', 'header', 'main', 'nav', 'ol',
-    'pre', 'script', 'section', 'style', 'table', 'ul',
+    'address',
+    'article',
+    'aside',
+    'blockquote',
+    'details',
+    'dialog',
+    'div',
+    'fieldset',
+    'figure',
+    'footer',
+    'form',
+    'header',
+    'main',
+    'nav',
+    'ol',
+    'pre',
+    'script',
+    'section',
+    'style',
+    'table',
+    'ul',
 ])
 const rawClosingPatterns = new Map<string, RegExp>()
 const nestedTagPatterns = new Map<string, RegExp>()
@@ -52,23 +70,13 @@ function findCompleteHtmlBlockEnd(source: string, start: number): number | null 
 
     // Style/script contents are raw text, so tag-like strings must not affect nesting.
     if (tag === 'style' || tag === 'script') {
-        const closingPattern = getReusablePattern(
-            rawClosingPatterns,
-            tag,
-            `</${tag}\\s*>`,
-        )
+        const closingPattern = getReusablePattern(rawClosingPatterns, tag, `</${tag}\\s*>`)
         closingPattern.lastIndex = openingEnd
         const closing = closingPattern.exec(source)
-        return closing
-            ? includeTrailingWhitespace(source, closing.index + closing[0].length)
-            : null
+        return closing ? includeTrailingWhitespace(source, closing.index + closing[0].length) : null
     }
 
-    const tagPattern = getReusablePattern(
-        nestedTagPatterns,
-        tag,
-        `<(/?)${tag}\\b[^>]*>`,
-    )
+    const tagPattern = getReusablePattern(nestedTagPatterns, tag, `<(/?)${tag}\\b[^>]*>`)
     tagPattern.lastIndex = openingEnd
     let depth = 1
     for (let match = tagPattern.exec(source); match; match = tagPattern.exec(source)) {
@@ -168,10 +176,7 @@ export class StreamingMarkdownBlockRenderer {
         this.stableHtml = ''
     }
 
-    async renderFinal(
-        source: string,
-        parse: (source: string) => Promise<string>,
-    ) {
+    async renderFinal(source: string, parse: (source: string) => Promise<string>) {
         this.reset()
         return parse(source)
     }
@@ -190,9 +195,9 @@ export class StreamingMarkdownBlockRenderer {
         const split = splitStableMarkdownBlocks(source)
         let matchingBlocks = 0
         while (
-            matchingBlocks < this.stableBlocks.length
-            && matchingBlocks < split.stableBlocks.length
-            && this.stableBlocks[matchingBlocks].source === split.stableBlocks[matchingBlocks]
+            matchingBlocks < this.stableBlocks.length &&
+            matchingBlocks < split.stableBlocks.length &&
+            this.stableBlocks[matchingBlocks].source === split.stableBlocks[matchingBlocks]
         ) {
             matchingBlocks += 1
         }
@@ -215,9 +220,7 @@ export class StreamingMarkdownBlockRenderer {
         const tail = {
             key: `tail:${this.stableBlocks.length}`,
             source: split.tail,
-            html: split.tail && !shouldDeferStructuredTail(split.tail)
-                ? await parse(split.tail)
-                : '',
+            html: split.tail && !shouldDeferStructuredTail(split.tail) ? await parse(split.tail) : '',
         }
         const stableBlocks = [...this.stableBlocks]
         return {

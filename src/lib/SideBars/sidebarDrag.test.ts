@@ -2,12 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { folder } from 'src/ts/storage/database.svelte'
-import {
-    applySidebarDrop,
-    findSidebarDropTarget,
-    readSidebarOrderFromDom,
-    type SidebarOrder,
-} from './sidebarDrag'
+import { applySidebarDrop, findSidebarDropTarget, readSidebarOrderFromDom, type SidebarOrder } from './sidebarDrag'
 
 function addItem(container: HTMLElement, id: string, kind: 'character' | 'folder', top = 0) {
     const item = document.createElement('div')
@@ -46,10 +41,8 @@ describe('findSidebarDropTarget', () => {
         addItem(container, 'character', 'character', 80)
         addItem(container, 'folder', 'folder', 160)
 
-        expect(findSidebarDropTarget(container, 'source', 38, 108))
-            .toEqual({ kind: 'merge', id: 'character' })
-        expect(findSidebarDropTarget(container, 'source', 38, 188))
-            .toEqual({ kind: 'folder', id: 'folder' })
+        expect(findSidebarDropTarget(container, 'source', 38, 108)).toEqual({ kind: 'merge', id: 'character' })
+        expect(findSidebarDropTarget(container, 'source', 38, 188)).toEqual({ kind: 'folder', id: 'folder' })
     })
 
     it('leaves avatar edges and invalid pointer coordinates to Sortable', () => {
@@ -121,11 +114,13 @@ describe('readSidebarOrderFromDom', () => {
         addItem(folderList, 'root-visible', 'character')
         folderElement.appendChild(folderList)
         const current: SidebarOrder = [
-            'root-hidden', 'root-visible',
+            'root-hidden',
+            'root-visible',
             folderItem('folder', ['folder-hidden', 'folder-visible']),
         ]
         expect(readSidebarOrderFromDom(root, current, new Set(['root-hidden', 'folder-hidden']))).toEqual([
-            'root-hidden', 'folder-visible',
+            'root-hidden',
+            'folder-visible',
             folderItem('folder', ['folder-hidden', 'root-visible']),
         ])
     })

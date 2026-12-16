@@ -15,19 +15,24 @@ import {
 } from './types'
 import { sleep } from '../../sleep'
 
-let auxiliaryGenerationListCache: {
-    at: number
-    jobs: RecoverableAuxiliaryJob[]
-} | undefined
+let auxiliaryGenerationListCache:
+    | {
+          at: number
+          jobs: RecoverableAuxiliaryJob[]
+      }
+    | undefined
 let auxiliaryGenerationListInFlight: Promise<RecoverableAuxiliaryJob[]> | undefined
 let auxiliaryGenerationSnapshot: RecoverableAuxiliaryJob[] = []
 let auxiliaryGenerationSnapshotLoaded = false
 let recoverableTranslationSnapshotSignature = ''
 const recoverableTranslationListeners = new Set<() => void>()
-const recoveredTranslationIntents = new Map<string, {
-    key: string
-    target: RevenantChatMessageTranslationTarget | null
-}>()
+const recoveredTranslationIntents = new Map<
+    string,
+    {
+        key: string
+        target: RevenantChatMessageTranslationTarget | null
+    }
+>()
 const consumedAuxiliaryGenerationIds = new Set<string>()
 const consumingAuxiliaryGenerations = new Map<string, Promise<void>>()
 let auxiliaryGenerationListRequestId = 0
@@ -37,26 +42,25 @@ function isTranslationPending(job: RecoverableAuxiliaryJob): boolean {
     return isRevenantJobActive(job.status) || job.status === 'generated'
 }
 
-function translationIntentKey(options: {
-    cacheKey: string
-    characterId: string
-    roomId: string
-}): string {
+function translationIntentKey(options: { cacheKey: string; characterId: string; roomId: string }): string {
     return JSON.stringify([options.characterId, options.roomId, options.cacheKey])
 }
 
-function getTranslationJobKey(job: RecoverableAuxiliaryJob): {
-    cacheKey: string
-    characterId: string
-    roomId: string
-    target: RevenantChatMessageTranslationTarget | null
-} | undefined {
+function getTranslationJobKey(job: RecoverableAuxiliaryJob):
+    | {
+          cacheKey: string
+          characterId: string
+          roomId: string
+          target: RevenantChatMessageTranslationTarget | null
+      }
+    | undefined {
     if (
-        job.jobType !== 'translate'
-        || !job.characterId
-        || !job.roomId
-        || !isRevenantTranslationOperation(job.operationContext)
-    ) return
+        job.jobType !== 'translate' ||
+        !job.characterId ||
+        !job.roomId ||
+        !isRevenantTranslationOperation(job.operationContext)
+    )
+        return
     return {
         cacheKey: job.operationContext.cacheKey,
         characterId: job.characterId,
@@ -80,19 +84,12 @@ function notifyRecoverableTranslationSnapshot(): void {
     const liveSignatures: string[] = []
     for (const job of auxiliaryGenerationSnapshot) {
         const key = getTranslationJobKey(job)
-        if (
-            !key
-            || !isTranslationPending(job)
-            || isRevenantGenerationLocallyObserved(job.jobId)
-        ) continue
-        liveSignatures.push([
-            job.jobId,
-            job.status,
-            key.characterId,
-            key.roomId,
-            key.cacheKey,
-            JSON.stringify(key.target),
-        ].join('\u0000'))
+        if (!key || !isTranslationPending(job) || isRevenantGenerationLocallyObserved(job.jobId)) continue
+        liveSignatures.push(
+            [job.jobId, job.status, key.characterId, key.roomId, key.cacheKey, JSON.stringify(key.target)].join(
+                '\u0000',
+            ),
+        )
     }
     const nextSignature = [
         auxiliaryGenerationSnapshotLoaded ? 'loaded' : 'loading',
@@ -107,8 +104,7 @@ function notifyRecoverableTranslationSnapshot(): void {
 }
 
 function updateAuxiliaryGenerationSnapshot(jobs: RecoverableAuxiliaryJob[]): void {
-    auxiliaryGenerationSnapshot = jobs.filter(job =>
-        !consumedAuxiliaryGenerationIds.has(job.jobId))
+    auxiliaryGenerationSnapshot = jobs.filter(job => !consumedAuxiliaryGenerationIds.has(job.jobId))
     auxiliaryGenerationSnapshotLoaded = true
     notifyRecoverableTranslationSnapshot()
 }
@@ -136,29 +132,26 @@ export function getRecoverableTranslationCacheKeyForTarget(options: {
         try {
             const [characterId, roomId, cacheKey] = JSON.parse(intent.key) as string[]
             if (
-                characterId === options.characterId
-                && roomId === options.roomId
-                && revenantTranslationTargetsMatch(intent.target, options.target)
+                characterId === options.characterId &&
+                roomId === options.roomId &&
+                revenantTranslationTargetsMatch(intent.target, options.target)
             ) {
                 return cacheKey ?? null
             }
-        }
-        catch {
+        } catch {
             // Ignore malformed in-memory intents and fall through to jobs.
         }
     }
     for (const job of auxiliaryGenerationSnapshot) {
         if (
-            isRevenantGenerationLocallyObserved(job.jobId)
-            || !isTranslationPending(job)
-            || job.characterId !== options.characterId
-            || job.roomId !== options.roomId
-        ) continue
+            isRevenantGenerationLocallyObserved(job.jobId) ||
+            !isTranslationPending(job) ||
+            job.characterId !== options.characterId ||
+            job.roomId !== options.roomId
+        )
+            continue
         const jobKey = getTranslationJobKey(job)
-        if (
-            jobKey
-            && revenantTranslationTargetsMatch(jobKey.target, options.target)
-        ) {
+        if (jobKey && revenantTranslationTargetsMatch(jobKey.target, options.target)) {
             return jobKey.cacheKey
         }
     }
@@ -185,9 +178,7 @@ export function acknowledgeRecoverableTranslation(options: {
     notifyRecoverableTranslationSnapshot()
 }
 
-export async function listRecoverableAuxiliaryGenerations(
-    force = false,
-): Promise<RecoverableAuxiliaryJob[]> {
+export async function listRecoverableAuxiliaryGenerations(force = false): Promise<RecoverableAuxiliaryJob[]> {
     if (!force && auxiliaryGenerationListCache && Date.now() - auxiliaryGenerationListCache.at < 500) {
         return auxiliaryGenerationListCache.jobs
     }
@@ -205,8 +196,9 @@ export async function listRecoverableAuxiliaryGenerations(
         if (!Array.isArray(data?.jobs)) {
             throw new Error('Invalid recoverable auxiliary generation response')
         }
-        const jobs = (data.jobs as RecoverableAuxiliaryJob[])
-            .filter(job => !consumedAuxiliaryGenerationIds.has(job.jobId))
+        const jobs = (data.jobs as RecoverableAuxiliaryJob[]).filter(
+            job => !consumedAuxiliaryGenerationIds.has(job.jobId),
+        )
         if (requestId > latestCommittedAuxiliaryGenerationListRequestId) {
             latestCommittedAuxiliaryGenerationListRequestId = requestId
             auxiliaryGenerationListCache = { at: Date.now(), jobs }
@@ -236,7 +228,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
         if (!response.ok) {
             throw new Error(`Failed to inspect auxiliary generation: ${response.status}`)
         }
-        const job = await response.json() as RecoverableAuxiliaryJob
+        const job = (await response.json()) as RecoverableAuxiliaryJob
         updateAuxiliaryGenerationJob(job)
         onUpdate?.(job)
         if (!isRevenantJobActive(job.status)) return job
@@ -258,9 +250,9 @@ export async function resolveRecoverableAuxiliaryGeneration(
     const unsubscribe = isRevenantGenerationLocallyObserved(job.jobId)
         ? undefined
         : subscribeRecoverableGeneration(job, {
-            onContent,
-            onProgress: progress => observeRevenantJobRequestText(job.jobId, progress),
-        })
+              onContent,
+              onProgress: progress => observeRevenantJobRequestText(job.jobId, progress),
+          })
     try {
         return await waitForRecoverableAuxiliaryGeneration(job.jobId, onUpdate)
     } finally {
@@ -268,33 +260,36 @@ export async function resolveRecoverableAuxiliaryGeneration(
     }
 }
 
-export type TypedRecoverableAuxiliaryJob<T extends RevenantOperationContext> =
-    Omit<RecoverableAuxiliaryJob, 'operationContext'> & { operationContext: T }
+export type TypedRecoverableAuxiliaryJob<T extends RevenantOperationContext> = Omit<
+    RecoverableAuxiliaryJob,
+    'operationContext'
+> & { operationContext: T }
 
-export async function resolveRecoverableAuxiliaryGenerations<T extends RevenantOperationContext>(
-    options: {
-        jobType: RecoverableAuxiliaryJob['jobType']
-        isContext: (value: unknown) => value is T
-        force?: boolean
-        matchesContext?: (context: T) => boolean
-        matchesJob?: (job: TypedRecoverableAuxiliaryJob<T>) => boolean
-        onJobUpdate?: (job: RecoverableAuxiliaryJob) => void
-    },
-): Promise<TypedRecoverableAuxiliaryJob<T>[]> {
+export async function resolveRecoverableAuxiliaryGenerations<T extends RevenantOperationContext>(options: {
+    jobType: RecoverableAuxiliaryJob['jobType']
+    isContext: (value: unknown) => value is T
+    force?: boolean
+    matchesContext?: (context: T) => boolean
+    matchesJob?: (job: TypedRecoverableAuxiliaryJob<T>) => boolean
+    onJobUpdate?: (job: RecoverableAuxiliaryJob) => void
+}): Promise<TypedRecoverableAuxiliaryJob<T>[]> {
     const jobs = await listRecoverableAuxiliaryGenerations(options.force)
     const matching = jobs.filter((job): job is TypedRecoverableAuxiliaryJob<T> => {
         if (job.jobType !== options.jobType) return false
         const context = job.operationContext
         if (!options.isContext(context)) return false
         const typedJob = job as TypedRecoverableAuxiliaryJob<T>
-        return (options.matchesContext?.(context) ?? true)
-            && (options.matchesJob?.(typedJob) ?? true)
+        return (options.matchesContext?.(context) ?? true) && (options.matchesJob?.(typedJob) ?? true)
     })
-    return await Promise.all(matching.map(async job =>
-        await resolveRecoverableAuxiliaryGeneration(
-            job,
-            options.onJobUpdate,
-        ) as TypedRecoverableAuxiliaryJob<T>))
+    return await Promise.all(
+        matching.map(
+            async job =>
+                (await resolveRecoverableAuxiliaryGeneration(
+                    job,
+                    options.onJobUpdate,
+                )) as TypedRecoverableAuxiliaryJob<T>,
+        ),
+    )
 }
 
 export async function findRecoverableAuxiliaryGeneration(
@@ -306,25 +301,20 @@ export async function findRecoverableAuxiliaryGeneration(
 
 async function consumeRecoverableAuxiliaryGenerationOnce(jobId: string): Promise<void> {
     const consumingJob = auxiliaryGenerationSnapshot.find(job => job.jobId === jobId)
-    const preserveTranslationIntent = consumingJob
-        && !isRevenantGenerationLocallyObserved(jobId)
-        && consumingJob.status === 'generated'
-        ? getTranslationJobKey(consumingJob)
-        : undefined
+    const preserveTranslationIntent =
+        consumingJob && !isRevenantGenerationLocallyObserved(jobId) && consumingJob.status === 'generated'
+            ? getTranslationJobKey(consumingJob)
+            : undefined
     if (preserveTranslationIntent) {
-        recoveredTranslationIntents.set(
-            jobId,
-            {
-                key: translationIntentKey(preserveTranslationIntent),
-                target: preserveTranslationIntent.target,
-            },
-        )
+        recoveredTranslationIntents.set(jobId, {
+            key: translationIntentKey(preserveTranslationIntent),
+            target: preserveTranslationIntent.target,
+        })
         notifyRecoverableTranslationSnapshot()
     }
     try {
         await consumeRevenantGenerationJob(jobId)
-    }
-    catch (error) {
+    } catch (error) {
         if (preserveTranslationIntent) {
             recoveredTranslationIntents.delete(jobId)
             notifyRecoverableTranslationSnapshot()
@@ -334,9 +324,7 @@ async function consumeRecoverableAuxiliaryGenerationOnce(jobId: string): Promise
     consumedAuxiliaryGenerationIds.add(jobId)
     setRevenantGenerationLocallyObserved(jobId, false)
     auxiliaryGenerationListCache = undefined
-    updateAuxiliaryGenerationSnapshot(
-        auxiliaryGenerationSnapshot.filter(job => job.jobId !== jobId),
-    )
+    updateAuxiliaryGenerationSnapshot(auxiliaryGenerationSnapshot.filter(job => job.jobId !== jobId))
 }
 
 export async function consumeRecoverableAuxiliaryGeneration(jobId: string): Promise<void> {
@@ -348,8 +336,7 @@ export async function consumeRecoverableAuxiliaryGeneration(jobId: string): Prom
     consumingAuxiliaryGenerations.set(jobId, consuming)
     try {
         await consuming
-    }
-    finally {
+    } finally {
         if (consumingAuxiliaryGenerations.get(jobId) === consuming) {
             consumingAuxiliaryGenerations.delete(jobId)
         }

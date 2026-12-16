@@ -59,9 +59,11 @@
     const locale = getCurrentLocale()
     const periodLabels = [9, 21].map(hour => {
         const date = new Date(2020, 0, 1, hour)
-        return new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true })
-            .formatToParts(date)
-            .find(part => part.type === 'dayPeriod')?.value ?? (hour < 12 ? 'AM' : 'PM')
+        return (
+            new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true })
+                .formatToParts(date)
+                .find(part => part.type === 'dayPeriod')?.value ?? (hour < 12 ? 'AM' : 'PM')
+        )
     })
 
     let parts = $state(parseValue(value))
@@ -98,9 +100,9 @@
         return pad(number)
     }
 
-    const openOptions = $derived(openPart
-        ? valuesFor(openPart).map(number => ({ value: number, label: labelFor(openPart, number) }))
-        : [])
+    const openOptions = $derived(
+        openPart ? valuesFor(openPart).map(number => ({ value: number, label: labelFor(openPart, number) })) : [],
+    )
     // Two-value wheels need blank rows above and below to avoid clipping AM/PM.
     const visibleItemCount = $derived(Math.min(MAX_VISIBLE_ITEMS, Math.max(MIN_VISIBLE_ITEMS, openOptions.length)))
 
@@ -164,7 +166,6 @@
         const external = value
         if (!openPart && serialize(parts) !== external) parts = parseValue(external)
     })
-
 </script>
 
 <div
@@ -173,18 +174,72 @@
            text-sm text-maintext tabular-nums select-none {className}"
 >
     <span class="datetime-part-group">
-        <button type="button" class="segment segment-year" class:active={openPart === 'year'} onclick={(event) => open('year', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'year')} aria-label="year">{parts.year}</button>
+        <button
+            type="button"
+            class="segment segment-year"
+            class:active={openPart === 'year'}
+            onclick={event => open('year', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'year')}
+            aria-label="year"
+        >
+            {parts.year}
+        </button>
         <span>.</span>
-        <button type="button" class="segment" class:active={openPart === 'month'} onclick={(event) => open('month', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'month')} aria-label="month">{pad(parts.month)}</button>
+        <button
+            type="button"
+            class="segment"
+            class:active={openPart === 'month'}
+            onclick={event => open('month', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'month')}
+            aria-label="month"
+        >
+            {pad(parts.month)}
+        </button>
         <span>.</span>
-        <button type="button" class="segment" class:active={openPart === 'day'} onclick={(event) => open('day', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'day')} aria-label="day">{pad(parts.day)}</button>
+        <button
+            type="button"
+            class="segment"
+            class:active={openPart === 'day'}
+            onclick={event => open('day', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'day')}
+            aria-label="day"
+        >
+            {pad(parts.day)}
+        </button>
     </span>
     <span class="datetime-group-gap" aria-hidden="true"></span>
     <span class="datetime-part-group">
-        <button type="button" class="segment segment-period" class:active={openPart === 'period'} onclick={(event) => open('period', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'period')} aria-label="AM or PM">{periodLabels[selectedPeriod]}</button>
-        <button type="button" class="segment" class:active={openPart === 'hour'} onclick={(event) => open('hour', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'hour')} aria-label="hour">{pad(hour12)}</button>
+        <button
+            type="button"
+            class="segment segment-period"
+            class:active={openPart === 'period'}
+            onclick={event => open('period', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'period')}
+            aria-label="AM or PM"
+        >
+            {periodLabels[selectedPeriod]}
+        </button>
+        <button
+            type="button"
+            class="segment"
+            class:active={openPart === 'hour'}
+            onclick={event => open('hour', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'hour')}
+            aria-label="hour"
+        >
+            {pad(hour12)}
+        </button>
         <span>:</span>
-        <button type="button" class="segment" class:active={openPart === 'minute'} onclick={(event) => open('minute', event.currentTarget)} onkeydown={(event) => handleSegmentKeydown(event, 'minute')} aria-label="minute">{pad(parts.minute)}</button>
+        <button
+            type="button"
+            class="segment"
+            class:active={openPart === 'minute'}
+            onclick={event => open('minute', event.currentTarget)}
+            onkeydown={event => handleSegmentKeydown(event, 'minute')}
+            aria-label="minute"
+        >
+            {pad(parts.minute)}
+        </button>
     </span>
 </div>
 
@@ -197,7 +252,7 @@
         visibleItems={visibleItemCount}
         itemHeight={ITEM_HEIGHT}
         inlinePadding={WHEEL_INLINE_PADDING}
-        onSelect={(optionValue) => selectAndClose(openPart!, Number(optionValue))}
+        onSelect={optionValue => selectAndClose(openPart!, Number(optionValue))}
         onClose={close}
     />
 {/if}
@@ -238,5 +293,4 @@
         background: var(--risu-theme-selected);
         outline: none;
     }
-
 </style>

@@ -1,18 +1,12 @@
-import { alertConfirm, alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert.svelte"
-import { getCurrentChat, getDatabase  } from "./storage/database.svelte"
+import { alertConfirm, alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from './alert.svelte'
+import { getCurrentChat, getDatabase } from './storage/database.svelte'
 import { changeChar } from './characters'
-import {
-    QuickSettings,
-    uiState,
-    overlayState,
-    selectCharacter,
-    selIdState,
-} from "./stores.svelte"
-import { language } from "src/lang"
-import { updateTextThemeAndCSS } from "./gui/colorscheme"
-import { defaultHotkeys, defaultMobileGestures, hotkeyMatches, isSupportedHotkey } from "./defaulthotkeys"
-import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from "./chatBindings"
-import { resolveRequestDiagnosticContext } from "./requestDiagnostics"
+import { QuickSettings, uiState, overlayState, selectCharacter, selIdState } from './stores.svelte'
+import { language } from 'src/lang'
+import { updateTextThemeAndCSS } from './gui/colorscheme'
+import { defaultHotkeys, defaultMobileGestures, hotkeyMatches, isSupportedHotkey } from './defaulthotkeys'
+import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
+import { resolveRequestDiagnosticContext } from './requestDiagnostics'
 import { copySelectionToSystemClipboard, openKeiClipboardPicker } from './clipboard/keiClipboard.svelte'
 import { editableFieldFor, requestPopupEditor } from './gui/editableField'
 import { installMultiFingerTap } from './gui/multiFingerTap'
@@ -27,39 +21,43 @@ export function initHotkey() {
     hotkeyInitialized = true
 
     // Capture app Undo even when a toolbar stops bubbling; text fields retain native Undo.
-    window.addEventListener('keydown', (event) => {
-        const hotkeys = getDatabase()?.hotkeys ?? defaultHotkeys
-        const undoHotkey = hotkeys.find(hotkey => hotkey.action === 'undo')
-        if (hotkeyMatches(undoHotkey, event)) {
-            if (!event.defaultPrevented && !isTextEntryElement(document.activeElement)
-                && !event.isComposing && !event.repeat && runHotkeyAction('undo', event.target)) {
-                event.preventDefault()
-                event.stopPropagation()
+    window.addEventListener(
+        'keydown',
+        event => {
+            const hotkeys = getDatabase()?.hotkeys ?? defaultHotkeys
+            const undoHotkey = hotkeys.find(hotkey => hotkey.action === 'undo')
+            if (hotkeyMatches(undoHotkey, event)) {
+                if (
+                    !event.defaultPrevented &&
+                    !isTextEntryElement(document.activeElement) &&
+                    !event.isComposing &&
+                    !event.repeat &&
+                    runHotkeyAction('undo', event.target)
+                ) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                }
+                return
             }
-            return
-        }
-        if (event.key !== 'Escape' || event.isComposing) return
-        const activeElement = document.activeElement as HTMLElement | null
-        if (!isTextEntryElement(activeElement)) return
-        const focusReturnTarget = activeElement.closest<HTMLElement>('[role="dialog"][tabindex]')
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        if (handleTextEntryEscape(activeElement)) return
-        activeElement.blur()
-        focusReturnTarget?.focus({ preventScroll: true })
-    }, true)
+            if (event.key !== 'Escape' || event.isComposing) return
+            const activeElement = document.activeElement as HTMLElement | null
+            if (!isTextEntryElement(activeElement)) return
+            const focusReturnTarget = activeElement.closest<HTMLElement>('[role="dialog"][tabindex]')
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            if (handleTextEntryEscape(activeElement)) return
+            activeElement.blur()
+            focusReturnTarget?.focus({ preventScroll: true })
+        },
+        true,
+    )
 
-    document.addEventListener('keydown', async (event) => {
+    document.addEventListener('keydown', async event => {
         const activeElement = document.activeElement as HTMLElement | null
         const focusedTextEntry = isTextEntryElement(activeElement)
         if (event.defaultPrevented) return
         // Shift alone only types capitals, so it never turns text entry into a hotkey.
-        if (
-            !event.ctrlKey &&
-            !event.altKey &&
-            !event.metaKey &&
-            focusedTextEntry
-        ) {
+        if (!event.ctrlKey && !event.altKey && !event.metaKey && focusedTextEntry) {
             return
         }
 
@@ -105,7 +103,7 @@ async function runShakeGesture() {
     if (!shake || doingAlert() || (shake === 'undo' && !canUndo())) return
     // The confirmation steals focus, so resolve the field the action targets first.
     const target = document.activeElement
-    if (shakeConfirm && !await alertConfirm(language.shakeGestureConfirm(language.hotkeyDesc[shake] ?? shake))) return
+    if (shakeConfirm && !(await alertConfirm(language.shakeGestureConfirm(language.hotkeyDesc[shake] ?? shake)))) return
     runHotkeyAction(shake, target)
 }
 
@@ -199,7 +197,7 @@ function isSelectedCharacterSidebarAvailable(): boolean {
 }
 
 export function findMostVisibleMessageAction(root: HTMLElement, selector: string): HTMLElement | null {
-    const message = findMostVisibleMessage(root, (candidate) => !!candidate.querySelector(selector))
+    const message = findMostVisibleMessage(root, candidate => !!candidate.querySelector(selector))
     return message?.querySelector<HTMLElement>(selector) ?? null
 }
 
@@ -221,11 +219,12 @@ export function findMostVisibleMessage(
         const visibleWidth = Math.max(0, Math.min(rect.right, viewport.right) - Math.max(rect.left, viewport.left))
         const visibleHeight = Math.max(0, Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top))
         const visibleArea = visibleWidth * visibleHeight
-        const fullyVisible = visibleArea > 0
-            && rect.top >= viewport.top
-            && rect.right <= viewport.right
-            && rect.bottom <= viewport.bottom
-            && rect.left >= viewport.left
+        const fullyVisible =
+            visibleArea > 0 &&
+            rect.top >= viewport.top &&
+            rect.right <= viewport.right &&
+            rect.bottom <= viewport.bottom &&
+            rect.left >= viewport.left
 
         if (fullyVisible) {
             if (rect.bottom > fullyVisibleBottom) {
@@ -258,7 +257,7 @@ function openVisibleMessageRequestLog(): boolean {
     const chat = getCurrentChat()
     if (!root || !chat) return false
 
-    const target = findMostVisibleMessage(root, (element) => {
+    const target = findMostVisibleMessage(root, element => {
         const index = Number(element.dataset.chatIndex)
         if (!Number.isInteger(index)) return false
         const message = chat.message[index]
@@ -286,9 +285,11 @@ export function getSidebarCharacterOrder(database: {
     characters: { chaId: string; trashTime?: number }[]
     characterOrder: (string | { data: string[] })[]
 }): string[] {
-    const characterIds = new Set(database.characters.filter(character => !character.trashTime).map(character => character.chaId))
-    const orderedIds = (database.characterOrder ?? []).flatMap((entry) =>
-        typeof entry === 'string' ? [entry] : (entry?.data ?? [])
+    const characterIds = new Set(
+        database.characters.filter(character => !character.trashTime).map(character => character.chaId),
+    )
+    const orderedIds = (database.characterOrder ?? []).flatMap(entry =>
+        typeof entry === 'string' ? [entry] : (entry?.data ?? []),
     )
 
     return orderedIds.filter(id => characterIds.has(id))
@@ -306,35 +307,46 @@ function selectAdjacentCharacter(direction: -1 | 1): boolean {
     return true
 }
 
-export async function quickMenu(){
+export async function quickMenu() {
     const db = getDatabase()
     const showHypaV3 = db.hypaV3 && db.hypaV3Presets?.length > 1
 
-    const options = [
-        language.modelPresetMenu,
-        `${language.promptPresetMenu} ${language.presets}`,
-        language.persona,
-        language.themePresets,
-        ...(showHypaV3 ? [language.longTermMemory + ' ' + language.presets] : []),
-        language.cancel
+    const items = [
+        {
+            label: language.modelPresetMenu,
+            select: () => {
+                overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
+            },
+        },
+        {
+            label: `${language.promptPresetMenu} ${language.presets}`,
+            select: () => {
+                overlayState.presetListOpen = !overlayState.presetListOpen
+            },
+        },
+        {
+            label: language.persona,
+            select: () => {
+                overlayState.personaListOpen = !overlayState.personaListOpen
+                overlayState.personaSelectCallback = null
+            },
+        },
+        {
+            label: language.themePresets,
+            select: () => {
+                overlayState.themePresetListOpen = !overlayState.themePresetListOpen
+            },
+        },
     ]
+    if (showHypaV3) {
+        items.push({
+            label: language.longTermMemory + ' ' + language.presets,
+            select: () => {
+                overlayState.hypaV3PresetListOpen = true
+            },
+        })
+    }
 
-    const sel = parseInt(await alertSelect(options))
-    let idx = 0
-    if(sel === idx++){
-        overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
-    }
-    else if(sel === idx++){
-        overlayState.presetListOpen = !overlayState.presetListOpen
-    }
-    else if(sel === idx++){
-        overlayState.personaListOpen = !overlayState.personaListOpen
-        overlayState.personaSelectCallback = null
-    }
-    else if(sel === idx++){
-        overlayState.themePresetListOpen = !overlayState.themePresetListOpen
-    }
-    else if(showHypaV3 && sel === idx++){
-        overlayState.hypaV3PresetListOpen = true
-    }
+    const selected = await alertSelect([...items.map(item => item.label), language.cancel])
+    items[parseInt(selected)]?.select()
 }

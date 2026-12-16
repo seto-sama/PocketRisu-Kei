@@ -31,14 +31,14 @@ function canUseSecondaryKeyAsPresetId(lorebook: loreBook): boolean {
 
 function isImageStylePresetLorebook(lorebook: loreBook): boolean {
     const comment = lorebook.comment?.trim() ?? ''
-    return lorebook.mode !== 'folder'
-        && comment.startsWith(IMAGE_STYLE_PRESET_PREFIX)
-        && (/\[Positive\]/i.test(lorebook.content ?? '') || /\[Negative\]/i.test(lorebook.content ?? ''))
+    return (
+        lorebook.mode !== 'folder' &&
+        comment.startsWith(IMAGE_STYLE_PRESET_PREFIX) &&
+        (/\[Positive\]/i.test(lorebook.content ?? '') || /\[Negative\]/i.test(lorebook.content ?? ''))
+    )
 }
 
-function ensureImageStylePresetIds(
-    db: ImageStylePresetDatabase,
-): void {
+function ensureImageStylePresetIds(db: ImageStylePresetDatabase): void {
     for (const module of db.modules ?? []) {
         const presets = (module.lorebook ?? [])
             .filter(lorebook => isImageStylePresetLorebook(lorebook) && canUseSecondaryKeyAsPresetId(lorebook))
@@ -63,25 +63,27 @@ export function normalizeImageStylePresetName(name: string): string {
 }
 
 export function listImageStylePresets(db: ImageStylePresetDatabase): ImageStylePresetEntry[] {
-    return (db.modules ?? []).flatMap(module => (module.lorebook ?? []).flatMap((lorebook, lorebookIndex) => {
-        const comment = lorebook.comment?.trim() ?? ''
-        if (!isImageStylePresetLorebook(lorebook)) return []
-        return [{
-            id: getImageStylePresetId(module, lorebook),
-            moduleId: module.id,
-            moduleName: module.name,
-            lorebookIndex,
-            name: comment.slice(IMAGE_STYLE_PRESET_PREFIX.length).trim() || comment,
-            content: lorebook.content,
-            lorebookFolder: lorebook.folder,
-        }]
-    }))
+    return (db.modules ?? []).flatMap(module =>
+        (module.lorebook ?? []).flatMap((lorebook, lorebookIndex) => {
+            const comment = lorebook.comment?.trim() ?? ''
+            if (!isImageStylePresetLorebook(lorebook)) return []
+            return [
+                {
+                    id: getImageStylePresetId(module, lorebook),
+                    moduleId: module.id,
+                    moduleName: module.name,
+                    lorebookIndex,
+                    name: comment.slice(IMAGE_STYLE_PRESET_PREFIX.length).trim() || comment,
+                    content: lorebook.content,
+                    lorebookFolder: lorebook.folder,
+                },
+            ]
+        }),
+    )
 }
 
 // Assign IDs first so legacy or cleared presets have stable identities.
-export function loadImageStylePresets(
-    db: ImageStylePresetDatabase,
-): ImageStylePresetEntry[] {
+export function loadImageStylePresets(db: ImageStylePresetDatabase): ImageStylePresetEntry[] {
     ensureImageStylePresetIds(db)
     return listImageStylePresets(db)
 }
@@ -126,8 +128,7 @@ export function createImageStylePreset(
         preamble?: string
     } = {},
 ): ImageStylePresetEntry {
-    const module = db.modules.find(item => item.id === target.moduleId)
-        ?? ensureImageStylePresetModule(db)
+    const module = db.modules.find(item => item.id === target.moduleId) ?? ensureImageStylePresetModule(db)
     module.lorebook ??= []
     const trimmedName = normalizeImageStylePresetName(name)
     if (!trimmedName) throw new Error('Image style preset name is required')
@@ -188,22 +189,15 @@ export function parseImageStylePresetContent(content: string): {
 } {
     const positiveMarkerIndex = content.search(/\[Positive\]/i)
     const rawPreamble = positiveMarkerIndex >= 0 ? content.slice(0, positiveMarkerIndex) : ''
-    const bindingMatch = rawPreamble.match(
-        /\[Binding\][\t ]*\r?\n[\t ]*([^\r\n]+)\s*$/i,
-    )
-    const preamble = (bindingMatch?.index === undefined
-        ? rawPreamble
-        : rawPreamble.slice(0, bindingMatch.index)).trim()
+    const bindingMatch = rawPreamble.match(/\[Binding\][\t ]*\r?\n[\t ]*([^\r\n]+)\s*$/i)
+    const preamble = (bindingMatch?.index === undefined ? rawPreamble : rawPreamble.slice(0, bindingMatch.index)).trim()
     const positive = content.match(/\[Positive\]\s*([\s\S]*?)(?=\s*\[Negative\]|$)/i)?.[1]?.trim() ?? ''
     const negative = content.match(/\[Negative\]\s*([\s\S]*?)$/i)?.[1]?.trim() ?? ''
     const imageGenerationPresetId = bindingMatch?.[1]?.trim() ?? ''
     return { preamble, positive, negative, imageGenerationPresetId }
 }
 
-export function applyImageStylePresetBinding(
-    db: ImageGenerationBindingDatabase,
-    content: string,
-): boolean {
+export function applyImageStylePresetBinding(db: ImageGenerationBindingDatabase, content: string): boolean {
     const { imageGenerationPresetId } = parseImageStylePresetContent(content)
     if (!imageGenerationPresetId) return false
     const index = db.imageGenerationPresets.findIndex(preset => preset.id === imageGenerationPresetId)
@@ -246,7 +240,7 @@ export function applyImageStylePreset(
     content: string,
     prompt: string,
     negativePrompt: string,
-): { prompt: string, negativePrompt: string } {
+): { prompt: string; negativePrompt: string } {
     const parsed = parseImageStylePresetContent(content)
     return {
         prompt: fillPositiveTemplate(parsed.positive, prompt),

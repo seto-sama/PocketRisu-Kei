@@ -12,11 +12,13 @@ function evaluate(conditions: TriggerConditionLike[]) {
 
 describe('Trigger condition core', () => {
     it('evaluates variables, values, and chat indices through one renderer', () => {
-        expect(evaluate([
-            { type: 'var', var: 'mood', operator: '=', value: '{{target}}' },
-            { type: 'var', var: 'count', operator: '>=', value: '2' },
-            { type: 'chatindex', operator: '=', value: '2' },
-        ])).toBe(true)
+        expect(
+            evaluate([
+                { type: 'var', var: 'mood', operator: '=', value: '{{target}}' },
+                { type: 'var', var: 'count', operator: '>=', value: '2' },
+                { type: 'chatindex', operator: '=', value: '2' },
+            ]),
+        ).toBe(true)
     })
 
     it('supports strict, loose, regex, and historical depth zero searches', () => {

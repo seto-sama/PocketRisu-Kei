@@ -327,13 +327,9 @@ describe('revenant workflow validation', () => {
         kind: 'chat-generation',
         inputCommit: {
             schemaVersion: 1,
-            chat: { id: 'room-1', message: [{ role: 'user', data: 'hello' }] },
+            baseEtag: 'revision',
+            metadata: { id: 'room-1' },
             changes: [],
-        },
-        resume: {
-            schemaVersion: 1,
-            chatProcessIndex: -1,
-            messageChatId: 'message-1',
         },
         postprocess: {
             schemaVersion: 1,
@@ -362,7 +358,7 @@ describe('revenant workflow validation', () => {
         expect(normalized.postprocess.chat).toBeUndefined()
         expect(resolveRevenantPostprocessRecipe(
             normalized,
-            normalized.inputCommit.chat,
+            { id: 'room-1', message: [{ role: 'user', data: 'hello' }] },
         )).toMatchObject({
             chat: { id: 'room-1', message: [] },
             character: { chats: [{ id: 'room-1', message: [] }] },
@@ -373,16 +369,19 @@ describe('revenant workflow validation', () => {
             'room-1',
         )).toBeUndefined()
         expect(normalizeRevenantWorkflowContext(
-            {
-                ...workflowContext,
-                inputCommit: {
-                    ...workflowContext.inputCommit,
-                    chat: { id: 'different-room', message: [] },
-                },
-            },
-            'character-1',
-            'room-1',
+            workflowContext, 'character-1', 'different-room',
         )).toBeUndefined()
+    })
+
+    it('requires a revision and rejects client-supplied chat snapshots', () => {
+        const validate = (inputCommit: unknown) => normalizeRevenantWorkflowContext(
+            { ...workflowContext, inputCommit }, 'character-1', 'room-1',
+        )
+        const chat = { id: 'room-1', message: [] }
+        const commit = workflowContext.inputCommit
+        expect(validate({ chat, changes: [] })).toBeUndefined()
+        expect(validate({ ...commit, chat })).toBeUndefined()
+        expect(validate({ ...commit, baseEtag: '' })).toBeUndefined()
     })
 
     it('normalizes an ordered checkpoint plan', () => {

@@ -56,10 +56,7 @@ describe('parseSseEventBlock', () => {
 
 describe('parseSseStream', () => {
     test('yields events delimited by blank lines (\\n\\n)', async () => {
-        const stream = streamFromChunks([
-            'event: message\ndata: hello\n\n',
-            'data: world\n\n',
-        ])
+        const stream = streamFromChunks(['event: message\ndata: hello\n\n', 'data: world\n\n'])
         const events = await collect(parseSseStream(stream))
         expect(events).toEqual([
             { event: 'message', data: 'hello', id: undefined },
@@ -70,7 +67,7 @@ describe('parseSseStream', () => {
     test('handles CRLF event boundaries', async () => {
         const stream = streamFromChunks(['data: one\r\n\r\ndata: two\r\n\r\n'])
         const events = await collect(parseSseStream(stream))
-        expect(events.map((e) => e.data)).toEqual(['one', 'two'])
+        expect(events.map(e => e.data)).toEqual(['one', 'two'])
     })
 
     test('handles chunks that split an event mid-line', async () => {
@@ -82,7 +79,7 @@ describe('parseSseStream', () => {
     test('handles chunks that split the boundary across reads', async () => {
         const stream = streamFromChunks(['data: a\n', '\ndata: b\n\n'])
         const events = await collect(parseSseStream(stream))
-        expect(events.map((e) => e.data)).toEqual(['a', 'b'])
+        expect(events.map(e => e.data)).toEqual(['a', 'b'])
     })
 
     test('flushes trailing event without final blank line', async () => {
@@ -94,12 +91,12 @@ describe('parseSseStream', () => {
     test('handles \\r\\r boundary', async () => {
         const stream = streamFromChunks(['data: x\r\rdata: y\r\r'])
         const events = await collect(parseSseStream(stream))
-        expect(events.map((e) => e.data)).toEqual(['x', 'y'])
+        expect(events.map(e => e.data)).toEqual(['x', 'y'])
     })
 
     test('ignores empty boundary-only fragments', async () => {
         const stream = streamFromChunks(['\n\n', 'data: only\n\n'])
         const events = await collect(parseSseStream(stream))
-        expect(events.map((e) => e.data)).toEqual(['only'])
+        expect(events.map(e => e.data)).toEqual(['only'])
     })
 })

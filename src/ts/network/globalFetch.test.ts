@@ -23,19 +23,29 @@ afterEach(() => {
 
 it.each([
     { body: { text: '한글' }, encoded: '{"text":"한글"}', contentType: 'application/json' },
-    { body: new URLSearchParams({ code: 'a+b', grant_type: 'authorization_code' }), encoded: 'code=a%2Bb&grant_type=authorization_code', contentType: 'application/x-www-form-urlencoded' },
-])('preserves legacy $contentType requests through the shared proxy transport', async ({ body, encoded, contentType }) => {
-    const headers = { Authorization: 'Bearer provider' }
-    expect(await globalFetch('https://provider.example/token', { body, headers })).toMatchObject({ ok: true, data: { value: 7 } })
-    const [path, options] = fetchMock.mock.lastCall!
-    expect(path).toBe(PROXY_PATH)
-    expect(options.body).toBe(encoded)
-    expect(options.headers['risu-auth']).toBe('token')
-    const targetHeaders = new Headers(JSON.parse(decodeURIComponent(options.headers['risu-header'])))
-    expect(targetHeaders.get('authorization')).toBe('Bearer provider')
-    expect(targetHeaders.get('content-type')).toBe(contentType)
-    expect(headers).toEqual({ Authorization: 'Bearer provider' })
-})
+    {
+        body: new URLSearchParams({ code: 'a+b', grant_type: 'authorization_code' }),
+        encoded: 'code=a%2Bb&grant_type=authorization_code',
+        contentType: 'application/x-www-form-urlencoded',
+    },
+])(
+    'preserves legacy $contentType requests through the shared proxy transport',
+    async ({ body, encoded, contentType }) => {
+        const headers = { Authorization: 'Bearer provider' }
+        expect(await globalFetch('https://provider.example/token', { body, headers })).toMatchObject({
+            ok: true,
+            data: { value: 7 },
+        })
+        const [path, options] = fetchMock.mock.lastCall!
+        expect(path).toBe(PROXY_PATH)
+        expect(options.body).toBe(encoded)
+        expect(options.headers['risu-auth']).toBe('token')
+        const targetHeaders = new Headers(JSON.parse(decodeURIComponent(options.headers['risu-header'])))
+        expect(targetHeaders.get('authorization')).toBe('Bearer provider')
+        expect(targetHeaders.get('content-type')).toBe(contentType)
+        expect(headers).toEqual({ Authorization: 'Bearer provider' })
+    },
+)
 
 it('sends bodyless GET requests and preserves raw binary results', async () => {
     fetchMock.mockResolvedValueOnce(new Response(Uint8Array.of(0, 128, 255)))
@@ -52,7 +62,7 @@ it('keeps explicitly direct requests out of the server proxy', async () => {
 
 it('applies interceptors once without mutating the caller body', async () => {
     const callback = vi.fn(async () => ({ transformed: true }))
-    bodyIntercepterStore.push({ callback } as any)
+    bodyIntercepterStore.push({ id: 'test', callback })
     const options = { body: { original: true }, interceptor: 'service' }
     await globalFetch('https://provider.example/data', options)
     expect(callback).toHaveBeenCalledOnce()
@@ -64,10 +74,15 @@ it('keeps durable generation in nativeFetch and preserves its text result', asyn
     mocks.native.mockResolvedValueOnce(new Response('provider output'))
     const generationRequest = { job: { chatId: 'chat', jobType: 'model' as const } }
     const result = await globalFetch('https://provider.example/generate', {
-        body: {}, interceptor: 'provider', generationRequest,
+        body: {},
+        interceptor: 'provider',
+        generationRequest,
         llmExecutionPolicy: { kind: 'single', durability: 'required', providerRoute: 'server' },
     })
-    expect(mocks.native).toHaveBeenCalledWith('https://provider.example/generate', expect.objectContaining({ generationRequest }))
+    expect(mocks.native).toHaveBeenCalledWith(
+        'https://provider.example/generate',
+        expect.objectContaining({ generationRequest }),
+    )
     expect(result).toMatchObject({ ok: true, data: 'provider output' })
     expect(fetchMock).not.toHaveBeenCalled()
 })

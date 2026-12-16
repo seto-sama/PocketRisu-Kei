@@ -24,9 +24,12 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 function googleSignature(value: unknown): boolean {
-    return object(value) && object(value.google)
-        && typeof value.google.thought_signature === 'string'
-        && value.google.thought_signature.length > 0
+    return (
+        object(value) &&
+        object(value.google) &&
+        typeof value.google.thought_signature === 'string' &&
+        value.google.thought_signature.length > 0
+    )
 }
 
 export function supportsThoughtSignatures(adapterKind: string): boolean {
@@ -66,7 +69,8 @@ export function createThoughtSignatureCollector(adapterKind: string) {
             if (!object(choice)) return
             const delta = object(choice.message) ? choice.message : choice.delta
             if (!object(delta)) return
-            if (googleSignature(delta.extra_content)) extraContent = structuredClone(delta.extra_content) as Record<string, unknown>
+            if (googleSignature(delta.extra_content))
+                extraContent = structuredClone(delta.extra_content) as Record<string, unknown>
             if (Array.isArray(delta.reasoning_details)) {
                 for (const detail of delta.reasoning_details) {
                     if (!object(detail) || detail.format !== 'google-gemini-v1') continue
@@ -106,8 +110,9 @@ export function createThoughtSignatureCollector(adapterKind: string) {
 }
 
 function contextCalls(context: ThoughtSignatureContext): Array<{ id?: string; name: string }> {
-    return context.toolCalls ?? context.geminiParts?.flatMap(part =>
-        part.functionCall ? [part.functionCall] : []) ?? []
+    return (
+        context.toolCalls ?? context.geminiParts?.flatMap(part => (part.functionCall ? [part.functionCall] : [])) ?? []
+    )
 }
 
 export function restoreThoughtSignatures(
@@ -145,8 +150,13 @@ export function restoreThoughtSignatures(
                 const assistant = group[index + assistants.length * 2]
                 const result = group[index + assistants.length * 2 + 1]
                 const actual = assistant?.toolCalls?.[0]
-                if (!actual || result?.role !== 'tool' || actual.name !== call.name
-                    || (call.id && call.id !== actual.id)) break
+                if (
+                    !actual ||
+                    result?.role !== 'tool' ||
+                    actual.name !== call.name ||
+                    (call.id && call.id !== actual.id)
+                )
+                    break
                 assistants.push(assistant)
                 results.push(result)
             }
@@ -154,16 +164,22 @@ export function restoreThoughtSignatures(
                 out.push(message)
                 continue
             }
-            out.push({
-                ...message,
-                content: assistants.map(assistant => assistant.content).join(''),
-                toolCalls: assistants.flatMap((assistant, index) => (assistant.toolCalls ?? []).map(call => ({
-                    ...call,
-                    ...(context?.toolCalls?.[index]?.signature
-                        ? { signature: context.toolCalls[index].signature } : {}),
-                }))),
-                thoughtContext: context,
-            }, ...results)
+            out.push(
+                {
+                    ...message,
+                    content: assistants.map(assistant => assistant.content).join(''),
+                    toolCalls: assistants.flatMap((assistant, index) =>
+                        (assistant.toolCalls ?? []).map(call => ({
+                            ...call,
+                            ...(context?.toolCalls?.[index]?.signature
+                                ? { signature: context.toolCalls[index].signature }
+                                : {}),
+                        })),
+                    ),
+                    thoughtContext: context,
+                },
+                ...results,
+            )
             index += assistants.length * 2 - 1
         }
         const finalContext = turns.findLast(turn => contextCalls(turn).length === 0)
@@ -188,7 +204,8 @@ export function restoreGeminiParts(
     if (!saved?.length) return
     const parts = structuredClone(saved)
     const content = saved.some(part => part.thought)
-        ? extractThinkTags(message.content, 'Thoughts').text.trimStart() : message.content
+        ? extractThinkTags(message.content, 'Thoughts').text.trimStart()
+        : message.content
     let textPlaced = false
     let callIndex = 0
     const retained: GeminiPart[] = []

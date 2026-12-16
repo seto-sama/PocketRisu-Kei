@@ -46,7 +46,10 @@ function applyStatus({ running, current, total, compressed, skipped, totalSaved,
 
     awaitingResult = false
     if (error) notifyError(`Error: ${error}`)
-    else notifySuccess(`${language.inlayCompressDone}: ${compressed}${language.inlayCompressCount}, ${language.inlaySizeChange} ${formatInlaySizeChange(totalSaved)}`)
+    else
+        notifySuccess(
+            `${language.inlayCompressDone}: ${compressed}${language.inlayCompressCount}, ${language.inlaySizeChange} ${formatInlaySizeChange(totalSaved)}`,
+        )
 }
 
 export function updateInlayCompressionFromSync(status: InlayCompressionStatus) {
@@ -58,7 +61,7 @@ export async function refreshInlayCompressionStatus(): Promise<void> {
     const revision = ++statusRevision
     const response = await fetch('/api/assets/inlays/compression')
     if (!response.ok) throw new Error(`Failed to fetch inlay compression status (${response.status})`)
-    const status = await response.json() as InlayCompressionStatus
+    const status = (await response.json()) as InlayCompressionStatus
     // A WebSocket update received meanwhile is newer than this snapshot.
     if (revision === statusRevision) applyStatus(status)
 }

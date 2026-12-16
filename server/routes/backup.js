@@ -5,7 +5,7 @@ import { createReadStream, createWriteStream as createFsWriteStream } from 'node
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { encode as encodeMessagePack } from 'msgpackr';
+import { encode as encodeMessagePack } from '../utils/messagePack.js';
 import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js';
 import { createBackupRestoreService, restoreMissingAssetsFromBackupFile } from '../dataRestore/index.js';
 import { logger } from '../logs/logs.js';

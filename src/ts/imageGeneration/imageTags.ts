@@ -7,7 +7,11 @@ import type { CompletionContent } from '../gui/completionContent'
 import { isImageTagBundleQuery, searchImageTagBundles, type ImageTagBundle } from './tagBundles'
 
 const imageTagCategories = [
-    [0, 'general'], [1, 'artist'], [3, 'copyright'], [4, 'character'], [5, 'meta'],
+    [0, 'general'],
+    [1, 'artist'],
+    [3, 'copyright'],
+    [4, 'character'],
+    [5, 'meta'],
 ] as const
 
 interface ImageTag {
@@ -37,8 +41,8 @@ export function getImageTagRange(text: string, cursor: number) {
             if (match[0][index] === '.') weightPeriods.add(match.index! + index)
         }
     }
-    const isSeparator = (index: number) => /[,|\n\r]/.test(text[index])
-        || (text[index] === '.' && !weightPeriods.has(index))
+    const isSeparator = (index: number) =>
+        /[,|\n\r]/.test(text[index]) || (text[index] === '.' && !weightPeriods.has(index))
     let from = cursor
     let to = cursor
     while (from > 0 && !isSeparator(from - 1)) from -= 1
@@ -60,7 +64,7 @@ export function getImageTagRange(text: string, cursor: number) {
         from += weight.length
         if (text.slice(from, to).endsWith('::')) to -= 2
     }
-    const opening = text.slice(from, to).match(/^[{\[(]+\s*/)?.[0] ?? ''
+    const opening = text.slice(from, to).match(/^[{[(]+\s*/)?.[0] ?? ''
     from += opening.length
     const wrappers = opening.trim().length
     for (let index = 0; index < wrappers && /[}\])]$/.test(text.slice(from, to)); index += 1) to -= 1
@@ -105,7 +109,9 @@ export async function searchImagePromptSuggestions(
     onStatus('idle')
     if (isImageTagBundleQuery(query)) {
         return searchImageTagBundles(query, getBundles()).map(bundle => ({
-            label: `### ${bundle.name}`, detail: bundle.source, description: bundle.content,
+            label: `### ${bundle.name}`,
+            detail: bundle.source,
+            description: bundle.content,
         }))
     }
     const timer = setTimeout(() => onStatus('loading'), INPUT_COMMIT_DEBOUNCE_MS)
@@ -136,18 +142,32 @@ export function createImageTagCompletionSource({
         const request = ++sequence
         const selection = context.state.selection.main
         const composing = context.view?.compositionStarted
-        const range = selection.empty || composing
-            ? getImageTagRange(context.state.doc.toString(), composing ? selection.to : context.pos) : null
-        if (!range) { onStatus('idle'); return null }
+        const range =
+            selection.empty || composing
+                ? getImageTagRange(context.state.doc.toString(), composing ? selection.to : context.pos)
+                : null
+        if (!range) {
+            onStatus('idle')
+            return null
+        }
         const controller = new AbortController()
-        context.addEventListener('abort', () => {
-            controller.abort()
-            if (sequence === request) onStatus('idle')
-        }, { onDocChange: true })
+        context.addEventListener(
+            'abort',
+            () => {
+                controller.abort()
+                if (sequence === request) onStatus('idle')
+            },
+            { onDocChange: true },
+        )
         try {
-            const suggestions = await searchImagePromptSuggestions(range.query, controller.signal, status => {
-                if (sequence === request) onStatus(status)
-            }, searchOptions)
+            const suggestions = await searchImagePromptSuggestions(
+                range.query,
+                controller.signal,
+                status => {
+                    if (sequence === request) onStatus(status)
+                },
+                searchOptions,
+            )
             if (context.aborted || !suggestions.length) return null
             return {
                 from: range.from,
@@ -159,6 +179,8 @@ export function createImageTagCompletionSource({
                     apply: suggestion.label + range.suffix,
                 })),
             }
-        } catch { return null }
+        } catch {
+            return null
+        }
     }
 }

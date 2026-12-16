@@ -27,10 +27,12 @@ describe('buffered inputs', () => {
     it('keeps intermediate number text local and commits once on blur', async () => {
         const onCommit = vi.fn()
         const root = target()
-        mounted.push(mount(NumberInput, {
-            target: root,
-            props: { value: 512, onCommit },
-        }))
+        mounted.push(
+            mount(NumberInput, {
+                target: root,
+                props: { value: 512, onCommit },
+            }),
+        )
         await tick()
 
         const input = root.querySelector<HTMLInputElement>('input')!
@@ -52,10 +54,12 @@ describe('buffered inputs', () => {
     it('commits an empty optional number as undefined', async () => {
         const onCommit = vi.fn()
         const root = target()
-        mounted.push(mount(NumberInput, {
-            target: root,
-            props: { value: 42, allowEmpty: true, commitMode: 'input', onCommit },
-        }))
+        mounted.push(
+            mount(NumberInput, {
+                target: root,
+                props: { value: 42, allowEmpty: true, commitMode: 'input', onCommit },
+            }),
+        )
         await tick()
 
         const input = root.querySelector<HTMLInputElement>('input')!
@@ -71,10 +75,12 @@ describe('buffered inputs', () => {
     it('buffers persisted text fields until blur', async () => {
         const oncommit = vi.fn()
         const root = target()
-        mounted.push(mount(Input, {
-            target: root,
-            props: { value: 'old', commitMode: 'blur', oncommit },
-        }))
+        mounted.push(
+            mount(Input, {
+                target: root,
+                props: { value: 'old', commitMode: 'blur', oncommit },
+            }),
+        )
         await tick()
 
         const input = root.querySelector<HTMLInputElement>('input')!
@@ -92,10 +98,12 @@ describe('buffered inputs', () => {
     it('saves popup edits through the input commit path', async () => {
         const oncommit = vi.fn()
         const root = target()
-        mounted.push(mount(Input, {
-            target: root,
-            props: { value: 'old', commitMode: 'blur', oncommit },
-        }))
+        mounted.push(
+            mount(Input, {
+                target: root,
+                props: { value: 'old', commitMode: 'blur', oncommit },
+            }),
+        )
         await tick()
 
         const input = root.querySelector<HTMLInputElement>('input')!
@@ -108,18 +116,15 @@ describe('buffered inputs', () => {
         expect(oncommit).toHaveBeenCalledWith('new value')
     })
 
-    it.each([
-        { type: 'number' as const },
-        { type: 'password' as const },
-        { readonly: true },
-        { disabled: true },
-    ])('keeps popup editing disabled for %j', async (props) => {
-        const root = target()
-        mounted.push(mount(Input, { target: root, props }))
-        await tick()
+    it.each([{ type: 'number' as const }, { type: 'password' as const }, { readonly: true }, { disabled: true }])(
+        'keeps popup editing disabled for %j',
+        async props => {
+            const root = target()
+            mounted.push(mount(Input, { target: root, props }))
+            await tick()
 
-        expect(requestPopupEditor(root.querySelector<HTMLInputElement>('input'))).toBe(false)
-        expect(popUpEditorStore.open).toBe(false)
-    })
-
+            expect(requestPopupEditor(root.querySelector<HTMLInputElement>('input'))).toBe(false)
+            expect(popUpEditorStore.open).toBe(false)
+        },
+    )
 })

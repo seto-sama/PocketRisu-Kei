@@ -5,12 +5,14 @@ import { readNdjson, readProgressiveJson } from './ndjson'
 const encoder = new TextEncoder()
 
 function responseFromChunks(chunks: Uint8Array[]) {
-    return new Response(new ReadableStream<Uint8Array>({
-        start(controller) {
-            for (const chunk of chunks) controller.enqueue(chunk)
-            controller.close()
-        },
-    }))
+    return new Response(
+        new ReadableStream<Uint8Array>({
+            start(controller) {
+                for (const chunk of chunks) controller.enqueue(chunk)
+                controller.close()
+            },
+        }),
+    )
 }
 
 describe('NDJSON response helpers', () => {
@@ -24,20 +26,23 @@ describe('NDJSON response helpers', () => {
         const messages = []
         for await (const message of readNdjson(response)) messages.push(message)
 
-        expect(messages).toEqual([
-            { type: 'update', data: { name: '한글 🌸' } },
-            { type: 'done' },
-        ])
+        expect(messages).toEqual([{ type: 'update', data: { name: '한글 🌸' } }, { type: 'done' }])
     })
 
     it('calls each update while the stream is still open', async () => {
         let controller!: ReadableStreamDefaultController<Uint8Array>
-        const response = new Response(new ReadableStream<Uint8Array>({
-            start(value) { controller = value },
-        }))
+        const response = new Response(
+            new ReadableStream<Uint8Array>({
+                start(value) {
+                    controller = value
+                },
+            }),
+        )
         const updates: unknown[] = []
         let finished = false
-        const reading = readProgressiveJson(response, data => updates.push(data)).then(() => { finished = true })
+        const reading = readProgressiveJson(response, data => updates.push(data)).then(() => {
+            finished = true
+        })
 
         controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { filename: 'one.bin' } })}\n`))
         await expect.poll(() => updates).toEqual([{ filename: 'one.bin' }])
@@ -50,10 +55,7 @@ describe('NDJSON response helpers', () => {
     })
 
     it('rejects unsuccessful responses', async () => {
-        await expect(readProgressiveJson(
-            new Response('{}', { status: 503 }),
-            () => {},
-        )).rejects.toThrow(/^HTTP 503/)
+        await expect(readProgressiveJson(new Response('{}', { status: 503 }), () => {})).rejects.toThrow(/^HTTP 503/)
     })
 
     it('rejects an NDJSON stream that ends without a done record', async () => {
@@ -66,16 +68,24 @@ describe('NDJSON response helpers', () => {
 
     it('localizes error records and cancels the unfinished stream', async () => {
         let canceled = false
-        const response = new Response(new ReadableStream<Uint8Array>({
-            start(controller) {
-                controller.enqueue(encoder.encode(`${JSON.stringify({
-                    type: 'error',
-                    code: apiErrorCodes.BACKUP_NOT_FOUND,
-                    message: 'backup missing',
-                })}\n`))
-            },
-            cancel() { canceled = true },
-        }))
+        const response = new Response(
+            new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(
+                        encoder.encode(
+                            `${JSON.stringify({
+                                type: 'error',
+                                code: apiErrorCodes.BACKUP_NOT_FOUND,
+                                message: 'backup missing',
+                            })}\n`,
+                        ),
+                    )
+                },
+                cancel() {
+                    canceled = true
+                },
+            }),
+        )
         const expectedMessage = localizedApiErrorMessage({
             code: apiErrorCodes.BACKUP_NOT_FOUND,
             message: 'backup missing',

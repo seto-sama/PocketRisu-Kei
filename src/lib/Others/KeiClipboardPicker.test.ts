@@ -4,15 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { language } from 'src/lang'
 import { forageStorage } from 'src/ts/storage/autoStorage'
-import {
-    applyKeiClipboardChoice,
-    keiClipboard,
-    keiClipboardPicker,
-} from 'src/ts/clipboard/keiClipboard.svelte'
+import { applyKeiClipboardChoice, keiClipboard, keiClipboardPicker } from 'src/ts/clipboard/keiClipboard.svelte'
 import KeiClipboardPicker from './KeiClipboardPicker.svelte'
 
 vi.mock('src/ts/clipboard/keiClipboard.svelte', async importOriginal => ({
-    ...await importOriginal<typeof import('src/ts/clipboard/keiClipboard.svelte')>(),
+    ...(await importOriginal<typeof import('src/ts/clipboard/keiClipboard.svelte')>()),
     applyKeiClipboardChoice: vi.fn(),
 }))
 
@@ -24,7 +20,9 @@ beforeEach(async () => {
     vi.clearAllMocks()
     await forageStorage.Init()
     vi.spyOn(forageStorage.realStorage, 'deleteKeiClipboardEntry').mockResolvedValue({ entries: [older] })
-    vi.spyOn(forageStorage.realStorage, 'pinKeiClipboardEntry').mockResolvedValue({ entries: [{ ...newest, pinned: true }, older] })
+    vi.spyOn(forageStorage.realStorage, 'pinKeiClipboardEntry').mockResolvedValue({
+        entries: [{ ...newest, pinned: true }, older],
+    })
     keiClipboard.entries = [newest, older]
     keiClipboardPicker.open = true
     component = mount(KeiClipboardPicker, { target: document.body })
@@ -74,7 +72,9 @@ describe('KeiClipboardPicker', () => {
     })
 
     it('moves from a row action to the same action of the next row with arrow keys', async () => {
-        const [first, second] = document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${language.keiClipboardCopyToSystem}"]`)
+        const [first, second] = document.querySelectorAll<HTMLButtonElement>(
+            `button[aria-label="${language.keiClipboardCopyToSystem}"]`,
+        )
         first.focus()
         await press('ArrowDown', {}, first)
         expect(document.activeElement).toBe(second)

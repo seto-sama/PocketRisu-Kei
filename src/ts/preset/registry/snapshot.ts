@@ -13,8 +13,9 @@ export class RegistryProfileNotFoundError extends Error {
     readonly profileId: string
 
     constructor(profileId: string) {
-        super(`Registry profile "${profileId}" was not found. ` +
-            `Refresh the model registry or select another profile.`)
+        super(
+            `Registry profile "${profileId}" was not found. ` + `Refresh the model registry or select another profile.`,
+        )
         this.name = 'RegistryProfileNotFoundError'
         this.profileId = profileId
     }
@@ -42,10 +43,7 @@ export function resolveSnapshot(registry: RegistryCache, profileId: string): Res
         auth: profile.auth,
         endpoint: profile.endpoint,
         modelId: profile.modelId,
-        schema: backfillSchemaDefaults(
-            mergeSchemas(baseProvider.requestSchema, profile.schema),
-            profile,
-        ),
+        schema: backfillSchemaDefaults(mergeSchemas(baseProvider.requestSchema, profile.schema), profile),
         uiSchema: mergeUiSchemas(baseProvider.uiSchema, profile.uiSchema),
         defaults: { ...(baseProvider.defaultBody ?? {}), ...profile.defaults },
         bodyTemplate: profile.bodyTemplate,
@@ -65,12 +63,9 @@ function mergeLimits(
     return { ...baseLimits, ...profileLimits }
 }
 
-function backfillSchemaDefaults(
-    schema: RegistryFieldSchema[],
-    profile: ModelProfile,
-): RegistryFieldSchema[] {
+function backfillSchemaDefaults(schema: RegistryFieldSchema[], profile: ModelProfile): RegistryFieldSchema[] {
     if (!profile.modelId) return schema
-    return schema.map((field) => {
+    return schema.map(field => {
         if (field.key === 'modelId' && field.default === undefined) {
             return { ...field, default: profile.modelId }
         }
@@ -94,16 +89,13 @@ function findProfile(
     throw new RegistryProfileNotFoundError(profileId)
 }
 
-function mergeSchemas(
-    base: RegistryFieldSchema[],
-    extension: RegistryFieldSchema[],
-): RegistryFieldSchema[] {
+function mergeSchemas(base: RegistryFieldSchema[], extension: RegistryFieldSchema[]): RegistryFieldSchema[] {
     // Malformed registries may contain null entries that would crash key access.
     const safeBase = (base ?? []).filter(Boolean)
     const safeExt = (extension ?? []).filter(Boolean)
     if (safeExt.length === 0) return safeBase.slice()
     const merged: RegistryFieldSchema[] = []
-    const overrideKeys = new Set(safeExt.map((f) => f.key))
+    const overrideKeys = new Set(safeExt.map(f => f.key))
     for (const field of safeBase) {
         if (!overrideKeys.has(field.key)) merged.push(field)
     }
@@ -121,13 +113,11 @@ function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): Re
         return { groups: baseGroups.slice(), fields: baseFields.slice() }
     }
 
-    const groupIds = new Set(extGroups.map((g) => g.id))
-    const groups = baseGroups.filter((g) => !groupIds.has(g.id)).concat(extGroups)
+    const groupIds = new Set(extGroups.map(g => g.id))
+    const groups = baseGroups.filter(g => !groupIds.has(g.id)).concat(extGroups)
 
-    const fieldKeys = new Set(extFields.map((f) => f.key))
-    const fields: RegistryUiField[] = baseFields
-        .filter((f) => !fieldKeys.has(f.key))
-        .concat(extFields)
+    const fieldKeys = new Set(extFields.map(f => f.key))
+    const fields: RegistryUiField[] = baseFields.filter(f => !fieldKeys.has(f.key)).concat(extFields)
 
     return { groups, fields }
 }

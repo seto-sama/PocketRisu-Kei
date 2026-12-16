@@ -30,10 +30,15 @@ vi.mock('./characterCards', () => ({
     importCharacterProcess: vi.fn(async () => ({ chaId: 'imported', name: 'Imported', chats: [] })),
 }))
 vi.mock('./globalApi.svelte', () => ({
-    checkCharOrder: vi.fn(), requestImmediateSave: vi.fn(),
+    checkCharOrder: vi.fn(),
+    requestImmediateSave: vi.fn(),
     LocalWriter: class {
-        async init() { mocks.chunks = [] }
-        async write(bytes: Uint8Array) { mocks.chunks.push(bytes.slice()) }
+        async init() {
+            mocks.chunks = []
+        }
+        async write(bytes: Uint8Array) {
+            mocks.chunks.push(bytes.slice())
+        }
         async close() {}
     },
 }))
@@ -45,12 +50,15 @@ import { exportCharacterPackage, importCharacterPackage } from './characterPacka
 async function packageWithBrokenChats() {
     const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter())
     const add = (name: string, text: string) => writer.add(name, new zip.TextReader(text))
-    await add('manifest.json', JSON.stringify({
-        type: 'risuCharacterPackage',
-        version: 1,
-        character: { name: 'Imported', file: 'character/Imported.charx' },
-        chats: { count: 1, file: 'chats.json' },
-    }))
+    await add(
+        'manifest.json',
+        JSON.stringify({
+            type: 'risuCharacterPackage',
+            version: 1,
+            character: { name: 'Imported', file: 'character/Imported.charx' },
+            chats: { count: 1, file: 'chats.json' },
+        }),
+    )
     await add('character/Imported.charx', 'charx')
     await add('chats.json', '{ not json')
     return { name: 'package.zip', data: await writer.close() }
@@ -70,10 +78,13 @@ it('adds no character when a later package step fails', async () => {
 
 it.each([true, false])('previews a package without downloading chat bodies (includeChats=%s)', async includeChats => {
     mocks.db.characters = [{ chaId: 'c', name: 'Card', chats: [{ id: 'room', _placeholder: true }] }]
-    mocks.storage.fetchChatProjections.mockImplementation(async field => field === 'persona' ? [['p']] : [['image']])
+    mocks.storage.fetchChatProjections.mockImplementation(async field => (field === 'persona' ? [['p']] : [['image']]))
     mocks.confirm.mockResolvedValueOnce(false)
     await exportCharacterPackage(0, {
-        includeCharacter: true, includeChats, includePersona: true, includeInlays: true,
+        includeCharacter: true,
+        includeChats,
+        includePersona: true,
+        includeInlays: true,
     })
     expect(mocks.alertError).not.toHaveBeenCalled()
     expect(mocks.confirm).toHaveBeenCalledWith(expect.stringContaining('Test persona'))
@@ -91,7 +102,10 @@ it('packages unopened chat messages with bookmark compatibility and local folder
         yield { id: 'room', name: 'Old', message }
     })
     await exportCharacterPackage(0, {
-        includeCharacter: false, includeChats: true, includePersona: false, includeInlays: false,
+        includeCharacter: false,
+        includeChats: true,
+        includePersona: false,
+        includeInlays: false,
     })
     expect(mocks.alertError.mock.calls).toEqual([])
     const reader = new zip.ZipReader(new zip.Uint8ArrayReader(Buffer.concat(mocks.chunks)))
@@ -99,7 +113,9 @@ it('packages unopened chat messages with bookmark compatibility and local folder
         const entry = (await reader.getEntries()).find(item => item.filename === 'chats/chats.json')
         if (!entry || !('getData' in entry)) throw new Error('Missing chats')
         expect(JSON.parse(await entry.getData(new zip.TextWriter()))).toMatchObject({
-            type: 'risuAllChats', ver: 2, folders: [{ id: 'f' }],
+            type: 'risuAllChats',
+            ver: 2,
+            folders: [{ id: 'f' }],
             data: [{ id: 'room', name: 'New', folderId: 'f', message, bookmarks: ['m'] }],
         })
     } finally {

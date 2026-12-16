@@ -4,10 +4,7 @@ import type { PresetTag } from '../preset/tags'
 import type { Chat } from '../storage/database.svelte'
 import { DBState } from '../stores.svelte'
 import { applyBookmarkCompatibility, stripBookmarkCompatibility } from './bookmarkData'
-import type {
-    BookmarkCatalog,
-    BookmarkTarget,
-} from './bookmarkTypes'
+import type { BookmarkCatalog, BookmarkTarget } from './bookmarkTypes'
 
 const emptyCatalog: BookmarkCatalog = { revision: 0, entries: [] }
 
@@ -17,9 +14,15 @@ let catalogLoading = $state(false)
 let catalogLoaded = false
 
 export const bookmarkState = {
-    get catalog() { return catalog },
-    get keys() { return keys },
-    get loading() { return catalogLoading },
+    get catalog() {
+        return catalog
+    },
+    get keys() {
+        return keys
+    },
+    get loading() {
+        return catalogLoading
+    },
 }
 
 let catalogRequest: Promise<BookmarkCatalog> | null = null
@@ -38,15 +41,14 @@ function installCatalog(next: BookmarkCatalog): BookmarkCatalog {
     return next
 }
 
-export async function refreshBookmarkCatalog(
-    options?: { queueIfBusy?: boolean },
-): Promise<BookmarkCatalog> {
+export async function refreshBookmarkCatalog(options?: { queueIfBusy?: boolean }): Promise<BookmarkCatalog> {
     if (catalogRequest) {
         if (options?.queueIfBusy) refreshQueued = true
         return catalogRequest
     }
     catalogLoading = true
-    catalogRequest = forageStorage.realStorage.fetchBookmarkCatalog()
+    catalogRequest = forageStorage.realStorage
+        .fetchBookmarkCatalog()
         .then(installCatalog)
         .finally(() => {
             catalogLoading = false
@@ -62,15 +64,10 @@ export async function refreshBookmarkCatalog(
 }
 
 export function ensureBookmarkCatalog(): Promise<BookmarkCatalog> {
-    return catalogLoaded
-        ? Promise.resolve(catalog)
-        : refreshBookmarkCatalog()
+    return catalogLoaded ? Promise.resolve(catalog) : refreshBookmarkCatalog()
 }
 
-export async function createBookmark(
-    target: BookmarkTarget,
-    name: string,
-): Promise<void> {
+export async function createBookmark(target: BookmarkTarget, name: string): Promise<void> {
     installCatalog(await forageStorage.realStorage.putBookmark({ ...target, name }))
 }
 
@@ -82,10 +79,7 @@ export async function renameBookmark(target: BookmarkTarget, name: string): Prom
     installCatalog(await forageStorage.realStorage.patchBookmark(target, { name }))
 }
 
-export async function assignBookmarkTags(
-    target: BookmarkTarget,
-    tagIds: string[],
-): Promise<void> {
+export async function assignBookmarkTags(target: BookmarkTarget, tagIds: string[]): Promise<void> {
     installCatalog(await forageStorage.realStorage.patchBookmark(target, { tagIds }))
 }
 
@@ -123,11 +117,10 @@ export async function prepareBookmarkExport(characterId: string, chats: Chat[]) 
     const compatibility = await forageStorage.realStorage.fetchBookmarkCompatibility(
         chats.map(chat => ({ characterId, chatId: chat.id })),
     )
-    const compatibilityByChat = new Map(
-        compatibility.entries.map(entry => [entry.chatId, entry.data]),
+    const compatibilityByChat = new Map(compatibility.entries.map(entry => [entry.chatId, entry.data]))
+    const usedTagIds = new Set(
+        compatibility.entries.flatMap(entry => Object.values(entry.data.bookmarkTagIds ?? {}).flat()),
     )
-    const usedTagIds = new Set(compatibility.entries.flatMap(entry =>
-        Object.values(entry.data.bookmarkTagIds ?? {}).flat()))
     return {
         compatible: (chat: Chat) => applyBookmarkCompatibility(chat, compatibilityByChat.get(chat.id)),
         tags: (DBState.db.bookmarkTags ?? []).filter(tag => usedTagIds.has(tag.id)),
@@ -137,7 +130,7 @@ export async function prepareBookmarkExport(characterId: string, chats: Chat[]) 
 export async function prepareBookmarkCompatibleChats(
     characterId: string,
     chats: Chat[],
-): Promise<{ chats: Chat[], tags: PresetTag[] }> {
+): Promise<{ chats: Chat[]; tags: PresetTag[] }> {
     const { compatible, tags } = await prepareBookmarkExport(characterId, chats)
     return { chats: chats.map(chat => compatible($state.snapshot(chat))), tags }
 }

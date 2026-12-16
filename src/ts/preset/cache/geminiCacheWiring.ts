@@ -131,21 +131,23 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
             removeGeminiCacheEntry(key)
             trackCacheTask(client.remove(pre.cacheName))
         },
-        finish: (promptTokens) => {
-            trackCacheTask(runPostResponse({
-                key,
-                generation,
-                pre,
-                client,
-                config,
-                modelId: args.modelId,
-                cacheModel,
-                credentialFp,
-                systemInstruction,
-                contents,
-                boundaryIndex: args.boundaryIndex,
-                promptTokens,
-            }))
+        finish: promptTokens => {
+            trackCacheTask(
+                runPostResponse({
+                    key,
+                    generation,
+                    pre,
+                    client,
+                    config,
+                    modelId: args.modelId,
+                    cacheModel,
+                    credentialFp,
+                    systemInstruction,
+                    contents,
+                    boundaryIndex: args.boundaryIndex,
+                    promptTokens,
+                }),
+            )
         },
     }
 }
@@ -209,13 +211,15 @@ async function runPostResponse(args: {
     }
     if (post.create) {
         const boundaryIndex = post.create.boundaryIndex
-        const result = await args.client.create(buildGeminiCacheCreateBody({
-            model: args.cacheModel,
-            ttlSec: args.config.ttlSec,
-            systemInstruction: args.systemInstruction,
-            contents: args.contents,
-            boundaryIndex,
-        }))
+        const result = await args.client.create(
+            buildGeminiCacheCreateBody({
+                model: args.cacheModel,
+                ttlSec: args.config.ttlSec,
+                systemInstruction: args.systemInstruction,
+                contents: args.contents,
+                boundaryIndex,
+            }),
+        )
         // Discard orphan creates and prevent an older turn's 403 from disabling this session.
         if (!isCacheKeyGenerationCurrent(args.key, args.generation)) {
             if (result.ok && result.name) await args.client.remove(result.name)
@@ -224,7 +228,10 @@ async function runPostResponse(args: {
         if (!result.ok || !result.name) {
             // These create failures mean cachedContents is unusable for this project/key or model.
             if (result.status === 403) {
-                disableGeminiCacheSession(args.key, 'cache creation returned 403 (project/key cannot use cachedContents)')
+                disableGeminiCacheSession(
+                    args.key,
+                    'cache creation returned 403 (project/key cannot use cachedContents)',
+                )
             } else if (result.unsupported) {
                 disableGeminiCacheSession(
                     unsupportedModelKey(args.key, args.modelId),
@@ -234,17 +241,20 @@ async function runPostResponse(args: {
             console.warn('[gemini-cache] cache creation failed', result.status)
             return
         }
-        setGeminiCacheEntry(args.key, buildGeminiCacheEntry({
-            cacheName: result.name,
-            modelId: args.modelId,
-            now,
-            ttlSec: args.config.ttlSec,
-            expireTimeMs: result.expireTimeMs,
-            boundaryIndex,
-            prefixHash: computeGeminiPrefixHash(args.systemInstruction, args.contents, boundaryIndex),
-            promptTokensAtCreation: args.promptTokens ?? 0,
-            credentialFp: args.credentialFp,
-        }))
+        setGeminiCacheEntry(
+            args.key,
+            buildGeminiCacheEntry({
+                cacheName: result.name,
+                modelId: args.modelId,
+                now,
+                ttlSec: args.config.ttlSec,
+                expireTimeMs: result.expireTimeMs,
+                boundaryIndex,
+                prefixHash: computeGeminiPrefixHash(args.systemInstruction, args.contents, boundaryIndex),
+                promptTokensAtCreation: args.promptTokens ?? 0,
+                credentialFp: args.credentialFp,
+            }),
+        )
         // Register the replacement before deleting the prior cache.
         if (post.create.replaceCacheName) await args.client.remove(post.create.replaceCacheName)
     }

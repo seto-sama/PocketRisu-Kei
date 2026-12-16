@@ -4,7 +4,11 @@
     import { language } from 'src/lang'
     import { provideOverlayLayer } from 'src/ts/gui/overlayLayer.svelte'
     import { INPUT_COMMIT_DEBOUNCE_MS } from 'src/ts/inputCommit'
-    import { searchImagePromptSuggestions, getImageTagRange, type ImageTagStatus } from 'src/ts/imageGeneration/imageTags'
+    import {
+        searchImagePromptSuggestions,
+        getImageTagRange,
+        type ImageTagStatus,
+    } from 'src/ts/imageGeneration/imageTags'
     import type { ImageTagBundle } from 'src/ts/imageGeneration/tagBundles'
     import { getTextareaCaretRect } from 'src/ts/gui/textareaCaret'
     import { completionContent, type CompletionContent } from 'src/ts/gui/completionContent'
@@ -12,7 +16,7 @@
     import { getCompletionAnchor, getCompletionBounds, getCompletionViewport } from 'src/ts/gui/completionPlacement'
     import OverlayLayerRoot from './overlay/OverlayLayerRoot.svelte'
 
-    let { target, getBundles }: { target: HTMLTextAreaElement, getBundles: () => ImageTagBundle[] } = $props()
+    let { target, getBundles }: { target: HTMLTextAreaElement; getBundles: () => ImageTagBundle[] } = $props()
     const listId = $props.id()
     let open = $state(false)
     let suggestions = $state<CompletionContent[]>([])
@@ -65,10 +69,18 @@
     }
 
     function queueSearch() {
-        if (document.activeElement !== target) { close(); return }
-        const range = composing || target.selectionStart === target.selectionEnd
-            ? getImageTagRange(target.value, target.selectionEnd) : null
-        if (!range) { close(); return }
+        if (document.activeElement !== target) {
+            close()
+            return
+        }
+        const range =
+            composing || target.selectionStart === target.selectionEnd
+                ? getImageTagRange(target.value, target.selectionEnd)
+                : null
+        if (!range) {
+            close()
+            return
+        }
         if (range.query === lastQuery) {
             reposition()
             return
@@ -83,9 +95,14 @@
             const pending = new AbortController()
             controller = pending
             try {
-                const result = await searchImagePromptSuggestions(range.query, pending.signal, next => {
-                    if (sequence === request) status = next
-                }, { getBundles })
+                const result = await searchImagePromptSuggestions(
+                    range.query,
+                    pending.signal,
+                    next => {
+                        if (sequence === request) status = next
+                    },
+                    { getBundles },
+                )
                 if (sequence !== request) return
                 suggestions = result
                 selected = 0
@@ -103,7 +120,9 @@
         const cursor = range.from + insert.length
         target.focus()
         // Reuse the field's normal draft, commit and resize path.
-        target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: insert }))
+        target.dispatchEvent(
+            new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: insert }),
+        )
         close()
         void tick().then(() => target.setSelectionRange(cursor, cursor))
     }
@@ -119,7 +138,9 @@
         if (event.key === 'Escape') dismissCompletion()
         else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             selected = (selected + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length
-            void tick().then(() => document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' }))
+            void tick().then(() =>
+                document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' }),
+            )
         } else if (event.key === 'Enter') choose(suggestions[selected])
         else return
         event.preventDefault()
@@ -129,8 +150,13 @@
     $effect(() => {
         const element = target
         const unregisterEscape = registerTextEntryEscapeHandler(element, dismissCompletion)
-        const compositionStart = () => { composing = true; close() }
-        const compositionEnd = () => { composing = false }
+        const compositionStart = () => {
+            composing = true
+            close()
+        }
+        const compositionEnd = () => {
+            composing = false
+        }
         const keyup = (event: KeyboardEvent) => {
             if (!composing && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) close()
         }
@@ -185,7 +211,12 @@
     })
 </script>
 
-<Popover.Root {open} onOpenChange={next => { if (!next) close() }}>
+<Popover.Root
+    {open}
+    onOpenChange={next => {
+        if (!next) close()
+    }}
+>
     {#if open}
         <Popover.Portal>
             <OverlayLayerRoot interactive>
@@ -199,10 +230,18 @@
                     onOpenAutoFocus={event => event.preventDefault()}
                     onCloseAutoFocus={event => event.preventDefault()}
                     onmousedown={event => event.preventDefault()}
-                    onEscapeKeydown={event => { if (event.isComposing) event.preventDefault(); else event.stopPropagation() }}
+                    onEscapeKeydown={event => {
+                        if (event.isComposing) event.preventDefault()
+                        else event.stopPropagation()
+                    }}
                     class="risu-completion-list risu-layer-overlay z-[var(--risu-overlay-z)] max-h-[var(--bits-popover-content-available-height)]"
                 >
-                    <div id={listId} role="listbox" aria-label={language.imageTagAutocomplete.label} class="risu-completion-scroll">
+                    <div
+                        id={listId}
+                        role="listbox"
+                        aria-label={language.imageTagAutocomplete.label}
+                        class="risu-completion-scroll"
+                    >
                         {#each suggestions as suggestion, index (suggestion.label)}
                             <button
                                 id={`${listId}-${index}`}

@@ -1,19 +1,19 @@
 <script lang="ts" module>
-    export type ActionBarMode = 'inline' | 'footer';
+    export type ActionBarMode = 'inline' | 'footer'
 </script>
 
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import type { HTMLAttributes } from 'svelte/elements';
-    import { cn } from 'src/lib/utils';
+    import type { Snippet } from 'svelte'
+    import type { HTMLAttributes } from 'svelte/elements'
+    import { cn } from 'src/lib/utils'
 
     type Props = HTMLAttributes<HTMLDivElement> & {
-        mode?: ActionBarMode;
-        className?: string;
-        children: Snippet;
-    };
+        mode?: ActionBarMode
+        className?: string
+        children: Snippet
+    }
 
-    let { mode = 'inline', class: classAttr = '', className = '', children, ...rest }: Props = $props();
+    let { mode = 'inline', class: classAttr = '', className = '', children, ...rest }: Props = $props()
 </script>
 
 <div

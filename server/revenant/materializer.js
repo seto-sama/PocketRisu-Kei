@@ -1,4 +1,4 @@
-import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS } from './postprocessSteps.js';
+import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS, mergeStageMutations } from './postprocessSteps.js';
 import { applyRevenantStageTimingToMessage } from './generationTiming.js';
 import { applyGeneratedMessage } from './postprocessPipeline.js';
 import { resolveRevenantPostprocessRecipe } from './generation.js';
@@ -33,11 +33,7 @@ function completedServerMutationPatch(steps) {
     const patch = {};
     for (const key of POSTPROCESS_STEPS) {
         const step = steps.get(key);
-        if (step?.status !== 'completed') continue;
-        for (const scope of ['character', 'database']) {
-            const fields = step.metadata?.mutations?.[scope];
-            if (fields && typeof fields === 'object') patch[scope] = { ...patch[scope], ...fields };
-        }
+        if (step?.status === 'completed') mergeStageMutations(patch, step.metadata?.mutations);
     }
     return Object.keys(patch).length > 0 ? structuredClone(patch) : undefined;
 }
@@ -141,7 +137,7 @@ function createRevenantMaterializer(options) {
         }
     }
 
-    async function materialize(jobId) {
+    async function materialize(jobId, inputChat = undefined) {
         const job = getGenerationJob(jobId, false);
         if (!job) {
             throw new RevenantMaterializationError(
@@ -160,7 +156,7 @@ function createRevenantMaterializer(options) {
         // drain it before committing the newer response so room ordering progresses.
         await drainEarlierCancelledGenerations(job);
 
-        const workflow = job.workflowId ? getGenerationWorkflow(job.workflowId) : undefined;
+        const workflow = job.workflowId ? getGenerationWorkflow(job.workflowId, true, inputChat) : undefined;
         const steps = new Map((workflow?.steps || []).map(step => [step.key, step]));
         const serverChat = completedServerChat(steps);
         if (!serverChat) {

@@ -1,15 +1,29 @@
 const textLayoutProperties = [
-    'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant',
-    'line-height', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent',
-    'text-align', 'direction', 'tab-size', 'padding-top', 'padding-right',
-    'padding-bottom', 'padding-left',
+    'font-family',
+    'font-size',
+    'font-weight',
+    'font-style',
+    'font-variant',
+    'line-height',
+    'letter-spacing',
+    'word-spacing',
+    'text-transform',
+    'text-indent',
+    'text-align',
+    'direction',
+    'tab-size',
+    'padding-top',
+    'padding-right',
+    'padding-bottom',
+    'padding-left',
 ]
 
 export function getTextareaCaretRect(target: HTMLTextAreaElement, position = target.selectionStart): DOMRect {
     const document = target.ownerDocument
     const computed = document.defaultView!.getComputedStyle(target)
     const mirror = document.createElement('div')
-    mirror.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;border:0;margin:0;'
+    mirror.style.cssText =
+        'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;border:0;margin:0;'
     for (const property of textLayoutProperties) mirror.style.setProperty(property, computed.getPropertyValue(property))
     mirror.style.width = `${target.clientWidth}px`
     mirror.style.whiteSpace = target.wrap === 'off' ? 'pre' : 'pre-wrap'
@@ -29,5 +43,7 @@ export function getTextareaCaretRect(target: HTMLTextAreaElement, position = tar
             0,
             height,
         )
-    } finally { mirror.remove() }
+    } finally {
+        mirror.remove()
+    }
 }

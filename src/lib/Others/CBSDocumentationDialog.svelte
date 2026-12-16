@@ -4,24 +4,19 @@
     import DocumentationList from 'src/lib/UI/DocumentationList.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
 
-    let { open = $bindable(false) }:{ open?:boolean } = $props()
-    let documentation:CBSDocumentationItem[] = $state([])
+    let { open = $bindable(false) }: { open?: boolean } = $props()
+    let documentation: CBSDocumentationItem[] = $state([])
     let initialized = $state(false)
 
     $effect(() => {
-        if(open && !initialized){
+        if (open && !initialized) {
             documentation = getCBSDocumentation()
             initialized = true
         }
     })
 </script>
 
-<Dialog
-    bind:open
-    size="xl"
-    contentClass="h-[calc(100dvh-2rem)]"
-    bodyClass="min-h-0 flex-1"
->
+<Dialog bind:open size="xl" contentClass="h-[calc(100dvh-2rem)]" bodyClass="min-h-0 flex-1">
     {#snippet title()}{language.cbsDocumentationTitle}{/snippet}
     {#if initialized}
         <DocumentationList

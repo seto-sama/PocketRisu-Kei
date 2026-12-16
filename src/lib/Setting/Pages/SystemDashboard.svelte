@@ -1,7 +1,7 @@
 <script lang="ts">
     import { formatBytes } from 'src/ts/util/bytes'
     import { onDestroy } from 'svelte'
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Badge from '../../UI/components/Badge.svelte'
     import Alert from '../../UI/components/Alert.svelte'
@@ -9,14 +9,7 @@
     import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
     import Switch from '../../UI/components/Switch.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'
-    import {
-        HardDriveIcon,
-        UsersIcon,
-        SparklesIcon,
-        TriangleAlertIcon,
-        InfoIcon,
-        BlocksIcon,
-    } from '@lucide/svelte'
+    import { HardDriveIcon, UsersIcon, SparklesIcon, TriangleAlertIcon, InfoIcon, BlocksIcon } from '@lucide/svelte'
     import { alertConfirm, alertMd, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
@@ -31,16 +24,35 @@
     import type { OrphanAssetStats } from 'src/ts/storage/orphanAssets'
     import { apiErrorCodes } from 'src/ts/network/apiError'
 
-    interface PrefixInfo { totalSize: number; count: number }
-    type StorageCategory = 'mainData' | 'pluginData' | 'snapshots' | 'assets' | 'inlays' | 'hypaCache'
-        | 'translationCache' | 'drive' | 'logs' | 'journal' | 'other' | 'reclaimable' | 'fileBackups'
+    interface PrefixInfo {
+        totalSize: number
+        count: number
+    }
+    type StorageCategory =
+        | 'mainData'
+        | 'pluginData'
+        | 'snapshots'
+        | 'assets'
+        | 'inlays'
+        | 'hypaCache'
+        | 'translationCache'
+        | 'drive'
+        | 'logs'
+        | 'journal'
+        | 'other'
+        | 'reclaimable'
+        | 'fileBackups'
     interface Stats {
         files: { db: number; wal: number; shm: number }
         disk: { free: number | null; total: number | null }
         backupDisk?: { free: number | null; total: number | null; path?: string; sameAsSaveDir?: boolean }
         sqlite: {
-            pageSize: number; pageCount: number; freelistCount: number;
-            reclaimable: number; journalMode: string; autoVacuum: number | string;
+            pageSize: number
+            pageCount: number
+            freelistCount: number
+            reclaimable: number
+            journalMode: string
+            autoVacuum: number | string
         }
         chunks?: { orphanBytes: number }
         sideDatabases?: { bytes: number; reclaimable: number }
@@ -52,16 +64,25 @@
         etag: string | null
     }
     interface CharBreakdown {
-        chaId: string; name: string; image: string; trashed: boolean
-        cardBytes: number; imgBytes: number; chatBytes: number; totalBytes: number
+        chaId: string
+        name: string
+        image: string
+        trashed: boolean
+        cardBytes: number
+        imgBytes: number
+        chatBytes: number
+        totalBytes: number
     }
     interface CharStats {
         characters: CharBreakdown[]
         orphan: { count: number; totalSize: number }
     }
     interface ModuleBreakdown {
-        id: string; name: string
-        bodyBytes: number; assetBytes: number; totalBytes: number
+        id: string
+        name: string
+        bodyBytes: number
+        assetBytes: number
+        totalBytes: number
     }
     interface ModuleStats {
         modules: ModuleBreakdown[]
@@ -95,10 +116,9 @@
 
     const PAGE_SIZE = 50
 
-
     async function loadStats() {
         statsRequest?.abort()
-        const request = statsRequest = new AbortController()
+        const request = (statsRequest = new AbortController())
         loading = true
         loadError = null
         try {
@@ -191,7 +211,7 @@
             const plan = await prepareUnusedHypaCleanup(summaries)
             hypaCleanupMessage = ''
             if (!plan) return notifySuccess(language.storageHypaCleanupNoop)
-            if (!await alertConfirm(language.storageHypaCleanupConfirm(plan.count, plan.bytes))) return
+            if (!(await alertConfirm(language.storageHypaCleanupConfirm(plan.count, plan.bytes)))) return
             hypaCleanupMessage = language.storageHypaDeleting
             await plan.remove()
             notifySuccess(language.storageHypaCleanupDone(plan.count, plan.bytes))
@@ -216,12 +236,12 @@
             })
             const json = await res.json().catch(() => ({}))
             if (!res.ok) {
-                if (json?.code === apiErrorCodes.INSUFFICIENT_STORAGE
-                    && json.details?.required && json.details.free != null) {
-                    notifyError(language.storageOptimizeNeedsSpace(
-                        json.details.required,
-                        json.details.free,
-                    ))
+                if (
+                    json?.code === apiErrorCodes.INSUFFICIENT_STORAGE &&
+                    json.details?.required &&
+                    json.details.free != null
+                ) {
+                    notifyError(language.storageOptimizeNeedsSpace(json.details.required, json.details.free))
                 } else {
                     notifyError(language.storageOptimizeFailed + ': ' + (json?.error || `HTTP ${res.status}`))
                 }
@@ -254,18 +274,67 @@
         const storage = stats?.storage
         if (!storage) return []
         const rows: Omit<DiskRow, 'size'>[] = [
-            { id: 'mainData', label: language.storageRowMainData, desc: language.help.storageRowMainDataDesc, color: 'bg-palette-5' },
-            { id: 'pluginData', label: language.storageRowPluginData, desc: language.help.storageRowPluginDataDesc, color: 'bg-palette-4' },
-            { id: 'assets', label: language.storageRowKvAssets, desc: language.help.storageRowKvAssetsDesc, color: 'bg-palette-2' },
-            { id: 'inlays', label: language.storageRowKvInlay, desc: language.help.storageRowKvInlayDesc, color: 'bg-palette-1' },
-            { id: 'drive', label: language.storageRowDrive, desc: language.help.storageRowDriveDesc, color: 'bg-palette-6' },
-            { id: 'logs', label: language.storageRowLogs, desc: language.help.storageRowLogsDesc, color: 'bg-palette-7' },
-            { id: 'other', includes: ['journal', 'snapshots', 'hypaCache', 'translationCache'], label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, color: 'bg-palette-8' },
-            { id: 'reclaimable', label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, color: 'bg-palette-3' },
-            { id: 'fileBackups', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, color: 'bg-palette-9' },
+            {
+                id: 'mainData',
+                label: language.storageRowMainData,
+                desc: language.help.storageRowMainDataDesc,
+                color: 'bg-palette-5',
+            },
+            {
+                id: 'pluginData',
+                label: language.storageRowPluginData,
+                desc: language.help.storageRowPluginDataDesc,
+                color: 'bg-palette-4',
+            },
+            {
+                id: 'assets',
+                label: language.storageRowKvAssets,
+                desc: language.help.storageRowKvAssetsDesc,
+                color: 'bg-palette-2',
+            },
+            {
+                id: 'inlays',
+                label: language.storageRowKvInlay,
+                desc: language.help.storageRowKvInlayDesc,
+                color: 'bg-palette-1',
+            },
+            {
+                id: 'drive',
+                label: language.storageRowDrive,
+                desc: language.help.storageRowDriveDesc,
+                color: 'bg-palette-6',
+            },
+            {
+                id: 'logs',
+                label: language.storageRowLogs,
+                desc: language.help.storageRowLogsDesc,
+                color: 'bg-palette-7',
+            },
+            {
+                id: 'other',
+                includes: ['journal', 'snapshots', 'hypaCache', 'translationCache'],
+                label: language.storageRowKvUncategorized,
+                desc: language.help.storageRowKvUncategorizedDesc,
+                color: 'bg-palette-8',
+            },
+            {
+                id: 'reclaimable',
+                label: language.storageRowReclaimablePages,
+                desc: language.help.storageRowReclaimablePagesDesc,
+                color: 'bg-palette-3',
+            },
+            {
+                id: 'fileBackups',
+                label: language.storageRowFileBackups,
+                desc: language.help.storageRowFileBackupsDesc,
+                color: 'bg-palette-9',
+            },
         ]
         return rows
-            .map(row => ({ ...row, size: [row.id, ...row.includes ?? []].reduce((sum, id) => sum + (storage[id] ?? 0), 0) }))
+            .map(row => ({
+                ...row,
+                size: [row.id, ...(row.includes ?? [])].reduce((sum, id) => sum + (storage[id] ?? 0), 0),
+            }))
             .filter(row => row.size > 0)
     })
 
@@ -276,16 +345,15 @@
     const diskUsed = $derived(diskTotal != null && diskFree != null ? diskTotal - diskFree : null)
     const otherUsed = $derived(diskUsed != null ? Math.max(0, diskUsed - risuFootprint) : null)
     const diskUsedPct = $derived(
-        diskTotal != null && diskUsed != null && diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null
+        diskTotal != null && diskUsed != null && diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null,
     )
     const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-        diskUsedPct == null ? 'none'
-            : diskUsedPct >= 95 ? 'crit'
-            : diskUsedPct >= 90 ? 'warn'
-            : 'none'
+        diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
     )
 
-    const barDenominator = $derived(showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint))
+    const barDenominator = $derived(
+        showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint),
+    )
 
     function slicePct(size: number): number {
         if (size <= 0 || barDenominator <= 0) return 0
@@ -309,7 +377,9 @@
 
     const databaseBytes = $derived(stats ? stats.files.db + (stats.sideDatabases?.bytes ?? 0) : 0)
     const totalReclaimable = $derived(
-        stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,
+        stats
+            ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0)
+            : 0,
     )
     const overheadUsed = $derived(Math.max(0, databaseBytes - totalReclaimable))
 
@@ -317,7 +387,9 @@
         alertMd(`### ${label}\n\n${formatBytes(size)}\n\n${desc}`)
     }
 
-    $effect(() => { loadStats() })
+    $effect(() => {
+        loadStats()
+    })
 </script>
 
 <div class="mt-2">
@@ -363,7 +435,11 @@
             {#each diskRows as row (row.id)}
                 <Tooltip>
                     {#snippet trigger(props)}
-                        <div {...props} class={row.color + ' cursor-help'} style:width={slicePct(row.size).toFixed(3) + '%'}></div>
+                        <div
+                            {...props}
+                            class={row.color + ' cursor-help'}
+                            style:width={slicePct(row.size).toFixed(3) + '%'}
+                        ></div>
                     {/snippet}
                     <div class="font-medium">{row.label}</div>
                     <div class="text-subtext tabular-nums">{formatBytes(row.size)}</div>
@@ -372,7 +448,11 @@
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
                 <Tooltip>
                     {#snippet trigger(props)}
-                        <div {...props} class="bg-subtext/40 cursor-help" style:width={slicePct(otherUsed).toFixed(3) + '%'}></div>
+                        <div
+                            {...props}
+                            class="bg-subtext/40 cursor-help"
+                            style:width={slicePct(otherUsed).toFixed(3) + '%'}
+                        ></div>
                     {/snippet}
                     <div class="font-medium">{language.storageDiskOther}</div>
                     <div class="text-subtext tabular-nums">{formatBytes(otherUsed)}</div>
@@ -399,7 +479,9 @@
                         {/snippet}
                         {row.desc}
                     </Tooltip>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(row.size)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
+                        {formatBytes(row.size)}
+                    </span>
                 </div>
             {/each}
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
@@ -413,14 +495,21 @@
                                 type="button"
                                 class="text-subtext risu-interactive-accent cursor-pointer shrink-0 leading-none"
                                 aria-label={language.storageDiskOther}
-                                onclick={() => openRowDetails(language.storageDiskOther, language.help.storageDiskOtherDesc, otherUsed ?? 0)}
+                                onclick={() =>
+                                    openRowDetails(
+                                        language.storageDiskOther,
+                                        language.help.storageDiskOtherDesc,
+                                        otherUsed ?? 0,
+                                    )}
                             >
                                 <InfoIcon size={12} />
                             </button>
                         {/snippet}
                         {language.help.storageDiskOtherDesc}
                     </Tooltip>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(otherUsed)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
+                        {formatBytes(otherUsed)}
+                    </span>
                 </div>
             {/if}
             {#if showFullDisk && diskFree != null}
@@ -428,7 +517,9 @@
                     <span class="inline-block size-3 rounded-sm shrink-0 border border-darkborderc bg-lightbg"></span>
                     <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskFree}</span>
                     <span class="size-3.5 shrink-0"></span>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(diskFree)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
+                        {formatBytes(diskFree)}
+                    </span>
                 </div>
             {/if}
         </div>
@@ -458,26 +549,42 @@
         </div>
 
         {#if stats}
-        <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
-            <Tooltip>
-                {#snippet trigger(props)}
-                    <div {...props} class="bg-primary cursor-help" style:width={pctOf(overheadUsed, databaseBytes).toFixed(3) + '%'}></div>
-                {/snippet}
-                <div class="font-medium">{language.storageOptimizeBarUsed}</div>
-                <div class="text-subtext tabular-nums">{formatBytes(overheadUsed)}</div>
-            </Tooltip>
-            <Tooltip>
-                {#snippet trigger(props)}
-                    <div {...props} class="bg-warning cursor-help" style:width={pctOf(totalReclaimable, databaseBytes).toFixed(3) + '%'}></div>
-                {/snippet}
-                <div class="font-medium">{language.storageOptimizeBarReclaimable}</div>
-                <div class="text-subtext tabular-nums">{formatBytes(totalReclaimable)}</div>
-            </Tooltip>
-        </div>
-        <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mb-3 tabular-nums">
-            <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {formatBytes(overheadUsed)}</span>
-            <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {formatBytes(totalReclaimable)}</span>
-        </div>
+            <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
+                <Tooltip>
+                    {#snippet trigger(props)}
+                        <div
+                            {...props}
+                            class="bg-primary cursor-help"
+                            style:width={pctOf(overheadUsed, databaseBytes).toFixed(3) + '%'}
+                        ></div>
+                    {/snippet}
+                    <div class="font-medium">{language.storageOptimizeBarUsed}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(overheadUsed)}</div>
+                </Tooltip>
+                <Tooltip>
+                    {#snippet trigger(props)}
+                        <div
+                            {...props}
+                            class="bg-warning cursor-help"
+                            style:width={pctOf(totalReclaimable, databaseBytes).toFixed(3) + '%'}
+                        ></div>
+                    {/snippet}
+                    <div class="font-medium">{language.storageOptimizeBarReclaimable}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(totalReclaimable)}</div>
+                </Tooltip>
+            </div>
+            <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mb-3 tabular-nums">
+                <span>
+                    <span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"
+                    ></span>{language.storageOptimizeBarUsed}
+                    {formatBytes(overheadUsed)}
+                </span>
+                <span>
+                    <span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"
+                    ></span>{language.storageOptimizeBarReclaimable}
+                    {formatBytes(totalReclaimable)}
+                </span>
+            </div>
         {/if}
 
         <p class="text-subtext text-sm leading-relaxed mb-2">{language.help.storageOptimizeWhat}</p>
@@ -556,7 +663,12 @@
             <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
                 <span>{language.storageCharactersDone(charElapsed ?? 0, characters.characters.length)}</span>
                 {#if characters.characters.length > 0}
-                    <span class="tabular-nums">{language.storageShowingOf(Math.min(charShown, characters.characters.length), characters.characters.length)}</span>
+                    <span class="tabular-nums">
+                        {language.storageShowingOf(
+                            Math.min(charShown, characters.characters.length),
+                            characters.characters.length,
+                        )}
+                    </span>
                 {/if}
             </div>
             {#if characters.characters.length === 0}
@@ -578,24 +690,47 @@
                                     {/if}
                                     <span class="text-maintext text-sm truncate">{c.name || '(unnamed)'}</span>
                                 </div>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(c.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">
+                                    {formatBytes(c.totalBytes)}
+                                </span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-palette-1" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-palette-2" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-palette-5" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div
+                                    class="bg-palette-1"
+                                    style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}
+                                ></div>
+                                <div
+                                    class="bg-palette-2"
+                                    style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}
+                                ></div>
+                                <div
+                                    class="bg-palette-5"
+                                    style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}
+                                ></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-palette-1 rounded-sm align-middle mr-1"></span>{language.storageCharactersCard} {formatBytes(c.cardBytes)}</span>
-                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageCharactersImage} {formatBytes(c.imgBytes)}</span>
-                                <span><span class="inline-block size-2 bg-palette-5 rounded-sm align-middle mr-1"></span>{language.storageCharactersChat} {formatBytes(c.chatBytes)}</span>
+                                <span>
+                                    <span class="inline-block size-2 bg-palette-1 rounded-sm align-middle mr-1"
+                                    ></span>{language.storageCharactersCard}
+                                    {formatBytes(c.cardBytes)}
+                                </span>
+                                <span>
+                                    <span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"
+                                    ></span>{language.storageCharactersImage}
+                                    {formatBytes(c.imgBytes)}
+                                </span>
+                                <span>
+                                    <span class="inline-block size-2 bg-palette-5 rounded-sm align-middle mr-1"
+                                    ></span>{language.storageCharactersChat}
+                                    {formatBytes(c.chatBytes)}
+                                </span>
                             </div>
                         </button>
                     {/each}
                 </div>
                 {#if charRemaining > 0}
                     <div class="flex justify-center mb-3">
-                        <Button variant="outline" size="sm" onclick={() => charShown += PAGE_SIZE}>
+                        <Button variant="outline" size="sm" onclick={() => (charShown += PAGE_SIZE)}>
                             {language.storageLoadMore(charRemaining)}
                         </Button>
                     </div>
@@ -633,7 +768,9 @@
             <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
                 <span>{language.storageModulesDone(modElapsed ?? 0, modules.modules.length)}</span>
                 {#if modules.modules.length > 0}
-                    <span class="tabular-nums">{language.storageShowingOf(Math.min(modShown, modules.modules.length), modules.modules.length)}</span>
+                    <span class="tabular-nums">
+                        {language.storageShowingOf(Math.min(modShown, modules.modules.length), modules.modules.length)}
+                    </span>
                 {/if}
             </div>
             {#if modules.modules.length === 0}
@@ -644,22 +781,38 @@
                         <div class="border border-darkborderc/50 rounded-md p-2">
                             <div class="flex items-baseline justify-between gap-2 mb-1">
                                 <span class="text-maintext text-sm truncate min-w-0">{m.name || '(unnamed)'}</span>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(m.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">
+                                    {formatBytes(m.totalBytes)}
+                                </span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-palette-7" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-palette-2" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
+                                <div
+                                    class="bg-palette-7"
+                                    style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}
+                                ></div>
+                                <div
+                                    class="bg-palette-2"
+                                    style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}
+                                ></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-palette-7 rounded-sm align-middle mr-1"></span>{language.storageModulesBody} {formatBytes(m.bodyBytes)}</span>
-                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageModulesAssets} {formatBytes(m.assetBytes)}</span>
+                                <span>
+                                    <span class="inline-block size-2 bg-palette-7 rounded-sm align-middle mr-1"
+                                    ></span>{language.storageModulesBody}
+                                    {formatBytes(m.bodyBytes)}
+                                </span>
+                                <span>
+                                    <span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"
+                                    ></span>{language.storageModulesAssets}
+                                    {formatBytes(m.assetBytes)}
+                                </span>
                             </div>
                         </div>
                     {/each}
                 </div>
                 {#if modRemaining > 0}
                     <div class="flex justify-center">
-                        <Button variant="outline" size="sm" onclick={() => modShown += PAGE_SIZE}>
+                        <Button variant="outline" size="sm" onclick={() => (modShown += PAGE_SIZE)}>
                             {language.storageLoadMore(modRemaining)}
                         </Button>
                     </div>
@@ -669,18 +822,26 @@
     </SettingLayout>
 
     {#if stats}
-    <Accordion name={language.storageDebug} variant="card">
-        <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
-            <div>journal_mode</div><div class="text-maintext">{stats.sqlite.journalMode}</div>
-            <div>page_size</div><div class="text-maintext tabular-nums">{stats.sqlite.pageSize}</div>
-            <div>page_count</div><div class="text-maintext tabular-nums">{stats.sqlite.pageCount.toLocaleString()}</div>
-            <div>freelist_count</div><div class="text-maintext tabular-nums">{stats.sqlite.freelistCount.toLocaleString()}</div>
-            <div>auto_vacuum</div><div class="text-maintext">{stats.sqlite.autoVacuum}</div>
-            <div>kv rows</div><div class="text-maintext tabular-nums">{stats.kvRows.toLocaleString()}</div>
-            <div>kv total bytes</div><div class="text-maintext tabular-nums">{formatBytes(stats.kvTotalBytes)}</div>
-            <div>etag</div><div class="text-maintext truncate">{stats.etag ?? '—'}</div>
-        </div>
-    </Accordion>
+        <Accordion name={language.storageDebug} variant="card">
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
+                <div>journal_mode</div>
+                <div class="text-maintext">{stats.sqlite.journalMode}</div>
+                <div>page_size</div>
+                <div class="text-maintext tabular-nums">{stats.sqlite.pageSize}</div>
+                <div>page_count</div>
+                <div class="text-maintext tabular-nums">{stats.sqlite.pageCount.toLocaleString()}</div>
+                <div>freelist_count</div>
+                <div class="text-maintext tabular-nums">{stats.sqlite.freelistCount.toLocaleString()}</div>
+                <div>auto_vacuum</div>
+                <div class="text-maintext">{stats.sqlite.autoVacuum}</div>
+                <div>kv rows</div>
+                <div class="text-maintext tabular-nums">{stats.kvRows.toLocaleString()}</div>
+                <div>kv total bytes</div>
+                <div class="text-maintext tabular-nums">{formatBytes(stats.kvTotalBytes)}</div>
+                <div>etag</div>
+                <div class="text-maintext truncate">{stats.etag ?? '—'}</div>
+            </div>
+        </Accordion>
     {/if}
 </div>
 

@@ -1,3 +1,4 @@
+import type { character, Chat } from '../storage/database.svelte'
 import type { OpenAIChat } from '../process/index.svelte'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import type { LLMExecutionPolicy } from '../network/transportTypes'
@@ -29,15 +30,15 @@ export type PluginProviderArgument = {
 export type PluginProviderFunction = (
     arg: PluginProviderArgument,
     abortSignal?: AbortSignal,
-) => Promise<{ success: boolean, content: string | ReadableStream<string> }>
+) => Promise<{ success: boolean; content: string | ReadableStream<string> }>
 
 export type EditFunction = (content: string) => string | null | undefined | Promise<string | null | undefined>
 export type ReplacerFunction = (content: OpenAIChat[], type: string) => OpenAIChat[] | Promise<OpenAIChat[]>
 type AfterRequestReplacerFunction = (content: string, type: string) => string | Promise<string>
 
 type ChatOutputListenerArg = {
-    char: any
-    chat: any
+    char: character
+    chat: Chat
     characterIndex: number
     chatIndex: number
     messageIndex: number

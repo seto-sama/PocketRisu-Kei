@@ -7,10 +7,18 @@ describe('uncertain projection saves', () => {
         let accepted = { prompt: 'A' }
         let server = structuredClone(accepted)
         let loseResponse = true
-        const save = new DeltaSave<typeof accepted, void>(async request => {
-            server = applyDelta(server, request.changes)
-            if (loseResponse) { loseResponse = false; throw new TypeError('Failed to fetch') }
-        }, snapshot => { accepted = snapshot })
+        const save = new DeltaSave<typeof accepted, void>(
+            async request => {
+                server = applyDelta(server, request.changes)
+                if (loseResponse) {
+                    loseResponse = false
+                    throw new TypeError('Failed to fetch')
+                }
+            },
+            snapshot => {
+                accepted = snapshot
+            },
+        )
 
         const first = { prompt: 'C' }
         await expect(save.save({ changes: createDelta(accepted, first) }, first)).rejects.toThrow('Failed to fetch')

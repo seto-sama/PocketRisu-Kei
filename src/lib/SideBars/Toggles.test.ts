@@ -21,12 +21,20 @@ const mounted: ReturnType<typeof mount>[] = []
 beforeEach(() => {
     selectCharacter(0)
     DBState.db = {
-        characters: [{ chats: [{
-            message: [],
-        }] }],
+        characters: [
+            {
+                chats: [
+                    {
+                        message: [],
+                    },
+                ],
+            },
+        ],
         globalChatVariables: {},
         customPromptTemplateToggle: 'flag=Flag\nchoice=Choice=select=First,Second',
-        promptTemplate: [], modules: [], enabledModules: [],
+        promptTemplate: [],
+        modules: [],
+        enabledModules: [],
     } as any
     overlayState.togglePresetsOpen = false
 })
@@ -48,10 +56,14 @@ describe('toggle pin controls', () => {
     it('pins defaults, tracks saved changes and captures newly defined toggles', async () => {
         const target = await renderToggles()
         expect(getGlobalChatVar('toggle_choice')).toBe('0')
-        const pin = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.togglePinLabel)!
+        const pin = [...target.querySelectorAll('button')].find(
+            button => button.textContent?.trim() === language.togglePinLabel,
+        )!
         pin.click()
         await tick()
-        const save = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.save)!
+        const save = [...target.querySelectorAll('button')].find(
+            button => button.textContent?.trim() === language.save,
+        )!
         expect(save.disabled).toBe(true)
 
         const control = target.querySelector<HTMLButtonElement>('[role="switch"]')!

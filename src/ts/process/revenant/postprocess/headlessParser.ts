@@ -1,6 +1,7 @@
+import type { RisuModule } from '../../modules.ts'
 import { getChatBoundPersona } from '../../../chatBindingState.ts'
 import { pocketKeiVer } from '../../../version.ts'
-import { registerCBS, type RegisterCallback } from '../../../cbs.ts'
+import { registerCBSMatchers, type RegisterCallback } from '../../../cbs.ts'
 import { calculateExpression } from '../../calculate.ts'
 import {
     dateTimeFormat,
@@ -12,7 +13,7 @@ import {
     type CbsParserEnv,
 } from '../../../parser/cbsCore.ts'
 import { modelPresetSupportsPrefill } from '../../../preset/adapter/openaiCompatible.ts'
-import type { ModelPreset } from '../../../preset/types.ts'
+import type { ModelPreset, RegistryTokenizer } from '../../../preset/types.ts'
 import type { Chat, character, Database, RisuPersona } from '../../../storage/database.svelte.ts'
 import { pickHashRand } from '../../../util/hashRand.ts'
 import { parseKeyValue } from '../../../util/keyValue.ts'
@@ -22,16 +23,16 @@ type TemplateState = {
     recipe: RevenantPostprocessRecipe
     character: character
     chat: Chat
-    database: Record<string, any>
-    matchers: Map<string, RegisterCallback>
+    database: RevenantPostprocessRecipe['database'] & { characters: character[] }
 }
 
 // Match browser variable lookup so server rendering and Lua resolve the same values.
 export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string): string {
     const value = chat.scriptstate?.[`$${key}`]
     if (value !== undefined && value !== null) return value.toString()
-    const defaults = parseKeyValue(recipe.character.defaultVariables)
-        .concat(parseKeyValue(recipe.database.templateDefaultVariables))
+    const defaults = parseKeyValue(recipe.character.defaultVariables).concat(
+        parseKeyValue(recipe.database.templateDefaultVariables),
+    )
     return defaults.find(entry => entry[0] === key)?.[1] ?? ''
 }
 
@@ -54,27 +55,20 @@ function calculateTemplate(state: TemplateState, text: string): number {
     })
 }
 
-function selectedPersona(state: TemplateState): any {
+function selectedPersona(state: TemplateState): RisuPersona | undefined {
     const personas = (state.recipe.database.personas ?? []) as RisuPersona[]
-    return getChatBoundPersona({
-        personas,
-        showPersonaInSidebar: state.recipe.database.showPersonaInSidebar,
-    }, state.chat) ?? personas[state.recipe.database.selectedPersona ?? 0]
+    return (
+        getChatBoundPersona(
+            {
+                personas,
+                showPersonaInSidebar: state.recipe.database.showPersonaInSidebar,
+            },
+            state.chat,
+        ) ?? personas[state.recipe.database.selectedPersona ?? 0]
+    )
 }
 
-function renderTemplate(input: string, state: TemplateState, arg: CbsParserArg = {}): string {
-    const env: CbsParserEnv = {
-        matchers: state.matchers,
-        calcString: text => calculateTemplate(state, text),
-        getChatVar: key => chatVariable(state, key),
-        getGlobalChatVar: key => globalChatVariable(state, key),
-        getDatabase: () => state.database as Database,
-        getSelectedCharacter: () => state.character,
-    }
-    return parseCbs(input, arg, env)
-}
-
-function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateState {
+export function createRevenantRenderer(recipe: RevenantPostprocessRecipe, chat: Chat) {
     // CBS only reads these, so shallow copies suffice.
     const character = { ...recipe.character, chats: [chat] }
     const database = {
@@ -87,33 +81,50 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
         character,
         chat,
         database,
-        matchers: new Map(),
     }
-    const persona = () => selectedPersona(state)
-    registerCBS({
-        registerFunction: definition => {
-            if (definition.callback === 'doc_only') return
-            for (const name of [definition.name, ...definition.alias]) {
-                state.matchers.set(name, definition.callback)
-            }
+    const matchers = new Map<string, RegisterCallback>()
+    const env: CbsParserEnv = {
+        matchers,
+        ensureMatchers() {
+            if (!matchers.size) registerTemplateMatchers(state, env, render)
         },
-        getDatabase: () => state.database as any,
+        calcString: text => calculateTemplate(state, text),
+        getChatVar: key => chatVariable(state, key),
+        getGlobalChatVar: key => globalChatVariable(state, key),
+        getDatabase: () => state.database as Database,
+        getSelectedCharacter: () => state.character,
+    }
+    function render(input: string, arg: CbsParserArg = {}) {
+        return parseCbs(input, arg, env)
+    }
+    return render
+}
+
+function registerTemplateMatchers(
+    state: TemplateState,
+    env: CbsParserEnv,
+    render: (text: string, arg: CbsParserArg) => string,
+) {
+    const { recipe } = state
+    const persona = () => selectedPersona(state)
+    registerCBSMatchers(env.matchers, {
+        getDatabase: env.getDatabase,
         getChatPage: () => 0,
         getUserName: () => persona()?.name ?? recipe.database.username ?? 'User',
         getTriggerId: () => null,
         getPersonaPrompt: () => persona()?.personaPrompt ?? recipe.database.personaPrompt ?? '',
-        risuChatParser: (text, arg) => renderTemplate(text, state, arg),
+        risuChatParser: render,
         makeArray,
         structuredClone: value => structuredClone(value),
         parseArray,
         parseDict,
-        getChatVar: key => chatVariable(state, key),
+        getChatVar: env.getChatVar,
         setChatVar: (key, value) => setChatVariable(state, key, value),
-        getGlobalChatVar: key => globalChatVariable(state, key),
-        calcString: text => calculateTemplate(state, text),
+        getGlobalChatVar: env.getGlobalChatVar,
+        calcString: env.calcString,
         dateTimeFormat,
-        getModules: () => recipe.modules as any[],
-        getModuleLorebooks: () => (recipe.modules as any[]).flatMap(module => module?.lorebook ?? []),
+        getModules: () => recipe.modules as RisuModule[],
+        getModuleLorebooks: () => (recipe.modules as RisuModule[]).flatMap(module => module?.lorebook ?? []),
         pickHashRand,
         getSelectedCharID: () => 0,
         getGenerationModelString: () => {
@@ -121,9 +132,7 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
             return typeof name === 'string' ? name : ''
         },
         getGenerationModelMetadata: mode => {
-            const rawPreset = mode === 'submodel'
-                ? recipe.auxProviders?.submodel?.modelPreset
-                : recipe.modelPreset
+            const rawPreset = mode === 'submodel' ? recipe.auxProviders?.submodel?.modelPreset : recipe.modelPreset
             const preset = rawPreset as {
                 id?: unknown
                 name?: unknown
@@ -135,7 +144,7 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
                     recommendedTokenizer?: unknown
                 }
             } | null
-            const stringValue = (value: unknown) => typeof value === 'string' ? value : ''
+            const stringValue = (value: unknown) => (typeof value === 'string' ? value : '')
             const name = stringValue(preset?.name)
             return {
                 presetId: stringValue(preset?.id),
@@ -144,12 +153,10 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
                 internalId: stringValue(preset?.profileSnapshot?.modelId),
                 format: stringValue(preset?.profileSnapshot?.adapterKind),
                 provider: stringValue(preset?.profileSnapshot?.providerBaseId),
-                tokenizer: (stringValue(preset?.tokenizerOverride)
-                    || stringValue(preset?.profileSnapshot?.recommendedTokenizer)
-                    || 'tik') as any,
-                supportsPrefill: preset?.profileSnapshot
-                    ? modelPresetSupportsPrefill(rawPreset as ModelPreset)
-                    : false,
+                tokenizer: (stringValue(preset?.tokenizerOverride) ||
+                    stringValue(preset?.profileSnapshot?.recommendedTokenizer) ||
+                    'tik') as RegistryTokenizer,
+                supportsPrefill: preset?.profileSnapshot ? modelPresetSupportsPrefill(rawPreset as ModelPreset) : false,
                 streaming: false,
                 vision: false,
                 audioInput: false,
@@ -161,18 +168,4 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
         isMobile: false,
         pocketKeiVer,
     })
-    return state
-}
-
-export function renderRevenantTemplate(
-    input: string,
-    recipe: RevenantPostprocessRecipe,
-    chat: Chat = structuredClone(recipe.chat),
-    arg: CbsParserArg = {},
-): { text: string, chat: Chat } {
-    const state = createState(recipe, chat)
-    return {
-        text: renderTemplate(input, state, arg),
-        chat: state.chat,
-    }
 }

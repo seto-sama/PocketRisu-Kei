@@ -1,56 +1,54 @@
-import type { SettingItem, SettingContext } from './types';
-import { DBState } from '../stores.svelte';
-import { language } from 'src/lang';
+import type { SettingItem, SettingContext } from './types'
+import { DBState } from '../stores.svelte'
+import { language } from 'src/lang'
 
 export function getLabel(item: SettingItem): string {
-    if (item.labelKey && (language as any)[item.labelKey]) {
-        return (language as any)[item.labelKey];
-    }
-    return item.fallbackLabel ?? '';
+    const label: unknown = item.labelKey && language[item.labelKey]
+    return typeof label === 'string' && label ? label : (item.fallbackLabel ?? '')
 }
 
-export function getSettingValue(item: SettingItem, ctx: SettingContext): any {
+export function getSettingValue(item: SettingItem, ctx: SettingContext): unknown {
     if (item.getValue) {
-        return item.getValue(DBState.db, ctx);
+        return item.getValue(DBState.db, ctx)
     }
-    const root: any = ctx.target ?? DBState.db;
+    const root = ctx.target ?? DBState.db
     if (item.bindPath) {
-        const parts = item.bindPath.split('.');
-        let value: any = root;
+        const parts = item.bindPath.split('.')
+        let value = root
         for (const part of parts) {
-            value = value?.[part];
+            value = value?.[part]
         }
-        return value === undefined ? item.options?.defaultValue : value;
+        return value === undefined ? item.options?.defaultValue : value
     }
     if (item.bindKey) {
-        const value = root[item.bindKey];
-        return value === undefined ? item.options?.defaultValue : value;
+        const value = root[item.bindKey]
+        return value === undefined ? item.options?.defaultValue : value
     }
-    return undefined;
+    return undefined
 }
 
-export function setSettingValue(item: SettingItem, newValue: any, ctx: SettingContext): void {
+export function setSettingValue(item: SettingItem, newValue: unknown, ctx: SettingContext): void {
     if (item.setValue) {
-        item.setValue(DBState.db, newValue, ctx);
+        item.setValue(DBState.db, newValue, ctx)
     } else if (item.bindPath) {
-        const root: any = ctx.target ?? DBState.db;
-        const parts = item.bindPath.split('.');
-        let obj: any = root;
+        const root = ctx.target ?? DBState.db
+        const parts = item.bindPath.split('.')
+        let obj = root
         for (let i = 0; i < parts.length - 1; i++) {
-            obj = obj[parts[i]] ??= {};
+            obj = obj[parts[i]] ??= {}
         }
-        obj[parts[parts.length - 1]] = newValue;
+        obj[parts[parts.length - 1]] = newValue
     } else if (item.bindKey) {
-        const root: any = ctx.target ?? DBState.db;
-        root[item.bindKey] = newValue;
+        const root = ctx.target ?? DBState.db
+        root[item.bindKey] = newValue
     }
-    
+
     if (item.onChange) {
-        item.onChange(newValue, ctx);
+        item.onChange(newValue, ctx)
     }
 }
 
 export function checkCondition(item: SettingItem, ctx: SettingContext): boolean {
-    if (!item.condition) return true;
-    return item.condition(ctx);
+    if (!item.condition) return true
+    return item.condition(ctx)
 }

@@ -1,4 +1,8 @@
-import { createRequestTimeoutSignal, fetchWithRequestTimeout, requestIdleTimeoutMs } from '../../../shared/requestTimeout.mjs'
+import {
+    createRequestTimeoutSignal,
+    fetchWithRequestTimeout,
+    requestIdleTimeoutMs,
+} from '../../../shared/requestTimeout.mjs'
 import { isLocalNetworkUrl } from './localNetwork'
 import type { LLMExecutionPolicy } from './transportTypes'
 import type { RevenantGenerationRequest } from '../process/revenant'
@@ -40,12 +44,11 @@ function pipeLoggedResponse(fetchLogId: string, response: Response) {
         try {
             logAdapter?.update(fetchLogId, await new Response(logStream).text(), response.status)
         } catch (error) {
-            const suppressAbort = response.headers.get('x-risu-revenant-generation') === '1'
-                && (
-                    (error instanceof DOMException && error.name === 'AbortError')
-                    || String(error).includes('AbortError')
-                    || String(error).includes('Generation stream detached')
-                )
+            const suppressAbort =
+                response.headers.get('x-risu-revenant-generation') === '1' &&
+                ((error instanceof DOMException && error.name === 'AbortError') ||
+                    String(error).includes('AbortError') ||
+                    String(error).includes('Generation stream detached'))
             if (!suppressAbort) logAdapter?.update(fetchLogId, String(error), response.status, false)
         }
     })()
@@ -79,7 +82,8 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
         if (arg.interceptor) {
             for (const interceptor of bodyIntercepterStore) {
                 try {
-                    body = await interceptor.callback(body, arg.interceptor) || body
+                    const transformed = await interceptor.callback(body, arg.interceptor)
+                    if (typeof transformed === 'string' && transformed) body = transformed
                 } catch (error) {
                     console.error(error)
                 }
@@ -95,43 +99,46 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
     }
 
     let fetchLogId = ''
-    const withFetchLog = (response: Response) => fetchLogId
-        ? pipeLoggedResponse(fetchLogId, response)
-        : response
+    const withFetchLog = (response: Response) => (fetchLogId ? pipeLoggedResponse(fetchLogId, response) : response)
     const timeoutSignal = createRequestTimeoutSignal(arg.signal, arg.requestTimeoutMs)
     const requestSignal = timeoutSignal.signal
-    const fetchDirect = () => fetchWithRequestTimeout(signal => fetch(url, {
-        body: realBody as BodyInit,
-        headers,
-        method: arg.method,
-        signal,
-        redirect: arg.redirect,
-    }), { signal: requestSignal, idleTimeoutMs: requestIdleTimeoutMs(arg.requestTimeoutMs) })
-    const fetchProxy = () => fetchServerProxy(url, {
-        method: arg.method,
-        headers,
-        body: realBody,
-        signal: requestSignal,
-        requestTimeoutMs: arg.requestTimeoutMs,
-        serverProviderAuth: arg.serverProviderAuth,
-    })
+    const fetchDirect = () =>
+        fetchWithRequestTimeout(
+            signal =>
+                fetch(url, {
+                    body: realBody as BodyInit,
+                    headers,
+                    method: arg.method,
+                    signal,
+                    redirect: arg.redirect,
+                }),
+            { signal: requestSignal, idleTimeoutMs: requestIdleTimeoutMs(arg.requestTimeoutMs) },
+        )
+    const fetchProxy = () =>
+        fetchServerProxy(url, {
+            method: arg.method,
+            headers,
+            body: realBody,
+            signal: requestSignal,
+            requestTimeoutMs: arg.requestTimeoutMs,
+            serverProviderAuth: arg.serverProviderAuth,
+        })
     try {
         const revenantRequest = arg.generationRequest
-        const useRevenantGenerationJob = !!revenantRequest
-            && !!arg.interceptor
-            && arg.method === 'POST'
+        const useRevenantGenerationJob = !!revenantRequest && !!arg.interceptor && arg.method === 'POST'
         if (revenantRequest && !arg.llmExecutionPolicy) {
             throw new Error('LLM generation requests require an explicit execution policy')
         }
         if (
-            arg.llmExecutionPolicy?.kind === 'workflow'
-            && (!revenantRequest?.workflow?.workflowId || !revenantRequest.workflow.stepKey)
+            arg.llmExecutionPolicy?.kind === 'workflow' &&
+            (!revenantRequest?.workflow?.workflowId || !revenantRequest.workflow.stepKey)
         ) {
             throw new Error('Workflow LLM execution requires an active workflow step')
         }
-        const durableRequired = arg.llmExecutionPolicy?.durability === 'required'
-            || !!revenantRequest?.job.dispatchPolicy
-            || !!revenantRequest?.workflow?.dependency
+        const durableRequired =
+            arg.llmExecutionPolicy?.durability === 'required' ||
+            !!revenantRequest?.job.dispatchPolicy ||
+            !!revenantRequest?.workflow?.dependency
         if (durableRequired && !useRevenantGenerationJob) {
             throw new Error('Durable LLM transport requires a POST request with generation context and interceptor')
         }
@@ -154,28 +161,30 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
                         chatId: revenantRequest.job.chatId,
                     })
                 }
-                return withFetchLog(await fetchViaGenerationJob(url, {
-                    method: arg.method,
-                    headers,
-                    body: realBody,
-                    signal: requestSignal,
-                    requestTimeoutMs: arg.requestTimeoutMs,
-                    generationRequest: revenantRequest,
-                    serverProviderAuth: arg.serverProviderAuth,
-                    responseDecoder: arg.responseDecoder,
-                    onJobCreated: (jobId, createdAt) => {
-                        revenantJobId = jobId
-                        revenantRequest.lifecycle?.onJobCreated?.(jobId, createdAt)
-                        if (!revenantRequest.job.dispatchPolicy && !revenantRequest.workflow?.dependency) {
-                            recordProviderRequest(Date.now())
-                        }
-                    },
-                    onProviderStarted: startedAt => {
-                        revenantRequest.lifecycle?.onProviderStarted?.(startedAt)
-                        recordProviderRequest(startedAt)
-                    },
-                    onTerminal: terminal => revenantRequest.lifecycle?.onTerminal?.(terminal),
-                }))
+                return withFetchLog(
+                    await fetchViaGenerationJob(url, {
+                        method: arg.method,
+                        headers,
+                        body: realBody,
+                        signal: requestSignal,
+                        requestTimeoutMs: arg.requestTimeoutMs,
+                        generationRequest: revenantRequest,
+                        serverProviderAuth: arg.serverProviderAuth,
+                        responseDecoder: arg.responseDecoder,
+                        onJobCreated: (jobId, createdAt) => {
+                            revenantJobId = jobId
+                            revenantRequest.lifecycle?.onJobCreated?.(jobId, createdAt)
+                            if (!revenantRequest.job.dispatchPolicy && !revenantRequest.workflow?.dependency) {
+                                recordProviderRequest(Date.now())
+                            }
+                        },
+                        onProviderStarted: startedAt => {
+                            revenantRequest.lifecycle?.onProviderStarted?.(startedAt)
+                            recordProviderRequest(startedAt)
+                        },
+                        onTerminal: terminal => revenantRequest.lifecycle?.onTerminal?.(terminal),
+                    }),
+                )
             } catch (error) {
                 revenantRequest.lifecycle?.onJobRegistrationUnavailable?.(error)
                 throw error

@@ -10,10 +10,13 @@ const separatorPattern = /[ _]/
 
 export function formatAssetPromptList(assetNames: string[]): string {
     const names = [...new Set(assetNames.filter(Boolean))]
-    const isBaseName = (name: string) => names.some((other) =>
-        other.length > name.length + 1 && other.startsWith(name) && separatorPattern.test(other[name.length]))
+    const isBaseName = (name: string) =>
+        names.some(
+            other =>
+                other.length > name.length + 1 && other.startsWith(name) && separatorPattern.test(other[name.length]),
+        )
 
-    const groups = new Map<string, { keyword: string, separator: string }[]>()
+    const groups = new Map<string, { keyword: string; separator: string }[]>()
     for (const name of names) {
         const split = Math.max(name.lastIndexOf(' '), name.lastIndexOf('_'))
         if (isBaseName(name) || split <= 0 || split === name.length - 1) continue
@@ -26,22 +29,27 @@ export function formatAssetPromptList(assetNames: string[]): string {
     // Longer names can split a multiword keyword; fold them into the shortest matching character prefix.
     const characters = [...groups.keys()].sort((a, b) => a.length - b.length)
     for (const character of characters) {
-        const owner = characters.find((candidate) => candidate.length < character.length
-            && groups.has(candidate)
-            && character.startsWith(candidate)
-            && separatorPattern.test(character[candidate.length]))
+        const owner = characters.find(
+            candidate =>
+                candidate.length < character.length &&
+                groups.has(candidate) &&
+                character.startsWith(candidate) &&
+                separatorPattern.test(character[candidate.length]),
+        )
         if (!owner) continue
         const rest = character.slice(owner.length + 1)
-        groups.get(owner).push(...groups.get(character).map((member) => ({
-            keyword: `${rest}${member.separator}${member.keyword}`,
-            separator: character[owner.length],
-        })))
+        groups.get(owner).push(
+            ...groups.get(character).map(member => ({
+                keyword: `${rest}${member.separator}${member.keyword}`,
+                separator: character[owner.length],
+            })),
+        )
         groups.delete(character)
     }
 
     const keywordOwners = new Map<string, number>()
     for (const members of groups.values()) {
-        for (const keyword of new Set(members.map((member) => member.keyword))) {
+        for (const keyword of new Set(members.map(member => member.keyword))) {
             keywordOwners.set(keyword, (keywordOwners.get(keyword) ?? 0) + 1)
         }
     }
@@ -65,12 +73,15 @@ export function formatAssetPromptList(assetNames: string[]): string {
     }
 
     const members = [...groups.values()].flat()
-    const underscores = members.filter((member) => member.separator === '_').length
+    const underscores = members.filter(member => member.separator === '_').length
     const separator = underscores > members.length / 2 ? '_' : ' '
-    const keywords = [...new Set(members.map((member) => member.keyword))]
-    const grouped = new Set([...groups].flatMap(([character, members]) =>
-        members.map((member) => `${character}${member.separator}${member.keyword}`)))
-    const example = names.find((name) => grouped.has(name))
+    const keywords = [...new Set(members.map(member => member.keyword))]
+    const grouped = new Set(
+        [...groups].flatMap(([character, members]) =>
+            members.map(member => `${character}${member.separator}${member.keyword}`),
+        ),
+    )
+    const example = names.find(name => grouped.has(name))
     return [
         `- ${insertWhen}, output an <assets src="Character${separator}Keyword"> tag between paragraphs.`,
         '- Combine only the characters and keywords listed below.',
@@ -99,9 +110,11 @@ type AssetPromptCharacter = Pick<character, 'additionalAssets' | 'prebuiltAssetE
 
 export function characterAssetPromptList(char: AssetPromptCharacter): string {
     const excludes = char.prebuiltAssetExclude ?? []
-    return formatAssetPromptList((char.additionalAssets ?? [])
-        .filter((asset) => !excludes.includes(asset[1]) && isImageAsset(asset))
-        .map(([name]) => name))
+    return formatAssetPromptList(
+        (char.additionalAssets ?? [])
+            .filter(asset => !excludes.includes(asset[1]) && isImageAsset(asset))
+            .map(([name]) => name),
+    )
 }
 
 export function renderPrebuiltAssetCommand(char: AssetPromptCharacter): string {

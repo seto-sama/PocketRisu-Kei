@@ -59,14 +59,16 @@ describe('legacy prompt template migration', () => {
         const database = {
             ...makeLegacyDatabase(undefined),
             promptTemplate: [],
-            botPresets: [{
-                id: 'explicit-empty',
-                mainPrompt: 'Preset legacy main',
-                jailbreak: 'Preset legacy jailbreak',
-                globalNote: 'Preset legacy global note',
-                formatingOrder: ['main', 'jailbreak', 'globalNote'],
-                promptTemplate: [],
-            }],
+            botPresets: [
+                {
+                    id: 'explicit-empty',
+                    mainPrompt: 'Preset legacy main',
+                    jailbreak: 'Preset legacy jailbreak',
+                    globalNote: 'Preset legacy global note',
+                    formatingOrder: ['main', 'jailbreak', 'globalNote'],
+                    promptTemplate: [],
+                },
+            ],
         } as any
 
         setDatabase(database)
@@ -80,15 +82,7 @@ describe('legacy prompt template migration', () => {
             mainPrompt: '@@user\nUser main\n@@assistant\nAssistant main',
             jailbreak: '@@system\nSystem jailbreak',
             globalNote: '@@assistant\nAssistant note',
-            formatingOrder: [
-                'globalNote',
-                'description',
-                'main',
-                'chats',
-                'lastChat',
-                'jailbreak',
-                'postEverything',
-            ],
+            formatingOrder: ['globalNote', 'description', 'main', 'chats', 'lastChat', 'jailbreak', 'postEverything'],
             promptTemplate: null,
             botPresets: [],
         } as any
@@ -131,10 +125,12 @@ describe('legacy prompt template migration', () => {
             formatingOrder: ['jailbreak', 'main', 'globalNote'],
         }
 
-        const preset = await readPromptPresetFiles([{
-            name: 'legacy.json',
-            data: new TextEncoder().encode(JSON.stringify(importedPreset)),
-        }])
+        const preset = await readPromptPresetFiles([
+            {
+                name: 'legacy.json',
+                data: new TextEncoder().encode(JSON.stringify(importedPreset)),
+            },
+        ])
 
         expect(preset.promptTemplate).toEqual([
             { type: 'jailbreak', type2: 'normal', text: 'Imported jailbreak', role: 'system' },
@@ -145,10 +141,14 @@ describe('legacy prompt template migration', () => {
 })
 
 test('keeps only current prompt preset fields on import', async () => {
-    const preset = await readPromptPresetFiles([{
-        name: 'preset.risup',
-        data: new TextEncoder().encode(JSON.stringify({ name: 'Imported', image: 'preset-image', folderId: 'folder', chainOfThought: true })),
-    }])
+    const preset = await readPromptPresetFiles([
+        {
+            name: 'preset.risup',
+            data: new TextEncoder().encode(
+                JSON.stringify({ name: 'Imported', image: 'preset-image', folderId: 'folder', chainOfThought: true }),
+            ),
+        },
+    ])
 
     expect(preset).toMatchObject({ name: 'Imported', image: 'preset-image', tagIds: ['folder'] })
     expect(preset).not.toHaveProperty('chainOfThought')
@@ -157,11 +157,14 @@ test('keeps only current prompt preset fields on import', async () => {
 describe('external prompt preset import', () => {
     test.each([
         ['Risu', { name: 'Risu preset', promptTemplate: [] }],
-        ['SillyTavern chat completion', {
-            chat_completion_source: 'openai',
-            prompts: [],
-            prompt_order: [],
-        }],
+        [
+            'SillyTavern chat completion',
+            {
+                chat_completion_source: 'openai',
+                prompts: [],
+                prompt_order: [],
+            },
+        ],
         ['parameter', { temp: 0.7, rep_pen: 1, min_length: 1 }],
     ])('recognizes supported %s JSON', async (_name, preset) => {
         expect(await isSupportedPromptPresetJSON(JSON.stringify(preset))).toBe(true)
@@ -179,29 +182,37 @@ describe('external prompt preset import', () => {
             name: 'ST preset',
             chat_completion_source: 'openai',
             temperature: 0.55,
-            prompts: [{
-                identifier: 'main',
-                content: 'Imported system prompt',
-                role: 'assistant',
-            }],
-            prompt_order: [{
-                order: [{ identifier: 'main', enabled: true }],
-            }],
+            prompts: [
+                {
+                    identifier: 'main',
+                    content: 'Imported system prompt',
+                    role: 'assistant',
+                },
+            ],
+            prompt_order: [
+                {
+                    order: [{ identifier: 'main', enabled: true }],
+                },
+            ],
         }
 
-        const preset = await readPromptPresetFiles([{
-            name: 'st-chat.json',
-            data: new TextEncoder().encode(JSON.stringify(importedPreset)),
-        }])
+        const preset = await readPromptPresetFiles([
+            {
+                name: 'st-chat.json',
+                data: new TextEncoder().encode(JSON.stringify(importedPreset)),
+            },
+        ])
 
         expect(preset).toMatchObject({
             name: 'ST preset',
-            promptTemplate: [{
-                type: 'plain',
-                type2: 'main',
-                text: 'Imported system prompt',
-                role: 'bot',
-            }],
+            promptTemplate: [
+                {
+                    type: 'plain',
+                    type2: 'main',
+                    text: 'Imported system prompt',
+                    role: 'bot',
+                },
+            ],
         })
         expect(preset.temperature).toBeCloseTo(55)
     })

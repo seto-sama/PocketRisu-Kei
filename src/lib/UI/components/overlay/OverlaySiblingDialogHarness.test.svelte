@@ -12,6 +12,6 @@
 
 <OverlayPortal>
     <div class="risu-modal-backdrop risu-layer-overlay">
-        <button data-testid="open-sibling-dialog" onclick={() => dialogOpen = true}>Rename</button>
+        <button data-testid="open-sibling-dialog" onclick={() => (dialogOpen = true)}>Rename</button>
     </div>
 </OverlayPortal>

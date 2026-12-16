@@ -1,7 +1,4 @@
-import type {
-    PluginStorageExclusion,
-    PluginStorageStartupStats,
-} from '../storage/nodeStorage'
+import type { PluginStorageExclusion, PluginStorageStartupStats } from '../storage/nodeStorage'
 
 const MEGABYTE = 1024 * 1024
 const WARNING_THRESHOLD_KEY = 'pluginStorageWarningMB'
@@ -13,7 +10,8 @@ export function getPluginStorageWarningMB(): number {
     const stored = localStorage.getItem(WARNING_THRESHOLD_KEY)
     const value = stored === null ? NaN : Number(stored)
     return Number.isFinite(value) && (value >= 0 || value === DISABLED_THRESHOLD)
-        ? value : DEFAULT_PLUGIN_STORAGE_WARNING_MB
+        ? value
+        : DEFAULT_PLUGIN_STORAGE_WARNING_MB
 }
 
 export function setPluginStorageWarningMB(value: number): void {
@@ -47,14 +45,18 @@ let prompt = $state<PluginMemoryPromptData | null>(null)
 let session = $state<PluginMemorySessionState>({ disableAll: false, disabledPluginNames: [] })
 
 export const pluginMemoryState = {
-    get prompt() { return prompt },
+    get prompt() {
+        return prompt
+    },
 }
 
 export function requestPluginMemoryDecision(
     stats: PluginStorageStartupStats,
     thresholdBytes: number,
 ): Promise<PluginMemoryDecision> {
-    return new Promise(resolve => { prompt = { stats, thresholdBytes, resolve } })
+    return new Promise(resolve => {
+        prompt = { stats, thresholdBytes, resolve }
+    })
 }
 
 export function settlePluginMemoryPrompt(decision: PluginMemoryDecision): void {
@@ -81,9 +83,7 @@ export function buildPluginMemoryDecision(
     unclassifiedEnabled: boolean,
 ): PluginMemoryDecision {
     const enabled = new Set(enabledPluginNames)
-    const excludedPluginNames = stats.plugins
-        .map(plugin => plugin.name)
-        .filter(name => !enabled.has(name))
+    const excludedPluginNames = stats.plugins.map(plugin => plugin.name).filter(name => !enabled.has(name))
     return {
         excludedPluginNames,
         excludeUnclassified: !unclassifiedEnabled,

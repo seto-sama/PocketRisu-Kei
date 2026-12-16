@@ -1,48 +1,40 @@
 // Keep the MCP name user-facing even for internal tools.
 
-import type { MCPTool, RPCToolCallContent } from "./mcplib";
+import type { MCPClient, MCPTool, RPCToolCallContent } from './mcplib'
 
 export class MCPClientLike {
-    url: string;
-    serverInfo: {
-        protocolVersion: string;
-        capabilities: {
-            [key: string]: any;
-        };
-        serverInfo: {
-            name: string;
-            version: string;
-        };
-        instructions?: string;
-    };
+    url: string
+    serverInfo: MCPClient['serverInfo']
 
     constructor(url: string) {
-        this.url = url;
+        this.url = url
         this.serverInfo = {
-            protocolVersion: "2025-03-26",
+            protocolVersion: '2025-03-26',
             capabilities: {
-                tools: {}
+                tools: {},
             },
             serverInfo: {
-                name: "Internal Tool",
-                version: "1.0.0"
-            }
-        };
+                name: 'Internal Tool',
+                version: '1.0.0',
+            },
+        }
     }
 
     async checkHandshake() {
-        return this.serverInfo;
+        return this.serverInfo
     }
 
     async getToolList(): Promise<MCPTool[]> {
-        return [];
+        return []
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
-        return [{
-            type: 'text',
-            text: `Tool ${toolName} not implemented`
-        }];
+    async callTool(toolName: string, _args: unknown): Promise<RPCToolCallContent[]> {
+        return [
+            {
+                type: 'text',
+                text: `Tool ${toolName} not implemented`,
+            },
+        ]
     }
 
     destroy() {

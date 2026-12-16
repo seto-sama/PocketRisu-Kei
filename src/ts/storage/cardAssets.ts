@@ -73,7 +73,8 @@ export class CardAssetBatch {
         await forageStorage.Init()
         const keys = [...this.pending.keys()]
         const { sizes } = await forageStorage.realStorage.cardAssetInfo(keys)
-        const entries = keys.map(key => ({ key, value: this.pending.get(key)! }))
+        const entries = keys
+            .map(key => ({ key, value: this.pending.get(key)! }))
             .filter(({ value }, i) => sizes[i] !== value.length)
         if (entries.length) await forageStorage.realStorage.saveCardAssets(entries)
         for (const key of keys) this.saved.add(key)

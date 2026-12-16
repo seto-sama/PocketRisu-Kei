@@ -63,18 +63,11 @@ describe('regex script type groups', () => {
 
     test('adds a type as another upstream-compatible single-type record', () => {
         const original = script('editinput')
-        const result = toggleRegexScriptType(
-            [original],
-            groupRegexScripts([original])[0],
-            'editdisplay',
-        )
+        const result = toggleRegexScriptType([original], groupRegexScripts([original])[0], 'editdisplay')
 
-        expect(result).toEqual([
-            original,
-            { ...original, type: 'editdisplay' },
-        ])
-        expect(result.every((item) => typeof item.type === 'string')).toBe(true)
-        expect(result.every((item) => !('types' in item))).toBe(true)
+        expect(result).toEqual([original, { ...original, type: 'editdisplay' }])
+        expect(result.every(item => typeof item.type === 'string')).toBe(true)
+        expect(result.every(item => !('types' in item))).toBe(true)
     })
 
     test('turns off one selected type and disables the last selected type', () => {
@@ -82,18 +75,10 @@ describe('regex script type groups', () => {
         const output = script('editoutput')
         let scripts = [input, output]
 
-        scripts = toggleRegexScriptType(
-            scripts,
-            groupRegexScripts(scripts)[0],
-            'editoutput',
-        )
+        scripts = toggleRegexScriptType(scripts, groupRegexScripts(scripts)[0], 'editoutput')
         expect(scripts).toEqual([input])
 
-        scripts = toggleRegexScriptType(
-            scripts,
-            groupRegexScripts(scripts)[0],
-            'editinput',
-        )
+        scripts = toggleRegexScriptType(scripts, groupRegexScripts(scripts)[0], 'editinput')
         expect(scripts).toEqual([{ ...input, type: 'disabled' }])
     })
 
@@ -132,10 +117,6 @@ describe('regex script type groups', () => {
         const groups = groupRegexScripts(scripts)
 
         expect(removeRegexScriptGroup(scripts, groups[0])).toEqual([secondInput])
-        expect(reorderRegexScriptGroups(groups, [1, 0])).toEqual([
-            secondInput,
-            firstInput,
-            firstOutput,
-        ])
+        expect(reorderRegexScriptGroups(groups, [1, 0])).toEqual([secondInput, firstInput, firstOutput])
     })
 })

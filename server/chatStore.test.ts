@@ -6,7 +6,6 @@ import { createBookmarkStore } from './bookmarkStore.js'
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { createDelta } from '../shared/guardedDelta.mjs'
-import { createChatCommitSnapshot, prepareChatGenerationInput, recordChatServerState } from '../src/ts/storage/chatWorkingCopy'
 
 const openDatabases: DatabaseSync[] = []
 afterEach(() => {
@@ -22,7 +21,7 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
     store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initialChat] }] })
     const commit = async ({ characterId, chatId, chat, expectedEtag, changes }: any) => changes === undefined
         ? store.commitChat(characterId, chatId, chat, expectedEtag)
-        : store.commitChatDelta(characterId, chatId, changes)
+        : store.commitChatDelta(characterId, chatId, changes, expectedEtag)
     const service = createCanonicalChatService({
         queueStorageOperation: (operation: () => Promise<any>) => operation(),
         loadChat: async (characterId: string, chatId: string) => store.getChatState(characterId, chatId),
@@ -79,7 +78,7 @@ describe('canonical chat service', () => {
         const harness = createServiceHarness(base)
         const input = { characterId: 'character-1', chatId: 'room-1', changes: createDelta(base, edited) }
         await (kind === 'user'
-            ? harness.service.commitUserDelta(input)
+            ? harness.service.commitDelta(input)
             : harness.service.commitServerMutation({
                 characterId: input.characterId, chatId: input.chatId, mutate: () => edited,
             }))
@@ -90,7 +89,7 @@ describe('canonical chat service', () => {
         const base = room({ message: [{ chatId: 'old', role: 'user', data: 'old' }] })
         const current = { ...base, message: [...base.message, { chatId: 'image', role: 'char', data: 'image' }] }
         const harness = createServiceHarness(current)
-        await harness.service.commitUserDelta({
+        await harness.service.commitDelta({
             characterId: 'character-1', chatId: 'room-1',
             changes: createDelta(base, { ...base, message: [] }),
         })
@@ -105,30 +104,37 @@ describe('canonical chat service', () => {
         const current = { ...base, message: [{ ...base.message[0], data: 'remote' }, base.message[1]] }
         const harness = createServiceHarness(current)
         const independent = { ...base.message[1], data: 'local' }
-        await harness.service.commitUserDelta({
+        await harness.service.commitDelta({
             characterId: 'character-1', chatId: 'room-1',
             changes: createDelta(base, { ...base, message: [base.message[0], independent] }),
         })
         current.message[1] = independent
         expect(harness.stored()).toEqual(current)
-        await expect(harness.service.commitUserDelta({
+        await expect(harness.service.commitDelta({
             characterId: 'character-1', chatId: 'room-1',
             changes: createDelta(base, { ...base, note: 'local', message: [{ ...base.message[0], data: 'local' }, base.message[1]] }),
         })).rejects.toMatchObject({ httpStatus: 409, code: 'CHAT_CONTENT_CHANGED' })
         expect(harness.stored()).toEqual(current)
     })
 
-    it('commits generation input immediately over independent server additions', async () => {
-        const base = room({ message: [{ chatId: 'old', role: 'user', data: 'old' }] })
-        const current = { ...base, message: [...base.message, { chatId: 'image', role: 'char', data: 'image' }] }
-        const input = { ...base, message: [...base.message, { chatId: 'new', role: 'user', data: 'new prompt' }] }
-        const harness = createServiceHarness(current)
-        const result = await harness.service.commitGenerationInput({
-            characterId: 'character-1', chatId: 'room-1',
-            changes: createDelta(base, input),
+    it('checks the input revision at both snapshot creation and persistence', async () => {
+        const base = room({ folderId: 'previous', message: [{ chatId: 'old', data: 'old' }] })
+        const harness = createServiceHarness(base)
+        const { etag } = harness.store.getChatState('character-1', base.id)!
+        const message = { chatId: 'new', data: 'new' }
+        const changes = createDelta(base, { ...base, message: [...base.message, message] })
+        const metadata = { id: base.id, name: 'Local' }
+        const restore = () => harness.service.restoreGenerationInput('character-1', base.id, {
+            changes, baseEtag: etag, metadata,
         })
-        expect(result.chat.message.map(message => message.chatId)).toEqual(['old', 'new', 'image'])
-        expect(harness.stored()).toEqual(result.chat)
+        expect(await restore()).toEqual({ ...metadata, message: [...base.message, message] })
+        const concurrent = { ...base, note: 'other device' }
+        harness.replaceStored(concurrent)
+        await expect(restore()).rejects.toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
+        await expect(harness.service.commitDelta({
+            characterId: 'character-1', chatId: base.id, changes, expectedEtag: etag, generationInput: true,
+        })).rejects.toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
+        expect(harness.stored()).toEqual(concurrent)
     })
 
     it('commits a server-owned image projection to canonical storage', async () => {
@@ -147,35 +153,6 @@ describe('canonical chat service', () => {
         expect(harness.stored()).toEqual(result.chat)
     })
 
-    it("accepts generation input already committed by this client's autosave", async () => {
-        const beforeEdit = room()
-        const submitted = room({ message: [{ chatId: 'message-1', role: 'user', data: 'hello' }] })
-        const harness = createServiceHarness(submitted)
-
-        const result = await harness.service.commitGenerationInput({
-            characterId: 'character-1',
-            chatId: 'room-1',
-            changes: createDelta(beforeEdit, submitted),
-        })
-
-        expect(result.chat).toEqual(submitted)
-        expect(harness.stored()).toEqual(submitted)
-    })
-
-    it('still rejects stale generation input when canonical content differs', async () => {
-        const beforeEdit = room()
-        const canonical = room({ message: [{ chatId: 'message-1', role: 'user', data: 'other edit' }] })
-        const submitted = room({ message: [{ chatId: 'message-1', role: 'user', data: 'my edit' }] })
-        const harness = createServiceHarness(canonical)
-
-        await expect(harness.service.commitGenerationInput({
-            characterId: 'character-1',
-            chatId: 'room-1',
-            changes: createDelta(beforeEdit, submitted),
-        })).rejects.toMatchObject({ httpStatus: 409, code: 'CHAT_CONTENT_CHANGED' })
-        expect(harness.stored()).toEqual(canonical)
-    })
-
     it('keeps list metadata from the durable store over a stale submitted body', async () => {
         const initial = room({ name: 'canonical name', folderId: null })
         const submitted = room({
@@ -184,7 +161,7 @@ describe('canonical chat service', () => {
         })
         const harness = createServiceHarness(initial)
 
-        await harness.service.commitUserDelta({
+        await harness.service.commitDelta({
             characterId: 'character-1',
             chatId: 'room-1',
             changes: createDelta(initial, submitted),
@@ -199,7 +176,7 @@ describe('canonical chat service', () => {
         const alreadyCommitted = room({ message: [{ chatId: 'saved-1', role: 'user', data: 'saved' }] })
         const harness = createServiceHarness(alreadyCommitted)
 
-        const result = await harness.service.commitUserDelta({
+        const result = await harness.service.commitDelta({
             characterId: 'character-1',
             chatId: 'room-1',
             changes: createDelta(before, alreadyCommitted),
@@ -207,26 +184,6 @@ describe('canonical chat service', () => {
 
         expect(result.changed).toBe(false)
         expect(harness.stored()).toEqual(alreadyCommitted)
-    })
-
-    it('rejects a commit when the durable row changed after it was read', async () => {
-        const base = room({ note: 'before' })
-        let store: any
-        const harness = createServiceHarness(base, {
-            loadChat: async (characterId: string, chatId: string) => {
-                const state = store.getChatState(characterId, chatId)
-                store.commitChat(characterId, chatId, { ...state.chat, note: 'other device' }, state.etag)
-                return state
-            },
-        })
-        store = harness.store
-
-        await expect(harness.service.commitGenerationInput({
-            characterId: 'character-1',
-            chatId: 'room-1',
-            changes: createDelta(base, { ...base, note: 'mine' }),
-        })).rejects.toMatchObject({ httpStatus: 409, code: 'CHAT_CONTENT_CHANGED' })
-        expect(harness.stored().note).toBe('other device')
     })
 
     it.each([false, true])('uses the committed hook effects as the output merge base (autosaved=%s)', async autosaved => {
@@ -240,18 +197,15 @@ describe('canonical chat service', () => {
             scriptstate: { ...prepared.scriptstate, $state: '{"turn":2,"days":3}' },
             message: [{ role: 'char', data: 'answer', chatId: 'generated-1' }],
         }
-        recordChatServerState('character-1', input, 'input')
-        const preparedInput = prepareChatGenerationInput(input, prepared, { messageChatId: 'generated-1' })
-        const inputCommit = createChatCommitSnapshot('character-1', preparedInput)
-        const harness = createServiceHarness(input, { getGenerationWorkflowInputChat: () => inputCommit.chat })
-        const current = structuredClone(autosaved ? prepared : input)
-        current.scriptstate.$display = 'compact'
-        await harness.service.commitUserDelta({
-            characterId: 'character-1', chatId: input.id, changes: createDelta(input, current),
+        const base = autosaved ? prepared : input
+        const harness = createServiceHarness(base, { getGenerationWorkflowInputChat: () => prepared })
+        const target = { characterId: 'character-1', chatId: input.id }
+        await harness.service.commitDelta({
+            ...target, changes: createDelta(base, prepared), generationInput: true,
+            expectedEtag: harness.store.getChatState(target.characterId, input.id)!.etag,
         })
-        await harness.service.commitGenerationInput({
-            characterId: 'character-1', chatId: input.id, changes: inputCommit.changes,
-        })
+        const current = { ...prepared, scriptstate: { ...prepared.scriptstate, $display: 'compact' } }
+        await harness.service.commitDelta({ ...target, changes: createDelta(prepared, current) })
 
         const result = await harness.service.commitGenerationResult({
             job: { characterId: 'character-1', roomId: input.id },

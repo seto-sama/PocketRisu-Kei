@@ -11,20 +11,32 @@ export function reorderLoreBooks(target: HTMLElement, dragged: HTMLElement, curr
     const moving = new Set(block)
     const remaining = current.filter(item => !moving.has(item))
     const remainingItems = new Set(remaining)
-    const rows = Array.from(target.children).filter((child): child is HTMLElement =>
-        child instanceof HTMLElement && child.matches('[data-risu-idx]:not([data-risu-hidden]):not(.sortable-fallback)'))
+    const rows = Array.from(target.children).filter(
+        (child): child is HTMLElement =>
+            child instanceof HTMLElement &&
+            child.matches('[data-risu-idx]:not([data-risu-hidden]):not(.sortable-fallback)'),
+    )
     const position = rows.indexOf(dragged)
     if (position === -1) return null
 
-    const next = rows.slice(position + 1).map(itemForRow).find(item => remainingItems.has(item))
-    const previous = rows.slice(0, position).reverse().map(itemForRow).find(item => remainingItems.has(item))
+    const next = rows
+        .slice(position + 1)
+        .map(itemForRow)
+        .find(item => remainingItems.has(item))
+    const previous = rows
+        .slice(0, position)
+        .reverse()
+        .map(itemForRow)
+        .find(item => remainingItems.has(item))
     let insertIndex: number
     if (next) {
         insertIndex = remaining.indexOf(next)
     } else if (previous) {
         // A root row after a folder belongs after that folder's children as well.
-        insertIndex = remaining.findLastIndex(item => item === previous ||
-            (previous.mode === 'folder' && item.folder === previous.key)) + 1
+        insertIndex =
+            remaining.findLastIndex(
+                item => item === previous || (previous.mode === 'folder' && item.folder === previous.key),
+            ) + 1
     } else if (targetFolder) {
         const parentIndex = remaining.findIndex(item => item.mode === 'folder' && item.key === targetFolder)
         if (parentIndex === -1) return null

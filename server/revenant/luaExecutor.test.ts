@@ -442,6 +442,7 @@ describe('revenant headless Lua executor', () => {
                     upsertLocalLoreBook(id, 'entry', 'content', {
                         alwaysActive = true, key = 'key', insertOrder = 12
                     })
+                    setChatVar(id, 'lore', getLoreBooks(id, 'entry')[1].content)
                 end
             `,
             mode: 'output', data: '', recipe: input, chat: input.chat,
@@ -451,6 +452,7 @@ describe('revenant headless Lua executor', () => {
             '$first-before': 'first',
             '$last-char': 'old',
             '$author-note': 'author note',
+            '$lore': 'content',
         })
         expect(result.chat.localLore).toEqual([expect.objectContaining({
             comment: 'entry', content: 'content', alwaysActive: true,

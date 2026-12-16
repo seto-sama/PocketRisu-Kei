@@ -108,10 +108,13 @@ describe('resolveRequestDiagnosticContext', () => {
             promptInfo: { promptName: 'newest-preset' },
             swipes: ['old answer', 'new answer'],
             swipeId: 0,
-            swipeMetadata: [{}, {
-                chatId: 'newest-generation',
-                generationInfo: { generationId: 'newest-generation' },
-            }],
+            swipeMetadata: [
+                {},
+                {
+                    chatId: 'newest-generation',
+                    generationInfo: { generationId: 'newest-generation' },
+                },
+            ],
         } as Message
 
         expect(resolveRequestDiagnosticContext(message)).toEqual({
@@ -131,10 +134,7 @@ describe('resolveRequestDiagnosticContext', () => {
             generationInfo: { generationId: 'generation-3' },
             swipes: ['first answer', 'second answer', 'third answer'],
             swipeId: 2,
-            swipeMetadata: [
-                { chatId: 'generation-1' },
-                { chatId: 'generation-2' },
-            ],
+            swipeMetadata: [{ chatId: 'generation-1' }, { chatId: 'generation-2' }],
         } as Message
 
         expect(resolveRequestDiagnosticContext(message)).toEqual({

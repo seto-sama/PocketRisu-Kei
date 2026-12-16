@@ -1,8 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import {
-    coordinateRevenantGeneration,
-    type RevenantGenerationLifecycle,
-} from './coordinator'
+import { coordinateRevenantGeneration, type RevenantGenerationLifecycle } from './coordinator'
 
 describe('coordinateRevenantGeneration', () => {
     test('exposes durable registration before the provider result', async () => {
@@ -12,11 +9,14 @@ describe('coordinateRevenantGeneration', () => {
         const providerResult = new Promise<string>(resolve => {
             finish = resolve
         })
-        const coordinated = coordinateRevenantGeneration(async lifecycle => {
-            lifecycle.onJobCreated('job-1', 1000)
-            lifecycle.onProviderStarted(1234)
-            return providerResult
-        }, { onJobCreated, onProviderStarted })
+        const coordinated = coordinateRevenantGeneration(
+            async lifecycle => {
+                lifecycle.onJobCreated('job-1', 1000)
+                lifecycle.onProviderStarted(1234)
+                return providerResult
+            },
+            { onJobCreated, onProviderStarted },
+        )
 
         await expect(coordinated.registered).resolves.toBe('job-1')
         expect(onJobCreated).toHaveBeenCalledWith('job-1', 1000)
@@ -44,12 +44,15 @@ describe('coordinateRevenantGeneration', () => {
 
     test('keeps a streaming registration open until the transport settles it', async () => {
         let lifecycle!: Required<RevenantGenerationLifecycle>
-        const coordinated = coordinateRevenantGeneration(async nextLifecycle => {
-            lifecycle = nextLifecycle
-            return 'stream'
-        }, {
-            resultKeepsRegistrationOpen: result => result === 'stream',
-        })
+        const coordinated = coordinateRevenantGeneration(
+            async nextLifecycle => {
+                lifecycle = nextLifecycle
+                return 'stream'
+            },
+            {
+                resultKeepsRegistrationOpen: result => result === 'stream',
+            },
+        )
         const settled = vi.fn()
         void coordinated.registered.then(settled)
 
@@ -63,12 +66,15 @@ describe('coordinateRevenantGeneration', () => {
 
     test('accepts durable registration after a streaming handle is returned', async () => {
         let lifecycle!: Required<RevenantGenerationLifecycle>
-        const coordinated = coordinateRevenantGeneration(async nextLifecycle => {
-            lifecycle = nextLifecycle
-            return 'stream'
-        }, {
-            resultKeepsRegistrationOpen: result => result === 'stream',
-        })
+        const coordinated = coordinateRevenantGeneration(
+            async nextLifecycle => {
+                lifecycle = nextLifecycle
+                return 'stream'
+            },
+            {
+                resultKeepsRegistrationOpen: result => result === 'stream',
+            },
+        )
 
         await expect(coordinated.result).resolves.toBe('stream')
         lifecycle.onJobCreated('job-late', 2000)

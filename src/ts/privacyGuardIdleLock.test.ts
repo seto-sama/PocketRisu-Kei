@@ -4,8 +4,12 @@ import { startIdleLock } from './privacyGuardIdleLock'
 
 const minute = 60_000
 
-beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers() })
+beforeEach(() => {
+    vi.useFakeTimers()
+})
+afterEach(() => {
+    vi.useRealTimers()
+})
 
 it('locks once after the idle period, counting input and busy work as activity', () => {
     let busy = false

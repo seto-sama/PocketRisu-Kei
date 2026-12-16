@@ -1,9 +1,6 @@
 import { ModelPresetAdapterError } from '../error.ts'
 import { DEFAULT_SCOPE, type ParsedServiceAccount } from './serviceAccount.ts'
-import {
-    type AccessTokenResult,
-    type ExchangeServiceAccountInput,
-} from './token.ts'
+import { type AccessTokenResult, type ExchangeServiceAccountInput } from './token.ts'
 
 const REFRESH_SKEW_SECONDS = 60
 
@@ -34,9 +31,7 @@ interface CacheEntry {
     inflight?: Promise<ResolvedAccessToken>
 }
 
-export function createServiceAccountTokenCache(
-    options: ServiceAccountTokenCacheOptions,
-): ServiceAccountTokenCache {
+export function createServiceAccountTokenCache(options: ServiceAccountTokenCacheOptions): ServiceAccountTokenCache {
     const now = options.now ?? Date.now
     const exchange = options.exchange
     const entries = new Map<string, CacheEntry>()
@@ -61,7 +56,7 @@ export function createServiceAccountTokenCache(
             scope,
             now,
         }).then(
-            (result) => {
+            result => {
                 const resolved: ResolvedAccessToken = {
                     accessToken: result.accessToken,
                     tokenType: result.tokenType,
@@ -70,7 +65,7 @@ export function createServiceAccountTokenCache(
                 entries.set(key, { token: resolved })
                 return resolved
             },
-            (err) => {
+            err => {
                 const current = entries.get(key)
                 if (current?.inflight === entry.inflight) {
                     entries.set(key, { token: current.token })
@@ -93,8 +88,9 @@ export function createServiceAccountTokenCache(
         const scope = input.scope && input.scope.length > 0 ? input.scope : DEFAULT_SCOPE
         const key = cacheKey(input.serviceAccount, scope)
         const existing = entries.get(key)
-        const shared: Promise<ResolvedAccessToken> = existing?.inflight
-            ?? (existing?.token && isFresh(existing.token)
+        const shared: Promise<ResolvedAccessToken> =
+            existing?.inflight ??
+            (existing?.token && isFresh(existing.token)
                 ? Promise.resolve(existing.token)
                 : fetchAndStore(key, input.serviceAccount, scope))
         return raceWithAbort(shared, input.abortSignal)
@@ -118,11 +114,11 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined):
         }
         signal.addEventListener('abort', onAbort, { once: true })
         promise.then(
-            (value) => {
+            value => {
                 signal.removeEventListener('abort', onAbort)
                 resolve(value)
             },
-            (err) => {
+            err => {
                 signal.removeEventListener('abort', onAbort)
                 reject(err)
             },

@@ -10,14 +10,8 @@ import {
 describe('revenant chat recovery policy', () => {
     it('waits briefly for job registration without allowing pre-model recovery', () => {
         const createdAt = 10_000
-        expect(shouldWaitForMainJobRegistration(
-            createdAt,
-            createdAt + MAIN_JOB_REGISTRATION_GRACE_MS - 1,
-        )).toBe(true)
-        expect(shouldWaitForMainJobRegistration(
-            createdAt,
-            createdAt + MAIN_JOB_REGISTRATION_GRACE_MS,
-        )).toBe(false)
+        expect(shouldWaitForMainJobRegistration(createdAt, createdAt + MAIN_JOB_REGISTRATION_GRACE_MS - 1)).toBe(true)
+        expect(shouldWaitForMainJobRegistration(createdAt, createdAt + MAIN_JOB_REGISTRATION_GRACE_MS)).toBe(false)
     })
 
     it('recovers post-model client actions in the background while a main projection exists', () => {
@@ -46,5 +40,4 @@ describe('revenant chat recovery policy', () => {
         expect(shouldDiscardTerminalWorkflowJob('active', false)).toBe(false)
         expect(shouldDiscardTerminalWorkflowJob('cancelled', true)).toBe(false)
     })
-
 })

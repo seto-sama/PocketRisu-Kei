@@ -11,14 +11,16 @@ import { parseInlayAssets, resolveInlaySizes } from './inlayRender'
 import { renderHighlightableMarkdown } from './markdownRender'
 import type { MarkdownRenderMode, simpleCharacterArgument } from './types'
 
-function parseThoughtsAndTools(data:string, inlineThoughts = false){
+function parseThoughtsAndTools(data: string, inlineThoughts = false) {
     if (!data.includes('<Thoughts>') && !data.includes('<tool_call>')) return data
-    let result = '', i = 0
-    const renderInlineThoughts = (thoughts:string) =>
+    let result = '',
+        i = 0
+    const renderInlineThoughts = (thoughts: string) =>
         `<div class="x-risu-streaming-thoughts"><div><strong>${language.cot}</strong></div>${thoughts}</div>`
     while (i < data.length) {
         if (data.slice(i, i + 10) === '<Thoughts>') {
-            let j = i + 10, depth = 1
+            let j = i + 10,
+                depth = 1
             while (j < data.length && depth > 0) {
                 if (data.slice(j, j + 10) === '<Thoughts>') depth++
                 if (data.slice(j, j + 11) === '</Thoughts>') depth--
@@ -39,33 +41,33 @@ function parseThoughtsAndTools(data:string, inlineThoughts = false){
         }
         result += data[i++]
     }
-    return result.replace(/<tool_call>(.+?)<\/tool_call>/gms, (full, txt:string) => {
-        return `<div class="x-risu-tool-call">🛠️ ${language.toolCalled.replace('{{tool}}',txt.split('\uf100')[1] ?? 'unknown')}</div>\n\n`
+    return result.replace(/<tool_call>(.+?)<\/tool_call>/gms, (full, txt: string) => {
+        return `<div class="x-risu-tool-call">🛠️ ${language.toolCalled.replace('{{tool}}', txt.split('\uf100')[1] ?? 'unknown')}</div>\n\n`
     })
 }
 
 export async function prepareMarkdownSource(
-    data:string,
-    charArg:(character|simpleCharacterArgument | string) = null,
-    mode:MarkdownRenderMode = 'normal',
-    chatID=-1,
-    cbsConditions:CbsConditions = {},
-    options:{inlineThoughts?:boolean} = {},
+    data: string,
+    charArg: character | simpleCharacterArgument | string = null,
+    mode: MarkdownRenderMode = 'normal',
+    chatID = -1,
+    cbsConditions: CbsConditions = {},
+    options: { inlineThoughts?: boolean } = {},
 ) {
-    const additionalAssetMode = (mode === 'back') ? 'back' : 'normal'
-    const char = (typeof(charArg) === 'string') ? (findCharacterbyId(charArg)) : (charArg)
+    const additionalAssetMode = mode === 'back' ? 'back' : 'normal'
+    const char = typeof charArg === 'string' ? findCharacterbyId(charArg) : charArg
 
-    if(char){
+    if (char) {
         data = await parseAdditionalAssets(data, char, additionalAssetMode, {
-            ch: chatID
+            ch: chatID,
         })
         const firstParsed = data
         data = (await processScriptFull(char, data, 'editdisplay', chatID, cbsConditions)).data
         // After display regex, so a bot's own regex can still rewrite asset tags first.
         data = resolveAssetPromptTags(data, char)
-        if(firstParsed !== data){
+        if (firstParsed !== data) {
             data = await parseAdditionalAssets(data, char, additionalAssetMode, {
-                ch: chatID
+                ch: chatID,
             })
         }
     }
@@ -78,14 +80,11 @@ export async function prepareMarkdownSource(
     return encodeStyle(data)
 }
 
-export async function renderPreparedMarkdown(
-    data:string,
-    mode:MarkdownRenderMode = 'normal',
-) {
-    if(mode === 'normal' || mode === 'notrim'){
+export async function renderPreparedMarkdown(data: string, mode: MarkdownRenderMode = 'normal') {
+    if (mode === 'normal' || mode === 'notrim') {
         data = await renderHighlightableMarkdown(data)
 
-        if(mode === 'notrim'){
+        if (mode === 'notrim') {
             return data
         }
     }
@@ -93,12 +92,12 @@ export async function renderPreparedMarkdown(
 }
 
 export async function ParseMarkdown(
-    data:string,
-    charArg:(character|simpleCharacterArgument | string) = null,
-    mode:MarkdownRenderMode = 'normal',
-    chatID=-1,
-    cbsConditions:CbsConditions = {},
-    options:{inlineThoughts?:boolean} = {},
+    data: string,
+    charArg: character | simpleCharacterArgument | string = null,
+    mode: MarkdownRenderMode = 'normal',
+    chatID = -1,
+    cbsConditions: CbsConditions = {},
+    options: { inlineThoughts?: boolean } = {},
 ) {
     return renderPreparedMarkdown(
         await prepareMarkdownSource(data, charArg, mode, chatID, cbsConditions, options),
@@ -107,7 +106,7 @@ export async function ParseMarkdown(
 }
 
 // Scoped styles are prefixed with `.chattext`, so callers must render inside one.
-export async function parseOnboardingHTML(data:string, char:character){
+export async function parseOnboardingHTML(data: string, char: character) {
     data = await parseAdditionalAssets(data ?? '', char, 'normal', { ch: -1, showImages: true })
     data = parseInlayAssets(risuChatParser(data, { chara: char }), false)
     return data ? sanitizeOnboardingHtml(data) : ''
@@ -117,20 +116,17 @@ const metaCodes = ['\u200B', '\u200C', '\u200D', '\uFEFF', '\u2060', '\u180E']
 
 const encodedMetadataCache = new Map<string, string>()
 
-function encodeMetadata(modelShortName:string){
-    const metadata = '{' + [
-        'risuai',
-        modelShortName.toLocaleLowerCase().replace(/[^a-z]/g, ''),
-    ].join('|') + '}'
+function encodeMetadata(modelShortName: string) {
+    const metadata = '{' + ['risuai', modelShortName.toLocaleLowerCase().replace(/[^a-z]/g, '')].join('|') + '}'
 
     const cached = encodedMetadataCache.get(metadata)
-    if(cached !== undefined){
+    if (cached !== undefined) {
         return cached
     }
 
     let encodedMetaCode = ''
-    for(let i=0;i<metadata.length;i++){
-        for(const digit of (metadata.charCodeAt(i) - 97).toString(6).padStart(2,'0')){
+    for (let i = 0; i < metadata.length; i++) {
+        for (const digit of (metadata.charCodeAt(i) - 97).toString(6).padStart(2, '0')) {
             encodedMetaCode += metaCodes[Number(digit)]
         }
     }
@@ -139,12 +135,8 @@ function encodeMetadata(modelShortName:string){
     return encodedMetaCode
 }
 
-export function addMetadataToElement(
-    data:string,
-    modelShortName:string,
-    appendTerminalMetadata = true,
-){
-    if(!aiWatermarkingLawApplies()){
+export function addMetadataToElement(data: string, modelShortName: string, appendTerminalMetadata = true) {
+    if (!aiWatermarkingLawApplies()) {
         return data
     }
 
@@ -152,7 +144,7 @@ export function addMetadataToElement(
     return data.replaceAll('<p>', '<p>' + encodedMetaCode) + (appendTerminalMetadata ? encodedMetaCode : '')
 }
 
-export function postTranslationParse(data:string){
-    const lines = data.split('\n').map(line => line.trim().startsWith('<') ? line.trim() : line)
+export function postTranslationParse(data: string) {
+    const lines = data.split('\n').map(line => (line.trim().startsWith('<') ? line.trim() : line))
     return renderHighlightableMarkdown(lines.join('\n'))
 }

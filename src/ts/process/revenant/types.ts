@@ -10,6 +10,7 @@ import type {
 
 import type { RevenantOperationContext } from './operations'
 import type { AdapterResponseDecoder } from '../../preset/adapter/types'
+import type { ChatStub } from '../../storage/chatStub'
 import type { DeltaPatch } from '../../storage/nodeStorage'
 import type { ImagePresetMetadata } from '../files/inlayMeta'
 import type { LuaAxLlmMode } from '../luaLlmCore'
@@ -29,40 +30,18 @@ export type {
     RevenantTranslationOperation,
 } from './operations'
 
-export type ModelModeExtended =
-    | 'model'
-    | 'submodel'
-    | 'memory'
-    | 'otherAx'
-    | 'translate'
+export type ModelModeExtended = 'model' | 'submodel' | 'memory' | 'otherAx' | 'translate'
 
 export type RevenantJobStatus =
-    | 'queued'
-    | 'generating'
-    | 'generated'
-    | 'cancelled'
-    | 'interrupted'
-    | 'failed_partial'
-    | 'failed'
+    'queued' | 'generating' | 'generated' | 'cancelled' | 'interrupted' | 'failed_partial' | 'failed'
 
 export type RevenantWorkflowStatus = 'active' | 'completed' | 'cancelled' | 'failed'
 
 export type RevenantWorkflowStepStatus =
-    | 'pending'
-    | 'running'
-    | 'waiting_client'
-    | 'waiting_job'
-    | 'output_ready'
-    | 'completed'
-    | 'skipped'
-    | 'failed'
+    'pending' | 'running' | 'waiting_client' | 'waiting_job' | 'output_ready' | 'completed' | 'skipped' | 'failed'
 
 export type RevenantWorkflowRecoveryPolicy =
-    | 'resume'
-    | 'replay_output'
-    | 'at_least_once'
-    | 'foreground_restart'
-    | 'skip'
+    'resume' | 'replay_output' | 'at_least_once' | 'foreground_restart' | 'skip'
 
 export interface RevenantWorkflowPlanStep {
     key: string
@@ -111,7 +90,7 @@ export interface RevenantWorkflow {
     characterId: string
     roomId: string
     planVersion: number
-    context?: RevenantWorkflowContext
+    context?: RevenantWorkflowContext | Omit<RevenantChatWorkflowContext, 'postprocess' | 'inputCommit'>
     status: RevenantWorkflowStatus
     steps: RevenantWorkflowStep[]
     createdAt: number
@@ -119,11 +98,21 @@ export interface RevenantWorkflow {
     completedAt?: number
 }
 
-export type RevenantWorkflowRequestJob = Pick<RecoverableAuxiliaryJob,
-    'jobId' | 'chatId' | 'workflowId' | 'roomId' | 'status' | 'generationInfo'
-    | 'createdAt' | 'dispatchedAt' | 'completedAt' | 'error'> & {
-        jobType: 'model' | RecoverableAuxiliaryJob['jobType']
-    }
+export type RevenantWorkflowRequestJob = Pick<
+    RecoverableAuxiliaryJob,
+    | 'jobId'
+    | 'chatId'
+    | 'workflowId'
+    | 'roomId'
+    | 'status'
+    | 'generationInfo'
+    | 'createdAt'
+    | 'dispatchedAt'
+    | 'completedAt'
+    | 'error'
+> & {
+    jobType: 'model' | RecoverableAuxiliaryJob['jobType']
+}
 
 export interface RevenantWorkflowRequestStatus {
     workflowId: string
@@ -172,7 +161,7 @@ export interface RevenantPostprocessRecipe {
 
 export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRecipe, 'chat' | 'character'> {
     character: Omit<character, 'chats'>
-    /** RFC 6902 changes from inputCommit.chat to the postprocess chat. */
+    /** RFC 6902 changes from the restored input chat to the postprocess chat. */
     chatPatch: Array<{
         op: 'add' | 'remove' | 'replace'
         path: string
@@ -182,15 +171,15 @@ export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRec
 
 export interface RevenantWorkflowInputCommit {
     schemaVersion: 1
-    /** Prepared input is the merge base for generation output. */
-    chat: Chat
+    baseEtag: string
+    metadata: ChatStub
     changes: DeltaPatch['changes']
 }
 
 export interface RevenantPostprocessMutationPatch {
-    character?: Partial<Pick<character,
-        'name' | 'desc' | 'firstMessage' | 'backgroundHTML'
-        | 'replaceGlobalNote' | 'globalLore'>>
+    character?: Partial<
+        Pick<character, 'name' | 'desc' | 'firstMessage' | 'backgroundHTML' | 'replaceGlobalNote' | 'globalLore'>
+    >
     database?: {
         personaPrompt?: string
         personas?: unknown[]
@@ -202,13 +191,7 @@ export interface RevenantChatWorkflowContext {
     schemaVersion: 1
     kind: 'chat-generation'
     comfyBridgeId?: string
-    inputCommit?: RevenantWorkflowInputCommit
-    resume: {
-        schemaVersion: 1
-        chatProcessIndex: number
-        messageChatId: string
-        rerollSnapshot?: RevenantRerollSnapshot
-    }
+    inputCommit: RevenantWorkflowInputCommit
     postprocess: RevenantPostprocessSnapshot
 }
 
@@ -233,7 +216,7 @@ export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
 export type RevenantWorkflowContext =
     | RevenantChatWorkflowContext
     | RevenantImageWorkflowContext
-    | { schemaVersion: 1, kind: 'llm-request', target: { characterId?: string, roomId?: string } }
+    | { schemaVersion: 1; kind: 'llm-request'; target: { characterId?: string; roomId?: string } }
 
 export interface RevenantWorkflowExecution<TResult = unknown> {
     workflowId: string

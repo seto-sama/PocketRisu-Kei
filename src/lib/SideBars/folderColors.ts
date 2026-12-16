@@ -1,14 +1,14 @@
 export interface FolderColorStyle {
-    fill: string;
-    border: string;
-    accent: string;
+    fill: string
+    border: string
+    accent: string
 }
 
 const defaultFolderColorStyle: FolderColorStyle = {
     fill: 'bg-darkbg/20',
     border: 'border-selected',
     accent: 'var(--risu-theme-subtext)',
-};
+}
 
 export const folderColorStyles: Readonly<Record<string, FolderColorStyle>> = {
     red: { fill: 'bg-danger/20', border: 'border-danger/40', accent: 'var(--risu-theme-danger)' },
@@ -20,7 +20,7 @@ export const folderColorStyles: Readonly<Record<string, FolderColorStyle>> = {
     purple: { fill: 'bg-scoped/20', border: 'border-scoped/40', accent: 'var(--risu-theme-scoped)' },
     // Keep folders saved with the former palette's pink option theme-aware.
     pink: { fill: 'bg-scoped/20', border: 'border-scoped/40', accent: 'var(--risu-theme-scoped)' },
-};
+}
 
 export const folderColorOptions = [
     { label: 'Color 1', value: 'red' },
@@ -31,7 +31,7 @@ export const folderColorOptions = [
     { label: 'Color 6', value: 'indigo' },
     { label: 'Color 7', value: 'purple' },
     { label: 'Default', value: 'default' },
-] as const;
+] as const
 
 export function getFolderColorStyle(color?: string | null): FolderColorStyle {
     if (color && /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(color)) {
@@ -39,7 +39,7 @@ export function getFolderColorStyle(color?: string | null): FolderColorStyle {
             fill: 'bg-[color-mix(in_srgb,var(--risu-folder-color)_20%,transparent)]',
             border: 'border-[color-mix(in_srgb,var(--risu-folder-color)_40%,transparent)]',
             accent: color,
-        };
+        }
     }
-    return color ? folderColorStyles[color] ?? defaultFolderColorStyle : defaultFolderColorStyle;
+    return color ? (folderColorStyles[color] ?? defaultFolderColorStyle) : defaultFolderColorStyle
 }

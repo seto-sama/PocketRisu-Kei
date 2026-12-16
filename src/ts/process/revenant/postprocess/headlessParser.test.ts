@@ -1,7 +1,7 @@
 import { pocketKeiVer } from '../../../version'
 import { describe, expect, it } from 'vitest'
 import type { RevenantPostprocessRecipe } from '../types'
-import { renderRevenantTemplate } from './headlessParser'
+import { createRevenantRenderer } from './headlessParser'
 
 function recipe(): RevenantPostprocessRecipe {
     return {
@@ -16,15 +16,18 @@ function recipe(): RevenantPostprocessRecipe {
             nickname: 'Al',
             defaultVariables: 'mood=calm',
             chats: [],
-        } as any,
+        } as RevenantPostprocessRecipe['character'],
         chat: {
             id: 'room-1',
+            note: '',
+            name: 'Room',
+            localLore: [],
             message: [
                 { role: 'user', data: 'Hello', chatId: 'message-1' },
                 { role: 'char', data: 'Hi', chatId: 'message-2' },
             ],
             scriptstate: { $score: '3' },
-        } as any,
+        },
         database: {
             presetRegex: [],
             templateDefaultVariables: '',
@@ -44,6 +47,10 @@ function recipe(): RevenantPostprocessRecipe {
     }
 }
 
+function render(text: string, input = recipe()) {
+    return createRevenantRenderer(input, input.chat)(text)
+}
+
 describe('revenant headless CBS parser', () => {
     it('ignores a hidden persona binding in the persisted context', () => {
         const input = recipe()
@@ -53,43 +60,50 @@ describe('revenant headless CBS parser', () => {
             { id: 'bound', name: 'Bound' },
         ]
         input.database.showPersonaInSidebar = false
-        expect(renderRevenantTemplate('{{user}}', input).text).toBe('Global')
+        expect(render('{{user}}', input)).toBe('Global')
         expect(input.chat.bindedPersona).toBe('bound')
 
         input.database.showPersonaInSidebar = true
-        expect(renderRevenantTemplate('{{user}}', input).text).toBe('Bound')
+        expect(render('{{user}}', input)).toBe('Bound')
     })
 
     it('uses the persisted character, user, chat, and variable context', () => {
-        const result = renderRevenantTemplate(
-            '{{user}}/{{char}}: {{lastmessage}} score={{getvar::score}} mood={{getvar::mood}}',
-            recipe(),
-        )
-        expect(result.text).toBe('Bob/Al: Hi score=3 mood=calm')
+        const result = render('{{user}}/{{char}}: {{lastmessage}} score={{getvar::score}} mood={{getvar::mood}}')
+        expect(result).toBe('Bob/Al: Hi score=3 mood=calm')
     })
 
     it('evaluates nested conditions and reusable functions like the browser parser', () => {
-        const result = renderRevenantTemplate(
-            '{{#func greet who}}Hello {{arg::1}}{{/func}}'
-            + '{{#when::1}}{{call::greet::Alice}} {{#when::0}}bad{{:else}}ok{{/when}}{{/when}}',
-            recipe(),
+        const result = render(
+            '{{#func greet who}}Hello {{arg::1}}{{/func}}' +
+                '{{#when::1}}{{call::greet::Alice}} {{#when::0}}bad{{:else}}ok{{/when}}{{/when}}',
         )
-        expect(result.text).toBe('Hello Alice ok')
+        expect(result).toBe('Hello Alice ok')
     })
 
     it('evaluates toggle comparisons without hanging', () => {
-        expect(renderRevenantTemplate(
-            '{{#when::detail::tis::1}}on{{/when}}{{#when::detail::tisnot::1}}off{{/when}}'
-            + '{{#when::not::0}}!{{/when}}',
-            recipe(),
-        ).text).toBe('on!')
+        expect(
+            render(
+                '{{#when::detail::tis::1}}on{{/when}}{{#when::detail::tisnot::1}}off{{/when}}' +
+                    '{{#when::not::0}}!{{/when}}',
+            ),
+        ).toBe('on!')
+    })
+
+    it('reads current variables and lore on each render without leaking local functions', () => {
+        const input = recipe()
+        const render = createRevenantRenderer(input, input.chat)
+        const text = '{{getvar::score}}/{{arraylength::{{lorebook}}}}/{{arraylength::{{worldinfo}}}}'
+        expect(render('{{#func key}}local{{/func}}{{call::key}} ' + text)).toBe('local 3/0/0')
+        input.chat.scriptstate = { $score: '8' }
+        input.chat.localLore = [{ content: 'island' } as RevenantPostprocessRecipe['chat']['localLore'][number]]
+        expect(render('{{call::key}} ' + text)).toBe('{{call::key}} 8/1/1')
     })
 
     it('uses the snapshotted model preset name for model metadata', () => {
         const input = recipe()
         input.modelPreset = { name: 'Bound Preset' }
 
-        expect(renderRevenantTemplate('{{metadata::modelname}}', input).text).toBe('Bound Preset')
+        expect(render('{{metadata::modelname}}', input)).toBe('Bound Preset')
     })
 
     it.each([
@@ -110,12 +124,12 @@ describe('revenant headless CBS parser', () => {
             },
         }
 
-        expect(renderRevenantTemplate('{{prefill_supported}}', input).text).toBe(expected)
+        expect(render('{{prefill_supported}}', input)).toBe(expected)
     })
 })
 
 it('reports the Kei release version in server CBS metadata', () => {
-    expect(renderRevenantTemplate('{{metadata::version}}/{{metadata::majorversion}}', recipe()).text).toBe(
+    expect(render('{{metadata::version}}/{{metadata::majorversion}}')).toBe(
         `${pocketKeiVer}/${pocketKeiVer.split('.')[0]}`,
     )
 })

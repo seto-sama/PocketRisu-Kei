@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { revenantTranslationTargetsMatch } from '../auxiliary'
-import {
-    completeRevenantTranslation,
-    prepareRevenantTranslationRequest,
-} from './translationRecovery'
+import { completeRevenantTranslation, prepareRevenantTranslationRequest } from './translationRecovery'
 import type { RevenantChatMessageTranslationTarget } from '../types'
 
 vi.mock('../transport/stream', () => ({ subscribeRecoverableGeneration: vi.fn() }))
@@ -32,26 +29,32 @@ describe('revenant translation targets', () => {
     })
 
     it('follows a message id when its index moves', () => {
-        expect(revenantTranslationTargetsMatch(target, {
-            ...target,
-            messageIndex: 20,
-        })).toBe(true)
+        expect(
+            revenantTranslationTargetsMatch(target, {
+                ...target,
+                messageIndex: 20,
+            }),
+        ).toBe(true)
     })
 
     it('falls back to the index for messages without an id', () => {
         const withoutId = { ...target, messageChatId: null }
         expect(revenantTranslationTargetsMatch(withoutId, withoutId)).toBe(true)
-        expect(revenantTranslationTargetsMatch(withoutId, {
-            ...withoutId,
-            messageIndex: 13,
-        })).toBe(false)
+        expect(
+            revenantTranslationTargetsMatch(withoutId, {
+                ...withoutId,
+                messageIndex: 13,
+            }),
+        ).toBe(false)
     })
 
     it('does not attach a result to a different swipe', () => {
-        expect(revenantTranslationTargetsMatch(target, {
-            ...target,
-            swipeId: 3,
-        })).toBe(false)
+        expect(
+            revenantTranslationTargetsMatch(target, {
+                ...target,
+                swipeId: 3,
+            }),
+        ).toBe(false)
     })
 })
 
@@ -60,10 +63,18 @@ describe('revenant translation completion', () => {
         const stored: Array<[string, string]> = []
         const request = prepareRevenantTranslationRequest('source', true)
 
-        await expect(completeRevenantTranslation({
-            get: async () => null,
-            store: async (key, value) => { stored.push([key, value]) },
-        }, request, '   ')).resolves.toBe('   ')
+        await expect(
+            completeRevenantTranslation(
+                {
+                    get: async () => null,
+                    store: async (key, value) => {
+                        stored.push([key, value])
+                    },
+                },
+                request,
+                '   ',
+            ),
+        ).resolves.toBe('   ')
 
         expect(stored).toEqual([])
     })

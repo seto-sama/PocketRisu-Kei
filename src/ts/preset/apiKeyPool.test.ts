@@ -44,7 +44,7 @@ describe('apiKeyPool', () => {
         const entry = addApiKey({ name: 'fourth', key: 'k4' })
 
         expect(entry.order).toBe(3)
-        expect(listApiKeys().map((e) => e.name)).toEqual(['first', 'third', 'fourth'])
+        expect(listApiKeys().map(e => e.name)).toEqual(['first', 'third', 'fourth'])
     })
 
     it('initialises the pool when undefined', () => {
@@ -57,7 +57,7 @@ describe('apiKeyPool', () => {
         addApiKey({ name: 'a', key: 'k1', provider: 'openai' })
         addApiKey({ name: 'b', key: 'k2', provider: 'anthropic' })
         addApiKey({ name: 'c', key: 'k3' })
-        expect(listApiKeys('openai').map((e) => e.name)).toEqual(['a'])
+        expect(listApiKeys('openai').map(e => e.name)).toEqual(['a'])
         expect(listApiKeys().length).toBe(3)
     })
 
@@ -67,8 +67,8 @@ describe('apiKeyPool', () => {
 
         expect(hosted.provider).toBe('acme-hosted')
         expect(direct.provider).toBe('acme-direct')
-        expect(listApiKeys('acme-hosted').map((entry) => entry.name)).toEqual(['hosted'])
-        expect(listApiKeys('acme-direct').map((entry) => entry.name)).toEqual(['direct'])
+        expect(listApiKeys('acme-hosted').map(entry => entry.name)).toEqual(['hosted'])
+        expect(listApiKeys('acme-direct').map(entry => entry.name)).toEqual(['direct'])
         expect(listApiKeys('acme')).toEqual([])
     })
 
@@ -80,12 +80,9 @@ describe('apiKeyPool', () => {
         })
 
         expect(cloudflare.provider).toBe('cloudflare')
-        expect(listApiKeys('cloudflare-workers-ai').map((entry) => entry.name))
-            .toEqual(['Cloudflare'])
-        expect(listApiKeys('cloudflare-ai-gateway').map((entry) => entry.name))
-            .toEqual(['Cloudflare'])
-        expect(listApiKeys('cloudflare-ai-gateway--anthropic').map((entry) => entry.name))
-            .toEqual(['Cloudflare'])
+        expect(listApiKeys('cloudflare-workers-ai').map(entry => entry.name)).toEqual(['Cloudflare'])
+        expect(listApiKeys('cloudflare-ai-gateway').map(entry => entry.name)).toEqual(['Cloudflare'])
+        expect(listApiKeys('cloudflare-ai-gateway--anthropic').map(entry => entry.name)).toEqual(['Cloudflare'])
     })
 
     it('filters new-key providers by model provider visibility with explicit exceptions', () => {
@@ -114,18 +111,13 @@ describe('apiKeyPool', () => {
             },
         } as any
 
-        const options = listApiKeyProviderOptions(
-            baseProviders,
-            new Set(['acme-hosted', 'cloudflare-workers-ai']),
-        )
+        const options = listApiKeyProviderOptions(baseProviders, new Set(['acme-hosted', 'cloudflare-workers-ai']))
 
-        expect(options.map((option) => option.id)).toEqual(
+        expect(options.map(option => option.id)).toEqual(
             expect.arrayContaining(['acme-models', 'cloudflare', 'voyage', 'novelai']),
         )
-        expect(options.map((option) => option.id)).not.toContain('acme-hosted')
-        expect(options.filter((option) => option.id === 'cloudflare')).toEqual([
-            { id: 'cloudflare', name: 'Cloudflare' },
-        ])
+        expect(options.map(option => option.id)).not.toContain('acme-hosted')
+        expect(options.filter(option => option.id === 'cloudflare')).toEqual([{ id: 'cloudflare', name: 'Cloudflare' }])
     })
 
     it('excludes both built-in Developer providers from API key choices', () => {
@@ -159,9 +151,7 @@ describe('apiKeyPool', () => {
         )
 
         expect(options).toHaveLength(2)
-        expect(options.map((option) => option.id)).toEqual(
-            expect.arrayContaining(['novelai', 'voyage']),
-        )
+        expect(options.map(option => option.id)).toEqual(expect.arrayContaining(['novelai', 'voyage']))
     })
 
     it('uses the first provider key as the default for a new preset', () => {
@@ -181,7 +171,7 @@ describe('apiKeyPool', () => {
         clock = 3
         updateApiKey('first', { name: 'first!' })
 
-        const names = listApiKeys().map((e) => e.name)
+        const names = listApiKeys().map(e => e.name)
 
         expect(names[0]).toBe('first!')
         expect(names).toContain('second')

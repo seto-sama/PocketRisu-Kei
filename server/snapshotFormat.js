@@ -1,12 +1,9 @@
-import { Packr, Unpackr } from 'msgpackr';
-import { normalizeJSON } from './utils/json.js';
-
-const packr = new Packr({ useRecords: false });
-const unpackr = new Unpackr({ useRecords: false, int64AsType: 'number' });
+import { encode, unpackr } from './utils/messagePack.js';
+import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts';
 
 function encodeSnapshot(database) {
     const { characters = [], ...root } = normalizeJSON(database);
-    return packr.encode({ v: 1, root, characters });
+    return encode({ v: 1, root, characters });
 }
 
 function decodeSnapshotRecord(value) {
@@ -19,7 +16,7 @@ function decodeSnapshotRecord(value) {
 }
 
 function encodeSnapshotRecord(record) {
-    return packr.encode(record);
+    return encode(record);
 }
 
 function captureSnapshot(store, bookmarkStore) {

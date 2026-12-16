@@ -1,3 +1,5 @@
+import { chatKey } from '../../../shared/chatShape.mjs'
+import { makeTestChat } from './__testChat'
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest'
 import {
     chatToStub,
@@ -5,35 +7,34 @@ import {
     convertStubsToPlaceholders,
     mergeHydratedChatWithMetadata,
     ensureChatHydrated,
+    unloadInactiveChat,
+    withChatCommitQueue,
     chatHydrationFailures,
-    chatHydrationKey,
     chatPreviews,
     loadChatPreview,
 } from './chatStorage'
-import { isChatStub } from './chatStub'
+import type { Chat } from './chatTypes'
+import {
+    beginChatGenerationProjection,
+    forgetDeletedChatState,
+    getChatServerState,
+    markChatWorkingCopyDirty,
+    recordChatServerState,
+} from './chatWorkingCopy'
+import { isChatStub, type ChatStub } from './chatStub'
 
 const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
 
-type Chat = any
-type ChatStub = any
-
 function deferChatFetch() {
     let resolve!: (state: { chat: Chat }) => void
-    const promise = new Promise<{ chat: Chat }>(done => { resolve = done })
+    const promise = new Promise<{ chat: Chat }>(done => {
+        resolve = done
+    })
     storageMocks.fetchChatState.mockReturnValueOnce(promise)
     return (chat: Chat) => resolve({ chat })
 }
-
-const blankChat = (overrides: Partial<Chat> = {}): Chat => ({
-    message: [],
-    note: '',
-    name: 'test',
-    localLore: [],
-    id: 'c1',
-    ...overrides,
-})
 
 beforeEach(() => {
     storageMocks.fetchChatState.mockReset()
@@ -58,12 +59,17 @@ describe('chat metadata and placeholders', () => {
     })
 
     test('restores a hydrated body without reverting merged metadata or deleted fields', () => {
-        const local = blankChat({
-            name: 'Old name', folderId: 'old-folder', modules: ['old-module'],
+        const local = makeTestChat({
+            name: 'Old name',
+            folderId: 'old-folder',
+            modules: ['old-module'],
             message: [{ chatId: 'm1', role: 'user', data: 'Local body' }],
         })
         const merged = mergeHydratedChatWithMetadata(local, {
-            id: local.id, name: 'Server rename', folderId: null, _stub: true,
+            id: local.id,
+            name: 'Server rename',
+            folderId: null,
+            _stub: true,
         })
         expect(merged.message).toEqual(local.message)
         expect(merged.name).toBe('Server rename')
@@ -88,9 +94,44 @@ describe('chat metadata and placeholders', () => {
     })
 })
 
+describe('inactive chat release', () => {
+    const chaId = 'inactive-owner'
+    const chat = makeTestChat({
+        folderId: 'folder',
+        message: [{ chatId: 'msg', role: 'char', data: 'original' }],
+    })
+    afterEach(() => forgetDeletedChatState(chaId, chat.id))
+
+    test('keeps the metadata and fetches the latest body when revisited', async () => {
+        const owner = { chaId, chats: [structuredClone(chat)] }
+        recordChatServerState(chaId, chat, 'v1')
+        unloadInactiveChat(owner, chat.id)
+        expect(owner.chats[0]).toEqual(stubToPlaceholder(chatToStub(chat)))
+        expect(getChatServerState(chaId, chat.id)).toBeUndefined()
+
+        const updated = { ...chat, note: 'updated' }
+        storageMocks.fetchChatState.mockResolvedValueOnce({ chat: updated, etag: 'v2' })
+        await ensureChatHydrated(owner, 0)
+        expect(owner.chats[0]).toEqual(updated)
+    })
+
+    test.each(['untracked edit', 'dirty', 'generation', 'commit'])('retains a chat during %s', async reason => {
+        const live = structuredClone(chat)
+        const owner = { chaId, chats: [live] }
+        recordChatServerState(chaId, chat, 'v1')
+        if (reason === 'untracked edit') live.message[0].data = 'edited'
+        if (reason === 'dirty') markChatWorkingCopyDirty(chaId, chat.id)
+        if (reason === 'generation') beginChatGenerationProjection(chaId, chat, { messageChatId: 'next' })
+        const unload = () => unloadInactiveChat(owner, chat.id)
+        if (reason === 'commit') await withChatCommitQueue(chaId, chat.id, async () => unload())
+        else unload()
+        expect(owner.chats[0]).toBe(live)
+        expect(getChatServerState(chaId, chat.id)?.chat).toEqual(chat)
+    })
+})
+
 describe('chat body hydration failures', () => {
-    const failureFor = (chatId = 'c1') =>
-        chatHydrationFailures.get(chatHydrationKey('character-1', chatId))
+    const failureFor = (chatId = 'c1') => chatHydrationFailures.get(chatKey('character-1', chatId))
 
     test('records a missing body on 404 without replacing the placeholder', async () => {
         const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
@@ -125,7 +166,7 @@ describe('chat body hydration failures', () => {
         expect(failureFor()).toBe('missing')
 
         const resolveFetch = deferChatFetch()
-        const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
+        const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
         const retry = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
 
         expect(failureFor()).toBeUndefined()
@@ -140,13 +181,13 @@ describe('chat body hydration failures', () => {
         const resolveFetch = deferChatFetch()
         const tail = { messages: [{ chatId: 'm9', role: 'user', data: 'newest' }], offset: 8 }
         storageMocks.fetchChatTail.mockResolvedValue(tail)
-        const preview = () => chatPreviews.get(chatHydrationKey('character-1', 'c1'))
+        const preview = () => chatPreviews.get(chatKey('character-1', 'c1'))
 
         const pending = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(true)
         expect(preview()).toEqual(tail)
 
-        resolveFetch(blankChat({ id: 'c1' }))
+        resolveFetch(makeTestChat({ id: 'c1' }))
         await pending
         expect(preview()).toBeUndefined()
         await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(false)
@@ -160,15 +201,15 @@ describe('chat body hydration failures', () => {
         const pending = ensureChatHydrated({ chaId: 'character-2', chats }, 0)
 
         await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
-        expect(chatPreviews.get(chatHydrationKey('character-2', 'c1'))).toBeUndefined()
-        resolveFetch(blankChat())
+        expect(chatPreviews.get(chatKey('character-2', 'c1'))).toBeUndefined()
+        resolveFetch(makeTestChat())
         await pending
     })
 
     test('deduplicates concurrent requests for the same placeholder', async () => {
         const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
         const resolveFetch = deferChatFetch()
-        const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
+        const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
 
         const first = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         const second = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
@@ -178,12 +219,15 @@ describe('chat body hydration failures', () => {
     })
 
     test('applies the body to the live array when the chats array is replaced mid-fetch', async () => {
-        const owner = { chaId: 'character-1', chats: [
-            stubToPlaceholder({ id: 'c1', name: 't', _stub: true }),
-            stubToPlaceholder({ id: 'c2', name: 'deleted', _stub: true }),
-        ] }
+        const owner = {
+            chaId: 'character-1',
+            chats: [
+                stubToPlaceholder({ id: 'c1', name: 't', _stub: true }),
+                stubToPlaceholder({ id: 'c2', name: 'deleted', _stub: true }),
+            ],
+        }
         const resolveFetch = deferChatFetch()
-        const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
+        const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
 
         const pending = ensureChatHydrated(owner, 0)
         owner.chats = owner.chats.filter(chat => chat.id !== 'c2')
@@ -195,35 +239,44 @@ describe('chat body hydration failures', () => {
 })
 
 describe('chat → stub → placeholder → stub round-trip', () => {
-    test.each([
-        {},
-        { folderId: null },
-        { folderId: 'F1' },
-        { modules: null },
-        { lastDate: null },
-        { lastDate: 0 },
-    ])('preserves absent, cleared, and populated metadata: %j', metadata => {
-        const stub = chatToStub(blankChat(metadata))
-        expect(chatToStub(stubToPlaceholder(stub))).toStrictEqual({
-            id: 'c1', name: 'test', _stub: true, ...metadata,
-        })
-    })
+    test.each([{}, { folderId: null }, { folderId: 'F1' }, { modules: null }, { lastDate: null }, { lastDate: 0 }])(
+        'preserves absent, cleared, and populated metadata: %j',
+        metadata => {
+            const stub = chatToStub(makeTestChat(metadata))
+            expect(chatToStub(stubToPlaceholder(stub))).toStrictEqual({
+                id: 'c1',
+                name: 'test',
+                _stub: true,
+                ...metadata,
+            })
+        },
+    )
 })
 
 // A v1.4.x stub flag may coexist with a real body; preserve the body.
 describe('hybrid corruption (chat with _stub:true + message)', () => {
-    const hybridChat = (overrides: any = {}): any => ({
+    const hybridChat = (): Chat & ChatStub => ({
         message: [{ role: 'user', data: 'hello' }],
         note: 'old note',
         name: 'h',
-        localLore: [{ key: 'k' }],
+        localLore: [
+            {
+                key: 'k',
+                secondkey: '',
+                insertorder: 0,
+                comment: '',
+                content: '',
+                mode: 'normal',
+                alwaysActive: false,
+                selective: false,
+            },
+        ],
         id: 'c-hybrid',
         _stub: true,
-        ...overrides,
     })
 
     test('chatToStub collapses hybrid down to a real stub (drops message)', () => {
-        const result = chatToStub(hybridChat()) as any
+        const result = chatToStub(hybridChat())
         expect(result._stub).toBe(true)
         expect('message' in result).toBe(false)
         expect('note' in result).toBe(false)
@@ -235,8 +288,8 @@ describe('hybrid corruption (chat with _stub:true + message)', () => {
     test('convertStubsToPlaceholders keeps the hybrid body and drops the flag for good', () => {
         const [recovered] = convertStubsToPlaceholders([hybridChat()])
         // Resetting to a placeholder would discard the real messages.
-        expect((recovered as any)._stub).toBeUndefined()
-        expect(recovered.message.map((m: any) => m.data)).toEqual(['hello'])
+        expect(recovered).not.toHaveProperty('_stub')
+        expect(recovered.message.map(m => m.data)).toEqual(['hello'])
         expect(recovered.note).toBe('old note')
         expect(recovered.localLore.length).toBe(1)
         expect(chatToStub(recovered)).toEqual({ id: 'c-hybrid', name: 'h', _stub: true })

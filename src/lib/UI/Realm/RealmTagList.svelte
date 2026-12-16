@@ -1,15 +1,15 @@
 <script lang="ts">
-    import { cn } from "src/lib/utils";
+    import { cn } from 'src/lib/utils'
 
     interface Props {
-        tags: string[];
-        limit?: number;
-        className?: string;
+        tags: string[]
+        limit?: number
+        className?: string
     }
 
-    let { tags, limit, className = '' }: Props = $props();
+    let { tags, limit, className = '' }: Props = $props()
 
-    const visibleTags = $derived(limit === undefined ? tags : tags.slice(0, limit));
+    const visibleTags = $derived(limit === undefined ? tags : tags.slice(0, limit))
 
     function formatTag(tag: string) {
         return `#${tag.trim().replace(/^#+/, '')}`

@@ -12,14 +12,14 @@ const josaByFinalSound: Record<KoreanJosaPair, Record<FinalSound, string>> = {
 const digitFinalSounds: Record<string, FinalSound> = {
     '0': 'other', // 영
     '1': 'rieul', // 일
-    '2': 'none',  // 이
+    '2': 'none', // 이
     '3': 'other', // 삼
-    '4': 'none',  // 사
-    '5': 'none',  // 오
+    '4': 'none', // 사
+    '5': 'none', // 오
     '6': 'other', // 육
     '7': 'rieul', // 칠
     '8': 'rieul', // 팔
-    '9': 'none',  // 구
+    '9': 'none', // 구
 }
 
 function inferLatinFinalSound(word: string): FinalSound {
@@ -71,10 +71,7 @@ function inferFinalSound(value: string): FinalSound {
 
         // Standalone Hangul consonants and jongseong jamo.
         if (character === 'ㄹ' || codePoint === 0x11af) return 'rieul'
-        if (
-            /[ㄱ-ㅎ]/u.test(character)
-            || (codePoint >= 0x11a8 && codePoint <= 0x11ff)
-        ) return 'other'
+        if (/[ㄱ-ㅎ]/u.test(character) || (codePoint >= 0x11a8 && codePoint <= 0x11ff)) return 'other'
 
         if (digitFinalSounds[character]) return digitFinalSounds[character]
 

@@ -10,10 +10,7 @@ import {
 import type { RevenantChatMessageTranslationTarget } from '../types'
 import { getTranslationSourceKey } from '../../../translator/translationMask'
 import type { MarkdownRenderMode } from '../../../parser/types'
-import {
-    recoverRevenantTranslationJobs,
-    type RevenantTranslationCache,
-} from './translationRecovery'
+import { recoverRevenantTranslationJobs, type RevenantTranslationCache } from './translationRecovery'
 
 type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 
@@ -49,9 +46,7 @@ export interface RevenantChatTranslationRecovery {
         snapshot: RevenantChatTranslationRecoverySnapshot,
         onSnapshot?: (text: string) => void,
     ) => Promise<boolean>
-    acknowledgeResolved: (
-        snapshot: RevenantChatTranslationRecoverySnapshot,
-    ) => Promise<void>
+    acknowledgeResolved: (snapshot: RevenantChatTranslationRecoverySnapshot) => Promise<void>
 }
 
 export interface RevenantChatTranslationRecoveryContext {
@@ -59,9 +54,7 @@ export interface RevenantChatTranslationRecoveryContext {
 }
 
 export function createRevenantChatTranslationRecoveryContext(): RevenantChatTranslationRecoveryContext {
-    const trackRecoverableTranslations = createSubscriber((update) =>
-        subscribeRecoverableTranslations(update)
-    )
+    const trackRecoverableTranslations = createSubscriber(update => subscribeRecoverableTranslations(update))
     return { trackSnapshot: trackRecoverableTranslations }
 }
 
@@ -75,8 +68,7 @@ export function createRevenantChatTranslationRecovery(options: {
     let lastSnapshot: RevenantChatTranslationRecoverySnapshot | undefined
 
     function currentContext(): RevenantChatTranslationRecoveryContext {
-        return options.getContext?.()
-            ?? (fallbackContext ??= createRevenantChatTranslationRecoveryContext())
+        return options.getContext?.() ?? (fallbackContext ??= createRevenantChatTranslationRecoveryContext())
     }
 
     function currentScope(): RevenantChatTranslationRecoveryScope | null {
@@ -86,9 +78,9 @@ export function createRevenantChatTranslationRecovery(options: {
         const currentChat = currentCharacter?.chats[getChatPage(currentCharacter)]
         return currentCharacter?.chaId && currentChat?.id
             ? {
-                characterId: currentCharacter.chaId,
-                roomId: currentChat.id,
-            }
+                  characterId: currentCharacter.chaId,
+                  roomId: currentChat.id,
+              }
             : null
     }
 
@@ -96,20 +88,18 @@ export function createRevenantChatTranslationRecovery(options: {
         currentContext().trackSnapshot()
         const scope = currentScope()
         const target = options.getTarget()
-        const cacheKey = scope && target
-            ? getRecoverableTranslationCacheKeyForTarget({ ...scope, target })
-            : null
+        const cacheKey = scope && target ? getRecoverableTranslationCacheKeyForTarget({ ...scope, target }) : null
         const pending = cacheKey !== null
         if (
-            lastSnapshot
-            && lastSnapshot.pending === pending
-            && lastSnapshot.cacheKey === cacheKey
-            && lastSnapshot.scope?.characterId === scope?.characterId
-            && lastSnapshot.scope?.roomId === scope?.roomId
-            && lastSnapshot.target?.kind === target?.kind
-            && lastSnapshot.target?.messageChatId === target?.messageChatId
-            && lastSnapshot.target?.messageIndex === target?.messageIndex
-            && lastSnapshot.target?.swipeId === target?.swipeId
+            lastSnapshot &&
+            lastSnapshot.pending === pending &&
+            lastSnapshot.cacheKey === cacheKey &&
+            lastSnapshot.scope?.characterId === scope?.characterId &&
+            lastSnapshot.scope?.roomId === scope?.roomId &&
+            lastSnapshot.target?.kind === target?.kind &&
+            lastSnapshot.target?.messageChatId === target?.messageChatId &&
+            lastSnapshot.target?.messageIndex === target?.messageIndex &&
+            lastSnapshot.target?.swipeId === target?.swipeId
         ) {
             return lastSnapshot
         }
@@ -138,25 +128,23 @@ export function createRevenantChatTranslationRecovery(options: {
         if (!DBState.db.translator || renderOptions.streaming) return false
         if (!renderOptions.data.trim()) return false
         if (renderOptions.translated) {
-            return !renderOptions.translationCacheOnly
-                || DBState.db.translatorType !== 'llm'
-                || snapshot.pending
-                || await hasCachedTranslation(snapshot, renderOptions)
+            return (
+                !renderOptions.translationCacheOnly ||
+                DBState.db.translatorType !== 'llm' ||
+                snapshot.pending ||
+                (await hasCachedTranslation(snapshot, renderOptions))
+            )
         }
         if (renderOptions.autoTranslationSuppressed) return false
         if (!DBState.db.autoTranslate) return false
 
         const lastOutputOnly = DBState.db.autoTranslateLastOutputOnly === true
-        const cachedOnly = DBState.db.autoTranslateCachedOnly === true
-            && DBState.db.translatorType === 'llm'
-        const lastOutputEligible = lastOutputOnly
-            && renderOptions.lastOutputAutoTranslationEligible === true
+        const cachedOnly = DBState.db.autoTranslateCachedOnly === true && DBState.db.translatorType === 'llm'
+        const lastOutputEligible = lastOutputOnly && renderOptions.lastOutputAutoTranslationEligible === true
 
         // Recoverable translations satisfy cached-only; either filter is enough.
         if (snapshot.pending) {
-            return !lastOutputOnly && !cachedOnly
-                || lastOutputEligible
-                || cachedOnly
+            return (!lastOutputOnly && !cachedOnly) || lastOutputEligible || cachedOnly
         }
         if (!lastOutputOnly && !cachedOnly) return true
         if (lastOutputEligible) return true
@@ -166,12 +154,14 @@ export function createRevenantChatTranslationRecovery(options: {
 
     async function hasCachedTranslation(
         snapshot: RevenantChatTranslationRecoverySnapshot,
-        renderOptions: { data: string, parseMarkdown: ParseMessageMarkdown },
+        renderOptions: { data: string; parseMarkdown: ParseMessageMarkdown },
     ): Promise<boolean> {
-        snapshot.cacheKey ??= getTranslationSourceKey(DBState.db.translateBeforeHTMLFormatting
-            ? renderOptions.data
-            : await renderOptions.parseMarkdown(renderOptions.data, 'pretranslate'))
-        return await options.translationCache.get(snapshot.cacheKey) !== null
+        snapshot.cacheKey ??= getTranslationSourceKey(
+            DBState.db.translateBeforeHTMLFormatting
+                ? renderOptions.data
+                : await renderOptions.parseMarkdown(renderOptions.data, 'pretranslate'),
+        )
+        return (await options.translationCache.get(snapshot.cacheKey)) !== null
     }
 
     async function waitForResult(
@@ -186,18 +176,17 @@ export function createRevenantChatTranslationRecovery(options: {
             onSnapshot,
             cacheKey: snapshot.cacheKey,
         })
-        return await options.translationCache.get(snapshot.cacheKey) !== null
+        return (await options.translationCache.get(snapshot.cacheKey)) !== null
     }
 
-    async function acknowledgeResolved(
-        snapshot: RevenantChatTranslationRecoverySnapshot,
-    ): Promise<void> {
+    async function acknowledgeResolved(snapshot: RevenantChatTranslationRecoverySnapshot): Promise<void> {
         if (
-            !snapshot.pending
-            || !snapshot.cacheKey
-            || !snapshot.scope
-            || await options.translationCache.get(snapshot.cacheKey) === null
-        ) return
+            !snapshot.pending ||
+            !snapshot.cacheKey ||
+            !snapshot.scope ||
+            (await options.translationCache.get(snapshot.cacheKey)) === null
+        )
+            return
         acknowledgeRecoverableTranslation({
             cacheKey: snapshot.cacheKey,
             ...snapshot.scope,
@@ -210,9 +199,11 @@ export function createRevenantChatTranslationRecovery(options: {
         },
         get inspectionReady() {
             currentContext().trackSnapshot()
-            return DBState.db.translatorType !== 'llm'
-                || currentScope() === null
-                || isRecoverableTranslationSnapshotLoaded()
+            return (
+                DBState.db.translatorType !== 'llm' ||
+                currentScope() === null ||
+                isRecoverableTranslationSnapshotLoaded()
+            )
         },
         capture,
         shouldDisplayTranslation,

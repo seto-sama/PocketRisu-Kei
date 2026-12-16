@@ -41,7 +41,6 @@ vi.mock('./storage/database.svelte', () => ({ isChatStub: () => false }))
 vi.mock('./storage/nodeStorage', () => ({ getSyncClientId: () => 'client' }))
 vi.mock('./sync/databaseSync', () => ({
     reconcileServerDatabase: state.reconcileServerDatabase,
-    syncChatKey: (characterId: string, chatId: string) => `${characterId}\u0000${chatId}`,
 }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({ refreshBookmarkCatalog: vi.fn() }))
 vi.mock('./clipboard/keiClipboard.svelte', () => ({ refreshKeiClipboard: vi.fn() }))
@@ -71,10 +70,18 @@ beforeEach(() => {
         id: 'room',
         name: 'Room',
         note: '',
-        localLore: [{
-            key: 'saved lore', secondkey: '', insertorder: 1000, comment: '', content: 'before',
-            mode: 'normal', alwaysActive: false, selective: false,
-        }],
+        localLore: [
+            {
+                key: 'saved lore',
+                secondkey: '',
+                insertorder: 1000,
+                comment: '',
+                content: 'before',
+                mode: 'normal',
+                alwaysActive: false,
+                selective: false,
+            },
+        ],
         message: [{ chatId: 'message', role: 'user', data: 'hello' }],
     }
     state.etag = 0
@@ -104,11 +111,17 @@ beforeEach(() => {
     discardPendingChatSaves()
     discardAllChatWorkingCopies()
     vi.stubGlobal('WebSocket', MockWebSocket)
-    vi.stubGlobal('fetch', vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({ ...idleCompressionStatus }),
-    } as Response)))
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(
+            async () =>
+                ({
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ ...idleCompressionStatus }),
+                }) as Response,
+        ),
+    )
 })
 
 afterEach(() => {
@@ -138,10 +151,10 @@ it('saves lorebook edits without reconciling, while external invalidations still
         })
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
-            new Set(['character\u0000room']), false, new Set(),
-            { entities: [], reconnect: false },
-        )
+        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(['character\u0000room']), false, new Set(), {
+            entities: [],
+            reconnect: false,
+        })
     } finally {
         stop()
     }
@@ -149,9 +162,12 @@ it('saves lorebook edits without reconciling, while external invalidations still
 
 it('keeps a pushed compression status over an older status snapshot', async () => {
     let resolveStatus!: (response: Response) => void
-    const statusFetch = vi.fn(() => new Promise<Response>(resolve => {
-        resolveStatus = resolve
-    }))
+    const statusFetch = vi.fn(
+        () =>
+            new Promise<Response>(resolve => {
+                resolveStatus = resolve
+            }),
+    )
     vi.stubGlobal('fetch', statusFetch)
 
     const stop = startSyncReceiver()
@@ -161,12 +177,24 @@ it('keeps a pushed compression status over an older status snapshot', async () =
         socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
         await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compression')
 
-        socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, running: true, current: 3, total: 8 })
+        socket.receive({
+            type: 'inlay-compression-updated',
+            ...idleCompressionStatus,
+            running: true,
+            current: 3,
+            total: 8,
+        })
         resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
 
-        socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, current: 8, total: 8, compressed: 6 })
+        socket.receive({
+            type: 'inlay-compression-updated',
+            ...idleCompressionStatus,
+            current: 8,
+            total: 8,
+            compressed: 6,
+        })
         expect(inlayCompressionState).toMatchObject({ running: false, compressed: 6 })
     } finally {
         stop()
@@ -176,22 +204,25 @@ it('keeps a pushed compression status over an older status snapshot', async () =
 it.each([
     { serverRevision: 13, refresh: true },
     { serverRevision: 12, refresh: false },
-])('reconciles on reconnect only when bootstrap revision differs: $serverRevision', async ({ serverRevision, refresh }) => {
-    vi.useFakeTimers()
-    state.bootstrapRevision = 12
-    const stop = startSyncReceiver()
-    try {
-        await expect.poll(() => state.socketInstances).toHaveLength(1)
-        state.socketInstances[0].receive({ type: 'sync-ready', revision: serverRevision })
-        await vi.runAllTimersAsync()
+])(
+    'reconciles on reconnect only when bootstrap revision differs: $serverRevision',
+    async ({ serverRevision, refresh }) => {
+        vi.useFakeTimers()
+        state.bootstrapRevision = 12
+        const stop = startSyncReceiver()
+        try {
+            await expect.poll(() => state.socketInstances).toHaveLength(1)
+            state.socketInstances[0].receive({ type: 'sync-ready', revision: serverRevision })
+            await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase.mock.calls).toEqual(refresh
-            ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]]
-            : [])
-    } finally {
-        stop()
-    }
-})
+            expect(state.reconcileServerDatabase.mock.calls).toEqual(
+                refresh ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]] : [],
+            )
+        } finally {
+            stop()
+        }
+    },
+)
 
 it('passes native entity invalidations through as a scoped refresh', async () => {
     vi.useFakeTimers()
@@ -202,9 +233,10 @@ it('passes native entity invalidations through as a scoped refresh', async () =>
         state.socketInstances[0].receive({ type: 'database-invalidated', entities })
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
-            new Set(), false, new Set(), { entities, reconnect: false },
-        )
+        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), false, new Set(), {
+            entities,
+            reconnect: false,
+        })
     } finally {
         stop()
     }
@@ -225,9 +257,10 @@ it.each([
         }
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
-            new Set(), allChats, new Set(), { entities: undefined, reconnect: false },
-        )
+        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), allChats, new Set(), {
+            entities: undefined,
+            reconnect: false,
+        })
     } finally {
         stop()
     }

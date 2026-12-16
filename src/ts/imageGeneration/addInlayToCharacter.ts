@@ -12,16 +12,17 @@ export class GeneratedInlayAssetError extends Error {}
 function assetBaseName(name: string, extension: string, inlayId: string): string {
     const trimmed = name.trim()
     const extensionSuffix = extension ? `.${extension.toLowerCase()}` : ''
-    const withoutExtension = extensionSuffix && trimmed.toLowerCase().endsWith(extensionSuffix)
-        ? trimmed.slice(0, -extensionSuffix.length)
-        : trimmed
+    const withoutExtension =
+        extensionSuffix && trimmed.toLowerCase().endsWith(extensionSuffix)
+            ? trimmed.slice(0, -extensionSuffix.length)
+            : trimmed
     return withoutExtension || inlayId
 }
 
 async function saveInlayImageAsset(
     inlayId: string,
     isExistingAsset: (path: string) => boolean = () => false,
-): Promise<{ path: string, name: string, extension: string } | null> {
+): Promise<{ path: string; name: string; extension: string } | null> {
     const inlay = await getInlayAssetBlob(inlayId)
     if (!inlay || inlay.type !== 'image') return null
 
@@ -31,9 +32,10 @@ async function saveInlayImageAsset(
     if (isExistingAsset(`assets/${hash}.${extension}`)) return null
     const path = await saveAsset(bytes, hash, extension)
     const preset = (await getInlayMeta(inlayId))?.imageGeneration?.preset
-    const name = preset?.tagBundleNames.length && preset.sceneName
-        ? [...preset.tagBundleNames, preset.sceneName].join('_')
-        : assetBaseName(inlay.name, extension, inlayId)
+    const name =
+        preset?.tagBundleNames.length && preset.sceneName
+            ? [...preset.tagBundleNames, preset.sceneName].join('_')
+            : assetBaseName(inlay.name, extension, inlayId)
     return { path, name, extension }
 }
 
@@ -41,7 +43,7 @@ export async function addGeneratedInlayToCharacter(
     message: string,
     currentCharacter: character,
     target: GeneratedImageAssetTarget,
-): Promise<{ path: string, name: string }> {
+): Promise<{ path: string; name: string }> {
     const inlayId = getFirstInlayId(message)
     if (!inlayId) throw new GeneratedInlayAssetError()
 
@@ -52,8 +54,7 @@ export async function addGeneratedInlayToCharacter(
     if (target === 'icon') {
         archiveCurrentCharacterIcon(currentCharacter)
         currentCharacter.image = path
-    }
-    else {
+    } else {
         currentCharacter.additionalAssets ??= []
         currentCharacter.additionalAssets.push([name, path, extension])
     }

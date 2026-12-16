@@ -1,35 +1,36 @@
 <script lang="ts">
-    import DOMPurify from 'dompurify';
+    import DOMPurify from 'dompurify'
 
     let {
         ico,
-        className = ''
+        className = '',
     }: {
         ico: {
-            iconType:'html'|'img'|'none',
-            icon:string
-        },
-        className?:string
+            iconType: 'html' | 'img' | 'none'
+            icon: string
+        }
+        className?: string
     } = $props()
 
-    const allowedIconProtocols = ['http:', 'https:', 'data:', 'blob:'];
+    const allowedIconProtocols = ['http:', 'https:', 'data:', 'blob:']
 
-    const sanitizeIconHtml = (icon:string) => DOMPurify.sanitize(icon, {
-        FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
-        FORBID_ATTR: ['onerror', 'onclick', 'onload', 'onmouseover', 'style', 'class']
-    });
+    const sanitizeIconHtml = (icon: string) =>
+        DOMPurify.sanitize(icon, {
+            FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
+            FORBID_ATTR: ['onerror', 'onclick', 'onload', 'onmouseover', 'style', 'class'],
+        })
 
-    const getSafeIconUrl = (url:string) => {
+    const getSafeIconUrl = (url: string) => {
         try {
-            const parsedUrl = new URL(url, document.baseURI);
+            const parsedUrl = new URL(url, document.baseURI)
             if (!allowedIconProtocols.includes(parsedUrl.protocol)) {
-                console.warn(`Blocked URL with unsafe protocol: ${parsedUrl.protocol}`);
-                return '';
+                console.warn(`Blocked URL with unsafe protocol: ${parsedUrl.protocol}`)
+                return ''
             }
-            return url;
+            return url
         } catch {
-            console.warn(`Invalid URL: ${url}`);
-            return '';
+            console.warn(`Invalid URL: ${url}`)
+            return ''
         }
     }
 </script>

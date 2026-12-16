@@ -1,17 +1,17 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import type { HTMLAttributes } from 'svelte/elements';
-    import { iconButtonSizeValues, type IconButtonSize } from './IconButton.svelte';
-    import { cn } from 'src/lib/utils';
+    import type { Snippet } from 'svelte'
+    import type { HTMLAttributes } from 'svelte/elements'
+    import { iconButtonSizeValues, type IconButtonSize } from './IconButton.svelte'
+    import { cn } from 'src/lib/utils'
 
     type Props = HTMLAttributes<HTMLDivElement> & {
-        size?: IconButtonSize;
-        iconSize?: number;
-        cellSize?: number;
-        direction?: 'horizontal' | 'vertical';
-        className?: string;
-        children: Snippet;
-    };
+        size?: IconButtonSize
+        iconSize?: number
+        cellSize?: number
+        direction?: 'horizontal' | 'vertical'
+        className?: string
+        children: Snippet
+    }
 
     let {
         size = 'default',
@@ -23,12 +23,16 @@
         style,
         children,
         ...rest
-    }: Props = $props();
+    }: Props = $props()
 
-    const inlineStyle = $derived([
-        `--icon-size:${iconSize ?? iconButtonSizeValues[size].icon}px;--icon-cell-size:${cellSize ?? iconButtonSizeValues[size].cell}px;--icon-label-gap:${iconButtonSizeValues[size].labelGap}px;--icon-label-padding:${iconButtonSizeValues[size].labelPadding}px`,
-        typeof style === 'string' ? style : '',
-    ].filter(Boolean).join(';'));
+    const inlineStyle = $derived(
+        [
+            `--icon-size:${iconSize ?? iconButtonSizeValues[size].icon}px;--icon-cell-size:${cellSize ?? iconButtonSizeValues[size].cell}px;--icon-label-gap:${iconButtonSizeValues[size].labelGap}px;--icon-label-padding:${iconButtonSizeValues[size].labelPadding}px`,
+            typeof style === 'string' ? style : '',
+        ]
+            .filter(Boolean)
+            .join(';'),
+    )
 </script>
 
 <div

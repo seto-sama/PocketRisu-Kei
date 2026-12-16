@@ -43,8 +43,12 @@ describe('trimMarkdown custom styles', () => {
     })
 
     it('keeps scoped CSS containing markup-like text', async () => {
-        const css = '.bg { background-image: url("data:image/svg+xml,<svg><circle r=\'4\'/></svg>"); } p::after { content: "<label>"; }'
-        const output = await renderPreparedMarkdown(await prepareMarkdownSource(`<style>${css}</style><p class="bg">text</p>`, null, 'back'), 'back')
+        const css =
+            '.bg { background-image: url("data:image/svg+xml,<svg><circle r=\'4\'/></svg>"); } p::after { content: "<label>"; }'
+        const output = await renderPreparedMarkdown(
+            await prepareMarkdownSource(`<style>${css}</style><p class="bg">text</p>`, null, 'back'),
+            'back',
+        )
 
         expect(output).toContain('.chattext ')
         expect(output).toContain('data:image/svg+xml,<svg>')
@@ -59,9 +63,11 @@ describe('trimMarkdown custom styles', () => {
     })
 
     it('adds safe rel tokens to external links without removing existing tokens', () => {
-        const body = parse(trimMarkdown(
-            '<a href="https://example.com">new tab</a><a href="https://example.org" rel="ugc">existing rel</a>',
-        ))
+        const body = parse(
+            trimMarkdown(
+                '<a href="https://example.com">new tab</a><a href="https://example.org" rel="ugc">existing rel</a>',
+            ),
+        )
         const [newTab, existingRel] = body.querySelectorAll('a')
 
         expect(newTab.getAttribute('href')).toBe('https://example.com')

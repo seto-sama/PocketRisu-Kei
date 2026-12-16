@@ -1,34 +1,34 @@
 <script lang="ts">
-    import { language } from "src/lang";
-    import { openSettings, SettingsRoute } from "src/ts/routing";
-    import { DBState, settingsMenu } from "src/ts/stores.svelte";
-    import PresetBindingTrigger from "./PresetBindingTrigger.svelte";
-    import PresetPickerLayout from "./PresetPickerLayout.svelte";
+    import { language } from 'src/lang'
+    import { openSettings, SettingsRoute } from 'src/ts/routing'
+    import { DBState, settingsMenu } from 'src/ts/stores.svelte'
+    import PresetBindingTrigger from './PresetBindingTrigger.svelte'
+    import PresetPickerLayout from './PresetPickerLayout.svelte'
 
     // Legacy characters omit ttsPresetId; a concrete Svelte 5 fallback rejects bound undefined.
-    let { value = $bindable() }: { value?: string } = $props();
-    let open = $state(false);
-    let visibleItemIndexes = $state<number[]>([]);
-    const presets = $derived(DBState.db.ttsPresets ?? []);
-    const selectedIndex = $derived(presets.findIndex(preset => preset.id === value));
-    const selectedPreset = $derived(selectedIndex >= 0 ? presets[selectedIndex] : undefined);
+    let { value = $bindable() }: { value?: string } = $props()
+    let open = $state(false)
+    let visibleItemIndexes = $state<number[]>([])
+    const presets = $derived(DBState.db.ttsPresets ?? [])
+    const selectedIndex = $derived(presets.findIndex(preset => preset.id === value))
+    const selectedPreset = $derived(selectedIndex >= 0 ? presets[selectedIndex] : undefined)
 
     function select(index: number) {
-        value = presets[index]?.id ?? '';
-        open = false;
+        value = presets[index]?.id ?? ''
+        open = false
     }
 
     function configure() {
-        open = false;
-        settingsMenu.otherBots = 1;
-        openSettings(SettingsRoute.OtherBots);
+        open = false
+        settingsMenu.otherBots = 1
+        openSettings(SettingsRoute.OtherBots)
     }
 </script>
 
 <PresetBindingTrigger
     label={language.ttsPresetBinding}
     activeName={selectedPreset?.name ?? (value ? language.modelPresetDeleted : language.disabled)}
-    onOpen={() => open = true}
+    onOpen={() => (open = true)}
     state={selectedPreset ? 'selected' : value ? 'warning' : 'empty'}
 />
 
@@ -45,7 +45,7 @@
         allowItemReorder={false}
         bind:visibleItemIndexes
         bind:open
-        configure={configure}
+        {configure}
         onFoldersChange={() => {}}
         onAssignItem={() => {}}
         onDeleteFolder={() => {}}

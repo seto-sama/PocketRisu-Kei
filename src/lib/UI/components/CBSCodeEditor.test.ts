@@ -59,8 +59,9 @@ function openCompletions(content: HTMLElement, editor: EditorView, position = ed
 }
 
 function optionWithLabel(target: HTMLElement, label: string) {
-    return [...target.querySelectorAll<HTMLElement>('[role="option"]')]
-        .find(option => option.querySelector('.risu-completion-label')?.textContent === label)
+    return [...target.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        option => option.querySelector('.risu-completion-label')?.textContent === label,
+    )
 }
 
 afterEach(async () => {
@@ -72,11 +73,14 @@ describe('CBSCodeEditor', () => {
     it('pastes Kei clipboard text at the selection and supports undo in Firefox', async () => {
         const NativeClipboardEvent = ClipboardEvent
         // Firefox ignores clipboardData supplied to the constructor.
-        vi.stubGlobal('ClipboardEvent', class extends NativeClipboardEvent {
-            constructor(type: string, init: ClipboardEventInit = {}) {
-                super(type, { ...init, clipboardData: undefined })
-            }
-        })
+        vi.stubGlobal(
+            'ClipboardEvent',
+            class extends NativeClipboardEvent {
+                constructor(type: string, init: ClipboardEventInit = {}) {
+                    super(type, { ...init, clipboardData: undefined })
+                }
+            },
+        )
         DBState.db.keiClipboard = true
         keiClipboard.entries = [{ id: 'synthetic', text: 'Kei text', createdAt: 1, pinned: false }]
         const uninstall = installKeiClipboard()
@@ -89,9 +93,15 @@ describe('CBSCodeEditor', () => {
             content.dispatchEvent(paste)
             expect(onValueChange).toHaveBeenLastCalledWith('before Kei text after')
 
-            content.dispatchEvent(new KeyboardEvent('keydown', {
-                key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true,
-            }))
+            content.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    key: 'z',
+                    code: 'KeyZ',
+                    ctrlKey: true,
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            )
             expect(onValueChange).toHaveBeenLastCalledWith('before selected after')
         } finally {
             uninstall()
@@ -177,8 +187,9 @@ describe('CBSCodeEditor', () => {
         await expect.poll(() => optionWithLabel(target, '#when')).toBeDefined()
 
         const option = optionWithLabel(target, '#when')!
-        expect(option.querySelector('.risu-completion-description')?.textContent)
-            .toContain('logical, comparison, variable, and toggle operators')
+        expect(option.querySelector('.risu-completion-description')?.textContent).toContain(
+            'logical, comparison, variable, and toggle operators',
+        )
         expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
         await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('{{#when ')
@@ -189,13 +200,15 @@ describe('CBSCodeEditor', () => {
         expect(target.querySelector('.cm-cbs-depth-1')?.textContent).toBe('{{char}}')
 
         content.focus()
-        content.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'h',
-            code: 'KeyH',
-            ctrlKey: true,
-            bubbles: true,
-            cancelable: true,
-        }))
+        content.dispatchEvent(
+            new KeyboardEvent('keydown', {
+                key: 'h',
+                code: 'KeyH',
+                ctrlKey: true,
+                bubbles: true,
+                cancelable: true,
+            }),
+        )
         await tick()
 
         expect(target.querySelector('input[name="search"]')).not.toBeNull()

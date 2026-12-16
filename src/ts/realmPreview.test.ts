@@ -13,7 +13,12 @@ it('shares pending requests, expires results after completion, and retries empty
     vi.setSystemTime(1_000)
     const cards = [{ id: 'synthetic-character' }] as hubType[]
     let resolve!: (cards: hubType[]) => void
-    vi.mocked(getRisuHub).mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    vi.mocked(getRisuHub).mockImplementationOnce(
+        () =>
+            new Promise(done => {
+                resolve = done
+            }),
+    )
 
     const first = getRealmPreview()
     const second = getRealmPreview()

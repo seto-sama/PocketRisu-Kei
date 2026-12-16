@@ -19,9 +19,7 @@ describe('ensureGenerationMessageTarget', () => {
             swipes: ['old answer'],
             swipeId: 0,
         } as Message
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-        ])
+        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
 
         const target = beginGenerationMessageProjection(current, {
             messageChatId: 'generation-1',
@@ -50,9 +48,7 @@ describe('ensureGenerationMessageTarget', () => {
     })
 
     it('recreates a placeholder removed by a remote chat refresh', () => {
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-        ])
+        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
 
         const target = ensureGenerationMessageTarget(current, {
             messageChatId: 'generation-1',
@@ -69,7 +65,9 @@ describe('ensureGenerationMessageTarget', () => {
 
     it('replaces a remotely restored reroll branch with one placeholder', () => {
         const original = {
-            role: 'char', data: 'old answer', chatId: 'assistant-1',
+            role: 'char',
+            data: 'old answer',
+            chatId: 'assistant-1',
         } as Message
         const current = chat([
             { role: 'user', data: 'hello', chatId: 'user-1' },

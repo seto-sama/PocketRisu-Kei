@@ -40,16 +40,16 @@
         align="end"
         class="min-w-48"
         customAnchor={menu.anchor}
-        onInteractOutside={(event) => {
+        onInteractOutside={event => {
             // The anchor toggles the menu itself; other targets keep their focus.
             if (menu.anchor?.contains(event.target as Node)) event.preventDefault()
             else menu.restoreFocus = false
         }}
-        onCloseAutoFocus={(event) => {
+        onCloseAutoFocus={event => {
             event.preventDefault()
             if (menu.restoreFocus) menu.anchor?.focus()
         }}
-        onkeydown={(event) => {
+        onkeydown={event => {
             // bits-ui handles Tab only for a registered trigger.
             if (event.key !== 'Tab') return
             event.preventDefault()

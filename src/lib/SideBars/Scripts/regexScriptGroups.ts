@@ -1,14 +1,8 @@
 import type { customscript } from 'src/ts/storage/database.svelte'
 
-export const activeRegexScriptTypes = [
-    'editinput',
-    'editoutput',
-    'editprocess',
-    'editdisplay',
-    'edittrans',
-] as const
+export const activeRegexScriptTypes = ['editinput', 'editoutput', 'editprocess', 'editdisplay', 'edittrans'] as const
 
-export type ActiveRegexScriptType = typeof activeRegexScriptTypes[number]
+export type ActiveRegexScriptType = (typeof activeRegexScriptTypes)[number]
 
 export interface RegexScriptGroup {
     scripts: customscript[]
@@ -23,12 +17,7 @@ export function isActiveRegexScriptType(type: string): type is ActiveRegexScript
 
 function scriptContentKey(script: customscript): string {
     const content = Object.entries(script)
-        .filter(([key, value]) =>
-            key !== 'type' &&
-            key !== 'ableFlag' &&
-            key !== 'flag' &&
-            value !== undefined
-        )
+        .filter(([key, value]) => key !== 'type' && key !== 'ableFlag' && key !== 'flag' && value !== undefined)
         .sort(([a], [b]) => a.localeCompare(b))
 
     content.push(['ableFlag', !!script.ableFlag])
@@ -52,9 +41,7 @@ export function groupRegexScripts(scripts: customscript[]): RegexScriptGroup[] {
 
         const key = scriptContentKey(script)
         const candidates = compatibleGroups.get(key) ?? []
-        const group = candidates.find((candidate) =>
-            candidate.scripts.every((member) => member.type !== script.type)
-        )
+        const group = candidates.find(candidate => candidate.scripts.every(member => member.type !== script.type))
 
         if (group) {
             group.scripts.push(script)
@@ -87,7 +74,7 @@ export function syncRegexScriptGroup(group: RegexScriptGroup): void {
 }
 
 function removeScripts(scripts: customscript[], removed: Set<customscript>): customscript[] {
-    return scripts.filter((script) => !removed.has(script))
+    return scripts.filter(script => !removed.has(script))
 }
 
 // Preserve the primary object so open/edit UI state survives type changes.
@@ -104,7 +91,7 @@ export function toggleRegexScriptType(
         return removeScripts(scripts, new Set(group.scripts.slice(1)))
     }
 
-    const selected = group.scripts.find((script) => script.type === type)
+    const selected = group.scripts.find(script => script.type === type)
     if (selected) {
         if (group.scripts.length === 1) {
             primary.type = 'disabled'
@@ -112,7 +99,7 @@ export function toggleRegexScriptType(
         }
 
         if (selected === primary) {
-            const replacement = group.scripts.find((script) => script !== primary)
+            const replacement = group.scripts.find(script => script !== primary)
             primary.type = replacement!.type
             return removeScripts(scripts, new Set([replacement!]))
         }
@@ -137,17 +124,11 @@ export function toggleRegexScriptType(
     return next
 }
 
-export function removeRegexScriptGroup(
-    scripts: customscript[],
-    group: RegexScriptGroup,
-): customscript[] {
+export function removeRegexScriptGroup(scripts: customscript[], group: RegexScriptGroup): customscript[] {
     return removeScripts(scripts, new Set(group.scripts))
 }
 
-export function reorderRegexScriptGroups(
-    groups: RegexScriptGroup[],
-    firstIndexes: number[],
-): customscript[] {
-    const byFirstIndex = new Map(groups.map((group) => [group.indexes[0], group]))
-    return firstIndexes.flatMap((index) => byFirstIndex.get(index)?.scripts ?? [])
+export function reorderRegexScriptGroups(groups: RegexScriptGroup[], firstIndexes: number[]): customscript[] {
+    const byFirstIndex = new Map(groups.map(group => [group.indexes[0], group]))
+    return firstIndexes.flatMap(index => byFirstIndex.get(index)?.scripts ?? [])
 }

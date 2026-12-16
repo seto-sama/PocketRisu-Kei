@@ -3,26 +3,23 @@ import { getEffectiveModelBinding } from '../../chatBindingState'
 import { getDatabase, type Chat, type Database } from 'src/ts/storage/database.svelte'
 import type { AdapterCredential } from 'src/ts/preset/adapter'
 import type { ModelPreset } from 'src/ts/preset/types'
-import {
-    getPresetMaxOutputTokens,
-    isOutputTokenField,
-    isPositiveNumber,
-} from 'src/ts/preset/runtime/effectiveConfig'
+import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
 
+type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'>
+
 export type ResolvedBinding =
-    | { kind: 'modelPreset'; preset: ModelPreset }
-    | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
+    { kind: 'modelPreset'; preset: ModelPreset } | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
 
 function findPreset(id: string | undefined, presets: ModelPreset[]): ModelPreset | undefined {
     if (!id) return undefined
-    return presets.find((p) => p.id === id)
+    return presets.find(p => p.id === id)
 }
 
 // Unresolved main or sub bindings block instead of silently choosing another
 // model, which could incur cost. Keep dangling IDs so a re-import can reconnect them.
 export function resolveChatModelBinding(
-    chat: Chat | null | undefined,
+    chat: BindingChat | null | undefined,
     mode: ModelModeExtended,
     moduleId?: string,
     presetOverrideId?: string,
@@ -47,9 +44,7 @@ export function resolveChatModelBinding(
 
     if (mode === 'model') {
         const main = findPreset(set.main, presets)
-        return main
-            ? { kind: 'modelPreset', preset: main }
-            : { kind: 'block', reason: 'main-unset' }
+        return main ? { kind: 'modelPreset', preset: main } : { kind: 'block', reason: 'main-unset' }
     }
 
     const sub = findPreset(set.sub, presets)
@@ -59,9 +54,7 @@ export function resolveChatModelBinding(
         if (auxPreset) return { kind: 'modelPreset', preset: auxPreset }
     }
 
-    return sub
-        ? { kind: 'modelPreset', preset: sub }
-        : { kind: 'block', reason: 'sub-unset' }
+    return sub ? { kind: 'modelPreset', preset: sub } : { kind: 'block', reason: 'sub-unset' }
 }
 
 // Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
@@ -71,7 +64,7 @@ export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?:
 
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
-export function resolveChatMaxContextTokens(chat: Chat | null | undefined): number {
+export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined): number {
     const db = getDatabase()
     const binding = resolveChatModelBinding(chat, 'model')
     if (binding.kind !== 'modelPreset') return db.maxContext
@@ -80,17 +73,18 @@ export function resolveChatMaxContextTokens(chat: Chat | null | undefined): numb
     const configuredBudget = db.modelPresetPromptPresetFirst
         ? db.maxContext
         : isPositiveNumber(preset.maxContext)
-            ? preset.maxContext
-            : isPositiveNumber(db.modelPresetDefaultMaxContext)
-                ? db.modelPresetDefaultMaxContext
-                : DEFAULT_MODEL_PRESET_MAX_CONTEXT
+          ? preset.maxContext
+          : isPositiveNumber(db.modelPresetDefaultMaxContext)
+            ? db.modelPresetDefaultMaxContext
+            : DEFAULT_MODEL_PRESET_MAX_CONTEXT
     const modelLimit = preset.profileSnapshot.limits?.contextWindowTokens
-    return isPositiveNumber(modelLimit)
-        ? Math.min(configuredBudget, modelLimit)
-        : configuredBudget
+    return isPositiveNumber(modelLimit) ? Math.min(configuredBudget, modelLimit) : configuredBudget
 }
 
-export function resolveChatMaxResponseTokens(chat: Chat | null | undefined, mode: ModelModeExtended = 'model'): number {
+export function resolveChatMaxResponseTokens(
+    chat: BindingChat | null | undefined,
+    mode: ModelModeExtended = 'model',
+): number {
     const db = getDatabase()
     let binding = resolveChatModelBinding(chat, mode)
     let isMain = mode === 'model'
@@ -101,7 +95,10 @@ export function resolveChatMaxResponseTokens(chat: Chat | null | undefined, mode
     // prompt-preset limits only reach main requests, as in applyPromptPresetParams
     if (isMain && db.modelPresetPromptPresetFirst) return db.maxResponse
     if (binding.kind === 'modelPreset') {
-        const presetOut = resolvePresetMaxOutputTokens(binding.preset, isMain ? db.modelPresetDefaultMaxResponse : undefined)
+        const presetOut = resolvePresetMaxOutputTokens(
+            binding.preset,
+            isMain ? db.modelPresetDefaultMaxResponse : undefined,
+        )
         if (presetOut !== undefined) return presetOut
         if (isMain && isPositiveNumber(db.modelPresetDefaultMaxResponse)) return db.modelPresetDefaultMaxResponse
     }
@@ -109,18 +106,18 @@ export function resolveChatMaxResponseTokens(chat: Chat | null | undefined, mode
 }
 
 const PROMPT_PARAM_READERS: Record<string, (db: Database) => number | undefined> = {
-    temperature: (db) => hundredScale(db.temperature),
-    top_p: (db) => db.top_p,
-    topP: (db) => db.top_p,
-    top_k: (db) => db.top_k,
-    topK: (db) => db.top_k,
-    frequency_penalty: (db) => hundredScale(db.frequencyPenalty),
-    frequencyPenalty: (db) => hundredScale(db.frequencyPenalty),
-    presence_penalty: (db) => hundredScale(db.PresensePenalty),
-    presencePenalty: (db) => hundredScale(db.PresensePenalty),
-    repetition_penalty: (db) => db.repetition_penalty,
-    min_p: (db) => db.min_p,
-    top_a: (db) => db.top_a,
+    temperature: db => hundredScale(db.temperature),
+    top_p: db => db.top_p,
+    topP: db => db.top_p,
+    top_k: db => db.top_k,
+    topK: db => db.top_k,
+    frequency_penalty: db => hundredScale(db.frequencyPenalty),
+    frequencyPenalty: db => hundredScale(db.frequencyPenalty),
+    presence_penalty: db => hundredScale(db.PresensePenalty),
+    presencePenalty: db => hundredScale(db.PresensePenalty),
+    repetition_penalty: db => db.repetition_penalty,
+    min_p: db => db.min_p,
+    top_a: db => db.top_a,
 }
 
 // Slider values are stored as hundredths; -1000 means disabled.
@@ -133,7 +130,7 @@ function hundredScale(value: number | undefined): number | undefined {
 // Custom-body and additional-parameter overrides are merged later and keep precedence.
 export function applyPromptPresetParams(
     preset: ModelPreset,
-    chat: Chat | null | undefined,
+    chat: BindingChat | null | undefined,
     mode: ModelModeExtended,
 ): ModelPreset {
     if (mode !== 'model') return preset
@@ -143,21 +140,14 @@ export function applyPromptPresetParams(
     const db = getDatabase()
     const overrides: Record<string, unknown> = {}
     for (const field of schema) {
-        const mappedParameterTarget =
-            field.mapsTo?.target === 'body'
-            || field.mapsTo?.target === 'custom'
+        const mappedParameterTarget = field.mapsTo?.target === 'body' || field.mapsTo?.target === 'custom'
         const outputField =
-            field.semantic === 'maxOutputTokens'
-            || (
-                field.semantic === undefined
-                && mappedParameterTarget
-                && isOutputTokenField(field)
-            )
+            field.semantic === 'maxOutputTokens' ||
+            (field.semantic === undefined && mappedParameterTarget && isOutputTokenField(field))
         if (outputField) {
             if (db.modelPresetPromptPresetFirst && isPositiveNumber(db.maxResponse)) {
                 overrides[field.key] = db.maxResponse
-            }
-            else if (
+            } else if (
                 !db.modelPresetPromptPresetFirst &&
                 !Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key) &&
                 isPositiveNumber(db.modelPresetDefaultMaxResponse)
@@ -167,11 +157,12 @@ export function applyPromptPresetParams(
             continue
         }
         if (!db.modelPresetPromptParamsFirst && !chat?.usePromptPresetParams) continue
-        const read = field.semantic === 'temperature'
-            ? PROMPT_PARAM_READERS.temperature
-            : field.semantic === undefined && mappedParameterTarget
-                ? PROMPT_PARAM_READERS[field.key]
-                : undefined
+        const read =
+            field.semantic === 'temperature'
+                ? PROMPT_PARAM_READERS.temperature
+                : field.semantic === undefined && mappedParameterTarget
+                  ? PROMPT_PARAM_READERS[field.key]
+                  : undefined
         if (!read) continue
         const value = read(db)
         if (value === undefined || value === null || Number.isNaN(value) || value === -1000) continue

@@ -19,7 +19,7 @@ export async function requestMotionPermission(): Promise<boolean> {
     const request = motionPermissionRequest()
     if (!request) return true
     try {
-        return await request.call(DeviceMotionEvent) === 'granted'
+        return (await request.call(DeviceMotionEvent)) === 'granted'
     } catch {
         return false
     }
@@ -27,7 +27,7 @@ export async function requestMotionPermission(): Promise<boolean> {
 
 // Multiple jolts exclude walking and setting the phone down; cooldown prevents duplicate shakes.
 export function installShakeGesture(onShake: () => void): () => void {
-    let previous: { x: number, y: number, z: number } | null = null
+    let previous: { x: number; y: number; z: number } | null = null
     let jolts: number[] = []
     let cooldownUntil = 0
 

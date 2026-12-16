@@ -1,6 +1,6 @@
 import { apiRequestError, localizedApiErrorMessage } from './apiError'
 
-export async function* readNdjson(response: Response): AsyncGenerator<any> {
+export async function* readNdjson<T = unknown>(response: Response): AsyncGenerator<T> {
     if (!response.body) throw new Error('NDJSON response body is unavailable')
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
@@ -37,15 +37,19 @@ export async function readProgressiveJson<T>(
     failureMessage = 'Failed to load data',
 ): Promise<void> {
     if (!response.ok) throw await apiRequestError(response, failureMessage)
-    for await (const message of readNdjson(response)) {
+    for await (const message of readNdjson<
+        { type: 'update'; data: T } | { type: 'done' } | { type: 'error'; code?: string; message?: string }
+    >(response)) {
         if (message.type === 'update') onUpdate(message.data)
         else if (message.type === 'done') return
         else if (message.type === 'error') {
-            throw new Error(localizedApiErrorMessage({
-                code: message.code,
-                message: message.message,
-                fallback: failureMessage,
-            }))
+            throw new Error(
+                localizedApiErrorMessage({
+                    code: message.code,
+                    message: message.message,
+                    fallback: failureMessage,
+                }),
+            )
         }
     }
     throw new Error(failureMessage)

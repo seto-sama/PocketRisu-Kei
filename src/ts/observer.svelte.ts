@@ -1,8 +1,8 @@
-import { mount, unmount } from 'svelte';
-import AudioPlayer from '../lib/UI/components/AudioPlayer.svelte';
+import { mount, unmount } from 'svelte'
+import AudioPlayer from '../lib/UI/components/AudioPlayer.svelte'
 
-let domObserver: MutationObserver | null = null;
-const audioPlayerInstances = new Map<HTMLElement, ReturnType<typeof mount>>();
+let domObserver: MutationObserver | null = null
+const audioPlayerInstances = new Map<HTMLElement, ReturnType<typeof mount>>()
 
 function mountAudioPlayer(node: HTMLElement) {
     if (!node.hasAttribute('data-risu-audio-player') || audioPlayerInstances.has(node)) {
@@ -25,20 +25,20 @@ function mountAudioPlayer(node: HTMLElement) {
     audioPlayerInstances.set(node, instance)
 }
 
-function nodeObserve(node:HTMLElement){
+function nodeObserve(node: HTMLElement) {
     mountAudioPlayer(node)
 }
 
 function observeNodeTree(node: Node) {
-    if(!(node instanceof Element)){
+    if (!(node instanceof Element)) {
         return
     }
 
-    if(node instanceof HTMLElement){
+    if (node instanceof HTMLElement) {
         nodeObserve(node)
     }
 
-    node.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach((element) => {
+    node.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(element => {
         nodeObserve(element)
     })
 }
@@ -46,9 +46,7 @@ function observeNodeTree(node: Node) {
 function unmountNodeTree(node: Node) {
     if (!(node instanceof Element)) return
 
-    const audioNodes = node.matches('[data-risu-audio-player]')
-        ? [node as HTMLElement]
-        : []
+    const audioNodes = node.matches('[data-risu-audio-player]') ? [node as HTMLElement] : []
     audioNodes.push(...node.querySelectorAll<HTMLElement>('[data-risu-audio-player]'))
 
     for (const audioNode of audioNodes) {
@@ -59,32 +57,32 @@ function unmountNodeTree(node: Node) {
     }
 }
 
-export async function startObserveDom(){
-    if(domObserver){
+export async function startObserveDom() {
+    if (domObserver) {
         return
     }
 
-    document.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach((node) => {
+    document.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(node => {
         nodeObserve(node)
     })
 
     const target = document.body ?? document.documentElement
-    if(!target){
+    if (!target) {
         return
     }
 
-    domObserver = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-            if(mutation.type === 'attributes'){
-                if(mutation.target instanceof HTMLElement){
+    domObserver = new MutationObserver(mutations => {
+        mutations.forEach(mutation => {
+            if (mutation.type === 'attributes') {
+                if (mutation.target instanceof HTMLElement) {
                     nodeObserve(mutation.target)
                 }
                 return
             }
-            mutation.addedNodes.forEach((node) => {
+            mutation.addedNodes.forEach(node => {
                 observeNodeTree(node)
             })
-            mutation.removedNodes.forEach((node) => {
+            mutation.removedNodes.forEach(node => {
                 unmountNodeTree(node)
             })
         })

@@ -13,10 +13,18 @@ afterEach(async () => {
 
 describe('SettingTabs', () => {
     it('moves focus with arrow keys and switches only on Enter', async () => {
-        mounted.push(mount(SettingTabs, {
-            target: document.body,
-            props: { tabs: [{ label: 'First', value: 0 }, { label: 'Second', value: 1, description: 'Help' }], selected: 0 },
-        }))
+        mounted.push(
+            mount(SettingTabs, {
+                target: document.body,
+                props: {
+                    tabs: [
+                        { label: 'First', value: 0 },
+                        { label: 'Second', value: 1, description: 'Help' },
+                    ],
+                    selected: 0,
+                },
+            }),
+        )
         await tick()
         const [first, second] = document.querySelectorAll<HTMLButtonElement>('[role="tab"]')
 

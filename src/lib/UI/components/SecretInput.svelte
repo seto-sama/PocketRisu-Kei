@@ -1,20 +1,20 @@
 <script lang="ts">
-    import { language } from "src/lang";
-    import { EyeIcon, EyeOffIcon } from "@lucide/svelte";
-    import Input from "./Input.svelte";
-    import type { ComponentProps } from "svelte";
-    import type { InputCommitMode } from "src/ts/inputCommit";
+    import { language } from 'src/lang'
+    import { EyeIcon, EyeOffIcon } from '@lucide/svelte'
+    import Input from './Input.svelte'
+    import type { ComponentProps } from 'svelte'
+    import type { InputCommitMode } from 'src/ts/inputCommit'
 
     interface Props {
-        value: string;
-        placeholder?: string;
-        fullwidth?: boolean;
-        className?: string;
-        size?: ComponentProps<typeof Input>['size'];
-        disabled?: boolean;
-        commitMode?: InputCommitMode;
-        debounceMs?: number;
-        oncommit?: (value: string) => void;
+        value: string
+        placeholder?: string
+        fullwidth?: boolean
+        className?: string
+        size?: ComponentProps<typeof Input>['size']
+        disabled?: boolean
+        commitMode?: InputCommitMode
+        debounceMs?: number
+        oncommit?: (value: string) => void
     }
 
     let {
@@ -27,9 +27,9 @@
         commitMode = 'blur',
         debounceMs = undefined,
         oncommit = () => {},
-    }: Props = $props();
+    }: Props = $props()
 
-    let revealed = $state(false);
+    let revealed = $state(false)
 </script>
 
 <div class="relative" class:w-full={fullwidth}>
@@ -50,7 +50,9 @@
         type="button"
         class="absolute right-2 top-1/2 -translate-y-1/2 text-subtext risu-interactive-foreground transition-colors"
         title={revealed ? language.secretInputHide : language.secretInputShow}
-        onclick={() => { revealed = !revealed }}
+        onclick={() => {
+            revealed = !revealed
+        }}
         tabindex="-1"
     >
         {#if revealed}

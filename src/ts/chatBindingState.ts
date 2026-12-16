@@ -4,9 +4,7 @@ export function getEffectiveModelBinding(
     db: Pick<Database, 'showModelInSidebar' | 'defaultModelBinding'>,
     chat: Pick<Chat, 'modelBinding'> | null | undefined,
 ) {
-    return db.showModelInSidebar === false
-        ? db.defaultModelBinding
-        : chat?.modelBinding ?? db.defaultModelBinding
+    return db.showModelInSidebar === false ? db.defaultModelBinding : (chat?.modelBinding ?? db.defaultModelBinding)
 }
 
 // Missing flags retain the enabled defaults used by older databases.

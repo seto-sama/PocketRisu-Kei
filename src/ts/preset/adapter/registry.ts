@@ -163,16 +163,8 @@ export const MODEL_PRESET_ADAPTER_REGISTRY = {
     },
 } as const satisfies Record<HttpAdapterKind, ModelPresetAdapterDefinition>
 
-export function getModelPresetAdapterDefinition(
-    kind: HttpAdapterKind,
-): ModelPresetAdapterDefinition
-export function getModelPresetAdapterDefinition(
-    kind: AdapterKind,
-): ModelPresetAdapterDefinition | undefined
-export function getModelPresetAdapterDefinition(
-    kind: AdapterKind,
-): ModelPresetAdapterDefinition | undefined {
-    return kind in MODEL_PRESET_ADAPTER_REGISTRY
-        ? MODEL_PRESET_ADAPTER_REGISTRY[kind as HttpAdapterKind]
-        : undefined
+export function getModelPresetAdapterDefinition(kind: HttpAdapterKind): ModelPresetAdapterDefinition
+export function getModelPresetAdapterDefinition(kind: AdapterKind): ModelPresetAdapterDefinition | undefined
+export function getModelPresetAdapterDefinition(kind: AdapterKind): ModelPresetAdapterDefinition | undefined {
+    return kind in MODEL_PRESET_ADAPTER_REGISTRY ? MODEL_PRESET_ADAPTER_REGISTRY[kind as HttpAdapterKind] : undefined
 }

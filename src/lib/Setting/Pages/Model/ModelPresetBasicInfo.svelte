@@ -1,29 +1,29 @@
 <script lang="ts">
-    import { RefreshCwIcon } from "@lucide/svelte";
-    import { language } from "src/lang";
-    import { DBState, overlayState } from "src/ts/stores.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
-    import { getOfficialRegistryId, getOfficialRegistry, isOfficialRegistryId } from "src/ts/preset/registry";
-    import { getProfileUpdateStatus } from "src/ts/preset/customProfiles";
-    import { replaceModelPresetProfile } from "src/ts/preset/profileUpdate";
-    import { localizeDescription } from "src/ts/preset/registry/i18n";
-    import { pluginProfileDisplayId } from "src/ts/preset/pluginModels";
-    import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
-    import type { ModelPreset, RegistryCapability } from "src/ts/preset/types";
-    import type { SettingItem } from "src/ts/setting/types";
-    import SettingRenderer from "src/lib/Setting/SettingRenderer.svelte";
-    import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
-    import SchemaFormRenderer from "../../../UI/components/SchemaFormRenderer.svelte";
-    import Button from "../../../UI/components/Button.svelte";
-    import Badge from "../../../UI/components/Badge.svelte";
-    import Tooltip from "../../../UI/components/Tooltip.svelte";
+    import { RefreshCwIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import { DBState, overlayState } from 'src/ts/stores.svelte'
+    import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
+    import { getOfficialRegistryId, getOfficialRegistry, isOfficialRegistryId } from 'src/ts/preset/registry'
+    import { getProfileUpdateStatus } from 'src/ts/preset/customProfiles'
+    import { replaceModelPresetProfile } from 'src/ts/preset/profileUpdate'
+    import { localizeDescription } from 'src/ts/preset/registry/i18n'
+    import { pluginProfileDisplayId } from 'src/ts/preset/pluginModels'
+    import { compileModelPreset } from 'src/ts/preset/runtime/compilePreset'
+    import type { ModelPreset, RegistryCapability } from 'src/ts/preset/types'
+    import type { SettingItem } from 'src/ts/setting/types'
+    import SettingRenderer from 'src/lib/Setting/SettingRenderer.svelte'
+    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
+    import SchemaFormRenderer from '../../../UI/components/SchemaFormRenderer.svelte'
+    import Button from '../../../UI/components/Button.svelte'
+    import Badge from '../../../UI/components/Badge.svelte'
+    import Tooltip from '../../../UI/components/Tooltip.svelte'
 
     interface Props {
-        preset: ModelPreset;
-        onDelete: (id: string) => void | Promise<void>;
+        preset: ModelPreset
+        onDelete: (id: string) => void | Promise<void>
     }
 
-    let { preset = $bindable(), onDelete }: Props = $props();
+    let { preset = $bindable(), onDelete }: Props = $props()
     const capabilityHelpKeys = {
         streaming: 'modelCapabilityStreamingHelp',
         vision: 'modelCapabilityVisionHelp',
@@ -31,28 +31,30 @@
         tools: 'modelCapabilityToolsHelp',
         json: 'modelCapabilityJsonHelp',
         reasoning: 'modelCapabilityReasoningHelp',
-    } satisfies Record<Exclude<RegistryCapability, 'cache'>, keyof typeof language.help>;
+    } satisfies Record<Exclude<RegistryCapability, 'cache'>, keyof typeof language.help>
     const visibleCapabilities = $derived(
         (preset.profileSnapshot.capabilities ?? []).filter(
             (cap): cap is Exclude<RegistryCapability, 'cache'> => cap !== 'cache',
         ),
-    );
+    )
     const compiled = $derived.by(() => {
         try {
-            return compileModelPreset(preset);
+            return compileModelPreset(preset)
         } catch {
-            return undefined;
+            return undefined
         }
-    });
-    const streamingAvailable = $derived(compiled?.availability.streaming === true);
+    })
+    const streamingAvailable = $derived(compiled?.availability.streaming === true)
 
-    const basicInfoItems: SettingItem[] = [{
-        id: 'modelPreset.name',
-        type: 'text',
-        labelKey: 'name',
-        bindPath: 'name',
-        options: { defaultValue: '' },
-    }];
+    const basicInfoItems: SettingItem[] = [
+        {
+            id: 'modelPreset.name',
+            type: 'text',
+            labelKey: 'name',
+            bindPath: 'name',
+            options: { defaultValue: '' },
+        },
+    ]
 
     const responseItems: SettingItem[] = [
         {
@@ -70,101 +72,92 @@
             condition: () => !!preset.useStreaming,
             bindPath: 'decoupledStreaming',
         },
-    ];
-    const hasInfoFields = $derived(
-        preset.profileSnapshot.uiSchema.fields.some(field => field?.visibility === 'info')
-    );
+    ]
+    const hasInfoFields = $derived(preset.profileSnapshot.uiSchema.fields.some(field => field?.visibility === 'info'))
 
     // Resolve official sources from models.dev and custom sources from the persisted cache.
     const sourceLookup = $derived.by(() => {
-        const sp = preset.sourceProfile;
+        const sp = preset.sourceProfile
         const cache = !sp?.registryId
             ? undefined
             : isOfficialRegistryId(sp.registryId)
-                ? getOfficialRegistry()
-                : DBState.db.modelProfileRegistryCache;
-        const registryId = isOfficialRegistryId(sp?.registryId) ? getOfficialRegistryId() : sp?.registryId;
-        const current = registryId ? cache?.registries?.[registryId]?.profiles?.[sp?.profileId ?? ''] : undefined;
-        return { sp, cache, current, registryId };
-    });
+              ? getOfficialRegistry()
+              : DBState.db.modelProfileRegistryCache
+        const registryId = isOfficialRegistryId(sp?.registryId) ? getOfficialRegistryId() : sp?.registryId
+        const current = registryId ? cache?.registries?.[registryId]?.profiles?.[sp?.profileId ?? ''] : undefined
+        return { sp, cache, current, registryId }
+    })
     // Source-less presets are not marked missing.
     const updateStatus = $derived(
         preset.sourceProfile
             ? getProfileUpdateStatus(sourceLookup.current, preset.sourceProfile.profileUpdatedAt)
-            : 'none'
-    );
+            : 'none',
+    )
     // Installed is the pinned snapshot; latest is the current registry version.
-    const installedLabel = $derived(fmtDate(preset.sourceProfile?.profileUpdatedAt));
-    const latestLabel = $derived(fmtDate(sourceLookup.current?.updatedAt));
-    const description = $derived(sourceLookup.current ? localizeDescription(sourceLookup.current) : '');
-    const modelReleaseDate = $derived(fmtMetadataDate(sourceLookup.current?.modelReleaseDate));
-    const dataCutoff = $derived(fmtMetadataDate(sourceLookup.current?.knowledgeCutoff));
+    const installedLabel = $derived(fmtDate(preset.sourceProfile?.profileUpdatedAt))
+    const latestLabel = $derived(fmtDate(sourceLookup.current?.updatedAt))
+    const description = $derived(sourceLookup.current ? localizeDescription(sourceLookup.current) : '')
+    const modelReleaseDate = $derived(fmtMetadataDate(sourceLookup.current?.modelReleaseDate))
+    const dataCutoff = $derived(fmtMetadataDate(sourceLookup.current?.knowledgeCutoff))
     const profileDisplayId = $derived(
         preset.profileSnapshot.adapterKind === 'plugin'
             ? pluginProfileDisplayId(preset.profileSnapshot.modelId)
-            : preset.profileSnapshot.profileId
-    );
+            : preset.profileSnapshot.profileId,
+    )
     const showDefaultModel = $derived(
-        !!preset.profileSnapshot.modelId
-        && !(
-            preset.profileSnapshot.adapterKind !== 'echo'
-            && isOfficialRegistryId(preset.sourceProfile?.registryId)
-        )
-    );
+        !!preset.profileSnapshot.modelId &&
+            !(preset.profileSnapshot.adapterKind !== 'echo' && isOfficialRegistryId(preset.sourceProfile?.registryId)),
+    )
 
     function fmtDate(ms?: number): string {
         // Strip the ko-locale trailing period ("2026. 6. 3." -> "2026. 6. 3").
-        return ms ? new Date(ms).toLocaleDateString().replace(/\.\s*$/, '') : '';
+        return ms ? new Date(ms).toLocaleDateString().replace(/\.\s*$/, '') : ''
     }
 
     function fmtMetadataDate(value?: string): string {
-        const raw = value?.trim() ?? '';
-        const match = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(raw);
-        if (!match) return raw;
+        const raw = value?.trim() ?? ''
+        const match = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(raw)
+        if (!match) return raw
 
-        const [, yearText, monthText, dayText] = match;
-        const year = Number(yearText);
-        const month = Number(monthText ?? 1);
-        const day = Number(dayText ?? 1);
-        const date = new Date(year, month - 1, day);
-        if (
-            date.getFullYear() !== year
-            || date.getMonth() !== month - 1
-            || date.getDate() !== day
-        ) {
-            return raw;
+        const [, yearText, monthText, dayText] = match
+        const year = Number(yearText)
+        const month = Number(monthText ?? 1)
+        const day = Number(dayText ?? 1)
+        const date = new Date(year, month - 1, day)
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+            return raw
         }
 
-        const options: Intl.DateTimeFormatOptions = { year: 'numeric' };
-        if (monthText) options.month = 'numeric';
-        if (dayText) options.day = 'numeric';
-        return date.toLocaleDateString(undefined, options).replace(/\.\s*$/, '');
+        const options: Intl.DateTimeFormatOptions = { year: 'numeric' }
+        if (monthText) options.month = 'numeric'
+        if (dayText) options.day = 'numeric'
+        return date.toLocaleDateString(undefined, options).replace(/\.\s*$/, '')
     }
 
     function replaceProfile() {
-        overlayState.modelProfileReplaceTarget = preset.id;
-        overlayState.modelProfileBrowserOpen = true;
+        overlayState.modelProfileReplaceTarget = preset.id
+        overlayState.modelProfileBrowserOpen = true
     }
 
     // Applying updates migrates compatible values and warns before moving incompatible settings out of the form.
     async function applyUpdate() {
-        const { sp, cache, current, registryId } = sourceLookup;
-        if (!sp?.registryId || !cache || !current || !registryId) return;
+        const { sp, cache, current, registryId } = sourceLookup
+        if (!sp?.registryId || !cache || !current || !registryId) return
         const result = replaceModelPresetProfile(preset, {
             registry: cache,
             registryId,
             profileId: sp.profileId,
-        });
-        if (!result) return;
-        const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn;
-        const msg = `${warn}\n\n`
-            + `${language.profileUpdatedAtLabel}: ${fmtDate(sp.profileUpdatedAt) || '-'}\n`
-            + `${language.profileLatestVersionLabel}: ${fmtDate(current.updatedAt) || '-'}`;
-        if (!(await alertConfirm(msg))) return;
-        Object.assign(preset, result.preset);
-        notifySuccess(language.profileReplaced);
+        })
+        if (!result) return
+        const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn
+        const msg =
+            `${warn}\n\n` +
+            `${language.profileUpdatedAtLabel}: ${fmtDate(sp.profileUpdatedAt) || '-'}\n` +
+            `${language.profileLatestVersionLabel}: ${fmtDate(current.updatedAt) || '-'}`
+        if (!(await alertConfirm(msg))) return
+        Object.assign(preset, result.preset)
+        notifySuccess(language.profileReplaced)
     }
-
 </script>
 
 <div>
@@ -194,7 +187,9 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="text-sm text-maintext truncate">{profileDisplayId}</span>
                 {#if updateStatus === 'updatable'}
-                    <Button variant="attention" size="xs" onclick={applyUpdate}>{language.profileUpdateAvailable}</Button>
+                    <Button variant="attention" size="xs" onclick={applyUpdate}>
+                        {language.profileUpdateAvailable}
+                    </Button>
                 {:else if updateStatus === 'missing'}
                     <Badge variant="warning">{language.profileSourceMissing}</Badge>
                 {/if}
@@ -210,7 +205,8 @@
             {/if}
             {#if installedLabel}
                 <div class="text-xs text-subtext">
-                    {language.profileUpdatedAtLabel}: {installedLabel}{#if updateStatus === 'updatable' && latestLabel && latestLabel !== installedLabel}{' '}({language.profileLatestVersionLabel}: {latestLabel}){/if}
+                    {language.profileUpdatedAtLabel}: {installedLabel}{#if updateStatus === 'updatable' && latestLabel && latestLabel !== installedLabel}{' '}({language.profileLatestVersionLabel}:
+                        {latestLabel}){/if}
                 </div>
             {/if}
             {#if modelReleaseDate}
@@ -233,7 +229,9 @@
                                     role="button"
                                     tabindex="0"
                                     class="cursor-help text-xs px-2 py-0.5 rounded border border-darkborderc text-subtext"
-                                >{cap}</span>
+                                >
+                                    {cap}
+                                </span>
                             {/snippet}
                             {language.help[capabilityHelpKeys[cap]]}
                         </Tooltip>

@@ -75,7 +75,9 @@ describe('quote styling', () => {
     })
 
     it('highlights fenced code and {{codeblock}} output without escaping quotes twice', async () => {
-        const rendered = await renderHighlightableMarkdown(`\`\`\`js\nconst a = 1\n\`\`\`\n\n${codePlaceholder('js', 'let b = "x"')}`)
+        const rendered = await renderHighlightableMarkdown(
+            `\`\`\`js\nconst a = 1\n\`\`\`\n\n${codePlaceholder('js', 'let b = "x"')}`,
+        )
 
         expect(rendered.match(/hljs-keyword/g)).toHaveLength(2)
         expect(rendered).toContain('&quot;x&quot;')

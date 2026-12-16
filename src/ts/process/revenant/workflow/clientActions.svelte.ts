@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { createEntityId } from 'src/ts/id';
+import { createEntityId } from 'src/ts/id'
 import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
 import { fetchNative } from '../../../globalApi.svelte'
 import { parseChatML } from '../../../parser/chatML'
@@ -14,24 +14,21 @@ import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.
 import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
 import { runPluginEditHandlers } from '../../scripts'
-import { getInlayAsset } from '../../files/inlays'
 import { assetToInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
-import { extractLuaLlmInlays, LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
+import { LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
+import { attachLuaLlmMultimodals } from '../../luaLlmMultimodal'
 import { sayTTS } from '../../tts'
 import { loadLoreBookV3Prompt } from '../../lorebook.svelte'
 import { risuChatParser } from '../../../parser/cbsParser'
 import { HypaProcesser } from '../../memory/hypamemory'
 import { tokenize } from '../../../tokenizer'
 import type { OpenAIChat } from '../../index.svelte'
-import type { RevenantClientAction, RevenantWorkflow } from '../types'
+import type { RevenantClientAction, RevenantWorkflow, RevenantWorkflowDependency } from '../types'
 import { registerRevenantGenerationMetadata } from '../transport/client'
 import { coordinateRevenantGeneration } from './coordinator'
-import {
-    claimRevenantWorkflowClientAction,
-    resolveRevenantWorkflowClientAction,
-} from './workflow'
+import { claimRevenantWorkflowClientAction, resolveRevenantWorkflowClientAction } from './workflow'
 
 const runningActions = new Set<string>()
 
@@ -47,46 +44,26 @@ function normalizedPrompt(value: unknown): OpenAIChat[] {
     return parseChatML(text) || [{ role: 'user', content: text }]
 }
 
-async function attachLuaLlmMultimodals(prompt: OpenAIChat[]): Promise<void> {
-    for(const message of prompt){
-        const normalized = extractLuaLlmInlays({
-            role: message.role === 'system' || message.role === 'user' ? message.role : 'assistant',
-            content: String(message.content ?? ''),
-        })
-        message.content = normalized.content
-        const multimodals = await Promise.all(normalized.inlayIds.map(async id => {
-            const asset = await getInlayAsset(id)
-            return {
-                type: asset?.type,
-                base64: asset?.data,
-                width: asset?.width,
-                height: asset?.height,
-            }
-        }))
-        message.multimodals = multimodals.length > 0 ? multimodals : undefined
-    }
-}
-
 async function executeProviderAction(
     workflow: RevenantWorkflow,
     stepKey: string,
     action: RevenantClientAction,
     character: character,
     signal?: AbortSignal,
-): Promise<{ success: boolean, result: unknown }> {
+): Promise<{ success: boolean; result: unknown }> {
     const payload = actionPayload(action)
     const currentChat = character.chats.find(chat => chat.id === workflow.roomId)
     const preset = payload.modelPreset as ModelPreset | undefined
     if (!preset || typeof preset !== 'object') {
         return { success: false, result: 'Error: Missing delegated model preset' }
     }
-    const prompt = action.kind === 'provider.simplellm'
-        ? [{ role: 'user', content: String(payload.prompt ?? '') }] satisfies OpenAIChat[]
-        : normalizedPrompt(payload.prompt)
-    if(payload.useMultimodal === true) await attachLuaLlmMultimodals(prompt)
-    const options = payload.options && typeof payload.options === 'object'
-        ? payload.options as Record<string, unknown>
-        : {}
+    const prompt =
+        action.kind === 'provider.simplellm'
+            ? ([{ role: 'user', content: String(payload.prompt ?? '') }] satisfies OpenAIChat[])
+            : normalizedPrompt(payload.prompt)
+    if (payload.useMultimodal === true) await attachLuaLlmMultimodals(prompt)
+    const options =
+        payload.options && typeof payload.options === 'object' ? (payload.options as Record<string, unknown>) : {}
     const useStreaming = options.streaming === true
     if (action.kind === 'provider.main') {
         const chatId = String(options.chatId ?? '')
@@ -95,64 +72,80 @@ async function executeProviderAction(
         if (generationMetadata && typeof generationMetadata === 'object') {
             registerRevenantGenerationMetadata(chatId, generationMetadata)
         }
-        const coordinated = coordinateRevenantGeneration(lifecycle => requestModelPresetData({
+        const coordinated = coordinateRevenantGeneration(lifecycle =>
+            requestModelPresetData(
+                {
+                    formated: prompt,
+                    bias: {},
+                    currentChar: character,
+                    currentChat,
+                    useStreaming: true,
+                    forceStreaming: true,
+                    noMultiGen: true,
+                    chatId,
+                    revenantWorkflowDependency: options.workflowDependency as RevenantWorkflowDependency,
+                    onRevenantJobCreated: lifecycle.onJobCreated,
+                    onRevenantJobRegistrationUnavailable: lifecycle.onJobRegistrationUnavailable,
+                    onRevenantProviderStarted: lifecycle.onProviderStarted,
+                    onRevenantTerminal: lifecycle.onTerminal,
+                    revenantClientAction: {
+                        workflowId: workflow.workflowId,
+                        parentStepKey: stepKey,
+                        actionId: action.actionId,
+                        executionId: createEntityId(),
+                        jobStepKey: 'model.main',
+                    },
+                },
+                preset,
+                'model',
+                signal ?? null,
+            ),
+        )
+        const jobId = await coordinated.registered
+        signal?.throwIfAborted()
+        if (!jobId) {
+            const response = await coordinated.result
+            const detail =
+                response.type === 'fail'
+                    ? response.result
+                    : 'Plugin provider completed without dispatching a durable model request'
+            return { success: false, result: detail }
+        }
+        // Tool calls need the processed result even after durable registration.
+        void coordinated.result
+            .then(response => {
+                if (response.type === 'streaming') return collectStreamingText(response.result)
+            })
+            .catch(error => {
+                if (!signal?.aborted) console.warn('[Revenant] Detached plugin provider failed:', error)
+            })
+        return { success: true, result: { jobId } }
+    }
+    const delegatedMode = LUA_AX_LLM_MODES.includes(payload.mode as LuaAxLlmMode)
+        ? (payload.mode as LuaAxLlmMode)
+        : action.kind === 'provider.axllm'
+          ? 'otherAx'
+          : 'model'
+    const response = await requestModelPresetData(
+        {
             formated: prompt,
             bias: {},
             currentChar: character,
             currentChat,
-            useStreaming: true,
-            forceStreaming: true,
+            useStreaming,
+            forceStreaming: useStreaming,
             noMultiGen: true,
-            chatId,
-            revenantWorkflowDependency: options.workflowDependency as any,
-            onRevenantJobCreated: lifecycle.onJobCreated,
-            onRevenantJobRegistrationUnavailable: lifecycle.onJobRegistrationUnavailable,
-            onRevenantProviderStarted: lifecycle.onProviderStarted,
-            onRevenantTerminal: lifecycle.onTerminal,
             revenantClientAction: {
                 workflowId: workflow.workflowId,
                 parentStepKey: stepKey,
                 actionId: action.actionId,
                 executionId: createEntityId(),
-                jobStepKey: 'model.main',
             },
-        }, preset, 'model', signal ?? null))
-        const jobId = await coordinated.registered
-        signal?.throwIfAborted()
-        if (!jobId) {
-            const response = await coordinated.result
-            const detail = response.type === 'fail'
-                ? response.result
-                : 'Plugin provider completed without dispatching a durable model request'
-            return { success: false, result: detail }
-        }
-        // Tool calls need the processed result even after durable registration.
-        void coordinated.result.then(response => {
-            if (response.type === 'streaming') return collectStreamingText(response.result)
-        }).catch(error => {
-            if (!signal?.aborted) console.warn('[Revenant] Detached plugin provider failed:', error)
-        })
-        return { success: true, result: { jobId } }
-    }
-    const delegatedMode = LUA_AX_LLM_MODES.includes(payload.mode as LuaAxLlmMode)
-        ? payload.mode as LuaAxLlmMode
-        : action.kind === 'provider.axllm' ? 'otherAx'
-            : 'model'
-    const response = await requestModelPresetData({
-        formated: prompt,
-        bias: {},
-        currentChar: character,
-        currentChat,
-        useStreaming,
-        forceStreaming: useStreaming,
-        noMultiGen: true,
-        revenantClientAction: {
-            workflowId: workflow.workflowId,
-            parentStepKey: stepKey,
-            actionId: action.actionId,
-            executionId: createEntityId(),
         },
-    }, preset, delegatedMode, signal ?? null)
+        preset,
+        delegatedMode,
+        signal ?? null,
+    )
     if (response.type === 'fail') return { success: false, result: `Error: ${response.result}` }
     if (response.type === 'streaming') {
         return { success: true, result: await collectStreamingText(response.result) }
@@ -174,61 +167,60 @@ async function executeClientAction(
     }
     switch (action.kind) {
         case 'ui.resolve-conflict': {
-            const conflicts = payload.conflicts as MergeConflict[];
+            const conflicts = payload.conflicts as MergeConflict[]
             try {
-                return await chooseConflictComparison({
-                    title: language.saveConflict.title,
-                    localLabel: language.saveConflict.generated,
-                    items: conflicts.map((conflict, index) => presentSaveConflict(conflict, index)),
-                }, signal);
+                return await chooseConflictComparison(
+                    {
+                        title: language.saveConflict.title,
+                        localLabel: language.saveConflict.generated,
+                        items: conflicts.map((conflict, index) => presentSaveConflict(conflict, index)),
+                    },
+                    signal,
+                )
             } catch (error) {
-                if (signal?.aborted || !(error instanceof SaveConflictCancelledError)) throw error;
-                return null;
+                if (signal?.aborted || !(error instanceof SaveConflictCancelledError)) throw error
+                return null
             }
         }
-        case 'ui.input': return alertInput(
-            String(payload.message ?? ''),
-            undefined,
-            typeof payload.defaultValue === 'string' ? payload.defaultValue : undefined,
-        )
-        case 'ui.select': return alertSelect(
-            Array.isArray(payload.options) ? payload.options.map(String) : [],
-            typeof payload.message === 'string' ? payload.message : undefined,
-        )
-        case 'ui.confirm': return alertConfirm(String(payload.message ?? ''))
-        case 'ui.command': return processMultiCommand(String(payload.command ?? ''))
+        case 'ui.input':
+            return alertInput(
+                String(payload.message ?? ''),
+                undefined,
+                typeof payload.defaultValue === 'string' ? payload.defaultValue : undefined,
+            )
+        case 'ui.select':
+            return alertSelect(
+                Array.isArray(payload.options) ? payload.options.map(String) : [],
+                typeof payload.message === 'string' ? payload.message : undefined,
+            )
+        case 'ui.confirm':
+            return alertConfirm(String(payload.message ?? ''))
+        case 'ui.command':
+            return processMultiCommand(String(payload.command ?? ''))
         case 'ui.effects': {
             const effects = Array.isArray(payload.effects) ? payload.effects : []
-            const resultChat = payload.chat
-                && typeof payload.chat === 'object'
-                && Array.isArray((payload.chat as Chat).message)
-                ? structuredClone(payload.chat) as Chat
-                : undefined
+            const resultChat =
+                payload.chat && typeof payload.chat === 'object' && Array.isArray((payload.chat as Chat).message)
+                    ? (structuredClone(payload.chat) as Chat)
+                    : undefined
             for (const rawEffect of effects) {
-                const effect = rawEffect && typeof rawEffect === 'object'
-                    ? rawEffect as Record<string, unknown>
-                    : {}
+                const effect = rawEffect && typeof rawEffect === 'object' ? (rawEffect as Record<string, unknown>) : {}
                 if (effect.kind === 'alert') {
                     if (effect.level === 'error') alertError(effect.message)
                     else alertNormal(String(effect.message ?? ''))
-                }
-                else if (effect.kind === 'reload.display') {
+                } else if (effect.kind === 'reload.display') {
                     invalidateDisplay()
-                }
-                else if (effect.kind === 'reload.chat') {
-                    invalidateChatMessageRender(Number.isInteger(effect.index)
-                        ? Number(effect.index)
-                        : getChatPage(character))
-                }
-                else if (effect.kind === 'log') {
+                } else if (effect.kind === 'reload.chat') {
+                    invalidateChatMessageRender(
+                        Number.isInteger(effect.index) ? Number(effect.index) : getChatPage(character),
+                    )
+                } else if (effect.kind === 'log') {
                     if (isDebugEnabled()) {
                         console.debug(effect.value)
                     }
-                }
-                else if (effect.kind === 'tts') {
+                } else if (effect.kind === 'tts') {
                     await sayTTS(character, String(effect.text ?? ''))
-                }
-                else if (effect.kind === 'notification') {
+                } else if (effect.kind === 'notification') {
                     try {
                         const permission = await Notification.requestPermission()
                         if (permission === 'granted') {
@@ -237,8 +229,9 @@ async function executeClientAction(
                             })
                             notification.onclick = () => window.focus()
                         }
+                    } catch {
+                        /* Notifications are best-effort foreground effects. */
                     }
-                    catch { /* Notifications are best-effort foreground effects. */ }
                 }
                 // chat.resend must wait for materialization before the observer starts the next workflow.
             }
@@ -260,9 +253,12 @@ async function executeClientAction(
                 return text
             })
         }
-        case 'asset.character-image': return assetToInlay(character.image)
-        case 'asset.persona-image': return assetToInlay(getUserIcon())
-        case 'utility.tokenize': return await tokenize(String(payload.text ?? ''))
+        case 'asset.character-image':
+            return assetToInlay(character.image)
+        case 'asset.persona-image':
+            return assetToInlay(getUserIcon())
+        case 'utility.tokenize':
+            return await tokenize(String(payload.text ?? ''))
         case 'utility.similarity': {
             const values = Array.isArray(payload.values) ? payload.values.map(String) : []
             const processer = new HypaProcesser()
@@ -279,7 +275,7 @@ async function executeClientAction(
             const reserve = Math.max(0, Number(payload.reserve) || 0)
             const maximum = Math.max(0, getDatabase().maxContext - reserve)
             const active = (await loadLoreBookV3Prompt()).actives
-            const result:Array<{ data:string, role:string }> = []
+            const result: Array<{ data: string; role: string }> = []
             let total = 0
             for (const book of active) {
                 const data = risuChatParser(book.prompt, { chara: character }).trim()
@@ -294,17 +290,20 @@ async function executeClientAction(
             }
             return JSON.stringify(result)
         }
-        default: throw new Error(`Unsupported Revenant client action: ${action.kind}`)
+        default:
+            throw new Error(`Unsupported Revenant client action: ${action.kind}`)
     }
 }
 
 function canExecuteClientAction(action: RevenantClientAction): boolean {
     if (action.kind.startsWith('provider.')) return true
-    return action.kind.startsWith('ui.')
-        || action.kind === 'network.request'
-        || action.kind.startsWith('utility.')
-        || action.kind.startsWith('asset.')
-        || action.kind === 'plugin.edit-output'
+    return (
+        action.kind.startsWith('ui.') ||
+        action.kind === 'network.request' ||
+        action.kind.startsWith('utility.') ||
+        action.kind.startsWith('asset.') ||
+        action.kind === 'plugin.edit-output'
+    )
 }
 
 export async function serviceRevenantClientActions(
@@ -318,25 +317,14 @@ export async function serviceRevenantClientActions(
         if (!action?.actionId || !action.kind || !canExecuteClientAction(action)) continue
         const key = `${workflow.workflowId}:${step.key}:${action.actionId}`
         if (runningActions.has(key)) return true
-        const claim = await claimRevenantWorkflowClientAction(
-            workflow.workflowId,
-            step.key,
-            action.actionId,
-        )
+        const claim = await claimRevenantWorkflowClientAction(workflow.workflowId, step.key, action.actionId)
         if (!claim) return true
         runningActions.add(key)
         try {
             let result: unknown
             try {
-                result = await executeClientAction(
-                    workflow,
-                    step.key,
-                    claim.action,
-                    character,
-                    signal,
-                )
-            }
-            catch (error) {
+                result = await executeClientAction(workflow, step.key, claim.action, character, signal)
+            } catch (error) {
                 if (signal?.aborted) throw error
                 if (!claim.action.kind.startsWith('provider.')) throw error
                 result = {
@@ -346,20 +334,13 @@ export async function serviceRevenantClientActions(
             }
             // Main provider registration atomically completes dispatch alongside model.main creation.
             if (
-                claim.action.kind !== 'provider.main'
-                || !(result && typeof result === 'object'
-                    && (result as { success?: unknown }).success === true)
+                claim.action.kind !== 'provider.main' ||
+                !(result && typeof result === 'object' && (result as { success?: unknown }).success === true)
             ) {
-                await resolveRevenantWorkflowClientAction(
-                    workflow.workflowId,
-                    step.key,
-                    claim.action.actionId,
-                    result,
-                )
+                await resolveRevenantWorkflowClientAction(workflow.workflowId, step.key, claim.action.actionId, result)
             }
             return true
-        }
-        finally {
+        } finally {
             runningActions.delete(key)
         }
     }

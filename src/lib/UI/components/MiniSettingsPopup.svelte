@@ -3,7 +3,11 @@
     import * as ContextMenu from './context-menu'
     import { getVisualViewportBounds } from 'src/ts/gui/visualViewport'
 
-    let { trigger, children, onOpen }: {
+    let {
+        trigger,
+        children,
+        onOpen,
+    }: {
         trigger: Snippet
         children: Snippet
         onOpen?: () => void
@@ -19,11 +23,21 @@
     }
 </script>
 
-<ContextMenu.Root onOpenChange={open => { if (open) onOpen?.() }}>
+<ContextMenu.Root
+    onOpenChange={open => {
+        if (open) onOpen?.()
+    }}
+>
     <ContextMenu.Trigger class="inline-flex shrink-0" oncontextmenu={chooseDirection} onpointerdown={chooseDirection}>
         {@render trigger()}
     </ContextMenu.Trigger>
-    <ContextMenu.Content {side} {align} collisionPadding={8} sticky="always" class="w-96 max-w-[calc(100vw-2rem)] p-3 [&_[data-setting-id]]:border-0 [&_[data-setting-id]]:py-0">
+    <ContextMenu.Content
+        {side}
+        {align}
+        collisionPadding={8}
+        sticky="always"
+        class="w-96 max-w-[calc(100vw-2rem)] p-3 [&_[data-setting-id]]:border-0 [&_[data-setting-id]]:py-0"
+    >
         {@render children()}
     </ContextMenu.Content>
 </ContextMenu.Root>

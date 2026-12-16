@@ -2,12 +2,13 @@ export function wrapRevenantLua(code: string): string {
     return `
 json = require 'json'
 
+-- Parentheses keep a missing value as one nil, as json.decode returned.
 function getChat(id, index)
-    return json.decode(getChatMain(id, index))
+    return (getChatMain(id, index, true))
 end
 
 function getFullChat(id)
-    return json.decode(getFullChatMain(id))
+    return getFullChatMain(id, true)
 end
 
 function setFullChat(id, value)
@@ -19,7 +20,7 @@ function log(value)
 end
 
 function getLoreBooks(id, search)
-    return json.decode(getLoreBooksMain(id, search))
+    return (getLoreBooksMain(id, search, true))
 end
 
 function loadLoreBooks(id)
@@ -69,11 +70,7 @@ function hasEditListener(type)
 end
 
 function getState(id, name)
-    local value = getChatVar(id, '__'..name)
-    if value == nil or value == '' then
-        return nil
-    end
-    return json.decode(value)
+    return (getStateMain(id, '__'..name))
 end
 
 function setState(id, name, value)
@@ -95,7 +92,9 @@ function async(callback)
                 checkresult()
             end
             checkresult = function()
-                if safe and result == Promise.resolve(result) then result:finally(step)
+                -- Only a running coroutine can be waiting; probing a final table would convert it twice.
+                if safe and coroutine.status(co) ~= 'dead' and result == Promise.resolve(result) then
+                    result:finally(step)
                 else step() end
             end
             checkresult()
@@ -104,12 +103,10 @@ function async(callback)
 end
 
 callListenMain = async(function(eventType, id, value, meta)
-    local realMeta = json.decode(meta)
-
     if eventType == 'editDisplay' then
         local realValue = value
         for _, func in ipairs(editDisplayFuncs) do
-            local output = func(id, realValue, realMeta)
+            local output = func(id, realValue, meta)
             local outputType = type(output)
             if outputType == 'string' then
                 realValue = output
@@ -120,13 +117,12 @@ callListenMain = async(function(eventType, id, value, meta)
         return realValue
     end
 
-    local realValue = json.decode(value)
     local funcs = eventType == 'editRequest' and editRequestFuncs
         or eventType == 'editInput' and editInputFuncs
         or eventType == 'editOutput' and editOutputFuncs
         or {}
-    for _, func in ipairs(funcs) do realValue = func(id, realValue, realMeta) end
-    return json.encode(realValue)
+    for _, func in ipairs(funcs) do value = func(id, value, meta) end
+    return value
 end)
 
 ${code}

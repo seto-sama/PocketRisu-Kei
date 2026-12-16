@@ -4,9 +4,7 @@ import {
     getLocalRevenantWorkflow,
     beginImageGenerationWorkflow,
     beginRevenantWorkflow,
-    completeChatGenerationPreModelPlan,
     createChatGenerationWorkflowPlan,
-    createRevenantWorkflowResumeMetadata,
     finishRevenantWorkflow,
     getActiveRevenantWorkflow,
     getRevenantWorkflow,
@@ -26,16 +24,18 @@ function workflowWithMetadata(metadata?: Record<string, unknown>): RevenantWorkf
         status: 'active',
         createdAt: 1,
         updatedAt: 1,
-        steps: [{
-            key: 'prompt.build',
-            kind: 'prompt.build',
-            recoveryPolicy: 'resume',
-            status: 'pending',
-            order: 0,
-            metadata,
-            updatedAt: 1,
-            executions: [],
-        }],
+        steps: [
+            {
+                key: 'prompt.build',
+                kind: 'prompt.build',
+                recoveryPolicy: 'resume',
+                status: 'pending',
+                order: 0,
+                metadata,
+                updatedAt: 1,
+                executions: [],
+            },
+        ],
     }
 }
 
@@ -49,75 +49,76 @@ afterEach(() => {
 })
 
 describe('revenant workflow resume checkpoint', () => {
-    it('marks local preparation complete before model dispatch', () => {
-        const plan = completeChatGenerationPreModelPlan(createChatGenerationWorkflowPlan({
-            resumeContext: {
-                version: 1,
-                chatProcessIndex: -1,
-                messageChatId: 'message-1',
-            },
-            hypaEnabled: false,
-            pluginProvider: false,
-        }))
-
-        expect(plan.find(step => step.key === 'input.commit')?.status).toBeUndefined()
-        expect(plan.find(step => step.key === 'trigger.start')?.status).toBe('completed')
-        expect(plan.find(step => step.key === 'memory.hypav3')?.status).toBe('skipped')
-        expect(plan.find(step => step.key === 'prompt.build')?.status).toBe('completed')
-        expect(plan.find(step => step.key === 'model.main')?.status).toBeUndefined()
-    })
-
-    it('keeps server-planned Hypa pending while marking local prompt assembly complete', () => {
-        const plan = completeChatGenerationPreModelPlan(createChatGenerationWorkflowPlan({
-            resumeContext: { version: 1, chatProcessIndex: -1, messageChatId: 'message' },
-            hypaEnabled: true, pluginProvider: false,
-        }), true)
+    it('retains recovery information while server memory work is pending', () => {
+        const resume = { chatProcessIndex: -1, messageChatId: 'message-1' }
+        const plan = createChatGenerationWorkflowPlan({ ...resume, hypaStatus: 'pending' })
         expect(plan.find(step => step.key === 'memory.hypav3')?.status).toBe('pending')
-        expect(plan.find(step => step.key === 'prompt.build')?.status).toBe('completed')
-    })
-
-    it('round-trips the stable main message identity', () => {
-        const metadata = createRevenantWorkflowResumeMetadata({
+        const prompt = plan.find(step => step.key === 'prompt.build')
+        expect(prompt?.status).toBe('completed')
+        expect(getRevenantWorkflowResumeContext(workflowWithMetadata(prompt?.metadata))).toEqual({
             version: 1,
-            chatProcessIndex: -1,
-            messageChatId: 'message-1',
-        })
-
-        expect(getRevenantWorkflowResumeContext(workflowWithMetadata(metadata))).toEqual({
-            version: 1,
-            chatProcessIndex: -1,
-            messageChatId: 'message-1',
-            rerollSnapshot: undefined,
+            ...resume,
         })
     })
 
     it('rejects an incomplete checkpoint instead of guessing', () => {
-        expect(getRevenantWorkflowResumeContext(workflowWithMetadata({
-            version: 1,
-            chatProcessIndex: -1,
-        }))).toBeUndefined()
+        expect(
+            getRevenantWorkflowResumeContext(
+                workflowWithMetadata({
+                    version: 1,
+                    chatProcessIndex: -1,
+                }),
+            ),
+        ).toBeUndefined()
     })
+})
+
+it('compresses large requests and surfaces a stale base without resubmitting', async () => {
+    const metadata = { prompt: 'synthetic'.repeat(2000) }
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+        const request = new Response(init.body, { headers: init.headers })
+        expect(request.headers.get('content-encoding')).toBe('gzip')
+        const decoded = request.body!.pipeThrough(new DecompressionStream('gzip'))
+        expect((await new Response(decoded).json()).plan[0].metadata).toEqual(metadata)
+        return Response.json({ code: 'CHAT_CONTENT_CHANGED' }, { status: 409 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+        beginRevenantWorkflow({
+            characterId: 'character-1',
+            roomId: 'room',
+            context: requestContext,
+            plan: [{ key: 'prompt.build', kind: 'prompt.build', recoveryPolicy: 'resume', metadata }],
+        }),
+    ).rejects.toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 describe('manual image workflow', () => {
     it('uses a separate workflow room and durable target/message identifiers', async () => {
         let submitted!: Parameters<typeof beginRevenantWorkflow>[0]
-        vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
-            submitted = JSON.parse(String(init?.body))
-            return new Response(JSON.stringify({
-                workflow: {
-                    workflowId: 'image-workflow-1',
-                    characterId: submitted.characterId,
-                    roomId: submitted.roomId,
-                    planVersion: 1,
-                    context: submitted.context,
-                    status: 'active',
-                    steps: [],
-                    createdAt: 1,
-                    updatedAt: 1,
-                },
-            }), { status: 200, headers: { 'content-type': 'application/json' } })
-        }))
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (_url: string, init?: RequestInit) => {
+                submitted = JSON.parse(String(init?.body))
+                return new Response(
+                    JSON.stringify({
+                        workflow: {
+                            workflowId: 'image-workflow-1',
+                            characterId: submitted.characterId,
+                            roomId: submitted.roomId,
+                            planVersion: 1,
+                            context: submitted.context,
+                            status: 'active',
+                            steps: [],
+                            createdAt: 1,
+                            updatedAt: 1,
+                        },
+                    }),
+                    { status: 200, headers: { 'content-type': 'application/json' } },
+                )
+            }),
+        )
 
         await beginImageGenerationWorkflow({
             characterId: 'character-1',
@@ -150,9 +151,7 @@ describe('manual image workflow', () => {
             messageId: expect.any(String),
         })
 
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            Response.json({ workflow: null }),
-        ))
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ workflow: null })))
         await expect(getActiveRevenantWorkflow('character-1', 'image-generation:room-1')).resolves.toBeUndefined()
         expect(getLocalRevenantWorkflow('character-1', 'image-generation:room-1')).toBeUndefined()
     })
@@ -166,7 +165,8 @@ describe('active workflow client state', () => {
             workflowId: 'workflow-2',
             roomId: 'room-2',
         }
-        const fetchMock = vi.fn()
+        const fetchMock = vi
+            .fn()
             .mockResolvedValueOnce(Response.json({ workflow: first }))
             .mockResolvedValueOnce(Response.json({ workflow: second }))
             .mockResolvedValueOnce(Response.json({ workflow: null }))
@@ -186,9 +186,13 @@ describe('active workflow client state', () => {
 
     it('loads a terminal workflow so another device can apply cancellation UI state', async () => {
         const workflow = { ...workflowWithMetadata(), status: 'cancelled' as const }
-        vi.stubGlobal('fetch', vi.fn()
-            .mockResolvedValueOnce(Response.json({ workflow: workflowWithMetadata() }))
-            .mockResolvedValueOnce(Response.json({ workflow })))
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValueOnce(Response.json({ workflow: workflowWithMetadata() }))
+                .mockResolvedValueOnce(Response.json({ workflow })),
+        )
 
         await getActiveRevenantWorkflow('character-1', 'room-1')
         await expect(getRevenantWorkflow('workflow-1')).resolves.toEqual(workflow)
@@ -218,25 +222,28 @@ describe('active workflow client state', () => {
 
     it('accepts a lost finish response when the durable workflow is terminal', async () => {
         const cancelled = { ...workflowWithMetadata(), status: 'cancelled' as const }
-        const fetchMock = vi.fn()
+        const fetchMock = vi
+            .fn()
             .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
             .mockResolvedValueOnce(Response.json({ workflow: cancelled }))
         vi.stubGlobal('fetch', fetchMock)
 
         await expect(finishRevenantWorkflow('workflow-1', 'cancelled')).resolves.toBeUndefined()
-        expect(fetchMock).toHaveBeenNthCalledWith(
-            2,
-            '/api/generation/zodiacs/workflow-1',
-            expect.anything(),
-        )
+        expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/generation/zodiacs/workflow-1', expect.anything())
     })
 
     it('keeps the finish error when the durable workflow is still active', async () => {
-        const fetchMock = vi.fn()
+        const fetchMock = vi
+            .fn()
             .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({
-                workflow: workflowWithMetadata(),
-            }), { status: 200 }))
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        workflow: workflowWithMetadata(),
+                    }),
+                    { status: 200 },
+                ),
+            )
         vi.stubGlobal('fetch', fetchMock)
 
         await expect(finishRevenantWorkflow('workflow-1', 'cancelled')).rejects.toThrow(
@@ -245,28 +252,42 @@ describe('active workflow client state', () => {
     })
 
     it('surfaces an input commit conflict instead of misclassifying it as a busy room', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({
-                error: 'Chat changed before the generation input was committed',
-            }), { status: 409 }),
-        ))
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        error: 'Chat changed before the generation input was committed',
+                    }),
+                    { status: 409 },
+                ),
+            ),
+        )
 
-        await expect(beginRevenantWorkflow({
-            characterId: 'character-1',
-            roomId: 'room-1',
-            plan: [{ key: 'input.commit', kind: 'input.chat.commit', recoveryPolicy: 'resume' }],
-            context: requestContext,
-        })).rejects.toThrow('Chat changed before the generation input was committed')
+        await expect(
+            beginRevenantWorkflow({
+                characterId: 'character-1',
+                roomId: 'room-1',
+                plan: [{ key: 'input.commit', kind: 'input.chat.commit', recoveryPolicy: 'resume' }],
+                context: requestContext,
+            }),
+        ).rejects.toThrow('Chat changed before the generation input was committed')
     })
 
     it('reports the global workflow limit without treating it as a room conflict', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({
-                code: 'REVENANT_WORKFLOW_LIMIT',
-                error: 'Too many active Revenant workflows',
-                details: { limit: 32 },
-            }), { status: 429 }),
-        ))
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        code: 'REVENANT_WORKFLOW_LIMIT',
+                        error: 'Too many active Revenant workflows',
+                        details: { limit: 32 },
+                    }),
+                    { status: 429 },
+                ),
+            ),
+        )
 
         const error = await beginRevenantWorkflow({
             characterId: 'character-overflow',
@@ -284,13 +305,19 @@ describe('active workflow client state', () => {
     })
 
     it('preserves the remaining registration grace period for an abandoned setup', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({
-                error: 'A generation workflow is already active for this room',
-                busyReason: 'main_job_unregistered',
-                retryAfterMs: 17_750,
-            }), { status: 409 }),
-        ))
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        error: 'A generation workflow is already active for this room',
+                        busyReason: 'main_job_unregistered',
+                        retryAfterMs: 17_750,
+                    }),
+                    { status: 409 },
+                ),
+            ),
+        )
 
         const error = await beginRevenantWorkflow({
             characterId: 'character-1',

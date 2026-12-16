@@ -5,29 +5,57 @@ import { forageStorage } from './storage/autoStorage'
 import { JsonRecord, jsonObjectBlob } from './jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
-import { overlayState } from "./stores.svelte"
-import { alertCardExport, alertClear, alertConfirm, alertError, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
-import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, getCharacterByIndex, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
-import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
-import { importPresets } from "./preset/transfer"
-import { checkNullish, isKnownUri, selectFileByDom, sleep } from "./util"
-import { language } from "src/lang"
-import { createEntityId } from 'src/ts/id';
-import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from "./characters"
-import { AppendableBuffer, BlankWriter, checkCharOrder, type LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from "./globalApi.svelte"
+import { overlayState } from './stores.svelte'
+import {
+    alertCardExport,
+    alertClear,
+    alertConfirm,
+    alertError,
+    alertProgress,
+    alertTOS,
+    alertWait,
+    notifySuccess,
+    notifyError,
+} from './alert.svelte'
+import {
+    type character,
+    type customscript,
+    type loreSettings,
+    type loreBook,
+    type triggerscript,
+    getDatabase,
+    getCharacterByIndex,
+    pocketKeiVer,
+    newChatModelDefaults,
+} from './storage/database.svelte'
+import { isSupportedPromptPresetJSON } from './preset/presetFiles'
+import { importPresets } from './preset/transfer'
+import { checkNullish, isKnownUri, selectFileByDom, sleep } from './util'
+import { language } from 'src/lang'
+import { createEntityId } from 'src/ts/id'
+import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from './characters'
+import {
+    AppendableBuffer,
+    BlankWriter,
+    checkCharOrder,
+    type LocalWriter,
+    requestImmediateSave,
+    saveAsset,
+    VirtualWriter,
+} from './globalApi.svelte'
 import { exportPresetFile, showExportAssetProgress } from './preset/export'
-import { compressImage, getImageType } from "./media"
-import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from "./routing"
-import { type CharacterCardV3, type LorebookEntry } from '@risuai/ccardlib'
-import { reencodeImage } from "./process/files/inlays"
-import { PngChunk } from "./pngChunk"
-import { CharXImporter, CharXWriter } from "./process/processzip"
-import { zip } from "./process/zip"
-import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from "./process/modules"
-import { readAvatarImageOrDefault, readDefaultAvatarImage } from "./avatarImage"
-import { convertCharacterToModule, convertModuleToCharacter } from "./interchangeability"
-import { normalizePresetTagFields } from "./preset/tags"
-import { getFileType } from "../../shared/fileTypes.mjs"
+import { compressImage, getImageType } from './media'
+import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from './routing'
+import type { CharacterCardV3 } from '@risuai/ccardlib'
+import { reencodeImage } from './process/files/inlays'
+import { PngChunk } from './pngChunk'
+import { CharXImporter, CharXWriter } from './process/processzip'
+import { zip } from './process/zip'
+import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from './process/modules'
+import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
+import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
+import { normalizePresetTagFields } from './preset/tags'
+import { getFileType } from '../../shared/fileTypes.mjs'
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
 import { normalizeOnboarding } from './onboarding'
@@ -35,26 +63,32 @@ import { removeTriggerCode } from '../../shared/triggerCode.mjs'
 import { logRemovedTriggerCode } from './triggerCodeLog'
 import { migrateStoredTriggers } from './process/triggerDeprecatedV2Migration'
 
-
-export const realmURL = 'https://realm.risuai.net';
+export const realmURL = 'https://realm.risuai.net'
 
 // Recognized only to point users at a converter; V1 cards are no longer imported.
-function isLegacyCharacterCardJSON(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
+function isLegacyCharacterCardJSON(value: unknown): boolean {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
         return false
     }
-    const data = value as Record<string, any>
-    return !!((data.char_name || data.name)
-        && (data.char_persona || data.description)
-        && (data.char_greeting || data.first_mes))
+    const data = value as Record<string, unknown>
+    return !!(
+        (data.char_name || data.name) &&
+        (data.char_persona || data.description) &&
+        (data.char_greeting || data.first_mes)
+    )
 }
 
-function isCharacterImportJSON(value:unknown):boolean{
+function isCharacterImportJSON(value: unknown): boolean {
     return isCurrentCharacterCard(value) || isLegacyCharacterCardJSON(value)
 }
 
-function isCurrentCharacterCard(value:any):boolean{
-    return value?.spec === 'chara_card_v2' || value?.spec === 'chara_card_v3'
+function isCurrentCharacterCard(value: unknown): value is CharacterCardV2Risu | CharacterCardV3 {
+    return (
+        !!value &&
+        typeof value === 'object' &&
+        'spec' in value &&
+        (value.spec === 'chara_card_v2' || value.spec === 'chara_card_v3')
+    )
 }
 
 export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<'png' | 'charx' | null> {
@@ -64,7 +98,9 @@ export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<
         const chunks = PngChunk.read(bytes, ['chara', 'ccv3'])
         if (chunks.chara || chunks.ccv3) return 'png'
     }
-    const archive = new zip.ZipReader(data instanceof Uint8Array ? new zip.Uint8ArrayReader(data) : new zip.BlobReader(data))
+    const archive = new zip.ZipReader(
+        data instanceof Uint8Array ? new zip.Uint8ArrayReader(data) : new zip.BlobReader(data),
+    )
     try {
         const entries = await archive.getEntries()
         return entries.some(entry => !entry.directory && entry.filename === 'card.json') ? 'charx' : null
@@ -75,33 +111,35 @@ export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<
     }
 }
 
-function rejectUnsupportedImport():false{
+function rejectUnsupportedImport(): false {
     alertError(language.unsupportedFileType)
     return false
 }
 
-export async function importFile(name:string, data:Uint8Array|File):Promise<boolean>{
+export async function importFile(name: string, data: Uint8Array | File): Promise<boolean> {
     // Module CharX carries no marker inside the card; only the exported file name tells it apart.
     let type = /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
-    if(type === 'image' && /\.(png|jpe?g)$/i.test(name)){
+    if (type === 'image' && /\.(png|jpe?g)$/i.test(name)) {
         const format = await getCharacterImageFormat(data)
-        if(!format) return rejectUnsupportedImport()
+        if (!format) return rejectUnsupportedImport()
         name = `${name}.${format}`
         type = 'character'
     }
-    if(type === 'json'){
+    if (type === 'json') {
         data = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
         const content = bytesToUtf8(data)
-        let parsed:unknown
-        try { parsed = JSON.parse(content) } catch {
+        let parsed: unknown
+        try {
+            parsed = JSON.parse(content)
+        } catch {
             alertError(language.errors.noData)
             return false
         }
-        if(isCharacterImportJSON(parsed)) type = 'character'
-        else if(await isSupportedPromptPresetJSON(content)) type = 'preset'
+        if (isCharacterImportJSON(parsed)) type = 'character'
+        else if (await isSupportedPromptPresetJSON(content)) type = 'preset'
         else return rejectUnsupportedImport()
     }
-    if(type === 'character'){
+    if (type === 'character') {
         try {
             await importCharacterProcess({ name, data })
             checkCharOrder()
@@ -110,59 +148,64 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
         }
         return true
     }
-    if(type !== 'preset' && type !== 'module') return rejectUnsupportedImport()
-    if(type === 'preset'){
+    if (type !== 'preset' && type !== 'module') return rejectUnsupportedImport()
+    if (type === 'preset') {
         const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
-        if(await importPresets('prompt', [{ name, data: bytes }])){
+        if (await importPresets('prompt', [{ name, data: bytes }])) {
             openSettings(SettingsRoute.PromptPreset)
         }
-    } else if(await importModule({ name, data })){
+    } else if (await importModule({ name, data })) {
         openAddonSettings(AddonSettingsTab.Module)
     }
     return true
 }
 
-export async function importCharacterProcess<T extends boolean = false>(f:{
-    name: string;
-    data: Uint8Array|File|ReadableStream<Uint8Array>
-    returnCharacter?:T // Only works with v3 charx.
-}):Promise<T extends true ? character | number | null : number | null>{
+type CharacterImport<T extends boolean> = {
+    name: string
+    data: Uint8Array | File | ReadableStream<Uint8Array>
+    returnCharacter?: T // Only works with v3 charx.
+}
+export function importCharacterProcess<T extends boolean = false>(
+    f: CharacterImport<T>,
+): Promise<T extends true ? character | number | null : number | null>
+export async function importCharacterProcess(f: CharacterImport<boolean>): Promise<character | number | null> {
     const fileName = f.name.toLowerCase()
-    if(fileName.endsWith('.json')){
-        if(f.data instanceof ReadableStream){
+    if (fileName.endsWith('.json')) {
+        if (f.data instanceof ReadableStream) {
             return null
         }
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
-        let da: any
-        try { da = JSON.parse(bytesToUtf8(data)) } catch {
+        let da: unknown
+        try {
+            da = JSON.parse(bytesToUtf8(data))
+        } catch {
             alertError(language.errors.noData)
             return
         }
-        if(!isCharacterImportJSON(da)){
+        if (!isCharacterImportJSON(da)) {
             alertError(language.unsupportedFileType)
             return
         }
-        if(!isCurrentCharacterCard(da)){
+        if (!isCurrentCharacterCard(da)) {
             alertError(language.errors.legacyCharacterCard)
             return
         }
         const imported = await importCharacterCardSpec(da)
-        if(imported === null){
+        if (imported === null) {
             return null
         }
-        if(imported){
-            let db = getDatabase()
-            return db.characters.length - 1 as any
-        }
-        else{
+        if (imported) {
+            const db = getDatabase()
+            return db.characters.length - 1
+        } else {
             alertError(language.errors.noData)
             return
         }
     }
-    let db = getDatabase()
+    const db = getDatabase()
     db.statics.imports += 1
 
-    if(fileName.endsWith('.charx') || fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')){
+    if (fileName.endsWith('.charx') || fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')) {
         if (isDebugEnabled()) {
             console.debug('reading charx')
         }
@@ -172,76 +215,73 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         importer.alertInfo = true
         await importer.parse(f.data)
         const cardData = importer.cardData
-        if(!cardData){
+        if (!cardData) {
             alertError(language.errors.noData)
             return
         }
-        const card:CharacterCardV3 = JSON.parse(cardData)
-        if(card.spec !== 'chara_card_v3'){
+        const card: CharacterCardV3 = JSON.parse(cardData)
+        if (card.spec !== 'chara_card_v3') {
             alertError(language.unsupportedFileType)
             return
         }
-        let lorebook:loreBook[] = null
-        if(importer.moduleData){
+        let lorebook: loreBook[] = null
+        if (importer.moduleData) {
             const md = await readModule(importer.moduleData)
             card.data.extensions ??= {}
             card.data.extensions.risuai ??= {}
             card.data.extensions.risuai.triggerscript = md.trigger ?? []
             card.data.extensions.risuai.customScripts = md.regex ?? []
-            if(md.lorebook){
+            if (md.lorebook) {
                 lorebook = md.lorebook
             }
         }
         const v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
-        if(!v){
+        if (!v) {
             return v === null ? null : undefined
         }
-        if(f.returnCharacter){
-            return v as any
-        }
+        if (typeof v === 'object') return v
         return getDatabase().characters.length - 1
     }
 
-    if(!fileName.endsWith('.png')){
+    if (!fileName.endsWith('.png')) {
         alertError(language.unsupportedFileType)
         return
     }
-    
 
     alertWait('Loading... (Reading)')
     await sleep(10)
-    
+
     let readedChara = ''
     let readedCCv3 = ''
-    let img:Uint8Array
+    let img: Uint8Array
     let loadedAssets = 0
     const readGenerator = PngChunk.readGenerator(f.data, {
-        returnTrimed: true
+        returnTrimed: true,
     })
-    const assets:{[key:string]:string} = {}
+    const assets: { [key: string]: string } = {}
     const pngAssets = new CardAssetBatch()
-    for await (const chunk of readGenerator){
-        if(!chunk){
+    for await (const chunk of readGenerator) {
+        if (!chunk) {
             continue
         }
-        if(chunk instanceof AppendableBuffer){
+        if (chunk instanceof AppendableBuffer) {
             img = chunk.buffer
             break
         }
-        if(chunk.key === 'chara'){
+        if (chunk.key === 'chara') {
             // Limit the retained card payload to 5 MB to reduce import memory use.
-            if(readedChara.length < 5 * 1024 * 1024){
+            if (readedChara.length < 5 * 1024 * 1024) {
                 readedChara = chunk.value
             }
             continue
         }
-        if(chunk.key === 'ccv3'){
-            if(readedCCv3.length < 5 * 1024 * 1024){
+        if (chunk.key === 'ccv3') {
+            if (readedCCv3.length < 5 * 1024 * 1024) {
                 readedCCv3 = chunk.value
             }
             continue
         }
-        if(chunk.key.startsWith('chara-ext-asset_')){
+        if (chunk.key.startsWith('chara-ext-asset_')) {
             const assetIndex = chunk.key.replace('chara-ext-asset_:', '').replace('chara-ext-asset_', '')
             const assetData = base64ToBytes(chunk.value)
             assets[assetIndex] = await pngAssets.add(assetData)
@@ -250,39 +290,42 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
     }
 
     await pngAssets.flush()
-    if(!readedChara && !readedCCv3){
+    if (!readedChara && !readedCCv3) {
         alertError(language.unsupportedFileType)
         return
     }
 
-    if(readedCCv3){
+    if (readedCCv3) {
         readedChara = readedCCv3
     }
 
-    if(!img){
+    if (!img) {
         alertError(language.errors.noData)
         return
     }
 
-    let parsed:any
-    try { parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara))) } catch {
+    let parsed: unknown
+    try {
+        parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
+    } catch {
         alertError(language.errors.noData)
         return
     }
-    if(typeof (parsed as CharacterCardV2Risu)?.data?.character_version === 'number'){
-        (parsed as CharacterCardV2Risu).data.character_version = (parsed as CharacterCardV2Risu).data.character_version.toString()
+    if (typeof (parsed as CharacterCardV2Risu)?.data?.character_version === 'number') {
+        ;(parsed as CharacterCardV2Risu).data.character_version = (
+            parsed as CharacterCardV2Risu
+        ).data.character_version.toString()
     }
 
-    if(!isCurrentCharacterCard(parsed)){
+    if (!isCurrentCharacterCard(parsed)) {
         alertError(language.errors.legacyCharacterCard)
         return
     }
-    const imported = await importCharacterCardSpec(parsed, img, "normal", assets)
-    if(!imported){
+    const imported = await importCharacterCardSpec(parsed, img, 'normal', assets)
+    if (!imported) {
         return imported === null ? null : undefined
     }
     return getDatabase().characters.length - 1
-    
 }
 
 async function fetchRealmInfo(id: string): Promise<hubType> {
@@ -295,10 +338,10 @@ async function confirmRealmContent(id: string, creator?: string): Promise<boolea
     return !isRealmMuted(id, creator) || alertConfirm(language.realmContentMutedConfirm)
 }
 
-export const getRealmInfo = async (realmPath:string) => {
-    const url = new URL(location.href);
-    url.searchParams.delete('realm');
-    window.history.pushState(null, '', url.toString());
+export const getRealmInfo = async (realmPath: string) => {
+    const url = new URL(location.href)
+    url.searchParams.delete('realm')
+    window.history.pushState(null, '', url.toString())
 
     if (!(await alertTOS())) return
 
@@ -310,10 +353,12 @@ export const getRealmInfo = async (realmPath:string) => {
     }
 }
 
-async function downloadImportFile(request:() => Promise<Response>):Promise<{ response: Response, bytes: Uint8Array }|null>{
+async function downloadImportFile(
+    request: () => Promise<Response>,
+): Promise<{ response: Response; bytes: Uint8Array } | null> {
     try {
         const response = await request()
-        if(!response.ok) throw new Error(`HTTP ${response.status}`)
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
         return { response, bytes: new Uint8Array(await response.arrayBuffer()) }
     } catch (error) {
         console.error(error)
@@ -323,42 +368,44 @@ async function downloadImportFile(request:() => Promise<Response>):Promise<{ res
 }
 
 export async function characterURLImport() {
-    const realmPath = (new URLSearchParams(location.search)).get('realm')
+    const realmPath = new URLSearchParams(location.search).get('realm')
     if (realmPath) getRealmInfo(realmPath)
 
-    const charPath = (new URLSearchParams(location.search)).get('charahub')
-    if(charPath){
+    const charPath = new URLSearchParams(location.search).get('charahub')
+    if (charPath) {
         alertWait('Loading from Chub...')
-        const url = new URL(location.href);
-        url.searchParams.delete('charahub');
-        window.history.pushState(null, '', url.toString());
-        const data = await downloadImportFile(() => fetch("https://api.chub.ai/api/characters/download", {
-            method: "POST",
-            body: JSON.stringify({
-                "format": "tavern",
-                "fullPath": charPath,
-                "version": "main"
+        const url = new URL(location.href)
+        url.searchParams.delete('charahub')
+        window.history.pushState(null, '', url.toString())
+        const data = await downloadImportFile(() =>
+            fetch('https://api.chub.ai/api/characters/download', {
+                method: 'POST',
+                body: JSON.stringify({
+                    format: 'tavern',
+                    fullPath: charPath,
+                    version: 'main',
+                }),
+                headers: {
+                    'content-type': 'application/json',
+                },
             }),
-            headers: {
-                "content-type": "application/json"
-            }
-        }))
-        if(!data) return null
+        )
+        if (!data) return null
         await importFile('charahub.png', data.bytes)
     }
 
     const hash = location.hash
-    if(hash.startsWith('#import=')){
+    if (hash.startsWith('#import=')) {
         location.hash = ''
         const url = hash.replace('#import=', '')
         const data = await downloadImportFile(() => fetch(url, { method: 'GET' }))
-        if(!data) return null
+        if (!data) return null
         await importFile(getFileName(data.response), data.bytes)
     }
-    if(hash.startsWith('#import_module=')){
+    if (hash.startsWith('#import_module=')) {
         const data = hash.replace('#import_module=', '')
         const importData = await prepareImportedModule(JSON.parse(bytesToUtf8(base64ToBytes(decodeURIComponent(data)))))
-        if(!importData){
+        if (!importData) {
             return false
         }
         getDatabase().modules.push(importData)
@@ -366,118 +413,126 @@ export async function characterURLImport() {
         openAddonSettings(AddonSettingsTab.Module)
         return
     }
-    if(hash.startsWith('#import_preset=')){
+    if (hash.startsWith('#import_preset=')) {
         const data = hash.replace('#import_preset=', '')
-        const importData =base64ToBytes(decodeURIComponent(data))
-        await importPresets('prompt', [{
-            name: 'imported.risupreset',
-            data: importData
-        }])
+        const importData = base64ToBytes(decodeURIComponent(data))
+        await importPresets('prompt', [
+            {
+                name: 'imported.risupreset',
+                data: importData,
+            },
+        ])
         openSettings(SettingsRoute.PromptPreset)
         return
     }
-    if(hash.startsWith('#share_character')){
-        const data = await fetch("/sw/share/character")
-        if(data.status !== 200){
+    if (hash.startsWith('#share_character')) {
+        const data = await fetch('/sw/share/character')
+        if (data.status !== 200) {
             return
         }
         const charx = new Uint8Array(await data.arrayBuffer())
         await importCharacterProcess({
             name: 'shared.charx',
-            data: charx
+            data: charx,
         })
     }
-    if(hash.startsWith('#share_module')){
-        const data = await fetch("/sw/share/module")
-        if(data.status !== 200){
+    if (hash.startsWith('#share_module')) {
+        const data = await fetch('/sw/share/module')
+        if (data.status !== 200) {
             return
         }
         const module = new Uint8Array(await data.arrayBuffer())
-        if(await importModule({ name: 'shared.risum', data: module })){
+        if (await importModule({ name: 'shared.risum', data: module })) {
             openAddonSettings(AddonSettingsTab.Module)
         }
     }
-    if(hash.startsWith('#share_preset')){
-        const data = await fetch("/sw/share/preset")
-        if(data.status !== 200){
+    if (hash.startsWith('#share_preset')) {
+        const data = await fetch('/sw/share/preset')
+        if (data.status !== 200) {
             return
         }
         const preset = new Uint8Array(await data.arrayBuffer())
-        await importPresets('prompt', [{
-            name: 'shared.risup',
-            data: preset
-        }])
+        await importPresets('prompt', [
+            {
+                name: 'shared.risup',
+                data: preset,
+            },
+        ])
         openSettings(SettingsRoute.PromptPreset)
     }
-    if ("launchQueue" in window) {
-        const handleFiles = async (files:FileSystemFileHandle[]) => {
-            for(const f of files){
+    if ('launchQueue' in window) {
+        const handleFiles = async (files: FileSystemFileHandle[]) => {
+            for (const f of files) {
                 const file = await f.getFile()
                 const data = new Uint8Array(await file.arrayBuffer())
-                await importFile(f.name, data);
+                await importFile(f.name, data)
             }
         }
         //@ts-expect-error launchQueue is File Handling API for PWA, not yet in TypeScript's Window interface
-        window.launchQueue.setConsumer((launchParams) => {
+        window.launchQueue.setConsumer(launchParams => {
             if (launchParams.files && launchParams.files.length) {
                 const files = launchParams.files as FileSystemFileHandle[]
                 handleFiles(files)
             }
-        });
+        })
     }
 
-    function getFileName(res : Response) : string {
-        return getFromContent(res.headers.get('content-disposition')) || getFromURL(res.url);
-    
-        function getFromContent(contentDisposition : string) {
-            if (!contentDisposition) return null;
-            const pattern = /filename\*=UTF-8''([^"';\n]+)|filename[^;\n=]*=["']?([^"';\n]+)["']?/;
-            const matches = contentDisposition.match(pattern);
+    function getFileName(res: Response): string {
+        return getFromContent(res.headers.get('content-disposition')) || getFromURL(res.url)
+
+        function getFromContent(contentDisposition: string) {
+            if (!contentDisposition) return null
+            const pattern = /filename\*=UTF-8''([^"';\n]+)|filename[^;\n=]*=["']?([^"';\n]+)["']?/
+            const matches = contentDisposition.match(pattern)
             if (matches) {
                 if (matches[1]) {
-                    return decodeURIComponent(matches[1]);
+                    return decodeURIComponent(matches[1])
                 } else if (matches[2]) {
-                    return matches[2];
+                    return matches[2]
                 }
             }
-            return null;
+            return null
         }
-        
-        function getFromURL(url : string) : string {
+
+        function getFromURL(url: string): string {
             try {
-                const path = new URL(url).pathname;
-                return path.substring(path.lastIndexOf('/') + 1);
+                const path = new URL(url).pathname
+                return path.substring(path.lastIndexOf('/') + 1)
             } catch {
-                return "";
+                return ''
             }
         }
     }
 }
 
-
-export async function exportChar(charaID:number):Promise<string> {
+export async function exportChar(charaID: number): Promise<string> {
     const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
 
-    if(!char.image){
+    if (!char.image) {
         char.image = await saveAsset(await readDefaultAvatarImage())
     }
 
     const option = await alertCardExport()
-    if(option.type === ''){
-        await exportCharacterCard(char, option.type2 === 'json' ? 'json' : (option.type2 === 'charx' ? 'charx' : option.type2 === 'charxJpeg' ? 'charxJpeg' : 'png'), {spec: 'v3'})
-    }
-    else if(option.type === 'ccv2'){
-        await exportCharacterCard(char,'png', {spec: 'v2'})
-    }
-    else if(option.type !== ''){
+    if (option.type === '') {
+        const format = (['json', 'charx', 'charxJpeg'] as const).find(format => format === option.type2) ?? 'png'
+        await exportCharacterCard(char, format, { spec: 'v3' })
+    } else if (option.type === 'ccv2') {
+        await exportCharacterCard(char, 'png', { spec: 'v2' })
+    } else {
         return option.type
     }
     return ''
 }
 
-
-async function importCharacterCardSpec<T extends boolean = false>(card:CharacterCardV2Risu|CharacterCardV3, img?:Uint8Array, mode:'hub'|'normal' = 'normal', assetDict:{[key:string]:string} = {}, overrideLorebook: loreBook[] = null, returnValue:T = false as T):Promise<(T extends true ? character|false : boolean)|null>{
-    if(!card ||(card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3' )){
+async function importCharacterCardSpec(
+    card: CharacterCardV2Risu | CharacterCardV3,
+    img?: Uint8Array,
+    mode: 'hub' | 'normal' = 'normal',
+    assetDict: { [key: string]: string } = {},
+    overrideLorebook: loreBook[] = null,
+    returnValue = false,
+): Promise<character | boolean | null> {
+    if (!card || (card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3')) {
         return false
     }
 
@@ -487,329 +542,247 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
 
     const data = card.data
     const risuext = structuredClone(data.extensions.risuai)
-    if(risuext?.lowLevelAccess && !await alertConfirm(language.lowLevelAccessConfirm)){
+    if (risuext?.lowLevelAccess && !(await alertConfirm(language.lowLevelAccessConfirm))) {
         alertClear()
         return null
     }
     let im = img ? await saveAsset(img) : undefined
-    let db = getDatabase()
+    const db = getDatabase()
 
-    let emotions:[string, string][] = []
-    let customScripts:customscript[] = []
-    let utilityBot = false
-    let extAssets:[string,string,string][] = []
-    let ccAssets:{
-        type: string
-        uri: string
-        name: string
-        ext: string
-    }[] = []
-    
-    if(risuext && card.spec === 'chara_card_v2'){
-        if(risuext.emotions){
-            for(let i=0;i<risuext.emotions.length;i++){
-                alertProgress(`Loading... (Loading Emotions)`, i / risuext.emotions.length * 100)
-                await sleep(10)
-                if(risuext.emotions[i][1].startsWith('__asset:')){
-                    const key = risuext.emotions[i][1].replace('__asset:', '')
-                    const imgp = assetDict[key]
-                    if(!imgp){
-                        throw new Error('Error while importing, asset ' + key + ' not found')
-                    }
-                    emotions.push([risuext.emotions[i][0],imgp])
-                    continue
-                }
-                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.emotions[i][1])) : base64ToBytes(risuext.emotions[i][1]))
-                emotions.push([risuext.emotions[i][0],imgp])
-            }
-        }
-        if(risuext.additionalAssets){
-            for(let i=0;i<risuext.additionalAssets.length;i++){
-                alertProgress(`Loading... (Loading Assets)`, i / risuext.additionalAssets.length * 100)
-
-                if(i % 100 === 0){
-                    await sleep(10)
-                }
-                let fileName = ''
-                if(risuext.additionalAssets[i].length >= 3)
-                    fileName = risuext.additionalAssets[i][2]
-                if(risuext.additionalAssets[i][1].startsWith('__asset:')){
-                    const key = risuext.additionalAssets[i][1].replace('__asset:', '')
-                    const imgp = assetDict[key]
-                    if(!imgp){
-                        throw new Error('Error while importing, asset ' + key + ' not found')
-                    }
-                    extAssets.push([risuext.additionalAssets[i][0],imgp,fileName])
-                    continue
-                }
-                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.additionalAssets[i][1])) :base64ToBytes(risuext.additionalAssets[i][1]), '', fileName)
-                extAssets.push([risuext.additionalAssets[i][0],imgp,fileName])
-            }
-        }
-        if(risuext){
-            customScripts = risuext.customScripts ?? customScripts
-            utilityBot = risuext.utilityBot ?? utilityBot
-        }
-    }
-    if(card.spec === 'chara_card_v3'){
-        const data = card.data //required for type checking
-        if(data.assets){
-            const inlineAssets = new CardAssetBatch()
-            for(let i=0;i<data.assets.length;i++){
-                alertProgress(`Loading... (Assets)`, i / data.assets.length * 100)
-                if(i % 100 === 0){
-                    await sleep(10)
-                }
-                let fileName = ''
-                let imgp = ''
-                if(data.assets[i].name){
-                    fileName = data.assets[i].name
-                }
-                if(data.assets[i].uri.startsWith('__asset:')){
-                    const key = data.assets[i].uri.replace('__asset:', '')
-                    imgp = assetDict[key]
-                    if(!imgp){
-                        throw new Error('Error while importing, asset ' + key + ' not found')
-                    }
-                }
-                else if(data.assets[i].uri === 'ccdefault:'){
-                    imgp = im
-                }
-                else if(data.assets[i].uri.startsWith('embeded://')){
-                    const key = data.assets[i].uri.replace('embeded://', '')
-                    imgp = assetDict[key]
-                    if(!imgp){
-                        throw new Error('Error while importing, asset ' + key + ' not found')
-                    }
-                }
-                else if(data.assets[i].uri.startsWith('data:')){
-                    const b64 = data.assets[i].uri.split(',')[1]
-                    if(b64.length < 50 * 1024 * 1024){
-                        imgp = await inlineAssets.add(base64ToBytes(b64))
-                    }
-                    else{
-                        alertError('Data URI too large')
-                        continue
-                    }
-                }
-                else{
-                    continue
-                }
-                if(data.assets[i].type === 'emotion'){
-                    emotions.push([fileName,imgp])
-                }
-                else if(data.assets[i].type === 'x-risu-asset'){
-                    extAssets.push([fileName,imgp, data.assets[i].ext ?? 'unknown'])
-                }
-                else if(data.assets[i].type === 'icon' && data.assets[i].name === 'main'){
-                    im = imgp
-                }
-                else{
-                    ccAssets.push({
-                        type: data.assets[i].type ?? 'asset',
-                        uri: imgp,
-                        name: fileName,
-                        ext: data.assets[i].ext ?? 'unknown'
-                    })
-                }
-            }
-            await inlineAssets.flush()
-        }
-
-        if(risuext){
-            customScripts = risuext.customScripts ?? customScripts
-            utilityBot = risuext.utilityBot ?? utilityBot
-        }
+    const emotions: [string, string][] = []
+    const extAssets: [string, string, string][] = []
+    const ccAssets: character['ccAssets'] = []
+    const requireAsset = (key: string) => {
+        const uri = assetDict[key]
+        if (!uri) throw new Error('Error while importing, asset ' + key + ' not found')
+        return uri
     }
 
-    const charbook = data.character_book
-    let lorebook:loreBook[] = overrideLorebook ?? []
-    let loresettings:undefined|loreSettings = undefined
-    let loreExt:undefined|any = undefined
-    if(charbook){
-        const a = convertCharbook({
-            lorebook: overrideLorebook ? [] : lorebook,
-            charbook,
-            loresettings,
-            loreExt
-        })
-
-        if(!overrideLorebook){
-            lorebook = a.lorebook
+    if (risuext && card.spec === 'chara_card_v2') {
+        const loadAsset = async (source: string, fileName = '') =>
+            source.startsWith('__asset:')
+                ? requireAsset(source.replace('__asset:', ''))
+                : saveAsset(mode === 'hub' ? await getHubResources(source) : base64ToBytes(source), '', fileName)
+        const emotionList: [string, string][] = risuext.emotions ?? []
+        for (const [i, [name, source]] of emotionList.entries()) {
+            alertProgress(`Loading... (Loading Emotions)`, (i / emotionList.length) * 100)
+            await sleep(10)
+            emotions.push([name, await loadAsset(source)])
         }
-        loresettings = a.loresettings
-        loreExt = a.loreExt
+        const assetList: [string, string, string?][] = risuext.additionalAssets ?? []
+        for (const [i, [name, source, fileName = '']] of assetList.entries()) {
+            alertProgress(`Loading... (Loading Assets)`, (i / assetList.length) * 100)
+            if (i % 100 === 0) await sleep(10)
+            extAssets.push([name, await loadAsset(source, fileName), fileName])
+        }
     }
+    if (card.spec === 'chara_card_v3' && card.data.assets) {
+        const assets = card.data.assets
+        const inlineAssets = new CardAssetBatch()
+        for (const [i, asset] of assets.entries()) {
+            alertProgress(`Loading... (Assets)`, (i / assets.length) * 100)
+            if (i % 100 === 0) await sleep(10)
+            const fileName = asset.name || ''
+            let imgp: string
+            if (asset.uri.startsWith('__asset:')) {
+                imgp = requireAsset(asset.uri.replace('__asset:', ''))
+            } else if (asset.uri === 'ccdefault:') {
+                imgp = im
+            } else if (asset.uri.startsWith('embeded://')) {
+                imgp = requireAsset(asset.uri.replace('embeded://', ''))
+            } else if (asset.uri.startsWith('data:')) {
+                const b64 = asset.uri.split(',')[1]
+                if (b64.length >= 50 * 1024 * 1024) {
+                    alertError('Data URI too large')
+                    continue
+                }
+                imgp = await inlineAssets.add(base64ToBytes(b64))
+            } else {
+                continue
+            }
+            if (asset.type === 'emotion') {
+                emotions.push([fileName, imgp])
+            } else if (asset.type === 'x-risu-asset') {
+                extAssets.push([fileName, imgp, asset.ext ?? 'unknown'])
+            } else if (asset.type === 'icon' && asset.name === 'main') {
+                im = imgp
+            } else {
+                ccAssets.push({ type: asset.type ?? 'asset', uri: imgp, name: fileName, ext: asset.ext ?? 'unknown' })
+            }
+        }
+        await inlineAssets.flush()
+    }
+
+    const book = data.character_book ? convertCharbook(data.character_book) : undefined
 
     const ext = structuredClone(data?.extensions ?? {})
     delete ext.risuai
     delete ext.depth_prompt
 
-    const { triggers, removed } = removeTriggerCode(data?.extensions?.risuai?.triggerscript ?? [], `character "${data.name}"`)
+    const { triggers, removed } = removeTriggerCode(risuext?.triggerscript ?? [], `character "${data.name}"`)
     logRemovedTriggerCode(removed)
-    let char:character = {
+    const char: character = {
         name: data.name ?? '',
         firstMessage: data.first_mes ?? '',
         desc: data.description ?? '',
         notes: '',
-        chats: [{
-            message: [],
-            note: '',
-            name: 'Chat 1',
-            localLore: [],
-            id: createEntityId(),
-            ...newChatModelDefaults()
-        }],
+        chats: [
+            {
+                message: [],
+                note: '',
+                name: 'Chat 1',
+                localLore: [],
+                id: createEntityId(),
+                ...newChatModelDefaults(),
+            },
+        ],
         image: im,
         emotionImages: emotions,
         bias: [],
-        globalLore: lorebook,
+        globalLore: overrideLorebook ?? book?.lorebook ?? [],
         chaId: createEntityId(),
-        utilityBot: utilityBot,
-        hideChatIcon: data?.extensions?.risuai?.hideChatIcon ?? false,
-        onboarding: normalizeOnboarding(data?.extensions?.risuai?.onboarding),
-        escapeOutput: data?.extensions?.risuai?.escapeOutput ?? false,
-        customscript: customScripts,
+        utilityBot: risuext?.utilityBot ?? false,
+        hideChatIcon: risuext?.hideChatIcon ?? false,
+        onboarding: normalizeOnboarding(risuext?.onboarding),
+        escapeOutput: risuext?.escapeOutput ?? false,
+        customscript: risuext?.customScripts ?? [],
         exampleMessage: data.mes_example ?? '',
-        creatorNotes:data.creator_notes ?? '',
-        systemPrompt:data.system_prompt ?? '',
-        postHistoryInstructions:'',
-        alternateGreetings:data.alternate_greetings ?? [],
-        tags:data.tags ?? [],
-        creator:data.creator ?? '',
-        personality:data.personality ?? '',
-        scenario:data.scenario ?? '',
+        creatorNotes: data.creator_notes ?? '',
+        systemPrompt: data.system_prompt ?? '',
+        postHistoryInstructions: '',
+        alternateGreetings: data.alternate_greetings ?? [],
+        tags: data.tags ?? [],
+        creator: data.creator ?? '',
+        personality: data.personality ?? '',
+        scenario: data.scenario ?? '',
         firstMsgIndex: -1,
         removedQuotes: false,
-        loreSettings: loresettings,
-        loreExt: loreExt,
+        loreSettings: book?.loresettings,
+        loreExt: book?.loreExt,
         additionalData: {
             tag: data.tags ?? [],
             creator: data.creator,
-            character_version: data.character_version
+            character_version: data.character_version,
         },
         additionalAssets: extAssets,
         replaceGlobalNote: data.post_history_instructions ?? '',
-        backgroundHTML: data?.extensions?.risuai?.backgroundHTML,
-        license: data?.extensions?.risuai?.license,
+        backgroundHTML: risuext?.backgroundHTML,
+        license: risuext?.license,
         triggerscript: migrateStoredTriggers(triggers),
-        additionalText: data?.extensions?.risuai?.additionalText ?? '',
+        additionalText: risuext?.additionalText ?? '',
         depth_prompt: {
             depth: Number.isFinite(data?.extensions?.depth_prompt?.depth) ? data.extensions.depth_prompt.depth : 0,
-            prompt: typeof data?.extensions?.depth_prompt?.prompt === 'string' ? data.extensions.depth_prompt.prompt : '',
+            prompt:
+                typeof data?.extensions?.depth_prompt?.prompt === 'string' ? data.extensions.depth_prompt.prompt : '',
         },
-        extentions: ext ?? {},
-        largePortrait: data?.extensions?.risuai?.largePortrait ?? (!data?.extensions?.risuai),
-        source: card?.data?.extensions?.risuai?.source ?? [],
-        ccAssets: ccAssets,
+        extentions: ext,
+        largePortrait: risuext?.largePortrait ?? !risuext,
+        source: risuext?.source ?? [],
+        ccAssets,
         lowLevelAccess: risuext?.lowLevelAccess ?? false,
-        defaultVariables: data?.extensions?.risuai?.defaultVariables ?? '',
+        defaultVariables: risuext?.defaultVariables ?? '',
         chatFolders: [],
-        prebuiltAssetCommand: data?.extensions?.risuai?.prebuiltAssetCommand ?? '',
-        prebuiltAssetExclude: data?.extensions?.risuai?.prebuiltAssetExclude ?? [],
-        prebuiltAssetStyle: data?.extensions?.risuai?.prebuiltAssetStyle ?? '',
-        customModuleToggle: data?.extensions?.risuai?.toggles ?? '',
-        moduleNamespace: data?.extensions?.risuai?.moduleNamespace,
+        prebuiltAssetCommand: risuext?.prebuiltAssetCommand ?? '',
+        prebuiltAssetExclude: risuext?.prebuiltAssetExclude ?? [],
+        prebuiltAssetStyle: risuext?.prebuiltAssetStyle ?? '',
+        customModuleToggle: risuext?.toggles ?? '',
+        moduleNamespace: risuext?.moduleNamespace,
     }
 
-    if(card.spec === 'chara_card_v3'){
+    if (card.spec === 'chara_card_v3') {
         char.group_only_greetings = card.data.group_only_greetings ?? []
         char.nickname = card.data.nickname ?? ''
-        char.source = card.data.source ?? card.data?.extensions?.risuai?.source ?? []
+        char.source = card.data.source ?? risuext?.source ?? []
         char.creation_date = card.data.creation_date ?? 0
         char.modification_date = card.data.modification_date ?? 0
     }
 
     migrateEmotionImagesToAssets(char)
 
-    if(returnValue){
-        return char as any
+    if (returnValue) {
+        return char
     }
 
     db.characters.push(char)
     notifySuccess(language.importedCharacter)
-    return true as any
-
+    return true
 }
 
-function convertCharbook(arg:{
-    lorebook:loreBook[]
-    charbook:CharacterBook
-    loresettings:loreSettings
-    loreExt:any
-}){
-    let {lorebook, loresettings, loreExt, charbook} = arg
-    if((!checkNullish(charbook.recursive_scanning)) &&
-        (!checkNullish(charbook.scan_depth)) &&
-        (!checkNullish(charbook.token_budget))){
+function convertCharbook(charbook: CharacterBook) {
+    let loresettings: loreSettings | undefined
+    if (
+        !checkNullish(charbook.recursive_scanning) &&
+        !checkNullish(charbook.scan_depth) &&
+        !checkNullish(charbook.token_budget)
+    ) {
         loresettings = {
-            tokenBudget:charbook.token_budget,
-            scanDepth:charbook.scan_depth,
+            tokenBudget: charbook.token_budget,
+            scanDepth: charbook.scan_depth,
             recursiveScanning: charbook.recursive_scanning,
             fullWordMatching: charbook?.extensions?.risu_fullWordMatching ?? false,
         }
     }
 
-    loreExt = charbook.extensions
-
-    for(const book of charbook.entries){
+    const lorebook: loreBook[] = []
+    for (const book of charbook.entries) {
         let content = book.content
 
-        if(book.use_regex && !book.keys?.[0]?.startsWith('/')){
+        if (book.use_regex && !book.keys?.[0]?.startsWith('/')) {
             book.use_regex = false
         }
 
         const extensions = book.extensions ?? {}
 
-        if(extensions.useProbability && extensions.probability !== undefined && extensions.probability !== 100){
+        if (extensions.useProbability && extensions.probability !== undefined && extensions.probability !== 100) {
             content = `@@probability ${extensions.probability}\n` + content
             delete extensions.useProbability
             delete extensions.probability
         }
-        if(extensions.position === 4 && typeof extensions.depth === 'number' && typeof(extensions.role) === 'number'){
-            content = `@@depth ${extensions.depth}\n@@role ${['system','user','assistant'][extensions.role]}\n` + content
+        if (extensions.position === 4 && typeof extensions.depth === 'number' && typeof extensions.role === 'number') {
+            content =
+                `@@depth ${extensions.depth}\n@@role ${['system', 'user', 'assistant'][extensions.role]}\n` + content
             delete extensions.position
             delete extensions.depth
             delete extensions.role
         }
-        if(typeof(extensions.selectiveLogic) === 'number' && book.secondary_keys && book.secondary_keys.length > 0){
-            switch(extensions.selectiveLogic){
-                case 0:{
-                    if(!book.secondary_keys || book.secondary_keys.length === 0){
+        if (typeof extensions.selectiveLogic === 'number' && book.secondary_keys && book.secondary_keys.length > 0) {
+            switch (extensions.selectiveLogic) {
+                case 0: {
+                    if (!book.secondary_keys || book.secondary_keys.length === 0) {
                         book.selective = false
                     }
                     break
                 }
-                case 1:{
+                case 1: {
                     book.selective = false
                     content = `@@exclude_keys_all ${book.secondary_keys.join(',')}\n` + content
                     break
                 }
-                case 2:{
+                case 2: {
                     book.selective = false
-                    for(const secKey of book.secondary_keys){
+                    for (const secKey of book.secondary_keys) {
                         content = `@@exclude_keys ${secKey}\n` + content
                     }
                     break
                 }
-                case 3:{
+                case 3: {
                     book.selective = false
-                    for(const secKey of book.secondary_keys){
+                    for (const secKey of book.secondary_keys) {
                         content = `@@additional_keys ${secKey}\n` + content
                     }
                     break
                 }
             }
         }
-        if(typeof extensions.delay === 'number' && extensions.delay > 0){
+        if (typeof extensions.delay === 'number' && extensions.delay > 0) {
             content = `@@activate_only_after ${extensions.delay}\n` + content
             delete extensions.delay
         }
-        if(extensions.match_whole_words === true){
+        if (extensions.match_whole_words === true) {
             content = `@@match_full_word\n` + content
             delete extensions.match_whole_words
         }
-        if(extensions.match_whole_words === false){
+        if (extensions.match_whole_words === false) {
             content = `@@match_partial_word\n` + content
             delete extensions.match_whole_words
         }
@@ -818,140 +791,126 @@ function convertCharbook(arg:{
             key: book.keys.join(', '),
             secondkey: book.secondary_keys?.join(', ') ?? '',
             insertorder: book.insertion_order,
-            comment: book.name ?? book.comment ?? "",
+            comment: book.name ?? book.comment ?? '',
             content: content,
-            mode: (book.mode as any) ?? "normal",
+            mode: book.mode ?? 'normal',
             alwaysActive: book.constant ?? false,
             selective: book.selective ?? false,
-            extentions: {...extensions, risu_case_sensitive: book.case_sensitive},
+            extentions: { ...extensions, risu_case_sensitive: book.case_sensitive },
             activationPercent: book.extensions?.risu_activationPercent,
             loreCache: book.extensions?.risu_loreCache ?? null,
             useRegex: book.use_regex ?? false,
-            folder: book.folder
+            folder: book.folder,
         })
     }
 
+    return { lorebook, loresettings, loreExt: charbook.extensions }
+}
+
+function exportLorebookEntry(lore: loreBook, includeRegex: boolean): charBookEntry {
+    const extensions: charBookEntry['extensions'] & { risu_case_sensitive?: boolean } = structuredClone(
+        lore.extentions ?? {},
+    )
+    extensions.risu_activationPercent = lore.activationPercent
+    extensions.risu_loreCache = lore.loreCache
+    const splitKeys = (keys: string) => keys.split(',').map(key => key.trim())
     return {
-        lorebook,
-        loresettings,
-        loreExt
+        keys: splitKeys(lore.key),
+        secondary_keys: lore.selective ? splitKeys(lore.secondkey) : undefined,
+        content: lore.content,
+        extensions,
+        enabled: true,
+        insertion_order: lore.insertorder,
+        constant: lore.alwaysActive,
+        selective: lore.selective,
+        name: lore.comment,
+        comment: lore.comment,
+        case_sensitive: extensions.risu_case_sensitive ?? false,
+        ...(includeRegex && { use_regex: lore.useRegex ?? false }),
+        mode: lore.mode ?? 'normal',
+        folder: lore.folder,
     }
 }
 
-
-
-function createBaseV2(char:character) {
-    
-    let charBook:charBookEntry[] = []
-    for(const lore of char.globalLore){
-        let ext:{
-            risu_case_sensitive?: boolean;
-            risu_activationPercent?: number
-            risu_loreCache?: {
-                key:string
-                data:string[]
-            }
-        } = structuredClone(lore.extentions ?? {})
-
-        let caseSensitive = ext.risu_case_sensitive ?? false
-        ext.risu_activationPercent = lore.activationPercent
-        ext.risu_loreCache = lore.loreCache
-
-        charBook.push({
-            keys: lore.key.split(',').map(r => r.trim()),
-            secondary_keys: lore.selective ? lore.secondkey.split(',').map(r => r.trim()) : undefined,
-            content: lore.content,
-            extensions: ext,
-            enabled: true,
-            insertion_order: lore.insertorder,
-            constant: lore.alwaysActive,
-            selective:lore.selective,
-            name: lore.comment,
-            comment: lore.comment,
-            case_sensitive: caseSensitive,
-            mode: lore.mode ?? "normal",
-            folder: lore.folder,
-        })
-    }
+function createCardData(char: character, spec: 'v2' | 'v3'): CharacterCardV2Risu['data'] {
+    const entries = char.globalLore.map(lore => exportLorebookEntry(lore, spec === 'v3'))
     char.loreExt ??= {}
-
     char.loreExt.risu_fullWordMatching = char.loreSettings?.fullWordMatching ?? false
 
-    const card:CharacterCardV2Risu = {
-        spec: "chara_card_v2",
-        spec_version: "2.0",
-        data: {
-            name: char.name,
-            description: char.desc ?? '',
-            personality: char.personality ?? '',
-            scenario: char.scenario ?? '',
-            first_mes: char.firstMessage ?? '',
-            mes_example: char.exampleMessage ?? '',
-            creator_notes: char.creatorNotes ?? '',
-            system_prompt: char.systemPrompt ?? '',
-            post_history_instructions: char.replaceGlobalNote ?? '',
-            alternate_greetings: char.alternateGreetings ?? [],
-            character_book: {
-                scan_depth: char.loreSettings?.scanDepth,
-                token_budget: char.loreSettings?.tokenBudget,
-                recursive_scanning: char.loreSettings?.recursiveScanning,
-                extensions: char.loreExt ?? {},
-                entries: charBook
+    const data: CharacterCardV2Risu['data'] = {
+        name: char.name,
+        description: char.desc ?? '',
+        personality: char.personality ?? '',
+        scenario: char.scenario ?? '',
+        first_mes: char.firstMessage ?? '',
+        mes_example: char.exampleMessage ?? '',
+        creator_notes: char.creatorNotes ?? '',
+        system_prompt: char.systemPrompt ?? '',
+        post_history_instructions: char.replaceGlobalNote ?? '',
+        alternate_greetings: char.alternateGreetings ?? [],
+        character_book: {
+            scan_depth: char.loreSettings?.scanDepth,
+            token_budget: char.loreSettings?.tokenBudget,
+            recursive_scanning: char.loreSettings?.recursiveScanning,
+            extensions: char.loreExt ?? {},
+            entries,
+        },
+        tags: char.tags ?? [],
+        creator: char.additionalData?.creator ?? '',
+        character_version: `${char.additionalData?.character_version}` || '',
+        extensions: {
+            risuai: {
+                bias: char.bias,
+                // Upstream still reads this field; emotion display no longer exists here.
+                viewScreen: 'none',
+                customScripts: char.customscript,
+                utilityBot: char.utilityBot,
+                backgroundHTML: char.backgroundHTML,
+                license: char.license,
+                triggerscript: char.triggerscript,
+                additionalText: char.additionalText,
+                virtualscript: '', // Character scripts are intentionally not exported for security.
+                largePortrait: char.largePortrait,
             },
-            tags: char.tags ?? [],
-            creator: char.additionalData?.creator ?? '',
-            character_version: `${char.additionalData?.character_version}` || '',
-            extensions: {
-                risuai: {
-                    bias: char.bias,
-                    // Upstream still reads this field; emotion display no longer exists here.
-                    viewScreen: 'none',
-                    customScripts: char.customscript,
-                    utilityBot: char.utilityBot,
-                    backgroundHTML: char.backgroundHTML,
-                    license: char.license,
-                    triggerscript: char.triggerscript,
-                    additionalText: char.additionalText,
-                    virtualscript: '', // Character scripts are intentionally not exported for security.
-                    largePortrait: char.largePortrait,
-                },
-                depth_prompt: char.depth_prompt
-            }
-        }
+            depth_prompt: char.depth_prompt,
+        },
     }
-
-    if(char.extentions){
-        for(const key in char.extentions){
-            if(key === 'risuai'){
-                continue
-            }
-            card.data.extensions[key] = char.extentions[key]
-        }
+    for (const key in char.extentions ?? {}) {
+        if (key !== 'risuai') data.extensions[key] = char.extentions[key]
     }
-    return card
+    return data
 }
 
+function createBaseV2(char: character): CharacterCardV2Risu {
+    return { spec: 'chara_card_v2', spec_version: '2.0', data: createCardData(char, 'v2') }
+}
 
-export async function exportCharacterCard(char:character, type:'png'|'json'|'charx'|'charxJpeg' = 'png', arg:{
-    writer?:LocalWriter|VirtualWriter,
-    fileName?:string
-    spec?:'v2'|'v3'
-    onProgress?:(msg:string, pct:number) => void
-} = {}) {
-    const spec:'v2'|'v3' = arg.spec ?? 'v2' //backward compatibility
-    const fileName = arg.fileName ?? sanitizeFileName(char.name, 'character', `_export.${type === 'charxJpeg' ? 'jpeg' : type}`)
+export async function exportCharacterCard(
+    char: character,
+    type: 'png' | 'json' | 'charx' | 'charxJpeg' = 'png',
+    arg: {
+        writer?: LocalWriter | VirtualWriter
+        fileName?: string
+        spec?: 'v2' | 'v3'
+        onProgress?: (msg: string, pct: number) => void
+    } = {},
+) {
+    const spec: 'v2' | 'v3' = arg.spec ?? 'v2' //backward compatibility
+    const fileName =
+        arg.fileName ?? sanitizeFileName(char.name, 'character', `_export.${type === 'charxJpeg' ? 'jpeg' : type}`)
     const onProgress = (msg: string, completed: number, total: number) => {
-        if (arg.onProgress) arg.onProgress(msg, total > 0 ? completed / total * 100 : 100)
+        if (arg.onProgress) arg.onProgress(msg, total > 0 ? (completed / total) * 100 : 100)
         else showExportAssetProgress(completed, total)
     }
     migrateEmotionImagesToAssets(char)
-    try{
+    try {
         const avatar = char.image
         char = { ...char, image: '' }
         const card = spec === 'v3' ? createBaseV3(char) : null
         const archive = type === 'charx' || type === 'charxJpeg'
         const assets = (card?.data.assets ?? []).filter(asset =>
-            asset.uri === 'ccdefault:' ? type !== 'png' : !isKnownUri(asset.uri))
+            asset.uri === 'ccdefault:' ? type !== 'png' : !isKnownUri(asset.uri),
+        )
         const required = assets.filter(asset => asset.uri !== 'ccdefault:')
         const keys = required.map(asset => asset.uri)
         const names = new Map(required.map(asset => [asset.uri, asset.name]))
@@ -969,29 +928,33 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
         }
         const img = avatarKey && type === 'charx' ? new Uint8Array() : await readAvatarImageOrDefault(avatar)
         const localWriter = arg.writer ?? new VirtualWriter()
-        const writer = archive ? new CharXWriter(localWriter) : type === 'json' ? new BlankWriter()
-            : new PngChunk.streamWriter(await reencodeImage(img), localWriter)
+        const writer = archive
+            ? new CharXWriter(localWriter)
+            : type === 'json'
+              ? new BlankWriter()
+              : new PngChunk.streamWriter(await reencodeImage(img), localWriter)
         await writer.init()
         if (writer instanceof CharXWriter && type === 'charxJpeg') await writer.writeJpeg(img)
-        if(spec === 'v2'){
+        if (spec === 'v2') {
             // V2 cards carry no assets; createBaseV2 leaves them out on purpose.
-            const card = await createBaseV2(char)
-            if(type === 'json'){
+            const card = createBaseV2(char)
+            if (type === 'json') {
                 await exportPresetFile(fileName, JSON.stringify(card, null, 4))
                 return
             }
-    
+
             onProgress('Loading... (Writing)', 0, 0)
 
-            await writer.write("chara", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
-        }
-        else if (card) {
+            await writer.write('chara', bytesToBase64(utf8ToBytes(JSON.stringify(card))))
+        } else if (card) {
             const used = new Set<string>()
-            const entries = archive ? assets.map(asset => {
-                const entry = charXEntry(asset, asset.uri === 'ccdefault:' ? avatarKey : asset.uri, used)
-                asset.uri = 'embeded://' + entry.path
-                return entry
-            }) : []
+            const entries = archive
+                ? assets.map(asset => {
+                      const entry = charXEntry(asset, asset.uri === 'ccdefault:' ? avatarKey : asset.uri, used)
+                      asset.uri = 'embeded://' + entry.path
+                      return entry
+                  })
+                : []
             let completed = 0
             const progress = () => onProgress('Loading... (Adding Assets)', completed, keys.length)
             progress()
@@ -1026,7 +989,7 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                 const extension = card.data.extensions.risuai
                 const md: RisuModule = {
                     name: `${char.name} Module`,
-                    description: "Module for " + char.name,
+                    description: 'Module for ' + char.name,
                     id: createEntityId(),
                     trigger: extension.triggerscript ?? [],
                     regex: extension.customScripts ?? [],
@@ -1036,204 +999,107 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                 delete extension.customScripts
                 const module = await encodeModuleLegacy(md)
                 if (serverZip) {
-                    await forageStorage.realStorage.exportCharX(entries, card, module, avatarKey ? new Uint8Array() : img,
-                        chunk => localWriter.write(chunk), (done, total) => {
-                            const percent = total ? Math.floor(done / total * 100) : 100
+                    await forageStorage.realStorage.exportCharX(
+                        entries,
+                        card,
+                        module,
+                        avatarKey ? new Uint8Array() : img,
+                        chunk => localWriter.write(chunk),
+                        (done, total) => {
+                            const percent = total ? Math.floor((done / total) * 100) : 100
                             if (arg.onProgress) arg.onProgress(language.exportAssetsPreparing, percent)
                             else alertProgress(language.exportAssetsPreparing, percent)
-                        })
+                        },
+                    )
                     await localWriter.close()
                 } else {
-                    await writer.write("module.risum", module)
-                    await writer.write("card.json", utf8ToBytes(JSON.stringify(card, null, 4)))
+                    await writer.write('module.risum', module)
+                    await writer.write('card.json', utf8ToBytes(JSON.stringify(card, null, 4)))
                 }
             } else {
-                await writer.write("ccv3", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
+                await writer.write('ccv3', bytesToBase64(utf8ToBytes(JSON.stringify(card))))
             }
         }
         if (!serverZip) await writer.end()
 
-        if(!arg.writer){
+        if (!arg.writer) {
             await exportPresetFile(fileName, (localWriter as VirtualWriter).blob)
         }
-
-    }
-    catch(e){
+    } catch (e) {
         if (arg.writer) throw e
         alertError(e)
     }
 }
 
-type RisuLorebookEntry = LorebookEntry & {
-    mode?: string;
-    folder?: string;
-}
-
-export function createBaseV3(char:character){
-    
-    let charBook:RisuLorebookEntry[] = []
-    let assets:Array<{
-        type: string
-        uri: string
-        name: string
-        ext: string
-    }> = structuredClone(char.ccAssets ?? [])
-
-    if(char.additionalAssets){
-        for(const asset of char.additionalAssets){
-            assets.push({
-                type: 'x-risu-asset',
-                uri: asset[1],
-                name: asset[0],
-                ext: asset[2] || 'png'
-            })
-        }
-    }
-
-    assets.push({
-        type: 'icon',
-        uri: 'ccdefault:',
-        name: 'main',
-        ext: 'png'
+export function createBaseV3(char: character): CharacterCardV3 {
+    // V3 entries always carry use_regex.
+    const data = createCardData(char, 'v3') as CharacterCardV3['data']
+    Object.assign(data.extensions.risuai, {
+        lowLevelAccess: char.lowLevelAccess ?? false,
+        defaultVariables: char.defaultVariables ?? '',
+        prebuiltAssetCommand: char.prebuiltAssetCommand ?? '',
+        prebuiltAssetExclude: char.prebuiltAssetExclude ?? [],
+        prebuiltAssetStyle: char.prebuiltAssetStyle ?? '',
+        toggles: char.customModuleToggle ?? '',
+        moduleNamespace: char.moduleNamespace,
+        hideChatIcon: char.hideChatIcon ?? false,
+        onboarding: char.onboarding,
     })
-
-    for(const lore of char.globalLore){
-        let ext:{
-            risu_case_sensitive?: boolean;
-            risu_activationPercent?: number
-            risu_loreCache?: {
-                key:string
-                data:string[]
-            }
-        } = structuredClone(lore.extentions ?? {})
-
-        let caseSensitive = ext.risu_case_sensitive ?? false
-        ext.risu_activationPercent = lore.activationPercent
-        ext.risu_loreCache = lore.loreCache
-
-        charBook.push({
-            ...{
-                keys: lore.key.split(',').map(r => r.trim()),
-                secondary_keys: lore.selective ? lore.secondkey.split(',').map(r => r.trim()) : undefined,
-                content: lore.content,
-                extensions: ext,
-                enabled: true,
-                insertion_order: lore.insertorder,
-                constant: lore.alwaysActive,
-                selective:lore.selective,
-                name: lore.comment,
-                comment: lore.comment,
-                case_sensitive: caseSensitive,
-                use_regex: lore.useRegex ?? false,
-            } as LorebookEntry,
-            mode: lore.mode ?? "normal",
-            folder: lore.folder,
-        })
-    }
-    char.loreExt ??= {}
-
-    char.loreExt.risu_fullWordMatching = char.loreSettings?.fullWordMatching ?? false
-
-    const card:CharacterCardV3 = {
-        spec: "chara_card_v3",
-        spec_version: "3.0",
+    return {
+        spec: 'chara_card_v3',
+        spec_version: '3.0',
         data: {
-            name: char.name,
-            description: char.desc ?? '',
-            personality: char.personality ?? '',
-            scenario: char.scenario ?? '',
-            first_mes: char.firstMessage ?? '',
-            mes_example: char.exampleMessage ?? '',
-            creator_notes: char.creatorNotes ?? '',
-            system_prompt: char.systemPrompt ?? '',
-            post_history_instructions: char.replaceGlobalNote ?? '',
-            alternate_greetings: char.alternateGreetings ?? [],
-            character_book: {
-                scan_depth: char.loreSettings?.scanDepth,
-                token_budget: char.loreSettings?.tokenBudget,
-                recursive_scanning: char.loreSettings?.recursiveScanning,
-                extensions: char.loreExt ?? {},
-                entries: charBook
-            },
-            tags: char.tags ?? [],
-            creator: char.additionalData?.creator ?? '',
-            character_version: `${char.additionalData?.character_version}` || '',
-            extensions: {
-                risuai: {
-                    bias: char.bias,
-                    // Upstream still reads this field; emotion display no longer exists here.
-                    viewScreen: 'none',
-                    customScripts: char.customscript,
-                    utilityBot: char.utilityBot,
-                    backgroundHTML: char.backgroundHTML,
-                    license: char.license,
-                    triggerscript: char.triggerscript,
-                    additionalText: char.additionalText,
-                    virtualscript: '', // Character scripts are intentionally not exported for security.
-                    largePortrait: char.largePortrait,
-                    lowLevelAccess: char.lowLevelAccess ?? false,
-                    defaultVariables: char.defaultVariables ?? '',
-                    prebuiltAssetCommand: char.prebuiltAssetCommand ?? '',
-                    prebuiltAssetExclude: char.prebuiltAssetExclude ?? [],
-                    prebuiltAssetStyle: char.prebuiltAssetStyle ?? '',
-                    toggles: char.customModuleToggle ?? '',
-                    moduleNamespace: char.moduleNamespace,
-                    hideChatIcon: char.hideChatIcon ?? false,
-                    onboarding: char.onboarding,
-                },
-                depth_prompt: char.depth_prompt
-            },
+            ...data,
             group_only_greetings: char.group_only_greetings ?? [],
             nickname: char.nickname ?? '',
             source: char.source ?? [],
             creation_date: char.creation_date ?? 0,
             modification_date: Math.floor(Date.now() / 1000),
-            assets: assets
-        }
+            assets: [
+                ...structuredClone(char.ccAssets ?? []),
+                ...(char.additionalAssets ?? []).map(([name, uri, ext]) => ({
+                    type: 'x-risu-asset',
+                    uri,
+                    name,
+                    ext: ext || 'png',
+                })),
+                { type: 'icon', uri: 'ccdefault:', name: 'main', ext: 'png' },
+            ],
+        },
     }
-
-    if(char.extentions){
-        for(const key in char.extentions){
-            if(key === 'risuai'){
-                continue
-            }
-            card.data.extensions[key] = char.extentions[key]
-        }
-    }
-    return card
 }
 
 export type hubType = {
-    name:string
+    name: string
     desc: string
-    download: string,
-    id: string,
+    download: string
+    id: string
     img: string
-    tags: string[],
-    hasLore:boolean
-    hasEmotion:boolean
-    hasAsset:boolean
-    creator?:string
-    creatorName?:string
-    hot:number
-    license:string
-    authorname?:string
-    original?:string
-    type:string
-    hidden?:boolean
+    tags: string[]
+    hasLore: boolean
+    hasEmotion: boolean
+    hasAsset: boolean
+    creator?: string
+    creatorName?: string
+    hot: number
+    license: string
+    authorname?: string
+    original?: string
+    type: string
+    hidden?: boolean
 }
 
 export let hubAdditionalHTML = ''
 
-export async function getRisuHub(arg:{
-    search:string,
-    page:number,
-    nsfw:boolean
-    sort:string
+export async function getRisuHub(arg: {
+    search: string
+    page: number
+    nsfw: boolean
+    sort: string
     signal?: AbortSignal
-}):Promise<hubType[]> {
+}): Promise<hubType[]> {
     try {
-        if(!(await alertTOS())){
+        if (!(await alertTOS())) {
             return []
         }
 
@@ -1243,31 +1109,32 @@ export async function getRisuHub(arg:{
         const da = await fetch(getRealmProxyUrl('/realm/' + encodeURIComponent(stringArg)), {
             signal: arg.signal,
             headers: {
-                "x-risuai-info": pocketKeiVer + ';node'
-            }
+                'x-risuai-info': pocketKeiVer + ';node',
+            },
         })
-        if(da.status !== 200){
+        if (da.status !== 200) {
             return []
         }
         const jso = await da.json()
-        if(Array.isArray(jso)){
+        if (Array.isArray(jso)) {
             return jso
         }
         hubAdditionalHTML = jso.additionalHTML || hubAdditionalHTML
         return jso.cards
-    } catch (error) {
-        return[]
+    } catch {
+        return []
     }
 }
 
-export async function downloadRisuHub(id:string, arg:{
-    creator?: string
-} = {}): Promise<boolean> {
+export async function downloadRisuHub(
+    id: string,
+    arg: {
+        creator?: string
+    } = {},
+): Promise<boolean> {
     const persistImportedCharacter = async (importedIndex: number | null) => {
         const beforeFormat = getDatabase()
-        const importedCharacter = importedIndex == null
-            ? undefined
-            : beforeFormat.characters[importedIndex]
+        const importedCharacter = importedIndex == null ? undefined : beforeFormat.characters[importedIndex]
         if (!importedCharacter) return null
 
         characterFormatUpdate(importedIndex)
@@ -1291,7 +1158,7 @@ export async function downloadRisuHub(id:string, arg:{
     }
 
     try {
-        if(!(await alertTOS())){
+        if (!(await alertTOS())) {
             return false
         }
 
@@ -1304,25 +1171,24 @@ export async function downloadRisuHub(id:string, arg:{
         alertWait('Downloading...')
         const res = await fetch(`${realmURL}/api/v1/download/dynamic/${encodeURIComponent(id)}?cors=true`, {
             headers: {
-                "x-risu-api-version": "4"
-            }
+                'x-risu-api-version': '4',
+            },
         })
-        if(res.status !== 200){
+        if (res.status !== 200) {
             alertClear()
             notifyError(await res.text())
             return false
         }
 
         const contentType = res.headers.get('content-type')?.split(';', 1)[0]
-        if(contentType === 'image/png' || contentType === 'application/zip' || contentType === 'application/charx'){
+        if (contentType === 'image/png' || contentType === 'application/zip' || contentType === 'application/charx') {
             let importedIndex: number | null
-            if(contentType === 'application/zip' || contentType === 'application/charx'){
+            if (contentType === 'application/zip' || contentType === 'application/charx') {
                 importedIndex = await importCharacterProcess({
                     name: 'realm.charx',
                     data: new Uint8Array(await res.arrayBuffer()),
                 })
-            }
-            else{
+            } else {
                 importedIndex = await importCharacterProcess({
                     name: 'realm.png',
                     data: res.body,
@@ -1330,45 +1196,44 @@ export async function downloadRisuHub(id:string, arg:{
             }
             return await finishImport(importedIndex)
         }
-    
+
         const result = await res.json()
-        const data:CharacterCardV3 = result.card
-        const img:string = result.img
+        const data: CharacterCardV3 = result.card
+        const img: string = result.img
 
         data.data.extensions ??= {}
         data.data.extensions.risuRealmImportId = id
-    
+
         if (!(await importCharacterCardSpec(data, await getHubResources(img), 'hub'))) {
             return false
         }
         return await finishImport(getDatabase().characters.length - 1)
     } catch (error) {
         console.error(error)
-        alertError("Error while importing")
+        alertError('Error while importing')
         return false
     }
 }
 
-async function getHubResources(id:string) {
+async function getHubResources(id: string) {
     const res = await fetch(getRealmProxyUrl(`/resource/${id}`))
-    if(res.status !== 200){
-        throw (await res.text())
+    if (res.status !== 200) {
+        throw await res.text()
     }
     return new Uint8Array(await res.arrayBuffer())
 }
 
-export function isCharacterHasAssets(char:character){
-    if(char.additionalAssets && char.additionalAssets.length > 0){
+export function isCharacterHasAssets(char: character) {
+    if (char.additionalAssets && char.additionalAssets.length > 0) {
         return true
     }
 
-    if(char.ccAssets && char.ccAssets.length > 0){
+    if (char.ccAssets && char.ccAssets.length > 0) {
         return true
     }
 
     return false
 }
-
 
 type CharacterCardV2Risu = {
     spec: 'chara_card_v2'
@@ -1389,25 +1254,24 @@ type CharacterCardV2Risu = {
         creator: string
         character_version: string
         extensions: {
-            risuai?:{
-                emotions?:[string, string][]
-                bias?:[string, number][],
-                viewScreen?: 'none',
-                customScripts?:customscript[]
-                utilityBot?: boolean,
-                additionalAssets?:[string,string,string][],
-                backgroundHTML?:string,
-                license?:string,
-                triggerscript?:triggerscript[]
-                additionalText?:string
-                virtualscript?:string
-                largePortrait?:boolean
+            risuai?: {
+                emotions?: [string, string][]
+                bias?: [string, number][]
+                viewScreen?: 'none'
+                customScripts?: customscript[]
+                utilityBot?: boolean
+                additionalAssets?: [string, string, string][]
+                backgroundHTML?: string
+                license?: string
+                triggerscript?: triggerscript[]
+                additionalText?: string
+                virtualscript?: string
+                largePortrait?: boolean
             }
-            depth_prompt?: { depth: number, prompt: string }
+            depth_prompt?: { depth: number; prompt: string }
         }
     }
-}  
-
+}
 
 type CharacterBook = {
     name?: string
@@ -1415,14 +1279,14 @@ type CharacterBook = {
     scan_depth?: number // agnai: "Memory: Chat History Depth"
     token_budget?: number // agnai: "Memory: Context Limit"
     recursive_scanning?: boolean // no agnai equivalent. whether entry content can trigger other entries
-    extensions: Record<string, any>
+    extensions: Record<string, unknown> & { risu_fullWordMatching?: boolean }
     entries: Array<charBookEntry>
-  }
+}
 
-interface charBookEntry{
+interface charBookEntry {
     keys: Array<string>
     content: string
-    extensions: Record<string, any>
+    extensions: Record<string, unknown> & { risu_activationPercent?: number; risu_loreCache?: loreBook['loreCache'] }
     enabled: boolean
     insertion_order: number // if two entries inserted, lower "insertion order" = inserted higher
 
@@ -1435,43 +1299,43 @@ interface charBookEntry{
     secondary_keys?: Array<string> // see field `selective`. ignored if selective == false
     constant?: boolean // if true, always inserted in the prompt (within budget limit)
     position?: 'before_char' | 'after_char'
-    case_sensitive?:boolean
-    use_regex?:boolean
-    mode?: string
+    case_sensitive?: boolean
+    use_regex?: boolean
+    mode?: loreBook['mode']
     folder?: string
 }
 
-export async function exportModule(module:RisuModule){
+export async function exportModule(module: RisuModule) {
     const moduleName = module.name
     const char = convertModuleToCharacter(module)
-    if(!char.image){
+    if (!char.image) {
         char.image = await saveAsset(await readDefaultAvatarImage())
         char.extentions ??= {}
         char.extentions['moduleNoneImage'] = true
     }
     await exportCharacterCard(char, 'charx', {
         spec: 'v3',
-        fileName: `${moduleName}.module.charx`
+        fileName: `${moduleName}.module.charx`,
     })
 }
 
-export async function importModule(input?:{name:string, data:Uint8Array | File}):Promise<boolean>{
+export async function importModule(input?: { name: string; data: Uint8Array | File }): Promise<boolean> {
     const f = input ?? (await selectFileByDom(['*']))[0]
     if (!f) return false
     const fileData = 'data' in f ? f.data : f
     const fileName = f.name.toLowerCase()
     const db = getDatabase()
-    if(fileName.endsWith('.charx')){
+    if (fileName.endsWith('.charx')) {
         try {
             const char = await importCharacterProcess({
                 name: f.name,
                 data: fileData,
-                returnCharacter: true
+                returnCharacter: true,
             })
-            if(char === null){
+            if (char === null) {
                 return false
             }
-            if(!char || typeof char === 'number'){
+            if (!char || typeof char === 'number') {
                 alertError(language.errors.noData)
                 return false
             }
@@ -1485,11 +1349,11 @@ export async function importModule(input?:{name:string, data:Uint8Array | File})
             return false
         }
     }
-    if(fileName.endsWith('.risum')){
+    if (fileName.endsWith('.risum')) {
         try {
             const bytes = fileData instanceof Uint8Array ? fileData : new Uint8Array(await fileData.arrayBuffer())
             const module = await readModule(bytes, prepareImportedModule)
-            if(!module){
+            if (!module) {
                 return false
             }
             db.modules.push(module)

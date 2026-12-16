@@ -23,7 +23,7 @@ base64Values['_'.charCodeAt(0)] = 63
 
 // Matches Buffer's lenient decoding (URL-safe, junk skipped, stops at '='), which shared cards rely on.
 export function base64ToBytes(base64: string): Uint8Array {
-    const bytes = new Uint8Array(Math.floor(base64.length * 3 / 4))
+    const bytes = new Uint8Array(Math.floor((base64.length * 3) / 4))
     let length = 0
     let bits = 0
     let buffer = 0

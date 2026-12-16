@@ -6,7 +6,12 @@ import { DBState, invalidateChatMessageRender, selIdState, selectCharacter } fro
 import type { Chat, Message, character } from './storage/database.svelte'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { ensureChatHydrated, saveChatToServer } from './storage/chatStorage'
-import { cloneChatValue, forgetDeletedChatState, markChatWorkingCopyDirty, type ChatWorkingCopyTarget } from './storage/chatWorkingCopy'
+import {
+    cloneChatValue,
+    forgetDeletedChatState,
+    markChatWorkingCopyDirty,
+    type ChatWorkingCopyTarget,
+} from './storage/chatWorkingCopy'
 import { ensureMessageId } from './storage/messageIdentity'
 import { setMessageContent } from './storage/messageContent'
 import { removeActiveSwipe } from './storage/messageSwipes'
@@ -48,18 +53,28 @@ export function deleteMessages(character: character, chat: Chat, index: number, 
     const after = chat.message[index + messages.length]?.chatId
     markChatWorkingCopyDirty(target.characterId, target.chatId)
     chat.message.splice(index, messages.length)
-    recordUndo(async () => {
-        const { chat } = await loadChat(target)
-        const existing = new Set(chat.message.map(message => message.chatId))
-        const removed = cloneChatValue(messages.filter(message => !existing.has(message.chatId)))
-        const nextIndex = chat.message.findIndex(message => message.chatId === after)
-        const previousIndex = chat.message.findIndex(message => message.chatId === before)
-        const position = nextIndex >= 0 ? nextIndex : previousIndex >= 0 ? previousIndex + 1 : Math.min(index, chat.message.length)
-        markChatWorkingCopyDirty(target.characterId, target.chatId)
-        chat.message.splice(position, 0, ...removed)
-        await requestImmediateSave({ chatTargets: [target], requireSuccess: true })
-        showChat(target)
-    }, messages.length === 1 ? language.messageDeleted : language.messagesDeleted.replace('{}', String(messages.length)))
+    recordUndo(
+        async () => {
+            const { chat } = await loadChat(target)
+            const existing = new Set(chat.message.map(message => message.chatId))
+            const removed = cloneChatValue(messages.filter(message => !existing.has(message.chatId)))
+            const nextIndex = chat.message.findIndex(message => message.chatId === after)
+            const previousIndex = chat.message.findIndex(message => message.chatId === before)
+            const position =
+                nextIndex >= 0
+                    ? nextIndex
+                    : previousIndex >= 0
+                      ? previousIndex + 1
+                      : Math.min(index, chat.message.length)
+            markChatWorkingCopyDirty(target.characterId, target.chatId)
+            chat.message.splice(position, 0, ...removed)
+            await requestImmediateSave({ chatTargets: [target], requireSuccess: true })
+            showChat(target)
+        },
+        messages.length === 1
+            ? language.messageDeleted
+            : language.messagesDeleted.replace('{}', String(messages.length)),
+    )
     void requestImmediateSave({ chatTargets: [target] })
 }
 
@@ -76,9 +91,14 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
     const selectedId = character.chats[getChatPage(character)]?.id
     character.chats.splice(index, 1)
     const nextId = selectedId === chatId ? character.chats[Math.min(index, character.chats.length - 1)].id : selectedId
-    setChatPage(character, character.chats.findIndex(chat => chat.id === nextId))
+    setChatPage(
+        character,
+        character.chats.findIndex(chat => chat.id === nextId),
+    )
     if (DBState.db.characters.indexOf(character) === selIdState.selId) changeChatTo(nextId)
-    const saved = Promise.resolve(requestImmediateSave({ characterIds: [characterId], requireSuccess: true })).catch(notifyError)
+    const saved = Promise.resolve(requestImmediateSave({ characterIds: [characterId], requireSuccess: true })).catch(
+        notifyError,
+    )
     recordUndo(async () => {
         // Finish removal before recreating the same identity, including a failed save's retry.
         await saved
@@ -87,7 +107,8 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
         let chat = character.chats.find(chat => chat.id === chatId)
         if (!chat) {
             chat = cloneChatValue(snapshot)
-            if (chat.folderId && !character.chatFolders?.some(folder => folder.id === chat.folderId)) chat.folderId = null
+            if (chat.folderId && !character.chatFolders?.some(folder => folder.id === chat.folderId))
+                chat.folderId = null
             forgetDeletedChatState(characterId, chatId)
             selectCharacter(DBState.db.characters.indexOf(character))
             await createPersistedChat(character, chat, Math.min(index, character.chats.length))
@@ -102,7 +123,9 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
 type MessageKey = keyof Message
 
 function pick(message: Message, keys: readonly MessageKey[]) {
-    return cloneChatValue(Object.fromEntries(keys.filter(key => message[key] !== undefined).map(key => [key, message[key]])))
+    return cloneChatValue(
+        Object.fromEntries(keys.filter(key => message[key] !== undefined).map(key => [key, message[key]])),
+    )
 }
 
 /** Include the replaced chatId in lookup candidates so undo can find the edited message. */
@@ -123,9 +146,11 @@ function recordMessageUndo(
     recordPatchUndo({
         before,
         after: pick(message, keys),
-        prepare: async () => { await loadChat(target) },
+        prepare: async () => {
+            await loadChat(target)
+        },
         read: () => pick(resolve().message, keys),
-        write: async (restored) => {
+        write: async restored => {
             const { chat, message } = resolve()
             markChatWorkingCopyDirty(target.characterId, target.chatId)
             const fields: Partial<Record<MessageKey, unknown>> = message
@@ -141,7 +166,15 @@ function recordMessageUndo(
 }
 
 const contentKeys = ['data', 'swipes'] as const
-const swipeKeys = [...contentKeys, 'swipeId', 'swipeMetadata', 'chatId', 'time', 'generationInfo', 'promptInfo'] as const
+const swipeKeys = [
+    ...contentKeys,
+    'swipeId',
+    'swipeMetadata',
+    'chatId',
+    'time',
+    'generationInfo',
+    'promptInfo',
+] as const
 
 export function editMessageWithUndo(character: character, chat: Chat, message: Message, content: string) {
     if (message.data === content) return

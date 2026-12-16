@@ -8,7 +8,7 @@ export interface LocalFontFamily {
     variableWeight: boolean
 }
 
-function splitFirstFamily(value: string): { first: string, fallback: string } {
+function splitFirstFamily(value: string): { first: string; fallback: string } {
     let quote: '"' | "'" | null = null
     let escaped = false
 

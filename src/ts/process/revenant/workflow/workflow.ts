@@ -1,6 +1,7 @@
-import { createRevenantGenerationHeaders } from '../transport/client'
+import { chatKey } from '../../../../../shared/chatShape.mjs'
+import { createRevenantGenerationHeaders, generationJsonRequest } from '../transport/client'
 import { SvelteMap } from 'svelte/reactivity'
-import { createEntityId } from 'src/ts/id';
+import { createEntityId } from 'src/ts/id'
 import type {
     RevenantOperationContext,
     RevenantClientAction,
@@ -21,12 +22,8 @@ import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 
 const activeWorkflows = new SvelteMap<string, RevenantWorkflow>()
 
-function roomKey(characterId: string, roomId: string): string {
-    return `${characterId}\u0000${roomId}`
-}
-
 function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
-    const key = roomKey(workflow.characterId, workflow.roomId)
+    const key = chatKey(workflow.characterId, workflow.roomId)
     if (workflow.status === 'active') {
         activeWorkflows.set(key, workflow)
     }
@@ -37,13 +34,9 @@ function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
     return workflow
 }
 
-function forgetWorkflow(
-    workflowId: string | undefined,
-    characterId?: string,
-    roomId?: string,
-): void {
+function forgetWorkflow(workflowId: string | undefined, characterId?: string, roomId?: string): void {
     if (characterId && roomId) {
-        const key = roomKey(characterId, roomId)
+        const key = chatKey(characterId, roomId)
         activeWorkflows.delete(key)
     }
     if (workflowId) {
@@ -74,16 +67,11 @@ export interface RevenantWorkflowResumeContext {
     rerollSnapshot?: RevenantRerollSnapshot
 }
 
-export function createRevenantWorkflowResumeMetadata(
-    context: RevenantWorkflowResumeContext,
-): Record<string, unknown> {
-    return { ...context }
-}
-
-export function createChatGenerationWorkflowPlan(options: {
-    resumeContext: RevenantWorkflowResumeContext
-    hypaEnabled: boolean
-    pluginProvider: boolean
+export function createChatGenerationWorkflowPlan({
+    hypaStatus,
+    ...resume
+}: Omit<RevenantWorkflowResumeContext, 'version'> & {
+    hypaStatus: 'pending' | 'completed' | 'skipped'
 }): RevenantWorkflowPlanStep[] {
     return [
         {
@@ -95,24 +83,20 @@ export function createChatGenerationWorkflowPlan(options: {
             key: 'trigger.start',
             kind: 'preprocess.trigger.start',
             recoveryPolicy: 'at_least_once',
+            status: 'completed',
         },
         {
             key: 'memory.hypav3',
             kind: 'preprocess.memory.hypav3',
             recoveryPolicy: 'replay_output',
-            status: options.hypaEnabled ? 'pending' : 'skipped',
+            status: hypaStatus,
         },
         {
             key: 'prompt.build',
             kind: 'preprocess.prompt.build',
             recoveryPolicy: 'resume',
-            metadata: createRevenantWorkflowResumeMetadata(options.resumeContext),
-        },
-        {
-            key: 'model.dispatch',
-            kind: 'model.dispatch.client',
-            recoveryPolicy: 'resume',
-            status: options.pluginProvider ? 'pending' : 'skipped',
+            status: 'completed',
+            metadata: { version: 1, ...resume },
         },
         {
             key: 'model.main',
@@ -142,40 +126,23 @@ export function createChatGenerationWorkflowPlan(options: {
     ]
 }
 
-const LOCAL_PRE_MODEL_STEP_KEYS = new Set([
-    'trigger.start',
-    'memory.hypav3',
-    'prompt.build',
-])
-
-export function completeChatGenerationPreModelPlan(
-    plan: RevenantWorkflowPlanStep[],
-    pendingHypaExecution = false,
-): RevenantWorkflowPlanStep[] {
-    return plan.map(step => LOCAL_PRE_MODEL_STEP_KEYS.has(step.key)
-        ? {
-            ...step,
-            status: step.status === 'skipped' ? 'skipped'
-                : pendingHypaExecution && step.key === 'memory.hypav3' ? 'pending' : 'completed',
-        }
-        : step)
-}
-
 export function getRevenantWorkflowResumeContext(
     workflow: RevenantWorkflow,
 ): RevenantWorkflowResumeContext | undefined {
     const metadata = workflow.steps.find(step => step.key === 'prompt.build')?.metadata
     if (
-        metadata?.version !== 1
-        || !Number.isInteger(metadata.chatProcessIndex)
-        || typeof metadata.messageChatId !== 'string'
-        || !metadata.messageChatId
-    ) return undefined
+        metadata?.version !== 1 ||
+        !Number.isInteger(metadata.chatProcessIndex) ||
+        typeof metadata.messageChatId !== 'string' ||
+        !metadata.messageChatId
+    )
+        return undefined
     const rerollSnapshot = metadata.rerollSnapshot
     if (
-        rerollSnapshot !== undefined
-        && (!rerollSnapshot || typeof rerollSnapshot !== 'object' || Array.isArray(rerollSnapshot))
-    ) return undefined
+        rerollSnapshot !== undefined &&
+        (!rerollSnapshot || typeof rerollSnapshot !== 'object' || Array.isArray(rerollSnapshot))
+    )
+        return undefined
     return {
         version: 1,
         chatProcessIndex: metadata.chatProcessIndex as number,
@@ -192,10 +159,9 @@ export async function beginRevenantWorkflow(arg: {
 }): Promise<RevenantWorkflow> {
     const response = await fetch('/api/generation/zodiacs', {
         method: 'POST',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify(arg),
+        ...(await generationJsonRequest(arg)),
     })
-    const body = await response.json().catch(() => ({})) as {
+    const body = (await response.json().catch(() => ({}))) as {
         workflow?: RevenantWorkflow
         error?: string
         code?: string
@@ -203,10 +169,7 @@ export async function beginRevenantWorkflow(arg: {
         busyReason?: string
         retryAfterMs?: number
     }
-    if (
-        response.status === 409
-        && (body.workflow || body.busyReason === 'main_job_unregistered')
-    ) {
+    if (response.status === 409 && (body.workflow || body.busyReason === 'main_job_unregistered')) {
         if (body.workflow) rememberWorkflow(body.workflow)
         throw new RevenantWorkflowBusyError(body.workflow, body.retryAfterMs)
     }
@@ -223,26 +186,30 @@ export async function beginRevenantWorkflow(arg: {
     return rememberWorkflow(body.workflow)
 }
 
-export async function beginImageGenerationWorkflow(arg: {
-    characterId: string
-    roomId: string
-    prompt: string
-    negativePrompt: string
-    seed?: number
-    preset?: ImagePresetMetadata
-    label: string
-    projection?: 'append' | 'reroll' | 'return'
-    messageId?: string
-} & ImageGenerationOptions): Promise<RevenantWorkflow> {
+export async function beginImageGenerationWorkflow(
+    arg: {
+        characterId: string
+        roomId: string
+        prompt: string
+        negativePrompt: string
+        seed?: number
+        preset?: ImagePresetMetadata
+        label: string
+        projection?: 'append' | 'reroll' | 'return'
+        messageId?: string
+    } & ImageGenerationOptions,
+): Promise<RevenantWorkflow> {
     const operationId = createEntityId()
     return beginRevenantWorkflow({
         characterId: arg.characterId,
         roomId: `image-generation:${arg.roomId}`,
-        plan: [{
-            key: 'image.generate',
-            kind: 'image.generate.server',
-            recoveryPolicy: 'at_least_once',
-        }],
+        plan: [
+            {
+                key: 'image.generate',
+                kind: 'image.generate.server',
+                recoveryPolicy: 'at_least_once',
+            },
+        ],
         context: {
             schemaVersion: 1,
             kind: 'image-generation',
@@ -279,7 +246,7 @@ export function getLocalRevenantWorkflow(
     roomId: string | undefined,
 ): RevenantWorkflow | undefined {
     if (!characterId || !roomId) return undefined
-    return activeWorkflows.get(roomKey(characterId, roomId))
+    return activeWorkflows.get(chatKey(characterId, roomId))
 }
 
 export async function getActiveRevenantWorkflow(
@@ -293,32 +260,32 @@ export async function getActiveRevenantWorkflow(
     if (!response.ok) {
         throw new Error(`Failed to load active generation workflow: ${response.status}`)
     }
-    const body = await response.json() as { workflow?: RevenantWorkflow | null }
+    const body = (await response.json()) as { workflow?: RevenantWorkflow | null }
     if (body.workflow) return rememberWorkflow(body.workflow)
     forgetWorkflow(undefined, characterId, roomId)
     return undefined
 }
 
 export async function getRevenantWorkflowRequestStatus(
-    workflowId: string, signal?: AbortSignal,
+    workflowId: string,
+    signal?: AbortSignal,
 ): Promise<RevenantWorkflowRequestStatus> {
-    const response = await fetch(
-        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/request-status`,
-        { headers: await createRevenantGenerationHeaders(), signal },
-    )
+    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/request-status`, {
+        headers: await createRevenantGenerationHeaders(),
+        signal,
+    })
     if (!response.ok) throw new Error(`Failed to load workflow request status: ${response.status}`)
     return response.json()
 }
 
 export async function getRevenantWorkflow(workflowId: string): Promise<RevenantWorkflow> {
-    const response = await fetch(
-        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}`,
-        { headers: await createRevenantGenerationHeaders() },
-    )
+    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}`, {
+        headers: await createRevenantGenerationHeaders(),
+    })
     if (!response.ok) {
         throw new Error(`Failed to load generation workflow: ${response.status}`)
     }
-    const body = await response.json() as { workflow?: RevenantWorkflow }
+    const body = (await response.json()) as { workflow?: RevenantWorkflow }
     if (!body.workflow) throw new Error('Invalid generation workflow response')
     return rememberWorkflow(body.workflow)
 }
@@ -333,8 +300,7 @@ export async function updateRevenantWorkflowStep(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
         {
             method: 'PATCH',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ status, metadata }),
+            ...(await generationJsonRequest({ status, metadata })),
         },
     )
     if (!response.ok) {
@@ -346,17 +312,16 @@ export async function claimRevenantWorkflowClientAction(
     workflowId: string,
     stepKey: string,
     actionId: string,
-): Promise<{ action: RevenantClientAction, claim: RevenantClientActionClaim } | undefined> {
+): Promise<{ action: RevenantClientAction; claim: RevenantClientActionClaim } | undefined> {
     const response = await fetch(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/claim`,
         {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ actionId }),
+            ...(await generationJsonRequest({ actionId })),
         },
     )
     if (response.status === 404 || response.status === 409) return undefined
-    const body = await response.json().catch(() => ({})) as {
+    const body = (await response.json().catch(() => ({}))) as {
         action?: RevenantClientAction
         claim?: RevenantClientActionClaim
         error?: string
@@ -377,11 +342,10 @@ export async function resolveRevenantWorkflowClientAction(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/resolve`,
         {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ actionId, response: actionResponse }),
+            ...(await generationJsonRequest({ actionId, response: actionResponse })),
         },
     )
-    const body = await response.json().catch(() => ({})) as {
+    const body = (await response.json().catch(() => ({}))) as {
         error?: string
         workflow?: RevenantWorkflow
     }
@@ -399,15 +363,14 @@ export async function finishRevenantWorkflow(
     try {
         const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ status }),
+            ...(await generationJsonRequest({ status })),
             keepalive: true,
         })
         if (response.ok) {
             forgetWorkflow(workflowId)
             return
         }
-        const body = await response.json().catch(() => ({})) as { error?: string }
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
         failure = new Error(body.error || `Failed to finish generation workflow: ${response.status}`)
     } catch (error) {
         failure = error
@@ -428,15 +391,11 @@ export async function prepareRevenantHypaExecution<TRecipe>(
     workflowId: string,
     recipe: TRecipe,
 ): Promise<RevenantWorkflowExecution> {
-    const response = await fetch(
-        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
-        {
-            method: 'PUT',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify(recipe),
-        },
-    )
-    const body = await response.json().catch(() => ({})) as {
+    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`, {
+        method: 'PUT',
+        ...(await generationJsonRequest(recipe)),
+    })
+    const body = (await response.json().catch(() => ({}))) as {
         execution?: RevenantWorkflowExecution
         error?: string
     }
@@ -450,12 +409,12 @@ export async function getRevenantHypaExecution<TResult>(
     workflowId: string,
     signal?: AbortSignal,
 ): Promise<RevenantWorkflowExecution<TResult> | undefined> {
-    const response = await fetch(
-        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
-        { headers: await createRevenantGenerationHeaders(), signal },
-    )
+    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`, {
+        headers: await createRevenantGenerationHeaders(),
+        signal,
+    })
     if (response.status === 404) return undefined
-    const body = await response.json().catch(() => ({})) as {
+    const body = (await response.json().catch(() => ({}))) as {
         execution?: RevenantWorkflowExecution<TResult>
         error?: string
     }
@@ -497,7 +456,10 @@ export async function waitForRevenantHypaExecution<TResult>(
 }
 
 function safeStepPart(value: string): string {
-    const normalized = value.toLowerCase().replace(/[^a-z0-9._:-]+/g, '-').replace(/^-+/, '')
+    const normalized = value
+        .toLowerCase()
+        .replace(/[^a-z0-9._:-]+/g, '-')
+        .replace(/^-+/, '')
     return normalized.slice(0, 80) || 'unknown'
 }
 

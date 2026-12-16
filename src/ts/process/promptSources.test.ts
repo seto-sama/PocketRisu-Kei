@@ -3,8 +3,11 @@ import type { OpenAIChat } from './index.svelte'
 import { relinkPromptSources, type PromptSource } from './promptSources'
 
 function fixture(messages: OpenAIChat[]) {
-    const sources = new WeakMap<OpenAIChat, PromptSource[]>(messages.map((message, index) => [message, [{ name: `card-${index}`, kind: 'plain' }]]))
-    const names = (messages: OpenAIChat[]) => messages.map(message => sources.get(message)?.map(source => source.name) ?? [])
+    const sources = new WeakMap<OpenAIChat, PromptSource[]>(
+        messages.map((message, index) => [message, [{ name: `card-${index}`, kind: 'plain' }]]),
+    )
+    const names = (messages: OpenAIChat[]) =>
+        messages.map(message => sources.get(message)?.map(source => source.name) ?? [])
     return { sources, names }
 }
 

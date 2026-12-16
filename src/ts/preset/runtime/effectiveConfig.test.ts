@@ -5,16 +5,18 @@ import { getEffectivePresetValue } from './effectiveConfig'
 function preset(value: unknown, widget: RegistryUiField['widget'] = 'select') {
     return {
         profileSnapshot: {
-            schema: [{
-                key: 'choice',
-                type: 'string',
-                label: 'Choice',
-                default: 'low',
-                enum: [
-                    { value: 'low', label: 'Low' },
-                    { value: 2, label: 'Two' },
-                ],
-            }],
+            schema: [
+                {
+                    key: 'choice',
+                    type: 'string',
+                    label: 'Choice',
+                    default: 'low',
+                    enum: [
+                        { value: 'low', label: 'Low' },
+                        { value: 2, label: 'Two' },
+                    ],
+                },
+            ],
             uiSchema: { groups: [], fields: [{ key: 'choice', widget }] },
         },
         userValues: { choice: value },

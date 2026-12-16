@@ -7,12 +7,20 @@ function trackDocument(doc: Document): void {
     if (trackedDocuments.has(doc)) return
     trackedDocuments.add(doc)
     modalityByDocument.set(doc, 'pointer')
-    doc.addEventListener('pointerdown', () => {
-        modalityByDocument.set(doc, 'pointer')
-    }, true)
-    doc.addEventListener('keydown', () => {
-        modalityByDocument.set(doc, 'keyboard')
-    }, true)
+    doc.addEventListener(
+        'pointerdown',
+        () => {
+            modalityByDocument.set(doc, 'pointer')
+        },
+        true,
+    )
+    doc.addEventListener(
+        'keydown',
+        () => {
+            modalityByDocument.set(doc, 'keyboard')
+        },
+        true,
+    )
 }
 
 if (typeof document !== 'undefined') trackDocument(document)

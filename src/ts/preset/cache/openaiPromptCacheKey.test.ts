@@ -6,23 +6,27 @@ const roomId = '12345678-abcd-4abc-8abc-1234567890ab'
 
 describe('OpenAI prompt cache key', () => {
     test('uses the requested room and preset-hash shape', async () => {
-        const key = await createOpenAiPromptCacheKey(roomId, [{
-            type: 'plain',
-            type2: 'main',
-            role: 'system',
-            text: 'Stable instructions',
-        }])
+        const key = await createOpenAiPromptCacheKey(roomId, [
+            {
+                type: 'plain',
+                type2: 'main',
+                role: 'system',
+                text: 'Stable instructions',
+            },
+        ])
 
         expect(key).toMatch(/^rk-12345678-[0-9a-f]{12}$/)
     })
 
     test('hashes only raw cards before the final explicit cache card', async () => {
-        const prefix: PromptItem[] = [{
-            type: 'plain',
-            type2: 'main',
-            role: 'system',
-            text: '{{raw prompt}}',
-        }]
+        const prefix: PromptItem[] = [
+            {
+                type: 'plain',
+                type2: 'main',
+                role: 'system',
+                text: '{{raw prompt}}',
+            },
+        ]
         const first = await createOpenAiPromptCacheKey(roomId, [
             ...prefix,
             { type: 'cache', name: 'first', depth: 1, role: 'all' },
@@ -42,12 +46,22 @@ describe('OpenAI prompt cache key', () => {
     })
 
     test('hashes the complete raw template when no cache card exists', async () => {
-        const first = await createOpenAiPromptCacheKey(roomId, [{
-            type: 'plain', type2: 'main', role: 'system', text: 'A',
-        }])
-        const second = await createOpenAiPromptCacheKey(roomId, [{
-            type: 'plain', type2: 'main', role: 'system', text: 'B',
-        }])
+        const first = await createOpenAiPromptCacheKey(roomId, [
+            {
+                type: 'plain',
+                type2: 'main',
+                role: 'system',
+                text: 'A',
+            },
+        ])
+        const second = await createOpenAiPromptCacheKey(roomId, [
+            {
+                type: 'plain',
+                type2: 'main',
+                role: 'system',
+                text: 'B',
+            },
+        ])
 
         expect(first).not.toBe(second)
     })

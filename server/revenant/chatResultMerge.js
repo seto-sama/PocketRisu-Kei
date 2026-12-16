@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
-import { applyDelta, createDelta, DeltaConflictError } from '../../shared/guardedDelta.mjs';
+import { applyDelta, cloneJson, createDelta, DeltaConflictError } from '../../shared/guardedDelta.mjs';
 import { resolveReplayAction } from './replayAction.js';
 
 class ChatResultMergeConflict extends Error {
@@ -204,7 +204,7 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
     if (conflicts.length > 0) throw new ChatResultMergeConflict([...new Set(conflicts)]);
     merged.message = mergedMessages;
     merged.isStreaming = false;
-    return structuredClone(merged);
+    return cloneJson(merged);
 }
 
 export {

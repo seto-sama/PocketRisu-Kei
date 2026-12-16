@@ -1,16 +1,15 @@
 import { assertChatIdentity } from '../../../shared/chatShape.mjs'
 import type { Chat, Message } from './database.svelte'
 
-export type ChatSyncCursor = { revision: number, epoch: string }
-export type ChatReadBaseline = { chat: Chat, sync?: ChatSyncCursor }
-type ChatReadDelta = { chat: Omit<Chat, 'message'>, messages: Message[], messageIds?: string[] }
+export type ChatSyncCursor = { revision: number; epoch: string }
+export type ChatReadBaseline = { chat: Chat; sync?: ChatSyncCursor }
+type ChatReadDelta = { chat: Omit<Chat, 'message'>; messages: Message[]; messageIds?: string[] }
 
 export function readChatSyncCursor(headers: Headers): ChatSyncCursor | undefined {
     const raw = headers.get('x-chat-sync-revision')
     const revision = raw === null ? NaN : Number(raw)
     const epoch = headers.get('x-chat-sync-epoch')
-    return Number.isSafeInteger(revision) && revision >= 0 && epoch
-        ? { revision, epoch } : undefined
+    return Number.isSafeInteger(revision) && revision >= 0 && epoch ? { revision, epoch } : undefined
 }
 
 /** Reconstruct only against the canonical read that supplied the cursor. */

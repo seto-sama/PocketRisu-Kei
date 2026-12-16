@@ -11,8 +11,8 @@ import {
 const item = (id: string) => ({ id, name: id })
 
 describe('preset collection', () => {
-    it('gives copies a new ID and independent settings', () => {
-        const source = { id: 'source', name: 'Source', settings: { value: 1 } }
+    it('gives copies of reactive presets a new ID and independent settings', () => {
+        const source = new Proxy({ id: 'source', name: 'Source', settings: { value: 1 } }, {})
 
         const copy = clonePresetWithNewId(source)
 
@@ -25,11 +25,11 @@ describe('preset collection', () => {
     it('selects appended and duplicated items', () => {
         const first = item('first')
         const appended = appendPresetItem([first], item('second'))
-        const duplicated = duplicatePresetItem(
-            appended.items,
-            0,
-            source => ({ ...source, id: 'copy', name: `${source.name} Copy` }),
-        )
+        const duplicated = duplicatePresetItem(appended.items, 0, source => ({
+            ...source,
+            id: 'copy',
+            name: `${source.name} Copy`,
+        }))
 
         expect(appended.items[appended.selectedIndex].id).toBe('second')
         expect(duplicated.items.map(entry => entry.id)).toEqual(['first', 'second', 'copy'])

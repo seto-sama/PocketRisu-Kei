@@ -40,11 +40,7 @@ function destroyObserverRecord(root: HTMLElement, record: ObserverRecord): void 
     viewportObservers.delete(root)
 }
 
-function dispatchEntries(
-    root: HTMLElement,
-    record: ObserverRecord,
-    entries: IntersectionObserverEntry[],
-): void {
+function dispatchEntries(root: HTMLElement, record: ObserverRecord, entries: IntersectionObserverEntry[]): void {
     for (const entry of entries) {
         const subscriptions = record.callbacks.get(entry.target)
         if (!subscriptions) continue
@@ -71,23 +67,23 @@ export function observeWithinChatViewport(
     const chatRoot = targets[0].closest(CHAT_SCROLL_ROOT_SELECTOR) as HTMLElement | null
 
     if (!chatRoot) {
-        const subscriptions = new Map<Element, Subscription>(targets.map(target => [
-            target,
-            { callback, once },
-        ]))
+        const subscriptions = new Map<Element, Subscription>(targets.map(target => [target, { callback, once }]))
         const viewportHeight = Math.max(1, globalThis.innerHeight ?? 1) * CHAT_VIEWPORT_MARGIN_MULTIPLIER
-        const observer = new IntersectionObserver((entries) => {
-            for (const entry of entries) {
-                const subscription = subscriptions.get(entry.target)
-                if (!subscription || (subscription.once && !entry.isIntersecting)) continue
-                subscription.callback(entry.target, entry.isIntersecting)
-                if (subscription.once && entry.isIntersecting) {
-                    subscriptions.delete(entry.target)
-                    observer.unobserve(entry.target)
+        const observer = new IntersectionObserver(
+            entries => {
+                for (const entry of entries) {
+                    const subscription = subscriptions.get(entry.target)
+                    if (!subscription || (subscription.once && !entry.isIntersecting)) continue
+                    subscription.callback(entry.target, entry.isIntersecting)
+                    if (subscription.once && entry.isIntersecting) {
+                        subscriptions.delete(entry.target)
+                        observer.unobserve(entry.target)
+                    }
                 }
-            }
-            if (subscriptions.size === 0) observer.disconnect()
-        }, { rootMargin: `${viewportHeight}px 0px` })
+                if (subscriptions.size === 0) observer.disconnect()
+            },
+            { rootMargin: `${viewportHeight}px 0px` },
+        )
         for (const target of targets) observer.observe(target)
         return () => observer.disconnect()
     }
@@ -106,12 +102,15 @@ export function observeWithinChatViewport(
             if (activeRecord.observer && activeRecord.observedHeight === viewportHeight) return
             activeRecord.observer?.disconnect()
             activeRecord.observedHeight = viewportHeight
-            activeRecord.observer = new IntersectionObserver((entries) => {
-                dispatchEntries(chatRoot, activeRecord, entries)
-            }, {
-                root: chatRoot,
-                rootMargin: `${viewportHeight}px 0px`,
-            })
+            activeRecord.observer = new IntersectionObserver(
+                entries => {
+                    dispatchEntries(chatRoot, activeRecord, entries)
+                },
+                {
+                    root: chatRoot,
+                    rootMargin: `${viewportHeight}px 0px`,
+                },
+            )
             for (const target of activeRecord.callbacks.keys()) {
                 activeRecord.observer.observe(target)
             }

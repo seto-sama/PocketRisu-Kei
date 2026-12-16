@@ -1,72 +1,83 @@
 <script lang="ts">
-    import { contextAction } from 'src/ts/gui/longtouch';
-    import { TrashIcon, LinkIcon, SunIcon, MoonIcon, BookCopyIcon, FolderIcon, FolderOpenIcon, PlusIcon, PencilIcon } from "@lucide/svelte";
-    import { createEntityId } from 'src/ts/id';
-    import { language } from "../../../lang";
-    import { getCurrentCharacter, getCurrentChat, type loreBook } from "../../../ts/storage/database.svelte";
-    import { alertMd } from "../../../ts/alert.svelte";
-    import { removeWithUndo } from "src/ts/listUndo";
-    import Switch from "../../UI/components/Switch.svelte";
-    import Help from "../../Others/Help.svelte";
-    import Input from "../../UI/components/Input.svelte";
-    import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
-    import NumberInput from "../../UI/components/NumberInput.svelte";
-    import Textarea from "../../UI/components/Textarea.svelte";
-    import { DBState } from "src/ts/stores.svelte";
-    import LoreBookList from "./LoreBookList.svelte";
-    import DisclosureList from "../../UI/components/DisclosureList.svelte";
-    import IconButton, { iconButtonEdgeInset, iconButtonSizeValues } from "../../UI/components/IconButton.svelte";
-    import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
-    import TokenCount from "../../UI/components/TokenCount.svelte";
-    import InlineRenameAction from "../../UI/components/InlineRenameAction.svelte";
-    import { InlineEditableNameController } from "../../UI/components/InlineEditableNameController.svelte";
-    import PopupButton from "../../UI/PopupButton.svelte";
-    import { Item as DropdownMenuItem } from "../../UI/components/dropdown-menu";
-    import { mdViewport } from "src/ts/gui/breakpoints";
-    import { deactivateLorebookEntries } from "src/ts/lorebookLocalActivation";
+    import { SvelteSet } from 'svelte/reactivity'
+    import { contextAction } from 'src/ts/gui/longtouch'
+    import {
+        TrashIcon,
+        LinkIcon,
+        SunIcon,
+        MoonIcon,
+        BookCopyIcon,
+        FolderIcon,
+        FolderOpenIcon,
+        PlusIcon,
+        PencilIcon,
+    } from '@lucide/svelte'
+    import { createEntityId } from 'src/ts/id'
+    import { language } from '../../../lang'
+    import { getCurrentCharacter, getCurrentChat, type loreBook } from '../../../ts/storage/database.svelte'
+    import { alertMd } from '../../../ts/alert.svelte'
+    import { removeWithUndo } from 'src/ts/listUndo'
+    import Switch from '../../UI/components/Switch.svelte'
+    import Help from '../../Others/Help.svelte'
+    import Input from '../../UI/components/Input.svelte'
+    import InlineEditableName from '../../UI/components/InlineEditableName.svelte'
+    import NumberInput from '../../UI/components/NumberInput.svelte'
+    import Textarea from '../../UI/components/Textarea.svelte'
+    import { DBState } from 'src/ts/stores.svelte'
+    import LoreBookList from './LoreBookList.svelte'
+    import DisclosureList from '../../UI/components/DisclosureList.svelte'
+    import IconButton, { iconButtonEdgeInset, iconButtonSizeValues } from '../../UI/components/IconButton.svelte'
+    import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'
+    import TokenCount from '../../UI/components/TokenCount.svelte'
+    import InlineRenameAction from '../../UI/components/InlineRenameAction.svelte'
+    import { InlineEditableNameController } from '../../UI/components/InlineEditableNameController.svelte'
+    import PopupButton from '../../UI/PopupButton.svelte'
+    import { Item as DropdownMenuItem } from '../../UI/components/dropdown-menu'
+    import { mdViewport } from 'src/ts/gui/breakpoints'
+    import { deactivateLorebookEntries } from 'src/ts/lorebookLocalActivation'
 
     interface Props {
-        value: loreBook;
-        onRemove?: () => void;
-        onClose?: (isDetail?: boolean) => void;
-        onOpen?: (isDetail?: boolean) => void;
-        idx: number;
-        externalLoreBooks?: loreBook[];
-        idgroup: string;
-        isOpen?: boolean;
-        isLastInContainer?: boolean;
-        moduleMode?: boolean;
-        openedRefs?: Set<loreBook>;
+        value: loreBook
+        onRemove?: () => void
+        onClose?: (isDetail?: boolean) => void
+        onOpen?: (isDetail?: boolean) => void
+        idx: number
+        externalLoreBooks?: loreBook[]
+        idgroup: string
+        isOpen?: boolean
+        isLastInContainer?: boolean
+        moduleMode?: boolean
+        openedRefs?: SvelteSet<loreBook>
     }
 
     let {
         value = $bindable(),
         onRemove = () => {},
-        onClose = (isDetail = true) => {},
-        onOpen = (isDetail = true) => {},
+        onClose = (_isDetail = true) => {},
+        onOpen = (_isDetail = true) => {},
         idx,
         externalLoreBooks = $bindable(),
         idgroup,
         isOpen = false,
         isLastInContainer = false,
         moduleMode = false,
-        openedRefs = $bindable(new Set<loreBook>()),
-    }: Props = $props();
-    const renameController = new InlineEditableNameController();
-    
+        openedRefs = new SvelteSet<loreBook>(),
+    }: Props = $props()
+    const renameController = new InlineEditableNameController()
+
     let open = $derived(isOpen)
     const showEntryDivider = $derived(value.mode !== 'folder' && open && !isLastInContainer)
     const itemIconSize = iconButtonSizeValues.default.icon
     const mobile = $derived(!mdViewport.current)
 
-    function isLocallyActivated(book: loreBook){
+    function isLocallyActivated(book: loreBook) {
         return book.id ? getCurrentChat()?.localLore.some(e => e.id === book.id) : false
     }
-    function activateLocally(book: loreBook){
-        if(!book.id){
+    function activateLocally(book: loreBook) {
+        if (!book.id) {
             book.id = createEntityId()
         }
-        
+
         const childLore: loreBook = {
             key: '',
             comment: '',
@@ -80,59 +91,67 @@
         }
         getCurrentChat().localLore.push(childLore)
     }
-    function deactivateLocally(book: loreBook){
+    function deactivateLocally(book: loreBook) {
         const localLore = getCurrentChat()?.localLore
         if (localLore) deactivateLorebookEntries([book], localLore)
     }
-    function toggleLocalActive(check: boolean, book: loreBook){
-        if(check){
+    function toggleLocalActive(check: boolean, book: loreBook) {
+        if (check) {
             activateLocally(book)
-        }else{
+        } else {
             deactivateLocally(book)
         }
     }
-    function getParentLoreName(book: loreBook){
-        if(book.mode === 'child'){
+    function getParentLoreName(book: loreBook) {
+        if (book.mode === 'child') {
             const value = getCurrentCharacter()?.globalLore.find(e => e.id === book.id)
-            if(value){
-                return value.comment.length === 0 ? value.key.length === 0 ? "Unnamed Lore" : value.key : value.comment
+            if (value) {
+                return value.comment.length === 0
+                    ? value.key.length === 0
+                        ? 'Unnamed Lore'
+                        : value.key
+                    : value.comment
             }
         }
     }
 
-    function toggleOpen(){
-        if(value.mode === 'child'){
+    function toggleOpen() {
+        if (value.mode === 'child') {
             void alertMd(language.childLoreDesc)
             return
         }
 
         value.secondkey = value.secondkey ?? ''
         open = !open
-        if(open){
+        if (open) {
             onOpen(value.mode !== 'folder')
-        }
-        else{
+        } else {
             onClose(value.mode !== 'folder')
         }
     }
 
-    function removeEntry(){
+    function removeEntry() {
         const isChild = value.mode === 'child'
         const localLore = getCurrentChat()?.localLore
         const deactivates = !isChild && !!value.id && !!localLore?.some(e => e.id === value.id)
         const hasChildren = value.mode === 'folder' && externalLoreBooks.some(e => e.folder === value.key)
         const confirmMessage = hasChildren
             ? language.folderDeleteConfirm
-            : language.deleteConfirm(isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
-        void removeWithUndo(deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks], () => {
-            if(!open){
-                onClose()
-            }
-            if(!isChild){
-                deactivateLocally(value)
-            }
-            onRemove()
-        }, language.lorebookDeleted, confirmMessage)
+            : language.deleteConfirm(isChild ? getParentLoreName(value) : value.comment || 'Unnamed Folder')
+        void removeWithUndo(
+            deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks],
+            () => {
+                if (!open) {
+                    onClose()
+                }
+                if (!isChild) {
+                    deactivateLocally(value)
+                }
+                onRemove()
+            },
+            language.lorebookDeleted,
+            confirmMessage,
+        )
     }
 
     function addLorebookToFolder() {
@@ -150,20 +169,19 @@
     }
 
     function toggleActivation() {
-        if(value.mode === 'folder'){
-            for(const lore of externalLoreBooks){
-                if(lore.folder === value.key){
+        if (value.mode === 'folder') {
+            for (const lore of externalLoreBooks) {
+                if (lore.folder === value.key) {
                     lore.alwaysActive = !value.alwaysActive
                 }
             }
             value.alwaysActive = !value.alwaysActive
             return
         }
-        if(value.alwaysActive || value.selective){
+        if (value.alwaysActive || value.selective) {
             value.alwaysActive = false
             value.selective = false
-        }
-        else{
+        } else {
             value.alwaysActive = true
             value.selective = false
         }
@@ -171,24 +189,26 @@
 
     function toggleSelective(event: MouseEvent) {
         event.preventDefault()
-        if(value.mode === 'folder') return
-        if(value.alwaysActive || value.selective){
+        if (value.mode === 'folder') return
+        if (value.alwaysActive || value.selective) {
             value.alwaysActive = false
             value.selective = false
-        }
-        else{
+        } else {
             value.alwaysActive = false
             value.selective = true
             value.useRegex = false
         }
     }
-
 </script>
 
 {#snippet alwaysActiveAction()}
     <IconButton
         active={value.alwaysActive || value.selective}
-        aria-label={value.alwaysActive ? language.alwaysActive : value.selective ? language.selective : language.activationKeys}
+        aria-label={value.alwaysActive
+            ? language.alwaysActive
+            : value.selective
+              ? language.selective
+              : language.activationKeys}
         onclick={toggleActivation}
         {@attach contextAction(toggleSelective)}
     >
@@ -216,7 +236,12 @@
                 <span>{language.add}</span>
             </DropdownMenuItem>
         {/if}
-        <DropdownMenuItem variant="destructive" onSelect={() => { void removeEntry() }}>
+        <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => {
+                void removeEntry()
+            }}
+        >
             <TrashIcon />
             <span>{language.delete}</span>
         </DropdownMenuItem>
@@ -228,20 +253,21 @@
     appearance={value.mode === 'folder' ? 'folder' : 'row'}
     data-tree-item
     data-tree-expanded={value.mode !== 'folder' && open ? 'true' : undefined}
-    open={open}
+    {open}
     disclosure={value.mode !== 'child'}
     isLast={isLastInContainer}
     onToggle={toggleOpen}
     className={showEntryDivider ? 'pb-1' : ''}
     data-lore-mode={value.mode}
     bodyPadded={value.mode !== 'folder'}
-    bodyClass={value.mode === 'folder' ? 'mb-1' : (showEntryDivider ? 'border-b border-selected' : '')}
+    bodyClass={value.mode === 'folder' ? 'mb-1' : showEntryDivider ? 'border-b border-selected' : ''}
     data-disclosure-drag-name={value.mode === 'child'
         ? getParentLoreName(value)
         : value.mode === 'folder'
-            ? value.comment || 'Unnamed Folder'
-            : value.comment || value.key || 'Unnamed Lore'}
-    data-risu-idx={idx} data-risu-idgroup={idgroup}
+          ? value.comment || 'Unnamed Folder'
+          : value.comment || value.key || 'Unnamed Lore'}
+    data-risu-idx={idx}
+    data-risu-idgroup={idgroup}
     inlineRenameRow
 >
     {#snippet header()}
@@ -286,7 +312,12 @@
                 {@render alwaysActiveAction()}
             {/if}
             {#if !mobile}
-                <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={removeEntry}>
+                <IconButton
+                    tone="destructive"
+                    data-disclosure-action="delete"
+                    aria-label={language.delete}
+                    onclick={removeEntry}
+                >
                     <TrashIcon />
                 </IconButton>
             {:else}
@@ -297,40 +328,46 @@
 
     {#if value.mode === 'folder'}
         <div class="border-0 outline-hidden w-full flex flex-col">
-            <LoreBookList externalLoreBooks={externalLoreBooks} showFolder={value.key} {moduleMode} bind:openedRefs />
+            <LoreBookList {externalLoreBooks} showFolder={value.key} {moduleMode} {openedRefs} />
         </div>
     {:else}
         <div class="border-0 outline-hidden w-full flex flex-col">
             <div data-disclosure-field>
                 <div data-disclosure-label class="justify-between">
-                    <span>{language.name}<Help key="loreName"/></span>
-                    <Help key="loreActivationMode" name={language.activationKeys}/>
+                    <span>{language.name}<Help key="loreName" /></span>
+                    <Help key="loreActivationMode" name={language.activationKeys} />
                 </div>
-                <div data-disclosure-control><Input bind:value={value.comment}/></div>
+                <div data-disclosure-control><Input bind:value={value.comment} /></div>
             </div>
 
             {#if !value.alwaysActive}
                 <div data-disclosure-field>
-                    <div data-disclosure-label>{language.activationKeys}<Help key="loreActivationKey"/></div>
-                    <div data-disclosure-control><Input bind:value={value.key}/></div>
+                    <div data-disclosure-label>{language.activationKeys}<Help key="loreActivationKey" /></div>
+                    <div data-disclosure-control><Input bind:value={value.key} /></div>
                 </div>
 
                 {#if value.selective}
                     <div data-disclosure-field>
-                        <div data-disclosure-label>{language.SecondaryKeys}<Help key="loreSelective"/></div>
-                        <div data-disclosure-control><Input bind:value={value.secondkey}/></div>
+                        <div data-disclosure-label>{language.SecondaryKeys}<Help key="loreSelective" /></div>
+                        <div data-disclosure-control><Input bind:value={value.secondkey} /></div>
                     </div>
                 {/if}
             {/if}
 
             <div data-disclosure-field>
-                <div data-disclosure-label>{language.insertOrder}<Help key="loreorder"/></div>
-                <div data-disclosure-control><NumberInput bind:value={value.insertorder} min={0} max={1000}/></div>
+                <div data-disclosure-label>{language.insertOrder}<Help key="loreorder" /></div>
+                <div data-disclosure-control><NumberInput bind:value={value.insertorder} min={0} max={1000} /></div>
             </div>
 
             <div data-disclosure-field>
                 <div data-disclosure-label>{language.prompt}</div>
-                <div data-disclosure-control><Textarea autocomplete="off" bind:value={value.content} popupTitle={value.comment || language.prompt} /></div>
+                <div data-disclosure-control>
+                    <Textarea
+                        autocomplete="off"
+                        bind:value={value.content}
+                        popupTitle={value.comment || language.prompt}
+                    />
+                </div>
             </div>
             <TokenCount value={value.content} className="mb-2" />
 
@@ -339,17 +376,23 @@
                     {#if getCurrentCharacter()?.globalLore?.includes(value) && DBState.db.localActivationInGlobalLorebook}
                         <div class="flex items-center justify-between">
                             <span class="text-sm text-maintext">{language.alwaysActiveInChat}</span>
-                            <Switch checked={isLocallyActivated(value)} onCheckedChange={(checked) => toggleLocalActive(checked, value)} />
+                            <Switch
+                                checked={isLocallyActivated(value)}
+                                onCheckedChange={checked => toggleLocalActive(checked, value)}
+                            />
                         </div>
                     {/if}
                     <div class="flex items-center justify-between">
                         <span class="flex items-center text-sm text-maintext">
                             {language.useRegexLorebook}
-                            <Help key="useRegexLorebook"/>
+                            <Help key="useRegexLorebook" />
                         </span>
-                        <Switch checked={value.useRegex} onCheckedChange={(checked) => {
-                            value.useRegex = checked
-                        }} />
+                        <Switch
+                            checked={value.useRegex}
+                            onCheckedChange={checked => {
+                                value.useRegex = checked
+                            }}
+                        />
                     </div>
                 </div>
             {/if}

@@ -3,13 +3,20 @@ import { llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
 import { language } from '../../lang'
 import { isUsableTranslationResult } from '../process/revenant/recovery/translationRecovery'
 import {
-    listPersistentKeyPage, listPersistentKeySizes, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch,
-    readPersistentJsonBatches, removePersistentKey, removePersistentKeys, writePersistentJson,
+    listPersistentKeyPage,
+    listPersistentKeySizes,
+    makeHashedStorageKey,
+    readPersistentJson,
+    readPersistentJsonBatch,
+    readPersistentJsonBatches,
+    removePersistentKey,
+    removePersistentKeys,
+    writePersistentJson,
 } from '../storage/persistentKv'
 import { scanDatabaseContent } from '../storage/scanDatabaseContent'
 import { recordPatchUndo } from '../undo'
 
-export type LLMCacheEntry = { key: string, value: string }
+export type LLMCacheEntry = { key: string; value: string }
 
 const llmTranslateCache = new Map<string, string>()
 let llmTranslationCacheRevision = 0
@@ -60,7 +67,10 @@ async function flushPendingReads() {
         for (const [index, request] of requests.entries()) {
             const key = keys[index]
             if (entries) resolveRead(request, entries.get(key))
-            else void readPersistentJson<LLMCacheEntry>(key).then(entry => resolveRead(request, entry)).catch(request.reject)
+            else
+                void readPersistentJson<LLMCacheEntry>(key)
+                    .then(entry => resolveRead(request, entry))
+                    .catch(request.reject)
         }
     } catch (error) {
         for (const request of requests) request.reject(error)
@@ -118,7 +128,7 @@ export async function getLLMCache(text: string): Promise<string | null> {
 export async function copyLLMCache(sourceKey: string, targetKey: string): Promise<boolean> {
     const cached = await getLLMCache(sourceKey)
     if (cached === null) return false
-    return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
+    return sourceKey === targetKey || (await storeLLMTranslation(targetKey, cached))
 }
 
 export async function exportLLMCacheAsJSON(onProgress?: CacheProgress) {
@@ -140,13 +150,13 @@ export async function searchLLMCache(partialKey: string): Promise<LLMCacheEntry[
 export async function setLLMCache(key: string, value: string, options?: { undo?: boolean }): Promise<void> {
     const before = options?.undo ? await getLLMCache(key) : null
     if (options?.undo && before === value) return
-    if (!await storeLLMTranslation(key, value)) return
+    if (!(await storeLLMTranslation(key, value))) return
     if (options?.undo) {
         recordPatchUndo({
             before,
             after: value,
             read: () => getLLMCache(key),
-            write: restored => restored === null ? deleteLLMCache(key) : setLLMCache(key, restored),
+            write: restored => (restored === null ? deleteLLMCache(key) : setLLMCache(key, restored)),
             message: language.translationCacheEntrySaved,
         })
     }
@@ -160,7 +170,11 @@ export async function deleteLLMCache(key: string): Promise<void> {
 
 async function removeLLMCacheStorageKeys(keys: string[], onProgress?: (processed: number) => void) {
     try {
-        await removePersistentKeys(keys, key => key, (_, done) => onProgress?.(done))
+        await removePersistentKeys(
+            keys,
+            key => key,
+            (_, done) => onProgress?.(done),
+        )
     } finally {
         invalidateTranslations()
     }
@@ -176,9 +190,20 @@ export async function importLLMCacheFromJSON(file: Blob, onProgress?: CacheProgr
     }
 }
 
-export async function listLLMCacheEntries({ limit, offset, search }: { limit: number, offset: number, search: string }) {
+export async function listLLMCacheEntries({
+    limit,
+    offset,
+    search,
+}: {
+    limit: number
+    offset: number
+    search: string
+}) {
     const page = await listPersistentKeyPage(llmTranslateCachePrefix, {
-        order: 'updated-desc', limit, offset, withBytes: true,
+        order: 'updated-desc',
+        limit,
+        offset,
+        withBytes: true,
         search: search ? { query: search } : undefined,
     })
     const payloads = await readPersistentJsonBatch<LLMCacheEntry>(page.keys)
@@ -195,15 +220,22 @@ export async function listLLMCacheEntries({ limit, offset, search }: { limit: nu
     const nextOffset = offset + page.keys.length
     const matched = page.matched ?? page.total
     return {
-        entries: [...entries.values()], total: page.total, matched, bytes: page.bytes ?? 0,
-        hasMore: nextOffset < matched, nextOffset,
+        entries: [...entries.values()],
+        total: page.total,
+        matched,
+        bytes: page.bytes ?? 0,
+        hasMore: nextOffset < matched,
+        nextOffset,
     }
 }
 
 export async function prepareUnusedLLMCacheCleanup(onScan: () => void) {
     const sizes = await listPersistentKeySizes(llmTranslateCachePrefix)
-    const keys = [...sizes.keys()].filter(key =>
-        key.startsWith(llmTranslateCachePrefix) && /^[a-f0-9]{64}\.json$/.test(key.slice(llmTranslateCachePrefix.length)))
+    const keys = [...sizes.keys()].filter(
+        key =>
+            key.startsWith(llmTranslateCachePrefix) &&
+            /^[a-f0-9]{64}\.json$/.test(key.slice(llmTranslateCachePrefix.length)),
+    )
     if (!keys.length) return null
     onScan()
     const used = await scanDatabaseContent('translation-cache', keys)

@@ -1,7 +1,4 @@
-import type {
-    AdapterKind,
-    ModelPreset,
-} from '../types.ts'
+import type { AdapterKind, ModelPreset } from '../types.ts'
 import type { AdapterPreparedRequest } from './types.ts'
 import { resolveCustomAdapterKind } from './customPreset.ts'
 
@@ -19,15 +16,11 @@ export function supportsOpenAiPromptCacheControls(modelId: string): boolean {
 }
 
 export function resolveOpenAiApiMode(preset: ModelPreset): OpenAiApiMode | undefined {
-    const field = preset.profileSnapshot.schema.find(
-        candidate => candidate.key === OPENAI_API_MODE_KEY,
-    )
+    const field = preset.profileSnapshot.schema.find(candidate => candidate.key === OPENAI_API_MODE_KEY)
     if (!field) return undefined
 
     const selected = preset.userValues[OPENAI_API_MODE_KEY] ?? field.default
-    return selected === 'completions' || selected === 'responses'
-        ? selected
-        : undefined
+    return selected === 'completions' || selected === 'responses' ? selected : undefined
 }
 
 export function resolveModelPresetAdapterKind(preset: ModelPreset): AdapterKind {
@@ -39,10 +32,7 @@ export function resolveModelPresetAdapterKind(preset: ModelPreset): AdapterKind 
     return preset.profileSnapshot.adapterKind
 }
 
-export function applyOpenAiApiModeEndpoint(
-    preset: ModelPreset,
-    prepared: AdapterPreparedRequest,
-): void {
+export function applyOpenAiApiModeEndpoint(preset: ModelPreset, prepared: AdapterPreparedRequest): void {
     const mode = resolveOpenAiApiMode(preset)
     if (!mode) return
 
@@ -50,17 +40,12 @@ export function applyOpenAiApiModeEndpoint(
     const match = prepared.url.match(/^([^?#]*?)([?#].*)?$/)
     const path = match?.[1] ?? prepared.url
     const suffix = match?.[2] ?? ''
-    const base = path
-        .replace(/\/(?:chat\/completions|responses)\/?$/, '')
-        .replace(/\/+$/, '')
+    const base = path.replace(/\/(?:chat\/completions|responses)\/?$/, '').replace(/\/+$/, '')
     prepared.url = `${base}/${targetPath}${suffix}`
 }
 
 // GPT profiles default to Chat Completions fields; translate them for Responses.
-export function normalizeOpenAiResponsesBodyForMode(
-    preset: ModelPreset,
-    body: Record<string, unknown>,
-): void {
+export function normalizeOpenAiResponsesBodyForMode(preset: ModelPreset, body: Record<string, unknown>): void {
     if (resolveOpenAiApiMode(preset) !== 'responses') return
 
     const maxOutput = body.max_completion_tokens ?? body.max_tokens

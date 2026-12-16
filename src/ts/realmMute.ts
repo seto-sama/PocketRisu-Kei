@@ -76,8 +76,10 @@ export async function migrateRealmMutes(save: () => Promise<void> | void) {
 export function isRealmMuted(id: string, creator?: string): boolean {
     const state = getRealmMutes()
     const creatorId = creator?.trim()
-    return state.characters.some(entry => entry.id === id)
-        || !!creatorId && state.creators.some(entry => entry.id === creatorId)
+    return (
+        state.characters.some(entry => entry.id === id) ||
+        (!!creatorId && state.creators.some(entry => entry.id === creatorId))
+    )
 }
 
 function addMute(entries: RealmMuteEntry[], id: string, name: string): RealmMuteEntry[] {
@@ -107,7 +109,7 @@ export function unmuteRealmCreator(id: string) {
 }
 
 function setMuteNote(entries: RealmMuteEntry[], id: string, note: string): RealmMuteEntry[] {
-    return entries.map(entry => entry.id === id ? { ...entry, note: note.trim() } : entry)
+    return entries.map(entry => (entry.id === id ? { ...entry, note: note.trim() } : entry))
 }
 
 export function setRealmCharacterMuteNote(id: string, note: string) {
@@ -128,8 +130,7 @@ export function filterMutedRealmCharacters(charas: hubType[], state: RealmMuteSt
 
     const characterIds = new Set(state.characters.map(entry => entry.id))
     const creatorIds = new Set(state.creators.map(entry => entry.id))
-    return charas.filter(chara =>
-        !characterIds.has(chara.id)
-        && (!chara.creator?.trim() || !creatorIds.has(chara.creator.trim()))
+    return charas.filter(
+        chara => !characterIds.has(chara.id) && (!chara.creator?.trim() || !creatorIds.has(chara.creator.trim())),
     )
 }

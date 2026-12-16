@@ -26,7 +26,7 @@ describe('plugin model presets', () => {
     test('builds entries only from API 3.0 metadata', () => {
         expect(listPluginModels([])).toEqual([])
         const models = listPluginModels([metadata('managed')])
-        expect(models.map((model) => model.providerName)).toEqual(['managed'])
+        expect(models.map(model => model.providerName)).toEqual(['managed'])
         expect(models[0].displayName).toBe('Pretty managed')
     })
 
@@ -44,13 +44,13 @@ describe('plugin model presets', () => {
         expect(base?.providerGroupDisplayName).toBe('Plugin')
         expect(profiles).toHaveLength(1)
 
-        const managed = profiles.find((profile) => profile.modelId === 'pluginmodel:::managed')!
-        expect(new Set(managed.schema.map((field) => field.key))).toEqual(
+        const managed = profiles.find(profile => profile.modelId === 'pluginmodel:::managed')!
+        expect(new Set(managed.schema.map(field => field.key))).toEqual(
             new Set(['max_tokens', 'temperature', 'top_p', 'top_k']),
         )
         expect(managed.recommendedTokenizer).toBe('gemma')
-        const topK = managed.schema.find((field) => field.key === 'top_k')
-        const topKUi = managed.uiSchema.fields.find((field) => field.key === 'top_k')
+        const topK = managed.schema.find(field => field.key === 'top_k')
+        const topKUi = managed.uiSchema.fields.find(field => field.key === 'top_k')
         expect(topK).toMatchObject({ min: 0, max: 500, step: 1 })
         expect(topK?.default).toBeUndefined()
         expect(managed.defaults).not.toHaveProperty('top_k')
@@ -61,8 +61,10 @@ describe('plugin model presets', () => {
             disableable: true,
             group: 'generation',
         })
-        expect(managed.uiSchema.fields.find(field => field.key === 'max_tokens'))
-            .toMatchObject({ widget: 'slider', visibility: 'basic' })
+        expect(managed.uiSchema.fields.find(field => field.key === 'max_tokens')).toMatchObject({
+            widget: 'slider',
+            visibility: 'basic',
+        })
     })
 
     test('stores raw profile IDs, escapes only the plugin URI and displays the provider name', () => {

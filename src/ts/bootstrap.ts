@@ -1,50 +1,49 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
-import { isTrashExpired } from './trashRetention';
-import { createEntityId } from 'src/ts/id';
-import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
-import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
-import { checkRisuUpdate } from "./update.svelte";
-import { syncPublicStatsVisibility } from "./publicStats.svelte";
-import { LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
-import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
-import { characterURLImport } from "./characterCards";
-import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
-import { updateAnimationDurationMultiplier } from "./gui/animation";
-import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
-import { applyEarlyLanguage, changeLanguage, language } from "src/lang";
-import { startObserveDom } from "./observer.svelte";
-import { updateGuisize } from "./gui/guisize";
-import { updateLorebooks } from "./process/lorebookUpgrade";
-import { initHotkey } from "./hotkey";
-import { syncMobileBackNavigationGuard } from "./mobileBackNavigation";
-import { moduleUpdate } from "./process/modules";
-import { startModuleSync } from "./process/moduleSync.svelte";
+import { isTrashExpired } from './trashRetention'
+import { createEntityId } from 'src/ts/id'
 import {
-    forageStorage,
-    saveDb,
-    setEntitySyncBaseline,
-    requestImmediateSave,
-    checkCharOrder
-} from "./globalApi.svelte";
-import { convertStubsToPlaceholders, saveChatToServer } from "./storage/chatStorage";
-import { markChatWorkingCopyDirty } from "./storage/chatWorkingCopy";
-import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
-import { startSyncReceiver } from "./syncReceiver.svelte";
-import { purgeOrphanAssets } from './storage/orphanAssets';
-import { isPrivacyGuardActive } from './platform';
-import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
-import { getBackupPolicy, listSnapshots, type BackupSchedule } from './drive/backupSettings';
-import { startIdleLock } from './privacyGuardIdleLock';
-import { chatProcessState } from './process/index.svelte';
-import { migrateRealmMutes } from './realmMute';
+    setDatabase,
+    getDatabase,
+    changeToThemePreset,
+    type Database,
+    purgeUnsupportedGroupChats,
+} from './storage/database.svelte'
+import { chatDraftKey, sweepOrphanDrafts } from './storage/chatDraft'
+import { checkRisuUpdate } from './update.svelte'
+import { syncPublicStatsVisibility } from './publicStats.svelte'
+import { LoadingStatusState, uiState, selectCharacter, overlayState } from './stores.svelte'
+import { loadPlugins } from './plugins/plugins.svelte'
+import { alertError, alertMd, waitAlert, alertConfirm } from './alert.svelte'
+import { characterURLImport } from './characterCards'
+import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from './storage/defaultPrompts'
+import { updateAnimationDurationMultiplier } from './gui/animation'
+import { updateColorScheme, updateTextThemeAndCSS } from './gui/colorscheme'
+import { applyEarlyLanguage, changeLanguage, language } from 'src/lang'
+import { startObserveDom } from './observer.svelte'
+import { updateGuisize } from './gui/guisize'
+import { updateLorebooks } from './process/lorebookUpgrade'
+import { initHotkey } from './hotkey'
+import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
+import { moduleUpdate } from './process/modules'
+import { startModuleSync } from './process/moduleSync.svelte'
+import { forageStorage, saveDb, setEntitySyncBaseline, requestImmediateSave, checkCharOrder } from './globalApi.svelte'
+import { convertStubsToPlaceholders, saveChatToServer } from './storage/chatStorage'
+import { markChatWorkingCopyDirty } from './storage/chatWorkingCopy'
+import { startSyncReceiver } from './syncReceiver.svelte'
+import { purgeOrphanAssets } from './storage/orphanAssets'
+import { isPrivacyGuardActive } from './platform'
+import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte'
+import { getBackupPolicy, listSnapshots, type BackupSchedule } from './drive/backupSettings'
+import { startIdleLock } from './privacyGuardIdleLock'
+import { chatProcessState } from './process/index.svelte'
+import { migrateRealmMutes } from './realmMute'
 import {
     applyPluginMemoryDecision,
     getPluginStorageWarningBytes,
     requestPluginMemoryDecision,
-} from './plugins/pluginMemorySafety.svelte';
-import { ensureCharacterDefaults } from "./blankCharacter";
+} from './plugins/pluginMemorySafety.svelte'
+import { ensureCharacterDefaults } from './blankCharacter'
 
 async function configurePluginStartupMemoryGuard() {
     const thresholdBytes = getPluginStorageWarningBytes()
@@ -64,7 +63,7 @@ export async function loadData() {
             {
                 await forageStorage.Init()
 
-                LoadingStatusState.text = "Loading Local Save File..."
+                LoadingStatusState.text = 'Loading Local Save File...'
                 await configurePluginStartupMemoryGuard()
                 const projection = await forageStorage.getBootstrapDatabase<Database>()
                 if (projection.database === null) {
@@ -87,7 +86,7 @@ export async function loadData() {
                     cn: 'cn',
                     vi: 'vi',
                     es: 'es',
-                    zh: 'zh-Hant'
+                    zh: 'zh-Hant',
                 }
                 const mappedLanguage = browserLanguageMap[browserLangShort]
                 if (mappedLanguage) {
@@ -108,11 +107,11 @@ export async function loadData() {
                 forageStorage.markBootstrapApplied(persisted.revision)
             }
             startModuleSync()
-            LoadingStatusState.text = "Loading Plugins..."
+            LoadingStatusState.text = 'Loading Plugins...'
             try {
                 await loadPlugins()
-            } catch (error) { }
-            LoadingStatusState.text = "Checking For Format Update..."
+            } catch {}
+            LoadingStatusState.text = 'Checking For Format Update...'
             const createdChatCharacterIds = await checkNewFormat()
 
             {
@@ -122,9 +121,9 @@ export async function loadData() {
                 }
             }
 
-            const db = getDatabase();
+            const db = getDatabase()
 
-            LoadingStatusState.text = "Updating States..."
+            LoadingStatusState.text = 'Updating States...'
             updateColorScheme()
             updateTextThemeAndCSS()
             updateAnimationDurationMultiplier()
@@ -138,8 +137,11 @@ export async function loadData() {
             try {
                 const settings = await getBackupPolicy()
                 let scheduledBackupRan = false
-                try { scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule) }
-                catch (err) { console.warn('[bootstrap] scheduled backup failed:', err) }
+                try {
+                    scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule)
+                } catch (err) {
+                    console.warn('[bootstrap] scheduled backup failed:', err)
+                }
                 if (!scheduledBackupRan && settings.bootReminder) await maybeRunBootBackupReminder()
             } catch (err) {
                 console.warn('[bootstrap] startup backup check failed:', err)
@@ -179,8 +181,6 @@ export async function loadData() {
         }
     }
 }
-
-
 
 function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}): Promise<Response> {
     return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
@@ -255,9 +255,9 @@ async function maybeRunBootBackupReminder() {
         }
     } catch {}
 
-    const insufficient = (estimate != null && free != null && estimate > free)
+    const insufficient = estimate != null && free != null && estimate > free
 
-    const mode = await new Promise<'skip' | 'snapshot' | 'full'>((resolve) => {
+    const mode = await new Promise<'skip' | 'snapshot' | 'full'>(resolve => {
         overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
     })
     if (mode === 'skip') return
@@ -271,184 +271,188 @@ async function maybeRunBootBackupReminder() {
 
 function updateErrorHandling() {
     const errorHandler = (event: ErrorEvent) => {
-        console.error(event.error);
-        if(!(event.error?.target instanceof Worker)){
-            alertError(event.error);
+        console.error(event.error)
+        if (!(event.error?.target instanceof Worker)) {
+            alertError(event.error)
         }
-    };
+    }
     const rejectHandler = (event: PromiseRejectionEvent) => {
-        console.error(event.reason);
-        alertError(event.reason);
-    };
-    window.addEventListener('error', errorHandler);
-    window.addEventListener('unhandledrejection', rejectHandler);
+        console.error(event.reason)
+        alertError(event.reason)
+    }
+    window.addEventListener('error', errorHandler)
+    window.addEventListener('unhandledrejection', rejectHandler)
 }
 
 // New chat bodies must wait until saveDb installs dirty tracking.
 async function checkNewFormat(): Promise<string[]> {
-    let db = getDatabase();
+    const db = getDatabase()
 
-    db.characters = db.characters.filter(Boolean);
-    const chatless = db.characters.filter(character => !character.chats?.length);
-    db.characters = db.characters.map(ensureCharacterDefaults);
+    db.characters = db.characters.filter(Boolean)
+    const chatless = db.characters.filter(character => !character.chats?.length)
+    db.characters = db.characters.map(ensureCharacterDefaults)
 
     const removedGroupChats = purgeUnsupportedGroupChats(db)
     if (removedGroupChats > 0) {
-        console.warn(`[bootstrap] Removed ${removedGroupChats} unsupported group chat entr${removedGroupChats === 1 ? 'y' : 'ies'} from database`)
+        console.warn(
+            `[bootstrap] Removed ${removedGroupChats} unsupported group chat entr${removedGroupChats === 1 ? 'y' : 'ies'} from database`,
+        )
     }
 
-    db.modules = await Promise.all((db.modules ?? []).map(async (v) => {
-        if (v?.lorebook) {
-            if (!Array.isArray(v.lorebook)) {
-                console.error('Critical: Invalid lorebook format detected in module');
-                console.error('Module data:', JSON.stringify(v, null, 2));
-                
-                alertError(language.bootstrap.dataCorruptionDetected(v.name || 'Unknown', typeof v.lorebook));
-                await waitAlert();
+    db.modules = await Promise.all(
+        (db.modules ?? []).map(async v => {
+            if (v?.lorebook) {
+                if (!Array.isArray(v.lorebook)) {
+                    console.error('Critical: Invalid lorebook format detected in module')
+                    console.error('Module data:', JSON.stringify(v, null, 2))
 
-                const shouldReport = await alertConfirm(language.bootstrap.reportErrorQuestion);
-                
-                if (shouldReport) {
-                    try {
-                        // Keep diagnostics bounded and exclude chat content.
-                        const diagnosticInfo = {
-                            timestamp: new Date().toISOString(),
-                            moduleName: v.name || 'Unknown',
-                            lorebookType: typeof v.lorebook,
-                            lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
-                            isArray: Array.isArray(v.lorebook),
-                            keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
-                            formatVersion: db.formatversion || 'Unknown'
-                        };
-                        
-                        const reportData = JSON.stringify(diagnosticInfo, null, 2);
-                        await alertMd(language.bootstrap.diagnosticInformation(reportData));
-                        await waitAlert();
-                        
-                        if (isDebugEnabled()) {
-                            console.debug('Diagnostic information for developers:', diagnosticInfo);
+                    alertError(language.bootstrap.dataCorruptionDetected(v.name || 'Unknown', typeof v.lorebook))
+                    await waitAlert()
+
+                    const shouldReport = await alertConfirm(language.bootstrap.reportErrorQuestion)
+
+                    if (shouldReport) {
+                        try {
+                            // Keep diagnostics bounded and exclude chat content.
+                            const diagnosticInfo = {
+                                timestamp: new Date().toISOString(),
+                                moduleName: v.name || 'Unknown',
+                                lorebookType: typeof v.lorebook,
+                                lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
+                                isArray: Array.isArray(v.lorebook),
+                                keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
+                                formatVersion: db.formatversion || 'Unknown',
+                            }
+
+                            const reportData = JSON.stringify(diagnosticInfo, null, 2)
+                            await alertMd(language.bootstrap.diagnosticInformation(reportData))
+                            await waitAlert()
+
+                            if (isDebugEnabled()) {
+                                console.debug('Diagnostic information for developers:', diagnosticInfo)
+                            }
+                        } catch (reportError) {
+                            console.error('Failed to generate diagnostic report:', reportError)
                         }
-                    } catch (reportError) {
-                        console.error('Failed to generate diagnostic report:', reportError);
                     }
-                }
-                
-                const shouldReset = await alertConfirm(language.bootstrap.resetLorebookQuestion);
-                
-                if (shouldReset) {
-                    v.lorebook = [];
-                    if (isDebugEnabled()) {
-                        console.debug('Lorebook reset to empty array by user choice');
+
+                    const shouldReset = await alertConfirm(language.bootstrap.resetLorebookQuestion)
+
+                    if (shouldReset) {
+                        v.lorebook = []
+                        if (isDebugEnabled()) {
+                            console.debug('Lorebook reset to empty array by user choice')
+                        }
+                    } else {
+                        console.warn('User chose to keep corrupted lorebook data')
                     }
                 } else {
-                    console.warn('User chose to keep corrupted lorebook data');
+                    v.lorebook = updateLorebooks(v.lorebook)
                 }
-            } else {
-                v.lorebook = updateLorebooks(v.lorebook);
             }
-        }
-        return v
-    }));
-    
-    db.modules = db.modules.filter((v) => {
-        return v !== null && v !== undefined;
-    });
+            return v
+        }),
+    )
 
-    db.personas = (db.personas ?? []).map((v) => {
-        v.id ??= createEntityId()
-        return v
-    }).filter((v) => {
-        return v !== null && v !== undefined;
-    });
+    db.modules = db.modules.filter(v => {
+        return v !== null && v !== undefined
+    })
+
+    db.personas = (db.personas ?? [])
+        .map(v => {
+            v.id ??= createEntityId()
+            return v
+        })
+        .filter(v => {
+            return v !== null && v !== undefined
+        })
 
     if (!db.formatversion) {
         function checkClean(data: string) {
-
-            if (data.startsWith('assets') || (data.length < 3)) {
+            if (data.startsWith('assets') || data.length < 3) {
                 return data
-            }
-            else {
-                const d = 'assets/' + (data.replace(/\\/g, '/').split('assets/')[1])
+            } else {
+                const d = 'assets/' + data.replace(/\\/g, '/').split('assets/')[1]
                 if (!d) {
                     return data
                 }
-                return d;
+                return d
             }
         }
 
-        db.customBackground = checkClean(db.customBackground);
-        db.userIcon = checkClean(db.userIcon);
+        db.customBackground = checkClean(db.customBackground)
+        db.userIcon = checkClean(db.userIcon)
 
         for (let i = 0; i < db.characters.length; i++) {
             if (db.characters[i].image) {
-                db.characters[i].image = checkClean(db.characters[i].image);
+                db.characters[i].image = checkClean(db.characters[i].image)
             }
             if (db.characters[i].emotionImages) {
                 for (let i2 = 0; i2 < db.characters[i].emotionImages.length; i2++) {
                     if (db.characters[i].emotionImages[i2] && db.characters[i].emotionImages[i2].length >= 2) {
-                        db.characters[i].emotionImages[i2][1] = checkClean(db.characters[i].emotionImages[i2][1]);
+                        db.characters[i].emotionImages[i2][1] = checkClean(db.characters[i].emotionImages[i2][1])
                     }
                 }
             }
         }
 
-        db.formatversion = 2;
+        db.formatversion = 2
     }
-    if (db.formatversion < 3) db.formatversion = 3;
+    if (db.formatversion < 3) db.formatversion = 3
     if (db.formatversion < 4) {
-        db.formatversion = 4;
+        db.formatversion = 4
     }
     if (db.formatversion < 5) {
         if (db.loreBookToken < 8000) {
-            db.loreBookToken = 8000;
+            db.loreBookToken = 8000
         }
-        db.formatversion = 5;
+        db.formatversion = 5
     }
     if (!db.characterOrder) {
-        db.characterOrder = [];
+        db.characterOrder = []
     }
     if (db.mainPrompt === oldMainPrompt) {
-        db.mainPrompt = defaultMainPrompt;
+        db.mainPrompt = defaultMainPrompt
     }
     if (db.mainPrompt === oldJailbreak) {
-        db.mainPrompt = defaultJailbreak;
+        db.mainPrompt = defaultJailbreak
     }
-    const trashCleanupTime = Date.now();
-    db.characters = db.characters.filter(character =>
-        !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime));
-    setDatabase(db);
-    checkCharOrder();
+    const trashCleanupTime = Date.now()
+    db.characters = db.characters.filter(
+        character => !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime),
+    )
+    setDatabase(db)
+    checkCharOrder()
 
-    const validDraftKeys = new Set<string>();
+    const validDraftKeys = new Set<string>()
     for (const char of db.characters) {
-        if (!char?.chaId) continue;
+        if (!char?.chaId) continue
         for (const chat of char.chats ?? []) {
-            if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id));
+            if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
         }
     }
-    void sweepOrphanDrafts(validDraftKeys);
-    return chatless.map(character => character.chaId);
+    void sweepOrphanDrafts(validDraftKeys)
+    return chatless.map(character => character.chaId)
 }
 
 async function saveCreatedChats(characterIds: string[]): Promise<void> {
-    const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId));
+    const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId))
     for (const character of characters) {
-        const chat = character.chats[0];
-        markChatWorkingCopyDirty(character.chaId, chat.id);
-        await saveChatToServer(character.chaId, chat.id, chat);
+        const chat = character.chats[0]
+        markChatWorkingCopyDirty(character.chaId, chat.id)
+        await saveChatToServer(character.chaId, chat.id, chat)
     }
     if (characters.length) {
-        await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true });
+        await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true })
     }
 }
 
 async function cleanChunks() {
     const db = getDatabase()
-    if(db.autoCleanAssets === true){
+    if (db.autoCleanAssets === true) {
         try {
             await purgeOrphanAssets()
-        }
-        catch(error){
+        } catch (error) {
             console.warn('[bootstrap] automatic orphan asset cleanup failed:', error)
         }
     }

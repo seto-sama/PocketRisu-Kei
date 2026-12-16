@@ -31,10 +31,7 @@ type ActionContext = {
     outputVar: (effect: TriggerV2Effect) => string
 }
 
-export function buildTriggerAction(
-    effect: TriggerV2Effect,
-    context: ActionContext,
-): TriggerTypedAction | undefined {
+export function buildTriggerAction(effect: TriggerV2Effect, context: ActionContext): TriggerTypedAction | undefined {
     const read = (field = 'value', typeField = `${field}Type`) => context.read(effect, field, typeField)
     const outputVar = () => context.outputVar(effect)
     switch (effect.type) {
@@ -112,7 +109,7 @@ export function canExecuteTriggerAction(action: TriggerTypedAction, lowLevelAcce
 export function normalizeTriggerActionResult(action: TriggerTypedAction, result: unknown): string {
     if (action.kind === 'provider.llm') {
         if (result && typeof result === 'object') {
-            const value = result as { success?: boolean, result?: unknown }
+            const value = result as { success?: boolean; result?: unknown }
             return value.success === false ? 'null' : String(value.result ?? 'null')
         }
         return String(result ?? 'null')

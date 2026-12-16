@@ -28,9 +28,9 @@ export function settingsMenuKey(route: number): string {
 export function normalizeSettingsMenuOrder(value: unknown): string[] {
     if (!Array.isArray(value)) return [...DEFAULT_SETTINGS_MENU_ORDER]
 
-    const normalized = [...new Set(value.filter(
-        (key): key is string => typeof key === 'string' && settingsMenuKeys.has(key),
-    ))]
+    const normalized = [
+        ...new Set(value.filter((key): key is string => typeof key === 'string' && settingsMenuKeys.has(key))),
+    ]
     for (const key of DEFAULT_SETTINGS_MENU_ORDER) {
         if (!normalized.includes(key)) normalized.push(key)
     }

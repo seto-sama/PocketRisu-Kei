@@ -1,28 +1,28 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils';
-    import { untrack } from 'svelte';
-    import Input from '../../UI/components/Input.svelte';
-    import Combobox from '../../UI/components/Combobox.svelte';
-    import Help from 'src/lib/Others/Help.svelte';
-    import SettingItemRow from './SettingItemRow.svelte';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+    import { untrack } from 'svelte'
+    import Input from '../../UI/components/Input.svelte'
+    import Combobox from '../../UI/components/Combobox.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import SettingItemRow from './SettingItemRow.svelte'
 
     interface Props {
-        item: SettingItem;
-        ctx: SettingContext;
+        item: SettingItem
+        ctx: SettingContext
     }
 
-    let { item, ctx }: Props = $props();
+    let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx));
-    let suggestions = $derived(item.options?.suggestions ?? []);
+    let localValue = $derived(getSettingValue(item, ctx) as string)
+    let suggestions = $derived(item.options?.suggestions ?? [])
 
     function commitValue(val: string) {
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
-                setSettingValue(item, val, ctx);
+                setSettingValue(item, val, ctx)
             }
-        });
+        })
     }
 </script>
 
@@ -56,7 +56,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any}/>{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     {#if suggestions.length > 0 && !item.options?.hideText}
         <Combobox

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ db: {} as any, confirm: vi.fn() }))
-vi.mock('./stores.svelte', () => ({ DBState: { get db() { return mocks.db } } }))
+vi.mock('./stores.svelte', () => ({
+    DBState: {
+        get db() {
+            return mocks.db
+        },
+    },
+}))
 vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('./alert.svelte', () => ({ alertConfirm: mocks.confirm, notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
@@ -40,11 +46,19 @@ describe('removeWithUndo', () => {
             characters: [],
             activePromptPresetId: 'p1',
             presetRegex: [{ comment: 'keep' }, { comment: 'drop' }],
-            botPresets: [{ id: 'p1', regex: [] }, { id: 'p2', regex: [] }],
+            botPresets: [
+                { id: 'p1', regex: [] },
+                { id: 'p2', regex: [] },
+            ],
         }
-        await removeWithUndo([mocks.db.presetRegex], () => {
-            mocks.db.presetRegex = mocks.db.presetRegex.slice(0, 1)
-        }, 'removed', 'confirm?')
+        await removeWithUndo(
+            [mocks.db.presetRegex],
+            () => {
+                mocks.db.presetRegex = mocks.db.presetRegex.slice(0, 1)
+            },
+            'removed',
+            'confirm?',
+        )
         mocks.db.botPresets[0].regex = mocks.db.presetRegex
         mocks.db.activePromptPresetId = 'p2'
         mocks.db.presetRegex = []
@@ -55,13 +69,28 @@ describe('removeWithUndo', () => {
     })
 
     it('restores an entry even after another entry in the same list was edited', async () => {
-        mocks.db = { modules: [], characters: [{ chaId: 'a', globalLore: [{ id: 'x', key: 'x' }, { id: 'y', key: 'y' }], chats: [] }] }
+        mocks.db = {
+            modules: [],
+            characters: [
+                {
+                    chaId: 'a',
+                    globalLore: [
+                        { id: 'x', key: 'x' },
+                        { id: 'y', key: 'y' },
+                    ],
+                    chats: [],
+                },
+            ],
+        }
         const lore = mocks.db.characters[0].globalLore
         await removeWithUndo([lore], () => lore.splice(0, 1), 'removed', 'confirm?')
         lore[0].key = 'edited'
 
         expect(await undoLastAction()).toBe(true)
-        expect(mocks.db.characters[0].globalLore).toEqual([{ id: 'x', key: 'x' }, { id: 'y', key: 'edited' }])
+        expect(mocks.db.characters[0].globalLore).toEqual([
+            { id: 'x', key: 'x' },
+            { id: 'y', key: 'edited' },
+        ])
     })
 
     it('asks first when the list is not stored yet', async () => {

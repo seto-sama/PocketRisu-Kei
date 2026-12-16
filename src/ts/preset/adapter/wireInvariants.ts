@@ -4,10 +4,7 @@ import { ModelPresetAdapterError } from './error.ts'
 import { normalizeCloudflareAiModelId } from './cloudflareEndpoint.ts'
 
 // The wire model ID bypasses customBody to prevent model or Google endpoint redirection.
-export function resolveWireModelId(
-    preset: ModelPreset,
-    options: { vendorName?: string } = {},
-): string {
+export function resolveWireModelId(preset: ModelPreset, options: { vendorName?: string } = {}): string {
     const vendorName = options.vendorName ?? 'Adapter'
     const modelId = getPresetModelIdValue(preset)
     if (typeof modelId === 'string' && modelId.length > 0) {
@@ -18,9 +15,7 @@ export function resolveWireModelId(
     throw new ModelPresetAdapterError(
         'invalid-request',
         preset.profileSnapshot.schema.some(
-            (field) =>
-                field.semantic === 'modelId'
-                || (field.semantic === undefined && field.key === 'modelId'),
+            field => field.semantic === 'modelId' || (field.semantic === undefined && field.key === 'modelId'),
         )
             ? `${vendorName} adapter requires a non-empty string modelId user value`
             : `${vendorName} adapter requires a modelId`,

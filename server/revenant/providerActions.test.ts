@@ -65,9 +65,9 @@ function harness(model = preset(), executorOptions = {}) {
             ? [{ jobId: 'main-job', workflowId: workflow.workflowId, projection: { content: 'main answer' } }]
             : [],
         claimGenerationWorkflowStep: (_id: string, key: string) => {
-            if (steps[key].status !== 'pending') return null
+            if (steps[key].status !== 'pending') return false
             steps[key].status = 'running'
-            return workflow
+            return true
         },
         updateGenerationWorkflowStep: (_id: string, key: string, update: any) => {
             transitions.push(update.status)
@@ -121,9 +121,9 @@ describe('server postprocess provider actions', () => {
             const { recipe, action } = JSON.parse(process.argv[2]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'char-1', roomId: 'room-1',
+                inputChat: recipe.chat,
                 context: {
                     kind: 'chat-generation',
-                    inputCommit: { chat: recipe.chat },
                     postprocess: { ...recipe, chat: undefined, chatPatch: [] },
                 },
                 plan: [{ key: 'trigger.output', kind: 'postprocess.trigger.output',
@@ -165,7 +165,6 @@ describe('server postprocess provider actions', () => {
             expect(output.jobs[0]).toMatchObject({ status: 'generated', jobType: 'otherAx' })
             expect(output.jobs[0].materializedAt).toBeTypeOf('number')
             expect(output.workflow.steps[0].status).toBe('running')
-            expect(output.workflow.context.inputCommit).toBeUndefined()
             expect(output.workflow.context.postprocess.chat).toBeUndefined()
             expect(output.workflow.steps[1]).toMatchObject({
                 key: 'client-action:trigger.0.provider', status: 'completed',

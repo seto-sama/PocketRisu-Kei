@@ -12,7 +12,7 @@ let component: ReturnType<typeof mount> | undefined
 
 async function showDialog(
     items: MergeConflict[],
-    { source, multiple = false }: { source?: unknown, multiple?: boolean } = {},
+    { source, multiple = false }: { source?: unknown; multiple?: boolean } = {},
 ) {
     const target = document.createElement('div')
     document.body.appendChild(target)
@@ -29,8 +29,7 @@ async function showDialog(
 }
 
 function buttonsWithText(text: string) {
-    return [...document.body.querySelectorAll('button')]
-        .filter(button => button.textContent?.trim() === text)
+    return [...document.body.querySelectorAll('button')].filter(button => button.textContent?.trim() === text)
 }
 
 function checkboxesWithLabel(label: string) {
@@ -101,10 +100,13 @@ describe('SaveConflictDialog', () => {
     })
 
     it('allows none, either side, or both sides in multiple selection mode', async () => {
-        const complete = await showDialog([
-            { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
-            { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
-        ], { multiple: true })
+        const complete = await showDialog(
+            [
+                { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
+                { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
+            ],
+            { multiple: true },
+        )
 
         const save = buttonsWithText(language.saveConflict.save)[0]
         expect(save.disabled).toBe(false)
@@ -118,8 +120,12 @@ describe('SaveConflictDialog', () => {
         expect(server.getAttribute('aria-checked')).toBe('true')
         const localRows = checkboxesWithLabel(language.saveConflict.local).slice(1)
         const serverRows = checkboxesWithLabel(language.saveConflict.server).slice(1)
-        expect([...serverRows, ...localRows].map(box => box.getAttribute('aria-checked')))
-            .toEqual(['true', 'true', 'true', 'true'])
+        expect([...serverRows, ...localRows].map(box => box.getAttribute('aria-checked'))).toEqual([
+            'true',
+            'true',
+            'true',
+            'true',
+        ])
         server.click()
         await tick()
         expect(server.getAttribute('aria-checked')).toBe('false')
@@ -131,10 +137,13 @@ describe('SaveConflictDialog', () => {
     })
 
     it('updates multiple-mode header states as individual row checkboxes change', async () => {
-        const complete = await showDialog([
-            { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
-            { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
-        ], { multiple: true })
+        const complete = await showDialog(
+            [
+                { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
+                { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
+            ],
+            { multiple: true },
+        )
 
         const server = checkboxesWithLabel(language.saveConflict.server)
         const local = checkboxesWithLabel(language.saveConflict.local)
@@ -158,9 +167,9 @@ describe('SaveConflictDialog', () => {
     })
 
     it('allows submitting no selected side in multiple mode', async () => {
-        const complete = await showDialog([
-            { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
-        ], { multiple: true })
+        const complete = await showDialog([{ path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' }], {
+            multiple: true,
+        })
 
         const save = buttonsWithText(language.saveConflict.save)[0]
         expect(save.disabled).toBe(false)
@@ -182,7 +191,15 @@ describe('SaveConflictDialog', () => {
     })
 
     it('shows one context line and expands hidden context without changing the selected version', async () => {
-        const server = ['Hidden start', 'Earlier context', 'Context before', 'Server change', 'Context after', 'Later context', 'Hidden end']
+        const server = [
+            'Hidden start',
+            'Earlier context',
+            'Context before',
+            'Server change',
+            'Context after',
+            'Later context',
+            'Hidden end',
+        ]
         const local = [...server]
         local[3] = 'Local change'
         const complete = await showDialog([
@@ -196,7 +213,9 @@ describe('SaveConflictDialog', () => {
         expect(document.body.textContent).not.toContain('Later context')
 
         buttonsWithText(language.saveConflict.useLocal)[0].click()
-        const expand = document.body.querySelector<HTMLButtonElement>(`button[title="${language.promptDiff.expandHiddenLines}"]`)!
+        const expand = document.body.querySelector<HTMLButtonElement>(
+            `button[title="${language.promptDiff.expandHiddenLines}"]`,
+        )!
         expand.click()
         await tick()
 
@@ -209,13 +228,20 @@ describe('SaveConflictDialog', () => {
 
     it('uses translated field names and keeps message names and roles outside the compared body', async () => {
         const source = { message: [{ chatId: 'message', name: 'Speaker', role: 'char', data: 'My message' }] }
-        await showDialog([
-            { path: ['note'], base: 'Before', local: 'My note', server: 'Server note' },
-            { path: ['savedToggleValues', 'toggle_prompt'], base: 'A', local: 'B', server: 'C' },
-            { path: ['description'], base: 'Before', local: 'My description', server: 'Server description' },
-            { path: ['message', { key: 'chatId', value: 'message' }], base: {},
-                local: source.message[0], server: { ...source.message[0], data: 'Server message', disabled: true } },
-        ], { source })
+        await showDialog(
+            [
+                { path: ['note'], base: 'Before', local: 'My note', server: 'Server note' },
+                { path: ['savedToggleValues', 'toggle_prompt'], base: 'A', local: 'B', server: 'C' },
+                { path: ['description'], base: 'Before', local: 'My description', server: 'Server description' },
+                {
+                    path: ['message', { key: 'chatId', value: 'message' }],
+                    base: {},
+                    local: source.message[0],
+                    server: { ...source.message[0], data: 'Server message', disabled: true },
+                },
+            ],
+            { source },
+        )
         await expect.poll(() => document.body.textContent).toContain('Server message')
 
         expect(document.body.textContent).toContain(language.authorNote)

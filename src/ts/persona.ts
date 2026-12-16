@@ -1,14 +1,14 @@
 import { Buffer } from 'buffer'
-import { getDatabase } from "./storage/database.svelte"
-import { selectSingleImageFile, selectSingleImportFile } from "./util"
-import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert.svelte"
-import { AppendableBuffer, requestImmediateSave, saveAsset } from "./globalApi.svelte"
-import { exportPresetFile } from "./preset/export"
-import { language } from "src/lang"
-import { reencodeImage } from "./process/files/inlays"
-import { PngChunk } from "./pngChunk"
-import { readAvatarImageOrDefault } from "./avatarImage"
-import { appendPresetItem, movePresetItem, removePresetItem, reorderPresetSubset } from "./preset/collection"
+import { getDatabase } from './storage/database.svelte'
+import { selectSingleImageFile, selectSingleImportFile } from './util'
+import { alertConfirm, alertError, notifySuccess, notifyError } from './alert.svelte'
+import { AppendableBuffer, requestImmediateSave, saveAsset } from './globalApi.svelte'
+import { exportPresetFile } from './preset/export'
+import { language } from 'src/lang'
+import { reencodeImage } from './process/files/inlays'
+import { PngChunk } from './pngChunk'
+import { readAvatarImageOrDefault } from './avatarImage'
+import { appendPresetItem, movePresetItem, removePresetItem, reorderPresetSubset } from './preset/collection'
 import { createEntityId } from './id'
 import { withPresetUndo } from './preset/undo'
 
@@ -18,7 +18,7 @@ export async function selectUserImg() {
         return
     }
     const img = selected.data
-    let db = getDatabase()
+    const db = getDatabase()
     const imgp = await saveAsset(img)
     db.userIcon = imgp
     db.personas[db.selectedPersona] = {
@@ -27,12 +27,12 @@ export async function selectUserImg() {
         icon: db.userIcon,
         personaPrompt: db.personaPrompt,
         note: db.userNote,
-        id: db.personas[db.selectedPersona].id ?? createEntityId()
+        id: db.personas[db.selectedPersona].id ?? createEntityId(),
     }
 }
 
 export function saveUserPersona() {
-    let db = getDatabase()
+    const db = getDatabase()
     db.personas[db.selectedPersona].name = db.username
     db.personas[db.selectedPersona].icon = db.userIcon
     db.personas[db.selectedPersona].personaPrompt = db.personaPrompt
@@ -43,7 +43,7 @@ export function changeUserPersona(id: number, save: 'save' | 'noSave' = 'save') 
     if (save === 'save') {
         saveUserPersona()
     }
-    let db = getDatabase()
+    const db = getDatabase()
     const pr = db.personas[id]
     db.personaPrompt = pr.personaPrompt
     db.username = pr.name
@@ -71,8 +71,11 @@ export function reorderUserPersonas(orderedIndexes: number[]) {
     const db = getDatabase()
     if (orderedIndexes.length !== db.personas.length) return
     const uniqueIndexes = new Set(orderedIndexes)
-    if (uniqueIndexes.size !== db.personas.length
-        || orderedIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= db.personas.length)) return
+    if (
+        uniqueIndexes.size !== db.personas.length ||
+        orderedIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= db.personas.length)
+    )
+        return
 
     saveUserPersona()
     const orderedIds = orderedIndexes.map(index => db.personas[index].id)
@@ -97,7 +100,7 @@ export async function deleteUserPersona(index: number) {
     const db = getDatabase()
     const persona = db.personas[index]
     if (!persona || db.personas.length === 1) return false
-    if (!await alertConfirm(language.deleteConfirm(persona.name))) return false
+    if (!(await alertConfirm(language.deleteConfirm(persona.name)))) return false
 
     saveUserPersona()
     const result = removePresetItem(db.personas, db.selectedPersona, index)
@@ -131,10 +134,10 @@ export async function exportUserPersona(personaIndex: number) {
     let img = await readAvatarImageOrDefault(icon)
 
     img = (await PngChunk.write(await reencodeImage(img), {
-        "persona": Buffer.from(JSON.stringify(card)).toString('base64')
+        persona: Buffer.from(JSON.stringify(card)).toString('base64'),
     })) as Uint8Array
 
-    await exportPresetFile(`${name.replace(/[<>:"/\\|?*\.\,]/g, "")}_export.png`, img)
+    await exportPresetFile(`${name.replace(/[<>:"/\\|?*.,]/g, '')}_export.png`, img)
 }
 
 export async function importUserPersona() {
@@ -144,7 +147,7 @@ export async function importUserPersona() {
             return
         }
         const readGenerator = PngChunk.readGenerator(v.data)
-        let decoded: string | undefined;
+        let decoded: string | undefined
 
         for await (const chunk of readGenerator) {
             if (chunk && !(chunk instanceof AppendableBuffer) && chunk.key === 'persona') {
@@ -165,13 +168,13 @@ export async function importUserPersona() {
             return
         }
         if (data?.name && data.personaPrompt) {
-            let db = getDatabase()
+            const db = getDatabase()
             db.personas = appendPresetItem(db.personas, {
                 name: data.name,
                 icon: await saveAsset(await reencodeImage(v.data)),
                 personaPrompt: data.personaPrompt,
                 note: data.note,
-                id: createEntityId()
+                id: createEntityId(),
             }).items
             notifySuccess(language.successImport)
         } else {

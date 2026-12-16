@@ -20,13 +20,16 @@ export function jsonResponse(body: unknown, init: { status?: number } = {}): Res
 export function sseResponse(chunks: string[]): Response {
     const encoder = new TextEncoder()
     const remaining = chunks.values()
-    return new Response(new ReadableStream<Uint8Array>({
-        pull(controller) {
-            const next = remaining.next()
-            if (next.done) controller.close()
-            else controller.enqueue(encoder.encode(next.value))
-        },
-    }), { headers: { 'Content-Type': 'text/event-stream' } })
+    return new Response(
+        new ReadableStream<Uint8Array>({
+            pull(controller) {
+                const next = remaining.next()
+                if (next.done) controller.close()
+                else controller.enqueue(encoder.encode(next.value))
+            },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+    )
 }
 
 export function captureFetch(response: Response | ((call: CapturedCall) => Response)): {
@@ -57,7 +60,8 @@ export function decodingFetch(fetchImpl: typeof fetch): typeof fetch {
         const encoder = new TextEncoder()
         const body = new ReadableStream<Uint8Array>({
             start(controller) {
-                const emit = (event: DecodedChatEvent) => controller.enqueue(encoder.encode(encodeDecodedChatEvent(event)))
+                const emit = (event: DecodedChatEvent) =>
+                    controller.enqueue(encoder.encode(encodeDecodedChatEvent(event)))
                 void decodeAdapterResponseBody(decoder, source, emit)
                     .catch(error => emit(decodedChatErrorEvent(error)))
                     .finally(() => controller.close())

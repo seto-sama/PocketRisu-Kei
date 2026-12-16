@@ -28,14 +28,7 @@
         configure?: () => void
     }
 
-    let {
-        open = $bindable(false),
-        selectedIndex,
-        onSelect,
-        onAdded,
-        onDeleted,
-        configure,
-    }: Props = $props()
+    let { open = $bindable(false), selectedIndex, onSelect, onAdded, onDeleted, configure }: Props = $props()
 
     let selectedFolder = $state('all')
     const presets = $derived(DBState.db.translatorPresets ?? [])
@@ -74,7 +67,7 @@
             return
         }
         const target = presets[index]
-        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
+        if (!target || !(await alertConfirm(language.deleteConfirm(target.name)))) return
         const removed = withPresetUndo(['translatorPresets'], () => removeTranslatorPreset(DBState.db, index))
         if (removed) onDeleted?.(target)
     }
@@ -92,13 +85,21 @@
         bind:selectedFolder
         bind:open
         {configure}
-        onFoldersChange={(tags) => { DBState.db.translatorPresetTags = tags }}
-        onAssignItem={(index, tagId) => { DBState.db.translatorPresets = toggleItemTag(presets, index, tagId) }}
-        onDeleteFolder={(tagId) => { DBState.db.translatorPresets = removeTagFromItems(presets, tagId) }}
-        onMoveItem={(fromIndex, toIndex) => { moveTranslatorPreset(DBState.db, fromIndex, toIndex) }}
+        onFoldersChange={tags => {
+            DBState.db.translatorPresetTags = tags
+        }}
+        onAssignItem={(index, tagId) => {
+            DBState.db.translatorPresets = toggleItemTag(presets, index, tagId)
+        }}
+        onDeleteFolder={tagId => {
+            DBState.db.translatorPresets = removeTagFromItems(presets, tagId)
+        }}
+        onMoveItem={(fromIndex, toIndex) => {
+            moveTranslatorPreset(DBState.db, fromIndex, toIndex)
+        }}
         onDuplicateItem={duplicate}
         onDeleteItem={remove}
-        onExportItem={(index) => exportPreset('translator', index)}
+        onExportItem={index => exportPreset('translator', index)}
         selectedItemIndex={selectedIndex ?? DBState.db.translatorPresetId}
         onSelectItem={select}
         itemRenameable

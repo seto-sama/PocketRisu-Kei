@@ -19,23 +19,16 @@ export interface UsagePricingInput {
 }
 
 function tokens(value: number | undefined): number {
-    return typeof value === 'number' && Number.isFinite(value)
-        ? Math.max(0, Math.round(value))
-        : 0
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
 }
 
 function finiteCost(value: number | undefined): number | undefined {
-    return typeof value === 'number' && Number.isFinite(value) && value >= 0
-        ? value
-        : undefined
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
-function providerByApiHost(
-    catalog: ModelsDevCatalog,
-    provider: string,
-): ModelsDevProvider | undefined {
+function providerByApiHost(catalog: ModelsDevCatalog, provider: string): ModelsDevProvider | undefined {
     const normalized = provider.toLowerCase()
-    return Object.values(catalog).find((candidate) => {
+    return Object.values(catalog).find(candidate => {
         if (!candidate.api) return false
         try {
             return new URL(candidate.api).hostname.toLowerCase() === normalized
@@ -53,17 +46,14 @@ export function findModelsDevCost(
     if (!catalog || !providerId || !modelId) return undefined
 
     const normalizedProvider = providerId.toLowerCase()
-    const provider = catalog[normalizedProvider]
-        ?? providerByApiHost(catalog, normalizedProvider)
+    const provider = catalog[normalizedProvider] ?? providerByApiHost(catalog, normalizedProvider)
     if (!provider) return undefined
 
     const exact = provider.models[modelId]?.cost
     if (exact) return exact
 
     const normalizedModel = modelId.toLowerCase()
-    return Object.values(provider.models)
-        .find((model) => model.id.toLowerCase() === normalizedModel)
-        ?.cost
+    return Object.values(provider.models).find(model => model.id.toLowerCase() === normalizedModel)?.cost
 }
 
 function selectContextCost(cost: ModelsDevCost, promptTokens: number): ModelsDevBaseCost {
@@ -72,9 +62,7 @@ function selectContextCost(cost: ModelsDevCost, promptTokens: number): ModelsDev
 
     for (const tier of cost.tiers ?? []) {
         const threshold = tier.tier?.size
-        if (Number.isFinite(threshold)
-            && promptTokens > threshold
-            && threshold > selectedThreshold) {
+        if (Number.isFinite(threshold) && promptTokens > threshold && threshold > selectedThreshold) {
             selected = tier
             selectedThreshold = threshold
         }
@@ -104,14 +92,8 @@ export function estimateModelsDevUsageCost(
     const promptTokens = tokens(usage.promptTokens)
     const completionTokens = tokens(usage.completionTokens)
     const reasoningTokens = Math.min(completionTokens, tokens(usage.reasoningTokens))
-    const cachedReadTokens = Math.min(
-        promptTokens,
-        tokens(usage.cachedTokens) + tokens(usage.cacheReadTokens),
-    )
-    const cacheWriteTokens = Math.min(
-        promptTokens - cachedReadTokens,
-        tokens(usage.cacheCreationTokens),
-    )
+    const cachedReadTokens = Math.min(promptTokens, tokens(usage.cachedTokens) + tokens(usage.cacheReadTokens))
+    const cacheWriteTokens = Math.min(promptTokens - cachedReadTokens, tokens(usage.cacheCreationTokens))
     const uncachedTokens = promptTokens - cachedReadTokens - cacheWriteTokens
     const rates = selectContextCost(cost, promptTokens)
     const inputRate = finiteCost(rates.input)
@@ -121,16 +103,13 @@ export function estimateModelsDevUsageCost(
     const cacheWriteRate = finiteCost(rates.cache_write) ?? inputRate
     const reasoningRate = finiteCost(rates.reasoning) ?? outputRate
 
-    const outputTokens = rates.reasoning === undefined
-        ? completionTokens
-        : completionTokens - reasoningTokens
-    const costPerMillion = (
-        uncachedTokens * inputRate
-        + cachedReadTokens * cacheReadRate
-        + cacheWriteTokens * cacheWriteRate
-        + outputTokens * outputRate
-        + reasoningTokens * reasoningRate
-    )
+    const outputTokens = rates.reasoning === undefined ? completionTokens : completionTokens - reasoningTokens
+    const costPerMillion =
+        uncachedTokens * inputRate +
+        cachedReadTokens * cacheReadRate +
+        cacheWriteTokens * cacheWriteRate +
+        outputTokens * outputRate +
+        reasoningTokens * reasoningRate
     const discount = isHalfPriceTier(usage.serviceTier) ? 0.5 : 1
-    return costPerMillion * discount / 1_000_000
+    return (costPerMillion * discount) / 1_000_000
 }

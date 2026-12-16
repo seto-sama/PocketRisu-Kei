@@ -6,27 +6,21 @@ const serverOwnedCharacterFields = new Set(persistenceShape.serverOwnedCharacter
 const serverOwnedRootFields = persistenceShape.serverOwnedRootFields as Record<string, string[]>
 
 function getServerOwnedRootFields(key: string) {
-    return Object.prototype.hasOwnProperty.call(serverOwnedRootFields, key)
-        ? serverOwnedRootFields[key]
-        : undefined
+    return Object.prototype.hasOwnProperty.call(serverOwnedRootFields, key) ? serverOwnedRootFields[key] : undefined
 }
 
 export function isClientWritableCharacterField(key: string): boolean {
     return !nonPersistentCharacterFields.has(key) && !serverOwnedCharacterFields.has(key)
 }
 
-export function characterToPersistentShape<T extends Record<string, any>>(character: T): Omit<T, 'chatPage'> {
+export function characterToPersistentShape<T extends object>(character: T): Omit<T, 'chatPage'> {
     const persistent = { ...character }
     for (const key of nonPersistentCharacterFields) delete persistent[key]
     return persistent
 }
 
 /** Read only browser-owned root values inside a reactive dependency tracker. */
-export function visitClientWritableRootValues(
-    key: string,
-    value: any,
-    visit: (value: any) => void,
-) {
+export function visitClientWritableRootValues(key: string, value: unknown, visit: (value: unknown) => void) {
     const serverOwned = getServerOwnedRootFields(key)
     if (!serverOwned || !value || typeof value !== 'object') {
         visit(value)
@@ -38,7 +32,7 @@ export function visitClientWritableRootValues(
 }
 
 /** Keep server-owned values fixed to the patch baseline while diffing. */
-export function rootValueWithServerBaseline(key: string, value: any, baseline: any) {
+export function rootValueWithServerBaseline(key: string, value: unknown, baseline: unknown) {
     const serverOwned = getServerOwnedRootFields(key)
     if (!serverOwned) return value
     const next = value && typeof value === 'object' ? { ...value } : {}
@@ -52,8 +46,8 @@ export function rootValueWithServerBaseline(key: string, value: any, baseline: a
     return next
 }
 
-export function characterWithServerBaseline(character: any, baseline: any) {
-    const next = characterToPersistentShape(character) as Record<string, any>
+export function characterWithServerBaseline(character: object, baseline: unknown) {
+    const next = characterToPersistentShape(character) as Record<string, unknown>
     for (const key of serverOwnedCharacterFields) {
         if (baseline && Object.prototype.hasOwnProperty.call(baseline, key)) {
             next[key] = baseline[key]

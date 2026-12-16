@@ -29,11 +29,7 @@ import {
     type GeminiCacheStateEntry,
     type ResolvedGeminiCacheConfig,
 } from './geminiContextCache'
-import {
-    beginGeminiCacheTurn,
-    resetGeminiCacheWiringRuntime,
-    settleGeminiCacheTasks,
-} from './geminiCacheWiring'
+import { beginGeminiCacheTurn, resetGeminiCacheWiringRuntime, settleGeminiCacheTasks } from './geminiCacheWiring'
 import type { AdapterCacheContext } from '../adapter/types'
 
 const STORAGE_KEY = 'pocketRisuGeminiCacheState'
@@ -106,13 +102,15 @@ describe('resolveGeminiCacheConfig', () => {
     })
 
     test('overrides apply; non-positive values fall back to defaults', () => {
-        expect(resolveGeminiCacheConfig({
-            enabled: true,
-            ttlSec: 1200,
-            extendTtlOnHit: false,
-            minPromptTokens: 0,
-            growthTokens: -5,
-        })).toEqual({
+        expect(
+            resolveGeminiCacheConfig({
+                enabled: true,
+                ttlSec: 1200,
+                extendTtlOnHit: false,
+                minPromptTokens: 0,
+                growthTokens: -5,
+            }),
+        ).toEqual({
             ttlSec: 1200,
             extendTtlOnHit: false,
             minPromptTokens: GEMINI_CACHE_DEFAULTS.minPromptTokens,
@@ -154,8 +152,10 @@ describe('hashing', () => {
 
 describe('evaluateGeminiCacheBeforeRequest', () => {
     test('no cachePoint in the request bypasses caching entirely', () => {
-        expect(evaluateGeminiCacheBeforeRequest(makePreInput({ boundaryIndex: null })))
-            .toEqual({ action: 'bypass', reason: 'no-cache-point' })
+        expect(evaluateGeminiCacheBeforeRequest(makePreInput({ boundaryIndex: null }))).toEqual({
+            action: 'bypass',
+            reason: 'no-cache-point',
+        })
     })
 
     test.each([
@@ -169,10 +169,17 @@ describe('evaluateGeminiCacheBeforeRequest', () => {
 
     test.each([
         { input: { contents: makeContents(3) }, reason: 'boundary-out-of-range', countsTowardGuard: false },
-        { input: { systemInstruction: { parts: [{ text: 'changed sys' }] } }, reason: 'prefix-mismatch', countsTowardGuard: true },
+        {
+            input: { systemInstruction: { parts: [{ text: 'changed sys' }] } },
+            reason: 'prefix-mismatch',
+            countsTowardGuard: true,
+        },
     ])('invalidates on $reason', ({ input, reason, countsTowardGuard }) => {
         expect(evaluateGeminiCacheBeforeRequest(makePreInput(input))).toEqual({
-            action: 'invalidate', reason, staleCacheName: 'cachedContents/abc123', countsTowardGuard,
+            action: 'invalidate',
+            reason,
+            staleCacheName: 'cachedContents/abc123',
+            countsTowardGuard,
         })
     })
 
@@ -184,7 +191,9 @@ describe('evaluateGeminiCacheBeforeRequest', () => {
         const request = makePreInput(input)
         const before = structuredClone(request)
         expect(evaluateGeminiCacheBeforeRequest(request)).toEqual({
-            action: 'apply', cacheName: 'cachedContents/abc123', boundaryIndex: 4,
+            action: 'apply',
+            cacheName: 'cachedContents/abc123',
+            boundaryIndex: 4,
         })
         expect(request).toEqual(before)
     })
@@ -212,22 +221,23 @@ describe('decideGeminiCacheAfterResponse', () => {
         { remainingMs: 300_000, enabled: true, extendTtl: false },
         { remainingMs: 299_999, enabled: true, extendTtl: true },
         { remainingMs: 1000, enabled: false, extendTtl: false },
-    ])('checks half-TTL at $remainingMs ms remaining with extension enabled=$enabled', ({
-        remainingMs, enabled, extendTtl,
-    }) => {
-        const decision = decideGeminiCacheAfterResponse({
-            ...hit,
-            entry: makeEntry({ expiresAt: NOW + remainingMs }),
-            config: makeConfig({ extendTtlOnHit: enabled }),
-        })
-        expect(decision).toEqual({
-            resetInvalidations: true,
-            disableSession: false,
-            extendTtl,
-            create: null,
-            reason: extendTtl ? 'hit-extend' : 'hit-fresh',
-        })
-    })
+    ])(
+        'checks half-TTL at $remainingMs ms remaining with extension enabled=$enabled',
+        ({ remainingMs, enabled, extendTtl }) => {
+            const decision = decideGeminiCacheAfterResponse({
+                ...hit,
+                entry: makeEntry({ expiresAt: NOW + remainingMs }),
+                config: makeConfig({ extendTtlOnHit: enabled }),
+            })
+            expect(decision).toEqual({
+                resetInvalidations: true,
+                disableSession: false,
+                extendTtl,
+                create: null,
+                reason: extendTtl ? 'hit-extend' : 'hit-fresh',
+            })
+        },
+    )
 
     test('recreates at the growth threshold when the cache point advanced', () => {
         const decision = decideGeminiCacheAfterResponse({ ...hit, promptTokens: 14_096, boundaryIndex: 6 })
@@ -244,8 +254,10 @@ describe('decideGeminiCacheAfterResponse', () => {
         { promptTokens: 20_000, boundaryIndex: 4 },
         { promptTokens: 14_095, boundaryIndex: 6 },
     ])('keeps the cache at $promptTokens tokens and boundary $boundaryIndex', input => {
-        expect(decideGeminiCacheAfterResponse({ ...hit, ...input }))
-            .toMatchObject({ create: null, reason: 'hit-fresh' })
+        expect(decideGeminiCacheAfterResponse({ ...hit, ...input })).toMatchObject({
+            create: null,
+            reason: 'hit-fresh',
+        })
     })
 
     test.each([
@@ -269,7 +281,9 @@ describe('decideGeminiCacheAfterResponse', () => {
             decideGeminiCacheAfterResponse({ ...miss, promptTokens: 4096, consecutiveInvalidations })
 
         expect(decide(GEMINI_CACHE_INVALIDATION_LIMIT - 1)).toMatchObject({
-            disableSession: false, reason: 'create', create: { boundaryIndex: 4 },
+            disableSession: false,
+            reason: 'create',
+            create: { boundaryIndex: 4 },
         })
         expect(decide(GEMINI_CACHE_INVALIDATION_LIMIT)).toEqual({
             resetInvalidations: false,
@@ -353,9 +367,7 @@ describe('body transforms', () => {
             contents: makeContents(4),
             boundaryIndex: 4,
         })
-        expect(body['model']).toBe(
-            'projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview',
-        )
+        expect(body['model']).toBe('projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview')
     })
 
     test('buildGeminiCacheCreateBody omits systemInstruction when absent', () => {
@@ -371,15 +383,18 @@ describe('body transforms', () => {
 
 describe('deriveCachedContentsUrl', () => {
     test('converts generateContent and stream URLs', () => {
-        expect(deriveCachedContentsUrl('https://demo.test/v1beta/models/gemini-demo:generateContent'))
-            .toBe('https://demo.test/v1beta/cachedContents')
-        expect(deriveCachedContentsUrl('https://demo.test/v1beta/models/gemini-demo:streamGenerateContent?alt=sse'))
-            .toBe('https://demo.test/v1beta/cachedContents')
+        expect(deriveCachedContentsUrl('https://demo.test/v1beta/models/gemini-demo:generateContent')).toBe(
+            'https://demo.test/v1beta/cachedContents',
+        )
+        expect(
+            deriveCachedContentsUrl('https://demo.test/v1beta/models/gemini-demo:streamGenerateContent?alt=sse'),
+        ).toBe('https://demo.test/v1beta/cachedContents')
     })
 
     test('converts the bare models base', () => {
-        expect(deriveCachedContentsUrl('https://demo.test/v1beta/models'))
-            .toBe('https://demo.test/v1beta/cachedContents')
+        expect(deriveCachedContentsUrl('https://demo.test/v1beta/models')).toBe(
+            'https://demo.test/v1beta/cachedContents',
+        )
     })
 
     test('returns null for unrecognized shapes', () => {
@@ -387,46 +402,55 @@ describe('deriveCachedContentsUrl', () => {
     })
 
     test('roots a global Vertex URL at the location, not the publisher', () => {
-        const url = 'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global'
-            + '/publishers/google/models/gemini-3-flash-preview:generateContent'
-        expect(deriveCachedContentsUrl(url))
-            .toBe('https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global/cachedContents')
+        const url =
+            'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global' +
+            '/publishers/google/models/gemini-3-flash-preview:generateContent'
+        expect(deriveCachedContentsUrl(url)).toBe(
+            'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global/cachedContents',
+        )
     })
 
     test('handles a regional Vertex host and the stream suffix', () => {
-        const url = 'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1'
-            + '/publishers/google/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse'
-        expect(deriveCachedContentsUrl(url))
-            .toBe('https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/cachedContents')
+        const url =
+            'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1' +
+            '/publishers/google/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse'
+        expect(deriveCachedContentsUrl(url)).toBe(
+            'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/cachedContents',
+        )
     })
 
     test('converts the bare Vertex publisher base', () => {
         const url = 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models'
-        expect(deriveCachedContentsUrl(url))
-            .toBe('https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents')
+        expect(deriveCachedContentsUrl(url)).toBe(
+            'https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents',
+        )
     })
 })
 
 describe('deriveGeminiCacheModel', () => {
     test('Studio shape returns models/{id}', () => {
-        expect(deriveGeminiCacheModel('https://demo.test/v1beta/models/gemini-demo:generateContent', 'gemini-demo'))
-            .toBe('models/gemini-demo')
-        expect(deriveGeminiCacheModel('https://demo.test/v1beta/models', 'gemini-demo'))
-            .toBe('models/gemini-demo')
+        expect(
+            deriveGeminiCacheModel('https://demo.test/v1beta/models/gemini-demo:generateContent', 'gemini-demo'),
+        ).toBe('models/gemini-demo')
+        expect(deriveGeminiCacheModel('https://demo.test/v1beta/models', 'gemini-demo')).toBe('models/gemini-demo')
     })
 
     test('Vertex shape returns the full resource path from the URL', () => {
-        const url = 'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global'
-            + '/publishers/google/models/gemini-3-flash-preview:generateContent'
-        expect(deriveGeminiCacheModel(url, 'gemini-3-flash-preview'))
-            .toBe('projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview')
+        const url =
+            'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global' +
+            '/publishers/google/models/gemini-3-flash-preview:generateContent'
+        expect(deriveGeminiCacheModel(url, 'gemini-3-flash-preview')).toBe(
+            'projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview',
+        )
     })
 
     test('Vertex stream suffix and regional host still yield the resource path', () => {
-        const url = 'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1'
-            + '/publishers/google/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse'
-        expect(deriveGeminiCacheModel(url, 'gemini-3.1-pro-preview'))
-            .toBe('projects/p/locations/us-central1/publishers/google/models/gemini-3.1-pro-preview')
+        const url =
+            'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1' +
+            '/publishers/google/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse'
+        expect(deriveGeminiCacheModel(url, 'gemini-3.1-pro-preview')).toBe(
+            'projects/p/locations/us-central1/publishers/google/models/gemini-3.1-pro-preview',
+        )
     })
 
     test('falls back to models/{id} when the Vertex path lacks a /projects/ segment', () => {
@@ -435,10 +459,12 @@ describe('deriveGeminiCacheModel', () => {
     })
 
     test('Vertex resource path is version-agnostic (v1beta1 still parses)', () => {
-        const url = 'https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global'
-            + '/publishers/google/models/gemini-3-flash-preview:generateContent'
-        expect(deriveGeminiCacheModel(url, 'gemini-3-flash-preview'))
-            .toBe('projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview')
+        const url =
+            'https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global' +
+            '/publishers/google/models/gemini-3-flash-preview:generateContent'
+        expect(deriveGeminiCacheModel(url, 'gemini-3-flash-preview')).toBe(
+            'projects/my-proj/locations/global/publishers/google/models/gemini-3-flash-preview',
+        )
     })
 })
 
@@ -469,11 +495,14 @@ describe('state store', () => {
 
     test('mirror load skips expired and malformed entries', () => {
         const live = makeEntry({ expiresAt: Date.now() + 600_000 })
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            'chat-live::model::p1': live,
-            'chat-expired::model::p1': makeEntry({ expiresAt: 1 }),
-            'chat-bad::model::p1': { cacheName: 42 },
-        }))
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+                'chat-live::model::p1': live,
+                'chat-expired::model::p1': makeEntry({ expiresAt: 1 }),
+                'chat-bad::model::p1': { cacheName: 42 },
+            }),
+        )
         resetGeminiContextCacheRuntime()
         expect(getGeminiCacheEntry('chat-live::model::p1')).toEqual(live)
         expect(getGeminiCacheEntry('chat-expired::model::p1')).toBeUndefined()
@@ -510,7 +539,6 @@ describe('state store', () => {
         expect(buildGeminiCacheEntry(base).expiresAt).toBe(NOW + 600_000)
         expect(buildGeminiCacheEntry({ ...base, expireTimeMs: NOW + 123_000 }).expiresAt).toBe(NOW + 123_000)
     })
-
 })
 
 describe('session guards', () => {
@@ -580,10 +608,12 @@ describe('cachedContents REST client', () => {
     }
 
     test('create POSTs the body with injected headers and parses name/expireTime', async () => {
-        const { fetchImpl, calls } = captureFetch(jsonResponse({
-            name: 'cachedContents/new1',
-            expireTime: new Date(NOW + 600_000).toISOString(),
-        }))
+        const { fetchImpl, calls } = captureFetch(
+            jsonResponse({
+                name: 'cachedContents/new1',
+                expireTime: new Date(NOW + 600_000).toISOString(),
+            }),
+        )
         const client = createGeminiCachedContentsClient({ ...clientOpts, fetchImpl })
         const result = await client.create({ model: 'models/gemini-demo', ttl: '600s', contents: [] })
         expect(result).toEqual({
@@ -629,8 +659,14 @@ describe('cachedContents REST client', () => {
 
     test.each([
         { base: clientOpts.cachedContentsUrl, suffix: '/abc123' },
-        { base: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents', suffix: '/abc123?updateMask=ttl' },
-        { base: 'https://vertex.internal.example/v1/projects/p/locations/global/cachedContents', suffix: '/abc123?updateMask=ttl' },
+        {
+            base: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents',
+            suffix: '/abc123?updateMask=ttl',
+        },
+        {
+            base: 'https://vertex.internal.example/v1/projects/p/locations/global/cachedContents',
+            suffix: '/abc123?updateMask=ttl',
+        },
     ])('PATCHes the TTL using the update mask required by $base', async ({ base, suffix }) => {
         const { fetchImpl, calls } = captureFetch(jsonResponse({}))
         const client = createGeminiCachedContentsClient({ ...clientOpts, cachedContentsUrl: base, fetchImpl })
@@ -661,7 +697,13 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
     const sys = { parts: [{ text: 'sys' }] }
 
     function makeCache(chatKey: string): AdapterCacheContext {
-        return { promptCaching: { enabled: true, ttlSec: 600 }, chatKey, task: 'model', presetId: 'preset-1', fetchImpl: fetch }
+        return {
+            promptCaching: { enabled: true, ttlSec: 600 },
+            chatKey,
+            task: 'model',
+            presetId: 'preset-1',
+            fetchImpl: fetch,
+        }
     }
     function startTurn(chatKey: string, contents: unknown[], fetchImpl: typeof fetch) {
         return beginGeminiCacheTurn({
@@ -691,7 +733,9 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         })
 
         let releaseExtend!: () => void
-        const extendGate = new Promise<void>((r) => { releaseExtend = r })
+        const extendGate = new Promise<void>(r => {
+            releaseExtend = r
+        })
         const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
             if ((init?.method ?? 'GET') === 'PATCH') await extendGate
             return new Response('{}', { status: 200 })
@@ -719,7 +763,9 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         const contents1 = makeContents(4)
 
         let releaseCreate!: () => void
-        const createGate = new Promise<void>((r) => { releaseCreate = r })
+        const createGate = new Promise<void>(r => {
+            releaseCreate = r
+        })
         const seen: { method: string; url: string }[] = []
         const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
             const method = init?.method ?? 'GET'
@@ -738,7 +784,7 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         releaseCreate()
         await settleGeminiCacheTasks()
         expect(getGeminiCacheEntry(key)).toBeUndefined()
-        expect(seen.some((c) => c.method === 'DELETE' && c.url.includes('B'))).toBe(true)
+        expect(seen.some(c => c.method === 'DELETE' && c.url.includes('B'))).toBe(true)
     })
 
     test('a late 403 from a superseded turn does not disable the newest session', async () => {
@@ -746,9 +792,14 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         const contents1 = makeContents(4)
 
         let release403!: () => void
-        const gate = new Promise<void>((r) => { release403 = r })
+        const gate = new Promise<void>(r => {
+            release403 = r
+        })
         const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-            if ((init?.method ?? 'GET') === 'POST') { await gate; return new Response('{}', { status: 403 }) }
+            if ((init?.method ?? 'GET') === 'POST') {
+                await gate
+                return new Response('{}', { status: 403 })
+            }
             return new Response('{}', { status: 200 })
         }) as typeof fetch
 

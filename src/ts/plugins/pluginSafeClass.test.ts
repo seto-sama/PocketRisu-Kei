@@ -2,7 +2,7 @@
 import { decode, encode } from 'msgpackr/index-no-eval'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-type RecordValue = { value: Uint8Array, owner?: string }
+type RecordValue = { value: Uint8Array; owner?: string }
 
 const storageHarness = vi.hoisted(() => {
     const values = new Map<string, Map<string, RecordValue>>()
@@ -15,7 +15,7 @@ const storageHarness = vi.hoisted(() => {
     }
     const getNamespace = (namespace: string) => {
         let entries = values.get(namespace)
-        if (!entries) values.set(namespace, entries = new Map())
+        if (!entries) values.set(namespace, (entries = new Map()))
         return entries
     }
     const forageStorage = {
@@ -56,9 +56,11 @@ const storageHarness = vi.hoisted(() => {
             if (request.op === 'import') {
                 if (control.importFailure) throw new Error('injected import failure')
                 for (const entry of request.entries) {
-                    if (!entries.has(entry.key)) entries.set(entry.key, {
-                        value: new Uint8Array(entry.value), owner: entry.owner,
-                    })
+                    if (!entries.has(entry.key))
+                        entries.set(entry.key, {
+                            value: new Uint8Array(entry.value),
+                            owner: entry.owner,
+                        })
                 }
                 return { success: true }
             }
@@ -73,7 +75,9 @@ vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => ({}) }))
 
 function deferred() {
     let resolve!: () => void
-    const promise = new Promise<void>(done => { resolve = done })
+    const promise = new Promise<void>(done => {
+        resolve = done
+    })
     return { promise, resolve }
 }
 
@@ -109,7 +113,7 @@ describe('server-backed plugin storage', () => {
         })
 
         expect(await local.getItem('shared-key')).toBe('local string')
-        const restored = await forage.getItem<{ blob: Blob, buffer: ArrayBuffer }>('shared-key')
+        const restored = await forage.getItem<{ blob: Blob; buffer: ArrayBuffer }>('shared-key')
         expect(restored?.blob).toBeInstanceOf(Blob)
         expect(await restored?.blob.text()).toBe('plugin payload')
         expect(restored?.blob.type).toBe('application/octet-stream')
@@ -202,9 +206,12 @@ describe('server-backed plugin storage', () => {
         server.set('existing', { value: encode('server value'), owner: 'server-plugin' })
         localStorage.setItem('safe_plugin_existing', 'old local value')
         localStorage.setItem('safe_plugin_legacy', 'legacy value')
-        localStorage.setItem('risu_plugin_storage_owners', JSON.stringify({
-            legacy: { plugin: 'old-plugin', updatedAt: 1 },
-        }))
+        localStorage.setItem(
+            'risu_plugin_storage_owners',
+            JSON.stringify({
+                legacy: { plugin: 'old-plugin', updatedAt: 1 },
+            }),
+        )
 
         const { local } = await createStorages()
         expect(await local.getItem('existing')).toBe('server value')

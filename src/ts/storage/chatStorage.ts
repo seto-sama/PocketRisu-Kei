@@ -1,19 +1,30 @@
-import { forageStorage } from "./autoStorage"
-import type { Chat, ChatStub, ChatOrStub, Message } from "./database.svelte"
-import { isChatStub } from "./chatStub"
-import { tick } from "svelte"
+import { forageStorage } from './autoStorage'
+import type { Chat, ChatStub, ChatOrStub, Message } from './database.svelte'
+import { isChatStub } from './chatStub'
+import { tick } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { DeltaSave } from './deltaSave'
-import { chatToStub as toChatStub, optionalChatMetadataFields, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
+import {
+    chatKey,
+    chatToStub as toChatStub,
+    optionalChatMetadataFields,
+    chatMetadataFields,
+    runtimeOnlyChatFields,
+} from '../../../shared/chatShape.mjs'
+import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { ConflictError } from './storageRequest'
+import { mergeWithConflictChoices } from './patchRebase'
 import { chooseSaveConflict } from './saveConflict.svelte'
 import {
     acknowledgeChatCommit,
+    cloneChatValue,
     createChatCommitSnapshot as createWorkingCopyCommitSnapshot,
     isChatWorkingCopyDirty,
     getChatServerState,
+    getChatCommitBase,
     adoptChatServerState,
     recordChatServerState,
+    releaseUnchangedChat,
     shouldPersistTrackedChat,
     markChatWorkingCopyDirty,
     rebaseChatWorkingCopy,
@@ -41,38 +52,30 @@ export function chatToStub(chat: Chat | ChatStub): ChatStub {
 }
 
 export function mergeHydratedChatWithMetadata(chat: Chat, metadata: Chat | ChatStub): Chat {
-    const merged = { ...chat } as Record<string, any>
+    const merged: Chat & { _stub?: boolean } = { ...chat }
     for (const key of Object.keys(chatToStub(chat))) delete merged[key]
     Object.assign(merged, chatToStub(metadata))
     delete merged._stub
     delete merged._placeholder
-    return merged as Chat
+    return merged
 }
 
 /** Keep full messages even if a malformed chat also carries the stub flag. */
 export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     return chats.map(c => {
         if (!c) return c as Chat
-        if ((c as any)._stub === true && Array.isArray((c as any).message)) {
-            const { _stub: _drop, ...rest } = c as any
+        if ('_stub' in c && c._stub === true && 'message' in c && Array.isArray(c.message)) {
+            const { _stub: _drop, ...rest } = c
             return rest as Chat
         }
         return isChatStub(c) ? stubToPlaceholder(c) : (c as Chat)
     })
 }
 
-function chatKey(chaId: string, chatId: string): string {
-    return `${chaId}/${chatId}`
-}
-
 export type ChatHydrationFailure = 'missing' | 'error'
 
 const hydrationFailures = new SvelteMap<string, ChatHydrationFailure>()
 export const chatHydrationFailures: ReadonlyMap<string, ChatHydrationFailure> = hydrationFailures
-
-export function chatHydrationKey(chaId: string, chatId: string): string {
-    return chatKey(chaId, chatId)
-}
 
 function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | null): void {
     if (failure) hydrationFailures.set(key, failure)
@@ -84,7 +87,7 @@ const hydrationInFlight = new Set<string>()
 
 const hydrationPromises = new Map<string, Promise<Chat | null>>()
 
-export type ChatPreview = { messages: Message[], offset: number }
+export type ChatPreview = { messages: Message[]; offset: number }
 
 const previews = new SvelteMap<string, ChatPreview>()
 export const chatPreviews: ReadonlyMap<string, ChatPreview> = previews
@@ -126,13 +129,13 @@ export function discardPendingChatSaves() {
     chatDeltaSaves.clear()
 }
 
-
 async function queueChatSave<T>(key: string, save: () => Promise<T>): Promise<T> {
     const previous = chatSaveQueues.get(key)
     const queued = (previous ? previous.catch(() => {}) : Promise.resolve()).then(save)
     chatSaveQueues.set(key, queued)
-    try { return await queued }
-    finally {
+    try {
+        return await queued
+    } finally {
         if (chatSaveQueues.get(key) === queued) {
             chatSaveQueues.delete(key)
             if (!chatDeltaSaves.get(key)?.hasPending) chatDeltaSaves.delete(key)
@@ -140,11 +143,7 @@ async function queueChatSave<T>(key: string, save: () => Promise<T>): Promise<T>
     }
 }
 
-export function withChatCommitQueue<T>(
-    chaId: string,
-    chatId: string,
-    commit: () => Promise<T>,
-): Promise<T> {
+export function withChatCommitQueue<T>(chaId: string, chatId: string, commit: () => Promise<T>): Promise<T> {
     const key = chatKey(chaId, chatId)
     // Capture only earlier reads. A later hydration waits for this commit.
     const hydration = hydrationPromises.get(key)
@@ -155,9 +154,7 @@ export function withChatCommitQueue<T>(
     })
 }
 
-export async function fetchChatFromServer(
-    chaId: string, chatId: string,
-): Promise<Chat | null> {
+export async function fetchChatFromServer(chaId: string, chatId: string): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
     const state = await forageStorage.realStorage.fetchChatState(chaId, chatId, baseline)
     if (state) {
@@ -176,13 +173,15 @@ export async function fetchChatFromServer(
     return state?.chat ?? null
 }
 
-export function getFetchedChatState(chat: Chat) { return fetchedChats.get(chat) }
+export function getFetchedChatState(chat: Chat) {
+    return fetchedChats.get(chat)
+}
 
 export async function saveChatToServer(
     chaId: string,
     chatId: string,
     chat: Chat,
-    options?: { getChat?: () => Chat | undefined, tracked?: boolean },
+    options?: { getChat?: () => Chat | undefined; tracked?: boolean },
 ): Promise<void> {
     if (chat.id !== chatId) {
         throw new Error('Chat save target does not match the payload id')
@@ -206,18 +205,21 @@ export async function saveChatToServer(
                 const local = getChat()
                 if (!local || local._placeholder) throw error
                 const snapshot = createChatCommitSnapshot(chaId, local)
+                const before = cloneChatValue(local)
                 const fetched = await forageStorage.realStorage.fetchChatState(chaId, chatId)
                 if (!fetched) throw error
                 const canonical = fetched.baseline ?? fetched.chat
                 const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
                 const live = getChat()
                 if (!live || live._placeholder) return
+                // Replay only edits made during the fetch or dialog, including edits not yet tracked.
+                const merged = mergeWithConflictChoices(before, cloneChatValue(live), resolved, () => 'local')
                 recordChatServerState(chaId, canonical, fetched.etag, fetched.sync)
                 rebaseChatWorkingCopy(chaId, chatId, fetched.etag)
                 const excluded = new Set([...chatMetadataFields, ...runtimeOnlyChatFields])
-                for (const field of new Set([...Object.keys(live), ...Object.keys(resolved)])) {
+                for (const field of new Set([...Object.keys(live), ...Object.keys(merged)])) {
                     if (excluded.has(field)) continue
-                    if (Object.hasOwn(resolved, field)) live[field] = resolved[field]
+                    if (Object.hasOwn(merged, field)) live[field] = merged[field]
                     else delete live[field]
                 }
                 markChatWorkingCopyDirty(chaId, chatId, fetched.etag)
@@ -228,29 +230,41 @@ export async function saveChatToServer(
 }
 
 // Flush before replacing the live chat with the temporary reroll branch.
-export async function flushDirtyChatToServer(
-    chaId: string,
-    chat: Chat,
-): Promise<boolean> {
+export async function flushDirtyChatToServer(chaId: string, chat: Chat): Promise<boolean> {
     if (!isChatWorkingCopyDirty(chaId, chat.id)) return false
     await saveChatToServer(chaId, chat.id, chat)
     return true
 }
 
-export function createChatCommitSnapshot(chaId: string, chat: Chat): ChatCommitSnapshot {
+function createChatCommitSnapshot(chaId: string, chat: Chat): ChatCommitSnapshot {
     return createWorkingCopyCommitSnapshot(chaId, chat, getChatServerEtag(chaId, chat.id))
 }
 
-async function saveChatCommitToServer(
-    snapshot: ChatCommitSnapshot,
-): Promise<void> {
-    if (!snapshot.changes) throw new Error('Chat commit has no delta baseline')
+export async function prepareGenerationCommit(characterId: string, chat: Chat) {
+    const cached = getChatCommitBase(characterId, chat.id)
+    if (!cached.baseChat || !cached.expectedEtag) {
+        // Without a known revision, only a matching history plus local appends is safe.
+        const state = await forageStorage.realStorage.fetchChatState(characterId, chat.id)
+        if (!state?.etag) return null
+        const base = state.baseline ?? state.chat
+        const prefix = { ...chat, message: chat.message.slice(0, base.message.length) }
+        if (createDelta(base, prefix, { ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields] }).length) {
+            return null
+        }
+        recordChatServerState(characterId, base, state.etag, state.sync)
+        rebaseChatWorkingCopy(characterId, chat.id, state.etag)
+    }
+    const snapshot = createChatCommitSnapshot(characterId, chat)
+    if (!snapshot.baseChat || !snapshot.expectedEtag) return null
+    return { ...snapshot, expectedEtag: snapshot.expectedEtag }
+}
+
+async function saveChatCommitToServer(snapshot: ChatCommitSnapshot): Promise<void> {
     if (snapshot.changes.length === 0) {
         acknowledgeChatCommit(snapshot, snapshot.expectedEtag)
         return
     }
-    await chatDeltaSave(snapshot.characterId, snapshot.chatId)
-        .save({ changes: snapshot.changes }, snapshot)
+    await chatDeltaSave(snapshot.characterId, snapshot.chatId).save({ changes: snapshot.changes }, snapshot)
 }
 
 export function getChatServerEtag(chaId: string, chatId: string): string | undefined {
@@ -261,17 +275,22 @@ export function setChatServerEtag(chaId: string, chatId: string, etag: string): 
     forageStorage.realStorage.setChatEtag(chaId, chatId, etag)
 }
 
-
 export function isHydrating(chaId: string, chatId: string): boolean {
     return hydrationInFlight.has(chatKey(chaId, chatId))
 }
 
-type ChatOwner = { chaId: string, chats: Chat[] }
+type ChatOwner = { chaId: string; chats: Chat[] }
 
-export async function ensureChatHydrated(
-    character: ChatOwner,
-    index: number,
-): Promise<Chat | null> {
+export function unloadInactiveChat(character: ChatOwner, chatId: string) {
+    const key = chatKey(character.chaId, chatId)
+    if (hydrationInFlight.has(key) || chatSaveQueues.has(key) || chatDeltaSaves.get(key)?.hasPending) return
+    const index = character.chats.findIndex(chat => chat.id === chatId)
+    const chat = character.chats[index]
+    if (!chat || chat._placeholder || !releaseUnchangedChat(character.chaId, chat)) return
+    character.chats[index] = stubToPlaceholder(chatToStub(chat))
+}
+
+export async function ensureChatHydrated(character: ChatOwner, index: number): Promise<Chat | null> {
     const { chaId } = character
     const slot = character.chats[index]
     if (!slot) return null

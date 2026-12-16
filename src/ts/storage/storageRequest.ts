@@ -53,8 +53,10 @@ export class ChatSaveError extends Error {
     constructor(failedChats: [string, string][], metadataSaved: boolean, errors: unknown[]) {
         // When a batch cannot be retried, show the error that requires action.
         const first = errors.find(error => !isRetryableSaveError(error)) ?? errors[0]
-        super(`Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
-            { cause: first })
+        super(
+            `Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
+            { cause: first },
+        )
         this.failedChats = failedChats
         this.metadataSaved = metadataSaved
         this.errors = errors
@@ -62,13 +64,13 @@ export class ChatSaveError extends Error {
     }
 }
 
-export function isRetryableSaveError(error: unknown): boolean {
-    if (error instanceof ChatSaveError) return error.errors.every(isRetryableSaveError)
+export function isRetryableSaveError(error: unknown, background = false): boolean {
+    if (error instanceof ChatSaveError) return error.errors.every(item => isRetryableSaveError(item, background))
     if (error instanceof ConflictError || error instanceof SaveConflictCancelledError) return false
     if (error instanceof StorageRequestError) {
         return error.status === 408 || error.status === 429 || error.status >= 500
     }
-    return true
+    return !background || error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')
 }
 
 export function isCancelledSaveConflict(error: unknown): boolean {
@@ -83,17 +85,17 @@ export class SaveConflictError extends Error {
     }
 }
 
-// A new edit starts another retry budget after autosave stops.
-const SAVE_RETRY_LIMIT = 4
-const SAVE_RETRY_DELAY_MS = 500
-const SAVE_RETRY_MAX_DELAY_MS = 3000
+const FAST_RETRIES = 4
+const BACKGROUND_RETRY_MS = 30_000
 
 export type SaveAttemptResult = 'saved' | 'noop'
 
 export class SaveRetryPolicy {
     private failures = 0
 
-    reset() { this.failures = 0 }
+    reset() {
+        this.failures = 0
+    }
 
     async runAttempt(save: () => Promise<SaveAttemptResult>) {
         const result = await save()
@@ -103,9 +105,12 @@ export class SaveRetryPolicy {
 
     recordFailure(error: unknown) {
         this.failures += 1
+        const background = this.failures > FAST_RETRIES
+        const retry = isRetryableSaveError(error, background)
         return {
-            retry: isRetryableSaveError(error) && this.failures <= SAVE_RETRY_LIMIT,
-            delayMs: Math.min(SAVE_RETRY_DELAY_MS * this.failures, SAVE_RETRY_MAX_DELAY_MS),
+            retry,
+            notify: !retry || this.failures === FAST_RETRIES + 1,
+            delayMs: background ? BACKGROUND_RETRY_MS : 500 * this.failures,
         }
     }
 }

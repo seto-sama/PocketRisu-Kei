@@ -1,6 +1,7 @@
-export type PluginPermissionDesc = 'fetchLogs' | 'db' | 'dbWrite' | 'mainDom' | 'replacer' | 'provider' | 'sendChat' | 'inlay'
+export type PluginPermissionDesc =
+    'fetchLogs' | 'db' | 'dbWrite' | 'mainDom' | 'replacer' | 'provider' | 'sendChat' | 'inlay'
 
-export type PluginPermissionDecision = { granted: boolean, waited: boolean }
+export type PluginPermissionDecision = { granted: boolean; waited: boolean }
 
 export class PluginPermissionDialogQueue {
     private chain: Promise<unknown> = Promise.resolve()

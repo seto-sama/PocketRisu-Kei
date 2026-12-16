@@ -1,5 +1,5 @@
 // RisuAI file exchange adapter; runtime storage and transport use native formats.
-import { Packr, Unpackr, decode } from 'msgpackr';
+import { encode, decode, unpackr } from './messagePack.js';
 import { createGzip, gunzip, inflate, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
 import { createEntityId, ensureDatabasePresetIds } from '../../shared/entityIds.mjs';
@@ -33,15 +33,6 @@ const RisuSaveType = {
     PLUGIN_STORAGE: 11,
     UNSUPPORTED_KV: 12,
 };
-
-const packr = new Packr({
-    useRecords: false
-});
-
-const unpackr = new Unpackr({
-    int64AsType: 'number',
-    useRecords: false
-});
 
 const gunzipAsync = promisify(gunzip);
 const inflateAsync = promisify(inflate);
@@ -356,7 +347,7 @@ async function _decodeRisuSaveInternal(data, options) {
 }
 
 async function encodeRisuSave(data, onProgress) {
-    const input = packr.encode(data);
+    const input = encode(data);
     const compressor = createGzip();
     let compressedBytes = magicCompressedHeader.length;
     let encoded;
