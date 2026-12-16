@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import API_ERROR_CODES from '../shared/apiErrorCodes.json' with { type: 'json' };
-import { normalizeJSON } from './utils/json.js';
+import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts';
 import { assertChatIdentity, optionalChatMetadataFields, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { EntityIdValidationError } from '../shared/entityIds.mjs';
 import { readChatCompatibility, stripChatCompatibility } from './bookmarkStore.js';

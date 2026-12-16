@@ -1,4 +1,4 @@
-import { decode, encode } from 'msgpackr';
+import { decode, encode } from '../utils/messagePack.js';
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../src/ts/network/binaryMessage.ts';
 import { binaryBodyParser } from '../utils/binaryHttp.js';
 import { decodeFile, encodeFile } from '../fileFormats.js';

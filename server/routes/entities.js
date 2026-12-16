@@ -1,4 +1,4 @@
-import { encode, decode } from 'msgpackr';
+import { encode, decode } from '../utils/messagePack.js';
 import { createEntityService, EntityServiceError } from '../entityService.js';
 import { binaryBodyParser } from '../utils/binaryHttp.js';
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../src/ts/network/binaryMessage.ts';

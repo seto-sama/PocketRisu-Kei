@@ -5,10 +5,10 @@ import { PLUGIN_STORAGE_TABLE_SQL } from './appDataSchema.js';
 import crypto from 'node:crypto';
 import { hashedStorageKey, llmTranslateCachePrefix } from '../shared/cacheStorage.mjs';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
-import { Packr, Unpackr } from 'msgpackr';
+import { encode, unpackr } from './utils/messagePack.js';
 import { collectionFields, collectionIdentity, entityKey, databaseToEntities } from '../shared/entities.mjs';
 import { valuesEqual } from '../shared/guardedDelta.mjs';
-import { normalizeJSON } from './utils/json.js';
+import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts';
 import { createBookmarkStore } from './bookmarkStore.js';
 import {
     computeChatEtag,
@@ -31,9 +31,6 @@ import {
 
 const STATE_ROW_ID = 1;
 
-const packr = new Packr({ useRecords: false });
-const unpackr = new Unpackr({ int64AsType: 'number', useRecords: false });
-
 // Large, independently edited collections get their own rows; the rest stay root settings.
 const SPECIAL_ROOT_FIELDS = new Map([
     ['characters', { kind: 'characters' }],
@@ -51,7 +48,7 @@ class AppDataConflictError extends Error {
 }
 
 function encodeValue(value) {
-    return Buffer.from(packr.pack(value));
+    return Buffer.from(encode(value));
 }
 
 function decodeValue(value) {
@@ -61,7 +58,7 @@ function decodeValue(value) {
 
 // Stored payloads use this packr format, so they are spliced in without decoding.
 function encodeWithMessagePayloads(value, messagePayloads) {
-    const prefix = packr.pack(value).subarray(0, -1);
+    const prefix = encode(value).subarray(0, -1);
     const count = messagePayloads.length;
     let header;
     if (count < 16) {

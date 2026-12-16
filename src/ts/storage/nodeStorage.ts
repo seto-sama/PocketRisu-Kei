@@ -5,7 +5,8 @@ import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/binaryMessage'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
-import { encode, decode } from 'msgpackr/index-no-eval'
+import { Packr, decode } from 'msgpackr/index-no-eval'
+import { createMessagePackEncoder } from '../../../shared/messagePack.mjs'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from 'src/lang'
 import { alertPassword } from '../alert.svelte'
@@ -29,6 +30,7 @@ import { applyChatReadDelta, readChatSyncCursor, type ChatReadBaseline, type Cha
 import type { BookmarkCatalog, BookmarkCompatibilityResult, BookmarkTarget } from '../bookmarks/bookmarkTypes'
 import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 
+const encode = createMessagePackEncoder(Packr)
 const BOOKMARKS_API_PATH = '/api/bookmarks'
 const CLIPBOARD_API_PATH = '/api/clipboard'
 

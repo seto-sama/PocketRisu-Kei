@@ -1,4 +1,5 @@
-import { encoding_for_model, get_encoding } from '@dqbd/tiktoken';
+import { get_encoding_name_for_model, get_encoding } from '@dqbd/tiktoken';
+import { getO200kEncoding } from '../openAIEncoding.js';
 import { requestDb as db } from './logDatabases.js';
 import { extractRequestModel } from './requestMetadata.js';
 import { textSearchCondition, textSearchNeedle } from '../sqlite.js';
@@ -7,7 +8,6 @@ const USAGE_LIST_LIMIT = 100;
 
 // Listing, counting, and summaries read the `reported_usage` view (see logDatabases.js).
 const sql = db.createTagStore();
-const fallbackOpenAIEncoding = get_encoding('o200k_base');
 
 const camelCase = name => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
 const toUsage = ({ seq, usage_json, komet_id, ...row }) => ({
@@ -63,20 +63,20 @@ function decimal(value) {
 
 function estimateOpenAICompletionTokens(text, model) {
     if (typeof text !== 'string' || text.length === 0) return null;
-    let encoder = fallbackOpenAIEncoding;
-    let disposable = false;
+    let encoding = 'o200k_base';
     if (typeof model === 'string' && model.length > 0) {
         try {
-            encoder = encoding_for_model(model);
-            disposable = true;
+            encoding = get_encoding_name_for_model(model);
         } catch {
-            // Unknown new model IDs fall back to o200k, closer than counting zero tokens.
+            // Unknown new model IDs fall back to o200k.
         }
     }
+    if (encoding === 'o200k_base') return getO200kEncoding().encode(text).length;
+    const encoder = get_encoding(encoding);
     try {
         return encoder.encode(text).length;
     } finally {
-        if (disposable) encoder.free();
+        encoder.free();
     }
 }
 
