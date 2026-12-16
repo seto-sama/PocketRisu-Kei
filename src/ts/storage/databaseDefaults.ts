@@ -293,7 +293,7 @@ export function applyDatabaseDefaults(data: Database) {
     }
     data.seperateParameters.overrides ??= {}
     data.assetMaxDifference ??= 4
-    data.hidePublicStats ??= false
+    data.hidePublicStats ??= true
     data.banCharacterset ??= []
     data.returnCSSError ??= true
     data.seperateModelsForAxModels ??= false
