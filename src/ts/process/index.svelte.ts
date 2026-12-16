@@ -1,6 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
 import {
     type character,
@@ -27,11 +26,10 @@ import { prebuiltAssetCommand } from '../assetPromptList'
 import { DETACH_STREAM } from './request/presetStreamPump'
 import { requestChatData } from './request/request'
 import { shouldSuppressGenerationErrorModal } from './generationErrorPresentation'
-import { processScript, processScriptFull, risuChatParser } from './scripts'
+import { processScript, risuChatParser } from './scripts'
 import { createEntityId } from 'src/ts/id'
 import { runTrigger } from './triggers'
 import type { additonalSysPrompt } from './triggerTypes'
-import { getInlayAsset } from './files/inlays'
 import { getGenerationModelString, getModelPresetMetadata } from './models/modelString'
 import { hasLuaEditRequestListener, runLuaEditTrigger } from './scriptings'
 import {
@@ -79,11 +77,9 @@ import { observeRevenantWorkflowRequests } from './revenant/workflow/requestStat
 import { createChatGenerationSession, type ChatGenerationSession } from './revenant/chatGeneration'
 import { finishRevenantJobRequestStatus, registerRevenantRequestStatus } from './revenant/jobStatus'
 import { hypaMemoryV3, type SerializableHypaV3Data } from './memory/hypav3'
-import { getMessagePromptIdentity } from '../storage/messageIdentity'
-import { getModuleAssets, getModuleRegexScripts, getModules, getModuleTriggers } from './modules'
+import { getModuleRegexScripts, getModules, getModuleTriggers } from './modules'
 import { LUA_AX_LLM_MODES } from './luaLlmCore'
 import type { ModelModeExtended, RevenantProviderSnapshot } from './revenant/types'
-import { readImage } from '../globalApi.svelte'
 import {
     createChatCommitSnapshot,
     fetchChatFromServer,
@@ -110,6 +106,10 @@ import type { PromptItem } from './prompt'
 import { prepareHistoryCards } from './promptHistory'
 import { promptItemKind, promptItemName } from './promptLabels'
 import { relinkPromptSources, type PromptSource } from './promptSources'
+import { prepareLorebookPrompts } from './promptLorebooks'
+import { buildChatPromptMessage } from './promptChatMessage'
+import { clearRemovableUntilFits, trimOldestHistory } from './promptBudget'
+import { createPromptAssembler } from './promptAssembler'
 
 export { recoverRevenantGenerationsForChat } from './revenant/recovery'
 
@@ -151,6 +151,68 @@ async function runChatOutputListeners(characterId: string, roomId: string, messa
             console.error('[Plugin] Chat output listener failed:', error)
         }
     }
+}
+
+function buildPromptInfo(char: character, chat: Chat): MessagePresetInfo {
+    const promptToggles = parseToggleSyntax(getToggleTemplate(DBState.db, char, chat)).flatMap(toggle => {
+        const raw = DBState.db.globalChatVariables[`toggle_${toggle.key}`]
+        if (toggle.type === 'select') return [{ key: toggle.value, value: toggle.options[Number(raw)] ?? '' }]
+        if (toggle.type === 'text' || toggle.type === 'textarea') return [{ key: toggle.value, value: raw ?? '' }]
+        if (toggle.type === undefined && raw === '1') return [{ key: toggle.value, value: 'ON' }]
+        return []
+    })
+    return { promptName: getActiveBotPreset()?.name ?? '', promptToggles }
+}
+
+function utilityBotTemplate(): PromptItem[] {
+    return [
+        { type: 'plain', text: '', role: 'system', type2: 'main' },
+        { type: 'description' },
+        { type: 'lorebook' },
+        { type: 'chat', rangeStart: 0, rangeEnd: 'end' },
+        { type: 'plain', text: '', role: 'system', type2: 'globalNote' },
+        { type: 'postEverything' },
+    ]
+}
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+async function applyWorkflowCanonicalChat(characterId: string, chatId: string) {
+    awaitChatGenerationCanonical(characterId, chatId)
+    const findLocal = () => {
+        const character = DBState.db.characters.find(character => character?.chaId === characterId)
+        const index = character?.chats.findIndex(chat => chat?.id === chatId) ?? -1
+        return { character, index, chat: character?.chats[index] }
+    }
+    const canonicalChat = findLocal().chat ? await fetchChatFromServer(characterId, chatId) : null
+    // The room may have been reloaded or removed while the canonical chat was fetched.
+    const local = findLocal()
+    const read = canonicalChat && getFetchedChatState(canonicalChat)
+    if (local.chat && canonicalChat && read?.isCurrent()) {
+        const appliedChat = normalizeChat(
+            resolveChatGenerationCanonical(characterId, local.chat, canonicalChat, read.etag),
+        )
+        local.character.chats[local.index] = appliedChat
+        markChatSyncApplied(appliedChat)
+    } else if (local.chat && canonicalChat) {
+        window.dispatchEvent(
+            new CustomEvent('risu-sync-refresh-requested', {
+                detail: { characterId, chatId, terminalCanonical: true },
+            }),
+        )
+    } else {
+        endChatGenerationProjection(characterId, chatId)
+    }
+}
+
+function requestsResend(workflow: { steps: { key: string; metadata?: Record<string, unknown> }[] }) {
+    const effects = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects
+    return (
+        Array.isArray(effects) &&
+        effects.some(
+            effect => effect && typeof effect === 'object' && (effect as { kind?: unknown }).kind === 'chat.resend',
+        )
+    )
 }
 
 export interface MultiModal {
@@ -251,6 +313,15 @@ export async function sendChat(
         alertError(error)
     }
 
+    async function failMainGeneration(message: string, options: { showError?: boolean; content?: string } = {}) {
+        finishStreamingDisplay()
+        if (options.showError ?? true) throwError(message)
+        preserveFailedGenerationMessage(options.content ?? '')
+        await workflowSession.setStep('model.main', 'failed')
+        await workflowSession.finish('failed')
+        return false
+    }
+
     async function finishCancelledGeneration(content?: string): Promise<false> {
         finishStreamingDisplay()
         preserveFailedGenerationMessage(content)
@@ -283,46 +354,9 @@ export async function sendChat(
                 if (workflow.status === 'completed') {
                     updateWaiter.cancel()
                     // Step metadata is pre-merge; install the canonical body from chat storage.
-                    awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
-                    let runtimeCharacter = DBState.db.characters.find(
-                        character => character?.chaId === nowChatroom.chaId,
-                    )
-                    let runtimeChatIndex = runtimeCharacter?.chats.findIndex(chat => chat?.id === outgoingChat.id) ?? -1
-                    const canonicalChat =
-                        runtimeChatIndex >= 0 ? await fetchChatFromServer(nowChatroom.chaId, outgoingChat.id) : null
-                    runtimeCharacter = DBState.db.characters.find(character => character?.chaId === nowChatroom.chaId)
-                    runtimeChatIndex = runtimeCharacter?.chats.findIndex(chat => chat?.id === outgoingChat.id) ?? -1
-                    const localChat = runtimeCharacter?.chats[runtimeChatIndex]
-                    const read = canonicalChat && getFetchedChatState(canonicalChat)
-                    if (runtimeCharacter && localChat && canonicalChat && read?.isCurrent()) {
-                        const appliedChat = normalizeChat(
-                            resolveChatGenerationCanonical(nowChatroom.chaId, localChat, canonicalChat, read.etag),
-                        )
-                        runtimeCharacter.chats[runtimeChatIndex] = appliedChat
-                        markChatSyncApplied(appliedChat)
-                    } else if (localChat && canonicalChat) {
-                        window.dispatchEvent(
-                            new CustomEvent('risu-sync-refresh-requested', {
-                                detail: {
-                                    characterId: nowChatroom.chaId,
-                                    chatId: outgoingChat.id,
-                                    terminalCanonical: true,
-                                },
-                            }),
-                        )
-                    } else {
-                        endChatGenerationProjection(nowChatroom.chaId, outgoingChat.id)
-                    }
+                    await applyWorkflowCanonicalChat(nowChatroom.chaId, outgoingChat.id)
                     await runChatOutputListeners(nowChatroom.chaId, outgoingChat.id, messageChatId)
-                    const resend = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects
-                    const shouldResend =
-                        Array.isArray(resend) &&
-                        resend.some(
-                            effect =>
-                                effect &&
-                                typeof effect === 'object' &&
-                                (effect as { kind?: unknown }).kind === 'chat.resend',
-                        )
+                    const shouldResend = requestsResend(workflow)
                     workflowSession.clear()
                     finishStreamingDisplay()
                     chatProcessState.busy = false
@@ -475,36 +509,12 @@ export async function sendChat(
             })
             revenantMainBackend = compiledMainPreset.backend
         } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            alertError(message)
+            alertError(errorMessage(error))
             chatProcessState.busy = false
             return false
         }
     }
-    let promptInfo: MessagePresetInfo = {}
-    if (DBState.db.promptInfoInsideChat) {
-        const initialPresetNameForPromptInfo = getActiveBotPreset()?.name ?? ''
-        const initialPromptTogglesForPromptInfo: { key: string; value: string }[] = parseToggleSyntax(
-            getToggleTemplate(DBState.db, nowChatroom, outgoingChat),
-        ).flatMap(toggle => {
-            const raw = DBState.db.globalChatVariables[`toggle_${toggle.key}`]
-            if (toggle.type === 'select') {
-                return [{ key: toggle.value, value: toggle.options[Number(raw)] ?? '' }]
-            }
-            if (toggle.type === 'text' || toggle.type === 'textarea') {
-                return [{ key: toggle.value, value: raw ?? '' }]
-            }
-            if (toggle.type === undefined && raw === '1') {
-                return [{ key: toggle.value, value: 'ON' }]
-            }
-            return []
-        })
-
-        promptInfo = {
-            promptName: initialPresetNameForPromptInfo,
-            promptToggles: initialPromptTogglesForPromptInfo,
-        }
-    }
+    const promptInfo = DBState.db.promptInfoInsideChat ? buildPromptInfo(nowChatroom, outgoingChat) : {}
 
     currentChar = nowChatroom
     const hasEditRequestLua = hasLuaEditRequestListener(currentChar)
@@ -527,212 +537,33 @@ export async function sendChat(
 
     chatProcessState.stage = 1
     stageTimings.stage1Start = Date.now()
-    const promptParts = {
-        chats: [] as OpenAIChat[],
-        lorebook: [] as OpenAIChat[],
-        authorNote: [] as OpenAIChat[],
-        postEverything: [] as OpenAIChat[],
-        personaPrompt: [] as OpenAIChat[],
+    const userTemplate = structuredClone(DBState.db.promptTemplate)
+    const promptCacheKey = await createOpenAiPromptCacheKey(outgoingChat.id, userTemplate)
+    if (!userTemplate.some(card => card.type === 'postEverything')) {
+        userTemplate.push({ type: 'postEverything' })
     }
+    const template: PromptItem[] = currentChar.utilityBot ? utilityBotTemplate() : userTemplate
 
-    let promptTemplate = structuredClone(DBState.db.promptTemplate)
-    const promptCacheKey = await createOpenAiPromptCacheKey(outgoingChat.id, promptTemplate)
-    const hasPostEverything = promptTemplate.some(card => card.type === 'postEverything')
-
-    if (!hasPostEverything) {
-        promptTemplate.push({
-            type: 'postEverything',
-        })
+    const authorNoteText = currentChat.note || getAuthorNoteDefaultText()
+    const authorNotePrompts: OpenAIChat[] = authorNoteText
+        ? [{ role: 'system', content: risuChatParser(authorNoteText, { chara: currentChar }) }]
+        : []
+    const descriptionPrompt: OpenAIChat = {
+        role: 'system',
+        content: risuChatParser(currentChar.desc, { chara: currentChar }),
     }
-    if (currentChar.utilityBot) {
-        promptTemplate = [
-            {
-                type: 'plain',
-                text: '',
-                role: 'system',
-                type2: 'main',
-            },
-            {
-                type: 'description',
-            },
-            {
-                type: 'lorebook',
-            },
-            {
-                type: 'chat',
-                rangeStart: 0,
-                rangeEnd: 'end',
-            },
-            {
-                type: 'plain',
-                text: '',
-                role: 'system',
-                type2: 'globalNote',
-            },
-            {
-                type: 'postEverything',
-            },
-        ]
-    }
-
-    if (currentChat.note) {
-        promptParts.authorNote.push({
-            role: 'system',
-            content: risuChatParser(currentChat.note, { chara: currentChar }),
-        })
-    } else if (getAuthorNoteDefaultText() !== '') {
-        promptParts.authorNote.push({
-            role: 'system',
-            content: risuChatParser(getAuthorNoteDefaultText(), { chara: currentChar }),
-        })
-    }
-
-    let baseDescriptionPrompt: OpenAIChat | null = null
-    const beforeDescriptionPrompts: OpenAIChat[] = []
-    const afterDescriptionPrompts: OpenAIChat[] = []
-
-    {
-        const description = risuChatParser(currentChar.desc, { chara: currentChar })
-
-        baseDescriptionPrompt = {
-            role: 'system',
-            content: description,
-        }
-    }
-
-    const lorepmt = await loadLoreBookV3Prompt()
-
-    const positionRegex = /{{position::(.+?)}}/g
-    const replaceposition = (text: string): { text: string; replaced: boolean } => {
-        let replaced = false
-        const result = text.replace(positionRegex, (match, p1) => {
-            replaced = true
-            const posMatch = 'pt_' + p1
-            const matchingPrompts: string[] = []
-            for (const v of lorepmt.actives) {
-                if (v.pos === posMatch) {
-                    matchingPrompts.push(v.prompt)
-                }
-            }
-            return matchingPrompts.join('\n')
-        })
-        return { text: result, replaced }
-    }
-
-    const resolvePosition = (text: string, maxDepth: number = 5) => {
-        let result = text
-        for (let i = 0; i < maxDepth; i++) {
-            const r = replaceposition(result)
-            result = r.text
-            if (!r.replaced) break
-        }
-        result = result.replace(positionRegex, '')
-        return result
-    }
-
-    const normalActives = lorepmt.actives.filter(v => {
-        return v.pos === '' && v.inject === null
-    })
-    if (isDebugEnabled()) {
-        console.debug(normalActives)
-    }
-
-    for (const lorebook of normalActives) {
-        promptParts.lorebook.push({
-            role: lorebook.role,
-            content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
-        })
-    }
-
-    const descActives = lorepmt.actives.filter(v => {
-        return v.pos === 'after_desc' || v.pos === 'before_desc' || v.pos === 'personality' || v.pos === 'scenario'
-    })
-
-    for (const lorebook of descActives) {
-        const c = {
-            role: lorebook.role,
-            content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
-        }
-        if (lorebook.pos === 'before_desc') {
-            beforeDescriptionPrompts.unshift(c)
-        } else {
-            afterDescriptionPrompts.push(c)
-        }
-    }
-
     const personaPromptText = getPersonaPrompt()
-    if (personaPromptText) {
-        promptParts.personaPrompt.push({
-            role: 'system',
-            content: risuChatParser(personaPromptText, { chara: currentChar }),
-        })
+    const personaPrompts: OpenAIChat[] = personaPromptText
+        ? [{ role: 'system', content: risuChatParser(personaPromptText, { chara: currentChar }) }]
+        : []
+    const lore = prepareLorebookPrompts((await loadLoreBookV3Prompt()).actives, currentChar)
+    if (isDebugEnabled()) {
+        console.debug(lore.normal)
     }
-
-    const postEverythingLorebooks = lorepmt.actives.filter(v => {
-        return v.pos === 'depth' && v.depth === 0 && v.role !== 'assistant'
-    })
-    for (const lorebook of postEverythingLorebooks) {
-        promptParts.postEverything.push({
-            role: lorebook.role,
-            content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
-        })
-    }
-
-    // Assistant lorebooks form a prefill and must remain last.
-    const postEverythingAssistantLorebooks = lorepmt.actives.filter(v => {
-        return v.pos === 'depth' && v.depth === 0 && v.role === 'assistant'
-    })
-
-    const injectionLorebooks = lorepmt.actives.filter(v => {
-        return v.inject && !v.inject.lore
-    })
-
-    const injectionLorePosSet = new Set<string>()
-    for (const lorebook of injectionLorebooks) {
-        injectionLorePosSet.add(lorebook.inject.location)
-    }
-
-    for (const lorebook of postEverythingAssistantLorebooks) {
-        promptParts.postEverything.push({
-            role: lorebook.role,
-            content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
-        })
-    }
-
-    let currentTokens = 0
-    let supaMemoryCardUsed = false
 
     // Account for token-counting variance.
-    currentTokens += 50
-
-    const positionParser = (text: string, loc: string) => {
-        if (isDebugEnabled()) {
-            console.debug(injectionLorePosSet)
-        }
-        if (injectionLorePosSet.has(loc)) {
-            const matchings = injectionLorebooks.filter(v => {
-                return v.inject.location === loc
-            })
-            for (const lore of matchings) {
-                switch (lore.inject.operation) {
-                    case 'append': {
-                        text += ' ' + lore.prompt
-                        break
-                    }
-                    case 'prepend': {
-                        text = lore.prompt + ' ' + text
-                        break
-                    }
-                    case 'replace': {
-                        text = text.replace(lore.inject.param, lore.prompt)
-                        break
-                    }
-                }
-            }
-        }
-
-        return resolvePosition(text)
-    }
+    let currentTokens = 50
+    let supaMemoryCardUsed = false
 
     let hasCachePoint = false
     const convertPromptRole = {
@@ -741,24 +572,6 @@ export async function sendChat(
         bot: 'assistant',
     } as const
 
-    function applyPromptBlockRole(chats: OpenAIChat[], role?: 'user' | 'bot' | 'system') {
-        if (!role) {
-            return
-        }
-        for (const chat of chats) {
-            chat.role = convertPromptRole[role]
-        }
-    }
-
-    const template = promptTemplate
-
-    async function tokenizeChatArray(chats: OpenAIChat[]) {
-        for (const chat of chats) {
-            const tokens = await tokenizer.tokenizeChat(chat)
-            currentTokens += tokens
-        }
-    }
-
     function prepareCard(card: PromptItem): () => OpenAIChat[] | null {
         switch (card.type) {
             case 'persona':
@@ -766,24 +579,20 @@ export async function sendChat(
             case 'authornote': {
                 const parts =
                     card.type === 'persona'
-                        ? promptParts.personaPrompt
+                        ? personaPrompts
                         : card.type === 'authornote'
-                          ? promptParts.authorNote
-                          : [
-                                ...beforeDescriptionPrompts,
-                                ...(baseDescriptionPrompt ? [baseDescriptionPrompt] : []),
-                                ...afterDescriptionPrompts,
-                            ]
+                          ? authorNotePrompts
+                          : [...lore.beforeDescription, descriptionPrompt, ...lore.afterDescription]
                 const messages = parts.map(chat => ({
                     ...chat,
                     role:
-                        card.role && (card.type !== 'description' || chat === baseDescriptionPrompt)
+                        card.role && (card.type !== 'description' || chat === descriptionPrompt)
                             ? convertPromptRole[card.role]
                             : chat.role,
-                    content: card.type === 'authornote' ? chat.content : replaceposition(chat.content).text,
+                    content: card.type === 'authornote' ? chat.content : lore.replacePosition(chat.content).text,
                 }))
                 if (!card.innerFormat) return () => messages
-                const format = positionParser(card.innerFormat, card.type)
+                const format = lore.injectInto(card.innerFormat, card.type)
                 return formatPromptSlots(
                     messages,
                     format,
@@ -792,28 +601,27 @@ export async function sendChat(
                 )
             }
             case 'lorebook': {
-                const messages = promptParts.lorebook.map((chat, i) =>
-                    card.role && !normalActives[i]?.hasRoleOverride
+                const messages = lore.normalPrompts.map((chat, i) =>
+                    card.role && !lore.normal[i]?.hasRoleOverride
                         ? { ...chat, role: convertPromptRole[card.role] }
                         : chat,
                 )
                 return () => messages
             }
             case 'postEverything':
-                return () => promptParts.postEverything
+                return () => lore.postEverything
             case 'plain':
             case 'jailbreak': {
                 const posType = card.type === 'plain' ? card.type2 : card.type
-                const source = positionParser(card.text, posType)
+                const source = lore.injectInto(card.text, posType)
                 const render = () => {
                     if (card.type === 'jailbreak' && !DBState.db.jailbreakToggle) return null
                     let content = source
                     if (card.type2 === 'globalNote') {
                         if (currentChar.replaceGlobalNote) {
-                            content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll(
-                                '{{original}}',
-                                content,
-                            )
+                            content = lore
+                                .injectInto(currentChar.replaceGlobalNote, posType)
+                                .replaceAll('{{original}}', content)
                         }
                         if (currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')) {
                             content += prebuiltAssetCommand
@@ -844,8 +652,7 @@ export async function sendChat(
         if (card.type === 'memory') supaMemoryCardUsed = true
         else if (card.type === 'cache') hasCachePoint = true
         else {
-            const prompts = render()
-            if (prompts) await tokenizeChatArray(prompts)
+            for (const chat of render() ?? []) currentTokens += await tokenizer.tokenizeChat(chat)
         }
     }
 
@@ -897,138 +704,16 @@ export async function sendChat(
         }
     }
 
-    let index = 0
-    for (const msg of ms) {
-        let formatedChat = (
-            await processScriptFull(
-                nowChatroom,
-                risuChatParser(msg.data, { chara: currentChar, role: msg.role }),
-                'editprocess',
-                index,
-                {
-                    chatRole: msg.role,
-                },
-            )
-        ).data
-        if (!msg.chatId) {
-            msg.chatId = createEntityId()
-        }
-        const inlays: string[] = []
-        if (msg.role === 'char') {
-            formatedChat = formatedChat.replace(
-                /{{(inlay|inlayed|inlayeddata)::(.+?)}}/g,
-                (match: string, p1: string, p2: string) => {
-                    if (p2 && p1 === 'inlayeddata') {
-                        inlays.push(p2)
-                    }
-                    return ''
-                },
-            )
-        } else {
-            const inlayMatch = formatedChat.match(/{{(inlay|inlayed|inlayeddata)::(.+?)}}/g)
-            if (inlayMatch) {
-                for (const inlay of inlayMatch) {
-                    inlays.push(inlay)
-                }
-            }
-        }
-
-        const multimodal: MultiModal[] = []
-        if (inlays.length > 0) {
-            for (const inlay of inlays) {
-                const inlayName = inlay
-                    .replace('{{inlayed::', '')
-                    .replace('{{inlay::', '')
-                    .replace('}}', '')
-                    .replace('{{inlayeddata::', '')
-                const inlayData = await getInlayAsset(inlayName)
-                if (inlayData?.type === 'image') {
-                    if (generationModelMetadata.vision) {
-                        multimodal.push({
-                            type: 'image',
-                            base64: inlayData.data,
-                            width: inlayData.width,
-                            height: inlayData.height,
-                        })
-                    }
-                }
-                if (inlayData?.type === 'video' || inlayData?.type === 'audio') {
-                    if (multimodal.length === 0) {
-                        multimodal.push({
-                            type: inlayData.type,
-                            base64: inlayData.data,
-                        })
-                    }
-                }
-                formatedChat = formatedChat.replace(inlay, '')
-            }
-        }
-
-        const attr: string[] = []
-        const role: 'user' | 'assistant' | 'system' = msg.role === 'user' ? 'user' : 'assistant'
-
-        const thoughts: string[] = []
-        formatedChat = formatedChat.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (match, p1) => {
-            thoughts.push(p1)
-            return ''
-        })
-
-        const assetPromises: Promise<void>[] = []
-        formatedChat = formatedChat.replace(/\{\{asset_?prompt::(.+?)\}\}/gimsu, (match, p1) => {
-            const moduleAssets = getModuleAssets()
-            const assets = (currentChar.additionalAssets ?? []).concat(moduleAssets)
-            const asset = assets.find(v => {
-                return v[0] === p1
-            })
-            if (asset) {
-                assetPromises.push(
-                    (async () => {
-                        const assetDataBuf = await readImage(asset[1])
-                        multimodal.push({
-                            type: 'image',
-                            base64: `data:image/png;base64,${Buffer.from(assetDataBuf).toString('base64')}`,
-                        })
-                    })(),
-                )
-            } else if (p1 === 'icon') {
-                assetPromises.push(
-                    (async () => {
-                        const assetDataBuf = await readImage(currentChar.image ?? '')
-                        multimodal.push({
-                            type: 'image',
-                            base64: `data:image/png;base64,${Buffer.from(assetDataBuf).toString('base64')}`,
-                        })
-                    })(),
-                )
-            }
-            return ''
-        })
-        await Promise.all(assetPromises)
-
-        const chat: OpenAIChat = {
-            role: role,
-            content: formatedChat,
-            ...getMessagePromptIdentity(msg),
-            attr: attr,
-            multimodals: multimodal,
-            thoughts: thoughts,
-        }
-        if (chat.multimodals.length === 0) {
-            delete chat.multimodals
-        }
+    for (const [index, msg] of ms.entries()) {
+        const chat = await buildChatPromptMessage(msg, index, currentChar, !!generationModelMetadata.vision)
         appendChat(chat, await tokenizer.tokenizeChat(chat))
-        index++
     }
     if (isDebugEnabled()) {
         console.debug(chats)
     }
 
-    const depthPrompts = lorepmt.actives.filter(v => {
-        return (v.pos === 'depth' && v.depth > 0) || v.pos === 'reverse_depth'
-    })
-
-    const depthBlocks = depthPrompts.map(prompt => {
-        const source = resolvePosition(prompt.prompt)
+    const depthBlocks = lore.depthPrompts.map(prompt => {
+        const source = lore.resolvePosition(prompt.prompt)
         const render = preparePromptBlock(source, () => ({
             role: prompt.role,
             content: renderLorebookContent(source, currentChar),
@@ -1085,18 +770,14 @@ export async function sendChat(
         if (!sp.deferredRemoteSelection) chatProcessState.stage = 1
     } else {
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
-        let offset = 0
-        while (currentTokens > maxContextTokens) {
-            if (chats.length - offset <= 1) {
-                throwError(language.errors.toomuchtoken + '\n\nRequired Tokens: ' + currentTokens)
-                await workflowSession.finish('failed')
-                return false
-            }
-
-            currentTokens -= chatTokens[offset]
-            offset++
+        const trimmed = trimOldestHistory(chats, chatTokens, currentTokens, maxContextTokens)
+        if (!trimmed.fits) {
+            throwError(language.errors.toomuchtoken + '\n\nRequired Tokens: ' + trimmed.tokens)
+            await workflowSession.finish('failed')
+            return false
         }
-        if (offset) chats = chats.slice(offset)
+        chats = trimmed.chats
+        currentTokens = trimmed.tokens
     }
 
     const biases: [string, number][] = DBState.db.bias.map(v => {
@@ -1110,7 +791,7 @@ export async function sendChat(
 
     const memories: OpenAIChat[] = []
 
-    promptParts.chats = chats
+    const historyChats = chats
         .map(v => {
             if (v.memo !== 'supaMemory' && v.memo !== 'hypaMemory') {
                 v.removable = true
@@ -1127,129 +808,78 @@ export async function sendChat(
         })
         .filter(hasMessagePayload)
 
-    const lastTurn = promptParts.chats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
+    const lastTurn = historyChats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
     for (const { prompt: depthPrompt, render } of depthBlocks) {
         const chat = render()
-        const depth = depthPrompt.pos === 'depth' ? depthPrompt.depth : promptParts.chats.length - depthPrompt.depth
-        promptParts.chats.splice(depth, 0, chat)
+        const depth = depthPrompt.pos === 'depth' ? depthPrompt.depth : historyChats.length - depthPrompt.depth
+        historyChats.splice(depth, 0, chat)
     }
 
     const history = prepareHistoryCards(
         template,
-        promptParts.chats,
+        historyChats,
         lastTurn,
         DBState.db.promptSettings.sendChatAsSystem,
         triggerAdditionalSysPrompt,
     )
     const lastPost = template.findLastIndex(card => card.type === 'postEverything')
 
-    let formated: OpenAIChat[] = []
-    // Kept off the message objects so preview-only metadata never reaches a provider request body.
-    const promptSources = arg.preview ? new WeakMap<OpenAIChat, PromptSource[]>() : undefined
-
-    function addPromptSource(chat: OpenAIChat, source: PromptSource | undefined) {
-        if (!promptSources || !source) return
-        const sources = promptSources.get(chat)
-        if (!sources) promptSources.set(chat, [source])
-        else if (!sources.some(s => s.name === source.name && s.kind === source.kind)) sources.push(source)
-    }
-
-    function pushPrompts(cha: OpenAIChat[], source: PromptSource | undefined) {
-        for (const chat of cha) {
-            // Empty turns would shift cache depth and prevent adjacent system-message merging.
-            if (!hasMessagePayload(chat)) {
-                continue
-            }
-            const endf = formated.at(-1)
-            if (
-                mergesAdjacentSystemPrompts &&
-                chat.role === 'system' &&
-                endf &&
-                endf.role === 'system' &&
-                endf.memo === chat.memo &&
-                endf.name === chat.name
-            ) {
-                endf.content += '\n\n' + chat.content
-                addPromptSource(endf, source)
-            } else {
-                // Overlapping cards need independent content, source metadata and cache points.
-                const entry = { ...chat }
-                formated.push(entry)
-                addPromptSource(entry, source)
-            }
-        }
-    }
-
-    function markCachePoints(depth: number, matches: (chat: OpenAIChat) => boolean) {
-        let remaining = depth
-        for (let pointer = formated.length - 1; pointer >= 0 && remaining !== 0; pointer--) {
-            if (matches(formated[pointer])) {
-                formated[pointer].cachePoint = true
-                remaining--
-            }
-        }
-    }
+    const assembler = createPromptAssembler({
+        mergeAdjacentSystem: mergesAdjacentSystemPrompts,
+        trackSources: !!arg.preview,
+    })
 
     for (const [cardIndex, card] of template.entries()) {
         const source = arg.preview ? { name: promptItemName(card), kind: promptItemKind(card) } : undefined
         if (card.type === 'memory') {
             const pmt = structuredClone(memories)
-            applyPromptBlockRole(pmt, card.role)
-            if (card.innerFormat) {
-                for (const chat of pmt) {
+            for (const chat of pmt) {
+                if (card.role) chat.role = convertPromptRole[card.role]
+                if (card.innerFormat) {
                     chat.content = risuChatParser(card.innerFormat, { chara: currentChar }).replace(
                         '{{slot}}',
                         chat.content,
                     )
                 }
             }
-            pushPrompts(pmt, source)
+            assembler.push(pmt, source)
             continue
         }
         if (card.type === 'cache') {
-            markCachePoints(card.depth, chat => card.role === 'all' || chat.role === card.role)
+            assembler.markCachePoints(card.depth, chat => card.role === 'all' || chat.role === card.role)
             continue
         }
         const prompts = card.type === 'chat' ? history.cards.get(card) : renderCards[cardIndex]()
         if (!prompts || (!prompts.length && card.type === 'chat')) continue
-        pushPrompts(prompts, source)
-        if (cardIndex === lastPost) pushPrompts(history.tail, source)
+        assembler.push(prompts, source)
+        if (cardIndex === lastPost) assembler.push(history.tail, source)
         if (card.type === 'chat' && DBState.db.automaticCachePoint && !hasCachePoint) {
-            markCachePoints(3, chat => chat.role === 'user')
+            assembler.markCachePoints(3, chat => chat.role === 'user')
         }
     }
 
-    formated = formated.map(v => {
-        v.content = v.content.trim()
-        return v
-    })
+    let formated = assembler.messages
+    for (const chat of formated) chat.content = chat.content.trim()
+    const promptSources = assembler.sources
 
     const assembled = arg.preview ? [...formated] : []
     formated = await runLuaEditTrigger(currentChar, 'editRequest', formated)
     if (promptSources) relinkPromptSources(assembled, formated, promptSources)
 
     let inputTokens = 0
-
     for (const chat of formated) {
         inputTokens += await tokenizer.tokenizeChat(chat)
     }
-
-    if (inputTokens > maxContextTokens) {
-        let pointer = 0
-        while (inputTokens > maxContextTokens) {
-            if (pointer >= formated.length) {
-                throwError(language.errors.toomuchtoken + '\n\nAt token rechecking. Required Tokens: ' + inputTokens)
-                await workflowSession.finish('failed')
-                return false
-            }
-            if (formated[pointer].removable) {
-                inputTokens -= await tokenizer.tokenizeChat(formated[pointer])
-                formated[pointer].content = ''
-            }
-            pointer++
-        }
-        formated = formated.filter(hasMessagePayload)
+    const budget = await clearRemovableUntilFits(formated, inputTokens, maxContextTokens, chat =>
+        tokenizer.tokenizeChat(chat),
+    )
+    if (!budget.fits) {
+        throwError(language.errors.toomuchtoken + '\n\nAt token rechecking. Required Tokens: ' + budget.tokens)
+        await workflowSession.finish('failed')
+        return false
     }
+    formated = budget.prompt
+    inputTokens = budget.tokens
 
     const generationModel = getGenerationModelString()
 
@@ -1419,18 +1049,16 @@ export async function sendChat(
             arg.onWorkflowStarted?.(workflow.workflowId)
         } catch (error) {
             endChatGenerationProjection(nowChatroom.chaId, outgoingChat.id)
-            const message =
-                error instanceof RevenantWorkflowBusyError && error.retryAfterMs !== undefined
-                    ? language.errors.generationSetupInterrupted.replace(
-                          '{{seconds}}',
-                          String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))),
-                      )
-                    : error instanceof RevenantWorkflowBusyError
-                      ? language.errors.generationWorkflowBusy
-                      : error instanceof Error
-                        ? error.message
-                        : String(error)
-            alertError(message)
+            alertError(
+                error instanceof RevenantWorkflowBusyError
+                    ? error.retryAfterMs === undefined
+                        ? language.errors.generationWorkflowBusy
+                        : language.errors.generationSetupInterrupted.replace(
+                              '{{seconds}}',
+                              String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))),
+                          )
+                    : errorMessage(error),
+            )
             chatProcessState.busy = false
             return false
         }
@@ -1523,12 +1151,7 @@ export async function sendChat(
         })()
     } catch (error) {
         if (abortSignal.aborted) return finishCancelledGeneration()
-        const message = error instanceof Error ? error.message : String(error)
-        if (!shouldSuppressGenerationErrorModal(error)) throwError(message)
-        preserveFailedGenerationMessage('')
-        finishStreamingDisplay()
-        await workflowSession.setStep('model.main', 'failed')
-        await workflowSession.finish('failed')
+        await failMainGeneration(errorMessage(error), { showError: !shouldSuppressGenerationErrorModal(error) })
         chatProcessState.busy = false
         return false
     }
@@ -1539,25 +1162,15 @@ export async function sendChat(
         return finishCancelledGeneration()
     }
     if (req.type === 'fail') {
-        finishStreamingDisplay()
-        if (!shouldSuppressGenerationErrorModal(req)) throwError(req.result)
-        preserveFailedGenerationMessage('')
-        await workflowSession.setStep('model.main', 'failed')
-        await workflowSession.finish('failed')
-        return false
+        return failMainGeneration(req.result, { showError: !shouldSuppressGenerationErrorModal(req) })
     }
 
     if (workflowSession.workflowId && !revenantMainJobId) {
-        const message =
+        return failMainGeneration(
             revenantMainRegistrationError instanceof Error
                 ? revenantMainRegistrationError.message
-                : 'The configured chat provider completed without dispatching a durable model request. The provider must use the shared LLM transport; plugin providers must issue the model request through nativeFetch or risuFetch.'
-        finishStreamingDisplay()
-        throwError(message)
-        preserveFailedGenerationMessage('')
-        await workflowSession.setStep('model.main', 'failed')
-        await workflowSession.finish('failed')
-        return false
+                : 'The configured chat provider completed without dispatching a durable model request. The provider must use the shared LLM transport; plugin providers must issue the model request through nativeFetch or risuFetch.',
+        )
     }
 
     if (arg.detachSignal?.aborted && req.type !== 'streaming') {
@@ -1677,13 +1290,10 @@ export async function sendChat(
             return finishCancelledGeneration(rawResult || undefined)
         }
         if (streamFailure) {
-            const message = streamFailure instanceof Error ? streamFailure.message : String(streamFailure)
-            finishStreamingDisplay()
-            if (!shouldSuppressGenerationErrorModal(streamFailure)) throwError(message)
-            preserveFailedGenerationMessage(rawResult || '')
-            await workflowSession.setStep('model.main', 'failed')
-            await workflowSession.finish('failed')
-            return false
+            return failMainGeneration(errorMessage(streamFailure), {
+                showError: !shouldSuppressGenerationErrorModal(streamFailure),
+                content: rawResult,
+            })
         }
     }
     // Server postprocessing uses raw text; keep the preview until its canonical result arrives.

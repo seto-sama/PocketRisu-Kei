@@ -14,11 +14,11 @@ import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.
 import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
 import { runPluginEditHandlers } from '../../scripts'
-import { getInlayAsset } from '../../files/inlays'
 import { assetToInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
-import { extractLuaLlmInlays, LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
+import { LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
+import { attachLuaLlmMultimodals } from '../../luaLlmMultimodal'
 import { sayTTS } from '../../tts'
 import { loadLoreBookV3Prompt } from '../../lorebook.svelte'
 import { risuChatParser } from '../../../parser/cbsParser'
@@ -42,28 +42,6 @@ function normalizedPrompt(value: unknown): OpenAIChat[] {
     }
     const text = String(value ?? '')
     return parseChatML(text) || [{ role: 'user', content: text }]
-}
-
-async function attachLuaLlmMultimodals(prompt: OpenAIChat[]): Promise<void> {
-    for (const message of prompt) {
-        const normalized = extractLuaLlmInlays({
-            role: message.role === 'system' || message.role === 'user' ? message.role : 'assistant',
-            content: String(message.content ?? ''),
-        })
-        message.content = normalized.content
-        const multimodals = await Promise.all(
-            normalized.inlayIds.map(async id => {
-                const asset = await getInlayAsset(id)
-                return {
-                    type: asset?.type,
-                    base64: asset?.data,
-                    width: asset?.width,
-                    height: asset?.height,
-                }
-            }),
-        )
-        message.multimodals = multimodals.length > 0 ? multimodals : undefined
-    }
 }
 
 async function executeProviderAction(

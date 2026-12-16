@@ -19,9 +19,9 @@ import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyE
 import { HypaProcesser } from './memory/hypamemory'
 import { generateImageThroughWorkflow } from './revenant/workflow/imageWorkflow'
 import { parseImageGenerationOptions } from '../imageGeneration/options'
-import { getInlayAsset } from './files/inlays'
+import { attachLuaLlmMultimodals } from './luaLlmMultimodal'
 import { assetToInlay } from './files/assetInlay'
-import type { OpenAIChat, MultiModal } from './index.svelte'
+import type { OpenAIChat } from './index.svelte'
 import { requestChatData, type StreamResponseChunk } from './request/request'
 import { createEntityId } from 'src/ts/id'
 import { getModuleLorebooks, getModuleTriggers } from './modules'
@@ -57,7 +57,6 @@ import {
     luaMayListenForEditMode,
 } from './luaCore'
 import {
-    extractLuaLlmInlays,
     luaLlmResult,
     luaLlmRequestIdentity,
     normalizeLuaLlmPrompt,
@@ -494,27 +493,7 @@ async function initializeScript(state: ScriptEngine, code: string) {
         const promptbody: OpenAIChat[] = normalizeLuaLlmPrompt(promptStr)
         // Built before multimodal handling rewrites the message content.
         const requestIdentity = luaLlmRequestIdentity(promptbody, useMultimodal, options)
-        if (useMultimodal) {
-            for (const message of promptbody) {
-                const normalized = extractLuaLlmInlays({
-                    role: message.role === 'system' || message.role === 'user' ? message.role : 'assistant',
-                    content: String(message.content ?? ''),
-                })
-                message.content = normalized.content
-                const multimodals: MultiModal[] = await Promise.all(
-                    normalized.inlayIds.map(async inlayId => {
-                        const inlayData = await getInlayAsset(inlayId)
-                        return {
-                            type: inlayData?.type,
-                            base64: inlayData?.data,
-                            width: inlayData?.width,
-                            height: inlayData?.height,
-                        }
-                    }),
-                )
-                message.multimodals = multimodals.length > 0 ? multimodals : undefined
-            }
-        }
+        if (useMultimodal) await attachLuaLlmMultimodals(promptbody)
 
         const revenantCall = await prepareRevenantLuaCall(modelMode, requestIdentity)
         if (revenantCall.replay !== undefined) {
