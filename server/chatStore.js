@@ -8,7 +8,6 @@ import {
     ChatResultMergeConflict,
     mergeGenerationChatResult,
 } from './revenant/chatResultMerge.js';
-import { resolveRevenantPostprocessRecipe } from './revenant/generation.js';
 import { applyDelta, DeltaConflictError, DeltaValidationError } from '../shared/guardedDelta.mjs';
 
 const MISSING_CHAT_ETAG = 'missing';
@@ -146,7 +145,7 @@ function createCanonicalChatService(options) {
                     baseChat,
                     chat,
                     current.chat,
-                    resolveRevenantPostprocessRecipe(workflow.context, baseChat),
+                    workflow.context?.postprocess,
                     workflow.steps?.find(step => step.key === 'message.materialize')?.metadata?.responses,
                 );
             } catch (error) {

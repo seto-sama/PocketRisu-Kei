@@ -1,4 +1,4 @@
-import { UI_EFFECTS_ACTION } from './postprocessSteps.js';
+import { POSTPROCESS_STEPS } from './postprocessSteps.js';
 import { canExecuteServerProviderAction } from './providerActions.js';
 import { resolveRevenantPostprocessRecipe } from './generation.js';
 
@@ -6,24 +6,9 @@ import {
     runRevenantOutputStage,
     runRevenantOutputTransform,
     runRevenantTriggerStage,
+    runForegroundStage,
+    stageRecipe,
 } from './postprocessPipeline.js';
-import { findLastActiveResponseIndex } from '../../src/ts/storage/messageContent.ts';
-
-function recipeWithMutations(recipe, ...patches) {
-    let character = recipe.character;
-    let database = recipe.database;
-    for (const patch of patches) {
-        if (patch?.character) {
-            character = { ...character, ...structuredClone(patch.character) };
-        }
-        if (patch?.database) {
-            database = { ...database, ...structuredClone(patch.database) };
-        }
-    }
-    return character === recipe.character && database === recipe.database
-        ? recipe
-        : { ...recipe, character, database };
-}
 
 function createRevenantPostprocessWorker(options) {
     const { repository } = options;
@@ -80,6 +65,16 @@ function createRevenantPostprocessWorker(options) {
         }, Math.max(0, Number(delayMs) || 0));
     }
 
+    function failStep(workflowId, key, error, metadata) {
+        const message = error instanceof Error ? error.message : String(error);
+        updateGenerationWorkflowStep(workflowId, key, {
+            status: 'failed',
+            metadata: { ...metadata, schemaVersion: 1, error: message },
+        });
+        finishGenerationWorkflow(workflowId, 'failed');
+        logger.error(`[Revenant] ${key} failed for ${workflowId}:`, error);
+    }
+
     function startServerAction(workflow, stepKey, metadata, action, chat, recipe) {
         const providerAction = typeof executeProviderAction === 'function'
             && canExecuteServerProviderAction(action);
@@ -94,9 +89,9 @@ function createRevenantPostprocessWorker(options) {
             : executeImageAction({ workflow, action });
         void execution
             .then(result => {
-                const latest = getGenerationWorkflow(workflow.workflowId)?.steps
-                    ?.find(step => step.key === stepKey);
-                if (getGenerationWorkflow(workflow.workflowId)?.status !== 'active'
+                const current = getGenerationWorkflow(workflow.workflowId);
+                const latest = current?.steps?.find(step => step.key === stepKey);
+                if (current?.status !== 'active'
                     || latest?.status !== 'running'
                     || latest.metadata?.action?.actionId !== action.actionId) return;
                 updateGenerationWorkflowStep(workflow.workflowId, stepKey, {
@@ -115,16 +110,57 @@ function createRevenantPostprocessWorker(options) {
             })
             .catch(error => {
                 if (getGenerationWorkflow(workflow.workflowId)?.status !== 'active') return;
-                const message = error instanceof Error ? error.message : String(error);
-                updateGenerationWorkflowStep(workflow.workflowId, stepKey, {
-                    status: 'failed',
-                    metadata: { ...metadata, schemaVersion: 1, error: message },
-                });
-                finishGenerationWorkflow(workflow.workflowId, 'failed');
-                logger.error(`[Revenant] Server action failed for ${workflow.workflowId}:`, error);
+                failStep(workflow.workflowId, stepKey, error, metadata);
                 notifyActionableWorkflowState(workflow.workflowId);
             });
         return true;
+    }
+
+    async function runStages(job, workflow, recipe, inputChat) {
+        const { workflowId } = workflow;
+        const getStep = key => workflow?.steps.find(step => step.key === key);
+        for (const key of POSTPROCESS_STEPS) {
+            const step = getStep(key);
+            if (step?.status === 'completed') continue;
+            if (step?.status !== 'pending' || !claimGenerationWorkflowStep(workflowId, key)) return;
+
+            try {
+                const { metadata } = step;
+                const responses = metadata?.responses;
+                let stage = recipe;
+                let result;
+                if (key === 'output.transform') {
+                    result = await runOutputStage({
+                        text: job.projection.content.trim(), recipe, job, responses, transformOutput,
+                    });
+                } else if (key === 'trigger.output') {
+                    const { text, chat, mutations } = getStep('output.transform').metadata;
+                    stage = stageRecipe(recipe, mutations);
+                    result = await runTriggerStage({ recipe: stage, text, chat, responses });
+                    if (result.status !== 'waiting_client' && result.errors?.length) {
+                        throw new Error(result.errors.join('\n'));
+                    }
+                } else {
+                    result = runForegroundStage(
+                        recipe.database, getStep('output.transform').metadata, getStep('trigger.output').metadata, responses,
+                    );
+                }
+
+                if (result.status === 'waiting_client'
+                    && startServerAction(workflow, key, metadata, result.action, result.chat, stage)) return;
+                updateGenerationWorkflowStep(workflowId, key, {
+                    inputChat,
+                    status: result.status,
+                    metadata: { schemaVersion: 1, ...(responses ? { responses } : {}), ...result },
+                });
+            } catch (error) {
+                failStep(workflowId, key, error);
+                return;
+            }
+            workflow = getGenerationWorkflow(workflowId, true, inputChat);
+            if (getStep(key)?.status !== 'completed') return;
+        }
+        return getStep('message.materialize');
     }
 
     async function pump() {
@@ -135,219 +171,28 @@ function createRevenantPostprocessWorker(options) {
         running = true;
         let retry = false;
         try {
-            for (const job of listReadyChatWorkflowJobs(20)) {
-                const workflow = getGenerationWorkflow(job.workflowId);
+            for (const job of listReadyChatWorkflowJobs()) {
+                const { workflowId } = job;
+                const inputChat = getGenerationWorkflowInputChat(workflowId);
+                const workflow = getGenerationWorkflow(workflowId, true, inputChat);
                 if (workflow?.context?.kind !== 'chat-generation') continue;
-                const recipe = resolveRevenantPostprocessRecipe(
-                    workflow.context,
-                    getGenerationWorkflowInputChat(workflow.workflowId),
-                );
+                const recipe = resolveRevenantPostprocessRecipe(workflow.context, inputChat);
                 if (!recipe) {
-                    finishGenerationWorkflow(workflow.workflowId, 'failed');
-                    logger.error(`[Revenant] Invalid postprocess context for ${workflow.workflowId}`);
-                    notifyActionableWorkflowState(workflow.workflowId);
+                    finishGenerationWorkflow(workflowId, 'failed');
+                    logger.error(`[Revenant] Invalid postprocess context for ${workflowId}`);
+                    notifyActionableWorkflowState(workflowId);
                     continue;
                 }
-                let outputStep = workflow.steps.find(step => step.key === 'output.transform');
-                const outputClaim = outputStep?.status === 'pending'
-                    ? claimGenerationWorkflowStep(workflow.workflowId, 'output.transform', 'pending')
-                    : null;
-                if (outputClaim) {
-                    outputStep = outputClaim.steps.find(step => step.key === 'output.transform');
-                    try {
-                        const result = await runOutputStage({
-                            text: job.projection.content.trim(),
-                            recipe,
-                            job,
-                            responses: outputStep.metadata?.responses,
-                            transformOutput,
-                        });
-                        if (result.status === 'waiting_client'
-                            && startServerAction(
-                                workflow,
-                                'output.transform',
-                                outputStep.metadata,
-                                result.action,
-                                result.chat,
-                                recipe,
-                            )) {
-                            continue;
-                        }
-                        updateGenerationWorkflowStep(workflow.workflowId, 'output.transform', {
-                            status: result.status === 'waiting_client' ? 'waiting_client' : 'completed',
-                            metadata: {
-                                schemaVersion: 1,
-                                ...(outputStep.metadata?.responses
-                                    ? { responses: outputStep.metadata.responses }
-                                    : {}),
-                                ...result,
-                            },
-                        });
-                    }
-                    catch (error) {
-                        const message = error instanceof Error ? error.message : String(error);
-                        updateGenerationWorkflowStep(workflow.workflowId, 'output.transform', {
-                            status: 'failed',
-                            metadata: { schemaVersion: 1, error: message },
-                        });
-                        finishGenerationWorkflow(workflow.workflowId, 'failed');
-                        logger.error(`[Revenant] Output transform failed for ${workflow.workflowId}:`, error);
-                    }
-                }
-                const postOutputWorkflow = getGenerationWorkflow(workflow.workflowId);
-                outputStep = postOutputWorkflow?.steps
-                    ?.find(step => step.key === 'output.transform');
-                if (outputStep?.status !== 'completed') {
-                    notifyActionableWorkflowState(workflow.workflowId);
+                const materializeStep = await runStages(job, workflow, recipe, inputChat);
+                if (materializeStep?.status !== 'pending') {
+                    if (materializeStep?.status === 'completed') finishGenerationWorkflow(workflowId, 'completed');
+                    notifyActionableWorkflowState(workflowId);
                     continue;
                 }
-
-                let triggerStep = postOutputWorkflow?.steps
-                    ?.find(step => step.key === 'trigger.output');
-                const triggerClaim = triggerStep?.status === 'pending'
-                    ? claimGenerationWorkflowStep(workflow.workflowId, 'trigger.output', 'pending')
-                    : null;
-                if (triggerClaim) {
-                    triggerStep = triggerClaim.steps.find(step => step.key === 'trigger.output');
-                    try {
-                        const triggerRecipe = recipeWithMutations(
-                            recipe,
-                            outputStep.metadata.mutations,
-                        );
-                        const result = await runTriggerStage({
-                            recipe: triggerRecipe,
-                            text: outputStep.metadata.text,
-                            chat: outputStep.metadata.chat,
-                            responses: triggerStep.metadata?.responses,
-                        });
-                        if (result.status === 'waiting_client'
-                            && startServerAction(
-                                workflow,
-                                'trigger.output',
-                                triggerStep.metadata,
-                                result.action,
-                                result.chat,
-                                triggerRecipe,
-                            )) {
-                            continue;
-                        }
-                        if (result.status !== 'waiting_client' && result.errors?.length > 0) {
-                            throw new Error(result.errors.join('\n'));
-                        }
-                        updateGenerationWorkflowStep(workflow.workflowId, 'trigger.output', {
-                            status: result.status === 'waiting_client' ? 'waiting_client' : 'completed',
-                            metadata: {
-                                schemaVersion: 1,
-                                ...(triggerStep.metadata?.responses
-                                    ? { responses: triggerStep.metadata.responses }
-                                    : {}),
-                                ...result,
-                            },
-                        });
-                    }
-                    catch (error) {
-                        const message = error instanceof Error ? error.message : String(error);
-                        updateGenerationWorkflowStep(workflow.workflowId, 'trigger.output', {
-                            status: 'failed',
-                            metadata: { schemaVersion: 1, error: message },
-                        });
-                        finishGenerationWorkflow(workflow.workflowId, 'failed');
-                        logger.error(`[Revenant] Output trigger failed for ${workflow.workflowId}:`, error);
-                    }
-                }
-                const postTriggerWorkflow = getGenerationWorkflow(workflow.workflowId);
-                triggerStep = postTriggerWorkflow?.steps
-                    ?.find(step => step.key === 'trigger.output');
-                if (triggerStep?.status !== 'completed') {
-                    notifyActionableWorkflowState(workflow.workflowId);
-                    continue;
-                }
-
-                let foregroundStep = postTriggerWorkflow?.steps
-                    ?.find(step => step.key === 'postprocess');
-                if (foregroundStep?.status === 'pending'
-                    && claimGenerationWorkflowStep(workflow.workflowId, 'postprocess', 'pending')) {
-                    let currentChat = triggerStep.metadata.chat;
-
-                    const foregroundEffects = [
-                        ...(outputStep.metadata.foregroundEffects || []),
-                        ...(triggerStep.metadata.foregroundEffects || []),
-                    ];
-                    const finalMessage = currentChat.message[findLastActiveResponseIndex(currentChat.message)];
-                    if (recipe.database?.notification && finalMessage?.data) {
-                        foregroundEffects.push({ kind: 'notification', text: finalMessage.data });
-                    }
-                    if (
-                        recipe.database?.ttsEnabled
-                        && recipe.database?.ttsAutoSpeech
-                        && finalMessage?.data
-                    ) {
-                        foregroundEffects.push({ kind: 'tts', text: finalMessage.data });
-                    }
-                    if (triggerStep.metadata?.resend === true) {
-                        foregroundEffects.push({ kind: 'chat.resend' });
-                    }
-                    const response = foregroundStep.metadata?.responses?.[UI_EFFECTS_ACTION];
-                    const acknowledged = response !== undefined;
-                    if (foregroundEffects.length > 0 && !acknowledged) {
-                        updateGenerationWorkflowStep(workflow.workflowId, 'postprocess', {
-                            status: 'waiting_client',
-                            metadata: {
-                                schemaVersion: 1,
-                                ...(foregroundStep.metadata?.responses
-                                    ? { responses: foregroundStep.metadata.responses }
-                                    : {}),
-                                action: {
-                                    schemaVersion: 1,
-                                    actionId: UI_EFFECTS_ACTION,
-                                    kind: 'ui.effects',
-                                    payload: { effects: foregroundEffects, chat: currentChat },
-                                },
-                            },
-                        });
-                    }
-                    else {
-                        if (
-                            response?.chat?.id === currentChat.id
-                            && Array.isArray(response.chat.message)
-                        ) currentChat = structuredClone(response.chat);
-                        updateGenerationWorkflowStep(workflow.workflowId, 'postprocess', {
-                            status: 'completed',
-                            metadata: {
-                                schemaVersion: 1, chat: currentChat, foregroundEffects,
-                                ...(acknowledged ? { responses: { [UI_EFFECTS_ACTION]: true } } : {}),
-                            },
-                        });
-                    }
-                }
-                const postForegroundWorkflow = getGenerationWorkflow(workflow.workflowId);
-                foregroundStep = postForegroundWorkflow?.steps
-                    ?.find(step => step.key === 'postprocess');
-                if (foregroundStep?.status !== 'completed') {
-                    notifyActionableWorkflowState(workflow.workflowId);
-                    continue;
-                }
-
-                const materializeStep = postForegroundWorkflow?.steps
-                    ?.find(step => step.key === 'message.materialize');
-                if (materializeStep?.status === 'waiting_client') {
-                    notifyActionableWorkflowState(workflow.workflowId);
-                    continue;
-                }
-                if (materializeStep?.status === 'completed') {
-                    finishGenerationWorkflow(workflow.workflowId, 'completed');
-                    notifyActionableWorkflowState(workflow.workflowId);
-                    continue;
-                }
-                if (materializeStep?.status !== 'pending'
-                    || !claimGenerationWorkflowStep(
-                        workflow.workflowId,
-                        'message.materialize',
-                        'pending',
-                    )) continue;
+                if (!claimGenerationWorkflowStep(workflowId, 'message.materialize')) continue;
                 try {
-                    await materializeGeneration(job.jobId);
-                    finishGenerationWorkflow(workflow.workflowId, 'completed');
+                    await materializeGeneration(job.jobId, inputChat);
+                    finishGenerationWorkflow(workflowId, 'completed');
                 }
                 catch (error) {
                     const conflict = error?.status === 409 && error.action?.kind === 'ui.resolve-conflict';
@@ -367,14 +212,14 @@ function createRevenantPostprocessWorker(options) {
                     } else {
                         metadata.error = error instanceof Error ? error.message : String(error);
                         retry = true;
-                        logger.error(`[Revenant] Materialization failed for ${workflow.workflowId}:`, error);
+                        logger.error(`[Revenant] Materialization failed for ${workflowId}:`, error);
                     }
-                    updateGenerationWorkflowStep(workflow.workflowId, 'message.materialize', {
+                    updateGenerationWorkflowStep(workflowId, 'message.materialize', {
                         status, metadata,
                     });
-                    if (cancelled) finishGenerationWorkflow(workflow.workflowId, 'failed');
+                    if (cancelled) finishGenerationWorkflow(workflowId, 'failed');
                 }
-                notifyActionableWorkflowState(workflow.workflowId);
+                notifyActionableWorkflowState(workflowId);
             }
         }
         catch (error) {

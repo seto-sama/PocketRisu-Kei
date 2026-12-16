@@ -1,5 +1,7 @@
+import { cloneJson } from '../../shared/guardedDelta.mjs';
 import crypto from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { mergeStageMutations } from './postprocessSteps.js';
 import { executeRevenantLua } from './luaExecutor.js';
 import { resolveReplayAction } from './replayAction.js';
 
@@ -46,8 +48,8 @@ async function executeRevenantOutputTriggers(options) {
     const { recipe, responses = {} } = options;
     const actionPrefix = options.actionPrefix || 'trigger';
     const recursionDepth = Number(options.recursionDepth) || 0;
-    let chat = structuredClone(options.chat || recipe.chat);
-    const character = structuredClone(recipe.character || {});
+    let chat = cloneJson(options.chat || recipe.chat);
+    const character = cloneJson(recipe.character || {});
     const database = structuredClone(recipe.database || {});
     const foregroundEffects = [];
     const errors = [];
@@ -153,16 +155,7 @@ async function executeRevenantOutputTriggers(options) {
             onIndent: indent => { currentIndent = indent; },
             onMutations: patch => {
                 renderer = undefined;
-                if (patch.character) {
-                    mutations.character = {
-                        ...(mutations.character || {}), ...patch.character,
-                    };
-                }
-                if (patch.database) {
-                    mutations.database = {
-                        ...(mutations.database || {}), ...patch.database,
-                    };
-                }
+                mergeStageMutations(mutations, patch);
             },
             shouldStopAfterAction: result => result === stopProgram,
             executeAction: async (triggerAction, context) => {
@@ -209,14 +202,7 @@ async function executeRevenantOutputTriggers(options) {
                             resend ||= nested.resend === true;
                             foregroundEffects.push(...(nested.foregroundEffects || []));
                             errors.push(...(nested.errors || []));
-                            if (nested.mutations?.character) {
-                                mutations.character = { ...(mutations.character || {}), ...nested.mutations.character };
-                                Object.assign(character, structuredClone(nested.mutations.character));
-                            }
-                            if (nested.mutations?.database) {
-                                mutations.database = { ...(mutations.database || {}), ...nested.mutations.database };
-                                Object.assign(database, structuredClone(nested.mutations.database));
-                            }
+                            mergeStageMutations(mutations, nested.mutations, activeRecipe);
                             if (nested.status === 'waiting_client') {
                                 terminalOutcome = outcome('waiting_client', nested.action);
                                 return stopProgram;
@@ -266,18 +252,7 @@ async function executeRevenantOutputTriggers(options) {
                             actionNamespace: prefix,
                         });
                         foregroundEffects.push(...result.foregroundEffects);
-                        if (result.mutations?.character) {
-                            mutations.character = {
-                                ...(mutations.character || {}), ...result.mutations.character,
-                            };
-                            Object.assign(character, structuredClone(result.mutations.character));
-                        }
-                        if (result.mutations?.database) {
-                            mutations.database = {
-                                ...(mutations.database || {}), ...result.mutations.database,
-                            };
-                            Object.assign(database, structuredClone(result.mutations.database));
-                        }
+                        mergeStageMutations(mutations, result.mutations, activeRecipe);
                         if (result.status === 'waiting_client') {
                             terminalOutcome = outcome('waiting_client', result.action);
                             return { stop: true };

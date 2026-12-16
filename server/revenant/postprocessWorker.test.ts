@@ -23,22 +23,29 @@ type Steps = Record<string, { status: string, metadata?: any }>
 function createRepository(steps: Steps, {
     workflowId = 'workflow-1',
     context = workflowContext(),
+    input = workflowInputChat,
     job = { jobId: 'job-1', workflowId } as any,
 } = {}) {
-    const listSteps = () => Object.entries(steps).map(([key, step]) => ({ key, ...step }))
+    let status = 'active'
     return {
-        listReadyChatWorkflowJobs: () => [job],
-        getGenerationWorkflow: () => ({ workflowId, status: 'active', context, steps: listSteps() }),
-        getGenerationWorkflowInputChat: () => workflowInputChat,
+        listReadyChatWorkflowJobs: () => status === 'active' ? [job] : [],
+        getGenerationJob: () => job,
+        getGenerationWorkflow: () => ({
+            workflowId, status, context,
+            steps: Object.entries(steps).map(([key, step]) => ({ key, ...step })),
+        }),
+        getGenerationWorkflowInputChat: () => input,
+        getEarlierRecoverableGenerationWorkflowJob: () => undefined,
+        markGenerationMaterialized: () => { steps['message.materialize'].status = 'completed'; return true },
         claimGenerationWorkflowStep: (_workflowId: string, stepKey: string) => {
-            if (steps[stepKey].status !== 'pending') return null
+            if (steps[stepKey].status !== 'pending') return false
             steps[stepKey].status = 'running'
-            return { steps: listSteps() }
+            return true
         },
         updateGenerationWorkflowStep: (_workflowId: string, stepKey: string, update: any) => {
             steps[stepKey] = { status: update.status, metadata: update.metadata }
         },
-        finishGenerationWorkflow: vi.fn(),
+        finishGenerationWorkflow: vi.fn((_id: string, terminal: string) => { status = terminal }),
     }
 }
 
@@ -52,31 +59,13 @@ describe('revenant postprocess worker', () => {
             jobId: 'job-1', workflowId: 'workflow-1', characterId: 'character-1',
             roomId: 'room-1', chatId: 'generated-1', status: 'generated', createdAt: 1,
         }
-        const steps: Record<string, { status: string, metadata?: any }> = {
+        const steps: Steps = {
             'output.transform': { status: 'completed', metadata: { text: 'answer', foregroundEffects: [] } },
             'trigger.output': { status: 'completed', metadata: { foregroundEffects: [] } },
             'postprocess': { status: 'completed', metadata: { chat } },
             'message.materialize': { status: 'pending' },
         }
-        let status = 'active'
-        const repository = {
-            listReadyChatWorkflowJobs: () => status === 'active' ? [job] : [],
-            getGenerationJob: () => job,
-            getGenerationWorkflow: () => ({
-                workflowId: 'workflow-1', status, context: workflowContext({ messageChatId: job.chatId }),
-                steps: Object.entries(steps).map(([key, step]) => ({ key, ...step })),
-            }),
-            getGenerationWorkflowInputChat: () => input,
-            getEarlierRecoverableGenerationWorkflowJob: () => undefined,
-            markGenerationMaterialized: () => { steps['message.materialize'].status = 'completed'; return true },
-            claimGenerationWorkflowStep: (_id: string, key: string) => {
-                if (steps[key].status !== 'pending') return null
-                steps[key].status = 'running'
-                return { steps: Object.entries(steps).map(([key, step]) => ({ key, ...step })) }
-            },
-            updateGenerationWorkflowStep: (_id: string, key: string, update: any) => { steps[key] = update },
-            finishGenerationWorkflow: vi.fn((_id: string, terminal: string) => { status = terminal }),
-        }
+        const repository = createRepository(steps, { job, input, context: workflowContext({ messageChatId: job.chatId }) })
         const persistChat = vi.fn(async ({ chatId, chat }: any) => {
             chats.set(chatId, chat)
             return { chat, etag: computeChatEtag(chat) }
@@ -109,7 +98,6 @@ describe('revenant postprocess worker', () => {
         steps['message.materialize'] = { status: 'pending', metadata: { responses: { [action.actionId]: choices } } }
         await worker.pump()
         const terminal = choices === null ? 'failed' : 'completed'
-        expect(status).toBe(terminal)
         expect(onWorkflowUpdated).toHaveBeenLastCalledWith(expect.objectContaining({ status: terminal }))
         expect(chats.get('room-1')).toMatchObject(choices === null ? current : chat)
         expect(persistChat).toHaveBeenCalledTimes(choices === null ? 0 : 1)
@@ -308,7 +296,7 @@ describe('revenant postprocess worker', () => {
             status: 'completed',
             metadata: { chat: inlayChat },
         })
-        expect(materializeGeneration).toHaveBeenCalledWith('job-1')
+        expect(materializeGeneration).toHaveBeenCalledWith('job-1', workflowInputChat)
         expect(repository.finishGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'completed')
     })
 })

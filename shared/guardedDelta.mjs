@@ -31,14 +31,13 @@ function hasOwn(value, key) {
     return Object.prototype.hasOwnProperty.call(value, key)
 }
 
-function cloneJson(value) {
+// Copy JSON containers while sharing immutable strings such as long chat messages.
+export function cloneJson(value) {
     if (Array.isArray(value)) return value.map(cloneJson)
     if (!isPlainObject(value)) return value
-    const clone = {}
-    for (const key of Object.keys(value)) {
-        Object.defineProperty(clone, key, {
-            value: cloneJson(value[key]), enumerable: true, configurable: true, writable: true,
-        })
+    const clone = { ...value }
+    for (const key of Object.keys(clone)) {
+        if (typeof clone[key] === 'object') clone[key] = cloneJson(clone[key])
     }
     return clone
 }
