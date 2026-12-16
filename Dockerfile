@@ -40,6 +40,7 @@ COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/src ./src
 
 ENV NODE_ENV=production
+ENV MALLOC_ARENA_MAX=2
 # Keep server backups inside the persistent save volume.
 ENV RISU_BACKUP_DIR=/app/save/backups
 EXPOSE 6001
