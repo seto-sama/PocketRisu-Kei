@@ -20,7 +20,6 @@ import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImpo
 import { createEntityId } from 'src/ts/id'
 import { getImageType } from './media'
 import {
-  AppendableBuffer,
   checkCharOrder,
   hydrateSelectedChat,
   downloadFile,
@@ -30,7 +29,7 @@ import {
 } from './globalApi.svelte'
 import { parseMarkdownSafe } from './parser/htmlSanitize'
 import { translateHTML } from './translator/translator'
-import { PngChunk } from './pngChunk'
+import { pngTextEntries } from './media/pngText'
 import { PRODUCT_NAME } from './branding'
 import { prepareBookmarkCompatibleChats } from './bookmarks/bookmarkService.svelte'
 import { archiveCurrentCharacterIcon, emotionImageToAsset } from './characterAssets'
@@ -80,7 +79,6 @@ export async function selectCharImg(charIndex: number) {
   const type = getImageType(img)
   try {
     if (type === 'PNG') {
-      const gen = PngChunk.readGenerator(img)
       const allowedChunk = [
         'parameters',
         'Comment',
@@ -93,16 +91,12 @@ export async function selectCharImg(charIndex: number) {
         'Warning',
         'Copyright',
       ]
-      for await (const chunk of gen) {
-        if (chunk instanceof AppendableBuffer) continue
-        if (!chunk) continue
+      for (const chunk of pngTextEntries(img, allowedChunk)) {
         if (chunk.value.length > 20_000) continue
-        if (allowedChunk.includes(chunk.key)) {
-          if (isDebugEnabled()) console.debug(chunk.key, chunk.value)
-          db.characters[charIndex].extentions ??= {}
-          db.characters[charIndex].extentions.pngExif ??= {}
-          db.characters[charIndex].extentions.pngExif[chunk.key] = chunk.value
-        }
+        if (isDebugEnabled()) console.debug(chunk.key, chunk.value)
+        db.characters[charIndex].extentions ??= {}
+        db.characters[charIndex].extentions.pngExif ??= {}
+        db.characters[charIndex].extentions.pngExif[chunk.key] = chunk.value
       }
       if (isDebugEnabled()) console.debug(db.characters[charIndex].extentions)
     }

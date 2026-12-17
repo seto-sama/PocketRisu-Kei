@@ -35,7 +35,6 @@ import { language } from 'src/lang'
 import { createEntityId } from 'src/ts/id'
 import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from './characters'
 import {
-  AppendableBuffer,
   BlankWriter,
   checkCharOrder,
   type LocalWriter,
@@ -48,7 +47,8 @@ import { compressImage, getImageType } from './media'
 import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from './routing'
 import type { CharacterCardV3 } from '@risuai/ccardlib'
 import { reencodeImage } from './process/files/inlays'
-import { PngChunk } from './pngChunk'
+import { PngStreamWriter, readCardPng } from './pngChunk'
+import { readPngText } from './media/pngText'
 import { CharXImporter, CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from './process/modules'
@@ -93,7 +93,7 @@ export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<
   const header = data instanceof Uint8Array ? data : new Uint8Array(await data.slice(0, 12).arrayBuffer())
   if (getImageType(header) === 'PNG') {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
-    const chunks = PngChunk.read(bytes, ['chara', 'ccv3'])
+    const chunks = readPngText(bytes, ['chara', 'ccv3'])
     if (chunks.chara || chunks.ccv3) return 'png'
   }
   const archive = new zip.ZipReader(
@@ -233,15 +233,11 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
   let readedCCv3 = ''
   let img: Uint8Array
   let loadedAssets = 0
-  const readGenerator = PngChunk.readGenerator(f.data, {
-    returnTrimed: true,
-  })
   const assets: { [key: string]: string } = {}
   const pngAssets = new CardAssetBatch()
-  for await (const chunk of readGenerator) {
-    if (!chunk) continue
-    if (chunk instanceof AppendableBuffer) {
-      img = chunk.buffer
+  for await (const chunk of readCardPng(f.data)) {
+    if (chunk instanceof Uint8Array) {
+      img = chunk
       break
     }
     if (chunk.key === 'chara') {
@@ -845,7 +841,7 @@ export async function exportCharacterCard(
       ? new CharXWriter(localWriter)
       : type === 'json'
         ? new BlankWriter()
-        : new PngChunk.streamWriter(await reencodeImage(img), localWriter)
+        : new PngStreamWriter(await reencodeImage(img), localWriter)
     await writer.init()
     if (writer instanceof CharXWriter && type === 'charxJpeg') await writer.writeJpeg(img)
     if (spec === 'v2') {

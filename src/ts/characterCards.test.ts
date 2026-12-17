@@ -133,22 +133,6 @@ vi.mock('./process/processzip', () => ({
   },
 }))
 
-vi.mock('./pngChunk', () => ({
-  PngChunk: {
-    streamWriter: class {
-      writer: { write(data: Uint8Array): void }
-      constructor(_image: Uint8Array, writer: { write(data: Uint8Array): void }) {
-        this.writer = writer
-      }
-      async init() {}
-      async write(_key: string, _data: Uint8Array | string) {
-        this.writer.write(new Uint8Array([1]))
-      }
-      async end() {}
-    },
-    readGenerator: vi.fn(),
-  },
-}))
 vi.mock('./characters', () => ({ characterFormatUpdate: vi.fn(), migrateEmotionImagesToAssets: vi.fn() }))
 vi.mock('./interchangeability', () => ({
   convertCharacterToModule: vi.fn((char: { name: string }) => ({ name: char.name })),

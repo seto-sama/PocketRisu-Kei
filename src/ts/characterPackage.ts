@@ -1,16 +1,8 @@
 import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id'
 import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } from './alert.svelte'
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
-import {
-  AppendableBuffer,
-  checkCharOrder,
-  LocalWriter,
-  requestImmediateSave,
-  saveAsset,
-  VirtualWriter,
-} from './globalApi.svelte'
+import { checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
 import { type character, getCharacterByIndex, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
 import type { Chat, ChatFolder } from './storage/database.svelte'
@@ -24,10 +16,10 @@ import { zip } from './process/zip'
 import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch, reencodeImage } from './process/files/inlays'
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
 import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
-import { PngChunk } from './pngChunk'
+import { buildPersonaPng, readPersonaPng, type PersonaCard } from './media/personaPng'
 import { remapBookmarkTags } from './bookmarks/bookmarkData'
 import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmarks/bookmarkService.svelte'
-import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
+import { readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
 import { reissueChatIds } from './chatClone'
 
@@ -66,24 +58,6 @@ function getCharacterBoundPersonas(ids: string[]) {
     const persona = db.personas.find(p => p.id === id)
     return persona ? [{ persona, id }] : []
   })
-}
-
-async function buildPersonaPng(persona: {
-  name: string
-  personaPrompt: string
-  icon: string
-  note?: string
-}): Promise<Uint8Array> {
-  let img = await readAvatarImageOrDefault(persona.icon)
-  const card = {
-    name: persona.name,
-    personaPrompt: persona.personaPrompt,
-    note: persona.note,
-  }
-  img = (await PngChunk.write(await reencodeImage(img), {
-    persona: Buffer.from(JSON.stringify(card)).toString('base64'),
-  })) as Uint8Array
-  return img
 }
 
 async function parseAndValidatePackage(file: {
@@ -156,30 +130,19 @@ async function importPersonas(
   if (!manifest.personas || manifest.personas.length === 0) return personaIdMap
   progress(language.characterPackageProgressImportPersona)
   const db = getDatabase()
-  const parsed: {
-    entry: (typeof manifest.personas)[0]
-    pngBytes: Uint8Array
-    card: { name: string; personaPrompt: string; note?: string }
-  }[] = []
+  const parsed: { entry: (typeof manifest.personas)[0]; pngBytes: Uint8Array; card: PersonaCard }[] = []
   for (const personaEntry of manifest.personas) {
     const pngBytes = unzipped[personaEntry.file]
     if (!pngBytes) {
       console.warn(`[characterPackage] Persona file ${personaEntry.file} not found, skipping`)
       continue
     }
-    const readGenerator = PngChunk.readGenerator(pngBytes)
-    let decoded: string | undefined
-    for await (const chunk of readGenerator) {
-      if (chunk && !(chunk instanceof AppendableBuffer) && chunk.key === 'persona') {
-        decoded = chunk.value
-        break
-      }
-    }
-    if (!decoded) {
+    const card = readPersonaPng(pngBytes)
+    if (!card) {
       console.warn(`[characterPackage] No persona data in ${personaEntry.file}, skipping`)
       continue
     }
-    parsed.push({ entry: personaEntry, pngBytes, card: JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8')) })
+    parsed.push({ entry: personaEntry, pngBytes, card })
   }
 
   // Reuse only identical personas; an imported ID may match a locally edited persona.

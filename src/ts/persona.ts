@@ -1,13 +1,11 @@
-import { Buffer } from 'buffer'
 import { getDatabase } from './storage/database.svelte'
 import { selectSingleImageFile, selectSingleImportFile } from './util'
 import { alertConfirm, alertError, notifySuccess, notifyError } from './alert.svelte'
-import { AppendableBuffer, requestImmediateSave, saveAsset } from './globalApi.svelte'
+import { requestImmediateSave, saveAsset } from './globalApi.svelte'
 import { exportPresetFile } from './preset/export'
 import { language } from 'src/lang'
 import { reencodeImage } from './process/files/inlays'
-import { PngChunk } from './pngChunk'
-import { readAvatarImageOrDefault } from './avatarImage'
+import { buildPersonaPng, readPersonaPng, type PersonaCard } from './media/personaPng'
 import { appendPresetItem, movePresetItem, removePresetItem, reorderPresetSubset } from './preset/collection'
 import { createEntityId } from './id'
 import { withPresetUndo } from './preset/undo'
@@ -106,12 +104,6 @@ export async function deleteUserPersona(index: number) {
   })
   return true
 }
-interface PersonaCard {
-  name: string
-  personaPrompt: string
-  note?: string
-}
-
 export async function exportUserPersona(personaIndex: number) {
   const db = getDatabase()
   if (db.selectedPersona === personaIndex) saveUserPersona()
@@ -120,12 +112,8 @@ export async function exportUserPersona(personaIndex: number) {
     notifyError(language.personaExportEmpty)
     return
   }
-  const { name, personaPrompt, note, icon } = persona
-  const card: PersonaCard = { name, personaPrompt, note }
-  let img = await readAvatarImageOrDefault(icon)
-  img = (await PngChunk.write(await reencodeImage(img), {
-    persona: Buffer.from(JSON.stringify(card)).toString('base64'),
-  })) as Uint8Array
+  const { name } = persona
+  const img = await buildPersonaPng(persona)
   await exportPresetFile(`${name.replace(/[<>:"/\\|?*.,]/g, '')}_export.png`, img)
 }
 
@@ -133,23 +121,15 @@ export async function importUserPersona() {
   try {
     const v = await selectSingleImportFile()
     if (!v) return
-    const readGenerator = PngChunk.readGenerator(v.data)
-    let decoded: string | undefined
-    for await (const chunk of readGenerator) {
-      if (chunk && !(chunk instanceof AppendableBuffer) && chunk.key === 'persona') {
-        decoded = chunk.value
-        break
-      }
-    }
-    if (!decoded) {
-      alertError(language.unsupportedFileType)
-      return
-    }
-    let data: PersonaCard
+    let data: PersonaCard | undefined
     try {
-      data = JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8'))
+      data = readPersonaPng(v.data)
     } catch {
       alertError(language.errors.noData)
+      return
+    }
+    if (data === undefined) {
+      alertError(language.unsupportedFileType)
       return
     }
     if (data?.name && data.personaPrompt) {

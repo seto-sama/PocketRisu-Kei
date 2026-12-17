@@ -919,7 +919,6 @@ export class VirtualWriter {
 }
 
 export class AppendableBuffer {
-  deapended: number = 0
   #buffer: Uint8Array
   #byteLength: number = 0
   constructor() {
@@ -941,22 +940,6 @@ export class AppendableBuffer {
     }
     this.#buffer.set(data, this.#byteLength)
     this.#byteLength += data.length
-  }
-  deappend(length: number) {
-    this.#buffer = this.#buffer.slice(length)
-    this.deapended += length
-    this.#byteLength -= length
-  }
-  slice(start: number, end: number) {
-    return this.#buffer.subarray(0, this.#byteLength).slice(start - this.deapended, end - this.deapended)
-  }
-  length() {
-    return this.#byteLength + this.deapended
-  }
-  clear() {
-    this.#buffer = new Uint8Array(128)
-    this.#byteLength = 0
-    this.deapended = 0
   }
 }
 

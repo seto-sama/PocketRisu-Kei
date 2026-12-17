@@ -199,23 +199,6 @@ export const toLangName = (code: string) => {
   }
 }
 
-export function blobToUint8Array(data: Blob) {
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (reader.result instanceof ArrayBuffer) {
-        resolve(new Uint8Array(reader.result))
-      } else {
-        reject(new Error('reader.result is not ArrayBuffer'))
-      }
-    }
-    reader.onerror = () => {
-      reject(reader.error)
-    }
-    reader.readAsArrayBuffer(data)
-  })
-}
-
 export const languageCodes = [
   'af',
   'ak',

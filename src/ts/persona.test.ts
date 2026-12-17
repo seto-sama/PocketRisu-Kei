@@ -1,15 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Buffer } from 'buffer'
+import { readPersonaPng } from './media/personaPng'
 import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona } from './persona'
 import { alertConfirm } from './alert.svelte'
 import { clearUndoHistory, undoLastAction } from './undo'
 
 const mocks = vi.hoisted(() => {
   const database: any = {}
-  const downloadFile = vi.fn(async () => {})
+  const downloadFile = vi.fn(async (_name: string, _bytes: Uint8Array) => {})
   const readAvatarImageOrDefault = vi.fn()
-  const writePng = vi.fn(async (_image: Uint8Array, _metadata: Record<string, string>) => new Uint8Array([9, 8, 7]))
-  return { database, downloadFile, readAvatarImageOrDefault, writePng }
+  return { database, downloadFile, readAvatarImageOrDefault }
 })
 
 vi.mock('./storage/database.svelte', () => ({
@@ -24,13 +23,8 @@ vi.mock('./alert.svelte', () => ({
   notifySuccess: vi.fn(),
   notifyError: vi.fn(),
 }))
-vi.mock('./globalApi.svelte', () => ({
-  AppendableBuffer: class {},
-  requestImmediateSave: vi.fn(),
-  saveAsset: vi.fn(async () => ''),
-}))
+vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: vi.fn(), saveAsset: vi.fn(async () => '') }))
 vi.mock('./process/files/inlays', () => ({ reencodeImage: async (image: Uint8Array) => image }))
-vi.mock('./pngChunk', () => ({ PngChunk: { write: mocks.writePng, readGenerator: vi.fn() } }))
 vi.mock('./avatarImage', () => ({ readAvatarImageOrDefault: mocks.readAvatarImageOrDefault }))
 vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
 
@@ -65,15 +59,15 @@ describe('exportUserPersona', () => {
       personaPrompt: 'Changed prompt',
       note: 'Changed note',
     })
-    resolveAvatar(new Uint8Array([1, 2, 3]))
+    resolveAvatar(new Uint8Array(8))
     await exporting
-    const metadata = mocks.writePng.mock.calls[0][1].persona
-    expect(JSON.parse(Buffer.from(metadata, 'base64').toString('utf-8'))).toEqual({
+    const [name, image] = mocks.downloadFile.mock.calls[0]
+    expect(name).toBe('Edited Persona_export.png')
+    expect(readPersonaPng(image)).toEqual({
       name: 'Edited Persona',
       personaPrompt: 'Edited prompt',
       note: 'Edited note',
     })
-    expect(mocks.downloadFile).toHaveBeenCalledWith('Edited Persona_export.png', new Uint8Array([9, 8, 7]))
   })
 })
 
