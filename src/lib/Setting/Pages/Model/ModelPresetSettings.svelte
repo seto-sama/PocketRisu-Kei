@@ -35,7 +35,7 @@
     isOfficialRegistryId,
     syncRemoteRegistry,
   } from 'src/ts/preset/registry'
-  import { refreshModelPresetProfile, type ModelPresetProfileRefreshTarget } from 'src/ts/preset/profileUpdate'
+  import { replaceModelPresetProfile, type ModelPresetProfileTarget } from 'src/ts/preset/profileUpdate'
   import {
     buildPluginRegistry,
     listPluginModels,
@@ -186,7 +186,7 @@
       let updatedCount = 0
       let skippedCount = 0
       DBState.db.modelPresets = DBState.db.modelPresets.map(preset => {
-        let target: ModelPresetProfileRefreshTarget | undefined
+        let target: ModelPresetProfileTarget | undefined
         const source = preset.sourceProfile
         if (source?.registryId) {
           const official = isOfficialRegistryId(source.registryId)
@@ -231,7 +231,7 @@
           return preset
         }
         try {
-          const refreshed = refreshModelPresetProfile(preset, target, { now: () => now })
+          const refreshed = replaceModelPresetProfile(preset, target, { now: () => now })
           if (!refreshed) {
             skippedCount += 1
             return preset

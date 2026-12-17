@@ -4,7 +4,6 @@ import type { AdapterCacheContext } from '../adapter/types.ts'
 import {
   applyGeminiCacheToBody,
   buildGeminiCacheCreateBody,
-  buildGeminiCacheEntry,
   buildGeminiCacheKey,
   bumpGeminiCacheInvalidationCount,
   computeGeminiCredentialFp,
@@ -233,20 +232,16 @@ async function runPostResponse(args: {
       console.warn('[gemini-cache] cache creation failed', result.status)
       return
     }
-    setGeminiCacheEntry(
-      args.key,
-      buildGeminiCacheEntry({
-        cacheName: result.name,
-        modelId: args.modelId,
-        now,
-        ttlSec: args.config.ttlSec,
-        expireTimeMs: result.expireTimeMs,
-        boundaryIndex,
-        prefixHash: computeGeminiPrefixHash(args.systemInstruction, args.contents, boundaryIndex),
-        promptTokensAtCreation: args.promptTokens ?? 0,
-        credentialFp: args.credentialFp,
-      }),
-    )
+    setGeminiCacheEntry(args.key, {
+      cacheName: result.name,
+      modelId: args.modelId,
+      createdAt: now,
+      expiresAt: result.expireTimeMs ?? now + args.config.ttlSec * 1000,
+      boundaryIndex,
+      prefixHash: computeGeminiPrefixHash(args.systemInstruction, args.contents, boundaryIndex),
+      promptTokensAtCreation: args.promptTokens ?? 0,
+      credentialFp: args.credentialFp,
+    })
     // Register the replacement before deleting the prior cache.
     if (post.create.replaceCacheName) await args.client.remove(post.create.replaceCacheName)
   }
