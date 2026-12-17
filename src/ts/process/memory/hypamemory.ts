@@ -56,7 +56,7 @@ function rememberVector(key: string, value: memoryVector): void {
 const MAX_ERROR_BODY_LENGTH = 300
 
 /** Keeps embedding service error bodies useful without flooding the chat UI. */
-export function truncateErrorBody(data: unknown): string {
+function truncateErrorBody(data: unknown): string {
   let text: string
   try {
     text = typeof data === 'string' ? data : JSON.stringify(data)

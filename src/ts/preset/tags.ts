@@ -27,7 +27,7 @@ export function normalizePresetTagFields<T extends object>(value: T): T & Preset
   return fields
 }
 
-export function addPresetTag(tagIds: string[] | undefined, tagId: string | undefined): string[] | undefined {
+function addPresetTag(tagIds: string[] | undefined, tagId: string | undefined): string[] | undefined {
   if (!tagId) return undefined
   return normalizeTagIds([...(tagIds ?? []), tagId])
 }
@@ -52,7 +52,7 @@ export function removeTagFromItems<T extends PresetTagFields>(items: T[], tagId:
   return items.map(item => ({ ...item, tagIds: removePresetTag(item.tagIds, tagId) }))
 }
 
-export function normalizePresetTagBindings(value: unknown): Record<string, string[]> {
+function normalizePresetTagBindings(value: unknown): Record<string, string[]> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   return Object.fromEntries(
     Object.entries(value)

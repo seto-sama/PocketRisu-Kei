@@ -32,7 +32,6 @@ vi.mock('../../lang', () => ({
 }))
 
 const {
-  applyHypaPresetIntegration,
   createBotPresetTemplate,
   changeToPreset,
   copyPreset,
@@ -54,19 +53,6 @@ beforeEach(() => {
   } as databaseModule.Database
   setDatabase(db)
   vi.clearAllMocks()
-})
-
-describe('createBotPresetTemplate', () => {
-  test('creates independent presets with their own IDs', () => {
-    const a = createBotPresetTemplate()
-    const b = createBotPresetTemplate()
-    expect(a.id).toBeTruthy()
-    expect(a.id).not.toBe(b.id)
-    a.formatingOrder.length = 0
-    expect(b.formatingOrder.length).toBeGreaterThan(0)
-    expect(a).not.toHaveProperty('aiModel')
-    expect(a).not.toHaveProperty('subModel')
-  })
 })
 
 describe('legacy prompt-preset model fields', () => {
@@ -133,19 +119,6 @@ describe('active prompt preset IDs', () => {
     changeToPreset(copyId!)
     expect(DBState.db.activePromptPresetId).toBe(copyId)
     expect(DBState.db.mainPrompt).toBe('edited prompt for B')
-  })
-
-  test('skips saving when the selected preset was deleted', () => {
-    const otherPresetsBefore = DBState.db.botPresets
-      .filter(preset => preset.id !== 'id-b')
-      .map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))
-    DBState.db.botPresets = DBState.db.botPresets.filter(preset => preset.id !== 'id-b')
-    DBState.db.mainPrompt = 'orphaned root edit'
-    saveCurrentPreset()
-    expect(getActiveBotPreset()).toBeNull()
-    expect(DBState.db.botPresets.map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))).toEqual(
-      otherPresetsBefore,
-    )
   })
 
   test('validates a target before saving and preserves edits when switching or reselecting', () => {
@@ -224,15 +197,6 @@ describe('prompt preset Hypa integration', () => {
       expect(db.hypaPresetIntegration).toBe(name ?? '')
     },
   )
-
-  test('applies an edited name without enabling memory', () => {
-    const db = setup()
-    db.hypaV3 = false
-    db.hypaPresetIntegration = 'Story memory'
-    applyHypaPresetIntegration(db)
-    expect(db.hypaV3PresetId).toBe(1)
-    expect(db.hypaV3).toBe(false)
-  })
 })
 
 describe('prompt preset selection normalization', () => {

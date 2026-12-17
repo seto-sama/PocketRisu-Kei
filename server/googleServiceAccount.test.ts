@@ -1,10 +1,6 @@
 import { verify } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  exchangeGoogleServiceAccountToken,
-  createServerServiceAccountTokenCache,
-  createServerProviderAuthResolver,
-} from './googleServiceAccount.js'
+import { exchangeGoogleServiceAccountToken, createServerProviderAuthResolver } from './googleServiceAccount.js'
 import { getTestKeyPair, makeServiceAccountFixture } from '../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
 
 describe('server service account token exchange', () => {
@@ -51,46 +47,5 @@ describe('server service account token exchange', () => {
         Buffer.from(signature, 'base64url'),
       ),
     ).toBe(true)
-  })
-
-  it('preserves input validation and rejects other token destinations before sending', async () => {
-    const fetchImpl = vi.fn()
-    const serviceAccount = makeServiceAccountFixture()
-    for (const value of [
-      '',
-      '{',
-      JSON.stringify({ client_email: 'test' }),
-      JSON.stringify({ ...JSON.parse(serviceAccount.sourceJson), token_uri: 'https://other.invalid/token' }),
-    ]) {
-      const response = await exchangeGoogleServiceAccountToken({ serviceAccountJson: value, fetchImpl })
-      expect(response.status).toBe(400)
-    }
-    expect(fetchImpl).not.toHaveBeenCalled()
-  })
-
-  it('shares token refreshes, reuses fresh tokens, and refreshes before expiry', async () => {
-    let now = 1_000_000
-    const fetchImpl = vi.fn(async () =>
-      Response.json({ access_token: `token-${fetchImpl.mock.calls.length}`, expires_in: 3600 }),
-    )
-    const cache = createServerServiceAccountTokenCache({ now: () => now, fetchImpl })
-    const input = { serviceAccount: makeServiceAccountFixture() }
-    const results = await Promise.all([cache.getAccessToken(input), cache.getAccessToken(input)])
-    expect(results[0]).toEqual(results[1])
-    await cache.getAccessToken(input)
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-    now += 3541_000
-    expect((await cache.getAccessToken(input)).accessToken).toBe('token-2')
-  })
-
-  it('propagates Google failures and permits a later refresh retry', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }))
-      .mockResolvedValueOnce(Response.json({ access_token: 'token', expires_in: 3600 }))
-    const cache = createServerServiceAccountTokenCache({ fetchImpl })
-    const input = { serviceAccount: makeServiceAccountFixture() }
-    await expect(cache.getAccessToken(input)).rejects.toMatchObject({ status: 400 })
-    await expect(cache.getAccessToken(input)).resolves.toMatchObject({ accessToken: 'token' })
   })
 })

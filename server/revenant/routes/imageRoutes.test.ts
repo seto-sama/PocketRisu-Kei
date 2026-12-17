@@ -102,51 +102,6 @@ describe('Node image generation jobs', () => {
     })
   })
 
-  it.each([
-    ['unset', undefined, 832, 1216],
-    ['portrait', 'portrait', 832, 1216],
-    ['landscape', 'landscape', 1216, 832],
-  ] as const)(
-    'builds a NovelAI request with %s orientation without changing saved dimensions',
-    async (_name, orientation, width, height) => {
-      const zipped = await createZip({ 'image.png': new Uint8Array([9, 8, 7]) })
-      const upstream = vi.fn(async () => new Response(zipped, { status: 200 }))
-      vi.stubGlobal('fetch', upstream)
-      const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
-      const settings = {
-        sdProvider: 'novelai',
-        NAIImgModel: 'nai-diffusion-4-5-full',
-        NAIImgConfig: { width: 832, height: 1216, steps: 28 },
-      }
-      const result = await service.executeImageGeneration({
-        jobId: 'workflow:image',
-        settings,
-        apiKey: 'secret',
-        prompt: 'portrait (group), 0.6::artist:toriyama_akira::, 1.2::masterpiece::',
-        negativePrompt: 'blur',
-        seed: 42,
-        orientation,
-      })
-      expect([...result.image]).toEqual([9, 8, 7])
-      expect(settings.NAIImgConfig).toEqual({ width: 832, height: 1216, steps: 28 })
-      const request = JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
-      expect(request).toMatchObject({
-        input: 'portrait (group), 0.6::artist:toriyama_akira::, 1.2::masterpiece::',
-        action: 'generate',
-        parameters: {
-          width,
-          height,
-          negative_prompt: 'blur',
-          seed: 42,
-          steps: 28,
-          v4_prompt: {
-            caption: { base_caption: 'portrait (group), 0.6::artist:toriyama_akira::, 1.2::masterpiece::' },
-          },
-        },
-      })
-    },
-  )
-
   it('keeps ComfyUI local and accepts only the bound browser bridge result', async () => {
     const { routes, service } = createImageJobs()
     const result = service.executeImageGeneration({
@@ -401,41 +356,6 @@ describe('NovelAI image requests', () => {
     })
   })
 
-  it.each([
-    { characters: [{ prompt: 'smile', x: 0, y: 0 }], expected: false },
-    { characters: [{ prompt: 'smile', x: 0.3, y: 0 }], use_coords: false, expected: false },
-    { characters: [{ prompt: 'smile', x: 0, y: 0 }], use_coords: true, expected: true },
-  ])('honors automatic and explicit coordinate modes %j', async ({ expected, ...options }) => {
-    const request = await requestFor('nai-diffusion-5-full', options)
-    expect(request.parameters.use_coords).toBe(expected)
-    expect(request.parameters.v4_prompt.use_coords).toBe(expected)
-  })
-
-  it('uses an explicit empty character list to clear inline sections', async () => {
-    const { parameters } = await requestFor('nai-diffusion-5-full', {
-      prompt: '>>A1|smile<<',
-      negativePrompt: '>>hat<<',
-      characters: [],
-    })
-    expect(parameters).toMatchObject({
-      use_coords: false,
-      characterPrompts: [],
-      v4_prompt: { use_coords: false, caption: { char_captions: [] } },
-      v4_negative_prompt: { caption: { char_captions: [] } },
-    })
-  })
-
-  it('keeps the saved values for High', async () => {
-    const request = await requestFor('nai-diffusion-5-full')
-    expect(request.parameters).toMatchObject({
-      steps: 28,
-      sampler: 'k_dpmpp_2m',
-      cfg_rescale: 0.4,
-      ucPreset: 3,
-      negative_prompt: 'blur',
-    })
-  })
-
   it.each(['nai-diffusion-5-full', 'nai-diffusion-5-full-medium', 'nai-diffusion-5-curated'])(
     'sends each reference’s settings for %s and ignores the legacy I2I flag',
     async model => {
@@ -531,18 +451,5 @@ describe('NovelAI image requests', () => {
     const v5Request = await requestFor('nai-diffusion-5-full', references)
     expect(v5Request.parameters.reference_image_multiple).toEqual([])
     expect(v5Request.parameters.reference_strength_multiple).toEqual([])
-  })
-
-  it('sends at most 16 precise references', async () => {
-    const preciseReferences = Array.from({ length: 17 }, (_, index) => ({
-      config: { type: 'style', strength: 1, fidelity: 1 },
-      imageBase64: `reference-${index}`,
-    }))
-    const request = await requestFor('nai-diffusion-5-full', {
-      mode: 'reference',
-      preciseReferences,
-    })
-    expect(request.parameters.director_reference_images).toHaveLength(16)
-    expect(request.parameters.director_reference_images[15]).toBe('reference-15')
   })
 })

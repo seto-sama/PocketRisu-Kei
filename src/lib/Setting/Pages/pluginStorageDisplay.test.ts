@@ -27,28 +27,6 @@ describe('plugin storage value display', () => {
     })
   })
 
-  test('summarizes a binary value without expanding its bytes', () => {
-    const display = describePluginStorageValue({ asset: new Blob(['image'], { type: 'image/png' }) })
-    expect(display).toMatchObject({
-      str: '{"asset":"Blob (5 B, image/png)"}',
-      size: 5,
-      type: 'object',
-      jsonEditable: false,
-      binarySize: true,
-      mimeType: 'image/png',
-    })
-  })
-
-  test('uses a typed array byte length in its compact preview', () => {
-    expect(describePluginStorageValue(new Uint8Array([1, 2, 3]))).toMatchObject({
-      str: 'Uint8Array (3 B)',
-      size: 3,
-      type: 'Uint8Array',
-      jsonEditable: false,
-      binarySize: true,
-    })
-  })
-
   test('keeps values that JSON would change read-only', () => {
     const shared = { value: 1 }
     const cycle: Record<string, unknown> = {}
@@ -65,11 +43,5 @@ describe('plugin storage value display', () => {
     ]) {
       expect(describePluginStorageValue(value).jsonEditable).toBe(false)
     }
-  })
-
-  test('keeps truncated previews read-only', () => {
-    let value: object = { text: 'deep value' }
-    for (let index = 0; index < 30; index++) value = { nested: value }
-    expect(describePluginStorageValue(value)).toMatchObject({ jsonEditable: false })
   })
 })

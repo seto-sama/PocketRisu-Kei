@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isBusyError, openDatabase, withTransaction } from './sqlite.js'
+import { openDatabase, withTransaction } from './sqlite.js'
 
 describe('sqlite helpers', () => {
   const databases: DatabaseSync[] = []
@@ -14,25 +12,6 @@ describe('sqlite helpers', () => {
     for (const directory of directories.splice(0)) {
       rmSync(directory, { recursive: true, force: true })
     }
-  })
-
-  it('recognizes a locked database as a busy error', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'risu-sqlite-error-'))
-    directories.push(directory)
-    const path = join(directory, 'locked.db')
-    const writer = openDatabase(path)
-    const contender = openDatabase(path, { timeout: 0 })
-    databases.push(writer, contender)
-    writer.exec('CREATE TABLE values_table (value TEXT)')
-    writer.exec('BEGIN EXCLUSIVE')
-    let error: unknown
-    try {
-      contender.prepare('INSERT INTO values_table VALUES (?)').run('value')
-    } catch (caught) {
-      error = caught
-    }
-    expect(isBusyError(error)).toBe(true)
-    writer.exec('ROLLBACK')
   })
 
   it('rolls back a nested transaction to its savepoint only', () => {

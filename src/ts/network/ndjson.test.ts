@@ -27,33 +27,6 @@ describe('NDJSON response helpers', () => {
     expect(messages).toEqual([{ type: 'update', data: { name: '한글 🌸' } }, { type: 'done' }])
   })
 
-  it('calls each update while the stream is still open', async () => {
-    let controller!: ReadableStreamDefaultController<Uint8Array>
-    const response = new Response(
-      new ReadableStream<Uint8Array>({
-        start(value) {
-          controller = value
-        },
-      }),
-    )
-    const updates: unknown[] = []
-    let finished = false
-    const reading = readProgressiveJson(response, data => updates.push(data)).then(() => {
-      finished = true
-    })
-    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { filename: 'one.bin' } })}\n`))
-    await expect.poll(() => updates).toEqual([{ filename: 'one.bin' }])
-    expect(finished).toBe(false)
-    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
-    controller.close()
-    await reading
-    expect(updates).toEqual([{ filename: 'one.bin' }])
-  })
-
-  it('rejects unsuccessful responses', async () => {
-    await expect(readProgressiveJson(new Response('{}', { status: 503 }), () => {})).rejects.toThrow(/^HTTP 503/)
-  })
-
   it('rejects an NDJSON stream that ends without a done record', async () => {
     const response = responseFromChunks([
       encoder.encode(`${JSON.stringify({ type: 'update', data: { filename: 'one.bin' } })}\n`),

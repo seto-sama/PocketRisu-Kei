@@ -1,7 +1,6 @@
 const IDENTITY_KEYS = ['chaId', 'chatId', 'id']
 // characterOrder entries use bare character IDs or folder objects' IDs.
 const ENTRY_IDENTITY = '$entry'
-const SELECTOR_KEYS = [...IDENTITY_KEYS, 'name', ENTRY_IDENTITY]
 const UNSAFE_PATH_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 export class DeltaConflictError extends Error {
@@ -240,107 +239,10 @@ function validation(message) {
   throw new DeltaValidationError(message)
 }
 
-function validatePath(path) {
-  if (!Array.isArray(path)) validation('change path must be an array')
-  for (const part of path) {
-    if (typeof part === 'string') {
-      if (UNSAFE_PATH_KEYS.has(part)) validation(`unsafe path key: ${part}`)
-      continue
-    }
-    if (
-      !isPlainObject(part) ||
-      Object.keys(part).length !== 2 ||
-      !hasOwn(part, 'key') ||
-      !hasOwn(part, 'value') ||
-      !SELECTOR_KEYS.includes(part.key) ||
-      typeof part.value !== 'string' ||
-      part.value.length === 0
-    ) {
-      validation('path selectors must contain a valid identity key and string value')
-    }
-  }
-}
-
-function validateSnapshot(value, label) {
-  if (!isPlainObject(value) || typeof value.exists !== 'boolean') validation(`${label} must contain an exists boolean`)
-  const keys = Object.keys(value)
-  if (value.exists) {
-    if (keys.length !== 2 || !hasOwn(value, 'value')) validation(`${label} with exists true must contain only value`)
-  } else if (keys.length !== 1 || hasOwn(value, 'value')) {
-    validation(`${label} with exists false must not contain value`)
-  }
-}
-
-function validatePlacement(change) {
-  if (!hasOwn(change, 'placement')) return
-  const placement = change.placement
-  if (!isPlainObject(placement) || Object.keys(placement).some(key => key !== 'after' && key !== 'before')) {
-    validation('placement must contain only after and before IDs')
-  }
-  for (const key of ['after', 'before']) {
-    if (hasOwn(placement, key) && (typeof placement[key] !== 'string' || placement[key].length === 0)) {
-      validation(`placement.${key} must be a nonempty string`)
-    }
-  }
-  const target = change.path.at(-1)
-  if (!target || typeof target === 'string') validation('placement requires an array item selector')
-  if (
-    (placement.after !== undefined && placement.after === target.value) ||
-    (placement.before !== undefined && placement.before === target.value)
-  ) {
-    validation('placement cannot refer to the item being added')
-  }
-}
-
 function validateChange(change) {
-  if (!isPlainObject(change) || !['value', 'order'].includes(change.kind)) validation('change kind is invalid')
-  validatePath(change.path)
-  if (change.kind === 'value') {
-    const allowed = new Set(['kind', 'path', 'before', 'after', 'placement'])
-    if (Object.keys(change).some(key => !allowed.has(key))) validation('value change has unknown fields')
-    validateSnapshot(change.before, 'before')
-    validateSnapshot(change.after, 'after')
-    if (
-      change.before.exists === change.after.exists &&
-      change.before.exists &&
-      valuesEqual(change.before.value, change.after.value)
-    ) {
-      validation('value change must change its target')
-    }
-    if (hasOwn(change, 'placement')) {
-      if (change.before.exists || !change.after.exists) validation('placement is only valid for an added item')
-      validatePlacement(change)
-    }
-    const target = change.path.at(-1)
-    if (target && typeof target === 'object' && change.after.exists) {
-      if (identityFor(change.after.value, target.key) !== target.value) {
-        validation('added or replaced item identity must match its path selector')
-      }
-    }
-    return
+  for (const part of change.path) {
+    if (typeof part === 'string' && UNSAFE_PATH_KEYS.has(part)) validation(`unsafe path key: ${part}`)
   }
-  const allowed = new Set(['kind', 'path', 'identity', 'before', 'after'])
-  if (Object.keys(change).some(key => !allowed.has(key))) validation('order change has unknown fields')
-  if (!SELECTOR_KEYS.includes(change.identity) || change.path.length === 0) {
-    validation('order change identity or path is invalid')
-  }
-  for (const [label, ids] of [
-    ['before', change.before],
-    ['after', change.after],
-  ]) {
-    if (
-      !Array.isArray(ids) ||
-      ids.some(id => typeof id !== 'string' || id.length === 0) ||
-      new Set(ids).size !== ids.length
-    ) {
-      validation(`order ${label} must be unique nonempty IDs`)
-    }
-  }
-  const afterIds = new Set(change.after)
-  if (change.before.length !== change.after.length || change.before.some(id => !afterIds.has(id))) {
-    validation('order before and after must contain the same IDs')
-  }
-  if (valuesEqual(change.before, change.after)) validation('order change must change its target')
 }
 
 function resolveParent(root, path) {

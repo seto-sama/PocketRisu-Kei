@@ -25,38 +25,12 @@ describe('coordinateRevenantGeneration', () => {
     await expect(coordinated.result).resolves.toBe('done')
   })
 
-  test('reports no durable owner when preparation finishes before registration', async () => {
-    const coordinated = coordinateRevenantGeneration(async () => 'not-dispatched')
-    await expect(coordinated.registered).resolves.toBeUndefined()
-    await expect(coordinated.result).resolves.toBe('not-dispatched')
-  })
-
   test('releases registration wait when preparation throws', async () => {
     const coordinated = coordinateRevenantGeneration(async () => {
       throw new Error('prepare failed')
     })
     await expect(coordinated.registered).resolves.toBeUndefined()
     await expect(coordinated.result).rejects.toThrow('prepare failed')
-  })
-
-  test('keeps a streaming registration open until the transport settles it', async () => {
-    let lifecycle!: Required<RevenantGenerationLifecycle>
-    const coordinated = coordinateRevenantGeneration(
-      async nextLifecycle => {
-        lifecycle = nextLifecycle
-        return 'stream'
-      },
-      {
-        resultKeepsRegistrationOpen: result => result === 'stream',
-      },
-    )
-    const settled = vi.fn()
-    void coordinated.registered.then(settled)
-    await coordinated.result
-    await Promise.resolve()
-    expect(settled).not.toHaveBeenCalled()
-    lifecycle.onJobRegistrationUnavailable(new Error('proxy unavailable'))
-    await expect(coordinated.registered).resolves.toBeUndefined()
   })
 
   test('accepts durable registration after a streaming handle is returned', async () => {

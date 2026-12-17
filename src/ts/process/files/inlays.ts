@@ -36,8 +36,8 @@ export type InlayExplorerItem = {
 }
 export type CharacterChatIndexItem = { chaId: string; chats: { id: string; name: string }[]; name: string }
 export const INLAY_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'] as const
-export const INLAY_AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac'] as const
-export const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv'] as const
+const INLAY_AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac'] as const
+const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv'] as const
 export const INLAY_IMAGE_SIZE_PIXELS = {
   '1k': 1024 * 1024,
   '2k': 2048 * 2048,
@@ -71,7 +71,7 @@ export function getInlayDownloadFileName(name: string, ext: string): string {
   return withExtension.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_')
 }
 
-export function fitInlayImageSize(width: number, height: number, maxPixels: number): { width: number; height: number } {
+function fitInlayImageSize(width: number, height: number, maxPixels: number): { width: number; height: number } {
   const currentPixels = width * height
   if (currentPixels <= maxPixels) return { width, height }
   const scaleFactor = Math.sqrt(maxPixels / currentPixels)

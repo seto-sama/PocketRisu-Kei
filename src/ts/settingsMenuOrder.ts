@@ -1,6 +1,6 @@
 export const SETTINGS_MENU_SEARCH = 'core:search'
-export const SETTINGS_MENU_LANGUAGE = 'core:10'
-export const DEFAULT_SETTINGS_MENU_ORDER = [
+const SETTINGS_MENU_LANGUAGE = 'core:10'
+const DEFAULT_SETTINGS_MENU_ORDER = [
   SETTINGS_MENU_SEARCH,
   'core:16',
   'core:17',

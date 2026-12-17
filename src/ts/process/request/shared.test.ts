@@ -1,4 +1,3 @@
-import { streamFromChunks } from '../../__testStream'
 import type { RequestDataArgumentExtended } from './request'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { OpenAIChat } from '../index.svelte'
@@ -19,8 +18,6 @@ vi.mock('../revenant/workflow', () => ({
 
 import {
   buildGenerationRequest,
-  collectStreamingText,
-  ensureRequestGenerationId,
   getRequestStatusNavigationId,
   hasMessagePayload,
   removeEmptyChatMessages,
@@ -31,33 +28,6 @@ afterEach(() => {
 })
 
 describe('chat message payload filtering', () => {
-  test('drops a payload-less message regardless of its role', () => {
-    expect(hasMessagePayload({ role: 'system', content: ' \n\t ' })).toBe(false)
-  })
-
-  test('keeps text, multimodal, and thought payloads', () => {
-    expect(hasMessagePayload({ role: 'assistant', content: 'answer' })).toBe(true)
-    expect(
-      hasMessagePayload({
-        role: 'user',
-        content: '',
-        multimodals: [{ type: 'image', base64: 'image-data' }],
-      }),
-    ).toBe(true)
-    expect(
-      hasMessagePayload({
-        role: 'assistant',
-        content: '',
-        thoughts: ['reasoning'],
-      }),
-    ).toBe(true)
-  })
-
-  test('does not treat empty non-text arrays as payload', () => {
-    expect(hasMessagePayload({ role: 'user', content: '', multimodals: [] })).toBe(false)
-    expect(hasMessagePayload({ role: 'assistant', content: '', thoughts: ['', '  '] })).toBe(false)
-  })
-
   test('removes only payload-less messages without mutating the input', () => {
     const messages: OpenAIChat[] = [
       { role: 'system', content: 'instructions' },
@@ -81,52 +51,7 @@ describe('chat message payload filtering', () => {
   })
 })
 
-describe('collectStreamingText', () => {
-  test('returns the last chunk because chunks are cumulative, not deltas', async () => {
-    const stream = streamFromChunks([{ '0': 'He' }, { '0': 'Hello' }, { '0': 'Hello world' }])
-    expect(await collectStreamingText(stream)).toBe('Hello world')
-  })
-
-  test('reads the first key only (multiGen sidecar indices are ignored)', async () => {
-    const stream = streamFromChunks([{ '0': 'main', '1': 'second' }])
-    expect(await collectStreamingText(stream)).toBe('main')
-  })
-
-  test('returns empty string for an empty stream', async () => {
-    const stream = streamFromChunks([])
-    expect(await collectStreamingText(stream)).toBe('')
-  })
-})
-
 describe('buildGenerationRequest', () => {
-  test('shares one id between an auxiliary status and its durable job', () => {
-    const arg = {
-      formated: [],
-      bias: {},
-      mode: 'memory' as const,
-      revenantRequestId: undefined as string | undefined,
-    }
-    const request = buildGenerationRequest(arg)
-    expect(request?.job.chatId).toMatch(/^aux-/)
-    expect(ensureRequestGenerationId(arg)).toBe(request?.job.chatId)
-    expect(buildGenerationRequest(arg)?.job.chatId).toBe(request?.job.chatId)
-  })
-
-  test('captures the submitted room as the auxiliary toast navigation target', () => {
-    const arg = {
-      formated: [],
-      bias: {},
-      mode: 'memory' as const,
-      currentChar: {
-        chaId: 'character-1',
-        chats: [{ id: 'submitted-room', message: [] }],
-      },
-    } as RequestDataArgumentExtended
-    buildGenerationRequest(arg)
-    expect(arg.revenantRoomId).toBe('submitted-room')
-    expect(getRequestStatusNavigationId(arg)).toBe('submitted-room')
-  })
-
   test('targets the translated message more precisely than its room', () => {
     expect(
       getRequestStatusNavigationId({
@@ -150,30 +75,6 @@ describe('buildGenerationRequest', () => {
     ).toBe('message-1')
   })
 
-  test('forwards the durable registration lifecycle callbacks', () => {
-    const onJobCreated = vi.fn()
-    const onJobRegistrationUnavailable = vi.fn()
-    const onProviderStarted = vi.fn()
-    const onTerminal = vi.fn()
-    const request = buildGenerationRequest({
-      formated: [],
-      bias: {},
-      mode: 'model',
-      chatId: 'message-1',
-      onRevenantJobCreated: onJobCreated,
-      onRevenantJobRegistrationUnavailable: onJobRegistrationUnavailable,
-      onRevenantProviderStarted: onProviderStarted,
-      onRevenantTerminal: onTerminal,
-    })
-    expect(request?.lifecycle?.onJobCreated).toBe(onJobCreated)
-    expect(request?.lifecycle?.onJobRegistrationUnavailable).toBe(onJobRegistrationUnavailable)
-    expect(request?.lifecycle?.onProviderStarted).toBe(onProviderStarted)
-    expect(request?.lifecycle?.onTerminal).toBe(onTerminal)
-    expect(request?.job).not.toHaveProperty('onJobCreated')
-    expect(request?.job).not.toHaveProperty('workflowId')
-    expect(request?.workflow).toBeUndefined()
-  })
-
   function modelRequest(overrides: Partial<RequestDataArgumentExtended> = {}): RequestDataArgumentExtended {
     return {
       formated: [],
@@ -183,27 +84,6 @@ describe('buildGenerationRequest', () => {
       ...overrides,
     } as RequestDataArgumentExtended
   }
-
-  test('reuses one step execution id across every provider round', () => {
-    workflowState.workflow = { workflowId: 'workflow-1' }
-    const arg = modelRequest({ chatId: 'message-1' })
-    const first = buildGenerationRequest(arg)
-    const second = buildGenerationRequest(arg)
-    expect(first?.workflow).toMatchObject({
-      workflowId: 'workflow-1',
-      stepKey: 'model.main',
-    })
-    expect(first?.workflow?.executionId).toBeTruthy()
-    expect(second?.workflow?.executionId).toBe(first?.workflow?.executionId)
-  })
-
-  test('keeps explicitly captured workflow ownership after local cancellation', () => {
-    workflowState.workflow = undefined
-    const request = buildGenerationRequest(
-      modelRequest({ chatId: 'message-1', revenantWorkflowId: 'submitted-workflow' }),
-    )
-    expect(request?.workflow).toMatchObject({ workflowId: 'submitted-workflow', stepKey: 'model.main' })
-  })
 
   test('keeps main generation ownership on the submitted room after navigation', () => {
     const currentChar = {

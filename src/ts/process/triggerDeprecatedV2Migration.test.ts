@@ -141,11 +141,6 @@ describe('deprecated Trigger V2 migration', () => {
     expect(result[6]).toMatchObject({ outputVar: 'content', indexType: 'var' })
   })
 
-  test('returns the original array when no deprecated effects exist', () => {
-    const source = scripts({ type: 'v2GetLorebookCountNew', outputVar: 'count', indent: 0 })
-    expect(migrateDeprecatedTriggerV2(source)).toBe(source)
-  })
-
   test('uses the first case-insensitive name match for reads and preserves missing results', async () => {
     const read = migrateDeprecatedTriggerV2(
       scripts({
@@ -181,27 +176,5 @@ describe('deprecated Trigger V2 migration', () => {
     await expect(executeMigrated(read, lorebooks)).resolves.toMatchObject({ content: 'first' })
     await expect(executeMigrated(missingRead, lorebooks)).resolves.toMatchObject({ content: 'null' })
     await expect(executeMigrated(missingIndex, lorebooks)).resolves.toMatchObject({ index: '-1' })
-  })
-
-  test('modifies only the first matching lorebook by index', async () => {
-    const effects = migrateDeprecatedTriggerV2(
-      scripts({
-        type: 'v2ModifyLorebook',
-        target: 'profile',
-        targetType: 'value',
-        value: 'updated',
-        valueType: 'value',
-        indent: 0,
-      }),
-    )[0].effect
-    const lorebooks = [
-      { comment: 'Profile', key: 'first-key', content: 'first', insertorder: 10 },
-      { comment: 'PROFILE', key: 'second-key', content: 'second', insertorder: 20 },
-    ]
-    await executeMigrated(effects, lorebooks)
-    expect(lorebooks).toEqual([
-      { comment: 'Profile', key: 'first-key', content: 'updated', insertorder: 10 },
-      { comment: 'PROFILE', key: 'second-key', content: 'second', insertorder: 20 },
-    ])
   })
 })

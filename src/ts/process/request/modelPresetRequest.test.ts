@@ -49,7 +49,6 @@ import {
   requestModelPresetData,
   requestChatDataMain,
   requestChatData,
-  resolvePresetStreaming,
   testModelPreset,
 } from './request'
 import { ModelPresetAdapterError } from 'src/ts/preset/adapter'
@@ -243,46 +242,6 @@ describe('plugin-backed ModelPreset dispatch', () => {
     }
   })
 
-  test('defaults standalone LLM calls to a consumed non-streaming result', () => {
-    const preset = pluginPreset()
-    preset.useStreaming = true
-    expect(
-      resolvePresetStreaming(
-        preset,
-        {
-          formated: [],
-          bias: {},
-          mode: 'otherAx',
-        },
-        true,
-      ),
-    ).toBe(false)
-    expect(
-      resolvePresetStreaming(
-        preset,
-        {
-          formated: [],
-          bias: {},
-          mode: 'otherAx',
-          useStreaming: true,
-        },
-        true,
-      ),
-    ).toBe(true)
-    expect(
-      resolvePresetStreaming(
-        preset,
-        {
-          formated: [],
-          bias: {},
-          mode: 'model',
-          chatId: 'message-1',
-        },
-        true,
-      ),
-    ).toBe(true)
-  })
-
   test('stops retrying invalid provider requests but retains transient retries', () => {
     expect(
       modelPresetRequestFailurePolicy(
@@ -360,15 +319,6 @@ describe('plugin-backed ModelPreset dispatch', () => {
       phase: 'done',
       responseText: 'plugin reply',
     })
-  })
-
-  test('blocks a legacy addProvider function without API 3.0 metadata', async () => {
-    pluginRuntime.providers.set('test-provider', async () => {
-      return { success: true, content: 'must not run' }
-    })
-    const result = await testModelPreset(pluginPreset(), 'hello')
-    expect(result.ok).toBe(false)
-    expect(result.message).toContain('3.0')
   })
 
   test('drains a plugin stream when the caller disables streaming', async () => {

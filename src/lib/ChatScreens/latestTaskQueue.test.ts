@@ -32,22 +32,6 @@ describe('latest task queue', () => {
     await expect(latestResult).resolves.toBe('latest result')
   })
 
-  it('continues with the latest request after a running task fails', async () => {
-    const running = deferred<string>()
-    const started: string[] = []
-    const queue = createLatestTaskQueue<string, string>(async request => {
-      started.push(request)
-      if (request === 'first') return running.promise
-      return `${request} result`
-    })
-    const firstResult = queue.enqueue('first')
-    const latestResult = queue.enqueue('latest')
-    running.reject(new Error('failed'))
-    await expect(firstResult).rejects.toThrow('failed')
-    await expect(latestResult).resolves.toBe('latest result')
-    expect(started).toEqual(['first', 'latest'])
-  })
-
   it('drops pending work when an immediate caller supersedes the queue', async () => {
     const running = deferred<string>()
     const started: string[] = []

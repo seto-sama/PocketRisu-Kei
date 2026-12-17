@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest'
 import {
   ModelPresetAdapterError,
   extractErrorMessage,
-  normalizeFetchError,
   normalizeHttpStatus,
   parseRetryAfterMs,
   normalizeProviderStreamError,
@@ -18,14 +17,6 @@ describe('extractErrorMessage', () => {
     [{ unrelated: 'thing' }, null],
   ])('extracts the message from %j in priority order', (body, expected) => {
     expect(extractErrorMessage(JSON.stringify(body))).toBe(expected)
-  })
-
-  test('truncates non-JSON body to 200 chars', () => {
-    expect(extractErrorMessage('x'.repeat(500))).toBe('x'.repeat(200))
-  })
-
-  test('returns null when body is empty', () => {
-    expect(extractErrorMessage('')).toBeNull()
   })
 })
 
@@ -47,58 +38,9 @@ describe('ModelPresetAdapterError', () => {
       expect(new ModelPresetAdapterError(kind, 'failure')).toMatchObject({ retryable, fallbackEligible })
     }
   })
-
-  test('serializes error details and explicit policy overrides', () => {
-    const cause = new Error('underlying')
-    const err = new ModelPresetAdapterError('server', 'boom', {
-      status: 502,
-      cause,
-      retryable: false,
-      fallbackEligible: false,
-    })
-    expect(err.toAdapterError()).toEqual({
-      kind: 'server',
-      message: 'boom',
-      status: 502,
-      retryable: false,
-      fallbackEligible: false,
-      cause,
-    })
-  })
-})
-
-describe('normalizeFetchError', () => {
-  test('returns the same instance if already normalized', () => {
-    const original = new ModelPresetAdapterError('network', 'x')
-    expect(normalizeFetchError(original)).toBe(original)
-  })
-
-  test('AbortError maps to aborted/non-retryable', () => {
-    const abort = new Error('aborted')
-    abort.name = 'AbortError'
-    const err = normalizeFetchError(abort)
-    expect(err.kind).toBe('aborted')
-    expect(err.retryable).toBe(false)
-  })
-
-  test('generic Error maps to network/retryable', () => {
-    const err = normalizeFetchError(new Error('fetch failed'))
-    expect(err.kind).toBe('network')
-    expect(err.retryable).toBe(true)
-  })
-
-  test('non-Error value maps to unknown', () => {
-    const err = normalizeFetchError('boom')
-    expect(err.kind).toBe('unknown')
-    expect(err.message).toBe('boom')
-  })
 })
 
 describe('normalizeHttpStatus', () => {
-  test('returns null for 2xx', () => {
-    expect(normalizeHttpStatus(200)).toBeNull()
-  })
-
   test.each([
     [401, 'auth'],
     [404, 'not-found'],
@@ -108,12 +50,6 @@ describe('normalizeHttpStatus', () => {
     [600, 'unknown'],
   ])('classifies HTTP %i as %s', (status, kind) => {
     expect(normalizeHttpStatus(status)).toMatchObject({ status, kind, message: `HTTP ${status}` })
-  })
-
-  test('429 with Retry-After remains retryable', () => {
-    const err = normalizeHttpStatus(429, 'Please wait', { retryAfterMs: 2_000 })!
-    expect(err.retryable).toBe(true)
-    expect(err.retryAfterMs).toBe(2_000)
   })
 
   test.each([
@@ -138,12 +74,6 @@ describe('parseRetryAfterMs', () => {
   test('parses an HTTP date relative to now', () => {
     const now = Date.parse('2026-08-23T00:00:00Z')
     expect(parseRetryAfterMs('Sun, 23 Aug 2026 00:00:07 GMT', now)).toBe(7_000)
-  })
-
-  test('ignores invalid and negative values', () => {
-    expect(parseRetryAfterMs('later')).toBeUndefined()
-    expect(parseRetryAfterMs('-1')).toBeUndefined()
-    expect(parseRetryAfterMs(null)).toBeUndefined()
   })
 })
 

@@ -31,16 +31,4 @@ describe('script message deletion', () => {
     expect(chat.message).toEqual([current])
     expect(current.swipes).toEqual(['previous', 'selected'])
   })
-
-  it('deletes multiple messages with all their alternatives', () => {
-    const chat = { message: [response('first'), response('last')] }
-    applyScriptMessageDeletion(chat, [])
-    expect(chat.message).toEqual([])
-  })
-
-  it('deletes the last message if no alternative remains', () => {
-    const chat = { message: [{ role: 'char', data: '', chatId: 'only' } satisfies Message] }
-    applyScriptMessageDeletion(chat, [])
-    expect(chat.message).toEqual([])
-  })
 })

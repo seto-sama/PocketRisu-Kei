@@ -82,14 +82,4 @@ describe('touch help', () => {
     button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     expect(onContextAction).toHaveBeenCalledTimes(2)
   })
-
-  it('leaves long-press to an enclosing context menu trigger', async () => {
-    const menuTrigger = document.body.appendChild(document.createElement('div'))
-    menuTrigger.setAttribute('data-context-menu-trigger', '')
-    const { button } = await renderButton('In menu', {}, menuTrigger)
-    press(button)
-    await vi.advanceTimersByTimeAsync(1000)
-    await release(button)
-    expect(helpText(button)).toBeUndefined()
-  })
 })

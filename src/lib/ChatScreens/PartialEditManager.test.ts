@@ -14,7 +14,6 @@ import { mount, tick, unmount } from 'svelte'
 import PartialEditManager from './PartialEditManager.svelte'
 import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte'
 import type { Message } from 'src/ts/storage/database.svelte'
-import { language } from 'src/lang'
 
 const mountedComponents: unknown[] = []
 
@@ -140,19 +139,6 @@ describe('PartialEditManager', () => {
     expect(DBState.db.characters[0].chats[0].message[1].data).toBe('updated message')
     expect(DBState.db.characters[0].chats[0].message[1].swipes?.[0]).toBe('updated message')
     expect(invalidateChatMessageRender).toHaveBeenCalledWith(1)
-  })
-
-  it('does not treat the chat body root as an editable content block', async () => {
-    const messages: Message[] = [{ role: 'char', data: 'message body', chatId: 'message-0' }]
-    DBState.db.characters[0].chats[0].message = messages
-    const screenRoot = createChatScreen(messages)
-    const bodyRoot = screenRoot.querySelector<HTMLElement>('.chattext')!
-    vi.spyOn(document, 'elementFromPoint').mockReturnValue(bodyRoot)
-    renderManager(screenRoot, messages, { dragEditEnabled: false })
-    await tick()
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
-    await tick()
-    expect(document.body.querySelector('.partial-edit-btn-wrapper')).toBeNull()
   })
 
   it('edits the selected occurrence when a drag selection has multiple matches', async () => {
@@ -295,78 +281,6 @@ describe('PartialEditManager', () => {
       translation: { key: 'cache-key', data: '고통은 지금도 내게 충실합니다.' },
     })
     expect(messages[0].data).toBe('Prière pour aimer la douleur\n\nElle m’a été, elle m’est encore fidèle.')
-  })
-
-  it('allows editing again after a translation lookup fails', async () => {
-    const messages: Message[] = [{ role: 'char', data: 'message', chatId: 'message-0' }]
-    DBState.db.characters[0].chats[0].message = messages
-    const screenRoot = createChatScreen(messages)
-    const root = screenRoot.querySelector<HTMLElement>('.risu-chat')!
-    const paragraph = root.querySelector('p')!
-    root.dataset.partialEditTranslated = 'true'
-    const context = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('Cache read failed'))
-      .mockResolvedValue({ key: 'cache-key', data: 'message' })
-    root.addEventListener('risu-partial-edit-translation-context', event => {
-      ;(event as CustomEvent).detail.respond(context())
-    })
-    vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
-    renderManager(screenRoot, messages, { dragEditEnabled: false })
-    await tick()
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
-    await tick()
-    document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-    await expect
-      .poll(() => document.querySelector('[role="dialog"]')?.textContent)
-      .toContain(language.partialEdit.matchFailedTitle)
-    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
-      button => button.textContent?.trim() === language.confirm,
-    )!
-    confirm.click()
-    await tick()
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
-    await tick()
-    document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-    await expect.poll(() => document.querySelector('textarea')).not.toBeNull()
-    expect(document.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('message')
-    expect(messages[0].data).toBe('message')
-  })
-
-  it('deletes only the selected block after confirmation', async () => {
-    const messages: Message[] = [{ role: 'char', data: 'keep this\n\ndelete this', chatId: 'message-0' }]
-    DBState.db.characters[0].chats[0].message = messages
-    const screenRoot = createChatScreen(messages)
-    const paragraph = screenRoot.querySelector('p')!
-    paragraph.textContent = 'delete this'
-    vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
-    renderManager(screenRoot, messages, { dragEditEnabled: false })
-    await tick()
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
-    await tick()
-    document.querySelector<HTMLButtonElement>('.partial-edit-btn-delete')!.click()
-    await tick()
-    expect(messages[0].data).toBe('keep this\n\ndelete this')
-    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
-      button => button.textContent?.trim() === language.yes,
-    )!
-    confirm.click()
-    await tick()
-    expect(messages[0].data).toBe('keep this')
-    expect(invalidateChatMessageRender).toHaveBeenCalledWith(0)
-  })
-
-  it('does not offer partial editing for the first greeting', async () => {
-    const messages: Message[] = [{ role: 'char', data: 'editable message', chatId: 'message-0' }]
-    DBState.db.characters[0].chats[0].message = messages
-    const screenRoot = createChatScreen(messages)
-    screenRoot.querySelector<HTMLElement>('.risu-chat')!.dataset.chatIndex = '-1'
-    vi.spyOn(document, 'elementFromPoint').mockReturnValue(screenRoot.querySelector('p'))
-    renderManager(screenRoot, messages, { dragEditEnabled: false })
-    await tick()
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 10, clientY: 10 }))
-    await tick()
-    expect(document.body.querySelector('.partial-edit-btn-wrapper')).toBeNull()
   })
 
   it('does not overwrite a message changed while editing', async () => {

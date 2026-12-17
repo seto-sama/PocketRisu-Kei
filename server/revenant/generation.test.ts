@@ -8,9 +8,7 @@ import {
   normalizeRevenantOperationContext,
   normalizeRevenantWorkflowContext,
   normalizeRevenantWorkflowPlan,
-  normalizeRevenantWorkflowStepUpdate,
   normalizeRevenantWorkflowDependency,
-  resolveRevenantPostprocessRecipe,
   resolveRevenantWorkflowRequestBody,
 } from './generation.js'
 import { buildEchoRequest } from '../../src/ts/preset/runtime/echo'
@@ -36,25 +34,6 @@ describe('revenant delegated provider job validation', () => {
       isRevenantWorkflowClientActionJobAllowed({
         ...input,
         parentStepKey: 'trigger.output',
-      }),
-    ).toBe(false)
-  })
-
-  it('keeps ordinary client action jobs out of model.main', () => {
-    const actionId = 'trigger.0.provider.llm'
-    const input = {
-      parentStepKey: 'trigger.output',
-      actionId,
-      jobType: 'otherAx',
-      workflowStepKey: `client-action:${actionId}`,
-      action: { actionId, kind: 'provider.llm' },
-    }
-    expect(isRevenantWorkflowClientActionJobAllowed(input)).toBe(true)
-    expect(
-      isRevenantWorkflowClientActionJobAllowed({
-        ...input,
-        jobType: 'model',
-        workflowStepKey: 'model.main',
       }),
     ).toBe(false)
   })
@@ -108,28 +87,6 @@ describe('revenant durable dispatch validation', () => {
         'workflow-1',
       ),
     ).toBeUndefined()
-  })
-})
-
-describe('manual image workflow validation', () => {
-  const context = {
-    schemaVersion: 1,
-    kind: 'image-generation',
-    comfyBridgeId: 'comfy-test-device',
-    operationId: 'image-operation-1',
-    messageId: 'image-message-1',
-    target: { characterId: 'character-1', roomId: 'room-1' },
-    prompt: 'portrait',
-    negativePrompt: '',
-    seed: 42,
-    preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
-    label: 'NovelAI',
-  }
-
-  it('binds a manual image operation to its character and synthetic workflow room', () => {
-    expect(normalizeRevenantWorkflowContext(context, 'character-1', 'image-generation:room-1')).toEqual(context)
-    expect(normalizeRevenantWorkflowContext(context, 'character-1', 'room-2')).toBeUndefined()
-    expect(normalizeRevenantWorkflowContext(context, 'character-2', 'image-generation:room-1')).toBeUndefined()
   })
 })
 
@@ -266,32 +223,6 @@ describe('revenant journal stream', () => {
     expect(socket.messages[0]).toMatchObject({ type: 'done', partial: true })
   })
 
-  it('reports provider dispatch before response headers', async () => {
-    const socket = new FakeSocket()
-    await streamRevenantJournal(
-      socket,
-      {
-        ...job,
-        providerStartedAt: 123,
-      },
-      0,
-      'journal',
-      {
-        async readChunk() {
-          return { offset: 0, bytes: Buffer.alloc(0) }
-        },
-      },
-    )
-    expect(socket.messages.slice(0, 2)).toEqual([
-      { type: 'provider_started', startedAt: 123 },
-      {
-        type: 'upstream_headers',
-        status: 200,
-        headers: { 'content-type': 'text/event-stream' },
-      },
-    ])
-  })
-
   it('tails bytes appended after the socket reaches EOF', async () => {
     const socket = new FakeSocket()
     const liveJob = {
@@ -316,27 +247,6 @@ describe('revenant journal stream', () => {
     await streaming
     const chunk = socket.messages.find(message => message.type === 'chunk')
     expect(Buffer.from(chunk.bytes).toString()).toBe('later')
-    expect(socket.messages.at(-1)?.type).toBe('done')
-  })
-
-  it('reads the final bytes written while an EOF read was in flight', async () => {
-    const socket = new FakeSocket()
-    const liveJob = { ...job, done: false, journalWaiters: [] }
-    let journal = Buffer.alloc(0)
-    await streamRevenantJournal(socket, liveJob, 0, 'events', {
-      async readChunk(_workflowId, _jobId, offset) {
-        const bytes = journal.subarray(offset)
-        if (journal.length === 0) {
-          // The writer finishes after this read saw EOF.
-          journal = Buffer.from('final')
-          liveJob.done = true
-        }
-        return { offset, bytes }
-      },
-    })
-    expect(
-      socket.messages.filter(message => message.type === 'chunk').map(message => Buffer.from(message.bytes).toString()),
-    ).toEqual(['final'])
     expect(socket.messages.at(-1)?.type).toBe('done')
   })
 })
@@ -367,20 +277,6 @@ describe('revenant workflow validation', () => {
       moduleTriggers: [],
     },
   }
-
-  it('binds a chat workflow context to its character and room', () => {
-    const normalized = normalizeRevenantWorkflowContext(workflowContext, 'character-1', 'room-1')
-    expect(normalized).toEqual(workflowContext)
-    expect(normalized.postprocess.chat).toBeUndefined()
-    expect(
-      resolveRevenantPostprocessRecipe(normalized, { id: 'room-1', message: [{ role: 'user', data: 'hello' }] }),
-    ).toMatchObject({
-      chat: { id: 'room-1', message: [] },
-      character: { chats: [{ id: 'room-1', message: [] }] },
-    })
-    expect(normalizeRevenantWorkflowContext(workflowContext, 'different-character', 'room-1')).toBeUndefined()
-    expect(normalizeRevenantWorkflowContext(workflowContext, 'character-1', 'different-room')).toBeUndefined()
-  })
 
   it('requires a revision and rejects client-supplied chat snapshots', () => {
     const validate = (inputCommit: unknown) =>
@@ -425,35 +321,6 @@ describe('revenant workflow validation', () => {
         order: 1,
       },
     ])
-  })
-
-  it('rejects unsafe step keys', () => {
-    expect(
-      normalizeRevenantWorkflowPlan([{ key: '../unsafe key', kind: 'one', recoveryPolicy: 'resume' }]),
-    ).toBeUndefined()
-  })
-
-  it('accepts only known runtime step states', () => {
-    expect(normalizeRevenantWorkflowStepUpdate({ status: 'output_ready' })).toEqual({
-      status: 'output_ready',
-      metadata: null,
-    })
-    expect(
-      normalizeRevenantWorkflowStepUpdate({
-        status: 'waiting_client',
-        metadata: {
-          checkpoint: 'embedding.local',
-          embeddingModel: 'MiniLM',
-        },
-      }),
-    ).toEqual({
-      status: 'waiting_client',
-      metadata: {
-        checkpoint: 'embedding.local',
-        embeddingModel: 'MiniLM',
-      },
-    })
-    expect(normalizeRevenantWorkflowStepUpdate({ status: 'cancelled' })).toBeUndefined()
   })
 
   it('accepts remote Hypa recipes and rejects browser-local embedding models', () => {

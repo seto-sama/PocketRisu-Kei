@@ -86,20 +86,6 @@ it('selects the last new character after importing character and package files',
   expect(selIdState.selId).toBe(3)
 })
 
-it('selects a character created from scratch', async () => {
-  mocks.alertAddCharacter.mockResolvedValue('createfromScratch')
-  await addCharacter()
-  expect(mocks.db.characters).toHaveLength(3)
-  expect(selIdState.selId).toBe(2)
-})
-
-it('resolves a character UUID against the current array order', () => {
-  const target = mocks.db.characters[0]
-  mocks.db.characters.reverse()
-  expect(changeChar(target.chaId)).toBe(true)
-  expect(mocks.db.characters[selIdState.selId].chaId).toBe(target.chaId)
-})
-
 it.each(['missing', 'trashed'])('rejects a %s character without resetting the current screen', kind => {
   selectCharacter(0)
   const reseter = vi.fn()

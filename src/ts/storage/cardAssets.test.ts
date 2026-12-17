@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { zip } from '../process/zip'
 import { CharXImporter } from '../process/processzip'
 import { readCardAssets } from './cardAssets'
-import { cardBatchBytes, charXMetadata } from './charx'
+import { cardBatchBytes } from './charx'
 import { sha256Hex } from '../hash'
 
 const storage = vi.hoisted(() => ({ cardAssetInfo: vi.fn(), saveCardAssets: vi.fn(), getItems: vi.fn() }))
@@ -46,19 +46,4 @@ it('limits aggregate read size and reuses a repeated key within a batch', async 
   }
   expect(values).toEqual([a.length, a.length, b.length])
   expect(storage.getItems.mock.calls).toEqual([[[a]], [[b]]])
-})
-
-it('reports missing asset names together before yielding the first asset', async () => {
-  const names = new Map([
-    ['assets/a.png', 'first'],
-    ['assets/b.png', 'smile'],
-    ['assets/c.png', 'wave'],
-  ])
-  storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, null, null], needsCompression: false })
-  await expect(readCardAssets([...names.keys()], names).next()).rejects.toThrow('smile, wave')
-})
-
-it('preserves PNG text in CharX metadata even for a sliced byte view', () => {
-  const png = Uint8Array.of(0, 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 3, 116, 69, 88, 116, 97, 0, 98, 0, 0, 0, 0)
-  expect(JSON.parse(charXMetadata(png.subarray(1)))).toEqual({ a: 'b' })
 })

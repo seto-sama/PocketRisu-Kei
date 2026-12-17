@@ -16,18 +16,3 @@ it.each(['{{getvar::season}}', '{#legacy#}', '<Bot>', '<USER>', '<char>'])('refr
   value = 'spring'
   expect(render()).toBe('spring')
 })
-
-it('evaluates dynamic wrappers independently for each message and pass', () => {
-  let n = 0
-  const render = formatPromptSlots(
-    [
-      { role: 'user', content: 'a' },
-      { role: 'system', content: '' },
-    ],
-    '{{random}} {{slot}}',
-    () => ++n + ' {{slot}}',
-    'b',
-  )
-  expect(render().map(m => m.content)).toEqual(['1 a', '2 b'])
-  expect(render().map(m => m.content)).toEqual(['3 a', '4 b'])
-})

@@ -15,4 +15,4 @@ function resolveReplayAction(responses, rawActionId, kind, payload) {
   return { available: false, actionId, action: { schemaVersion: 1, actionId, kind, payload } }
 }
 
-export { normalizeReplayActionId, resolveReplayAction }
+export { resolveReplayAction }

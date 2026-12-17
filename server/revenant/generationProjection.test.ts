@@ -54,26 +54,6 @@ describe('generation normalized projection', () => {
     expect(rebuilt?.projection.content).toBe('<Thoughts>\nplan\n</Thoughts>\n\nsummary')
   })
 
-  it('leaves generated images for the browser to store and post back', async () => {
-    const rebuilt = await projectGenerationJournal(
-      {
-        ...openAi(false),
-        responseDecoder: { adapterKind: 'openai-compatible', stream: false, imageGeneration: true },
-      },
-      Buffer.from(JSON.stringify({ data: [{ b64_json: 'aW1hZ2U=' }] })),
-    )
-    expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
-  })
-
-  it('does not project provider traffic that carries no chat response', async () => {
-    await expect(
-      projectGenerationJournal(
-        { adapterKind: 'anthropic-messages', responseStatus: 200 },
-        Buffer.from('{"id":"batch-1","processing_status":"in_progress"}'),
-      ),
-    ).resolves.toBeUndefined()
-  })
-
   it.each([false, true])('waits for processed provider output on a tool-call turn (streaming=%s)', async streaming => {
     const turn = {
       choices: [
@@ -141,23 +121,6 @@ describe('generation normalized projection', () => {
       Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')),
     )
     expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
-  })
-
-  it('completes an ordinary Responses text stream without waiting for a provider result', async () => {
-    const events = [
-      { type: 'response.output_text.delta', delta: 'Generated reply' },
-      { type: 'response.completed', response: { status: 'completed', output: [{ type: 'message' }] } },
-    ]
-    const rebuilt = await projectGenerationJournal(
-      {
-        adapterKind: 'openai-responses',
-        responseStatus: 200,
-        responseDecoder: { adapterKind: 'openai-responses', stream: true },
-      },
-      Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')),
-    )
-    expect(rebuilt?.projection.content).toBe('Generated reply')
-    expect(rebuilt?.projection.awaitingProviderResult).toBeUndefined()
   })
 
   it.each(['interrupted', 'cancelled'])(

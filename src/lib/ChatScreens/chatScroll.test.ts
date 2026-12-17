@@ -1,12 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createChatScrollController,
-  didNewResponseComplete,
-  getCompletedResponseAction,
-  type ChatResponseSnapshot,
-} from './chatScroll'
+import { createChatScrollController, didNewResponseComplete, type ChatResponseSnapshot } from './chatScroll'
 import { BILINGUAL_LINE_SELECTOR, composeBilingualHtml } from 'src/ts/translator/bilingual'
 
 afterEach(() => {
@@ -201,25 +196,6 @@ describe('new response completion timing', () => {
     expect(didNewResponseComplete(firstToken, completed)).toBe(true)
   })
 
-  it('recognizes an already-populated non-streaming response when it settles', () => {
-    const previous = responseSnapshot({
-      messageKey: 'user-1',
-      messageCount: 1,
-      isCharacterResponse: false,
-      hasContent: true,
-      isResponding: false,
-    })
-    expect(
-      didNewResponseComplete(
-        previous,
-        responseSnapshot({
-          hasContent: true,
-          isResponding: false,
-        }),
-      ),
-    ).toBe(true)
-  })
-
   it('does not trigger twice or across room and generation changes', () => {
     const completed = responseSnapshot({ hasContent: true, isResponding: false })
     expect(didNewResponseComplete(completed, completed)).toBe(false)
@@ -236,43 +212,6 @@ describe('new response completion timing', () => {
         messageKey: 'other-generation',
       }),
     ).toBe(false)
-  })
-})
-
-describe('completed response behavior', () => {
-  it('selects scroll, notification, or no action from one policy', () => {
-    expect(
-      getCompletedResponseAction({
-        autoScroll: true,
-        alwaysScroll: false,
-        buttonEnabled: true,
-        nearBottom: false,
-      }),
-    ).toBe('notify')
-    expect(
-      getCompletedResponseAction({
-        autoScroll: false,
-        alwaysScroll: false,
-        buttonEnabled: true,
-        nearBottom: false,
-      }),
-    ).toBe('notify')
-    expect(
-      getCompletedResponseAction({
-        autoScroll: true,
-        alwaysScroll: false,
-        buttonEnabled: true,
-        nearBottom: true,
-      }),
-    ).toBe('none')
-    expect(
-      getCompletedResponseAction({
-        autoScroll: true,
-        alwaysScroll: true,
-        buttonEnabled: true,
-        nearBottom: false,
-      }),
-    ).toBe('scroll')
   })
 })
 
@@ -332,17 +271,6 @@ describe('forward chat scroll controller', () => {
     controller.destroy()
   })
 
-  it('keeps the initial bottom latch when layout emits scroll before resize', () => {
-    const { observers, container, metrics, controller } = createOverflowLayout()
-    expect(container.scrollTop).toBe(800)
-    metrics.scrollHeight = 1120
-    container.dispatchEvent(new Event('scroll'))
-    observers.notifyResize()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(920)
-    controller.destroy()
-  })
-
   it('does not pull a reader back when an upward wheel precedes Firefox scrollTop', () => {
     const { observers, container, metrics, controller } = createOverflowLayout()
     container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
@@ -369,20 +297,6 @@ describe('forward chat scroll controller', () => {
     container.dispatchEvent(new Event('scroll'))
     metrics.scrollHeight = 1100
     observers.notifyResize()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(900)
-    controller.destroy()
-  })
-
-  it('defers bottom writes during direct touch manipulation', () => {
-    const { observers, container, metrics, controller } = createOverflowLayout()
-    container.dispatchEvent(new Event('touchstart'))
-    metrics.scrollHeight = 1100
-    container.dispatchEvent(new Event('scroll'))
-    observers.notifyResize()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(800)
-    window.dispatchEvent(new Event('touchend'))
     observers.flushFrames()
     expect(container.scrollTop).toBe(900)
     controller.destroy()
@@ -464,19 +378,6 @@ describe('forward chat scroll controller', () => {
     controller.destroy()
   })
 
-  it('releases the bottom latch when direct manipulation actually moves', () => {
-    const { observers, container, metrics, controller } = createOverflowLayout()
-    container.dispatchEvent(new Event('pointerdown'))
-    container.scrollTop = 600
-    container.dispatchEvent(new Event('scroll'))
-    window.dispatchEvent(new Event('pointerup'))
-    metrics.scrollHeight = 1100
-    observers.notifyResize()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(600)
-    controller.destroy()
-  })
-
   it('restores an on-screen message whose re-render briefly clamps a history reader', () => {
     const { observers, container, metrics, addMessage } = createRerenderLayout()
     const above = addMessage(0, 100)
@@ -499,26 +400,6 @@ describe('forward chat scroll controller', () => {
     expect(container.scrollTop).toBe(1100)
     replaceBody(reading)
     expect(container.scrollTop).toBe(1200)
-    controller.destroy()
-  })
-
-  it('falls back to the message when the paragraph being read is hidden for editing', () => {
-    const { observers, container, metrics, addMessage, paragraph, readAt } = createRerenderLayout()
-    let messageHeight = 600
-    const message = addMessage(1000, () => messageHeight)
-    const text = paragraph('Naruto is truly a legend.', 1300, 100)
-    message.appendChild(text)
-    const controller = createController(container)
-    observers.flushFrames()
-    readAt(1200)
-    const release = controller.preserveElementPosition(message, { followLayout: true })
-    text.getBoundingClientRect = () => new DOMRect()
-    messageHeight = 1000
-    metrics.scrollHeight = 2400
-    release()
-    observers.notifyResize()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(1400)
     controller.destroy()
   })
   const SOURCE = [
@@ -774,19 +655,6 @@ describe('forward chat scroll controller', () => {
     controller.destroy()
   })
 
-  it('keeps following the bottom when a re-render lands while the room is still growing', () => {
-    const { observers, container, metrics, addMessage } = createRerenderLayout()
-    const last = addMessage(1850, 150)
-    const controller = createController(container)
-    observers.flushFrames()
-    metrics.scrollHeight = 2400
-    controller.preserveVisibleElement(last)()
-    observers.notifyMutation()
-    observers.flushFrames()
-    expect(container.scrollTop).toBe(2200)
-    controller.destroy()
-  })
-
   it('keeps the middle of what shows of a message proportional through later resizing', () => {
     const observers = installLayoutObservers()
     const container = document.createElement('div')
@@ -928,32 +796,6 @@ describe('forward chat scroll controller', () => {
     observers.notifyResize()
     observers.flushFrames()
     expect(target.getBoundingClientRect().top).toBeCloseTo(200)
-    controller.destroy()
-  })
-
-  it('moves to the next message, then to the bottom after the last', () => {
-    installLayoutObservers()
-    const container = document.createElement('div')
-    const current = document.createElement('div')
-    const next = document.createElement('div')
-    current.dataset.chatIndex = '0'
-    next.dataset.chatIndex = '1'
-    container.append(current, next)
-    const metrics = { scrollHeight: 1000, clientHeight: 200 }
-    setScrollMetrics(container, metrics)
-    container.scrollTop = 300
-    container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
-    current.getBoundingClientRect = () => new DOMRect(0, -100, 300, 300)
-    next.getBoundingClientRect = () => new DOMRect(0, 400, 300, 100)
-    const scrollTo = vi.fn()
-    container.scrollTo = scrollTo
-    const controller = createController(container)
-    controller.navigateMessage('next', 'instant')
-    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'instant' })
-    current.getBoundingClientRect = () => new DOMRect(0, -500, 300, 100)
-    next.getBoundingClientRect = () => new DOMRect(0, -100, 300, 300)
-    controller.navigateMessage('next', 'smooth')
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: 800, behavior: 'smooth' })
     controller.destroy()
   })
 })

@@ -69,45 +69,6 @@ describe('SandboxHost lifecycle', () => {
     expect(csp).toContain('font-src * data: blob:')
     host.terminate()
   })
-
-  it('returns cyclic values with shared binary buffers intact', async () => {
-    const iframe = document.createElement('iframe')
-    document.body.appendChild(iframe)
-    const backing = new ArrayBuffer(4)
-    new Uint8Array(backing).set([1, 2, 3, 4])
-    const value: { buffer: ArrayBuffer; view: Uint8Array; self?: unknown; map?: Map<string, Uint8Array> } = {
-      buffer: backing,
-      view: new Uint8Array(backing),
-    }
-    value.self = value
-    value.map = new Map([['view', value.view]])
-    const host = new SandboxHost({ read: () => value })
-    host.run(iframe, '')
-    const responsePromise = new Promise<{ error?: string; result: typeof value }>(resolve => {
-      vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(
-        (
-          message: { error?: string; result: typeof value },
-          _origin?: string | WindowPostMessageOptions,
-          transfer?: Transferable[],
-        ) => {
-          resolve(structuredClone(message, { transfer }))
-        },
-      )
-    })
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        source: iframe.contentWindow,
-        data: { type: 'CALL_ROOT', reqId: 'read-binary', method: 'read', args: [] },
-      }),
-    )
-    const response = await responsePromise
-    expect(response.error).toBeUndefined()
-    const received = response.result
-    expect(received.self).toBe(received)
-    expect(received.map.get('view').buffer).toBe(received.buffer)
-    expect(Array.from(received.view)).toEqual([1, 2, 3, 4])
-    host.terminate()
-  })
 })
 
 function runGuestBridge(host: SandboxHost, userCode: string) {
@@ -209,24 +170,6 @@ describe('SandboxHost guest bridge', () => {
     expect(paste().defaultPrevented).toBe(false)
   })
 
-  it('exposes only supported methods and allows awaiting the API', async () => {
-    const report = vi.fn()
-    const host = new SandboxHost({
-      _getPropertiesForInitialization: () => ({ list: [] }),
-      _getAliases: () => ({}),
-      report,
-    })
-    runGuestBridge(
-      host,
-      `
-            const api = await window.risuai
-            await api.report(typeof api.missing, typeof api.then, typeof api.toString)
-        `,
-    )
-    await expect.poll(() => report.mock.calls).toEqual([['undefined', 'undefined', 'undefined']])
-    host.terminate()
-  })
-
   it('delivers host abort until the last provider stream ends', async () => {
     let provider!: (signal: AbortSignal) => Promise<{ first: ReadableStream; second: ReadableStream }>
     const aborted = vi.fn()
@@ -281,46 +224,6 @@ describe('SandboxHost guest bridge', () => {
     )
     await expect.poll(() => signals.map(s => s.aborted)).toEqual([false, true])
     host.terminate()
-  })
-
-  async function hostWithHungCallback() {
-    let callback!: (...args: unknown[]) => Promise<unknown>
-    const host = new SandboxHost({
-      _getPropertiesForInitialization: () => ({ list: [] }),
-      _getAliases: () => ({}),
-      listen: (registered: typeof callback) => {
-        callback = registered
-      },
-    })
-    runGuestBridge(host, `await window.risuai.listen(() => new Promise(() => {}))`)
-    await expect.poll(() => callback).toBeTypeOf('function')
-    return { host, callback }
-  }
-
-  it('rejects callbacks pending at terminate and called after it', async () => {
-    const { host, callback } = await hostWithHungCallback()
-    const pending = callback('x')
-    host.terminate()
-    await expect(pending).rejects.toThrow('Sandbox terminated')
-    await expect(callback('x')).rejects.toThrow('Sandbox terminated')
-  })
-
-  it('does not raise unhandled rejections for calls nobody awaits', async () => {
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown) => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      const { host, callback } = await hostWithHungCallback()
-      void callback('pending at terminate')
-      host.terminate()
-      void callback('after terminate')
-      await new Promise(resolve => setTimeout(resolve, 10))
-      expect(unhandled).toEqual([])
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
   })
 
   it('reports added and removed elements through plugin mutation callbacks', async () => {

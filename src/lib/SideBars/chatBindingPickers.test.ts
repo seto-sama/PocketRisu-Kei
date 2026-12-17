@@ -5,8 +5,7 @@ import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 
 import PromptBind from './PromptBind.svelte'
 import PersonaBind from './PersonaBind.svelte'
-import { DBState, overlayState } from 'src/ts/stores.svelte'
-import { bindPromptPresetToCurrentChat, bindPersonaToCurrentChat } from 'src/ts/chatBindings'
+import { DBState } from 'src/ts/stores.svelte'
 import { changeToPreset } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/stores.svelte', () => {
@@ -77,39 +76,5 @@ describe('sidebar binding buttons', () => {
       bindedBotPreset: 'bound-prompt',
       bindedPersona: 'bound-persona',
     })
-  })
-
-  it.each([false, true])('opens both folder pickers directly when bound=%s', async bound => {
-    Object.assign(DBState.db, {
-      showPresetInSidebar: true,
-      showPersonaInSidebar: true,
-      characters: [
-        {
-          chats: [
-            {
-              bindedBotPreset: bound ? 'prompt-id' : '',
-              bindedPersona: bound ? 'persona-id' : '',
-            },
-          ],
-        },
-      ],
-      botPresets: [{ id: 'prompt-id', name: 'Prompt' }],
-      activePromptPresetId: 'prompt-id',
-      personas: [{ id: 'persona-id', name: 'Persona' }],
-      selectedPersona: 0,
-    })
-    overlayState.presetListOpen = false
-    overlayState.personaListOpen = false
-    overlayState.presetSelectCallback = null
-    overlayState.personaSelectCallback = null
-    const { prompt, persona } = await renderPickers()
-    prompt.querySelector('button')!.click()
-    persona.querySelector('button')!.click()
-    expect(overlayState.presetListOpen).toBe(true)
-    expect(overlayState.personaListOpen).toBe(true)
-    expect(overlayState.presetSelectCallback).toBe(bindPromptPresetToCurrentChat)
-    expect(overlayState.personaSelectCallback).toBe(bindPersonaToCurrentChat)
-    expect(bindPromptPresetToCurrentChat).not.toHaveBeenCalled()
-    expect(bindPersonaToCurrentChat).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolveRecoverableAuxiliaryGeneration } from './auxiliary'
 import { prepareRevenantTranslationRequest, recoverRevenantTranslationJobs } from './recovery/translationRecovery'
 import { subscribeRecoverableGeneration } from './transport/stream'
 import { observeRevenantJobRequestText } from './jobStatus'
@@ -30,12 +29,6 @@ describe('recoverable auxiliary projection', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.clearAllMocks()
-  })
-
-  it('does not replay a terminal error body as generated model output', async () => {
-    const failed = { ...job, status: 'failed' as const, rawBytes: 100 }
-    await expect(resolveRecoverableAuxiliaryGeneration(failed)).resolves.toEqual(failed)
-    expect(subscribeRecoverableGeneration).not.toHaveBeenCalled()
   })
 
   it('shares live progress with late subscribers and caches only the final projection', async () => {

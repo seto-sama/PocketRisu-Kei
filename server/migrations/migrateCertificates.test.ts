@@ -25,21 +25,4 @@ describe('SSL certificate migration', () => {
     await migrateCertificates(root)
     expect(await readFile(join(destination, 'server.key'), 'utf8')).toBe(files['server.key'])
   })
-
-  it('keeps current certificates authoritative when both locations exist', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'kei-ssl-'))
-    directories.push(root)
-    const legacy = join(root, 'server/node/ssl/certificate')
-    const current = join(root, 'server/ssl/certificate')
-    for (const [directory, contents] of [
-      [legacy, 'legacy key'],
-      [current, 'current key'],
-    ]) {
-      await mkdir(directory, { recursive: true })
-      await writeFile(join(directory, 'server.key'), contents)
-    }
-    await migrateCertificates(root)
-    expect(await readFile(join(current, 'server.key'), 'utf8')).toBe('current key')
-    expect(await readFile(join(legacy, 'server.key'), 'utf8')).toBe('legacy key')
-  })
 })

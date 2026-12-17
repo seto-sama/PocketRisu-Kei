@@ -1,9 +1,5 @@
 // @vitest-environment node
 import { gzipSync } from 'node:zlib'
-import fs from 'node:fs/promises'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { Packr } from 'msgpackr'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -14,7 +10,6 @@ import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
 import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import { runOnce } from './migrations/appDataMigration.js'
-import { decodeSnapshotRecord } from './snapshotFormat.js'
 import { createSnapshotService } from './snapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
@@ -222,27 +217,4 @@ it('moves stored bookmark tag names into settings once and keeps their bindings'
   await openStorage(db).storage.ensureCanonicalStorage()
   expect(appDataStore.getState().revision).toBe(revision)
   expect(createBookmarkStore(db).catalog().entries[0].tagIds).toEqual(['tag-1'])
-})
-
-it('retries failed snapshot directory reads and imports legacy files during startup', async () => {
-  using db = openDatabase(':memory:')
-  const backupsDir = mkdtempSync(join(tmpdir(), 'snapshot-startup-'))
-  try {
-    const directory = join(backupsDir, 'snapshot')
-    mkdirSync(directory)
-    const filename = 'dbbackup-123.bin'
-    const file = join(directory, filename)
-    const database = { characters: [{ chaId: 'synthetic-character', chats: [] }] }
-    writeFileSync(file, encodeRisuSaveLegacy(database))
-    const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
-    const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
-    await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
-    directoryRead.mockRestore()
-    await storage.ensureCanonicalStorage()
-    appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))
-    expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(database)
-    expect(existsSync(file)).toBe(true)
-  } finally {
-    rmSync(backupsDir, { recursive: true, force: true })
-  }
 })

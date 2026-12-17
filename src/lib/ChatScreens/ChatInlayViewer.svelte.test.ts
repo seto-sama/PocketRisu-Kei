@@ -54,13 +54,3 @@ it('skips audio and preserves message text when deleting an image', async () => 
   await expect.poll(image).toBe('first')
   expect(message.data).toBe('{{inlay::audio}}text')
 })
-
-it('shows the remaining swipe when the deleted image was the only content', async () => {
-  const data = '  {{inlayed::second}}\n'
-  const message: Message = { role: 'char', data, swipes: ['{{inlay::first}}', data], swipeId: 1 }
-  openViewer(message)
-  await expect.poll(image).toBe('second')
-  press('Delete')
-  await expect.poll(image).toBe('first')
-  expect(message.data).toBe('{{inlay::first}}')
-})

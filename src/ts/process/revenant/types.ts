@@ -152,12 +152,6 @@ export interface RevenantWorkflowInputCommit {
   metadata: ChatStub
   changes: DeltaPatch['changes']
 }
-export interface RevenantPostprocessMutationPatch {
-  character?: Partial<
-    Pick<character, 'name' | 'desc' | 'firstMessage' | 'backgroundHTML' | 'replaceGlobalNote' | 'globalLore'>
-  >
-  database?: { personaPrompt?: string; personas?: unknown[]; globalChatVariables?: Record<string, string> }
-}
 export interface RevenantChatWorkflowContext {
   schemaVersion: 1
   kind: 'chat-generation'

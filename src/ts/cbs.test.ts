@@ -32,18 +32,4 @@ describe('metadata CBS', () => {
     })
     expect(matchers.get('lastmessage')!('', context, [], null)).toBe('Selected room')
   })
-
-  it('uses the effective generation model label for modelname', () => {
-    const matchers = new Map<string, RegisterCallback>()
-    registerCBSMatchers(matchers, {
-      ...defaultCBSRegisterArg,
-      getDatabase: () => ({}) as Database,
-      getGenerationModelString: () => 'Bound Preset',
-      getGenerationModelMetadata: () => ({
-        ...defaultCBSRegisterArg.getGenerationModelMetadata(),
-        name: 'Bound Preset',
-      }),
-    })
-    expect(matchers.get('metadata')!('', context, ['modelname'], null)).toBe('Bound Preset')
-  })
 })

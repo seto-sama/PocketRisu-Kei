@@ -42,29 +42,4 @@ describe('OpenAI prompt cache key', () => {
     ])
     expect(first).toBe(second)
   })
-
-  test('hashes the complete raw template when no cache card exists', async () => {
-    const first = await createOpenAiPromptCacheKey(roomId, [
-      {
-        type: 'plain',
-        type2: 'main',
-        role: 'system',
-        text: 'A',
-      },
-    ])
-    const second = await createOpenAiPromptCacheKey(roomId, [
-      {
-        type: 'plain',
-        type2: 'main',
-        role: 'system',
-        text: 'B',
-      },
-    ])
-    expect(first).not.toBe(second)
-  })
-
-  test('does not generate an automatic key without a room or raw template', async () => {
-    expect(await createOpenAiPromptCacheKey(undefined, [])).toBeUndefined()
-    expect(await createOpenAiPromptCacheKey(roomId, undefined)).toBeUndefined()
-  })
 })

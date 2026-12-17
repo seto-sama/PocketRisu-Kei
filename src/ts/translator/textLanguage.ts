@@ -69,7 +69,7 @@ export function isTextLikelyDifferentFromUiLanguage(text: string, uiLanguage: st
 }
 
 // Media metadata and chain-of-thought can hold lots of foreign text, so they are excluded.
-export function getRenderedTextForLanguageDetection(html: string): string {
+function getRenderedTextForLanguageDetection(html: string): string {
   const withoutRawThoughts = stripDisplayedThoughts(html)
   if (typeof DOMParser === 'undefined') return withoutRawThoughts.replace(/<[^>]*>/gu, ' ')
   const document = new DOMParser().parseFromString(withoutRawThoughts, 'text/html')

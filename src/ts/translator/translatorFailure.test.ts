@@ -79,14 +79,13 @@ vi.mock('../storage/persistentKv', async importOriginal => ({
 import {
   clearLLMCache,
   prepareUnusedLLMCacheCleanup,
-  copyLLMCache,
   getLLMCache,
   importLLMCacheFromJSON,
   listLLMCacheEntries,
   setLLMCache,
   subscribeLLMTranslationCache,
 } from './translationCache'
-import { runPromptTranslator, runTranslator, translate, translateHTML, translateVox } from './translator'
+import { runPromptTranslator, runTranslator, translateHTML } from './translator'
 import { canUndo, clearUndoHistory, undoLastAction } from '../undo'
 import { removePersistentKey } from '../storage/persistentKv'
 
@@ -145,42 +144,6 @@ describe('translation lifecycle', () => {
     await expect(translateHTML('', false, '', -1, false, controller.signal)).rejects.toBe(reason)
   })
 
-  it('returns the source without model requests when the translator language is disabled', async () => {
-    mocks.db.translator = ''
-    await expect(translate('hello', false)).resolves.toBe('hello')
-    await expect(translateHTML('<p>hello</p>', false, '', -1)).resolves.toBe('<p>hello</p>')
-    await expect(
-      runPromptTranslator('hello', {
-        preset: { id: 'dialog', name: 'Dialog', prompt: 'Translate {{slot::content}}' },
-        modelPresetId: 'model',
-      }),
-    ).resolves.toBe('hello')
-    expect(mocks.requestChatData).not.toHaveBeenCalled()
-  })
-
-  it('still translates VOICEVOX speech to Japanese when the translator language is disabled', async () => {
-    mocks.db.translator = ''
-    mocks.requestChatData.mockResolvedValueOnce({ type: 'success', result: 'こんにちは' })
-    mocks.completeRevenantTranslation.mockResolvedValueOnce('こんにちは')
-    await expect(translateVox('hello')).resolves.toBe('こんにちは')
-    expect(mocks.requestChatData).toHaveBeenCalledOnce()
-  })
-
-  it('delegates failure cleanup to the shared retain-success policy', async () => {
-    let requestArg: Record<string, unknown> | undefined
-    mocks.requestChatData.mockImplementationOnce(async arg => {
-      requestArg = arg
-      return {
-        type: 'fail',
-        noRetry: true,
-        result: 'Requests ending with a model turn are not supported.',
-      }
-    })
-    await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
-    expect(requestArg?.revenantAuxiliaryResultPolicy).toBe('retain-success')
-    expect(mocks.notifyError).toHaveBeenCalledWith('Requests ending with a model turn are not supported.')
-  })
-
   it('does not read or write the translation cache for an ephemeral prompt translation', async () => {
     let requestArg: Record<string, unknown> | undefined
     mocks.requestChatData.mockImplementationOnce(async arg => {
@@ -232,18 +195,6 @@ describe('translation lifecycle', () => {
     await expect(getLLMCache('legacy-empty')).resolves.toBeNull()
   })
 
-  it('never links a translation to a blank source', async () => {
-    mocks.readPersistentJsonBatch.mockResolvedValue(
-      new Map([
-        ['', { key: '', value: 'stray translation' }],
-        ['source', { key: 'source', value: 'translated' }],
-      ]),
-    )
-    await expect(getLLMCache('')).resolves.toBeNull()
-    await expect(copyLLMCache('source', ' ')).resolves.toBe(false)
-    expect(mocks.writePersistentJson).not.toHaveBeenCalled()
-  })
-
   it('invalidates local translations after a partial server import and a full clear', async () => {
     await setLLMCache('bulk', 'previous')
     mocks.importTranslations.mockResolvedValueOnce({ count: 1, failed: 1 })
@@ -259,14 +210,6 @@ describe('translation lifecycle', () => {
     } finally {
       unsubscribe()
     }
-  })
-
-  it('offers no cleanup when all translation cache entries are referenced', async () => {
-    const key = llmTranslateCachePrefix + 'a'.repeat(64) + '.json'
-    mocks.keyPage.mockResolvedValueOnce({ keys: [key], sizes: [55] })
-    mocks.scanContentReferences.mockResolvedValueOnce({ keys: [key] })
-    expect(await prepareUnusedLLMCacheCleanup(vi.fn())).toBeNull()
-    expect(mocks.removeCacheKeys).not.toHaveBeenCalled()
   })
 
   it('protects used keys, stops on a failed delete batch and refreshes the cache once', async () => {

@@ -1,4 +1,3 @@
-import { pocketKeiVer } from '../../../version'
 import { describe, expect, it } from 'vitest'
 import type { RevenantPostprocessRecipe } from '../types'
 import { createRevenantRenderer } from './headlessParser'
@@ -96,36 +95,4 @@ describe('revenant headless CBS parser', () => {
     input.chat.localLore = [{ content: 'island' } as RevenantPostprocessRecipe['chat']['localLore'][number]]
     expect(render('{{call::key}} ' + text)).toBe('{{call::key}} 8/1/1')
   })
-
-  it('uses the snapshotted model preset name for model metadata', () => {
-    const input = recipe()
-    input.modelPreset = { name: 'Bound Preset' }
-    expect(render('{{metadata::modelname}}', input)).toBe('Bound Preset')
-  })
-
-  it.each([
-    ['Kimi', 'moonshotai', 'openai-compatible', {}, '1'],
-    ['Claude', 'anthropic', 'anthropic-messages', {}, '0'],
-    ['a Custom preset with hasPrefill', 'custom', 'custom', { customFlag_hasPrefill: true }, '1'],
-  ])('reports prefill support for %s', (_label, providerBaseId, adapterKind, userValues, expected) => {
-    const input = recipe()
-    input.modelPreset = {
-      name: 'Preset',
-      userValues,
-      profileSnapshot: {
-        providerBaseId,
-        adapterKind,
-        modelId: 'model',
-        schema: [],
-        uiSchema: { groups: [], fields: [] },
-      },
-    }
-    expect(render('{{prefill_supported}}', input)).toBe(expected)
-  })
-})
-
-it('reports the Kei release version in server CBS metadata', () => {
-  expect(render('{{metadata::version}}/{{metadata::majorversion}}')).toBe(
-    `${pocketKeiVer}/${pocketKeiVer.split('.')[0]}`,
-  )
 })

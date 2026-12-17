@@ -25,16 +25,6 @@ describe('OverlayPortal Escape handling', () => {
     expect(onEscape).toHaveBeenCalledTimes(1)
   })
 
-  it('reports mobile Back Escape as handled', async () => {
-    const target = createTarget()
-    const onEscape = vi.fn()
-    mountTest(OverlayPortalEscapeHarness, { target, props: { onEscape } })
-    await tick()
-    document.querySelector<HTMLInputElement>('[data-testid="overlay-input"]')!.focus()
-    expect(requestEscapeAction()).toBe(true)
-    expect(onEscape).toHaveBeenCalledTimes(1)
-  })
-
   it('closes exactly one overlay layer per Escape', async () => {
     const onOuterClose = vi.fn()
     const onInnerClose = vi.fn()

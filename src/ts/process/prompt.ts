@@ -5,7 +5,6 @@ import type { botPreset } from '../storage/database.svelte'
 
 export type PromptItem =
   PromptItemPlain | PromptItemTyped | PromptItemChat | PromptItemAuthorNote | PromptItemChatML | PromptItemCache
-export type PromptType = PromptItem['type']
 export type PromptSettings = { assistantPrefill: string; sendChatAsSystem: boolean }
 export type PromptRole = 'user' | 'bot' | 'system'
 export interface PromptItemPlain {

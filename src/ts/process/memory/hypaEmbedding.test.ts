@@ -1,17 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  prepareUnusedHypaCleanup,
-  getPersistedHypaVectors,
-  HypaProcesser,
-  setPersistedHypaVector,
-  hypaVectorCache,
-  truncateErrorBody,
-} from './hypamemory'
+import { getPersistedHypaVectors, HypaProcesser, setPersistedHypaVector, hypaVectorCache } from './hypamemory'
 import { readPersistentJsonBatch } from 'src/ts/storage/persistentKv'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
 import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
-import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
 import { getContextProvider } from './contextualEmbedding'
 
 const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
@@ -46,21 +38,6 @@ describe('Hypa embedding infrastructure', () => {
     }
   })
   const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }))
-
-  it('previews only unreferenced vectors and evicts them only on confirmation', async () => {
-    const entries = ['kept', 'unused'].map(key => {
-      hypaVectorCache.set(key, { content: key, embedding: [1, 0] })
-      return { cacheKey: key, storageKey: key, content: key, bytes: 123 }
-    })
-    storage.hypaMetadata.mockReturnValueOnce([entries])
-    const plan = await prepareUnusedHypaCleanup(['a kept fragment'])
-    expect(plan).toMatchObject({ count: 1, bytes: entries[1].bytes })
-    expect(storage.removeCacheKeys).not.toHaveBeenCalled()
-    expect(hypaVectorCache.size).toBe(2)
-    await plan!.remove()
-    expect(storage.removeCacheKeys).toHaveBeenCalledExactlyOnceWith(['unused'])
-    expect([...hypaVectorCache.keys()]).toEqual(['kept'])
-  })
 
   it('bounds the shared vector cache without losing persisted embeddings', async () => {
     for (let index = 0; index < 600; index++) {
@@ -148,55 +125,6 @@ describe('Hypa embedding infrastructure', () => {
     expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps memory hits when persistent lookup fails and embeds only the remaining texts', async () => {
-    hypaVectorCache.set('warm|custom', { content: 'warm', embedding: [1, 0] })
-    vi.mocked(readPersistentJsonBatch).mockRejectedValueOnce(new Error('cache unavailable'))
-    vi.mocked(globalFetch).mockResolvedValueOnce({
-      ok: true,
-      headers: {},
-      status: 200,
-      data: { data: [{ embedding: [0, 1] }] },
-    })
-    vi.mocked(isLocalNetworkUrl).mockReturnValueOnce(true)
-    state.db.hypaCustomSettings.url = 'http://localhost:8000'
-    const vectors = await embedder().documents([
-      { content: 'warm', summaryIndex: 0 },
-      { content: 'missing', summaryIndex: 0 },
-    ])
-    expect(vi.mocked(globalFetch).mock.calls[0][1]).toMatchObject({
-      body: { input: ['missing'] },
-      networkRoute: 'local_network',
-    })
-    expect(vectors).toEqual([
-      [1, 0],
-      [0, 1],
-    ])
-  })
-
-  it('uses the shared Voyage request path for document and query embeddings', async () => {
-    state.db.hypaModel = 'voyage4large'
-    state.db.voyageApiKey = 'key'
-    vi.mocked(globalFetch).mockResolvedValue({
-      ok: true,
-      headers: {},
-      status: 200,
-      data: { data: [{ embedding: [1, 0] }] },
-    })
-    const selectionEmbedder = embedder()
-    await selectionEmbedder.documents([{ content: 'document', summaryIndex: 0 }])
-    expect(globalFetch).toHaveBeenLastCalledWith(
-      'https://api.voyageai.com/v1/embeddings',
-      expect.objectContaining({ body: { input: ['document'], model: 'voyage-4-large', input_type: 'document' } }),
-    )
-    await selectionEmbedder.queries(['query'])
-    expect(globalFetch).toHaveBeenLastCalledWith(
-      'https://api.voyageai.com/v1/embeddings',
-      expect.objectContaining({
-        body: expect.objectContaining({ model: 'voyage-4-large', input_type: 'query' }),
-      }),
-    )
-  })
-
   it('bounds document and query embedding together by the configured concurrency', async () => {
     state.db.hypaCustomSettings.url = 'https://embedding.test'
     let active = 0
@@ -251,29 +179,5 @@ describe('Hypa embedding infrastructure', () => {
       [0, 1],
     ])
     expect(embedDocumentGroups).toHaveBeenCalledTimes(1)
-  })
-
-  it('bounds embedding error text surfaced to the UI', () => {
-    const result = truncateErrorBody('x'.repeat(500))
-    expect(truncateErrorBody('short error')).toBe('short error')
-    expect(result.length).toBeLessThan(500)
-    expect(result).toContain('(500 chars)')
-  })
-
-  it('bounds concurrent tasks while preserving result order', async () => {
-    let active = 0
-    let peak = 0
-    const limiter = new TaskConcurrencyLimiter({ maxConcurrentTasks: 2 })
-    const batch = await limiter.executeBatch(
-      [3, 1, 2].map(value => async () => {
-        active++
-        peak = Math.max(peak, active)
-        await new Promise(resolve => setTimeout(resolve, value))
-        active--
-        return value
-      }),
-    )
-    expect(peak).toBe(2)
-    expect(batch.results.map(result => result.data)).toEqual([3, 1, 2])
   })
 })

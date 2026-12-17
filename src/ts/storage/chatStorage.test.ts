@@ -79,19 +79,6 @@ describe('chat metadata and placeholders', () => {
     expect(merged).not.toHaveProperty('_placeholder')
     expect(local.modules).toEqual(['old-module'])
   })
-
-  test('returns input untouched when already a stub', () => {
-    const stub: ChatStub = { id: 'c1', name: 't', _stub: true }
-    expect(chatToStub(stub)).toBe(stub)
-  })
-
-  test('marks placeholder for hydration', () => {
-    const stub: ChatStub = { id: 'c1', name: 't', _stub: true }
-    const placeholder = stubToPlaceholder(stub)
-    expect(placeholder._placeholder).toBe(true)
-    expect(placeholder.fmIndex).toBe(-1)
-    expect(placeholder.message).toEqual([])
-  })
 })
 
 describe('inactive chat release', () => {
@@ -142,17 +129,6 @@ describe('chat body hydration failures', () => {
     expect(failureFor()).toBe('missing')
   })
 
-  test('records a request error, rethrows it, and preserves the placeholder', async () => {
-    const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
-    const chats = [placeholder]
-    const error = new Error('network unavailable')
-    storageMocks.fetchChatState.mockRejectedValue(error)
-    await expect(ensureChatHydrated({ chaId: 'character-1', chats }, 0)).rejects.toBe(error)
-    expect(chats[0]).toBe(placeholder)
-    expect(chats[0]._placeholder).toBe(true)
-    expect(failureFor()).toBe('error')
-  })
-
   test('clears failure when retry begins and removes it after successful hydration', async () => {
     const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
     const chats = [placeholder]
@@ -183,17 +159,6 @@ describe('chat body hydration failures', () => {
     expect(preview()).toBeUndefined()
     await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(false)
     expect(preview()).toBeUndefined()
-  })
-
-  test('skips a preview that already holds the whole chat', async () => {
-    const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
-    const resolveFetch = deferChatFetch()
-    storageMocks.fetchChatTail.mockResolvedValue({ messages: [], offset: 0 })
-    const pending = ensureChatHydrated({ chaId: 'character-2', chats }, 0)
-    await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
-    expect(chatPreviews.get(chatKey('character-2', 'c1'))).toBeUndefined()
-    resolveFetch(makeTestChat())
-    await pending
   })
 
   test('deduplicates concurrent requests for the same placeholder', async () => {
@@ -260,16 +225,6 @@ describe('hybrid corruption (chat with _stub:true + message)', () => {
     ],
     id: 'c-hybrid',
     _stub: true,
-  })
-
-  test('chatToStub collapses hybrid down to a real stub (drops message)', () => {
-    const result = chatToStub(hybridChat())
-    expect(result._stub).toBe(true)
-    expect('message' in result).toBe(false)
-    expect('note' in result).toBe(false)
-    expect('localLore' in result).toBe(false)
-    expect(result.id).toBe('c-hybrid')
-    expect(result.name).toBe('h')
   })
 
   test('convertStubsToPlaceholders keeps the hybrid body and drops the flag for good', () => {

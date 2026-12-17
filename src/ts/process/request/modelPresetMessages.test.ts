@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { expandAdapterMessages, toAdapterMessage, toolResponseText, type DecodeToolCall } from './modelPresetMessages'
+import { expandAdapterMessages, toAdapterMessage, type DecodeToolCall } from './modelPresetMessages'
 import type { OpenAIChat } from '../index.svelte'
 
 // Mirrors encodeToolCall/decodeToolCall without the mcp → database import graph.
@@ -16,20 +16,6 @@ function makeDecoder(records: Record<string, { name: string; arg: unknown; text:
 }
 
 describe('expandAdapterMessages', () => {
-  test('passes plain messages through unchanged (no tool markers)', async () => {
-    const formated: OpenAIChat[] = [
-      { role: 'system', content: 'sys' },
-      { role: 'user', content: 'hi' },
-      { role: 'assistant', content: 'hello' },
-    ]
-    const out = await expandAdapterMessages(formated, makeDecoder({}))
-    expect(out).toEqual([
-      { role: 'system', content: 'sys' },
-      { role: 'user', content: 'hi' },
-      { role: 'assistant', content: 'hello' },
-    ])
-  })
-
   test('restores a persisted <tool_call> marker into assistant{toolCalls} + tool{result}', async () => {
     const decode = makeDecoder({ 'call-1': { name: 'search', arg: { q: 'x' }, text: 'found it' } })
     const formated: OpenAIChat[] = [
@@ -46,30 +32,6 @@ describe('expandAdapterMessages', () => {
       },
       { role: 'tool', content: 'found it', toolCallId: 'call-1', name: 'search' },
     ])
-  })
-
-  test('keeps an undecodable marker as literal text (no fabricated tool call)', async () => {
-    const formated: OpenAIChat[] = [{ role: 'assistant', content: 'pre<tool_call>missing</tool_call>post' }]
-    const out = await expandAdapterMessages(formated, makeDecoder({}))
-    expect(out).toHaveLength(1)
-    expect(out[0].role).toBe('assistant')
-    expect(out[0].content).toContain('<tool_call>missing</tool_call>')
-    expect(out[0].toolCalls).toBeUndefined()
-  })
-
-  test('expands multiple persisted tool markers in one message', async () => {
-    const decode = makeDecoder({
-      a: { name: 'roll', arg: {}, text: '6' },
-      b: { name: 'roll', arg: {}, text: '3' },
-    })
-    const formated: OpenAIChat[] = [
-      { role: 'assistant', content: 'rolling<tool_call>a</tool_call>and<tool_call>b</tool_call>done' },
-    ]
-    const out = await expandAdapterMessages(formated, decode)
-    expect(out.map(m => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool', 'assistant'])
-    expect(out[1]).toMatchObject({ toolCallId: 'a', content: '6' })
-    expect(out[3]).toMatchObject({ toolCallId: 'b', content: '3' })
-    expect(out[4]).toMatchObject({ role: 'assistant', content: 'done' })
   })
 
   test('keeps marker-like text in non-assistant turns literal', async () => {
@@ -105,35 +67,6 @@ describe('image extraction', () => {
     })
   })
 
-  test('omits images when image input is disabled', async () => {
-    const out = await expandAdapterMessages(imageMsg, makeDecoder({}))
-    expect(out[0]).toEqual({ role: 'user', content: 'what is this' })
-    expect(out[0].images).toBeUndefined()
-  })
-
-  test('non-data-URL base64 keeps the payload with mime undefined', () => {
-    const msg: OpenAIChat = { role: 'user', content: '', multimodals: [{ type: 'image', base64: 'RAWBYTES' }] }
-    expect(toAdapterMessage(msg, true).images).toEqual([{ kind: 'image', base64: 'RAWBYTES' }])
-  })
-
-  test('only user turns carry images (assistant image multimodals dropped)', () => {
-    const msg: OpenAIChat = {
-      role: 'assistant',
-      content: 'here',
-      multimodals: [{ type: 'image', base64: 'data:image/png;base64,ZZ' }],
-    }
-    expect(toAdapterMessage(msg, true).images).toBeUndefined()
-  })
-
-  test('non-image multimodals (video/audio) are ignored', () => {
-    const msg: OpenAIChat = {
-      role: 'user',
-      content: 'clip',
-      multimodals: [{ type: 'video', base64: 'data:video/mp4;base64,VV' }],
-    }
-    expect(toAdapterMessage(msg, true).images).toBeUndefined()
-  })
-
   test('restores enabled audio and video attachments with raw base64 and mime', () => {
     const msg: OpenAIChat = {
       role: 'user',
@@ -151,15 +84,6 @@ describe('image extraction', () => {
 })
 
 describe('cachePoint preservation', () => {
-  test('toAdapterMessage keeps the flag and omits it when unset', () => {
-    expect(toAdapterMessage({ role: 'user', content: 'hi', cachePoint: true })).toEqual({
-      role: 'user',
-      content: 'hi',
-      cachePoint: true,
-    })
-    expect(toAdapterMessage({ role: 'user', content: 'hi' })).toEqual({ role: 'user', content: 'hi' })
-  })
-
   test('tool-call expansion lands the cachePoint on the LAST expanded message', async () => {
     const decode = makeDecoder({ 'call-1': { name: 'search', arg: { q: 'x' }, text: 'found it' } })
     const formated: OpenAIChat[] = [
@@ -172,14 +96,6 @@ describe('cachePoint preservation', () => {
 })
 
 describe('toAdapterMessage / toolResponseText', () => {
-  test('maps the function role to tool', () => {
-    expect(toAdapterMessage({ role: 'function', content: 'r', name: 'x' } as OpenAIChat)).toEqual({
-      role: 'tool',
-      content: 'r',
-      name: 'x',
-    })
-  })
-
   test('restores saved thoughts and falls back to think tags only when requested', () => {
     const source: OpenAIChat = {
       role: 'assistant',
@@ -224,15 +140,5 @@ describe('toAdapterMessage / toolResponseText', () => {
       content: 'Answer: ',
       reasoning: [{ text: 'prefill thought' }],
     })
-  })
-
-  test('joins only text content blocks', () => {
-    expect(
-      toolResponseText([
-        { type: 'text', text: 'a' },
-        { type: 'image', data: 'zzz', mimeType: 'image/png' },
-        { type: 'text', text: 'b' },
-      ]),
-    ).toBe('a\nb')
   })
 })

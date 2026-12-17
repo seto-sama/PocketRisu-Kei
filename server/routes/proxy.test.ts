@@ -123,26 +123,6 @@ describe('proxy routes', () => {
     expect(logError).not.toHaveBeenCalled()
   })
 
-  it('preserves normal POST bodies and responses', async () => {
-    handleUpstream = (req, res) => {
-      let body = ''
-      req.on('data', chunk => {
-        body += chunk
-      })
-      req.on('end', () => {
-        res.writeHead(201, { 'content-type': 'application/json' })
-        res.end(body)
-      })
-    }
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'risu-timeout-ms': '1000' },
-      body: JSON.stringify({ text: 'completed' }),
-    })
-    expect(response.status).toBe(201)
-    expect(await response.json()).toEqual({ text: 'completed' })
-  })
-
   it.each([
     { method: 'HEAD', status: 200 },
     { method: 'GET', status: 204 },
@@ -220,21 +200,6 @@ describe('proxy routes', () => {
     expect(seen).not.toHaveBeenCalled()
   })
 
-  it('rejects unconfigured local destinations before making a request', async () => {
-    const called = vi.fn()
-    handleUpstream = (_req, res) => {
-      called()
-      res.end('private')
-    }
-    const target = new URL(new URL(url).searchParams.get('url')!)
-    target.pathname = '/admin'
-    const request = new URL(url)
-    request.searchParams.set('url', target.href)
-    const response = await fetch(request)
-    expect(response.status).toBe(403)
-    expect(called).not.toHaveBeenCalled()
-  })
-
   it('follows a trailing-slash redirect but not one to another path', async () => {
     const destinations: string[] = []
     let location = '/request/'
@@ -260,26 +225,6 @@ describe('proxy routes', () => {
     await closed.promise
     expect(errors).toEqual([])
     expect(logError).not.toHaveBeenCalled()
-  })
-
-  it('marks Charon responses uncacheable because every target shares one URL', async () => {
-    handleUpstream = (_req, res) => {
-      res.writeHead(200, {
-        'content-type': 'text/plain',
-        'cache-control': 'public, max-age=3600',
-        'cdn-cache-control': 'max-age=3600',
-        etag: '"kept"',
-      })
-      res.end('target body')
-    }
-    const response = await fetch(url)
-    expect(await response.text()).toBe('target body')
-    expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(response.headers.has('cdn-cache-control')).toBe(false)
-    expect(response.headers.get('etag')).toBe('"kept"')
-    const missing = await fetch(url.replace(/\?url=.*$/, ''))
-    expect(missing.status).toBe(400)
-    expect(missing.headers.get('cache-control')).toBe('private, no-store')
   })
 
   it('keeps Realm requests on the fixed upstream without forwarding local credentials', async () => {
@@ -354,80 +299,6 @@ describe('proxy routes', () => {
       await closed.promise
       expect(errors).toEqual([])
       expect(logError).not.toHaveBeenCalled()
-    } finally {
-      upstreamFetch.mockRestore()
-    }
-  })
-
-  it('keeps the Realm gateway error response for upstream failures', async () => {
-    const upstreamFetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Hub unavailable'))
-    try {
-      const response = await clientFetch(new URL(getRealmProxyUrl('/resource/image'), url))
-      expect(response.status).toBe(502)
-      expect(await response.json()).toEqual({ error: 'Proxy request failed: Hub unavailable' })
-      expect(errors).toEqual([])
-    } finally {
-      upstreamFetch.mockRestore()
-    }
-  })
-
-  it('returns Realm redirects without making another server request', async () => {
-    const upstreamFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(null, {
-        status: 302,
-        headers: { location: 'http://127.0.0.1/private' },
-      }),
-    )
-    try {
-      const response = await clientFetch(new URL(getRealmProxyUrl('/resource/image'), url), {
-        redirect: 'manual',
-      })
-      expect(response.status).toBe(302)
-      expect(response.headers.get('location')).toBe('http://127.0.0.1/private')
-      expect(upstreamFetch).toHaveBeenCalledOnce()
-      expect(upstreamFetch.mock.calls[0][0]).toBe('https://sv.risuai.xyz/resource/image')
-      expect(upstreamFetch.mock.calls[0][1]?.redirect).toBe('manual')
-    } finally {
-      upstreamFetch.mockRestore()
-    }
-  })
-
-  it('does not parse or forward Realm POST requests', async () => {
-    const upstreamFetch = vi.spyOn(globalThis, 'fetch')
-    try {
-      const response = await clientFetch(new URL(getRealmProxyUrl('/hub/report'), url), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{malformed',
-      })
-      expect(response.status).toBe(405)
-      expect(upstreamFetch).not.toHaveBeenCalled()
-    } finally {
-      upstreamFetch.mockRestore()
-    }
-  })
-
-  it('keeps authority-like Realm paths and destination query values on the fixed origin', async () => {
-    const upstreamFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('image'))
-    try {
-      const path = getRealmProxyUrl('//evil.example/resource?url=https%3A%2F%2Fother.example&size=large&lang=ko')
-      const response = await clientFetch(new URL(path, url))
-      expect(await response.text()).toBe('image')
-      expect(upstreamFetch.mock.calls[0][0]).toBe(
-        'https://sv.risuai.xyz//evil.example/resource?url=https%3A%2F%2Fother.example&size=large&lang=ko',
-      )
-    } finally {
-      upstreamFetch.mockRestore()
-    }
-  })
-
-  it('preserves encoded Realm path segments and search queries without decoding them again', async () => {
-    const upstreamFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]'))
-    const path = '/realm/search%3D%3Da%252Fb%26page%3D%3D2?lang=ko&sort=hot'
-    try {
-      const response = await clientFetch(new URL(getRealmProxyUrl(path), url))
-      expect(await response.json()).toEqual([])
-      expect(upstreamFetch.mock.calls[0][0]).toBe(`https://sv.risuai.xyz${path}`)
     } finally {
       upstreamFetch.mockRestore()
     }

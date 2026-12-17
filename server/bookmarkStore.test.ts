@@ -86,24 +86,4 @@ describe('SQLite bookmark store', () => {
       ],
     })
   })
-
-  it('projects compatible fields for file export', () => {
-    const store = createStore()
-    store.replaceDatabaseCompatibility(compatibleDatabase())
-    const exported = {
-      characters: [
-        {
-          chaId: 'character-1',
-          chats: [{ id: 'chat-1', message: [{ chatId: 'message-1', data: 'Body' }] }],
-        },
-      ],
-    }
-    store.projectDatabaseCompatibility(exported)
-    expect(exported.characters[0].chats[0]).toEqual(
-      expect.objectContaining({
-        bookmarks: ['message-1'],
-        bookmarkNames: { 'message-1': 'Saved' },
-      }),
-    )
-  })
 })

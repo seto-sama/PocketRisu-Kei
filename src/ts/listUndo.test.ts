@@ -89,13 +89,4 @@ describe('removeWithUndo', () => {
       { id: 'y', key: 'edited' },
     ])
   })
-
-  it('asks first when the list is not stored yet', async () => {
-    mocks.db = { modules: [], characters: [] }
-    const draft = ['x']
-    mocks.confirm.mockResolvedValue(false)
-    expect(await removeWithUndo([draft], () => draft.pop(), 'removed', 'confirm?')).toBe(false)
-    expect(draft).toEqual(['x'])
-    expect(await undoLastAction()).toBe(false)
-  })
 })

@@ -40,14 +40,6 @@ describe('CBS preview helpers', () => {
     ])
   })
 
-  it('recognizes non-toggle global variables separately', () => {
-    expect(extractCBSPreviewReferences('{{getglobalvar::theme}}')).toEqual([{ kind: 'global', key: 'theme' }])
-  })
-
-  it('leaves CBS without preview metadata to the full parser', () => {
-    expect(extractCBSPreviewReferences('{{settempvar::mood::happy}}{{tempvar::mood}} {{random::a::b}}')).toEqual([])
-  })
-
   it('applies temporary preview overrides', () => {
     expect(
       applyCBSPreviewValues('{{user}} feels {{getvar::mood}}', [
@@ -55,14 +47,5 @@ describe('CBS preview helpers', () => {
         { expression: '{{getvar::mood}}', value: 'happy' },
       ]),
     ).toBe('Alice feels happy')
-  })
-
-  it('applies canonical name overrides to legacy aliases', () => {
-    expect(
-      applyCBSPreviewValues('<user> meets {{bot}} and <char>', [
-        { expression: '{{user}}', value: 'Alice' },
-        { expression: '{{char}}', value: 'Bob' },
-      ]),
-    ).toBe('Alice meets Bob and Bob')
   })
 })

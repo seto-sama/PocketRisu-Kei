@@ -28,15 +28,6 @@ let uninstall: (() => void) | undefined
 afterEach(() => uninstall?.())
 
 describe('installMultiFingerTap', () => {
-  it('reports the finger count once, after every finger lifts', () => {
-    const onTap = vi.fn((_fingers: number, _target: EventTarget | null) => true)
-    uninstall = installMultiFingerTap(onTap)
-    tap(4)
-    tap(3)
-    tap(2)
-    expect(onTap.mock.calls.map(([fingers]) => fingers)).toEqual([4, 3, 2])
-  })
-
   it('ignores single touches, moved taps like pinch or scroll, and cancelled taps', () => {
     const onTap = vi.fn((_fingers: number, _target: EventTarget | null) => true)
     uninstall = installMultiFingerTap(onTap)

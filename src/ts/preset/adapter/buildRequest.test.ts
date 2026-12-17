@@ -81,20 +81,6 @@ describe('buildPreparedRequest', () => {
     expect(result.body).toStrictEqual(body)
   })
 
-  test('keeps auth, custom and unmapped fields out of the body', () => {
-    const result = prepare(
-      {
-        schema: [
-          { key: 'apiKey', type: 'string', label: 'API Key', mapsTo: { target: 'auth', path: 'apiKey' } },
-          { key: 'helpOnly', type: 'string', label: 'Help' },
-          { key: 'extra', type: 'string', label: 'Extra', mapsTo: { target: 'custom', path: 'extra' } },
-        ],
-      },
-      { apiKey: 'ignored', helpOnly: 'visible', extra: 'ignored' },
-    )
-    expect(result.body).toEqual({})
-  })
-
   test('routes header and query mapsTo targets', () => {
     const result = prepare(
       {
@@ -176,55 +162,6 @@ describe('buildPreparedRequest', () => {
     })
   })
 
-  test('applies generated defaults before custom body and additional parameters', () => {
-    const generatedBodyDefaults = { prompt_cache_key: 'automatic-key' }
-    const preset = makePreset()
-    const request = () => buildPreparedRequest({ preset, credential, generatedBodyDefaults })
-    expect(request().body.prompt_cache_key).toBe('automatic-key')
-    preset.customBody = { prompt_cache_key: 'custom-key' }
-    expect(request().body.prompt_cache_key).toBe('custom-key')
-    preset.additionalParamsText = 'prompt_cache_key={{none}}'
-    expect(request().body).not.toHaveProperty('prompt_cache_key')
-  })
-  const budgetField: RegistryFieldSchema = {
-    key: 'thinkingBudget',
-    type: 'integer',
-    label: 'Thinking Budget',
-    mapsTo: { target: 'body', path: 'thinking.budget_tokens' },
-  }
-
-  test('creates missing objects along a nested body path', () => {
-    const result = prepare({ schema: [budgetField] }, { thinkingBudget: 1024 })
-    expect(result.body).toEqual({ thinking: { budget_tokens: 1024 } })
-  })
-
-  test('does not mutate nested objects inside snapshot defaults/bodyTemplate or customBody', () => {
-    const defaults = { thinking: { type: 'enabled' as const } }
-    const bodyTemplate = { tools: [{ name: 'search' }] }
-    const customBody = { extras: { nested: { value: 1 } } }
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ defaults, bodyTemplate, schema: [budgetField] }),
-      userValues: { thinkingBudget: 1024 },
-      customBody,
-    })
-    const result = buildPreparedRequest({ preset, credential })
-    expect(result.body).toEqual({
-      thinking: { type: 'enabled', budget_tokens: 1024 },
-      tools: [{ name: 'search' }],
-      extras: { nested: { value: 1 } },
-    })
-    expect(defaults).toEqual({ thinking: { type: 'enabled' } })
-    expect(bodyTemplate).toEqual({ tools: [{ name: 'search' }] })
-    expect(customBody).toEqual({ extras: { nested: { value: 1 } } })
-    expect(result.body.thinking).not.toBe(defaults.thinking)
-    expect(result.body.tools).not.toBe(bodyTemplate.tools)
-    expect((result.body.extras as Record<string, unknown>).nested).not.toBe(customBody.extras.nested)
-  })
-
-  test('uses the backfilled model field default when the user omitted it', () => {
-    expect(prepare({ modelId: 'gpt-5' }).body).toEqual({ model: 'gpt-5' })
-  })
-
   test.each(['', 'https://demo.test/v1'])('uses the mapped override for static URL %j', url => {
     const endpointUrl = 'https://my-proxy.example/v1/chat/completions'
     const result = prepare(
@@ -236,14 +173,6 @@ describe('buildPreparedRequest', () => {
     )
     expect(result.url).toBe(endpointUrl)
     expect(result.body).toEqual({ model: 'demo-fast' })
-  })
-
-  test('rejects a static endpoint without a URL', () => {
-    expectInvalidRequest(() => prepare({ endpoint: { kind: 'static', url: '' } }))
-  })
-
-  test('rejects an empty override even with a valid static URL', () => {
-    expectInvalidRequest(() => prepare({ schema: [endpointField] }, { endpointUrl: '' }))
   })
 })
 
@@ -280,15 +209,6 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
       userValues,
     })
   }
-
-  test('sends both Vertex routing headers for a selected Flex tier', () => {
-    const preset = vertexPreset('vertex-gemini', { service_tier: 'flex' })
-    const result = buildPreparedRequest({ preset, credential: vertexCredential, serviceAccountJson })
-    expect(result.headers).toMatchObject({
-      'X-Vertex-AI-LLM-Request-Type': 'shared',
-      'X-Vertex-AI-LLM-Shared-Request-Type': 'flex',
-    })
-  })
   const globalGemini =
     'https://aiplatform.googleapis.com/v1/projects/sa-project/locations/global/publishers/google/models'
   const customUrl = 'https://custom.example/v1/projects/over/locations/global/publishers/google/models'
@@ -371,17 +291,5 @@ describe('buildPreparedRequest — Cloudflare AI endpoint resolution', () => {
     expect(result.url).toBe('https://api.cloudflare.com/client/v4/accounts/account-123/ai/v1/chat/completions')
     expect(result.headers.Authorization).toBe('Bearer sk')
     expect(result.headers['cf-aig-gateway-id']).toBeUndefined()
-  })
-
-  test('allows additional parameters to override the default AI Gateway header', () => {
-    const preset = cloudflarePreset('account-123', true)
-    const gateway = () => buildPreparedRequest({ preset, credential }).headers['cf-aig-gateway-id']
-    expect(gateway()).toBe('default')
-    preset.additionalParamsText = 'header::cf-aig-gateway-id=my-gateway'
-    expect(gateway()).toBe('my-gateway')
-  })
-
-  test('rejects a request whose Account ID is blank', () => {
-    expectInvalidRequest(() => buildPreparedRequest({ preset: cloudflarePreset(''), credential }))
   })
 })

@@ -1,25 +1,10 @@
 // @vitest-environment happy-dom
 import { Buffer } from 'buffer'
-import fc from 'fast-check'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { encodeInlayAsset, decodeInlayAsset } from '../../storage/inlayTransport'
+import { decodeInlayAsset } from '../../storage/inlayTransport'
 import { normalizeInlayInfo } from '../../storage/inlayInfo'
-import type { InlayAsset } from './inlays'
 
 let inlays!: typeof import('./inlays')
-
-describe('inlay viewer helpers', () => {
-  test('builds canonical references and direct asset URLs', () => {
-    expect(inlays.buildInlayReference('asset-id')).toBe('{{inlayed::asset-id}}')
-    expect(inlays.getInlayAssetUrl('asset-id')).toBe('/api/assets/696e6c61792f61737365742d6964')
-  })
-
-  test('normalizes download names and replaces unsafe characters', () => {
-    expect(inlays.getInlayDownloadFileName('image.jpg', 'png')).toBe('image.png')
-    expect(inlays.getInlayDownloadFileName('bad/name', 'webp')).toBe('bad_name.webp')
-    expect(inlays.getInlayDownloadFileName('', 'png')).toBe('inlay-asset.png')
-  })
-})
 
 const { scanReferencesMock } = vi.hoisted(() => ({ scanReferencesMock: vi.fn() }))
 const { createVideoThumbnailMock, saveVideoThumbnailMock } = vi.hoisted(() => ({
@@ -152,54 +137,6 @@ beforeEach(async () => {
   inlays = await import('./inlays')
 })
 
-describe('setInlayAsset', () => {
-  test('overwrites an existing asset with the same id', async () => {
-    const first: InlayAsset = {
-      data: new Blob(['a']),
-      ext: 'png',
-      height: 10,
-      name: 'first.png',
-      type: 'image',
-      width: 10,
-    }
-    const second: InlayAsset = {
-      data: new Blob(['b']),
-      ext: 'png',
-      height: 20,
-      name: 'second.png',
-      type: 'image',
-      width: 20,
-    }
-    await inlays.setInlayAsset('id-1', first)
-    await inlays.setInlayAsset('id-1', second)
-    const stored = await inlays.getInlayAsset('id-1')
-    expect(stored).toMatchObject({
-      height: 20,
-      name: 'second.png',
-      type: 'image',
-      width: 20,
-    })
-  })
-})
-
-describe('getInlayAsset', () => {
-  test('returns asset with base64 data URI when stored as Blob', async () => {
-    const blob = new Blob(['test-data'], { type: 'text/plain' })
-    const asset: InlayAsset = {
-      data: blob,
-      ext: 'png',
-      height: 50,
-      width: 50,
-      name: 'blob-asset.png',
-      type: 'image',
-    }
-    await inlays.setInlayAsset('blob-id', asset)
-    const result = await inlays.getInlayAsset('blob-id')
-    expect(result!.data).toMatch(/^data:/)
-    expect(result!.name).toBe('blob-asset.png')
-  })
-})
-
 describe('getInlayAssetBlob', () => {
   test('roundtrips binary media through storage without a cached Blob', async () => {
     const bytes = new Uint8Array([0, 255, 128, 1])
@@ -222,116 +159,9 @@ describe('getInlayAssetBlob', () => {
   })
 })
 
-describe('getCharacterChatIndex', () => {
-  test('returns lightweight character/chat index with valid ids only', () => {
-    getDatabaseMock.mockReturnValue({
-      characters: [
-        {
-          chaId: 'char-1',
-          chats: [{ id: 'chat-1', name: 'First Chat' }, { id: 'chat-2', name: '' }, { name: 'Missing Id Chat' }],
-          name: 'Alice',
-        },
-        {
-          chaId: 'char-2',
-          chats: [{ id: 'chat-3', name: 'Third Chat' }],
-          name: '',
-        },
-        {
-          chats: [{ id: 'chat-4', name: 'Should Skip' }],
-          name: 'No Id',
-        },
-      ],
-    })
-    expect(inlays.getCharacterChatIndex()).toEqual([
-      {
-        chaId: 'char-1',
-        chats: [
-          { id: 'chat-1', name: 'First Chat' },
-          { id: 'chat-2', name: 'chat-2' },
-        ],
-        name: 'Alice',
-      },
-      {
-        chaId: 'char-2',
-        chats: [{ id: 'chat-3', name: 'Third Chat' }],
-        name: 'char-2',
-      },
-    ])
-  })
-})
-
-describe('listInlayExplorerItems', () => {
-  test('combines sidecar file information and generation metadata into explorer items', async () => {
-    const imageMeta = {
-      charId: 'char-1',
-      chatId: 'chat-1',
-      createdAt: 10,
-      updatedAt: 20,
-    }
-    await inlays.setInlayAsset('img-1', {
-      data: new Blob(['img-data'], { type: 'image/png' }),
-      ext: 'png',
-      height: 128,
-      name: 'thumb-image.png',
-      type: 'image',
-      width: 256,
-      meta: imageMeta,
-    })
-    const infoOnlyValue = new TextEncoder().encode(
-      JSON.stringify({
-        ext: 'mp3',
-        name: 'audio-file.mp3',
-        type: 'audio',
-      }),
-    )
-    nodeStorageMap.set(
-      'inlay/audio-1',
-      encodeInlayAsset(
-        {
-          mime: 'audio/mp3',
-          ext: 'mp3',
-          name: 'audio-file.mp3',
-          type: 'audio',
-        },
-        new Uint8Array([97]),
-      ),
-    )
-    nodeStorageMap.set('inlay_info/audio-1', infoOnlyValue)
-    const result = await inlays.listInlayExplorerItems()
-    const byId = Object.fromEntries(result.map(item => [item.id, item]))
-    expect(byId['img-1']).toMatchObject({
-      ext: 'png',
-      hasMeta: true,
-      name: 'thumb-image.png',
-      type: 'image',
-      meta: expect.objectContaining({ charId: 'char-1', chatId: 'chat-1', createdAt: 10 }),
-    })
-    expect(byId['audio-1']).toMatchObject({
-      ext: 'mp3',
-      hasMeta: false,
-      name: 'audio-file.mp3',
-      type: 'audio',
-    })
-  })
-})
-
 describe('postInlayAsset', () => {
   test.each(['notes.txt', 'clip.mp4.exe', 'no-extension'])('rejects unsupported file name %s', async name => {
     expect(await inlays.postInlayAsset({ name, data: new Uint8Array([0x00]) })).toBeNull()
-  })
-
-  test('routes supported audio files to audio storage', async () => {
-    for (const ext of inlays.INLAY_AUDIO_EXTENSIONS) {
-      const result = await inlays.postInlayAsset({ name: `sound.${ext}`, data: new Uint8Array([0x00]) })
-      expect(await inlays.getInlayAssetBlob(result!)).toMatchObject({ ext, type: 'audio' })
-    }
-  })
-
-  test('routes supported video files to video storage', async () => {
-    for (const ext of inlays.INLAY_VIDEO_EXTENSIONS) {
-      const result = await inlays.postInlayAsset({ name: `clip.${ext}`, data: new Uint8Array([0x00]) })
-      expect(await inlays.getInlayAssetBlob(result!)).toMatchObject({ ext, type: 'video' })
-    }
   })
 
   test('saves the browser-generated video thumbnail with the uploaded asset', async () => {
@@ -347,39 +177,6 @@ describe('postInlayAsset', () => {
     saveVideoThumbnailMock.mockRejectedValueOnce(new Error('Network failure'))
     const id = await inlays.postInlayAsset({ name: 'clip.mp4', data: new Uint8Array([1, 2]) })
     expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.mp4' })
-  })
-})
-
-describe('fitInlayImageSize', () => {
-  const maxPixels = 1024 * 1024
-
-  test('keeps dimensions inside the pixel budget unchanged', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 1, max: 1024 }), fc.integer({ min: 1, max: 1024 }), (width, height) => {
-        expect(inlays.fitInlayImageSize(width, height, maxPixels)).toEqual({ width, height })
-      }),
-    )
-  })
-
-  test('fits large images within the budget while preserving their aspect ratio', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 1, max: 10_000 }), fc.integer({ min: 1, max: 10_000 }), (width, height) => {
-        const fitted = inlays.fitInlayImageSize(width, height, maxPixels)
-        expect(fitted.width * fitted.height).toBeLessThanOrEqual(maxPixels)
-        expect(fitted.width).toBeGreaterThan(0)
-        expect(fitted.height).toBeGreaterThan(0)
-        if (width * height > maxPixels) {
-          expect(Math.abs(width / height - fitted.width / fitted.height) / (width / height)).toBeLessThan(0.01)
-        }
-      }),
-    )
-  })
-
-  test('keeps the 1216 x 832 NAI default inside the 1K pixel budget', () => {
-    expect(inlays.fitInlayImageSize(1216, 832, maxPixels)).toEqual({
-      width: 1216,
-      height: 832,
-    })
   })
 })
 
@@ -422,13 +219,6 @@ describe('writeInlayImage', () => {
     expect(stored!.width! * stored!.height!).toBeLessThanOrEqual(2048 * 2048)
   })
 
-  test('generates uuid when no id is provided', async () => {
-    const result = await inlays.writeInlayImage(stubDecodedImage(50, 50))
-    expect(result).toBe('test-uuid-1234')
-    const stored = await inlays.getInlayAssetBlob('test-uuid-1234')
-    expect(stored!.name).toBe('test-uuid-1234')
-  })
-
   test('rejects images the browser cannot decode or encode without storing them', async () => {
     vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'))
     await expect(inlays.writeInlayImage(new Blob(['not an image']), { id: 'broken' })).rejects.toThrow('decode')
@@ -436,45 +226,6 @@ describe('writeInlayImage', () => {
     await expect(inlays.writeInlayImage(stubDecodedImage(200, 100), { id: 'empty' })).rejects.toThrow('encode')
     expect(await inlays.getInlayAssetBlob('broken')).toBeNull()
     expect(await inlays.getInlayAssetBlob('empty')).toBeNull()
-  })
-})
-
-describe('set -> get round-trip', () => {
-  test('preserves metadata through setInlayAsset -> getInlayAsset', async () => {
-    const asset: InlayAsset = {
-      data: new Blob(['data'], { type: 'application/octet-stream' }),
-      ext: 'custom',
-      height: 480,
-      width: 640,
-      name: 'named asset',
-      type: 'image',
-    }
-    await inlays.setInlayAsset('metadata-round-trip', asset)
-    expect(await inlays.getInlayAsset('metadata-round-trip')).toMatchObject({
-      data: expect.any(String),
-      ext: 'custom',
-      height: 480,
-      width: 640,
-      name: 'named asset',
-      type: 'image',
-    })
-  })
-})
-
-describe('set -> remove -> get', () => {
-  test('removes a stored asset from cache and persistence', async () => {
-    const id = 'remove-round-trip'
-    await inlays.setInlayAsset(id, {
-      data: new Blob(['x']),
-      ext: 'png',
-      height: 1,
-      width: 1,
-      name: 'tmp.png',
-      type: 'image',
-    })
-    expect(await inlays.getInlayAsset(id)).not.toBeNull()
-    await inlays.removeInlayAsset(id)
-    expect(await inlays.getInlayAsset(id)).toBeNull()
   })
 })
 

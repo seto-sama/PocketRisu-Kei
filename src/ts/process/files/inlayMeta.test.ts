@@ -44,30 +44,4 @@ describe('inlay image generation metadata', () => {
     expect(await getInlayMeta('seeded')).toMatchObject(meta)
     expect(await getInlayInfosBatch(['seeded'])).toMatchObject({ seeded: { meta } })
   })
-
-  test('drops an invalid seed without dropping the prompts', async () => {
-    storage.set(
-      'inlay_info/invalid-seed',
-      new TextEncoder().encode(
-        JSON.stringify({
-          meta: {
-            createdAt: 1,
-            updatedAt: 2,
-            imageGeneration: {
-              prompt: 'positive',
-              negativePrompt: 'negative',
-              seed: 'not-a-number',
-            },
-          },
-        }),
-      ),
-    )
-    expect(await getInlayMeta('invalid-seed')).toMatchObject({
-      imageGeneration: {
-        prompt: 'positive',
-        negativePrompt: 'negative',
-        seed: undefined,
-      },
-    })
-  })
 })

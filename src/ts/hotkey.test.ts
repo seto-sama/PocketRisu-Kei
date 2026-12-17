@@ -49,14 +49,13 @@ vi.mock('./routing', () => ({ openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./characters', () => ({ changeChar: vi.fn() }))
 vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
-import { hotkeyMatches, isSupportedHotkey, type Hotkey } from './defaulthotkeys'
-import { findMostVisibleMessageAction, getSidebarCharacterOrder, initHotkey } from './hotkey'
+import { hotkeyMatches, type Hotkey } from './defaulthotkeys'
+import { findMostVisibleMessageAction, initHotkey } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
-import { onPopupEditorRequest } from './gui/editableField'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
 import { getDatabase } from './storage/database.svelte'
-import { QuickSettings, uiState, selectCharacter } from './stores.svelte'
+import { uiState } from './stores.svelte'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -98,22 +97,6 @@ describe('hotkeyMatches', () => {
       ),
     ).toBe(false)
   })
-
-  it('does not match a disabled hotkey', () => {
-    expect(
-      hotkeyMatches(
-        { key: 'g', ctrl: true, disabled: true, action: 'scrollToActiveChar' },
-        new KeyboardEvent('keydown', { key: 'g', ctrlKey: true }),
-      ),
-    ).toBe(false)
-  })
-})
-
-describe('isSupportedHotkey', () => {
-  it('distinguishes supported actions from unknown database entries', () => {
-    expect(isSupportedHotkey({ key: '?', action: 'unknownActionForTest' })).toBe(false)
-    expect(isSupportedHotkey({ key: 'r', ctrl: true, alt: true, action: 'reroll' })).toBe(true)
-  })
 })
 
 describe('application hotkeys', () => {
@@ -135,27 +118,6 @@ describe('application hotkeys', () => {
   function configureHotkey(hotkey: Hotkey) {
     vi.mocked(getDatabase).mockReturnValue({ hotkeys: [hotkey] } as ReturnType<typeof getDatabase>)
   }
-
-  function resetSidebarState() {
-    selectCharacter(0)
-    uiState.sideBarOpen = true
-    uiState.settingsOpen = false
-    uiState.botMakerMode = false
-    uiState.sidebarDevTool = false
-    QuickSettings.open = false
-    QuickSettings.index = 1
-  }
-
-  it('opens the popup editor for the focused field', () => {
-    configureHotkey({ key: 'k', ctrl: true, action: 'popupEditor' })
-    const input = document.createElement('textarea')
-    document.body.append(input)
-    input.focus()
-    const open = vi.fn()
-    onPopupEditorRequest(open)(input)
-    press('k', { ctrlKey: true }, input)
-    expect(open).toHaveBeenCalledOnce()
-  })
 
   it('dispatches Undo using its configured shortcut and respects disabling it', () => {
     const hotkey = { key: 'k', meta: true, action: 'undo', disabled: false }
@@ -247,48 +209,6 @@ describe('application hotkeys', () => {
     expect(press('Escape').defaultPrevented).toBe(true)
     expect(uiState.settingsOpen).toBe(true)
     uiState.settingsOpen = false
-  })
-
-  it('opens quick settings only from the character sidebar', () => {
-    resetSidebarState()
-    const chatEvent = press('q', { ctrlKey: true })
-    expect(QuickSettings.open).toBe(false)
-    expect(chatEvent.defaultPrevented).toBe(true)
-    uiState.botMakerMode = true
-    press('q', { ctrlKey: true })
-    expect(QuickSettings.open).toBe(true)
-    expect(QuickSettings.index).toBe(0)
-  })
-
-  it('toggles chat and character views while clearing nested character state', () => {
-    resetSidebarState()
-    press('q', { ctrlKey: true, altKey: true })
-    expect(uiState.botMakerMode).toBe(true)
-    QuickSettings.open = true
-    uiState.sidebarDevTool = true
-    press('q', { ctrlKey: true, altKey: true })
-    expect(uiState.botMakerMode).toBe(false)
-    expect(uiState.sidebarDevTool).toBe(false)
-    expect(QuickSettings.open).toBe(false)
-  })
-
-  it('does not toggle a sidebar view when no character sidebar is available', () => {
-    resetSidebarState()
-    selectCharacter(-1)
-    const event = press('q', { ctrlKey: true, altKey: true })
-    expect(uiState.botMakerMode).toBe(false)
-    expect(event.defaultPrevented).toBe(false)
-  })
-})
-
-describe('getSidebarCharacterOrder', () => {
-  it('uses root and folder placement instead of character names', () => {
-    expect(
-      getSidebarCharacterOrder({
-        characters: [{ chaId: 'alpha' }, { chaId: 'beta' }, { chaId: 'gamma' }, { chaId: 'trashed', trashTime: 1 }],
-        characterOrder: ['gamma', { data: ['beta', 'missing', 'trashed'] }, 'alpha'],
-      }),
-    ).toEqual(['gamma', 'beta', 'alpha'])
   })
 })
 

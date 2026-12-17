@@ -37,33 +37,17 @@ addExtension({
     return [FORMAT_VERSION, reference.kind, reference.type, reference.name, reference.lastModified, reference.bytes]
   },
   read(value) {
-    if (!Array.isArray(value) || value.length !== 6 || value[0] !== FORMAT_VERSION) {
-      throw new TypeError('Invalid local plugin binary value')
-    }
+    if (value[0] !== FORMAT_VERSION) throw new TypeError('Unsupported local plugin binary value version')
     if (value[1] === 'view') {
       const [, , viewName, buffer, byteOffset, length] = value
-      if (
-        typeof viewName !== 'string' ||
-        !(buffer instanceof ArrayBuffer) ||
-        !Number.isInteger(byteOffset) ||
-        byteOffset < 0 ||
-        !Number.isInteger(length) ||
-        length < 0
-      ) {
-        throw new TypeError('Invalid local plugin buffer view')
-      }
       if (viewName === 'DataView') return new DataView(buffer, byteOffset, length)
       const View = TYPED_VIEW_CONSTRUCTORS.get(viewName)
       if (!View) throw new TypeError(`Unsupported local plugin typed view: ${viewName}`)
       return new View(buffer, byteOffset, length)
     }
     const [, kind, type, name, lastModified, bytes] = value
-    if ((kind !== 'blob' && kind !== 'file') || typeof type !== 'string' || !(bytes instanceof Uint8Array)) {
-      throw new TypeError('Invalid local plugin binary value')
-    }
     const blob = new Blob([bytes], { type })
     if (kind === 'blob') return blob
-    if (typeof File !== 'function') throw new TypeError('This environment cannot restore File values')
     return new File([blob], name, { type, lastModified })
   },
 })
@@ -76,24 +60,11 @@ const packr = new Packr({
   copyBuffers: true,
 })
 
-function isSharedArrayBuffer(value) {
-  return typeof SharedArrayBuffer === 'function' && value instanceof SharedArrayBuffer
-}
-
 function copyArrayBuffer(buffer, copies) {
-  if (isSharedArrayBuffer(buffer)) {
-    throw new TypeError('SharedArrayBuffer values are not supported in local plugin storage')
-  }
   if (!(buffer instanceof ArrayBuffer)) throw new TypeError('Unsupported buffer type in local plugin storage')
-  if (buffer.resizable) throw new TypeError('Resizable ArrayBuffer values are not supported in local plugin storage')
   const existing = copies.get(buffer)
   if (existing) return existing
-  let copy
-  try {
-    copy = buffer.slice(0)
-  } catch {
-    throw new TypeError('Detached ArrayBuffer values are not supported in local plugin storage')
-  }
+  const copy = buffer.slice(0)
   copies.set(buffer, copy)
   return copy
 }
@@ -103,22 +74,14 @@ function snapshotValueGraph(value) {
   const blobSnapshots = []
 
   function snapshot(value) {
-    if (
-      value === null ||
-      typeof value === 'string' ||
-      typeof value === 'boolean' ||
-      typeof value === 'number' ||
-      typeof value === 'bigint' ||
-      typeof value === 'undefined'
-    ) {
-      return value
+    if (typeof value === 'function' || typeof value === 'symbol') {
+      throw new TypeError(`A ${typeof value} cannot be stored in local plugin storage`)
     }
-    if (typeof value === 'function') throw new TypeError('Functions cannot be stored in local plugin storage')
-    if (typeof value === 'symbol') throw new TypeError('Symbols cannot be stored in local plugin storage')
+    if (value === null || typeof value !== 'object') return value
     const existing = snapshots.get(value)
     if (existing) return existing
-    if (typeof Blob === 'function' && value instanceof Blob) {
-      const isFile = typeof File === 'function' && value instanceof File
+    if (value instanceof Blob) {
+      const isFile = value instanceof File
       const copy = new LocalPluginValueReference({
         kind: isFile ? 'file' : 'blob',
         bytes: null,
@@ -143,14 +106,11 @@ function snapshotValueGraph(value) {
       snapshots.set(value, copy)
       return copy
     }
-    if (value instanceof ArrayBuffer || isSharedArrayBuffer(value)) return copyArrayBuffer(value, snapshots)
+    if (value instanceof ArrayBuffer) return copyArrayBuffer(value, snapshots)
     if (ArrayBuffer.isView(value)) {
       const backingBuffer = copyArrayBuffer(value.buffer, snapshots)
       const viewName = Object.prototype.toString.call(value).slice(8, -1)
       const length = value instanceof DataView ? value.byteLength : value.length
-      if ((viewName !== 'DataView' && !TYPED_VIEW_CONSTRUCTORS.has(viewName)) || !Number.isInteger(length)) {
-        throw new TypeError('Unsupported typed array view in local plugin storage')
-      }
       const copy = new LocalPluginValueReference({
         kind: 'view',
         viewName,
@@ -165,20 +125,17 @@ function snapshotValueGraph(value) {
       const copy = new Map()
       snapshots.set(value, copy)
       for (const [key, entryValue] of value) copy.set(snapshot(key), snapshot(entryValue))
-      rejectSymbolKeys(value)
       return copy
     }
     if (value instanceof Set) {
       const copy = new Set()
       snapshots.set(value, copy)
       for (const entryValue of value) copy.add(snapshot(entryValue))
-      rejectSymbolKeys(value)
       return copy
     }
     if (Array.isArray(value)) {
       const copy = new Array(value.length)
       snapshots.set(value, copy)
-      rejectSymbolKeys(value)
       for (let index = 0; index < value.length; index++) {
         if (Object.hasOwn(value, index)) copy[index] = snapshot(value[index])
       }
@@ -190,27 +147,10 @@ function snapshotValueGraph(value) {
     }
     const copy = Object.create(prototype)
     snapshots.set(value, copy)
-    copyEnumerableProperties(value, copy, snapshot)
+    for (const key of Object.keys(value)) copy[key] = snapshot(value[key])
     return copy
   }
 
-  function rejectSymbolKeys(value) {
-    if (Object.getOwnPropertySymbols(value).length > 0) {
-      throw new TypeError('Symbol keys cannot be stored in local plugin storage')
-    }
-  }
-
-  function copyEnumerableProperties(source, target, snapshot) {
-    rejectSymbolKeys(source)
-    for (const key of Object.keys(source)) {
-      Object.defineProperty(target, key, {
-        value: snapshot(source[key]),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      })
-    }
-  }
   return { value: snapshot(value), blobSnapshots }
 }
 

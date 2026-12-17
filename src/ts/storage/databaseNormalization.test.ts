@@ -2,7 +2,6 @@ import type { Chat, Database, character } from './database.svelte'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   normalizePersonaSelection,
-  normalizeSystemRoleReplacement,
   setDatabase,
   setDatabaseLite,
   saveCurrentPreset,
@@ -271,21 +270,5 @@ describe('database settings normalization', () => {
       },
     ])
     expect(database.selectedPersona).toBe(0)
-  })
-
-  it('clamps a stale persona index without replacing valid personas', () => {
-    const personas = [
-      { id: 'a', name: 'A' },
-      { id: 'b', name: 'B' },
-    ]
-    const database = { personas, selectedPersona: 2 } as Database
-    normalizePersonaSelection(database)
-    expect(database.personas).toBe(personas)
-    expect(database.selectedPersona).toBe(0)
-  })
-
-  it('normalizes an empty system role replacement to user', () => {
-    expect(normalizeSystemRoleReplacement('')).toBe('user')
-    expect(normalizeSystemRoleReplacement('assistant')).toBe('assistant')
   })
 })

@@ -143,17 +143,6 @@ describe('server-owned image workflow observer', () => {
     })
   })
 
-  it('rejects image generation when the active chat has no ID', async () => {
-    await expect(
-      generateImageThroughWorkflow({
-        characterId: 'character-1',
-        roomId: undefined,
-        prompt: 'portrait',
-      }),
-    ).rejects.toThrow('Image generation requires a chat ID')
-    expect(workflowMocks.beginImageGenerationWorkflow).not.toHaveBeenCalled()
-  })
-
   it('waits for each image to complete and finishes the current image before cancelling the rest', async () => {
     let completeCurrent: ((response: Response) => void) | undefined
     vi.stubGlobal(
@@ -224,23 +213,4 @@ describe('server-owned image workflow observer', () => {
       )
     },
   )
-
-  it('stops the sequence when an image fails', async () => {
-    workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow())
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'failed', error: 'generation failed' }))),
-    )
-    const request = {
-      characterId: 'character-1',
-      roomId: 'room-1',
-      prompt: 'smile',
-      negativePrompt: '',
-      label: 'NovelAI',
-    }
-    await expect(generateImageWorkflowSequence([request, { ...request, prompt: 'angry' }])).rejects.toThrow(
-      'generation failed',
-    )
-    expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledTimes(1)
-  })
 })

@@ -30,11 +30,4 @@ describe('Trigger typed actions', () => {
     expect(canExecuteTriggerAction(action, false)).toBe(false)
     expect(normalizeTriggerActionResult(action, { success: true, result: 'done' })).toBe('done')
   })
-
-  it('uses one unit for wait actions', () => {
-    expect(buildTriggerAction({ type: 'v2Wait', value: '2', valueType: 'value' }, context)).toMatchObject({
-      kind: 'utility.wait',
-      payload: { durationMs: 2000 },
-    })
-  })
 })

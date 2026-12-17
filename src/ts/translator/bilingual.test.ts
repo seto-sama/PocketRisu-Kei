@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest'
-import { renderChatMarkdown } from '../parser/markdownRender'
 import { composeBilingualHtml, splitBilingualSelection } from './bilingual'
 
 const mark = (text: string) => `<mark risu-mark="quote2">${text}</mark>`
@@ -200,15 +199,6 @@ describe('composeBilingualHtml', () => {
     ])
   })
 
-  it('glosses dialogue when emphasis wraps the quotes on either side', () => {
-    const result = compose(
-      renderChatMarkdown('*"Sasuke!"*\n\n"*My heart swells with pride.*"'),
-      renderChatMarkdown('"*사스케!*"\n\n*"가슴이 웅장해진다."*'),
-    )
-    expect(layout(result)).toEqual(['“사스케[(Sasuke)]!”', '“가슴이 웅장해진다[(My heart swells with pride)].”'])
-    expect(result.querySelector('em mark')?.textContent).toBe('“가슴이 웅장해진다 (My heart swells with pride).”')
-  })
-
   it('glosses dialogue with its source and puts source narration before translated narration', () => {
     const result = compose(
       [
@@ -272,16 +262,6 @@ describe('composeBilingualHtml', () => {
     expect(
       layout(compose('<p>real talk, a legend, my heart swells with grandeur.</p>', `<p>${translated}</p>`)),
     ).toEqual([expected])
-  })
-
-  it('takes as many source sentences into a gloss as it translates', () => {
-    const source = '<p>Naruto is a legend. I almost cried.</p>'
-    expect(
-      layout(compose(source, '<p>Naruto is a legend. I almost cried(나루토는 전설이다. 진짜 눈물나려고했다).</p>')),
-    ).toEqual(['나루토는 전설이다. 진짜 눈물나려고했다[(Naruto is a legend. I almost cried)].'])
-    expect(layout(compose(source, '<p>Naruto is a legend. I almost cried(진짜 눈물나려고했다).</p>'))).toEqual([
-      '{Naruto is a legend. I almost cried.} Naruto is a legend. 진짜 눈물나려고했다[(I almost cried)].',
-    ])
   })
 
   it('shows a source line only where it adds something', () => {

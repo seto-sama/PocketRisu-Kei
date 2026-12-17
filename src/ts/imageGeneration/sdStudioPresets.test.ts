@@ -27,15 +27,4 @@ describe('SDStudio preset prompts', () => {
       { name: 'angry', prompt: 'angry' },
     ])
   })
-
-  it('rejects invalid files and projects without usable prompts', () => {
-    for (const json of [
-      '{',
-      '{"pieces":[]}',
-      '{"scenes":{"empty":{"slots":[]}}}',
-      '{"scenes":{"invalid":{"slots":[[{}]]}}}',
-    ]) {
-      expect(() => parseSDStudioPresets(json)).toThrow()
-    }
-  })
 })

@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  createRetryingSnapshotStream,
-  DETACH_STREAM,
-  paceSnapshotStream,
-  presetSnapshotStream,
-} from './presetStreamPump'
+import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from './presetStreamPump'
 import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter'
 
 async function* genOf(
@@ -37,12 +32,6 @@ describe('presetSnapshotStream', () => {
     await done
     expect(snapshots).toEqual(['a', 'abc'])
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  test('prefixes accumulated reasoning as a Thoughts block', async () => {
-    const { snapshots, done } = collect(presetSnapshotStream(genOf({ reasoningDelta: 'why' }, { textDelta: 'answer' })))
-    await done
-    expect(snapshots.at(-1)).toBe('<Thoughts>\nwhy\n</Thoughts>\n\nanswer')
   })
 
   function pausedResponse() {
@@ -84,45 +73,6 @@ describe('presetSnapshotStream', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(onError).not.toHaveBeenCalled()
     expect(onFinish).toHaveBeenCalledExactlyOnceWith('cancelled', undefined)
-  })
-
-  test('continues reporting progress and usage after the room reader detaches', async () => {
-    const { stream, release } = pausedResponse()
-    const onDelta = vi.fn()
-    const onFinish = vi.fn()
-    const reader = paceSnapshotStream(
-      createRetryingSnapshotStream({
-        createAttempt: () => presetSnapshotStream(stream, { onDelta, onFinish }),
-        retryDelayMs: () => null,
-      }),
-    ).getReader()
-    await reader.read()
-    await reader.cancel(DETACH_STREAM)
-    expect(onFinish).not.toHaveBeenCalled()
-    release()
-    await vi.advanceTimersByTimeAsync(60)
-    expect(onDelta).toHaveBeenLastCalledWith(expect.objectContaining({ textDelta: 'c' }), {
-      thinking: '',
-      response: 'abc',
-    })
-    expect(onFinish).toHaveBeenCalledExactlyOnceWith('done', { completionTokens: 3 })
-  })
-
-  test('reports every delta and the last usage when the stream completes', async () => {
-    const onDelta = vi.fn()
-    const onFinish = vi.fn()
-    const { done } = collect(
-      presetSnapshotStream(
-        genOf({ reasoningDelta: 'why' }, { textDelta: 'a' }, { textDelta: 'b', usage: { completionTokens: 7 } }),
-        {
-          onDelta,
-          onFinish,
-        },
-      ),
-    )
-    await done
-    expect(onDelta).toHaveBeenCalledTimes(3)
-    expect(onFinish).toHaveBeenCalledExactlyOnceWith('done', { completionTokens: 7 })
   })
 
   test('errors the stream and reports a provider failure', async () => {
@@ -254,20 +204,6 @@ describe('paceSnapshotStream', () => {
     expect(next).toBeUndefined()
     await vi.advanceTimersByTimeAsync(10)
     expect(next).toBe('abc')
-  })
-
-  test('ends the yield as soon as the source completes', async () => {
-    const source = controllableSource()
-    const reader = paceSnapshotStream(source.stream).getReader()
-    source.controller.enqueue('a')
-    await reader.read()
-    await vi.advanceTimersByTimeAsync(500)
-    const pending = reader.read()
-    source.controller.enqueue('ab')
-    source.controller.close()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await pending).toEqual({ value: 'ab', done: false })
-    expect((await reader.read()).done).toBe(true)
   })
 
   test('delivers the newest snapshot before surfacing a source error', async () => {

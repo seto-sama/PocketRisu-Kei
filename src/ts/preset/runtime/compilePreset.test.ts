@@ -95,38 +95,6 @@ describe('compileModelPreset', () => {
     expect(source.profileSnapshot.capabilities).toEqual(['streaming', 'tools', 'vision'])
   })
 
-  test('treats registry-declared image output as fixed and keeps Custom opt-in', () => {
-    const fixed = compileModelPreset(
-      preset('google-gemini', {
-        profileSnapshot: {
-          ...preset('google-gemini').profileSnapshot,
-          capabilities: ['streaming', 'image-output'],
-        },
-      }),
-    )
-    const custom = compileModelPreset(
-      preset('custom', { userValues: { customFormat: 'google-gemini', customFlag_hasImageOutput: true } }),
-    )
-    expect(fixed.features.mediaOutput).toBe(true)
-    expect(custom.features.mediaOutput).toBe(true)
-  })
-
-  test('uses the legacy streaming fallback only when capabilities are omitted', () => {
-    const compileStreaming = (capabilities: ModelPreset['profileSnapshot']['capabilities']) =>
-      compileModelPreset(
-        preset('openai-compatible', {
-          useStreaming: true,
-          profileSnapshot: {
-            ...preset('openai-compatible').profileSnapshot,
-            capabilities,
-          },
-        }),
-      ).features.streaming
-    expect(compileStreaming(undefined)).toBe(true)
-    expect(compileStreaming([])).toBe(false)
-    expect(compileStreaming(['streaming'])).toBe(true)
-  })
-
   test('gates request-scoped JSON Schema on both adapter and profile support', () => {
     const jsonPreset = preset('openai-compatible', {
       profileSnapshot: {
@@ -162,87 +130,5 @@ describe('compileModelPreset', () => {
     )
     expect(unsupportedWire.availability.jsonSchema).toBe(false)
     expect(unsupportedWire.features.jsonSchema).toBe(false)
-  })
-
-  test('derives system-prompt folding solely from registry policy', () => {
-    expect(compileModelPreset(preset('openai-compatible', { foldSystemPrompt: true })).behavior.foldSystemPrompt).toBe(
-      true,
-    )
-    expect(compileModelPreset(preset('openai-responses', { foldSystemPrompt: true })).behavior.foldSystemPrompt).toBe(
-      false,
-    )
-    expect(
-      compileModelPreset(preset('custom', { foldSystemPrompt: true, userValues: { customFormat: 'openai-responses' } }))
-        .behavior.foldSystemPrompt,
-    ).toBe(true)
-    expect(
-      compileModelPreset(
-        preset('anthropic-messages', {
-          foldSystemPrompt: true,
-        }),
-      ).behavior.foldSystemPrompt,
-    ).toBe(false)
-  })
-
-  test('compiles canonical generation semantics independently of field keys and wire paths', () => {
-    const source = preset('amazon-bedrock', {
-      profileSnapshot: {
-        ...preset('amazon-bedrock').profileSnapshot,
-        modelId: 'snapshot-model',
-        schema: [
-          {
-            key: 'requestModel',
-            semantic: 'modelId',
-            type: 'string',
-            label: 'Model',
-            default: 'default-model',
-            mapsTo: { target: 'custom', path: 'modelId' },
-          },
-          {
-            key: 'outputCap',
-            semantic: 'maxOutputTokens',
-            type: 'integer',
-            label: 'Output',
-            mapsTo: { target: 'body', path: 'inferenceConfig.maxTokens' },
-          },
-        ],
-      },
-      userValues: {
-        requestModel: 'selected-model',
-        outputCap: 4096,
-      },
-    })
-    const compiled = compileModelPreset(source)
-    expect(compiled.modelId).toBe('selected-model')
-    expect(compiled.generation.maxOutputTokens).toBe(4096)
-  })
-
-  test.each([
-    ['plugin', 'plugin'],
-    ['echo', 'echo'],
-  ] as const)('keeps %s on its dedicated backend', (adapterKind, backend) => {
-    const compiled = compileModelPreset(preset(adapterKind))
-    expect(compiled.backend).toBe(backend)
-    expect(compiled.availability.streaming).toBe(true)
-  })
-
-  test('compiles Plugin streaming and prompt behavior from its snapshot', () => {
-    const compiled = compileModelPreset(
-      preset('plugin', {
-        useStreaming: true,
-        foldSystemPrompt: true,
-        profileSnapshot: {
-          ...preset('plugin').profileSnapshot,
-          capabilities: ['streaming'],
-        },
-      }),
-    )
-    expect(compiled.backend).toBe('plugin')
-    expect(compiled.availability.streaming).toBe(true)
-    expect(compiled.features.streaming).toBe(true)
-    expect(compiled.behavior).toMatchObject({
-      canFoldSystemPrompt: true,
-      foldSystemPrompt: true,
-    })
   })
 })

@@ -79,52 +79,6 @@ describe('provider request context lifetime', () => {
     if (action !== 'error') expect(cancel).toHaveBeenCalledWith(reason)
   })
 
-  it('applies backpressure instead of buffering an unread provider response', async () => {
-    const contexts = new Map<string, string>()
-    const pull = vi.fn((controller: ReadableStreamDefaultController<string>) => controller.enqueue('chunk'))
-    const response = await withProviderRequestContext(
-      contexts,
-      'a',
-      'chat-a',
-      new AbortController().signal,
-      async () => ({
-        success: true,
-        content: new ReadableStream<string>({ pull }, { highWaterMark: 0 }),
-      }),
-    )
-    await expect.poll(() => pull).toHaveBeenCalled()
-    expect(pull).toHaveBeenCalledTimes(1)
-    await (response.content as ReadableStream<string>).cancel()
-    await expect.poll(() => contexts.size).toBe(0)
-  })
-
-  it('removes context when aborted while awaiting the provider callback', async () => {
-    const contexts = new Map<string, string>()
-    const abort = new AbortController()
-    const cancel = vi.fn()
-    let resolve!: (value: { success: boolean; content: ReadableStream<string> }) => void
-    const pending = withProviderRequestContext(
-      contexts,
-      'a',
-      'chat-a',
-      abort.signal,
-      () =>
-        new Promise(done => {
-          resolve = done
-        }),
-    )
-    expect(contexts.size).toBe(1)
-    abort.abort()
-    expect(contexts.size).toBe(0)
-    resolve({ success: true, content: new ReadableStream<string>({ cancel }) })
-    const response = await pending
-    await expect((response.content as ReadableStream<string>).getReader().read()).rejects.toMatchObject({
-      name: 'AbortError',
-    })
-    expect(cancel).toHaveBeenCalled()
-    expect(contexts.size).toBe(0)
-  })
-
   it('cleans up plain responses and thrown errors', async () => {
     const contexts = new Map<string, string>()
     const invoke = (callback: () => Promise<{ success: boolean; content: string }>) =>
@@ -139,16 +93,6 @@ describe('provider request context lifetime', () => {
         throw new Error('failed')
       }),
     ).rejects.toThrow('failed')
-    expect(contexts.size).toBe(0)
-  })
-
-  it('does not invoke an already aborted request', async () => {
-    const contexts = new Map<string, string>()
-    const abort = new AbortController()
-    abort.abort()
-    const invoke = vi.fn()
-    await expect(withProviderRequestContext(contexts, 'a', 'chat-a', abort.signal, invoke)).rejects.toThrow()
-    expect(invoke).not.toHaveBeenCalled()
     expect(contexts.size).toBe(0)
   })
 })

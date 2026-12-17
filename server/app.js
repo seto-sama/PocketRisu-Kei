@@ -8,6 +8,7 @@ import compression from 'compression'
 import { tokenizerAssetMiddleware } from './tokenizerAssets.js'
 import { migrateCertificates } from './migrations/migrateCertificates.js'
 import { migrateInlayInfo } from './migrations/inlayInfo.js'
+import { rollBackInlaySwap } from './dataRestore/inlaySwap.js'
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js'
 import { createInlayService } from './inlay.js'
 import { createAssetStore } from './assetStore.js'
@@ -257,6 +258,7 @@ const inlayService = createInlayService({
   getMimeFromExt,
   onCompressionUpdate: status => syncHub.broadcastInlayCompressionUpdated(status),
 })
+rollBackInlaySwap({ savePath, inlayDir: inlayService.inlayDir, kvGet, kvDel })
 migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService })
 const {
   inlayDir,

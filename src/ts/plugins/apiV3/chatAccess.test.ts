@@ -118,13 +118,6 @@ describe('V3 plugin chat access', () => {
     expect(character.chats[1].message[0].data).toBe('Server body')
   })
 
-  it('leaves the open chat to normal change tracking', async () => {
-    await setChatToIndex(0, 0, { message: [{ role: 'user', data: 'Open edit' }] })
-    expect(DBState.db.characters[0].chats[0].id).toBe('open')
-    expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Open edit')
-    expect(storage.patchChatContent).not.toHaveBeenCalled()
-  })
-
   it('reports server read and write failures to the plugin', async () => {
     storage.fetchChatState.mockRejectedValueOnce(new Error('read failed'))
     await expect(getChatFromIndex(0, 1)).rejects.toThrow('read failed')

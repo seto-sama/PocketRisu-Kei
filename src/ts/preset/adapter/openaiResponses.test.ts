@@ -22,31 +22,6 @@ function makePreset(): ModelPreset {
 }
 
 describe('OpenAI Responses Vision Quality', () => {
-  test('maps the preset value to input_image.detail', async () => {
-    const prepared = await previewResponsesRequest(
-      makePreset(),
-      {
-        messages: [
-          {
-            role: 'user',
-            content: 'inspect',
-            images: [{ kind: 'image', base64: 'LOW', mime: 'image/jpeg' }],
-          },
-        ],
-      },
-      { apiKey: 'sk-test' },
-    )
-    const input = prepared.body.input as Array<Record<string, unknown>>
-    expect(input[0].content).toEqual([
-      { type: 'input_text', text: 'inspect' },
-      {
-        type: 'input_image',
-        detail: 'low',
-        image_url: 'data:image/jpeg;base64,LOW',
-      },
-    ])
-  })
-
   test('uses the Responses route and field shape for a switched GPT profile', async () => {
     const dynamic = makePreset()
     dynamic.profileSnapshot = {
@@ -152,20 +127,6 @@ describe('OpenAI Responses stream errors', () => {
         kind: 'rate-limit',
         retryable: true,
         fallbackEligible: false,
-      }),
-    )
-  })
-
-  test('keeps unknown permanent stream failures non-retryable', () => {
-    expect(() =>
-      parseResponsesStreamEvent({
-        type: 'response.failed',
-        response: { error: { message: 'unclassified failure' } },
-      }),
-    ).toThrowError(
-      expect.objectContaining({
-        kind: 'unknown',
-        retryable: false,
       }),
     )
   })

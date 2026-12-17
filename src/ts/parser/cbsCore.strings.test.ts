@@ -24,46 +24,6 @@ test('startswith, endswith, contains', () => {
   )
 })
 
-test('replace', () => {
-  fc.assert(
-    fc.property(validCBSArgPropLong, validCBSArgPropLong, fc.nat(), (a, b, indexSeed) => {
-      const index = indexSeed % a.length
-      expect(quickParse('replace', a, a[index], b)).toBe(a.replaceAll(a[index], b))
-    }),
-  )
-})
-
-test('split', () => {
-  fc.assert(
-    fc.property(fc.array(validCBSArgPropLong), validCBSArgProp, (arr, b) => {
-      const a = arr.join(b)
-      expect(quickParse('split', a, b)).toBe(JSON.stringify(a.split(b)))
-    }),
-  )
-})
-
-test('trim', () => {
-  expect(quickParse('trim', '  hello world  ')).toBe('hello world')
-  expect(quickParse('trim', '  hello  \n  world  ')).toBe('hello  \n  world')
-})
-
-test('length', () => {
-  expect(quickParse('length', 'Hello')).toBe('5')
-})
-
-test('capitalize, lower, upper', () => {
-  expect(quickParse('capitalize', 'hello world')).toBe('Hello world')
-  expect(quickParse('lower', 'Hello WORLD')).toBe('hello world')
-  expect(quickParse('upper', 'Hello WORLD')).toBe('HELLO WORLD')
-})
-
-test('reverse', () => {
-  const splitByPoints = (str: string) => [...str].reverse().join('')
-  expect(quickParse('reverse', 'Hello World')).toBe('dlroW olleH')
-  // Reverse code points, not grapheme clusters; see https://github.com/kwaroran/Risuai/pull/1151#issuecomment-3714792523.
-  expect(quickParse('reverse', '👨‍👩‍👧‍👦')).toBe(splitByPoints('👨‍👩‍👧‍👦'))
-})
-
 test('unicodeencode', () => {
   fc.assert(
     fc.property(

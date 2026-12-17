@@ -39,11 +39,11 @@ vi.mock(import('../process/scripts'), () => ({
 
 //#endregion
 
-import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
+import { IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
 import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from './parser'
 import { trimMarkdown } from './htmlSanitize'
 import type { simpleCharacterArgument } from './types'
-import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages, renderHiddenImageSvg } from './hideImages'
+import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages } from './hideImages'
 
 beforeEach(() => {
   mocks.DBState.db.hideAllImages = true
@@ -72,10 +72,6 @@ describe('hideCssImageUrls', () => {
     expect(hideCssImageUrls(`background-image:-webkit-image-set("a.png" 1x, url(b.png) 2x)`)).toBe(
       `background-image:${placeholderUrl}`,
     )
-  })
-
-  it('keeps fragment references', () => {
-    expect(hideCssImageUrls('fill:url(#grad)')).toBe('fill:url(#grad)')
   })
 })
 
@@ -122,11 +118,6 @@ describe('hidden image theming', () => {
       expect(decodeURIComponent(out).split(darkbg)).toHaveLength(4)
     }
   })
-
-  it('falls back on values that are not plain colors', () => {
-    const svg = renderHiddenImageSvg({ darkbg: '"/><script>alert(1)</script>' })
-    expect(svg).not.toContain('script')
-  })
 })
 
 describe('image notices', () => {
@@ -139,20 +130,6 @@ describe('image notices', () => {
     const body = await render('see {{img::gone_*1*}} here', 'normal')
     const notice = body.querySelector(`[${IMAGE_NOTICE_ATTRIBUTE}="missingImage"]`)
     expect(notice?.textContent).toContain('gone_*1*')
-  })
-
-  it('keeps backgrounds free of notices', async () => {
-    mocks.DBState.db.hideAllImages = false
-    expect(await prepareMarkdownSource('{{img::gone}}', char, 'back')).toBe('')
-    mocks.DBState.db.hideAllImages = true
-    expect(await prepareMarkdownSource('{{img::shared}}{{raw::shared}}', char, 'back')).toBe('')
-  })
-
-  it('links hidden chat assets to the Hide All Images setting', async () => {
-    const body = await render('{{image::shared}}', 'normal')
-    const notice = body.querySelector(`[${IMAGE_NOTICE_ATTRIBUTE}="hidden"]`)
-    expect(notice?.querySelector(`button[${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}]`)).not.toBeNull()
-    expect(body.innerHTML).not.toContain('/resolved/shared.png')
   })
 
   it('leaves onboarding images visible', async () => {

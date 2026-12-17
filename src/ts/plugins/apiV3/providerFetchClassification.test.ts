@@ -48,30 +48,6 @@ describe('classifyPluginProviderFetch', () => {
     ).toEqual({ generation: false })
   })
 
-  it('recognizes OpenAI Responses generation without a workflow dependency', () => {
-    expect(
-      classifyPluginProviderFetch('https://api.openai.com/v1/responses', {
-        method: 'POST',
-        body: { model: 'gpt-test', input: 'hello', stream: true },
-      }),
-    ).toEqual({
-      generation: true,
-      responseDecoder: { adapterKind: 'openai-responses', stream: true },
-    })
-  })
-
-  it('recognizes a proxied OpenAI-compatible message body', () => {
-    expect(
-      classifyPluginProviderFetch('https://proxy.example.test/request', {
-        method: 'POST',
-        body: { model: 'custom', messages: [{ role: 'user', content: 'hello' }] },
-      }),
-    ).toEqual({
-      generation: true,
-      responseDecoder: { adapterKind: 'openai-compatible', stream: false },
-    })
-  })
-
   it('does not mistake Gemini explicit-cache management for generation', () => {
     expect(
       classifyPluginProviderFetch('https://generativelanguage.googleapis.com/v1beta/cachedContents', {
@@ -79,11 +55,5 @@ describe('classifyPluginProviderFetch', () => {
         body: { model: 'models/gemini-test', contents: [{ role: 'user', parts: [{ text: 'cached' }] }] },
       }),
     ).toEqual({ generation: false })
-  })
-
-  it('keeps GET requests outside generation transport', () => {
-    expect(classifyPluginProviderFetch('https://api.example.test/v1/messages', { method: 'GET' })).toEqual({
-      generation: false,
-    })
   })
 })

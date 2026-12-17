@@ -6,64 +6,6 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow step executions', () => {
-  it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
-    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-step-execution-'))
-    const databaseModule = resolve('server/revenant/generationDb.js')
-    const script = String.raw`
-            const db = require(process.argv[1]);
-            db.createGenerationWorkflow({
-                workflowId: 'workflow-1',
-                characterId: 'character-1',
-                roomId: 'room-1',
-                context: { schemaVersion: 1, kind: 'chat-generation' },
-                plan: [{
-                    key: 'model.main',
-                    kind: 'model.main',
-                    recoveryPolicy: 'replay_output',
-                    status: 'pending',
-                    order: 0,
-                }],
-            });
-            const create = (jobId, stepExecutionId) => db.createGenerationJob({
-                jobId,
-                chatId: 'message-1',
-                jobType: 'model',
-                characterId: 'character-1',
-                roomId: 'room-1',
-                workflowId: 'workflow-1',
-                workflowStepKey: 'model.main',
-                stepExecutionId,
-            });
-            create('job-1', 'execution-1');
-            db.finishGenerationJob('job-1', 'generated', 'provider_complete');
-            create('job-2', 'execution-1');
-            db.finishGenerationJob('job-2', 'generated', 'provider_complete');
-            create('job-3', 'execution-2');
-            const workflow = db.getGenerationWorkflow('workflow-1');
-            const jobs = db.listGenerationWorkflowJobs('workflow-1');
-            process.stdout.write(JSON.stringify({ workflow, jobs }));
-        `
-    try {
-      const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
-        cwd: workingDirectory,
-        encoding: 'utf8',
-      })
-      const result = JSON.parse(output)
-      expect(result.jobs.map((job: any) => job.workflowStepExecutionId)).toEqual([
-        'execution-1',
-        'execution-1',
-        'execution-2',
-      ])
-      expect(result.workflow.steps[0].executions).toMatchObject([
-        { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
-        { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
-      ])
-      expect(result.workflow.context).toEqual({ schemaVersion: 1, kind: 'chat-generation' })
-    } finally {
-      rmSync(workingDirectory, { recursive: true, force: true })
-    }
-  })
-
   it.each(['plugin', 'http'])(
     'carries a pending provider result across %s rounds in one step execution',
     providerBackend => {

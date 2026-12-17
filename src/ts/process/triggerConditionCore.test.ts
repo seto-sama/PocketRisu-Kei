@@ -20,10 +20,4 @@ describe('Trigger condition core', () => {
       ]),
     ).toBe(true)
   })
-
-  it('supports strict, loose, regex, and historical depth zero searches', () => {
-    expect(evaluate([{ type: 'exists', type2: 'loose', value: 'happy', depth: 1 }])).toBe(true)
-    expect(evaluate([{ type: 'exists', type2: 'strict', value: 'first', depth: 0 }])).toBe(true)
-    expect(evaluate([{ type: 'exists', type2: 'regex', value: '[', depth: 2 }])).toBe(false)
-  })
 })

@@ -64,12 +64,8 @@ function loadEntries(): Map<string, GeminiCacheStateEntry> {
   try {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
     if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (isRecord(parsed)) {
-        for (const [key, value] of Object.entries(parsed)) {
-          if (!isValidEntry(value) || value.expiresAt <= now) continue
-          entries.set(key, value)
-        }
+      for (const [key, value] of Object.entries(JSON.parse(raw) as Record<string, GeminiCacheStateEntry>)) {
+        if (value.expiresAt > now) entries.set(key, value)
       }
     }
   } catch {}
@@ -83,20 +79,6 @@ function persistEntries(): void {
   } catch {
     // storage full / unavailable — in-memory Map stays authoritative
   }
-}
-
-function isValidEntry(value: unknown): value is GeminiCacheStateEntry {
-  if (!isRecord(value)) return false
-  return (
-    typeof value['cacheName'] === 'string' &&
-    typeof value['modelId'] === 'string' &&
-    typeof value['createdAt'] === 'number' &&
-    typeof value['expiresAt'] === 'number' &&
-    typeof value['boundaryIndex'] === 'number' &&
-    typeof value['prefixHash'] === 'string' &&
-    typeof value['promptTokensAtCreation'] === 'number' &&
-    typeof value['credentialFp'] === 'string'
-  )
 }
 
 export function getGeminiCacheEntry(key: string, now: number = Date.now()): GeminiCacheStateEntry | undefined {
@@ -118,29 +100,6 @@ export function setGeminiCacheEntry(key: string, entry: GeminiCacheStateEntry): 
 export function removeGeminiCacheEntry(key: string): void {
   const store = loadEntries()
   if (store.delete(key)) persistEntries()
-}
-
-export function buildGeminiCacheEntry(args: {
-  cacheName: string
-  modelId: string
-  now: number
-  ttlSec: number
-  expireTimeMs?: number
-  boundaryIndex: number
-  prefixHash: string
-  promptTokensAtCreation: number
-  credentialFp: string
-}): GeminiCacheStateEntry {
-  return {
-    cacheName: args.cacheName,
-    modelId: args.modelId,
-    createdAt: args.now,
-    expiresAt: args.expireTimeMs ?? args.now + args.ttlSec * 1000,
-    boundaryIndex: args.boundaryIndex,
-    prefixHash: args.prefixHash,
-    promptTokensAtCreation: args.promptTokensAtCreation,
-    credentialFp: args.credentialFp,
-  }
 }
 
 export function getGeminiCacheInvalidationCount(key: string): number {
@@ -259,72 +218,34 @@ export interface GeminiCachePostResponseInput {
   config: ResolvedGeminiCacheConfig
 }
 export interface GeminiCachePostDecision {
-  resetInvalidations: boolean
-  disableSession: boolean
-  extendTtl: boolean
-  create: { boundaryIndex: number; replaceCacheName?: string } | null
-  reason:
-    | 'hit-fresh'
-    | 'hit-extend'
-    | 'hit-regrow'
-    | 'no-usage'
-    | 'below-min-tokens'
-    | 'invalidation-guard'
-    | 'no-cache-point'
-    | 'create'
+  resetInvalidations?: boolean
+  disableSession?: boolean
+  extendTtl?: boolean
+  create?: { boundaryIndex: number; replaceCacheName?: string }
 }
 
 export function decideGeminiCacheAfterResponse(input: GeminiCachePostResponseInput): GeminiCachePostDecision {
   const { pre, entry, now, promptTokens, boundaryIndex, config } = input
   if (pre.action === 'apply' && entry) {
     // A larger suffix alone does not change the cached prefix.
-    const boundaryAdvanced = boundaryIndex !== null && boundaryIndex > entry.boundaryIndex
-    const grown =
-      boundaryAdvanced &&
+    if (
+      boundaryIndex !== null &&
+      boundaryIndex > entry.boundaryIndex &&
       promptTokens !== undefined &&
       promptTokens - entry.promptTokensAtCreation >= config.growthTokens
-    if (grown && boundaryIndex !== null) {
-      return {
-        resetInvalidations: true,
-        disableSession: false,
-        extendTtl: false,
-        create: { boundaryIndex, replaceCacheName: entry.cacheName },
-        reason: 'hit-regrow',
-      }
+    ) {
+      return { resetInvalidations: true, create: { boundaryIndex, replaceCacheName: entry.cacheName } }
     }
-    const extendTtl = config.extendTtlOnHit && entry.expiresAt - now < (config.ttlSec * 1000) / 2
     return {
       resetInvalidations: true,
-      disableSession: false,
-      extendTtl,
-      create: null,
-      reason: extendTtl ? 'hit-extend' : 'hit-fresh',
+      extendTtl: config.extendTtlOnHit && entry.expiresAt - now < (config.ttlSec * 1000) / 2,
     }
   }
-  if (promptTokens === undefined) return noCreate('no-usage')
   // The server checks the actual cached prefix; this only rejects undersized whole prompts.
-  if (promptTokens < config.minPromptTokens) return noCreate('below-min-tokens')
-  if (input.consecutiveInvalidations >= GEMINI_CACHE_INVALIDATION_LIMIT) {
-    return {
-      resetInvalidations: false,
-      disableSession: true,
-      extendTtl: false,
-      create: null,
-      reason: 'invalidation-guard',
-    }
-  }
-  if (boundaryIndex === null) return noCreate('no-cache-point')
-  return {
-    resetInvalidations: false,
-    disableSession: false,
-    extendTtl: false,
-    create: { boundaryIndex, replaceCacheName: entry?.cacheName },
-    reason: 'create',
-  }
-}
-
-function noCreate(reason: 'no-usage' | 'below-min-tokens' | 'no-cache-point'): GeminiCachePostDecision {
-  return { resetInvalidations: false, disableSession: false, extendTtl: false, create: null, reason }
+  if (promptTokens === undefined || promptTokens < config.minPromptTokens) return {}
+  if (input.consecutiveInvalidations >= GEMINI_CACHE_INVALIDATION_LIMIT) return { disableSession: true }
+  if (boundaryIndex === null) return {}
+  return { create: { boundaryIndex, replaceCacheName: entry?.cacheName } }
 }
 
 // cachedContent forbids repeating the cached prefix, system instruction, or tools.

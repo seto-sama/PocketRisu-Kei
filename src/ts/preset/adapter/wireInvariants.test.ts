@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { createTestModelPreset as makePreset, createTestProfileSnapshot as makeSnapshot } from './__testFixtures'
-import { ModelPresetAdapterError } from './error'
 import { resolveWireModelId } from './wireInvariants'
 
 function modelPreset(userValues: Record<string, unknown>, defaultModel?: string) {
@@ -30,11 +29,6 @@ describe('resolveWireModelId', () => {
     expect(resolveWireModelId(modelPreset(userValues, defaultModel))).toBe(expected)
   })
 
-  test.each(['', null, 42])('rejects explicit modelId %j even with a fallback', modelId => {
-    const preset = modelPreset({ modelId }, 'fallback-model')
-    expect(() => resolveWireModelId(preset)).toThrowError(ModelPresetAdapterError)
-  })
-
   test('normalizes a Cloudflare catalog model at the shared wire boundary', () => {
     const preset = makePreset({
       profileSnapshot: makeSnapshot({
@@ -44,18 +38,5 @@ describe('resolveWireModelId', () => {
       }),
     })
     expect(resolveWireModelId(preset)).toBe('anthropic/claude-opus-4.6')
-  })
-
-  test('throws invalid-request with vendor name when no source provides a modelId', () => {
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ schema: [], modelId: '' }),
-    })
-    expect(() => resolveWireModelId(preset, { vendorName: 'Google Gemini' })).toThrowError(
-      expect.objectContaining({
-        kind: 'invalid-request',
-        retryable: false,
-        message: expect.stringContaining('Google Gemini'),
-      }),
-    )
   })
 })

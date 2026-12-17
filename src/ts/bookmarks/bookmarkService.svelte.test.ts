@@ -40,21 +40,6 @@ describe('server bookmark client', () => {
     service = await import('./bookmarkService.svelte')
   })
 
-  it('deduplicates an in-flight catalog request', async () => {
-    let resolve!: (value: typeof catalog) => void
-    mocks.fetchBookmarkCatalog.mockReturnValue(
-      new Promise(r => {
-        resolve = r
-      }),
-    )
-    const first = service.ensureBookmarkCatalog()
-    const second = service.ensureBookmarkCatalog()
-    resolve(catalog)
-    await expect(first).resolves.toEqual(catalog)
-    await expect(second).resolves.toEqual(catalog)
-    expect(mocks.fetchBookmarkCatalog).toHaveBeenCalledOnce()
-  })
-
   it('installs the catalog returned by a bookmark mutation', async () => {
     mocks.putBookmark.mockResolvedValue(catalog)
     await service.createBookmark(

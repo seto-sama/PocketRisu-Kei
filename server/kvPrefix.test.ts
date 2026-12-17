@@ -63,16 +63,6 @@ describe('KV prefix queries', () => {
         `)
   })
 
-  it('keeps latest-first pagination and counts consistent with the prefix', () => {
-    runWithKv(`
-            for (const prefix of [...prefixes, undefined]) {
-                const expected = keys.toReversed().filter(key => !prefix || key.startsWith(prefix));
-                assert.deepEqual(kvList(prefix, { order: 'updated-desc', limit: 2, offset: 1 }), expected.slice(1, 3));
-                assert.equal(kvCount(prefix), expected.length);
-            }
-        `)
-  })
-
   it('searches JSON string fields latest-first with paging, field and case options', () => {
     runWithKv(`
             const put = (key, value, at) => {

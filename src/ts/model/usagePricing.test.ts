@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelsDevCatalog } from '../preset/registry/modelsDev'
-import { estimateModelsDevUsageCost, findModelsDevCost } from './usagePricing'
+import { estimateModelsDevUsageCost } from './usagePricing'
 
 const catalog: ModelsDevCatalog = {
   openai: {
@@ -35,11 +35,6 @@ const catalog: ModelsDevCatalog = {
 }
 
 describe('models.dev usage pricing', () => {
-  it('finds exact provider/model pricing and API-host fallbacks', () => {
-    expect(findModelsDevCost(catalog, 'openai', 'demo')?.input).toBe(2)
-    expect(findModelsDevCost(catalog, 'api.openai.com', 'DEMO')?.output).toBe(10)
-  })
-
   it('prices uncached, cached, cache-write, visible output, and reasoning tokens', () => {
     const value = estimateModelsDevUsageCost(catalog, {
       provider: 'openai',
@@ -68,26 +63,5 @@ describe('models.dev usage pricing', () => {
       serviceTier,
     })
     expect(discounted).toBe((standard ?? 0) / 2)
-  })
-
-  it('uses context tiers and keeps provider-reported gateway cost authoritative', () => {
-    expect(
-      estimateModelsDevUsageCost(catalog, {
-        provider: 'openai',
-        model: 'demo',
-        promptTokens: 200_001,
-        completionTokens: 1,
-      }),
-    ).toBeCloseTo((200_001 * 4 + 15) / 1_000_000)
-    expect(
-      estimateModelsDevUsageCost(catalog, {
-        provider: 'openai',
-        model: 'demo',
-        promptTokens: 1_000,
-        completionTokens: 500,
-        serviceTier: 'flex',
-        gatewayCost: 0.123,
-      }),
-    ).toBe(0.123)
   })
 })

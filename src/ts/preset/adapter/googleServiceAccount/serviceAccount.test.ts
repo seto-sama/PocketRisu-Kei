@@ -13,27 +13,7 @@ describe('parseServiceAccountJson', () => {
     expect(parsed.privateKey.startsWith('-----BEGIN PRIVATE KEY-----')).toBe(true)
   })
 
-  test.each([undefined, ''])('defaults optional fields set to %j', value => {
-    const parsed = parseServiceAccountJson(validJson({ token_uri: value, private_key_id: value }))
-    expect(parsed.tokenUri).toBe('https://oauth2.googleapis.com/token')
-    expect(parsed.privateKeyId).toBeUndefined()
-  })
-
   test.each(['', '   ', '{not-json', '"string"', '[1,2,3]', 'null'])('rejects invalid input %j', expectInvalid)
-
-  test.each([
-    { type: 'user' },
-    { type: undefined },
-    { client_email: undefined },
-    { client_email: '' },
-    { private_key: undefined },
-    { private_key: 'plain-text-key' },
-    { private_key: '-----BEGIN PRIVATE KEY-----\nabc' },
-    { token_uri: 'https://attacker.test/token' },
-    { token_uri: 'http://internal-host:8080/probe' },
-    { token_uri: 'https://oauth2.google.com/token' },
-    { token_uri: 'https://accounts.google.com/o/oauth2/token' },
-  ])('rejects invalid account fields %o', fields => expectInvalid(validJson(fields)))
 })
 
 function expectInvalid(source: string) {

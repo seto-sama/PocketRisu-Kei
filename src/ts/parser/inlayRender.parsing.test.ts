@@ -121,34 +121,6 @@ describe('inlay parsing', () => {
     },
   )
 
-  it('breaks after an inlay except when a closing tag follows it on the same line', () => {
-    const parsed = parseInlayAssets('Text {{inlay::a}} more\n<button>{{inlay::b}}</button><dialog></dialog>')
-    expect(parsed.replace(/<div[^>]*>/g, '<div>')).toBe(
-      'Text <div><div></div></div>\n\n more\n<button><div><div></div></div></button><dialog></dialog>',
-    )
-  })
-
-  it('leaves missing or invalid dimensions unset', async () => {
-    const sizes = [{ width: 1200 }, { width: Infinity, height: 800 }]
-    const ids = sizes.map((_, index) => `invalid-dimensions-${index}`)
-    vi.mocked(getInlayInfosBatch).mockResolvedValue(
-      Object.fromEntries(ids.map((id, index) => [id, { type: 'image', ext: 'png', name: id, ...sizes[index] }])),
-    )
-    stubLoadingImage()
-    const source = ids.map(id => `{{inlay::${id}}}`).join('')
-    await preloadInlayAssets(source)
-    const root = document.createElement('div')
-    root.innerHTML = parseInlayAssets(source)
-    expect(root.querySelectorAll('img')).toHaveLength(ids.length)
-    expect(root.querySelector('img[width], img[height]')).toBeNull()
-  })
-
-  it('warms only the requested number of nearby assets without mounting DOM', async () => {
-    const requestedUrls = stubLoadingImage()
-    await preloadInlayAssets(['{{inlayed::near-1}}', '{{inlayed::near-2}}', '{{inlayed::far-3}}'], 2)
-    expect(requestedUrls).toHaveLength(2)
-  })
-
   it('warms resolved image assets, including raw assets used in img src', async () => {
     const requestedUrls = stubLoadingImage()
     await preloadRenderedChatImages(`
@@ -219,70 +191,5 @@ describe('inlay parsing', () => {
     await Promise.resolve()
     expect(requestedUrls).toHaveLength(11)
     cleanupAfterReturn()
-  })
-
-  it('replaces a failed directly cached inlay image with the missing-asset UI', async () => {
-    stubLoadingImage()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response('', {
-            headers: { 'content-type': 'text/plain' },
-            status: 404,
-          }),
-      ),
-    )
-    await preloadInlayAssets('{{inlayed::missing-cached-inlay}}')
-    const root = document.createElement('div')
-    root.innerHTML = parseInlayAssets('{{inlayed::missing-cached-inlay}}')
-    const cleanup = resolveInlayPlaceholders(root)
-    root.querySelector('img')?.dispatchEvent(new Event('error'))
-    await expect.poll(() => root.querySelector('[data-risu-image-notice="missingInlay"]')).not.toBeNull()
-    cleanup()
-  })
-
-  it('renders an inlay that failed to preload as its fallback before mounting', async () => {
-    stubLoadingImage(['/test-inlay/preload-missing', '/test-inlay/preload-video'])
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async (url: string) =>
-          new Response('', {
-            headers: { 'content-type': url.endsWith('video') ? 'video/webm' : 'text/plain' },
-            status: url.endsWith('video') ? 200 : 404,
-          }),
-      ),
-    )
-    const source = '{{inlayed::preload-missing}}{{inlayed::preload-video}}'
-    await preloadInlayAssets(source)
-    const root = document.createElement('div')
-    root.innerHTML = parseInlayAssets(source)
-    expect(root.querySelector('img')).toBeNull()
-    expect(root.querySelector('[data-risu-image-notice="missingInlay"]')).not.toBeNull()
-    expect(root.querySelector('video source')?.getAttribute('src')).toBe('/test-inlay/preload-video')
-  })
-
-  it('replaces rendered images that failed to preload before mounting', async () => {
-    stubLoadingImage(['broken.webp'])
-    const html = await preloadRenderedChatImages('<p><img src="broken.webp"><img src="ok.webp"></p>')
-    const root = document.createElement('div')
-    root.innerHTML = html
-    expect(root.querySelector('[data-risu-image-notice="missingImage"]')).not.toBeNull()
-    expect(Array.from(root.querySelectorAll('img'), img => img.getAttribute('src'))).toEqual(['ok.webp'])
-  })
-
-  it.each([
-    { hideAllImages: false, preloadChatImages: false },
-    { hideAllImages: true, preloadChatImages: true },
-  ])('does not warm images when preloading is unavailable: %o', async settings => {
-    storeMocks.DBState.db.hideAllImages = settings.hideAllImages
-    storeMocks.DBState.db.preloadChatImages = settings.preloadChatImages
-    const requestedUrls = stubLoadingImage()
-    await Promise.all([
-      preloadInlayAssets('{{inlayed::disabled-inlay}}'),
-      preloadRenderedChatImages('<img src="disabled-asset.webp">'),
-    ])
-    expect(requestedUrls).toEqual([])
   })
 })

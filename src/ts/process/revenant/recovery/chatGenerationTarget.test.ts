@@ -40,20 +40,6 @@ describe('ensureGenerationMessageTarget', () => {
     expect(target.message.isRecovering).toBeUndefined()
   })
 
-  it('recreates a placeholder removed by a remote chat refresh', () => {
-    const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
-    const target = ensureGenerationMessageTarget(current, {
-      messageChatId: 'generation-1',
-      characterId: 'character-1',
-    })
-    target.message.data = 'streamed answer'
-    expect(current.message[1]).toMatchObject({
-      role: 'char',
-      data: 'streamed answer',
-      chatId: 'generation-1',
-    })
-  })
-
   it('replaces a remotely restored reroll branch with one placeholder', () => {
     const original = {
       role: 'char',

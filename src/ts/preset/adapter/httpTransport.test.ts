@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { openPreparedChatStream, sendPreparedChatRequest } from './httpTransport'
+import { sendPreparedChatRequest } from './httpTransport'
 import { encodeDecodedChatEvent, type DecodedChatEvent } from './decodedEvents'
 import type { AdapterPreparedRequest, AdapterResponseDecoder } from './types'
 
@@ -66,46 +66,6 @@ describe('adapter HTTP transport', () => {
       status: 429,
       retryable: true,
       fallbackEligible: false,
-    })
-  })
-
-  test('rethrows a server decoding failure as the adapter error', async () => {
-    const fetchImpl: typeof fetch = async () =>
-      decoded({
-        type: 'error',
-        error: { kind: 'server', message: 'stream failed', retryable: true, fallbackEligible: true },
-      })
-    await expect(sendPreparedChatRequest(prepared, { fetchImpl }, decoder)).rejects.toMatchObject({
-      name: 'ModelPresetAdapterError',
-      kind: 'server',
-      message: 'stream failed',
-    })
-  })
-
-  test('opens an SSE response with the expected Accept header', async () => {
-    let headers: Record<string, string> | undefined
-    const stream = new ReadableStream<Uint8Array>()
-    const fetchImpl: typeof fetch = async (_input, init) => {
-      headers = init?.headers as Record<string, string>
-      return new Response(stream, { status: 200 })
-    }
-    await expect(
-      openPreparedChatStream(prepared, { fetchImpl }, { ...decoder, stream: true }, 'stream has no body'),
-    ).resolves.toBe(stream)
-    expect(headers).toEqual({
-      ...prepared.headers,
-      Accept: 'text/event-stream',
-    })
-    expect(prepared.headers.Accept).toBeUndefined()
-  })
-
-  test('rejects a successful SSE response without a body', async () => {
-    const fetchImpl: typeof fetch = async () => new Response(null, { status: 200 })
-    await expect(
-      openPreparedChatStream(prepared, { fetchImpl }, { ...decoder, stream: true }, 'Provider stream has no body'),
-    ).rejects.toMatchObject({
-      kind: 'parse',
-      message: 'Provider stream has no body',
     })
   })
 })

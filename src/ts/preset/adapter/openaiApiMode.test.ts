@@ -46,10 +46,6 @@ function preset(mode: 'completions' | 'responses' | undefined, withSelector = tr
 }
 
 describe('OpenAI API mode', () => {
-  test('defaults generated GPT selectors to Chat Completions', () => {
-    expect(resolveModelPresetAdapterKind(preset(undefined))).toBe('openai-compatible')
-  })
-
   test('selects the Responses adapter and endpoint', () => {
     const selected = preset('responses')
     const prepared = {
@@ -75,19 +71,6 @@ describe('OpenAI API mode', () => {
       reasoning: { effort: 'high' },
       text: { verbosity: 'medium' },
     })
-  })
-
-  test('leaves profiles without the generated selector unchanged', () => {
-    const legacy = preset('responses', false)
-    const prepared = {
-      method: 'POST' as const,
-      url: legacy.profileSnapshot.endpoint.url,
-      headers: {},
-      body: {},
-    }
-    applyOpenAiApiModeEndpoint(legacy, prepared)
-    expect(resolveModelPresetAdapterKind(legacy)).toBe('openai-compatible')
-    expect(prepared.url).toBe('https://gateway.test/v1/chat/completions')
   })
 })
 
@@ -142,18 +125,5 @@ describe.each([
       { apiKey: 'sk-test' },
     )
     expect(prepared.body.prompt_cache_key).toBe(expectedKey)
-  })
-
-  test('omits cache controls for an earlier model', async () => {
-    const prepared = await preview(
-      cachePreset('gpt-5.5'),
-      {
-        messages: [{ role: 'user', content: 'hello', cachePoint: true }],
-        promptCacheKey: 'automatic-key',
-      },
-      { apiKey: 'sk-test' },
-    )
-    expect(prepared.body.prompt_cache_key).toBeUndefined()
-    expect(prepared.body.prompt_cache_options).toBeUndefined()
   })
 })

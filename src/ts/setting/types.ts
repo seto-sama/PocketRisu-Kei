@@ -104,9 +104,3 @@ export interface SettingItem {
   setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
   onChange?: (val: unknown, ctx: SettingContext) => void
 }
-export interface SettingCategory {
-  id: string
-  labelKey: string
-  icon?: string
-  items: SettingItem[]
-}

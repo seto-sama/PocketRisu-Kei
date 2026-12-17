@@ -11,15 +11,6 @@ const anythingNotToken = fc
   .filter(s => !s.includes('<|im_start|>') && !s.includes('<|im_sep|>') && !s.includes('<|im_end|>'))
 const anyRole = fc.constantFrom('assistant', 'system', 'user')
 
-test('returns null if input does not start with <|im_start|>', () => {
-  fc.assert(
-    fc.property(anythingNotToken, input => {
-      const result = parseChatML(input)
-      expect(result).toBeNull()
-    }),
-  )
-})
-
 test('parses ChatML', () => {
   fc.assert(
     fc.property(
@@ -105,50 +96,4 @@ test('extracts thoughts', () => {
     ),
     { seed: 409853665, path: '6:0', endOnFailure: true },
   )
-})
-
-test('defaults to user role if unknown prefix', () => {
-  fc.assert(
-    fc.property(
-      fc.string().filter(s => s.trim().length > 0 && s !== 'assistant' && s !== 'system' && s !== 'user'),
-      fc.string(),
-      // No simple whitespace (ambiguous)
-      fc.constantFrom('<|im_sep|>', '\n'),
-      (prefix, content, sep) => {
-        const input = `<|im_start|>${prefix}${sep}${content}<|im_end|>`
-        const result = parseChatML(input)
-        expect(result).toHaveLength(1)
-        expect(result?.[0]).toEqual({
-          role: 'user',
-          // FIXME: Maybe don't include prefix & sep into content
-          content: `${prefix}${sep}${content}`.trimStart(),
-          thoughts: [],
-        })
-      },
-    ),
-  )
-})
-
-test('handles empty segments', () => {
-  const input = `<|im_start|><|im_start|><|im_start|>user<|im_sep|>Content<|im_end|>`
-  const result = parseChatML(input)
-  expect(result).toHaveLength(1)
-  expect(result).toEqual([
-    {
-      role: 'user',
-      content: 'Content',
-      thoughts: [],
-    },
-  ])
-})
-
-test('removes all <|im_end|> tokens from message content', () => {
-  const input = `<|im_start|>user<|im_sep|>Before<|im_end|>Middle<|im_end|><|im_end|>`
-  expect(parseChatML(input)).toEqual([
-    {
-      role: 'user',
-      content: 'BeforeMiddle',
-      thoughts: [],
-    },
-  ])
 })

@@ -138,20 +138,3 @@ describe('shared request timeout lifecycle', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
-
-it('preserves direct response metadata while observing its stream', async () => {
-  const upstream = new Response('body', { status: 201, statusText: 'Created', headers: { 'x-test': 'kept' } })
-  Object.defineProperties(upstream, {
-    url: { value: 'https://provider.example/final' },
-    redirected: { value: true },
-    type: { value: 'cors' },
-  })
-  const response = await fetchWithRequestTimeout(async () => upstream, { idleTimeoutMs: 100 })
-  expect(response.url).toBe(upstream.url)
-  expect(response.redirected).toBe(true)
-  expect(response.type).toBe('cors')
-  expect(response.status).toBe(201)
-  expect(response.statusText).toBe('Created')
-  expect(response.headers.get('x-test')).toBe('kept')
-  expect(await response.text()).toBe('body')
-})

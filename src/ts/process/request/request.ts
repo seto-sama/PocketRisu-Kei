@@ -721,7 +721,7 @@ function toRequestKind(mode: ModelModeExtended): RequestKind {
   }
 }
 
-export function resolvePresetStreaming(
+function resolvePresetStreaming(
   preset: ModelPreset,
   arg: RequestDataArgumentExtended,
   profileSupportsStreaming: boolean,

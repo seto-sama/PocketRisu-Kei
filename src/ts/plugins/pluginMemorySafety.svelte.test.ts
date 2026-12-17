@@ -3,27 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPluginMemoryDecision,
   buildPluginMemoryDecision,
-  getPluginStorageWarningMB,
-  getPluginStorageWarningBytes,
-  setPluginStorageWarningMB,
   pluginDisabledForMemorySession,
 } from './pluginMemorySafety.svelte'
 
 describe('plugin startup storage warning', () => {
-  it('persists the browser-local threshold before database loading', () => {
-    localStorage.removeItem('pluginStorageWarningMB')
-    expect(getPluginStorageWarningMB()).toBe(256)
-    setPluginStorageWarningMB(512)
-    expect(getPluginStorageWarningBytes()).toBe(512 * 1024 * 1024)
-    setPluginStorageWarningMB(-1)
-    expect(getPluginStorageWarningMB()).toBe(512)
-    setPluginStorageWarningMB(-1000)
-    expect(getPluginStorageWarningBytes()).toBeNull()
-    setPluginStorageWarningMB(0)
-    expect(getPluginStorageWarningBytes()).toBe(0)
-    localStorage.removeItem('pluginStorageWarningMB')
-  })
-
   it('turns plugin and unclassified selections into one projection decision', () => {
     const stats = {
       totalBytes: 100,

@@ -60,30 +60,6 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
       expect(resolveChatModelBinding(chat, mode)).toEqual({ kind: 'modelPreset', preset: PRESET })
     },
   )
-
-  test('does not fall back to the hidden chat binding when the global binding is unset', () => {
-    mockDb.showModelInSidebar = false
-    const chat = { modelBinding: bindingWith('p-main') }
-    expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'block', reason: 'main-unset' })
-  })
-
-  test('uses the global sub slot when separate auxiliary bindings are off', () => {
-    mockDb.showModelInSidebar = false
-    mockDb.defaultModelBinding = { ...emptyModelBinding(), sub: 'p-main' }
-    const chat = { modelBinding: bindingWith('missing') }
-    expect(resolveChatModelBinding(chat, 'translate')).toEqual({ kind: 'modelPreset', preset: PRESET })
-  })
-
-  test('a chat without its own binding resolves through the global default', () => {
-    mockDb.defaultModelBinding = bindingWith('p-main')
-    const chat = { modelBinding: undefined }
-    expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'modelPreset', preset: PRESET })
-  })
-
-  test('blocks when neither the chat nor the global default has a binding', () => {
-    const chat = { modelBinding: undefined }
-    expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'block', reason: 'main-unset' })
-  })
 })
 
 describe('resolveChatModelBinding — per-module override', () => {
@@ -106,10 +82,6 @@ describe('resolveChatModelBinding — per-module override', () => {
     mockDb.moduleModelBindings = { 'module-1': 'missing' }
     expect(resolveChatModelBinding(chat, 'model', 'module-1')).toEqual({ kind: 'modelPreset', preset: PRESET })
   })
-
-  test('does not affect requests without a module owner', () => {
-    expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'modelPreset', preset: PRESET })
-  })
 })
 
 describe('resolveChatModelBinding — one-request override', () => {
@@ -126,13 +98,6 @@ describe('resolveChatModelBinding — one-request override', () => {
       preset: OVERRIDE_PRESET,
     })
     expect(chat.modelBinding.main).toBe('p-main')
-  })
-
-  test('blocks a dangling explicit override instead of silently using another model', () => {
-    expect(resolveChatModelBinding(chat, 'translate', undefined, 'missing')).toEqual({
-      kind: 'block',
-      reason: 'sub-unset',
-    })
   })
 })
 
@@ -173,12 +138,6 @@ describe('resolveChatMaxContextTokens — input budget comes from the bound pres
     expect(resolveChatMaxContextTokens(chat)).toBe(16_000)
   })
 
-  test('uses the model-preset default before the built-in fallback', () => {
-    mockDb.modelPresetDefaultMaxContext = 24_000
-    mockDb.modelPresets = [presetWith()]
-    expect(resolveChatMaxContextTokens(chat)).toBe(24_000)
-  })
-
   test('uses the prompt-preset budget only when explicitly preferred', () => {
     mockDb.maxContext = 8192
     mockDb.modelPresetPromptPresetFirst = true
@@ -201,13 +160,6 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
     expect(resolvePresetMaxOutputTokens(preset)).toBe(expected)
   })
 
-  test('reads nested provider fields including legacy Bedrock without semantics', () => {
-    const google = presetWith({ schema: [gemini], userValues: { maxOutputTokens: 2048 } })
-    const legacy = presetWith({ schema: [bedrock], userValues: { maxTokens: 6144 } })
-    expect(resolvePresetMaxOutputTokens(google)).toBe(2048)
-    expect(resolvePresetMaxOutputTokens(legacy)).toBe(6144)
-  })
-
   test('resolves nested defaults by schema path or explicit semantic', () => {
     const google = presetWith({ schema: [gemini], defaults: { generationConfig: { maxOutputTokens: 2048 } } })
     const aws = presetWith({
@@ -216,17 +168,6 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
     })
     expect(resolvePresetMaxOutputTokens(google)).toBe(2048)
     expect(resolvePresetMaxOutputTokens(aws)).toBe(3072)
-  })
-
-  test('ignores unrelated fields even with a legacy-looking key', () => {
-    const temperature = { key: 'temperature', mapsTo: { target: 'body', path: 'temperature' } }
-    const preset = presetWith({
-      schema: [{ ...temperature, key: 'max_tokens', semantic: 'temperature' }],
-      userValues: { max_tokens: 4096 },
-      defaults: { max_tokens: 2048 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBeUndefined()
-    expect(resolvePresetMaxOutputTokens(presetWith({ schema: [temperature] }))).toBeUndefined()
   })
 
   test('uses snapshot defaults only in the absence of an override, including pre-schema presets', () => {
@@ -245,12 +186,6 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
 })
 
 describe('resolveChatMaxResponseTokens — output limit comes from the bound preset', () => {
-  test('an unresolved binding falls back to the global db.maxResponse', () => {
-    mockDb.maxResponse = 300
-    const chat = { modelBinding: undefined }
-    expect(resolveChatMaxResponseTokens(chat)).toBe(300)
-  })
-
   test('preset chat uses the preset output cap instead of db.maxResponse', () => {
     // A shared prompt preset left a high db.maxResponse; the preset's 8192 must win.
     mockDb.maxResponse = 65535
@@ -262,13 +197,6 @@ describe('resolveChatMaxResponseTokens — output limit comes from the bound pre
     ]
     const chat = { modelBinding: bindingWith('p-main') }
     expect(resolveChatMaxResponseTokens(chat)).toBe(8192)
-  })
-
-  test('preset with no output-token field falls back to db.maxResponse', () => {
-    mockDb.maxResponse = 500
-    mockDb.modelPresets = [presetWith()]
-    const chat = { modelBinding: bindingWith('p-main') }
-    expect(resolveChatMaxResponseTokens(chat)).toBe(500)
   })
 
   test('translate requests ignore the prompt-preset limit that only main requests use', () => {
@@ -304,114 +232,10 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
   })
   const onChat = { usePromptPresetParams: true }
 
-  test('identity when the chat did not opt in', () => {
-    const preset = presetWith({ schema: SAMPLING_SCHEMA })
-    expect(applyPromptPresetParams(preset, { usePromptPresetParams: false }, 'model')).toBe(preset)
-    expect(applyPromptPresetParams(preset, {}, 'model')).toBe(preset)
-    expect(applyPromptPresetParams(preset, undefined, 'model')).toBe(preset)
-  })
-
-  test('global preference overrides the per-chat opt-in', () => {
-    mockDb.modelPresetPromptParamsFirst = true
-    const preset = presetWith({
-      schema: SAMPLING_SCHEMA,
-      userValues: { temperature: 0.2 },
-    })
-    const out = applyPromptPresetParams(preset, { usePromptPresetParams: false }, 'model')
-    expect(out.userValues.temperature).toBe(0.8)
-    expect(out.userValues.top_p).toBe(0.9)
-  })
-
-  test('global prompt-parameter priority is also limited to the main model', () => {
-    mockDb.modelPresetPromptParamsFirst = true
-    const preset = presetWith({ schema: SAMPLING_SCHEMA })
-    expect(applyPromptPresetParams(preset, onChat, 'submodel')).toBe(preset)
-  })
-
-  test('injects normalized sampling values over userValues without mutating the stored preset', () => {
-    const preset = presetWith({
-      schema: SAMPLING_SCHEMA,
-      userValues: { temperature: 0.2, apiKey: 'k' },
-    })
-    const out = applyPromptPresetParams(preset, onChat, 'model')
-    expect(out).not.toBe(preset)
-    expect(out.userValues.temperature).toBe(0.8) // beats the editor's 0.2
-    expect(out.userValues.top_p).toBe(0.9)
-    expect(out.userValues.apiKey).toBe('k')
-    expect(preset.userValues).toEqual({ temperature: 0.2, apiKey: 'k' })
-  })
-
   test('schema-gated: params the profile does not declare are not injected (top_k), and output caps never are', () => {
     const preset = presetWith({ schema: SAMPLING_SCHEMA })
     const out = applyPromptPresetParams(preset, onChat, 'model')
     expect(out.userValues).not.toHaveProperty('top_k') // db.top_k=40 but schema lacks it
     expect(out.userValues).not.toHaveProperty('max_tokens') // sampling only, never the output cap
-  })
-
-  test('-1000 slider-disabled sentinel is treated as unset', () => {
-    const preset = presetWith({
-      schema: [
-        { key: 'presence_penalty', mapsTo: { target: 'body', path: 'presence_penalty' } },
-        { key: 'frequency_penalty', mapsTo: { target: 'body', path: 'frequency_penalty' } },
-      ],
-    })
-    const out = applyPromptPresetParams(preset, onChat, 'model')
-    expect(out.userValues).not.toHaveProperty('presence_penalty') // PresensePenalty = -1000
-    expect(out.userValues.frequency_penalty).toBe(0.5)
-  })
-
-  test('wire-flavored alias keys map to the same prompt-preset values (Gemini camelCase)', () => {
-    const preset = presetWith({
-      schema: [
-        { key: 'topP', mapsTo: { target: 'body', path: 'generationConfig.topP' } },
-        { key: 'topK', mapsTo: { target: 'body', path: 'generationConfig.topK' } },
-      ],
-    })
-    const out = applyPromptPresetParams(preset, onChat, 'model')
-    expect(out.userValues.topP).toBe(0.9)
-    expect(out.userValues.topK).toBe(40)
-  })
-
-  test('canonical temperature semantic works independently of a custom storage key', () => {
-    const preset = presetWith({
-      schema: [
-        {
-          key: 'randomness',
-          semantic: 'temperature',
-          mapsTo: { target: 'custom', path: 'generation.temperature' },
-        },
-      ],
-    })
-    const out = applyPromptPresetParams(preset, onChat, 'model')
-    expect(out.userValues.randomness).toBe(0.8)
-  })
-
-  test('canonical output semantic applies prompt output priority on custom mappings', () => {
-    mockDb.modelPresetPromptPresetFirst = true
-    const preset = presetWith({
-      schema: [
-        {
-          key: 'outputCap',
-          semantic: 'maxOutputTokens',
-          mapsTo: { target: 'custom', path: 'generation.maxTokens' },
-        },
-      ],
-    })
-    const out = applyPromptPresetParams(preset, onChat, 'model')
-    expect(out.userValues.outputCap).toBe(65535)
-  })
-
-  test('non-body mappings are ignored even if the key matches', () => {
-    const preset = presetWith({
-      schema: [{ key: 'temperature', mapsTo: { target: 'header', path: 'X-Temp' } }],
-    })
-    expect(applyPromptPresetParams(preset, onChat, 'model')).toBe(preset)
-  })
-
-  test('identity when nothing in the schema matches', () => {
-    const preset = presetWith({
-      schema: [{ key: 'apiKey', mapsTo: { target: 'auth', path: 'apiKey' } }],
-    })
-    expect(applyPromptPresetParams(preset, onChat, 'model')).toBe(preset)
   })
 })

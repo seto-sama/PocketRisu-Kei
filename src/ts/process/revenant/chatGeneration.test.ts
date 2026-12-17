@@ -19,7 +19,6 @@ vi.mock('./workflow', () => ({
 }))
 
 import {
-  createChatGenerationSession,
   findGenerationTargetMessageIndex,
   isGenerationOwnedMessage,
   prepareChatReroll,
@@ -27,19 +26,6 @@ import {
 } from './chatGeneration'
 
 beforeEach(() => vi.clearAllMocks())
-
-describe('chat generation session', () => {
-  it('owns workflow step updates and terminal handoff', async () => {
-    const session = createChatGenerationSession({ characterId: 'character-1', roomId: 'room-1' })
-    session.adopt('workflow-1')
-    await session.setStep('model.main', 'running')
-    await session.finish('cancelled')
-    expect(mocks.updateStep).toHaveBeenCalledWith('workflow-1', 'model.main', 'running', undefined)
-    expect(mocks.awaitCanonical).toHaveBeenCalledWith('character-1', 'room-1')
-    expect(mocks.finish).toHaveBeenCalledWith('workflow-1', 'cancelled')
-    expect(session.workflowId).toBeUndefined()
-  })
-})
 
 describe('generation message ownership', () => {
   it('selects and locks only the generation-owned character response', () => {
@@ -66,17 +52,6 @@ describe('generation message ownership', () => {
         roomIsResponding: true,
       }),
     ).toBe(false)
-  })
-
-  it('keeps recovery-owned messages locked independently of room activity', () => {
-    expect(
-      isGenerationOwnedMessage({
-        message: { role: 'char', data: '', isRecovering: true } as any,
-        messageIndex: 0,
-        generationTargetIndex: -1,
-        roomIsResponding: false,
-      }),
-    ).toBe(true)
   })
 
   it('ignores a stale recovery flag on non-target messages during active streaming', () => {

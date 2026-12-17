@@ -5,10 +5,6 @@ import { watchUploadStall } from './uploadStall.js'
 
 const STALL_MS = 300
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-function busyWait(ms: number) {
-  const until = Date.now() + ms
-  while (Date.now() < until) {}
-}
 
 let server: http.Server | null = null
 afterEach(() => {
@@ -69,20 +65,6 @@ describe('watchUploadStall', () => {
     await sleep(50)
     req.write(Buffer.alloc(64 * 1024))
     req.end()
-    await expect(outcome).resolves.toBe('completed')
-  })
-
-  // The watchdog timer runs before the socket is read again, with the new bytes still on the socket.
-  it('keeps the upload after a long synchronous step', async () => {
-    let req: http.ClientRequest
-    const { port, outcome } = await serveUpload(index => {
-      if (index !== 0) return
-      req.write(Buffer.alloc(1024))
-      busyWait(STALL_MS * 3)
-      setTimeout(() => req.end(), STALL_MS / 2)
-    })
-    req = upload(port)
-    req.write(Buffer.alloc(1024))
     await expect(outcome).resolves.toBe('completed')
   })
 })

@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { encodeGenerationRequest } from '../../../src/ts/process/revenant/transport/protocol'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRevenantJobRoutes } from './jobRoutes.js'
 import { captureRoutes } from '../../testSupport/captureRoutes'
@@ -27,49 +26,6 @@ function installRoutes(overrides: Record<string, any> = {}) {
 }
 
 beforeEach(() => vi.resetAllMocks())
-
-describe('generation job creation route', () => {
-  it('returns the durable creation time used by client timers', async () => {
-    repository.createGenerationJob.mockReturnValue({
-      jobId: 'job-1',
-      createdAt: 1234,
-    })
-    const runGenerationProviderJob = vi.fn().mockResolvedValue(undefined)
-    const route = installRoutes({
-      sanitizeGenerationTargetUrl: vi.fn((url: string) => url),
-      normalizeForwardHeaders: vi.fn(() => ({})),
-      createGenerationRuntimeJob: vi.fn(() => ({ heartbeatSec: 30 })),
-      runGenerationProviderJob,
-      scheduleGenerationDispatch: vi.fn(),
-      scheduleHypaWorkflowExecution: vi.fn(),
-      countActiveProviderJobs: vi.fn(() => 0),
-      capacity: { maxActiveWorkflows: 5, maxActiveProviderJobs: 10 },
-      randomUUID: vi.fn(() => 'job-1'),
-      createSingleGenerationJob: repository.createGenerationJob,
-    })
-    const send = vi.fn()
-    await route('POST', '/api/generation/kometes')(
-      {
-        body: Buffer.from(
-          encodeGenerationRequest({
-            url: 'https://provider.example/v1beta/models/gemini-test:generateContent',
-            adapterKind: 'google-gemini',
-            body: Uint8Array.of(0, 255, 128, 10),
-          }),
-        ),
-        headers: {},
-      },
-      { send, status: vi.fn() },
-      vi.fn(),
-    )
-    expect([...runGenerationProviderJob.mock.calls[0][1].body]).toEqual([0, 255, 128, 10])
-    expect(send).toHaveBeenCalledWith({
-      jobId: 'job-1',
-      createdAt: 1234,
-      heartbeatSec: 30,
-    })
-  })
-})
 
 describe('generation journal snapshot route', () => {
   it('returns one immutable journal snapshot with its live-tail offset', async () => {

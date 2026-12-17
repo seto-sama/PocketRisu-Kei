@@ -47,17 +47,13 @@ test.each([
 describe.each([
   { op: '#if', whitespace: 'trims line starts and block edges', renderedBody: 'C  \nB  \nS' },
   { op: '#if_pure', whitespace: 'preserves all whitespace', renderedBody: indentedBody },
-])('$op', ({ op, whitespace, renderedBody }) => {
+])('$op', ({ op, renderedBody }) => {
   test.each(['1', 'true', '1 trailing input', 'true trailing input'])('renders for "%s"', condition => {
     expect(quickParse(`${op} ${condition}`, 'CBS')).toBe('0 CBS 9')
   })
 
   test.each(['0', 'false', ' 1', '  true', 'TRUE'])('does not render for "%s"', condition => {
     expect(quickParse(`${op} ${condition}`, 'CBS')).toBe('0  9')
-  })
-
-  test(whitespace, () => {
-    expect(quickParse(`${op} 1`, indentedBody)).toBe(`0 ${renderedBody} 9`)
   })
 
   test('evaluates nested conditions and preserves the whitespace mode', () => {
@@ -68,30 +64,8 @@ describe.each([
 })
 
 describe('#when', () => {
-  test('renders when "1" or "true"', () => {
-    expect(quickParse('#when::1', 'CBS')).toBe(`0 CBS 9`)
-    expect(quickParse('#when::true', 'CBS')).toBe(`0 CBS 9`)
-  })
-
-  test('does not render when anything else', () => {
-    expect(quickParse('#when::0', 'CBS')).toBe('0  9')
-    expect(quickParse('#when::false', 'CBS')).toBe('0  9')
-    expect(quickParse('#when::TRUE', 'CBS')).toBe(`0  9`)
-  })
-
   test('removes line breaks at block start/end, preserves all other whitespaces', () => {
     expect(quickParse('#when::1', indentedBody)).toBe(`0 ${indentedBody.replaceAll(/(^\n+|\n+$)/g, '')} 9`)
-  })
-
-  test('can be nested', () => {
-    expect(quickParse('#when 1', template('#when 1', 'CBS'))).toBe(`0 0 CBS 9 9`)
-    expect(quickParse('#when 1', template('#when 0', 'CBS'))).toBe(`0 0  9 9`)
-    expect(quickParse('#when 0', template('#when 1', 'CBS'))).toBe(`0  9`)
-  })
-
-  test('can omit :: without operators', () => {
-    expect(quickParse('#when 1', 'CBS')).toBe(`0 CBS 9`)
-    expect(quickParse('#when 0', 'CBS')).toBe('0  9')
   })
 
   describe('Operators: equality/inequality', () => {

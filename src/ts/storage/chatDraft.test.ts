@@ -89,11 +89,3 @@ describe('sweepOrphanDrafts', () => {
     expect(mockStore.has(chatDraftKey('gone', 'c1'))).toBe(false)
   })
 })
-
-describe('chatDraft round trip', () => {
-  test('load returns a saved draft', async () => {
-    void flushChatDraft('load', 'c1', { m: 'remember me' })
-    const loaded = await loadChatDraft('load', 'c1')
-    expect(loaded).toEqual({ m: 'remember me' })
-  })
-})

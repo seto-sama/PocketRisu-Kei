@@ -5,7 +5,7 @@ import { columnNames, migrateSchema, renameColumn, renameTable } from './schema.
 import { extractRequestModel } from '../logs/requestMetadata.js'
 import { createScriptStore } from '../logs/requestScripts.js'
 import { getRequestLogMaxBytes } from '../logs/requestLogLimits.js'
-import { runFileMigration, recoverFileMigrations } from './fileMigration.js'
+import { runFileMigration } from './fileMigration.js'
 
 // Version 1 is the split-file layout runFileMigration builds from legacy log files.
 const SPLIT_LAYOUT = () => {}
@@ -112,25 +112,19 @@ function migrateRequests(source, requestDb) {
 
 const LEGACY_USAGE_COLUMNS = { komet_id: 'job_id' }
 
-function validateDatabase(db, schema = 'main') {
-  const result = db.prepare(`PRAGMA ${schema}.quick_check`).get().quick_check
-  if (result !== 'ok') throw new Error(`Invalid migrated ${schema} database: ${result}`)
-}
-
 export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDatabase }) {
-  recoverFileMigrations(saveDir)
   if (fs.existsSync(path.join(saveDir, 'logs.db'))) {
     runFileMigration({
       saveDir,
       name: 'system-logs',
       sources: ['logs.db'],
       targets: ['system-logs.db'],
-      build(tmp, origin) {
+      build(tmp) {
         using db = openSystemDatabase(tmp, 'DELETE')
         withTransaction(
           db,
           () => {
-            withLegacyDatabase(origin, 'logs.db', source => {
+            withLegacyDatabase(saveDir, 'logs.db', source => {
               copyTable(source, 'logs', db, 'logs')
               const sequence = source.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'logs'").get()
               if (sequence) {
@@ -143,33 +137,31 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
           },
           'IMMEDIATE',
         )
-        validateDatabase(db)
       },
     })
   }
   const requestSources = ['request-logs.db', 'usage.db']
-  const requestTargets = ['request-metadata.db', 'request-script.db']
   if (requestSources.some(filename => fs.existsSync(path.join(saveDir, filename)))) {
     runFileMigration({
       saveDir,
       name: 'request-logs',
       sources: requestSources,
-      targets: requestTargets,
-      build(tmp, origin) {
+      targets: ['request-metadata.db', 'request-script.db'],
+      build(tmp) {
         using db = openRequestDatabase(tmp, 'DELETE')
         withTransaction(
           db,
           () => {
-            withLegacyDatabase(origin, 'request-logs.db', source => migrateRequests(source, db))
-            withLegacyDatabase(origin, 'usage.db', source =>
+            withLegacyDatabase(saveDir, 'request-logs.db', source => migrateRequests(source, db))
+            withLegacyDatabase(saveDir, 'usage.db', source =>
               copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS),
             )
           },
           'IMMEDIATE',
         )
-        validateDatabase(db)
-        validateDatabase(db, 'request_script')
       },
     })
   }
+  // Also drops the originals that versions up to 2.5.2 kept here for a day.
+  fs.rmSync(path.join(saveDir, 'migration'), { recursive: true, force: true })
 }

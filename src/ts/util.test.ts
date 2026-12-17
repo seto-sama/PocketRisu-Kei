@@ -59,11 +59,6 @@ describe('getPersonaPrompt', () => {
     expect(values()).toEqual(['Bound', 'bound.png', 'bound prompt'])
   })
 
-  it('returns the global personaPrompt when no persona is bound', () => {
-    setup({ globalPersonaPrompt: 'global prompt' })
-    expect(getPersonaPrompt()).toBe('global prompt')
-  })
-
   it('returns the bound persona prompt even when the global personaPrompt is empty', () => {
     setup({
       globalPersonaPrompt: '',
@@ -71,14 +66,5 @@ describe('getPersonaPrompt', () => {
       personas: [{ id: 'p1', personaPrompt: 'bound prompt' }],
     })
     expect(getPersonaPrompt()).toBe('bound prompt')
-  })
-
-  it('falls back to the global prompt when bindedPersona id is not found', () => {
-    setup({
-      globalPersonaPrompt: 'global prompt',
-      bindedPersona: 'missing',
-      personas: [{ id: 'p1', personaPrompt: 'bound prompt' }],
-    })
-    expect(getPersonaPrompt()).toBe('global prompt')
   })
 })

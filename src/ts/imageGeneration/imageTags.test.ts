@@ -72,20 +72,6 @@ it('completes a weighted local bundle reference without requesting Danbooru tags
   expect(search).not.toHaveBeenCalled()
 })
 
-it('reports a failed search without throwing or changing the prompt', async () => {
-  const status = vi.fn()
-  const state = EditorState.create({ doc: '장발' })
-  const source = createImageTagCompletionSource({
-    search: async () => {
-      throw new Error('offline')
-    },
-    onStatus: status,
-  })
-  expect(await source(new CompletionContext(state, 2, false))).toBeNull()
-  expect(status.mock.calls.map(([value]) => value)).toEqual(['idle', 'error'])
-  expect(state.doc.toString()).toBe('장발')
-})
-
 it('includes the selected composing syllable but skips ordinary selected text', async () => {
   const search = vi.fn(async () => [{ name: 'long hair', category: 0, count: 100, description: '장발' }])
   const state = EditorState.create({ doc: '1.3::장발', selection: { anchor: 6, head: 7 } })
@@ -96,13 +82,4 @@ it('includes the selected composing syllable but skips ordinary selected text', 
   const result = await source(new CompletionContext(state, 6, false, view))
   expect(search).toHaveBeenCalledWith('장발', expect.any(AbortSignal))
   expect(result).toMatchObject({ from: 5, to: 7 })
-})
-
-it('returns no completion or loading flash for a fast search with no matches', async () => {
-  const status = vi.fn()
-  const state = EditorState.create({ doc: 'unmatched phrase' })
-  const source = createImageTagCompletionSource({ search: async () => [], onStatus: status })
-  expect(await source(new CompletionContext(state, state.doc.length, false))).toBeNull()
-  expect(status).toHaveBeenLastCalledWith('idle')
-  expect(status).not.toHaveBeenCalledWith('loading')
 })

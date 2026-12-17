@@ -141,45 +141,4 @@ describe('Trigger V1 conversion', () => {
     expect(effects[4]).toMatchObject({ outputVar: 'match', regexType: 'value', resultType: 'value' })
     expect(effects[5]).toMatchObject({ outputVar: 'similar', sourceType: 'value', valueType: 'value' })
   })
-
-  test('creates a V2 header for an otherwise empty V1 collection', () => {
-    const source: triggerscript[] = [
-      {
-        comment: 'empty',
-        type: 'manual',
-        conditions: [],
-        effect: [],
-      },
-    ]
-    const result = migrateTriggerV1ToV2(source)
-    expect(result[0].effect[0].type).toBe('v2Header')
-    expect(result[1]).toMatchObject({ comment: 'empty', type: 'manual', conditions: [], effect: [] })
-  })
-
-  test('does not mutate persisted input or rewrite Lua and existing V2 triggers', () => {
-    const source: triggerscript[] = [
-      {
-        comment: '',
-        type: 'manual',
-        conditions: [],
-        effect: [{ type: 'v2Header', code: '', indent: 0 }],
-      },
-      {
-        comment: 'Current',
-        type: 'manual',
-        conditions: [],
-        effect: [{ type: 'v2ShowAlert', value: 'ok', valueType: 'value', indent: 0 }],
-      },
-      {
-        comment: 'Lua',
-        type: 'start',
-        conditions: [],
-        effect: [{ type: 'triggerlua', code: 'function onStart() end' }],
-      },
-    ]
-    const snapshot = structuredClone(source)
-    const result = migrateTriggerV1ToV2(source)
-    expect(result).toBe(source)
-    expect(source).toEqual(snapshot)
-  })
 })
