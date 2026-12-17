@@ -1,50 +1,60 @@
-import { decode, encode } from '../utils/messagePack.js';
-import { BINARY_MESSAGE_CONTENT_TYPE } from '../../src/ts/network/binaryMessage.ts';
-import { binaryBodyParser } from '../utils/binaryHttp.js';
-import { decodeFile, encodeFile } from '../fileFormats.js';
-const FILE_FORMAT_BODY_LIMIT = '100mb';
+import { decode, encode } from '../utils/messagePack.js'
+import { BINARY_MESSAGE_CONTENT_TYPE } from '../../src/ts/network/binaryMessage.ts'
+import { binaryBodyParser } from '../utils/binaryHttp.js'
+import { decodeFile, encodeFile } from '../fileFormats.js'
+const FILE_FORMAT_BODY_LIMIT = '100mb'
 
 function sendFileFormatError(res, error) {
-    return res.status(error?.statusCode || 400).json({
-        error: error?.message || 'Invalid file format',
-        ...(error?.code ? { code: error.code } : {}),
-        ...(error?.details ? { details: error.details } : {}),
-    });
+  return res.status(error?.statusCode || 400).json({
+    error: error?.message || 'Invalid file format',
+    ...(error?.code ? { code: error.code } : {}),
+    ...(error?.details ? { details: error.details } : {}),
+  })
 }
 
 function installFileFormatRoutes(app, { checkAuth }) {
-    const authenticate = async (req, res, next) => {
-        if (await checkAuth(req, res)) next();
-    };
+  const authenticate = async (req, res, next) => {
+    if (await checkAuth(req, res)) next()
+  }
 
-    app.post('/api/file-formats/:format/encode', authenticate, binaryBodyParser(FILE_FORMAT_BODY_LIMIT), async (req, res) => {
-        if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a MessagePack body' });
+  app.post(
+    '/api/file-formats/:format/encode',
+    authenticate,
+    binaryBodyParser(FILE_FORMAT_BODY_LIMIT),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a MessagePack body' })
 
-        let value;
-        try {
-            value = decode(req.body);
-        } catch (error) {
-            return sendFileFormatError(res, error);
-        }
+      let value
+      try {
+        value = decode(req.body)
+      } catch (error) {
+        return sendFileFormatError(res, error)
+      }
 
-        try {
-            const data = await encodeFile(req.params.format, value);
-            res.set('content-type', BINARY_MESSAGE_CONTENT_TYPE).send(data);
-        } catch (error) {
-            sendFileFormatError(res, error);
-        }
-    });
+      try {
+        const data = await encodeFile(req.params.format, value)
+        res.set('content-type', BINARY_MESSAGE_CONTENT_TYPE).send(data)
+      } catch (error) {
+        sendFileFormatError(res, error)
+      }
+    },
+  )
 
-    app.post('/api/file-formats/:format/decode', authenticate, binaryBodyParser(FILE_FORMAT_BODY_LIMIT), async (req, res) => {
-        if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a native file body' });
+  app.post(
+    '/api/file-formats/:format/decode',
+    authenticate,
+    binaryBodyParser(FILE_FORMAT_BODY_LIMIT),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a native file body' })
 
-        try {
-            const value = await decodeFile(req.params.format, req.body);
-            res.set('content-type', BINARY_MESSAGE_CONTENT_TYPE).send(encode(value));
-        } catch (error) {
-            sendFileFormatError(res, error);
-        }
-    });
+      try {
+        const value = await decodeFile(req.params.format, req.body)
+        res.set('content-type', BINARY_MESSAGE_CONTENT_TYPE).send(encode(value))
+      } catch (error) {
+        sendFileFormatError(res, error)
+      }
+    },
+  )
 }
 
-export { installFileFormatRoutes };
+export { installFileFormatRoutes }

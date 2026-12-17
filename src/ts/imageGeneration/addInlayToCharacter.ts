@@ -10,70 +10,70 @@ export type GeneratedImageAssetTarget = 'icon' | 'additional'
 export class GeneratedInlayAssetError extends Error {}
 
 function assetBaseName(name: string, extension: string, inlayId: string): string {
-    const trimmed = name.trim()
-    const extensionSuffix = extension ? `.${extension.toLowerCase()}` : ''
-    const withoutExtension =
-        extensionSuffix && trimmed.toLowerCase().endsWith(extensionSuffix)
-            ? trimmed.slice(0, -extensionSuffix.length)
-            : trimmed
-    return withoutExtension || inlayId
+  const trimmed = name.trim()
+  const extensionSuffix = extension ? `.${extension.toLowerCase()}` : ''
+  const withoutExtension =
+    extensionSuffix && trimmed.toLowerCase().endsWith(extensionSuffix)
+      ? trimmed.slice(0, -extensionSuffix.length)
+      : trimmed
+  return withoutExtension || inlayId
 }
 
 async function saveInlayImageAsset(
-    inlayId: string,
-    isExistingAsset: (path: string) => boolean = () => false,
+  inlayId: string,
+  isExistingAsset: (path: string) => boolean = () => false,
 ): Promise<{ path: string; name: string; extension: string } | null> {
-    const inlay = await getInlayAssetBlob(inlayId)
-    if (!inlay || inlay.type !== 'image') return null
+  const inlay = await getInlayAssetBlob(inlayId)
+  if (!inlay || inlay.type !== 'image') return null
 
-    const bytes = new Uint8Array(await inlay.data.arrayBuffer())
-    const extension = inlay.ext || 'png'
-    const hash = await sha256Hex(bytes)
-    if (isExistingAsset(`assets/${hash}.${extension}`)) return null
-    const path = await saveAsset(bytes, hash, extension)
-    const preset = (await getInlayMeta(inlayId))?.imageGeneration?.preset
-    const name =
-        preset?.tagBundleNames.length && preset.sceneName
-            ? [...preset.tagBundleNames, preset.sceneName].join('_')
-            : assetBaseName(inlay.name, extension, inlayId)
-    return { path, name, extension }
+  const bytes = new Uint8Array(await inlay.data.arrayBuffer())
+  const extension = inlay.ext || 'png'
+  const hash = await sha256Hex(bytes)
+  if (isExistingAsset(`assets/${hash}.${extension}`)) return null
+  const path = await saveAsset(bytes, hash, extension)
+  const preset = (await getInlayMeta(inlayId))?.imageGeneration?.preset
+  const name =
+    preset?.tagBundleNames.length && preset.sceneName
+      ? [...preset.tagBundleNames, preset.sceneName].join('_')
+      : assetBaseName(inlay.name, extension, inlayId)
+  return { path, name, extension }
 }
 
 export async function addGeneratedInlayToCharacter(
-    message: string,
-    currentCharacter: character,
-    target: GeneratedImageAssetTarget,
+  message: string,
+  currentCharacter: character,
+  target: GeneratedImageAssetTarget,
 ): Promise<{ path: string; name: string }> {
-    const inlayId = getFirstInlayId(message)
-    if (!inlayId) throw new GeneratedInlayAssetError()
+  const inlayId = getFirstInlayId(message)
+  if (!inlayId) throw new GeneratedInlayAssetError()
 
-    const asset = await saveInlayImageAsset(inlayId)
-    if (!asset) throw new GeneratedInlayAssetError()
-    const { path, name, extension } = asset
+  const asset = await saveInlayImageAsset(inlayId)
+  if (!asset) throw new GeneratedInlayAssetError()
+  const { path, name, extension } = asset
 
-    if (target === 'icon') {
-        archiveCurrentCharacterIcon(currentCharacter)
-        currentCharacter.image = path
-    } else {
-        currentCharacter.additionalAssets ??= []
-        currentCharacter.additionalAssets.push([name, path, extension])
-    }
-    return { path, name }
+  if (target === 'icon') {
+    archiveCurrentCharacterIcon(currentCharacter)
+    currentCharacter.image = path
+  } else {
+    currentCharacter.additionalAssets ??= []
+    currentCharacter.additionalAssets.push([name, path, extension])
+  }
+  return { path, name }
 }
 
 export async function addChatInlaysToCharacterAssets(
-    messages: readonly string[],
-    currentCharacter: character,
+  messages: readonly string[],
+  currentCharacter: character,
 ): Promise<number> {
-    // Read the live list each time: another add can finish while this one awaits.
-    const hasAsset = (path: string) => currentCharacter.additionalAssets?.some(asset => asset[1] === path) ?? false
-    let added = 0
-    for (const inlayId of getInlayIds(messages)) {
-        const asset = await saveInlayImageAsset(inlayId, hasAsset)
-        if (!asset || hasAsset(asset.path)) continue
-        currentCharacter.additionalAssets ??= []
-        currentCharacter.additionalAssets.push([asset.name, asset.path, asset.extension])
-        added++
-    }
-    return added
+  // Read the live list each time: another add can finish while this one awaits.
+  const hasAsset = (path: string) => currentCharacter.additionalAssets?.some(asset => asset[1] === path) ?? false
+  let added = 0
+  for (const inlayId of getInlayIds(messages)) {
+    const asset = await saveInlayImageAsset(inlayId, hasAsset)
+    if (!asset || hasAsset(asset.path)) continue
+    currentCharacter.additionalAssets ??= []
+    currentCharacter.additionalAssets.push([asset.name, asset.path, asset.extension])
+    added++
+  }
+  return added
 }

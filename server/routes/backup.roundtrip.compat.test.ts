@@ -20,13 +20,28 @@ describe('backup round-trip', () => {
     servers.push(server)
     const client = await createClient(server.port, server.password)
     const data = encodeRisuSaveBlocks([
-      { type: 7, name: 'owner', data: Buffer.from(JSON.stringify({
-        chaId: 'owner', name: 'Example', type: 'character', chats: { __risuSplitChats: 1, ids: ['x', 'x'] },
-      })) },
+      {
+        type: 7,
+        name: 'owner',
+        data: Buffer.from(
+          JSON.stringify({
+            chaId: 'owner',
+            name: 'Example',
+            type: 'character',
+            chats: { __risuSplitChats: 1, ids: ['x', 'x'] },
+          }),
+        ),
+      },
       ...['one', 'two'].map(name => ({
-        type: 3, name, data: Buffer.from(JSON.stringify({
-          chaId: 'owner', chatId: 'x', chat: { name, message: [{ role: 'char', data: name }] },
-        })),
+        type: 3,
+        name,
+        data: Buffer.from(
+          JSON.stringify({
+            chaId: 'owner',
+            chatId: 'x',
+            chat: { name, message: [{ role: 'char', data: name }] },
+          }),
+        ),
       })),
     ])
     expect(await client.importBackup(encodeBackup([{ name: 'database.risudat', data }]))).toMatchObject({ ok: true })
@@ -70,7 +85,6 @@ describe('backup round-trip', () => {
       expect(normB.normalized.settingKeys).toContain(key)
     }
   })
-
 })
 
 describe('upstream-compatible backup export', () => {
@@ -118,33 +132,37 @@ describe('upstream-compatible backup export', () => {
 
     const currentResponse = await source.fetch('/api/cosmos/bootstrap')
     expect(currentResponse.status).toBe(200)
-    const current = await currentResponse.json() as { entries: Array<{ target: { kind: string }; value: any }> }
+    const current = (await currentResponse.json()) as { entries: Array<{ target: { kind: string }; value: any }> }
     const pluginStorageTarget = { kind: 'plugin-storage' }
     const currentPluginStorage = current.entries.find(entry => entry.target.kind === 'plugin-storage')?.value
     const storedPluginDatabase = await source.fetch('/api/cosmos/batch', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ operations: [{
-        target: pluginStorageTarget,
-        changes: createEntityDelta(currentPluginStorage, includedPluginStorage, pluginStorageTarget),
-      }] }),
+      body: JSON.stringify({
+        operations: [
+          {
+            target: pluginStorageTarget,
+            changes: createEntityDelta(currentPluginStorage, includedPluginStorage, pluginStorageTarget),
+          },
+        ],
+      }),
     })
     expect(storedPluginDatabase.status, await storedPluginDatabase.text()).toBe(200)
 
     const fullBackup = await source.exportBackup()
     const fullEntries = decodeBackup(fullBackup)
     const fullPluginEntries = fullEntries.filter(entry => entry.name.startsWith('plugin-storage/'))
-    expect(fullPluginEntries.map(entry => entry.name)).toEqual(expect.arrayContaining([
-      'plugin-storage/_manifest',
-      ...encodedPluginEntries.map(entry => entry.name),
-    ]))
+    expect(fullPluginEntries.map(entry => entry.name)).toEqual(
+      expect.arrayContaining(['plugin-storage/_manifest', ...encodedPluginEntries.map(entry => entry.name)]),
+    )
     const localStorageData = decodeMessagePack(
       fullPluginEntries.find(entry => entry.name === encodedPluginEntries[0].name)!.data,
     ) as { value: Uint8Array; owner: string }
     expect(decodeMessagePack(localStorageData.value)).toBe('dark')
     expect(localStorageData.owner).toBe('plugin-a')
-    expect(decodeRisuDat(fullEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage)
-      .toEqual(includedPluginStorage)
+    expect(
+      decodeRisuDat(fullEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage,
+    ).toEqual(includedPluginStorage)
 
     const invalidManifestBackup = encodeBackup([
       fullEntries.find(entry => entry.name === 'database.risudat')!,
@@ -154,56 +172,79 @@ describe('upstream-compatible backup export', () => {
       },
     ])
     expect(await source.importBackup(invalidManifestBackup)).not.toHaveProperty('ok', true)
-    const afterRejectedImport = decodeBackup(await source.exportBackup())
-      .filter(entry => entry.name.startsWith('plugin-storage/'))
-    expect(afterRejectedImport.map(entry => [entry.name, entry.data.toString('base64')]))
-      .toEqual(fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]))
+    const afterRejectedImport = decodeBackup(await source.exportBackup()).filter(entry =>
+      entry.name.startsWith('plugin-storage/'),
+    )
+    expect(afterRejectedImport.map(entry => [entry.name, entry.data.toString('base64')])).toEqual(
+      fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]),
+    )
 
-    const settingsEntries = decodeBackup(Buffer.from(await (await source.fetch('/api/backup/export?mode=settings')).arrayBuffer()))
+    const settingsEntries = decodeBackup(
+      Buffer.from(await (await source.fetch('/api/backup/export?mode=settings')).arrayBuffer()),
+    )
     expect(settingsEntries.map(entry => entry.name)).toContain('plugin-reference.png')
     expect(settingsEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(true)
     const estimate = await (await source.fetch('/api/backup/export/settings-estimate')).json()
-    expect(estimate.pluginStorageBytes).toBe(settingsEntries
-      .filter(entry => entry.name.startsWith('plugin-storage/'))
-      .reduce((sum, entry) => sum + entry.data.length, 0))
-    expect(estimate.baseAssets.bytes + estimate.moduleAssets.bytes).toBe(settingsEntries
-      .filter(entry => entry.name !== 'database.risudat' && !entry.name.startsWith('plugin-storage/'))
-      .reduce((sum, entry) => sum + entry.data.length, 0))
+    expect(estimate.pluginStorageBytes).toBe(
+      settingsEntries
+        .filter(entry => entry.name.startsWith('plugin-storage/'))
+        .reduce((sum, entry) => sum + entry.data.length, 0),
+    )
+    expect(estimate.baseAssets.bytes + estimate.moduleAssets.bytes).toBe(
+      settingsEntries
+        .filter(entry => entry.name !== 'database.risudat' && !entry.name.startsWith('plugin-storage/'))
+        .reduce((sum, entry) => sum + entry.data.length, 0),
+    )
     const upstreamSettings = await source.fetch('/api/backup/export?mode=settings&target=upstream')
     expect(upstreamSettings.status).toBe(200)
     const upstreamSettingsEntries = decodeBackup(Buffer.from(await upstreamSettings.arrayBuffer()))
     expect(upstreamSettingsEntries.map(entry => entry.name)).not.toContain('plugin-reference.png')
     expect(upstreamSettingsEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
 
-    const partialEntries = decodeBackup(Buffer.from(await (await source.fetch('/api/backup/export?mode=partial')).arrayBuffer()))
+    const partialEntries = decodeBackup(
+      Buffer.from(await (await source.fetch('/api/backup/export?mode=partial')).arrayBuffer()),
+    )
     expect(partialEntries.map(entry => entry.name)).toContain('plugin-reference.png')
     expect(partialEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
 
     expect((await target.importBackup(fullBackup)).ok).toBe(true)
-    const targetEntries = decodeBackup(await target.exportBackup())
-      .filter(entry => entry.name.startsWith('plugin-storage/'))
-    expect(targetEntries.map(entry => [entry.name, entry.data.toString('base64')]))
-      .toEqual(fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]))
+    const targetEntries = decodeBackup(await target.exportBackup()).filter(entry =>
+      entry.name.startsWith('plugin-storage/'),
+    )
+    expect(targetEntries.map(entry => [entry.name, entry.data.toString('base64')])).toEqual(
+      fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]),
+    )
 
     const upstreamResponse = await source.fetch('/api/backup/export?target=upstream')
     expect(upstreamResponse.status).toBe(200)
     const upstreamEntries = decodeBackup(Buffer.from(await upstreamResponse.arrayBuffer()))
     expect(upstreamEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
-    expect(decodeRisuDat(upstreamEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage)
-      .toEqual(includedPluginStorage)
+    expect(
+      decodeRisuDat(upstreamEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage,
+    ).toEqual(includedPluginStorage)
 
     const saved = await source.fetch('/api/backup/server', { method: 'POST' })
     expect(saved.status).toBe(200)
-    const saveEvents = (await saved.text()).trim().split('\n').map(line => JSON.parse(line))
+    const saveEvents = (await saved.text())
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
-    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, { method: 'DELETE' })
+    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, {
+      method: 'DELETE',
+    })
     expect(removed.status).toBe(200)
     const restoredAssets = await source.fetch(`/api/backup/server/${savedFilename}/restore-assets`, { method: 'POST' })
     expect(restoredAssets.status).toBe(200)
-    const restoreEvents = (await restoredAssets.text()).trim().split('\n').map(line => JSON.parse(line))
+    const restoreEvents = (await restoredAssets.text())
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })
-    const restoredImage = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}/data`)
+    const restoredImage = await source.fetch(
+      `/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}/data`,
+    )
     expect(Buffer.from(await restoredImage.arrayBuffer())).toEqual(Buffer.from('referenced image'))
   })
 
@@ -218,22 +259,30 @@ describe('upstream-compatible backup export', () => {
         { name: 'inlay/test-inlay.png', data: Buffer.from('fake-inlay-image') },
         {
           name: 'inlay_sidecar/test-inlay',
-          data: Buffer.from(JSON.stringify({
-            ext: 'png',
-            name: 'test-inlay.png',
-            type: 'image',
-          })),
+          data: Buffer.from(
+            JSON.stringify({
+              ext: 'png',
+              name: 'test-inlay.png',
+              type: 'image',
+            }),
+          ),
         },
         {
           name: 'inlay_meta/test-inlay',
-          data: Buffer.from(JSON.stringify({
-            createdAt: 1,
-            updatedAt: 2,
-            charId: 'test-char-0',
-            chatId: 'chat-0-0',
-            imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
-              preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
-          })),
+          data: Buffer.from(
+            JSON.stringify({
+              createdAt: 1,
+              updatedAt: 2,
+              charId: 'test-char-0',
+              chatId: 'chat-0-0',
+              imageGeneration: {
+                prompt: 'synthetic portrait',
+                negativePrompt: 'blur',
+                seed: 123,
+                preset: { tagBundleNames: ['outfit'], sceneName: 'smile' },
+              },
+            }),
+          ),
         },
       ]),
     ])
@@ -244,21 +293,32 @@ describe('upstream-compatible backup export', () => {
     const exported = await client.exportBackup()
     const regularEntries = decodeBackup(exported)
     const regularNames = regularEntries.map(e => e.name)
-    expect(regularNames).toEqual(expect.arrayContaining([
-      'database.risudat',
-      'inlay/test-inlay.png',
-      'inlay_sidecar/test-inlay',
-    ]))
+    expect(regularNames).toEqual(
+      expect.arrayContaining(['database.risudat', 'inlay/test-inlay.png', 'inlay_sidecar/test-inlay']),
+    )
     expect(regularNames.some(name => name.startsWith('inlay_meta/'))).toBe(false)
     const sidecar = JSON.parse(regularEntries.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())
-    expect(sidecar).toMatchObject({ ext: 'png', name: 'test-inlay.png', meta: {
-      createdAt: 1, updatedAt: 2, charId: 'test-char-0', chatId: 'chat-0-0',
-      imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
-        preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
-    } })
+    expect(sidecar).toMatchObject({
+      ext: 'png',
+      name: 'test-inlay.png',
+      meta: {
+        createdAt: 1,
+        updatedAt: 2,
+        charId: 'test-char-0',
+        chatId: 'chat-0-0',
+        imageGeneration: {
+          prompt: 'synthetic portrait',
+          negativePrompt: 'blur',
+          seed: 123,
+          preset: { tagBundleNames: ['outfit'], sceneName: 'smile' },
+        },
+      },
+    })
     expect((await client.importBackup(exported)).ok).toBe(true)
     const restored = decodeBackup(await client.exportBackup())
-    expect(JSON.parse(restored.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())).toEqual(sidecar)
+    expect(JSON.parse(restored.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())).toEqual(
+      sidecar,
+    )
     expect(restored.some(entry => entry.name.startsWith('inlay_meta/'))).toBe(false)
 
     const upstreamRes = await client.fetch('/api/backup/export?target=upstream')
@@ -307,7 +367,7 @@ async function importViaNdjson(
     method: 'POST',
     headers: {
       'content-type': 'application/x-risu-backup',
-      'accept': 'application/x-ndjson',
+      accept: 'application/x-ndjson',
     },
     body: new Uint8Array(seed),
   })
@@ -366,30 +426,48 @@ describe('ndjson streaming import', () => {
       character: {
         name: 'NdjsonColdChar',
         chaId: 'cold-char-ndjson-key',
-        image: '', type: 'character',
+        image: '',
+        type: 'character',
         desc: 'Imported via NDJSON',
         firstMessage: 'Hello from NDJSON path!',
-        chats: [{
-          message: [{ role: 'char', data: 'Hello from NDJSON path!' }],
-          note: '', name: 'Chat 1', localLore: [],
-        }],
-        chatPage: 0, firstMsgIndex: -1,
-        notes: '', emotionImages: [], bias: [], globalLore: [],
-        viewScreen: 'none', sdData: [], utilityBot: false,
-        customscript: [], triggerscript: [],
-        exampleMessage: '', creatorNotes: '', systemPrompt: '',
-        postHistoryInstructions: '', alternateGreetings: [],
-        tags: [], creator: '', characterVersion: '',
-        personality: '', scenario: '', replaceGlobalNote: '',
-        additionalText: '', chatFolders: [],
+        chats: [
+          {
+            message: [{ role: 'char', data: 'Hello from NDJSON path!' }],
+            note: '',
+            name: 'Chat 1',
+            localLore: [],
+          },
+        ],
+        chatPage: 0,
+        firstMsgIndex: -1,
+        notes: '',
+        emotionImages: [],
+        bias: [],
+        globalLore: [],
+        viewScreen: 'none',
+        sdData: [],
+        utilityBot: false,
+        customscript: [],
+        triggerscript: [],
+        exampleMessage: '',
+        creatorNotes: '',
+        systemPrompt: '',
+        postHistoryInstructions: '',
+        alternateGreetings: [],
+        tags: [],
+        creator: '',
+        characterVersion: '',
+        personality: '',
+        scenario: '',
+        replaceGlobalNote: '',
+        additionalText: '',
+        chatFolders: [],
       },
     }
 
     const seed = createSeedBackup({
       characterCount: 1,
-      coldStorageCharacters: [
-        { name: 'NdjsonColdChar', coldKey: 'ndjson-key', fullData: fullCharData },
-      ],
+      coldStorageCharacters: [{ name: 'NdjsonColdChar', coldKey: 'ndjson-key', fullData: fullCharData }],
     })
 
     const srv = await spawnServer()
@@ -425,7 +503,10 @@ describe('ndjson streaming import', () => {
     let offset = 0
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
-        if (offset >= seed.byteLength) { controller.close(); return }
+        if (offset >= seed.byteLength) {
+          controller.close()
+          return
+        }
         const end = Math.min(offset + chunkSize, seed.byteLength)
         const chunk = new Uint8Array(seed.subarray(offset, end))
         offset = end
@@ -438,7 +519,7 @@ describe('ndjson streaming import', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/x-risu-backup',
-        'accept': 'application/x-ndjson',
+        accept: 'application/x-ndjson',
         'content-length': String(seed.byteLength),
       },
       body: body as unknown as BodyInit,
@@ -456,7 +537,6 @@ describe('ndjson streaming import', () => {
     expect(done?.ok).toBe(true)
     expect(heartbeats.length).toBeGreaterThanOrEqual(1)
   })
-
 })
 
 describe('malformed import safety', () => {
@@ -471,8 +551,10 @@ describe('malformed import safety', () => {
     await client.importBackup(createSeedBackup({ characterCount: 1 }))
     const before = normalizeBackup(await client.exportBackup())
     const valid = createSeedBackup({ characterCount: 2 })
-    const invalid = kind === 'truncated' ? valid.subarray(0, Math.floor(valid.length / 2))
-      : encodeBackup([{ name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') }])
+    const invalid =
+      kind === 'truncated'
+        ? valid.subarray(0, Math.floor(valid.length / 2))
+        : encodeBackup([{ name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') }])
 
     if (format === 'ndjson') {
       const result = await importViaNdjson(client, invalid)
@@ -480,7 +562,9 @@ describe('malformed import safety', () => {
       expect(result.done).toBeUndefined()
     } else {
       const response = await client.fetch('/api/backup/import', {
-        method: 'POST', headers: { 'content-type': 'application/x-risu-backup' }, body: new Uint8Array(invalid),
+        method: 'POST',
+        headers: { 'content-type': 'application/x-risu-backup' },
+        body: new Uint8Array(invalid),
       })
       expect(response.ok).toBe(false)
       expect(await response.json()).toMatchObject({ error: expect.any(String) })

@@ -7,12 +7,12 @@ let request: Promise<hubType[]> | undefined
 let expiresAt = 0
 
 export function getRealmPreview(): Promise<hubType[]> {
-    if (!request || Date.now() >= expiresAt) {
-        expiresAt = Infinity
-        request = getRisuHub({ search: '', page: 0, nsfw: false, sort: 'recommended' }).then(cards => {
-            expiresAt = cards.length ? Date.now() + CACHE_DURATION_MS : 0
-            return cards
-        })
-    }
-    return request
+  if (!request || Date.now() >= expiresAt) {
+    expiresAt = Infinity
+    request = getRisuHub({ search: '', page: 0, nsfw: false, sort: 'recommended' }).then(cards => {
+      expiresAt = cards.length ? Date.now() + CACHE_DURATION_MS : 0
+      return cards
+    })
+  }
+  return request
 }

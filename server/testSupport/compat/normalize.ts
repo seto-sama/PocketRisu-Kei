@@ -49,9 +49,7 @@ export function normalizeDatabase(db: Record<string, unknown>): NormalizedDb {
       chaId: String(c.chaId ?? ''),
       chatCount: Array.isArray(c.chats) ? c.chats.length : 0,
       messageCounts: Array.isArray(c.chats)
-        ? c.chats.map((chat: any) =>
-            Array.isArray(chat?.message) ? chat.message.length : 0,
-          )
+        ? c.chats.map((chat: any) => (Array.isArray(chat?.message) ? chat.message.length : 0))
         : [],
       firstMessages: Array.isArray(c.chats)
         ? c.chats.map((chat: any) => {

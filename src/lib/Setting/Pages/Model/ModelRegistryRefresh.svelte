@@ -1,44 +1,44 @@
 <script lang="ts">
-    import { RefreshCwIcon } from '@lucide/svelte'
-    import { language } from 'src/lang'
-    import { syncRemoteRegistry } from 'src/ts/preset/registry'
-    import Button from '../../../UI/components/Button.svelte'
+  import { RefreshCwIcon } from '@lucide/svelte'
+  import { language } from 'src/lang'
+  import { syncRemoteRegistry } from 'src/ts/preset/registry'
+  import Button from '../../../UI/components/Button.svelte'
 
-    let busy = $state(false)
-    let status = $state('')
+  let busy = $state(false)
+  let status = $state('')
 
-    async function refresh() {
-        if (busy) return
-        busy = true
-        status = ''
-        try {
-            // force=true bypasses the cache interval to refresh models.dev; Echo and Plugin are independent.
-            const res = await syncRemoteRegistry(true)
-            if (!res.ok) {
-                status = res.error ? `${language.registrySyncFailed}: ${res.error}` : language.registrySyncFailed
-            } else if (res.changed) {
-                status = language.registrySyncUpdated
-            } else if (res.downloaded) {
-                status = language.registryRefreshed
-            } else {
-                status = language.registrySyncUpToDate
-            }
-        } catch (e) {
-            // syncRemoteRegistry shouldn't throw, but never leave the button stuck.
-            status = `${language.registrySyncFailed}: ${(e as Error).message}`
-        } finally {
-            busy = false
-        }
+  async function refresh() {
+    if (busy) return
+    busy = true
+    status = ''
+    try {
+      // force=true bypasses the cache interval to refresh models.dev; Echo and Plugin are independent.
+      const res = await syncRemoteRegistry(true)
+      if (!res.ok) {
+        status = res.error ? `${language.registrySyncFailed}: ${res.error}` : language.registrySyncFailed
+      } else if (res.changed) {
+        status = language.registrySyncUpdated
+      } else if (res.downloaded) {
+        status = language.registryRefreshed
+      } else {
+        status = language.registrySyncUpToDate
+      }
+    } catch (e) {
+      // syncRemoteRegistry shouldn't throw, but never leave the button stuck.
+      status = `${language.registrySyncFailed}: ${(e as Error).message}`
+    } finally {
+      busy = false
     }
+  }
 </script>
 
 <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-    <div class="flex flex-col min-w-0">
-        <span class="text-sm text-maintext">{language.registryRefresh}</span>
-        <p class="text-xs text-subtext mt-0.5">{status || language.registryRefreshHelp}</p>
-    </div>
-    <Button variant="outline" size="sm" onclick={refresh} disabled={busy} className="shrink-0">
-        <RefreshCwIcon class={busy ? 'animate-spin' : ''} />
-        <span class="ml-1">{busy ? language.registrySyncing : language.registryRefreshNow}</span>
-    </Button>
+  <div class="flex flex-col min-w-0">
+    <span class="text-sm text-maintext">{language.registryRefresh}</span>
+    <p class="text-xs text-subtext mt-0.5">{status || language.registryRefreshHelp}</p>
+  </div>
+  <Button variant="outline" size="sm" onclick={refresh} disabled={busy} className="shrink-0">
+    <RefreshCwIcon class={busy ? 'animate-spin' : ''} />
+    <span class="ml-1">{busy ? language.registrySyncing : language.registryRefreshNow}</span>
+  </Button>
 </div>

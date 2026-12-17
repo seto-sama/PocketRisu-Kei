@@ -1,205 +1,205 @@
 import { describe, expect, it } from 'vitest'
 import type { Chat, Message } from '../../../storage/database.svelte'
 import {
-    beginGenerationMessageProjection,
-    ensureGenerationMessageTarget,
-    setGenerationMessageContent,
+  beginGenerationMessageProjection,
+  ensureGenerationMessageTarget,
+  setGenerationMessageContent,
 } from './chatGenerationTarget'
 
 function chat(message: Message[]): Chat {
-    return { message } as Chat
+  return { message } as Chat
 }
 
 describe('ensureGenerationMessageTarget', () => {
-    it('installs a blank reroll swipe before provider output arrives', () => {
-        const original = {
-            role: 'char',
-            data: 'old answer',
-            chatId: 'assistant-1',
-            swipes: ['old answer'],
-            swipeId: 0,
-        } as Message
-        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
+  it('installs a blank reroll swipe before provider output arrives', () => {
+    const original = {
+      role: 'char',
+      data: 'old answer',
+      chatId: 'assistant-1',
+      swipes: ['old answer'],
+      swipeId: 0,
+    } as Message
+    const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
 
-        const target = beginGenerationMessageProjection(current, {
-            messageChatId: 'generation-1',
-            characterId: 'character-1',
-            rerollSnapshot: {
-                targetMessage: original,
-                targetIndex: 1,
-                trailingMessages: [],
-            },
-        })
-
-        expect(target.message).toMatchObject({
-            data: '',
-            chatId: 'generation-1',
-            swipes: ['old answer', ''],
-            swipeId: 1,
-            isRecovering: true,
-        })
-
-        setGenerationMessageContent(target.message, 'first token')
-        expect(target.message).toMatchObject({
-            data: 'first token',
-            swipes: ['old answer', 'first token'],
-        })
-        expect(target.message.isRecovering).toBeUndefined()
+    const target = beginGenerationMessageProjection(current, {
+      messageChatId: 'generation-1',
+      characterId: 'character-1',
+      rerollSnapshot: {
+        targetMessage: original,
+        targetIndex: 1,
+        trailingMessages: [],
+      },
     })
 
-    it('recreates a placeholder removed by a remote chat refresh', () => {
-        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
-
-        const target = ensureGenerationMessageTarget(current, {
-            messageChatId: 'generation-1',
-            characterId: 'character-1',
-        })
-
-        target.message.data = 'streamed answer'
-        expect(current.message[1]).toMatchObject({
-            role: 'char',
-            data: 'streamed answer',
-            chatId: 'generation-1',
-        })
+    expect(target.message).toMatchObject({
+      data: '',
+      chatId: 'generation-1',
+      swipes: ['old answer', ''],
+      swipeId: 1,
+      isRecovering: true,
     })
 
-    it('replaces a remotely restored reroll branch with one placeholder', () => {
-        const original = {
-            role: 'char',
-            data: 'old answer',
-            chatId: 'assistant-1',
-        } as Message
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-            original,
-            { role: 'user', data: 'trailing comment', chatId: 'comment-1' },
-        ])
+    setGenerationMessageContent(target.message, 'first token')
+    expect(target.message).toMatchObject({
+      data: 'first token',
+      swipes: ['old answer', 'first token'],
+    })
+    expect(target.message.isRecovering).toBeUndefined()
+  })
 
-        const target = ensureGenerationMessageTarget(current, {
-            messageChatId: 'generation-1',
-            characterId: 'character-1',
-            rerollSnapshot: {
-                targetMessage: original,
-                targetIndex: 1,
-                trailingMessages: [current.message[2]],
-            },
-        })
+  it('recreates a placeholder removed by a remote chat refresh', () => {
+    const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
 
-        expect(target.index).toBe(1)
-        expect(current.message).toHaveLength(2)
-        expect(current.message[1]).toMatchObject({
-            data: '',
-            chatId: 'generation-1',
-        })
+    const target = ensureGenerationMessageTarget(current, {
+      messageChatId: 'generation-1',
+      characterId: 'character-1',
     })
 
-    it('commits reroll content into the selected swipe', () => {
-        const original = {
-            role: 'char',
-            data: 'old answer',
-            chatId: 'assistant-1',
-            time: 100,
-            generationInfo: { generationId: 'assistant-1', model: 'old-model' },
-            promptInfo: { promptName: 'old-preset' },
-            swipes: ['first answer', 'old answer'],
-            swipeId: 1,
-        } as Message
-        const current = chat([original])
-        const target = ensureGenerationMessageTarget(current, {
-            messageChatId: 'generation-1',
-            characterId: 'character-1',
-            generationInfo: { generationId: 'generation-1', model: 'new-model' },
-            promptInfo: { promptName: 'new-preset' },
-            rerollSnapshot: {
-                targetMessage: original,
-                targetIndex: 0,
-                trailingMessages: [],
-            },
-        })
+    target.message.data = 'streamed answer'
+    expect(current.message[1]).toMatchObject({
+      role: 'char',
+      data: 'streamed answer',
+      chatId: 'generation-1',
+    })
+  })
 
-        setGenerationMessageContent(target.message, 'new answer')
+  it('replaces a remotely restored reroll branch with one placeholder', () => {
+    const original = {
+      role: 'char',
+      data: 'old answer',
+      chatId: 'assistant-1',
+    } as Message
+    const current = chat([
+      { role: 'user', data: 'hello', chatId: 'user-1' },
+      original,
+      { role: 'user', data: 'trailing comment', chatId: 'comment-1' },
+    ])
 
-        expect(current.message).toHaveLength(1)
-        expect(current.message[0]).toMatchObject({
-            data: 'new answer',
-            swipes: ['first answer', 'old answer', 'new answer'],
-            swipeId: 2,
-            chatId: 'generation-1',
-            swipeMetadata: [
-                {},
-                {
-                    chatId: 'assistant-1',
-                    time: 100,
-                    generationInfo: { generationId: 'assistant-1', model: 'old-model' },
-                    promptInfo: { promptName: 'old-preset' },
-                },
-                {
-                    chatId: 'generation-1',
-                    generationInfo: { generationId: 'generation-1', model: 'new-model' },
-                    promptInfo: { promptName: 'new-preset' },
-                },
-            ],
-        })
+    const target = ensureGenerationMessageTarget(current, {
+      messageChatId: 'generation-1',
+      characterId: 'character-1',
+      rerollSnapshot: {
+        targetMessage: original,
+        targetIndex: 1,
+        trailingMessages: [current.message[2]],
+      },
     })
 
-    it('preserves an existing diagnostic context for every swipe', () => {
-        const original = {
-            role: 'char',
-            data: 'second answer',
-            chatId: 'generation-2',
-            swipes: ['first answer', 'second answer'],
-            swipeId: 1,
-            swipeMetadata: [
-                { chatId: 'generation-1', generationInfo: { generationId: 'generation-1' } },
-                { chatId: 'generation-2', generationInfo: { generationId: 'generation-2' } },
-            ],
-        } as Message
-        const current = chat([original])
+    expect(target.index).toBe(1)
+    expect(current.message).toHaveLength(2)
+    expect(current.message[1]).toMatchObject({
+      data: '',
+      chatId: 'generation-1',
+    })
+  })
 
-        ensureGenerationMessageTarget(current, {
-            messageChatId: 'generation-3',
-            characterId: 'character-1',
-            generationInfo: { generationId: 'generation-3' },
-            rerollSnapshot: {
-                targetMessage: original,
-                targetIndex: 0,
-                trailingMessages: [],
-            },
-        })
-
-        expect(current.message[0].swipeMetadata?.map(metadata => metadata.chatId)).toEqual([
-            'generation-1',
-            'generation-2',
-            'generation-3',
-        ])
+  it('commits reroll content into the selected swipe', () => {
+    const original = {
+      role: 'char',
+      data: 'old answer',
+      chatId: 'assistant-1',
+      time: 100,
+      generationInfo: { generationId: 'assistant-1', model: 'old-model' },
+      promptInfo: { promptName: 'old-preset' },
+      swipes: ['first answer', 'old answer'],
+      swipeId: 1,
+    } as Message
+    const current = chat([original])
+    const target = ensureGenerationMessageTarget(current, {
+      messageChatId: 'generation-1',
+      characterId: 'character-1',
+      generationInfo: { generationId: 'generation-1', model: 'new-model' },
+      promptInfo: { promptName: 'new-preset' },
+      rerollSnapshot: {
+        targetMessage: original,
+        targetIndex: 0,
+        trailingMessages: [],
+      },
     })
 
-    it('maps legacy message diagnostics to the last swipe, not the selected swipe', () => {
-        const original = {
-            role: 'char',
-            data: 'first answer',
-            chatId: 'generation-2',
-            generationInfo: { generationId: 'generation-2', inputTokens: 200 },
-            swipes: ['first answer', 'second answer'],
-            swipeId: 0,
-        } as Message
-        const current = chat([original])
+    setGenerationMessageContent(target.message, 'new answer')
 
-        ensureGenerationMessageTarget(current, {
-            messageChatId: 'generation-3',
-            characterId: 'character-1',
-            generationInfo: { generationId: 'generation-3', inputTokens: 300 },
-            rerollSnapshot: {
-                targetMessage: original,
-                targetIndex: 0,
-                trailingMessages: [],
-            },
-        })
-
-        expect(current.message[0].swipeMetadata).toMatchObject([
-            {},
-            { generationInfo: { generationId: 'generation-2', inputTokens: 200 } },
-            { generationInfo: { generationId: 'generation-3', inputTokens: 300 } },
-        ])
+    expect(current.message).toHaveLength(1)
+    expect(current.message[0]).toMatchObject({
+      data: 'new answer',
+      swipes: ['first answer', 'old answer', 'new answer'],
+      swipeId: 2,
+      chatId: 'generation-1',
+      swipeMetadata: [
+        {},
+        {
+          chatId: 'assistant-1',
+          time: 100,
+          generationInfo: { generationId: 'assistant-1', model: 'old-model' },
+          promptInfo: { promptName: 'old-preset' },
+        },
+        {
+          chatId: 'generation-1',
+          generationInfo: { generationId: 'generation-1', model: 'new-model' },
+          promptInfo: { promptName: 'new-preset' },
+        },
+      ],
     })
+  })
+
+  it('preserves an existing diagnostic context for every swipe', () => {
+    const original = {
+      role: 'char',
+      data: 'second answer',
+      chatId: 'generation-2',
+      swipes: ['first answer', 'second answer'],
+      swipeId: 1,
+      swipeMetadata: [
+        { chatId: 'generation-1', generationInfo: { generationId: 'generation-1' } },
+        { chatId: 'generation-2', generationInfo: { generationId: 'generation-2' } },
+      ],
+    } as Message
+    const current = chat([original])
+
+    ensureGenerationMessageTarget(current, {
+      messageChatId: 'generation-3',
+      characterId: 'character-1',
+      generationInfo: { generationId: 'generation-3' },
+      rerollSnapshot: {
+        targetMessage: original,
+        targetIndex: 0,
+        trailingMessages: [],
+      },
+    })
+
+    expect(current.message[0].swipeMetadata?.map(metadata => metadata.chatId)).toEqual([
+      'generation-1',
+      'generation-2',
+      'generation-3',
+    ])
+  })
+
+  it('maps legacy message diagnostics to the last swipe, not the selected swipe', () => {
+    const original = {
+      role: 'char',
+      data: 'first answer',
+      chatId: 'generation-2',
+      generationInfo: { generationId: 'generation-2', inputTokens: 200 },
+      swipes: ['first answer', 'second answer'],
+      swipeId: 0,
+    } as Message
+    const current = chat([original])
+
+    ensureGenerationMessageTarget(current, {
+      messageChatId: 'generation-3',
+      characterId: 'character-1',
+      generationInfo: { generationId: 'generation-3', inputTokens: 300 },
+      rerollSnapshot: {
+        targetMessage: original,
+        targetIndex: 0,
+        trailingMessages: [],
+      },
+    })
+
+    expect(current.message[0].swipeMetadata).toMatchObject([
+      {},
+      { generationInfo: { generationId: 'generation-2', inputTokens: 200 } },
+      { generationInfo: { generationId: 'generation-3', inputTokens: 300 } },
+    ])
+  })
 })

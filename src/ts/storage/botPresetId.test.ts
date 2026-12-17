@@ -7,14 +7,14 @@ import { downloadFile } from '../download'
 import { notifySuccess } from '../alert.svelte'
 
 vi.mock('../stores.svelte', () => ({
-    DBState: { db: {} },
-    selIdState: { selId: -1 },
+  DBState: { db: {} },
+  selIdState: { selId: -1 },
 }))
 
 vi.mock('../globalApi.svelte', () => ({
-    forageStorage: { realStorage: null, encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
-    requestImmediateSave: vi.fn(async () => {}),
-    saveAsset: () => Promise.resolve(''),
+  forageStorage: { realStorage: null, encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
+  requestImmediateSave: vi.fn(async () => {}),
+  saveAsset: () => Promise.resolve(''),
 }))
 
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
@@ -22,259 +22,259 @@ vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 
 vi.mock('../alert.svelte', () => ({
-    notifySuccess: vi.fn(),
-    alertError: () => {},
+  notifySuccess: vi.fn(),
+  alertError: () => {},
 }))
 
 vi.mock('../../lang', () => ({
-    language: {},
-    changeLanguage: () => {},
+  language: {},
+  changeLanguage: () => {},
 }))
 
 const {
-    applyHypaPresetIntegration,
-    createBotPresetTemplate,
-    changeToPreset,
-    copyPreset,
-    getActiveBotPreset,
-    saveCurrentPreset,
-    setDatabase,
-    setDatabaseLite,
-    setPreset,
+  applyHypaPresetIntegration,
+  createBotPresetTemplate,
+  changeToPreset,
+  copyPreset,
+  getActiveBotPreset,
+  saveCurrentPreset,
+  setDatabase,
+  setDatabaseLite,
+  setPreset,
 } = databaseModule
 
 function makePreset(id: string, name: string) {
-    return { ...createBotPresetTemplate(), id, name }
+  return { ...createBotPresetTemplate(), id, name }
 }
 
 beforeEach(() => {
-    const db = {
-        botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B'), makePreset('id-c', 'C')],
-        activePromptPresetId: 'id-b',
-    } as databaseModule.Database
-    setDatabase(db)
-    vi.clearAllMocks()
+  const db = {
+    botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B'), makePreset('id-c', 'C')],
+    activePromptPresetId: 'id-b',
+  } as databaseModule.Database
+  setDatabase(db)
+  vi.clearAllMocks()
 })
 
 describe('createBotPresetTemplate', () => {
-    test('creates independent presets with their own IDs', () => {
-        const a = createBotPresetTemplate()
-        const b = createBotPresetTemplate()
-        expect(a.id).toBeTruthy()
-        expect(a.id).not.toBe(b.id)
-        a.formatingOrder.length = 0
-        expect(b.formatingOrder.length).toBeGreaterThan(0)
-        expect(a).not.toHaveProperty('aiModel')
-        expect(a).not.toHaveProperty('subModel')
-    })
+  test('creates independent presets with their own IDs', () => {
+    const a = createBotPresetTemplate()
+    const b = createBotPresetTemplate()
+    expect(a.id).toBeTruthy()
+    expect(a.id).not.toBe(b.id)
+    a.formatingOrder.length = 0
+    expect(b.formatingOrder.length).toBeGreaterThan(0)
+    expect(a).not.toHaveProperty('aiModel')
+    expect(a).not.toHaveProperty('subModel')
+  })
 })
 
 describe('legacy prompt-preset model fields', () => {
-    test('does not apply main or sub model selection from a prompt preset', () => {
-        const db: any = {}
-        setDatabase(db)
-        db.aiModel = 'current-main'
-        db.subModel = 'current-sub'
+  test('does not apply main or sub model selection from a prompt preset', () => {
+    const db: any = {}
+    setDatabase(db)
+    db.aiModel = 'current-main'
+    db.subModel = 'current-sub'
 
-        setPreset(db, {
-            ...makePreset('legacy', 'Legacy'),
-            aiModel: 'legacy-main',
-            subModel: 'legacy-sub',
-        } as any)
+    setPreset(db, {
+      ...makePreset('legacy', 'Legacy'),
+      aiModel: 'legacy-main',
+      subModel: 'legacy-sub',
+    } as any)
 
-        expect(db.aiModel).toBe('current-main')
-        expect(db.subModel).toBe('current-sub')
-    })
+    expect(db.aiModel).toBe('current-main')
+    expect(db.subModel).toBe('current-sub')
+  })
 
-    test('preserves unknown serialized fields without replacing their values', () => {
-        const db: any = {
-            botPresets: [
-                {
-                    ...makePreset('legacy', 'Legacy'),
-                    aiModel: 'legacy-main',
-                    subModel: 'legacy-sub',
-                    futureField: { enabled: true },
-                },
-            ],
-            activePromptPresetId: 'legacy',
-        }
-        setDatabase(db)
-        db.aiModel = 'current-main'
-        db.subModel = 'current-sub'
-        saveCurrentPreset()
+  test('preserves unknown serialized fields without replacing their values', () => {
+    const db: any = {
+      botPresets: [
+        {
+          ...makePreset('legacy', 'Legacy'),
+          aiModel: 'legacy-main',
+          subModel: 'legacy-sub',
+          futureField: { enabled: true },
+        },
+      ],
+      activePromptPresetId: 'legacy',
+    }
+    setDatabase(db)
+    db.aiModel = 'current-main'
+    db.subModel = 'current-sub'
+    saveCurrentPreset()
 
-        expect(db.botPresets[0].aiModel).toBe('legacy-main')
-        expect(db.botPresets[0].subModel).toBe('legacy-sub')
-        expect(db.botPresets[0].futureField).toEqual({ enabled: true })
-    })
+    expect(db.botPresets[0].aiModel).toBe('legacy-main')
+    expect(db.botPresets[0].subModel).toBe('legacy-sub')
+    expect(db.botPresets[0].futureField).toEqual({ enabled: true })
+  })
 })
 
 test('resets fields missing from an older prompt preset to defaults', () => {
-    const db = DBState.db
-    Object.assign(db, { temperature: 20, maxResponse: 999, top_k: 40, min_p: 0.1 })
+  const db = DBState.db
+  Object.assign(db, { temperature: 20, maxResponse: 999, top_k: 40, min_p: 0.1 })
 
-    setPreset(db, { id: 'old', name: 'Old' } as databaseModule.botPreset)
+  setPreset(db, { id: 'old', name: 'Old' } as databaseModule.botPreset)
 
-    expect(db).toMatchObject({
-        temperature: 80,
-        maxResponse: 500,
-        top_k: 0,
-        min_p: 0,
-    })
+  expect(db).toMatchObject({
+    temperature: 80,
+    maxResponse: 500,
+    top_k: 0,
+    min_p: 0,
+  })
 })
 
 describe('active prompt preset IDs', () => {
-    test('keeps the selected preset through reorder, edits, and duplication', () => {
-        DBState.db.botPresets = [DBState.db.botPresets[2], DBState.db.botPresets[0], DBState.db.botPresets[1]]
-        DBState.db.mainPrompt = 'edited prompt for B'
+  test('keeps the selected preset through reorder, edits, and duplication', () => {
+    DBState.db.botPresets = [DBState.db.botPresets[2], DBState.db.botPresets[0], DBState.db.botPresets[1]]
+    DBState.db.mainPrompt = 'edited prompt for B'
 
-        saveCurrentPreset()
+    saveCurrentPreset()
 
-        expect(DBState.db.activePromptPresetId).toBe('id-b')
-        expect(getActiveBotPreset()?.id).toBe('id-b')
-        expect(DBState.db.botPresets.find(preset => preset.id === 'id-b').mainPrompt).toBe('edited prompt for B')
-        expect(DBState.db.botPresets.find(preset => preset.id === 'id-a').mainPrompt).not.toBe('edited prompt for B')
+    expect(DBState.db.activePromptPresetId).toBe('id-b')
+    expect(getActiveBotPreset()?.id).toBe('id-b')
+    expect(DBState.db.botPresets.find(preset => preset.id === 'id-b').mainPrompt).toBe('edited prompt for B')
+    expect(DBState.db.botPresets.find(preset => preset.id === 'id-a').mainPrompt).not.toBe('edited prompt for B')
 
-        const copyId = copyPreset(2)
-        expect(copyId).toBeTruthy()
-        expect(copyId).not.toBe('id-b')
-        changeToPreset(copyId!)
-        expect(DBState.db.activePromptPresetId).toBe(copyId)
-        expect(DBState.db.mainPrompt).toBe('edited prompt for B')
-    })
+    const copyId = copyPreset(2)
+    expect(copyId).toBeTruthy()
+    expect(copyId).not.toBe('id-b')
+    changeToPreset(copyId!)
+    expect(DBState.db.activePromptPresetId).toBe(copyId)
+    expect(DBState.db.mainPrompt).toBe('edited prompt for B')
+  })
 
-    test('skips saving when the selected preset was deleted', () => {
-        const otherPresetsBefore = DBState.db.botPresets
-            .filter(preset => preset.id !== 'id-b')
-            .map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))
-        DBState.db.botPresets = DBState.db.botPresets.filter(preset => preset.id !== 'id-b')
-        DBState.db.mainPrompt = 'orphaned root edit'
+  test('skips saving when the selected preset was deleted', () => {
+    const otherPresetsBefore = DBState.db.botPresets
+      .filter(preset => preset.id !== 'id-b')
+      .map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))
+    DBState.db.botPresets = DBState.db.botPresets.filter(preset => preset.id !== 'id-b')
+    DBState.db.mainPrompt = 'orphaned root edit'
 
-        saveCurrentPreset()
+    saveCurrentPreset()
 
-        expect(getActiveBotPreset()).toBeNull()
-        expect(DBState.db.botPresets.map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))).toEqual(
-            otherPresetsBefore,
-        )
-    })
+    expect(getActiveBotPreset()).toBeNull()
+    expect(DBState.db.botPresets.map(preset => ({ id: preset.id, mainPrompt: preset.mainPrompt }))).toEqual(
+      otherPresetsBefore,
+    )
+  })
 
-    test('validates a target before saving and preserves edits when switching or reselecting', () => {
-        DBState.db.mainPrompt = 'edited prompt for B'
+  test('validates a target before saving and preserves edits when switching or reselecting', () => {
+    DBState.db.mainPrompt = 'edited prompt for B'
 
-        changeToPreset('missing')
-        expect(DBState.db.activePromptPresetId).toBe('id-b')
-        expect(getActiveBotPreset()?.mainPrompt).not.toBe('edited prompt for B')
+    changeToPreset('missing')
+    expect(DBState.db.activePromptPresetId).toBe('id-b')
+    expect(getActiveBotPreset()?.mainPrompt).not.toBe('edited prompt for B')
 
-        changeToPreset('id-c')
-        expect(DBState.db.activePromptPresetId).toBe('id-c')
-        expect(DBState.db.botPresets.find(preset => preset.id === 'id-b').mainPrompt).toBe('edited prompt for B')
+    changeToPreset('id-c')
+    expect(DBState.db.activePromptPresetId).toBe('id-c')
+    expect(DBState.db.botPresets.find(preset => preset.id === 'id-b').mainPrompt).toBe('edited prompt for B')
 
-        DBState.db.mainPrompt = 'edited prompt for C'
-        changeToPreset('id-c')
-        expect(DBState.db.activePromptPresetId).toBe('id-c')
-        expect(DBState.db.mainPrompt).toBe('edited prompt for C')
-        expect(DBState.db.botPresets.find(preset => preset.id === 'id-c').mainPrompt).toBe('edited prompt for C')
-    })
+    DBState.db.mainPrompt = 'edited prompt for C'
+    changeToPreset('id-c')
+    expect(DBState.db.activePromptPresetId).toBe('id-c')
+    expect(DBState.db.mainPrompt).toBe('edited prompt for C')
+    expect(DBState.db.botPresets.find(preset => preset.id === 'id-c').mainPrompt).toBe('edited prompt for C')
+  })
 })
 
 test('exports an edited preset snapshot without waiting for unrelated database saves', async () => {
-    let finishEncoding!: () => void
-    vi.mocked(forageStorage.encodeFile).mockImplementationOnce(async (_format, preset) => {
-        await new Promise<void>(resolve => {
-            finishEncoding = resolve
-        })
-        return new TextEncoder().encode(JSON.stringify(preset))
+  let finishEncoding!: () => void
+  vi.mocked(forageStorage.encodeFile).mockImplementationOnce(async (_format, preset) => {
+    await new Promise<void>(resolve => {
+      finishEncoding = resolve
     })
-    DBState.db.mainPrompt = 'prompt at export'
-    const pending = exportPreset('prompt', 1)
-    expect(requestImmediateSave).not.toHaveBeenCalled()
-    expect(downloadFile).not.toHaveBeenCalled()
-    expect(notifySuccess).not.toHaveBeenCalled()
+    return new TextEncoder().encode(JSON.stringify(preset))
+  })
+  DBState.db.mainPrompt = 'prompt at export'
+  const pending = exportPreset('prompt', 1)
+  expect(requestImmediateSave).not.toHaveBeenCalled()
+  expect(downloadFile).not.toHaveBeenCalled()
+  expect(notifySuccess).not.toHaveBeenCalled()
 
-    DBState.db.botPresets = [DBState.db.botPresets[2], DBState.db.botPresets[0], DBState.db.botPresets[1]]
-    DBState.db.mainPrompt = 'later edit'
-    saveCurrentPreset()
-    finishEncoding()
-    await pending
+  DBState.db.botPresets = [DBState.db.botPresets[2], DBState.db.botPresets[0], DBState.db.botPresets[1]]
+  DBState.db.mainPrompt = 'later edit'
+  saveCurrentPreset()
+  finishEncoding()
+  await pending
 
-    const [name, data] = vi.mocked(downloadFile).mock.calls[0]
-    expect(name).toBe('B_preset.risup')
-    expect(JSON.parse(new TextDecoder().decode(data as Uint8Array))).toMatchObject({
-        id: 'id-b',
-        name: 'B',
-        mainPrompt: 'prompt at export',
-    })
-    expect(getActiveBotPreset()?.mainPrompt).toBe('later edit')
+  const [name, data] = vi.mocked(downloadFile).mock.calls[0]
+  expect(name).toBe('B_preset.risup')
+  expect(JSON.parse(new TextDecoder().decode(data as Uint8Array))).toMatchObject({
+    id: 'id-b',
+    name: 'B',
+    mainPrompt: 'prompt at export',
+  })
+  expect(getActiveBotPreset()?.mainPrompt).toBe('later edit')
 })
 
 describe('prompt preset Hypa integration', () => {
-    function setup() {
-        const db: any = {}
-        setDatabase(db)
-        db.hypaV3Presets = [{ name: 'Default' }, { name: 'Story memory' }, { name: 'Story memory' }]
-        db.hypaV3PresetId = 0
-        return db
-    }
+  function setup() {
+    const db: any = {}
+    setDatabase(db)
+    db.hypaV3Presets = [{ name: 'Default' }, { name: 'Story memory' }, { name: 'Story memory' }]
+    db.hypaV3PresetId = 0
+    return db
+  }
 
-    test('persists the link and selects the first matching memory preset when switching back', () => {
-        const db = setup()
-        db.hypaPresetIntegration = 'Story memory'
-        saveCurrentPreset()
-        const saved = getActiveBotPreset()!
-        expect(saved.hypaPresetIntegration).toBe('Story memory')
+  test('persists the link and selects the first matching memory preset when switching back', () => {
+    const db = setup()
+    db.hypaPresetIntegration = 'Story memory'
+    saveCurrentPreset()
+    const saved = getActiveBotPreset()!
+    expect(saved.hypaPresetIntegration).toBe('Story memory')
 
-        setPreset(db, { ...makePreset('other', 'Other'), hypaPresetIntegration: 'Default' })
-        expect(db.hypaV3PresetId).toBe(0)
-        setPreset(db, saved)
-        expect(db.hypaV3PresetId).toBe(1)
-    })
+    setPreset(db, { ...makePreset('other', 'Other'), hypaPresetIntegration: 'Default' })
+    expect(db.hypaV3PresetId).toBe(0)
+    setPreset(db, saved)
+    expect(db.hypaV3PresetId).toBe(1)
+  })
 
-    test.each(['', 'Missing', 'story memory', ' Story memory', undefined])(
-        'keeps the selected memory preset for an empty or unmatched link (%s)',
-        name => {
-            const db = setup()
-            db.hypaV3PresetId = 1
-            db.hypaPresetIntegration = 'Default'
-            setPreset(db, { ...makePreset('other', 'Other'), hypaPresetIntegration: name })
-            expect(db.hypaV3PresetId).toBe(1)
-            expect(db.hypaPresetIntegration).toBe(name ?? '')
-        },
-    )
+  test.each(['', 'Missing', 'story memory', ' Story memory', undefined])(
+    'keeps the selected memory preset for an empty or unmatched link (%s)',
+    name => {
+      const db = setup()
+      db.hypaV3PresetId = 1
+      db.hypaPresetIntegration = 'Default'
+      setPreset(db, { ...makePreset('other', 'Other'), hypaPresetIntegration: name })
+      expect(db.hypaV3PresetId).toBe(1)
+      expect(db.hypaPresetIntegration).toBe(name ?? '')
+    },
+  )
 
-    test('applies an edited name without enabling memory', () => {
-        const db = setup()
-        db.hypaV3 = false
-        db.hypaPresetIntegration = 'Story memory'
-        applyHypaPresetIntegration(db)
-        expect(db.hypaV3PresetId).toBe(1)
-        expect(db.hypaV3).toBe(false)
-    })
+  test('applies an edited name without enabling memory', () => {
+    const db = setup()
+    db.hypaV3 = false
+    db.hypaPresetIntegration = 'Story memory'
+    applyHypaPresetIntegration(db)
+    expect(db.hypaV3PresetId).toBe(1)
+    expect(db.hypaV3).toBe(false)
+  })
 })
 
 describe('prompt preset selection normalization', () => {
-    test.each([
-        { kind: 'full', install: setDatabase },
-        { kind: 'lite', install: setDatabaseLite },
-    ])('$kind install normalizes absent, empty, and dangling selection IDs', ({ install }) => {
-        const makeDatabase = (selection?: string) =>
-            ({
-                botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B')],
-                ...(selection === undefined ? {} : { activePromptPresetId: selection }),
-            }) as any
+  test.each([
+    { kind: 'full', install: setDatabase },
+    { kind: 'lite', install: setDatabaseLite },
+  ])('$kind install normalizes absent, empty, and dangling selection IDs', ({ install }) => {
+    const makeDatabase = (selection?: string) =>
+      ({
+        botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B')],
+        ...(selection === undefined ? {} : { activePromptPresetId: selection }),
+      }) as any
 
-        const missingSelection = makeDatabase()
-        missingSelection.botPresetsId = 1
-        install(missingSelection)
-        expect(missingSelection.activePromptPresetId).toBe('id-a')
-        expect(missingSelection).not.toHaveProperty('botPresetsId')
+    const missingSelection = makeDatabase()
+    missingSelection.botPresetsId = 1
+    install(missingSelection)
+    expect(missingSelection.activePromptPresetId).toBe('id-a')
+    expect(missingSelection).not.toHaveProperty('botPresetsId')
 
-        const noSelection = makeDatabase('')
-        install(noSelection)
-        expect(noSelection.activePromptPresetId).toBe('')
+    const noSelection = makeDatabase('')
+    install(noSelection)
+    expect(noSelection.activePromptPresetId).toBe('')
 
-        const danglingSelection = makeDatabase('deleted-id')
-        install(danglingSelection)
-        expect(danglingSelection.activePromptPresetId).toBe('')
-        expect(danglingSelection.botPresets.map(preset => preset.id)).toEqual(['id-a', 'id-b'])
-    })
+    const danglingSelection = makeDatabase('deleted-id')
+    install(danglingSelection)
+    expect(danglingSelection.activePromptPresetId).toBe('')
+    expect(danglingSelection.botPresets.map(preset => preset.id)).toEqual(['id-a', 'id-b'])
+  })
 })

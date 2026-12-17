@@ -1,5 +1,5 @@
 export function wrapRevenantLua(code: string): string {
-    return `
+  return `
 json = require 'json'
 
 -- Parentheses keep a missing value as one nil, as json.decode returned.

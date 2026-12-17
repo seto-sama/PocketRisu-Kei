@@ -4,68 +4,68 @@ export type RevenantAuxiliaryResultPolicy = 'automatic' | 'caller' | 'retain-suc
 
 // `retain-success` leaves the final success for its domain to commit; failures and superseded attempts are cleaned.
 export function auxiliaryResultJobIdsToConsume(
-    policy: RevenantAuxiliaryResultPolicy,
-    responseType: 'success' | 'fail' | 'streaming' | 'multiline',
-    jobIds: Iterable<string>,
+  policy: RevenantAuxiliaryResultPolicy,
+  responseType: 'success' | 'fail' | 'streaming' | 'multiline',
+  jobIds: Iterable<string>,
 ): string[] {
-    const ids = [...new Set(jobIds)]
-    if (policy === 'automatic') return ids
-    if (policy === 'caller') return []
-    if (responseType === 'fail') return ids
-    if (responseType === 'success') return ids.slice(0, -1)
-    return []
+  const ids = [...new Set(jobIds)]
+  if (policy === 'automatic') return ids
+  if (policy === 'caller') return []
+  if (responseType === 'fail') return ids
+  if (responseType === 'success') return ids.slice(0, -1)
+  return []
 }
 
 export async function consumeRevenantAuxiliaryResults(jobIds: Iterable<string>): Promise<void> {
-    await Promise.all([...new Set(jobIds)].map(jobId => consumeRecoverableAuxiliaryGeneration(jobId)))
+  await Promise.all([...new Set(jobIds)].map(jobId => consumeRecoverableAuxiliaryGeneration(jobId)))
 }
 
 // Consume only after EOF; cancellation and decode errors are left to cancellation or recovery.
 export function consumeOnStreamCompletion<T>(
-    source: ReadableStream<T>,
-    consume: (last?: T) => Promise<void>,
+  source: ReadableStream<T>,
+  consume: (last?: T) => Promise<void>,
 ): ReadableStream<T> {
-    let reader: ReadableStreamDefaultReader<T> | undefined
-    let consumed = false
-    let last: T | undefined
+  let reader: ReadableStreamDefaultReader<T> | undefined
+  let consumed = false
+  let last: T | undefined
 
-    const consumeOnce = async () => {
-        if (consumed) return
-        consumed = true
-        await consume(last)
-    }
+  const consumeOnce = async () => {
+    if (consumed) return
+    consumed = true
+    await consume(last)
+  }
 
-    return new ReadableStream<T>({
-        start() {
-            reader = source.getReader()
-        },
-        async pull(controller) {
-            try {
-                const item = await reader!.read()
-                if (item.done) {
-                    reader!.releaseLock()
-                    reader = undefined
-                    await consumeOnce()
-                    controller.close()
-                    return
-                }
-                last = item.value
-                controller.enqueue(item.value)
-            } catch (error) {
-                reader?.releaseLock()
-                reader = undefined
-                controller.error(error)
-            }
-        },
-        async cancel(reason) {
-            const activeReader = reader
-            reader = undefined
-            if (!activeReader) return
-            try {
-                await activeReader.cancel(reason)
-            } finally {
-                activeReader.releaseLock()
-            }
-        },
-    })
+  return new ReadableStream<T>({
+    start() {
+      reader = source.getReader()
+    },
+    async pull(controller) {
+      try {
+        const item = await reader!.read()
+        if (item.done) {
+          reader!.releaseLock()
+          reader = undefined
+          await consumeOnce()
+          controller.close()
+          return
+        }
+        last = item.value
+        controller.enqueue(item.value)
+      } catch (error) {
+        reader?.releaseLock()
+        reader = undefined
+        controller.error(error)
+      }
+    },
+    async cancel(reason) {
+      const activeReader = reader
+      reader = undefined
+      if (!activeReader) return
+      try {
+        await activeReader.cancel(reason)
+      } finally {
+        activeReader.releaseLock()
+      }
+    },
+  })
 }

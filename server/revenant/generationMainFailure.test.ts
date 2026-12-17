@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('server-owned main generation terminal state', () => {
-    it('keeps the workflow active so a failed provider round can be retried', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-main-failure-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it('keeps the workflow active so a failed provider round can be retried', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-main-failure-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1',
@@ -37,40 +37,40 @@ describe('server-owned main generation terminal state', () => {
                 jobs: db.listGenerationWorkflowJobs('workflow-1'),
             }));
         `
-        try {
-            const result = JSON.parse(execFileSync(
-                process.execPath,
-                [...workingSaveDirArgs, '-e', script, databaseModule],
-                { cwd: workingDirectory, encoding: 'utf8' },
-            ))
-            expect(result.afterFailure.status).toBe('active')
-            expect(result.afterFailure.steps[0]).toMatchObject({
-                key: 'model.main',
-                status: 'failed',
-                metadata: { error: 'provider exploded' },
-            })
-            expect(result.afterFailure.steps[1]).toMatchObject({ status: 'pending' })
-            expect(result.workflow.status).toBe('active')
-            expect(result.workflow.steps[0]).toMatchObject({
-                key: 'model.main',
-                status: 'waiting_job',
-            })
-            expect(result.jobs[0]).toMatchObject({
-                status: 'failed',
-                finishReason: 'upstream_error',
-            })
-            expect(result.jobs[0].materializedAt).toBeTypeOf('number')
-            expect(result.jobs[1]).toMatchObject({ status: 'queued' })
-        }
-        finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const result = JSON.parse(
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
+          cwd: workingDirectory,
+          encoding: 'utf8',
+        }),
+      )
+      expect(result.afterFailure.status).toBe('active')
+      expect(result.afterFailure.steps[0]).toMatchObject({
+        key: 'model.main',
+        status: 'failed',
+        metadata: { error: 'provider exploded' },
+      })
+      expect(result.afterFailure.steps[1]).toMatchObject({ status: 'pending' })
+      expect(result.workflow.status).toBe('active')
+      expect(result.workflow.steps[0]).toMatchObject({
+        key: 'model.main',
+        status: 'waiting_job',
+      })
+      expect(result.jobs[0]).toMatchObject({
+        status: 'failed',
+        finishReason: 'upstream_error',
+      })
+      expect(result.jobs[0].materializedAt).toBeTypeOf('number')
+      expect(result.jobs[1]).toMatchObject({ status: 'queued' })
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 
-    it('acknowledges an older terminal room job before a new workflow starts', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-terminal-room-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it('acknowledges an older terminal room job before a new workflow starts', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-terminal-room-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1',
@@ -91,18 +91,18 @@ describe('server-owned main generation terminal state', () => {
             const after = db.getGenerationJob('job-1', false);
             process.stdout.write(JSON.stringify({ before, changed, after }));
         `
-        try {
-            const result = JSON.parse(execFileSync(
-                process.execPath,
-                [...workingSaveDirArgs, '-e', script, databaseModule],
-                { cwd: workingDirectory, encoding: 'utf8' },
-            ))
-            expect(result.before.materializedAt).toBeNull()
-            expect(result.changed).toBe(1)
-            expect(result.after.materializedAt).toBeTypeOf('number')
-        }
-        finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const result = JSON.parse(
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
+          cwd: workingDirectory,
+          encoding: 'utf8',
+        }),
+      )
+      expect(result.before.materializedAt).toBeNull()
+      expect(result.changed).toBe(1)
+      expect(result.after.materializedAt).toBeTypeOf('number')
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 })

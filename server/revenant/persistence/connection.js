@@ -1,25 +1,25 @@
-import { openDatabase, walPragmas } from '../../sqlite.js';
-import { migrateGenerationDatabase } from '../../migrations/generationSchema.js';
-import path from 'node:path';
-import fs from 'node:fs';
-import { recoverInterruptedGenerationWork } from './restart.js';
-import { getSaveDir } from '../../saveDir.js';
+import { openDatabase, walPragmas } from '../../sqlite.js'
+import { migrateGenerationDatabase } from '../../migrations/generationSchema.js'
+import path from 'node:path'
+import fs from 'node:fs'
+import { recoverInterruptedGenerationWork } from './restart.js'
+import { getSaveDir } from '../../saveDir.js'
 
-const saveDir = getSaveDir();
+const saveDir = getSaveDir()
 if (!fs.existsSync(saveDir)) {
-    fs.mkdirSync(saveDir, { recursive: true });
+  fs.mkdirSync(saveDir, { recursive: true })
 }
 
-const revenantDir = path.join(saveDir, 'revenant');
-fs.mkdirSync(revenantDir, { recursive: true });
-const dbPath = path.join(revenantDir, 'revenant.db');
-const db = openDatabase(dbPath);
+const revenantDir = path.join(saveDir, 'revenant')
+fs.mkdirSync(revenantDir, { recursive: true })
+const dbPath = path.join(revenantDir, 'revenant.db')
+const db = openDatabase(dbPath)
 
-db.exec(walPragmas('main', 'FULL'));
+db.exec(walPragmas('main', 'FULL'))
 
 // The view is rebuilt below so it never blocks a schema change.
-db.exec('DROP VIEW IF EXISTS phaesphoros');
-migrateGenerationDatabase(db);
+db.exec('DROP VIEW IF EXISTS phaesphoros')
+migrateGenerationDatabase(db)
 
 db.exec(`
     -- one model generation job and its replay journal
@@ -124,10 +124,10 @@ db.exec(`
     );
     CREATE INDEX IF NOT EXISTS idx_zodiac_executions_status
         ON zodiac_executions(status, updated_at ASC);
-`);
+`)
 // Release process-local claims but keep durable queues, snapshots and journals to resume.
-const restartAt = Date.now();
-recoverInterruptedGenerationWork(db, restartAt);
+const restartAt = Date.now()
+recoverInterruptedGenerationWork(db, restartAt)
 db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_kometes_active_main_room
     ON kometes(character_id, room_id)
@@ -135,7 +135,7 @@ db.exec(`
       AND character_id IS NOT NULL
       AND room_id IS NOT NULL
       AND status IN ('queued', 'generating')
-`);
+`)
 
 db.exec(`
     -- main-chat jobs whose output can still be restored into the chat
@@ -155,6 +155,6 @@ db.exec(`
           )
         )
         AND materialized_at IS NULL
-`);
+`)
 
-export { db };
+export { db }

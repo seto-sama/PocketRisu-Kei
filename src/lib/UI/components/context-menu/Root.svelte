@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { ContextMenu } from 'bits-ui'
-    import { provideOverlayLayer } from 'src/ts/gui/overlayLayer.svelte'
+  import { ContextMenu } from 'bits-ui'
+  import { provideOverlayLayer } from 'src/ts/gui/overlayLayer.svelte'
 
-    let { open = $bindable(false), ...restProps }: ContextMenu.RootProps = $props()
+  let { open = $bindable(false), ...restProps }: ContextMenu.RootProps = $props()
 
-    provideOverlayLayer(() => open)
+  provideOverlayLayer(() => open)
 </script>
 
 <ContextMenu.Root bind:open {...restProps} />

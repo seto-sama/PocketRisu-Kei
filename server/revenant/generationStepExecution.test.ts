@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow step executions', () => {
-    it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-step-execution-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-step-execution-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1',
@@ -43,34 +43,36 @@ describe('generation workflow step executions', () => {
             const jobs = db.listGenerationWorkflowJobs('workflow-1');
             process.stdout.write(JSON.stringify({ workflow, jobs }));
         `
-        try {
-            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
-                cwd: workingDirectory,
-                encoding: 'utf8',
-            })
-            const result = JSON.parse(output)
-            expect(result.jobs.map((job: any) => job.workflowStepExecutionId)).toEqual([
-                'execution-1',
-                'execution-1',
-                'execution-2',
-            ])
-            expect(result.workflow.steps[0].executions).toMatchObject([
-                { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
-                { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
-            ])
-            expect(result.workflow.context).toEqual({
-                schemaVersion: 1,
-                kind: 'chat-generation',
-            })
-        } finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
+        cwd: workingDirectory,
+        encoding: 'utf8',
+      })
+      const result = JSON.parse(output)
+      expect(result.jobs.map((job: any) => job.workflowStepExecutionId)).toEqual([
+        'execution-1',
+        'execution-1',
+        'execution-2',
+      ])
+      expect(result.workflow.steps[0].executions).toMatchObject([
+        { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
+        { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
+      ])
+      expect(result.workflow.context).toEqual({
+        schemaVersion: 1,
+        kind: 'chat-generation',
+      })
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 
-    it.each(['plugin', 'http'])('carries a pending provider result across %s rounds in one step execution', providerBackend => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-projection-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it.each(['plugin', 'http'])(
+    'carries a pending provider result across %s rounds in one step execution',
+    providerBackend => {
+      const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-projection-'))
+      const databaseModule = resolve('server/revenant/generationDb.js')
+      const script = String.raw`
             const db = require(process.argv[1]);
             const providerBackend = process.argv[2];
             const createWorkflow = workflowId => {
@@ -184,32 +186,37 @@ describe('generation workflow step executions', () => {
                 providerWithoutPendingAccepted,
             }));
         `
-        try {
-            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule, providerBackend], {
-                cwd: workingDirectory,
-                encoding: 'utf8',
-            })
-            const result = JSON.parse(output)
-            expect(result.readyWhilePending).toEqual([])
-            expect(result.inheritedProjection).toMatchObject({
-                source: 'server',
-                content: '',
-                awaitingProviderResult: true,
-            })
-            expect(result.providerAccepted).toBe(true)
-            expect(result.readyAfterProvider.map((job: any) => job.jobId)).toEqual(['job-provider-round-2'])
-            expect(result.needsProjectionAfterProvider).toEqual([])
-            expect(result.providerViaServerSetterAccepted).toBe(false)
-            expect(result.serverRebuildAccepted).toBe(false)
-            expect(result.projection).toMatchObject({
-                source: 'provider',
-                content: 'resolved provider output',
-                journalBytes: 75,
-            })
-            expect(result.otherAttemptProjection).toBeUndefined()
-            expect(result.providerWithoutPendingAccepted).toBe(false)
-        } finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+      try {
+        const output = execFileSync(
+          process.execPath,
+          [...workingSaveDirArgs, '-e', script, databaseModule, providerBackend],
+          {
+            cwd: workingDirectory,
+            encoding: 'utf8',
+          },
+        )
+        const result = JSON.parse(output)
+        expect(result.readyWhilePending).toEqual([])
+        expect(result.inheritedProjection).toMatchObject({
+          source: 'server',
+          content: '',
+          awaitingProviderResult: true,
+        })
+        expect(result.providerAccepted).toBe(true)
+        expect(result.readyAfterProvider.map((job: any) => job.jobId)).toEqual(['job-provider-round-2'])
+        expect(result.needsProjectionAfterProvider).toEqual([])
+        expect(result.providerViaServerSetterAccepted).toBe(false)
+        expect(result.serverRebuildAccepted).toBe(false)
+        expect(result.projection).toMatchObject({
+          source: 'provider',
+          content: 'resolved provider output',
+          journalBytes: 75,
+        })
+        expect(result.otherAttemptProjection).toBeUndefined()
+        expect(result.providerWithoutPendingAccepted).toBe(false)
+      } finally {
+        rmSync(workingDirectory, { recursive: true, force: true })
+      }
+    },
+  )
 })

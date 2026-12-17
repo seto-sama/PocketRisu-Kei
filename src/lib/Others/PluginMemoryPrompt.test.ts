@@ -6,64 +6,64 @@ import { requestPluginMemoryDecision } from 'src/ts/plugins/pluginMemorySafety.s
 import PluginMemoryPrompt from './PluginMemoryPrompt.svelte'
 
 vi.mock('src/lang', () => ({
-    language: {
-        pluginMemoryWarningTitle: 'Plugin Memory Risk',
-        pluginMemoryWarningDescription: 'Warning',
-        pluginMemoryWarningDescriptionMobile: 'Warning',
-        pluginMemoryStoredData: 'Stored',
-        pluginStorageWarningThreshold: 'Safe',
-        pluginMemoryStillToDisable: 'Remaining',
-        pluginMemorySelectedTotal: 'Selected: {}',
-        pluginMemoryUnclassified: 'Unclassified',
-        pluginMemoryUnclassifiedDescription: 'Legacy data',
-        pluginMemoryEnableAll: 'Enable All',
-        pluginMemoryDisableAll: 'Disable All',
-        pluginMemoryProceed: 'Proceed',
-    },
+  language: {
+    pluginMemoryWarningTitle: 'Plugin Memory Risk',
+    pluginMemoryWarningDescription: 'Warning',
+    pluginMemoryWarningDescriptionMobile: 'Warning',
+    pluginMemoryStoredData: 'Stored',
+    pluginStorageWarningThreshold: 'Safe',
+    pluginMemoryStillToDisable: 'Remaining',
+    pluginMemorySelectedTotal: 'Selected: {}',
+    pluginMemoryUnclassified: 'Unclassified',
+    pluginMemoryUnclassifiedDescription: 'Legacy data',
+    pluginMemoryEnableAll: 'Enable All',
+    pluginMemoryDisableAll: 'Disable All',
+    pluginMemoryProceed: 'Proceed',
+  },
 }))
 
 let component: ReturnType<typeof mount> | null = null
 
 afterEach(async () => {
-    if (component) await unmount(component)
-    component = null
-    document.body.replaceChildren()
+  if (component) await unmount(component)
+  component = null
+  document.body.replaceChildren()
 })
 
 describe('PluginMemoryPrompt', () => {
-    it('binds each shared switch to the selection used by Proceed', async () => {
-        const decision = requestPluginMemoryDecision(
-            {
-                totalBytes: 70,
-                unclassifiedBytes: 0,
-                plugins: [
-                    { name: 'large', displayName: 'Large', bytes: 60 },
-                    { name: 'small', displayName: 'Small', bytes: 10 },
-                ],
-            },
-            50,
-        )
-        const target = document.createElement('div')
-        document.body.appendChild(target)
-        component = mount(PluginMemoryPrompt, { target })
-        await tick()
+  it('binds each shared switch to the selection used by Proceed', async () => {
+    const decision = requestPluginMemoryDecision(
+      {
+        totalBytes: 70,
+        unclassifiedBytes: 0,
+        plugins: [
+          { name: 'large', displayName: 'Large', bytes: 60 },
+          { name: 'small', displayName: 'Small', bytes: 10 },
+        ],
+      },
+      50,
+    )
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    component = mount(PluginMemoryPrompt, { target })
+    await tick()
 
-        const switches = document.querySelectorAll<HTMLButtonElement>('[data-slot="switch"]')
-        expect(switches).toHaveLength(2)
-        expect(switches[0].dataset.state).toBe('checked')
+    const switches = document.querySelectorAll<HTMLButtonElement>('[data-slot="switch"]')
+    expect(switches).toHaveLength(2)
+    expect(switches[0].dataset.state).toBe('checked')
 
-        switches[0].click()
-        await tick()
-        expect(switches[0].dataset.state).toBe('unchecked')
+    switches[0].click()
+    await tick()
+    expect(switches[0].dataset.state).toBe('unchecked')
 
-        const dialogButtons = document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
-        dialogButtons[dialogButtons.length - 1].click()
-        await tick()
+    const dialogButtons = document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+    dialogButtons[dialogButtons.length - 1].click()
+    await tick()
 
-        await expect(decision).resolves.toEqual({
-            excludedPluginNames: ['large'],
-            excludeUnclassified: false,
-            excludeAll: false,
-        })
+    await expect(decision).resolves.toEqual({
+      excludedPluginNames: ['large'],
+      excludeUnclassified: false,
+      excludeAll: false,
     })
+  })
 })

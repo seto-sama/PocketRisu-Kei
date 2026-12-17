@@ -7,7 +7,7 @@ import { applyEarlyFontPreference } from './ts/gui/fontPreference'
 
 applyEarlyFontPreference()
 mount(App, {
-    target: document.getElementById('app'),
+  target: document.getElementById('app'),
 })
 loadData()
 document.getElementById('preloading').remove()

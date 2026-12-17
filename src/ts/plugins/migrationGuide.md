@@ -358,11 +358,11 @@ Event listeners have security restrictions to prevent fingerprinting and malicio
 ```javascript
 // Add event listener (returns unique ID)
 const listenerId = await element.addEventListener(
-    'click',
-    event => {
-        console.log('Clicked!', event)
-    },
-    options,
+  'click',
+  event => {
+    console.log('Clicked!', event)
+  },
+  options,
 )
 
 // Remove event listener
@@ -411,23 +411,23 @@ Monitor DOM changes safely:
 // Create mutation observer
 // The callback receives a SafeClassArray<SafeMutationRecord>
 const observer = await risuai.createMutationObserver(async mutations => {
-    const records = await risuai.unwarpSafeArray(mutations)
-    for (const mutation of records) {
-        // Records are RPC proxies: read them with async getter methods
-        console.log('Type:', await mutation.getType())
-        console.log('Target:', await mutation.getTarget())
+  const records = await risuai.unwarpSafeArray(mutations)
+  for (const mutation of records) {
+    // Records are RPC proxies: read them with async getter methods
+    console.log('Type:', await mutation.getType())
+    console.log('Target:', await mutation.getTarget())
 
-        const addedNodes = await risuai.unwarpSafeArray(await mutation.getAddedNodes())
-        const removedNodes = await risuai.unwarpSafeArray(await mutation.getRemovedNodes())
-        console.log('Added:', addedNodes.length, 'Removed:', removedNodes.length)
-    }
+    const addedNodes = await risuai.unwarpSafeArray(await mutation.getAddedNodes())
+    const removedNodes = await risuai.unwarpSafeArray(await mutation.getRemovedNodes())
+    console.log('Added:', addedNodes.length, 'Removed:', removedNodes.length)
+  }
 })
 
 // Start observing
 await observer.observe(element, {
-    childList: true,
-    subtree: true,
-    attributes: true,
+  childList: true,
+  subtree: true,
+  attributes: true,
 })
 ```
 
@@ -447,26 +447,26 @@ Register custom UI elements:
 ```javascript
 // Register a settings menu item
 await risuai.registerSetting(
-    'My Plugin Settings',
-    async () => {
-        // Callback when clicked
-        await risuai.showContainer('fullscreen')
-    },
-    '<svg>...</svg>', // Optional icon
-    'html', // Icon type: 'html', 'img', or 'none'
+  'My Plugin Settings',
+  async () => {
+    // Callback when clicked
+    await risuai.showContainer('fullscreen')
+  },
+  '<svg>...</svg>', // Optional icon
+  'html', // Icon type: 'html', 'img', or 'none'
 )
 
 // Register a floating action button
 await risuai.registerButton(
-    {
-        name: 'My Action',
-        icon: 'https://example.com/icon.png', // Optional icon
-        iconType: 'img', // Icon type: 'html', 'img', or 'none'
-        location: 'action',
-    },
-    () => {
-        // Callback when clicked
-    },
+  {
+    name: 'My Action',
+    icon: 'https://example.com/icon.png', // Optional icon
+    iconType: 'img', // Icon type: 'html', 'img', or 'none'
+    location: 'action',
+  },
+  () => {
+    // Callback when clicked
+  },
 )
 ```
 
@@ -502,12 +502,12 @@ Plugins can intercept Text-to-Speech both before synthesis (transform the text) 
 
 ```javascript
 await risuai.addTTSPreprocessor(async ctx => {
-    return { text: ctx.text + ' (via plugin)' }
+  return { text: ctx.text + ' (via plugin)' }
 })
 
 await risuai.addTTSPostprocessor(async ctx => {
-    // ctx.audio is the raw encoded bytes; decode to PCM if needed.
-    // Return { audio, mimeType } to swap, { skip: true } to suppress playback.
+  // ctx.audio is the raw encoded bytes; decode to PCM if needed.
+  // Return { audio, mimeType } to swap, { skip: true } to suppress playback.
 })
 ```
 
@@ -541,38 +541,38 @@ API v3.0 implements multiple security layers:
 
 1. **Update API declaration:**
 
-    ```javascript
-    //@api 3.0
-    ```
+   ```javascript
+   //@api 3.0
+   ```
 
 2. **Access APIs through `risuai` object:**
 
-    ```javascript
-    // Old (v2.0 / v2.1)
-    const db = getDatabase()
+   ```javascript
+   // Old (v2.0 / v2.1)
+   const db = getDatabase()
 
-    // New (v3.0)
-    const db = await risuai.getDatabase()
-    ```
+   // New (v3.0)
+   const db = await risuai.getDatabase()
+   ```
 
 3. **Migrate DOM Modal to Iframe:**
-    ```javascript
-    // Old (v2.0 / v2.1)
-    // Build your Modal at main document
-    const container = document.createElement('div')
-    container.style.innerHTML = '<h1>Hello World Modal</h1>'
-    document.body.appendChild(container)
+   ```javascript
+   // Old (v2.0 / v2.1)
+   // Build your Modal at main document
+   const container = document.createElement('div')
+   container.style.innerHTML = '<h1>Hello World Modal</h1>'
+   document.body.appendChild(container)
 
-    // New (v3.0)
-    // Build your UI inside the iframe context
+   // New (v3.0)
+   // Build your UI inside the iframe context
 
-    //looks same in this example, but its inside the iframe now!
-    const container = document.createElement('div')
-    container.style.innerHTML = '<h1>Hello World Modal</h1>'
+   //looks same in this example, but its inside the iframe now!
+   const container = document.createElement('div')
+   container.style.innerHTML = '<h1>Hello World Modal</h1>'
 
-    //don't forget to show the iframe container when needed
-    await risuai.showContainer('fullscreen')
-    ```
+   //don't forget to show the iframe container when needed
+   await risuai.showContainer('fullscreen')
+   ```
 
 3-1. **Migrate Settings UI Registration:**
 
@@ -580,29 +580,29 @@ API v3.0 implements multiple security layers:
 // Old (v2.0 / v2.1)
 // This was one of the hacky way to build settings button
 const observer = new MutationObserver(() => {
-    const menu = document.querySelector('.rs-setting-cont-3')
-    if (menu && !document.querySelector('.my-plugin-settings')) {
-        const button = document.createElement('div')
-        button.className = 'my-plugin-settings'
-        button.innerHTML = '⚙️ My Plugin Settings'
-        button.onclick = () => {
-            // Build your Modal at main document...
-        }
-        menu.appendChild(button)
+  const menu = document.querySelector('.rs-setting-cont-3')
+  if (menu && !document.querySelector('.my-plugin-settings')) {
+    const button = document.createElement('div')
+    button.className = 'my-plugin-settings'
+    button.innerHTML = '⚙️ My Plugin Settings'
+    button.onclick = () => {
+      // Build your Modal at main document...
     }
+    menu.appendChild(button)
+  }
 })
 observer.observe(document.body, { childList: true, subtree: true })
 
 // New (v3.0)
 // Now its officially supported to register settings button
 await risuai.registerSetting(
-    'My Plugin Settings',
-    async () => {
-        await risuai.showContainer('fullscreen')
-        // Build your UI inside the iframe...
-    },
-    '⚙️',
-    'html',
+  'My Plugin Settings',
+  async () => {
+    await risuai.showContainer('fullscreen')
+    // Build your UI inside the iframe...
+  },
+  '⚙️',
+  'html',
 )
 ```
 
@@ -612,33 +612,33 @@ await risuai.registerSetting(
 // Old (v2.0 / v2.1)
 // This was one of the hacky way to build floating action button
 setInterval(() => {
-    if (!document.querySelector('.my-plugin-action-button')) {
-        const button = document.createElement('div')
-        button.style.position = 'fixed'
-        button.style.top = '10px'
-        button.style.right = '10px'
-        button.style.zIndex = '1000'
-        button.innerHTML = '<img src="https://example.com/icon.png" />'
-        button.className = 'my-plugin-action-button'
-        button.onclick = () => {
-            // Your action here...
-        }
-        document.body.appendChild(button)
+  if (!document.querySelector('.my-plugin-action-button')) {
+    const button = document.createElement('div')
+    button.style.position = 'fixed'
+    button.style.top = '10px'
+    button.style.right = '10px'
+    button.style.zIndex = '1000'
+    button.innerHTML = '<img src="https://example.com/icon.png" />'
+    button.className = 'my-plugin-action-button'
+    button.onclick = () => {
+      // Your action here...
     }
+    document.body.appendChild(button)
+  }
 }, 100)
 
 // New (v3.0)
 // Now its officially supported to register action buttons
 await risuai.registerButton(
-    {
-        name: 'My Action',
-        icon: 'https://example.com/icon.png',
-        iconType: 'img',
-        location: 'action',
-    },
-    () => {
-        // Your action here...
-    },
+  {
+    name: 'My Action',
+    icon: 'https://example.com/icon.png',
+    iconType: 'img',
+    location: 'action',
+  },
+  () => {
+    // Your action here...
+  },
 )
 ```
 
@@ -657,33 +657,33 @@ const element = await doc.querySelector('.my-class')
 
 4. **Handle SafeElement instead of HTMLElement:**
 
-    ```javascript
-    // Old (v2.0 / v2.1)
-    element.style.color = 'red'
+   ```javascript
+   // Old (v2.0 / v2.1)
+   element.style.color = 'red'
 
-    // New (v3.0)
-    await element.setStyle('color', 'red')
-    ```
+   // New (v3.0)
+   await element.setStyle('color', 'red')
+   ```
 
 5. **Use async/await for all API calls:**
 
-    ```javascript
-    // Old (v2.0 / v2.1)
-    const char = getChar()
+   ```javascript
+   // Old (v2.0 / v2.1)
+   const char = getChar()
 
-    // New (v3.0)
-    const char = await risuai.getCharacter()
-    ```
+   // New (v3.0)
+   const char = await risuai.getCharacter()
+   ```
 
 6. **Update event listeners:**
-    ```javascript
-    // Old (v2.0 / v2.1)
-    element.addEventListener('click', handler)
+   ```javascript
+   // Old (v2.0 / v2.1)
+   element.addEventListener('click', handler)
 
-    // New (v3.0)
-    const id = await element.addEventListener('click', handler)
-    // Store id for later removal
-    ```
+   // New (v3.0)
+   const id = await element.addEventListener('click', handler)
+   // Store id for later removal
+   ```
 
 ### Best Practices
 
@@ -701,47 +701,47 @@ const element = await doc.querySelector('.my-class')
 //@api 3.0
 
 ;(async () => {
-    try {
-        // Log plugin start
-        console.log('Plugin initialized')
+  try {
+    // Log plugin start
+    console.log('Plugin initialized')
 
-        // Register a settings button
-        await risuai.registerSetting(
-            'My Plugin Settings',
-            async () => {
-                await risuai.showContainer('fullscreen')
-                // Build UI in iframe...
-            },
-            '⚙️',
-            'html',
-        )
+    // Register a settings button
+    await risuai.registerSetting(
+      'My Plugin Settings',
+      async () => {
+        await risuai.showContainer('fullscreen')
+        // Build UI in iframe...
+      },
+      '⚙️',
+      'html',
+    )
 
-        // Access main document
-        const doc = await risuai.getRootDocument()
+    // Access main document
+    const doc = await risuai.getRootDocument()
 
-        // Monitor changes
-        const observer = await risuai.createMutationObserver(async mutations => {
-            console.log(`Detected ${await mutations.length()} mutations`)
-        })
+    // Monitor changes
+    const observer = await risuai.createMutationObserver(async mutations => {
+      console.log(`Detected ${await mutations.length()} mutations`)
+    })
 
-        const body = await doc.querySelector('body')
-        if (body) {
-            await observer.observe(body, { childList: true, subtree: true })
-        }
-
-        // Get/set data
-        const setting = await risuai.getArgument('mySetting')
-        if (!setting) {
-            await risuai.setArgument('mySetting', 'defaultValue')
-        }
-
-        // Use plugin storage
-        await risuai.pluginStorage.setItem('lastRun', Date.now())
-
-        console.log('Plugin setup complete')
-    } catch (error) {
-        console.log(`Error: ${error.message}`)
+    const body = await doc.querySelector('body')
+    if (body) {
+      await observer.observe(body, { childList: true, subtree: true })
     }
+
+    // Get/set data
+    const setting = await risuai.getArgument('mySetting')
+    if (!setting) {
+      await risuai.setArgument('mySetting', 'defaultValue')
+    }
+
+    // Use plugin storage
+    await risuai.pluginStorage.setItem('lastRun', Date.now())
+
+    console.log('Plugin setup complete')
+  } catch (error) {
+    console.log(`Error: ${error.message}`)
+  }
 })()
 ```
 

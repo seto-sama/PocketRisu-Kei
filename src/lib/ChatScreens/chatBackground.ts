@@ -3,13 +3,13 @@ import { getContext, setContext } from 'svelte'
 export const chatBackgroundKey = Symbol('chatBackground')
 
 interface ChatBackground {
-    pending?: Promise<void>
+  pending?: Promise<void>
 }
 
 export function provideChatBackground() {
-    return setContext<ChatBackground>(chatBackgroundKey, {})
+  return setContext<ChatBackground>(chatBackgroundKey, {})
 }
 
 export function getChatBackground() {
-    return getContext<ChatBackground | undefined>(chatBackgroundKey)
+  return getContext<ChatBackground | undefined>(chatBackgroundKey)
 }

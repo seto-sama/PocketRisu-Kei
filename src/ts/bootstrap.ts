@@ -3,11 +3,11 @@ import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention'
 import { createEntityId } from 'src/ts/id'
 import {
-    setDatabase,
-    getDatabase,
-    changeToThemePreset,
-    type Database,
-    purgeUnsupportedGroupChats,
+  setDatabase,
+  getDatabase,
+  changeToThemePreset,
+  type Database,
+  purgeUnsupportedGroupChats,
 } from './storage/database.svelte'
 import { chatDraftKey, sweepOrphanDrafts } from './storage/chatDraft'
 import { checkRisuUpdate } from './update.svelte'
@@ -39,421 +39,421 @@ import { startIdleLock } from './privacyGuardIdleLock'
 import { chatProcessState } from './process/index.svelte'
 import { migrateRealmMutes } from './realmMute'
 import {
-    applyPluginMemoryDecision,
-    getPluginStorageWarningBytes,
-    requestPluginMemoryDecision,
+  applyPluginMemoryDecision,
+  getPluginStorageWarningBytes,
+  requestPluginMemoryDecision,
 } from './plugins/pluginMemorySafety.svelte'
 import { ensureCharacterDefaults } from './blankCharacter'
 
 async function configurePluginStartupMemoryGuard() {
-    const thresholdBytes = getPluginStorageWarningBytes()
-    if (thresholdBytes === null) return
-    const stats = await forageStorage.getPluginStorageStartupStats()
-    if (stats.totalBytes < thresholdBytes) return
-    const decision = await requestPluginMemoryDecision(stats, thresholdBytes)
-    forageStorage.setPluginStorageExclusion(applyPluginMemoryDecision(decision))
+  const thresholdBytes = getPluginStorageWarningBytes()
+  if (thresholdBytes === null) return
+  const stats = await forageStorage.getPluginStorageStartupStats()
+  if (stats.totalBytes < thresholdBytes) return
+  const decision = await requestPluginMemoryDecision(stats, thresholdBytes)
+  forageStorage.setPluginStorageExclusion(applyPluginMemoryDecision(decision))
 }
 
 export async function loadData() {
-    const loaded = uiState.loaded
-    if (!loaded) {
-        try {
-            applyEarlyLanguage()
-            let createdFreshDatabase = false
-            {
-                await forageStorage.Init()
+  const loaded = uiState.loaded
+  if (!loaded) {
+    try {
+      applyEarlyLanguage()
+      let createdFreshDatabase = false
+      {
+        await forageStorage.Init()
 
-                LoadingStatusState.text = 'Loading Local Save File...'
-                await configurePluginStartupMemoryGuard()
-                const projection = await forageStorage.getBootstrapDatabase<Database>()
-                if (projection.database === null) {
-                    createdFreshDatabase = true
-                    setDatabase({} as Database)
-                } else {
-                    setEntitySyncBaseline(projection.database)
-                    setDatabase(projection.database)
-                    forageStorage.markBootstrapApplied(projection.revision)
-                }
-            }
-            if (createdFreshDatabase) {
-                // setDatabase creates the standard preset without applying it.
-                changeToThemePreset(0, false)
-                const browserLangShort = navigator.language.split('-')[0]
-                const browserLanguageMap: Record<string, string> = {
-                    de: 'de',
-                    en: 'en',
-                    ko: 'ko',
-                    cn: 'cn',
-                    vi: 'vi',
-                    es: 'es',
-                    zh: 'zh-Hant',
-                }
-                const mappedLanguage = browserLanguageMap[browserLangShort]
-                if (mappedLanguage) {
-                    const db = getDatabase()
-                    db.language = mappedLanguage
-                    changeLanguage(mappedLanguage)
-                }
-
-                // Revision 0 lets only one client initialize a fresh database.
-                const initialized = await forageStorage.initializeEntities(getDatabase(), 0)
-                if (initialized.conflict) createdFreshDatabase = false
-                const persisted = await forageStorage.getBootstrapDatabase<Database>()
-                if (persisted.database === null) {
-                    throw new Error('Initial database projection was not persisted')
-                }
-                setEntitySyncBaseline(persisted.database)
-                setDatabase(persisted.database)
-                forageStorage.markBootstrapApplied(persisted.revision)
-            }
-            startModuleSync()
-            LoadingStatusState.text = 'Loading Plugins...'
-            try {
-                await loadPlugins()
-            } catch {}
-            LoadingStatusState.text = 'Checking For Format Update...'
-            const createdChatCharacterIds = await checkNewFormat()
-
-            {
-                const dbForConvert = getDatabase()
-                for (const char of dbForConvert.characters) {
-                    char.chats = convertStubsToPlaceholders(char.chats)
-                }
-            }
-
-            const db = getDatabase()
-
-            LoadingStatusState.text = 'Updating States...'
-            updateColorScheme()
-            updateTextThemeAndCSS()
-            updateAnimationDurationMultiplier()
-            updateErrorHandling()
-            updateGuisize()
-            initHotkey()
-            syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
-            if (db.botSettingAtStart) {
-                uiState.botMakerMode = true
-            }
-            try {
-                const settings = await getBackupPolicy()
-                let scheduledBackupRan = false
-                try {
-                    scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule)
-                } catch (err) {
-                    console.warn('[bootstrap] scheduled backup failed:', err)
-                }
-                if (!scheduledBackupRan && settings.bootReminder) await maybeRunBootBackupReminder()
-            } catch (err) {
-                console.warn('[bootstrap] startup backup check failed:', err)
-            }
-            uiState.loaded = true
-            selectCharacter(-1)
-            startObserveDom()
-            saveDb(async () => {
-                try {
-                    await saveCreatedChats(createdChatCharacterIds)
-                    await migrateRealmMutes(() => requestImmediateSave({ requireSuccess: true }))
-                    if (!isPrivacyGuardActive && restoreKeiClipboardAfterPrivacyGuard()) {
-                        await requestImmediateSave({ requireSuccess: true })
-                    }
-                } catch (error) {
-                    alertError(error)
-                }
-                characterURLImport()
-            })
-            startSyncReceiver()
-            if (isPrivacyGuardActive) {
-                // Reloading drops the page session, and privacy guard asks for the password on every session.
-                startIdleLock({
-                    getMinutes: () => getDatabase().privacyGuardIdleLockMinutes,
-                    isBusy: () => chatProcessState.busy,
-                    lock: () => location.reload(),
-                })
-            }
-            moduleUpdate()
-            setTimeout(() => {
-                cleanChunks().catch(console.error)
-            }, 5_000)
-            checkRisuUpdate()
-            syncPublicStatsVisibility(db.hidePublicStats)
-        } catch (error) {
-            alertError(error)
+        LoadingStatusState.text = 'Loading Local Save File...'
+        await configurePluginStartupMemoryGuard()
+        const projection = await forageStorage.getBootstrapDatabase<Database>()
+        if (projection.database === null) {
+          createdFreshDatabase = true
+          setDatabase({} as Database)
+        } else {
+          setEntitySyncBaseline(projection.database)
+          setDatabase(projection.database)
+          forageStorage.markBootstrapApplied(projection.revision)
         }
+      }
+      if (createdFreshDatabase) {
+        // setDatabase creates the standard preset without applying it.
+        changeToThemePreset(0, false)
+        const browserLangShort = navigator.language.split('-')[0]
+        const browserLanguageMap: Record<string, string> = {
+          de: 'de',
+          en: 'en',
+          ko: 'ko',
+          cn: 'cn',
+          vi: 'vi',
+          es: 'es',
+          zh: 'zh-Hant',
+        }
+        const mappedLanguage = browserLanguageMap[browserLangShort]
+        if (mappedLanguage) {
+          const db = getDatabase()
+          db.language = mappedLanguage
+          changeLanguage(mappedLanguage)
+        }
+
+        // Revision 0 lets only one client initialize a fresh database.
+        const initialized = await forageStorage.initializeEntities(getDatabase(), 0)
+        if (initialized.conflict) createdFreshDatabase = false
+        const persisted = await forageStorage.getBootstrapDatabase<Database>()
+        if (persisted.database === null) {
+          throw new Error('Initial database projection was not persisted')
+        }
+        setEntitySyncBaseline(persisted.database)
+        setDatabase(persisted.database)
+        forageStorage.markBootstrapApplied(persisted.revision)
+      }
+      startModuleSync()
+      LoadingStatusState.text = 'Loading Plugins...'
+      try {
+        await loadPlugins()
+      } catch {}
+      LoadingStatusState.text = 'Checking For Format Update...'
+      const createdChatCharacterIds = await checkNewFormat()
+
+      {
+        const dbForConvert = getDatabase()
+        for (const char of dbForConvert.characters) {
+          char.chats = convertStubsToPlaceholders(char.chats)
+        }
+      }
+
+      const db = getDatabase()
+
+      LoadingStatusState.text = 'Updating States...'
+      updateColorScheme()
+      updateTextThemeAndCSS()
+      updateAnimationDurationMultiplier()
+      updateErrorHandling()
+      updateGuisize()
+      initHotkey()
+      syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
+      if (db.botSettingAtStart) {
+        uiState.botMakerMode = true
+      }
+      try {
+        const settings = await getBackupPolicy()
+        let scheduledBackupRan = false
+        try {
+          scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule)
+        } catch (err) {
+          console.warn('[bootstrap] scheduled backup failed:', err)
+        }
+        if (!scheduledBackupRan && settings.bootReminder) await maybeRunBootBackupReminder()
+      } catch (err) {
+        console.warn('[bootstrap] startup backup check failed:', err)
+      }
+      uiState.loaded = true
+      selectCharacter(-1)
+      startObserveDom()
+      saveDb(async () => {
+        try {
+          await saveCreatedChats(createdChatCharacterIds)
+          await migrateRealmMutes(() => requestImmediateSave({ requireSuccess: true }))
+          if (!isPrivacyGuardActive && restoreKeiClipboardAfterPrivacyGuard()) {
+            await requestImmediateSave({ requireSuccess: true })
+          }
+        } catch (error) {
+          alertError(error)
+        }
+        characterURLImport()
+      })
+      startSyncReceiver()
+      if (isPrivacyGuardActive) {
+        // Reloading drops the page session, and privacy guard asks for the password on every session.
+        startIdleLock({
+          getMinutes: () => getDatabase().privacyGuardIdleLockMinutes,
+          isBusy: () => chatProcessState.busy,
+          lock: () => location.reload(),
+        })
+      }
+      moduleUpdate()
+      setTimeout(() => {
+        cleanChunks().catch(console.error)
+      }, 5_000)
+      checkRisuUpdate()
+      syncPublicStatsVisibility(db.hidePublicStats)
+    } catch (error) {
+      alertError(error)
     }
+  }
 }
 
 function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}): Promise<Response> {
-    return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
-        firstResponseTimeoutMs: 5000,
-        idleTimeoutMs: 5000,
-    })
+  return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
+    firstResponseTimeoutMs: 5000,
+    idleTimeoutMs: 5000,
+  })
 }
 
 function isDue(latestTimestamp: number | null, days: number) {
-    if (!Number.isFinite(days) || days < 1) return false
-    if (latestTimestamp == null || latestTimestamp <= 0) return true
-    return Date.now() - latestTimestamp >= days * 24 * 60 * 60 * 1000
+  if (!Number.isFinite(days) || days < 1) return false
+  if (latestTimestamp == null || latestTimestamp <= 0) return true
+  return Date.now() - latestTimestamp >= days * 24 * 60 * 60 * 1000
 }
 
 async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/backup/server', { headers: { 'risu-auth': auth } })
-    if (!res.ok) return null
-    const json = await res.json()
-    const backups = Array.isArray(json?.backups) ? json.backups : []
-    let latest: number | null = null
-    for (const backup of backups) {
-        if (typeof backup?.createdAt !== 'number') continue
-        if (latest == null || backup.createdAt > latest) latest = backup.createdAt
-    }
-    return latest
+  const res = await fetchWithTimeout('/api/backup/server', { headers: { 'risu-auth': auth } })
+  if (!res.ok) return null
+  const json = await res.json()
+  const backups = Array.isArray(json?.backups) ? json.backups : []
+  let latest: number | null = null
+  for (const backup of backups) {
+    if (typeof backup?.createdAt !== 'number') continue
+    if (latest == null || backup.createdAt > latest) latest = backup.createdAt
+  }
+  return latest
 }
 
 async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boolean> {
-    if (!schedule.enabled) return false
-    const snapshotDays = schedule.snapshotDays
-    const serverDays = schedule.serverDays
-    const snapshotEnabled = Number.isFinite(snapshotDays) && snapshotDays > 0
-    const serverEnabled = Number.isFinite(serverDays) && serverDays > 0
-    if (!snapshotEnabled && !serverEnabled) return false
+  if (!schedule.enabled) return false
+  const snapshotDays = schedule.snapshotDays
+  const serverDays = schedule.serverDays
+  const snapshotEnabled = Number.isFinite(snapshotDays) && snapshotDays > 0
+  const serverEnabled = Number.isFinite(serverDays) && serverDays > 0
+  if (!snapshotEnabled && !serverEnabled) return false
 
-    const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
-    let ran = false
+  const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
+  let ran = false
 
-    if (snapshotEnabled) {
-        const latestSnapshot = (await listSnapshots({ kind: 'manual' }))[0]?.timestamp ?? null
-        if (isDue(latestSnapshot, snapshotDays)) {
-            const result = await SaveManualSnapshot(language.backupCreatedAutomatically)
-            ran = !!result || ran
-        }
+  if (snapshotEnabled) {
+    const latestSnapshot = (await listSnapshots({ kind: 'manual' }))[0]?.timestamp ?? null
+    if (isDue(latestSnapshot, snapshotDays)) {
+      const result = await SaveManualSnapshot(language.backupCreatedAutomatically)
+      ran = !!result || ran
     }
+  }
 
-    if (serverEnabled) {
-        const latestBackup = await fetchLatestServerBackupTimestamp(await forageStorage.createAuth())
-        if (isDue(latestBackup, serverDays)) {
-            const result = await SaveServerBackup(language.backupCreatedAutomatically)
-            ran = !!result || ran
-        }
+  if (serverEnabled) {
+    const latestBackup = await fetchLatestServerBackupTimestamp(await forageStorage.createAuth())
+    if (isDue(latestBackup, serverDays)) {
+      const result = await SaveServerBackup(language.backupCreatedAutomatically)
+      ran = !!result || ran
     }
+  }
 
-    return ran
+  return ran
 }
 
 async function maybeRunBootBackupReminder() {
-    // Use backupDisk, the actual destination, so free-space warnings target the right mount.
-    let estimate: number | null = null
-    let free: number | null = null
-    let total: number | null = null
-    try {
-        const auth = await forageStorage.createAuth()
-        const res = await fetchWithTimeout('/api/database/stats?scope=backup', { headers: { 'risu-auth': auth } })
-        if (res.ok) {
-            const stats = await res.json()
-            if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize
-            const d = stats?.backupDisk
-            if (typeof d?.free === 'number') free = d.free
-            if (typeof d?.total === 'number') total = d.total
-        }
-    } catch {}
-
-    const insufficient = estimate != null && free != null && estimate > free
-
-    const mode = await new Promise<'skip' | 'snapshot' | 'full'>(resolve => {
-        overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
-    })
-    if (mode === 'skip') return
-    const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
-    if (mode === 'snapshot') {
-        await SaveManualSnapshot()
-    } else {
-        await SaveServerBackup()
+  // Use backupDisk, the actual destination, so free-space warnings target the right mount.
+  let estimate: number | null = null
+  let free: number | null = null
+  let total: number | null = null
+  try {
+    const auth = await forageStorage.createAuth()
+    const res = await fetchWithTimeout('/api/database/stats?scope=backup', { headers: { 'risu-auth': auth } })
+    if (res.ok) {
+      const stats = await res.json()
+      if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize
+      const d = stats?.backupDisk
+      if (typeof d?.free === 'number') free = d.free
+      if (typeof d?.total === 'number') total = d.total
     }
+  } catch {}
+
+  const insufficient = estimate != null && free != null && estimate > free
+
+  const mode = await new Promise<'skip' | 'snapshot' | 'full'>(resolve => {
+    overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
+  })
+  if (mode === 'skip') return
+  const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
+  if (mode === 'snapshot') {
+    await SaveManualSnapshot()
+  } else {
+    await SaveServerBackup()
+  }
 }
 
 function updateErrorHandling() {
-    const errorHandler = (event: ErrorEvent) => {
-        console.error(event.error)
-        if (!(event.error?.target instanceof Worker)) {
-            alertError(event.error)
-        }
+  const errorHandler = (event: ErrorEvent) => {
+    console.error(event.error)
+    if (!(event.error?.target instanceof Worker)) {
+      alertError(event.error)
     }
-    const rejectHandler = (event: PromiseRejectionEvent) => {
-        console.error(event.reason)
-        alertError(event.reason)
-    }
-    window.addEventListener('error', errorHandler)
-    window.addEventListener('unhandledrejection', rejectHandler)
+  }
+  const rejectHandler = (event: PromiseRejectionEvent) => {
+    console.error(event.reason)
+    alertError(event.reason)
+  }
+  window.addEventListener('error', errorHandler)
+  window.addEventListener('unhandledrejection', rejectHandler)
 }
 
 // New chat bodies must wait until saveDb installs dirty tracking.
 async function checkNewFormat(): Promise<string[]> {
-    const db = getDatabase()
+  const db = getDatabase()
 
-    db.characters = db.characters.filter(Boolean)
-    const chatless = db.characters.filter(character => !character.chats?.length)
-    db.characters = db.characters.map(ensureCharacterDefaults)
+  db.characters = db.characters.filter(Boolean)
+  const chatless = db.characters.filter(character => !character.chats?.length)
+  db.characters = db.characters.map(ensureCharacterDefaults)
 
-    const removedGroupChats = purgeUnsupportedGroupChats(db)
-    if (removedGroupChats > 0) {
-        console.warn(
-            `[bootstrap] Removed ${removedGroupChats} unsupported group chat entr${removedGroupChats === 1 ? 'y' : 'ies'} from database`,
-        )
-    }
-
-    db.modules = await Promise.all(
-        (db.modules ?? []).map(async v => {
-            if (v?.lorebook) {
-                if (!Array.isArray(v.lorebook)) {
-                    console.error('Critical: Invalid lorebook format detected in module')
-                    console.error('Module data:', JSON.stringify(v, null, 2))
-
-                    alertError(language.bootstrap.dataCorruptionDetected(v.name || 'Unknown', typeof v.lorebook))
-                    await waitAlert()
-
-                    const shouldReport = await alertConfirm(language.bootstrap.reportErrorQuestion)
-
-                    if (shouldReport) {
-                        try {
-                            // Keep diagnostics bounded and exclude chat content.
-                            const diagnosticInfo = {
-                                timestamp: new Date().toISOString(),
-                                moduleName: v.name || 'Unknown',
-                                lorebookType: typeof v.lorebook,
-                                lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
-                                isArray: Array.isArray(v.lorebook),
-                                keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
-                                formatVersion: db.formatversion || 'Unknown',
-                            }
-
-                            const reportData = JSON.stringify(diagnosticInfo, null, 2)
-                            await alertMd(language.bootstrap.diagnosticInformation(reportData))
-                            await waitAlert()
-
-                            if (isDebugEnabled()) {
-                                console.debug('Diagnostic information for developers:', diagnosticInfo)
-                            }
-                        } catch (reportError) {
-                            console.error('Failed to generate diagnostic report:', reportError)
-                        }
-                    }
-
-                    const shouldReset = await alertConfirm(language.bootstrap.resetLorebookQuestion)
-
-                    if (shouldReset) {
-                        v.lorebook = []
-                        if (isDebugEnabled()) {
-                            console.debug('Lorebook reset to empty array by user choice')
-                        }
-                    } else {
-                        console.warn('User chose to keep corrupted lorebook data')
-                    }
-                } else {
-                    v.lorebook = updateLorebooks(v.lorebook)
-                }
-            }
-            return v
-        }),
+  const removedGroupChats = purgeUnsupportedGroupChats(db)
+  if (removedGroupChats > 0) {
+    console.warn(
+      `[bootstrap] Removed ${removedGroupChats} unsupported group chat entr${removedGroupChats === 1 ? 'y' : 'ies'} from database`,
     )
+  }
 
-    db.modules = db.modules.filter(v => {
-        return v !== null && v !== undefined
+  db.modules = await Promise.all(
+    (db.modules ?? []).map(async v => {
+      if (v?.lorebook) {
+        if (!Array.isArray(v.lorebook)) {
+          console.error('Critical: Invalid lorebook format detected in module')
+          console.error('Module data:', JSON.stringify(v, null, 2))
+
+          alertError(language.bootstrap.dataCorruptionDetected(v.name || 'Unknown', typeof v.lorebook))
+          await waitAlert()
+
+          const shouldReport = await alertConfirm(language.bootstrap.reportErrorQuestion)
+
+          if (shouldReport) {
+            try {
+              // Keep diagnostics bounded and exclude chat content.
+              const diagnosticInfo = {
+                timestamp: new Date().toISOString(),
+                moduleName: v.name || 'Unknown',
+                lorebookType: typeof v.lorebook,
+                lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
+                isArray: Array.isArray(v.lorebook),
+                keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
+                formatVersion: db.formatversion || 'Unknown',
+              }
+
+              const reportData = JSON.stringify(diagnosticInfo, null, 2)
+              await alertMd(language.bootstrap.diagnosticInformation(reportData))
+              await waitAlert()
+
+              if (isDebugEnabled()) {
+                console.debug('Diagnostic information for developers:', diagnosticInfo)
+              }
+            } catch (reportError) {
+              console.error('Failed to generate diagnostic report:', reportError)
+            }
+          }
+
+          const shouldReset = await alertConfirm(language.bootstrap.resetLorebookQuestion)
+
+          if (shouldReset) {
+            v.lorebook = []
+            if (isDebugEnabled()) {
+              console.debug('Lorebook reset to empty array by user choice')
+            }
+          } else {
+            console.warn('User chose to keep corrupted lorebook data')
+          }
+        } else {
+          v.lorebook = updateLorebooks(v.lorebook)
+        }
+      }
+      return v
+    }),
+  )
+
+  db.modules = db.modules.filter(v => {
+    return v !== null && v !== undefined
+  })
+
+  db.personas = (db.personas ?? [])
+    .map(v => {
+      v.id ??= createEntityId()
+      return v
+    })
+    .filter(v => {
+      return v !== null && v !== undefined
     })
 
-    db.personas = (db.personas ?? [])
-        .map(v => {
-            v.id ??= createEntityId()
-            return v
-        })
-        .filter(v => {
-            return v !== null && v !== undefined
-        })
-
-    if (!db.formatversion) {
-        function checkClean(data: string) {
-            if (data.startsWith('assets') || data.length < 3) {
-                return data
-            } else {
-                const d = 'assets/' + data.replace(/\\/g, '/').split('assets/')[1]
-                if (!d) {
-                    return data
-                }
-                return d
-            }
+  if (!db.formatversion) {
+    function checkClean(data: string) {
+      if (data.startsWith('assets') || data.length < 3) {
+        return data
+      } else {
+        const d = 'assets/' + data.replace(/\\/g, '/').split('assets/')[1]
+        if (!d) {
+          return data
         }
+        return d
+      }
+    }
 
-        db.customBackground = checkClean(db.customBackground)
-        db.userIcon = checkClean(db.userIcon)
+    db.customBackground = checkClean(db.customBackground)
+    db.userIcon = checkClean(db.userIcon)
 
-        for (let i = 0; i < db.characters.length; i++) {
-            if (db.characters[i].image) {
-                db.characters[i].image = checkClean(db.characters[i].image)
-            }
-            if (db.characters[i].emotionImages) {
-                for (let i2 = 0; i2 < db.characters[i].emotionImages.length; i2++) {
-                    if (db.characters[i].emotionImages[i2] && db.characters[i].emotionImages[i2].length >= 2) {
-                        db.characters[i].emotionImages[i2][1] = checkClean(db.characters[i].emotionImages[i2][1])
-                    }
-                }
-            }
+    for (let i = 0; i < db.characters.length; i++) {
+      if (db.characters[i].image) {
+        db.characters[i].image = checkClean(db.characters[i].image)
+      }
+      if (db.characters[i].emotionImages) {
+        for (let i2 = 0; i2 < db.characters[i].emotionImages.length; i2++) {
+          if (db.characters[i].emotionImages[i2] && db.characters[i].emotionImages[i2].length >= 2) {
+            db.characters[i].emotionImages[i2][1] = checkClean(db.characters[i].emotionImages[i2][1])
+          }
         }
+      }
+    }
 
-        db.formatversion = 2
+    db.formatversion = 2
+  }
+  if (db.formatversion < 3) db.formatversion = 3
+  if (db.formatversion < 4) {
+    db.formatversion = 4
+  }
+  if (db.formatversion < 5) {
+    if (db.loreBookToken < 8000) {
+      db.loreBookToken = 8000
     }
-    if (db.formatversion < 3) db.formatversion = 3
-    if (db.formatversion < 4) {
-        db.formatversion = 4
-    }
-    if (db.formatversion < 5) {
-        if (db.loreBookToken < 8000) {
-            db.loreBookToken = 8000
-        }
-        db.formatversion = 5
-    }
-    if (!db.characterOrder) {
-        db.characterOrder = []
-    }
-    if (db.mainPrompt === oldMainPrompt) {
-        db.mainPrompt = defaultMainPrompt
-    }
-    if (db.mainPrompt === oldJailbreak) {
-        db.mainPrompt = defaultJailbreak
-    }
-    const trashCleanupTime = Date.now()
-    db.characters = db.characters.filter(
-        character => !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime),
-    )
-    setDatabase(db)
-    checkCharOrder()
+    db.formatversion = 5
+  }
+  if (!db.characterOrder) {
+    db.characterOrder = []
+  }
+  if (db.mainPrompt === oldMainPrompt) {
+    db.mainPrompt = defaultMainPrompt
+  }
+  if (db.mainPrompt === oldJailbreak) {
+    db.mainPrompt = defaultJailbreak
+  }
+  const trashCleanupTime = Date.now()
+  db.characters = db.characters.filter(
+    character => !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime),
+  )
+  setDatabase(db)
+  checkCharOrder()
 
-    const validDraftKeys = new Set<string>()
-    for (const char of db.characters) {
-        if (!char?.chaId) continue
-        for (const chat of char.chats ?? []) {
-            if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
-        }
+  const validDraftKeys = new Set<string>()
+  for (const char of db.characters) {
+    if (!char?.chaId) continue
+    for (const chat of char.chats ?? []) {
+      if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
     }
-    void sweepOrphanDrafts(validDraftKeys)
-    return chatless.map(character => character.chaId)
+  }
+  void sweepOrphanDrafts(validDraftKeys)
+  return chatless.map(character => character.chaId)
 }
 
 async function saveCreatedChats(characterIds: string[]): Promise<void> {
-    const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId))
-    for (const character of characters) {
-        const chat = character.chats[0]
-        markChatWorkingCopyDirty(character.chaId, chat.id)
-        await saveChatToServer(character.chaId, chat.id, chat)
-    }
-    if (characters.length) {
-        await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true })
-    }
+  const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId))
+  for (const character of characters) {
+    const chat = character.chats[0]
+    markChatWorkingCopyDirty(character.chaId, chat.id)
+    await saveChatToServer(character.chaId, chat.id, chat)
+  }
+  if (characters.length) {
+    await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true })
+  }
 }
 
 async function cleanChunks() {
-    const db = getDatabase()
-    if (db.autoCleanAssets === true) {
-        try {
-            await purgeOrphanAssets()
-        } catch (error) {
-            console.warn('[bootstrap] automatic orphan asset cleanup failed:', error)
-        }
+  const db = getDatabase()
+  if (db.autoCleanAssets === true) {
+    try {
+      await purgeOrphanAssets()
+    } catch (error) {
+      console.warn('[bootstrap] automatic orphan asset cleanup failed:', error)
     }
+  }
 }

@@ -23,76 +23,76 @@ const silentSound = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AA
 
 /** Object order is the picker display order. */
 export const bundledSounds: Record<string, string> = {
-    silent: silentSound,
-    default: sendSound,
-    bell,
-    bells,
-    blip,
-    confirm,
-    correct,
-    digital,
-    doorbell,
-    flute,
-    marimba,
-    ping,
-    pop,
-    positive,
-    reveal,
-    announce,
+  silent: silentSound,
+  default: sendSound,
+  bell,
+  bells,
+  blip,
+  confirm,
+  correct,
+  digital,
+  doorbell,
+  flute,
+  marimba,
+  ping,
+  pop,
+  positive,
+  reveal,
+  announce,
 }
 
 export const bundledSoundIds = Object.keys(bundledSounds)
 
 export async function resolveSoundUrl(value: string | undefined): Promise<string> {
-    if (!value) {
-        return bundledSounds.silent
-    }
-    if (value.startsWith('assets/')) {
-        const url = await getFileSrc(value)
-        return url || bundledSounds.default
-    }
-    return bundledSounds[value] ?? bundledSounds.default
+  if (!value) {
+    return bundledSounds.silent
+  }
+  if (value.startsWith('assets/')) {
+    const url = await getFileSrc(value)
+    return url || bundledSounds.default
+  }
+  return bundledSounds[value] ?? bundledSounds.default
 }
 
 function resolveVolume(volume?: number): number {
-    const raw = volume ?? 100
-    return Math.min(1, Math.max(0, raw / 100))
+  const raw = volume ?? 100
+  return Math.min(1, Math.max(0, raw / 100))
 }
 
 const activeNotificationAudio = new Set<HTMLAudioElement>()
 
 export async function playNotificationSound(value: string | undefined, volume?: number) {
-    try {
-        const audio = new Audio(await resolveSoundUrl(value))
-        audio.volume = resolveVolume(volume)
-        const release = () => activeNotificationAudio.delete(audio)
-        audio.onended = release
-        audio.onerror = release
-        activeNotificationAudio.add(audio)
-        audio.play().catch(release)
-    } catch {
-        // Autoplay policy or a missing asset can reject playback.
-    }
+  try {
+    const audio = new Audio(await resolveSoundUrl(value))
+    audio.volume = resolveVolume(volume)
+    const release = () => activeNotificationAudio.delete(audio)
+    audio.onended = release
+    audio.onerror = release
+    activeNotificationAudio.add(audio)
+    audio.play().catch(release)
+  } catch {
+    // Autoplay policy or a missing asset can reject playback.
+  }
 }
 
 // Single preview channel so picking sounds rapidly never overlaps.
 let previewAudio: HTMLAudioElement | null = null
 
 export async function playSoundPreview(value: string | undefined, volume?: number) {
-    try {
-        const url = await resolveSoundUrl(value)
-        if (previewAudio) {
-            previewAudio.pause()
-            previewAudio = null
-        }
-        const audio = new Audio(url)
-        audio.volume = resolveVolume(volume)
-        previewAudio = audio
-        const release = () => {
-            if (previewAudio === audio) previewAudio = null
-        }
-        audio.onended = release
-        audio.onerror = release
-        audio.play().catch(release)
-    } catch {}
+  try {
+    const url = await resolveSoundUrl(value)
+    if (previewAudio) {
+      previewAudio.pause()
+      previewAudio = null
+    }
+    const audio = new Audio(url)
+    audio.volume = resolveVolume(volume)
+    previewAudio = audio
+    const release = () => {
+      if (previewAudio === audio) previewAudio = null
+    }
+    audio.onended = release
+    audio.onerror = release
+    audio.play().catch(release)
+  } catch {}
 }

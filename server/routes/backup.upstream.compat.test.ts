@@ -7,7 +7,12 @@ import { createClient } from '../testSupport/compat/client.js'
 import { normalizeBackup, fingerprintAssets } from '../testSupport/compat/normalize.js'
 
 const FIXTURE_PATH = path.resolve(
-  import.meta.dirname, '..', 'testSupport', 'fixtures', 'upstream', 'upstream-backup.bin',
+  import.meta.dirname,
+  '..',
+  'testSupport',
+  'fixtures',
+  'upstream',
+  'upstream-backup.bin',
 )
 // Pin the fixture that passed privacy/content review.
 const REVIEWED_FIXTURE_SHA256 = '92d91f94903edecd892ab209ec94f10e86823df90963fbccfb9c7a7b21f1e9d4'
@@ -19,8 +24,7 @@ afterAll(async () => {
 describe('upstream backup import', () => {
   test('upstream .bin can be decoded locally', () => {
     const upstreamBin = readFileSync(FIXTURE_PATH)
-    expect(createHash('sha256').update(upstreamBin).digest('hex'))
-      .toBe(REVIEWED_FIXTURE_SHA256)
+    expect(createHash('sha256').update(upstreamBin).digest('hex')).toBe(REVIEWED_FIXTURE_SHA256)
     const { normalized } = normalizeBackup(upstreamBin)
     expect(normalized).toMatchObject({
       characterCount: 2,

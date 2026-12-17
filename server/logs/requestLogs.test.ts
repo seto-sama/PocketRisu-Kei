@@ -16,8 +16,9 @@ const closeDatabasesHelper = `
 `
 
 describe('request log persistence', () => {
-    it('preserves payloads, tied timestamp ordering and pagination on reopen', () => {
-        const result = withIsolatedDatabase(`
+  it('preserves payloads, tied timestamp ordering and pagination on reopen', () => {
+    const result = withIsolatedDatabase(
+      `
             const path = require('node:path');
             const base = process.argv[1];
             const store = require(path.join(base, 'requestLogs.js'));
@@ -45,7 +46,8 @@ describe('request log persistence', () => {
             };
             closeDatabases();
             process.stdout.write(JSON.stringify({ beforeReopen }));
-        `, `
+        `,
+      `
             const path = require('node:path');
             const base = process.argv[1];
             ${closeDatabasesHelper}
@@ -57,41 +59,42 @@ describe('request log persistence', () => {
             };
             closeDatabases();
             process.stdout.write(JSON.stringify({ afterReopen }));
-        `)
+        `,
+    )
 
-        expect(result.beforeReopen).toMatchObject({
-            count: 3,
-            order: ['tie-second', 'tie-first', 'older'],
-            firstPage: ['tie-second'],
-            afterTieSecond: ['tie-first'],
-            afterTieFirst: ['older'],
-            detail: {
-                id: 'tie-first',
-                timestamp: 100,
-                date: 'test date',
-                url: 'https://example.test/request',
-                body: 'request body ☃',
-                header: '{"x-test":"preserved"}',
-                response: 'first raw response',
-                success: true,
-                responseType: 'json',
-                chatId: 'response',
-                status: 200,
-                clientId: 'client',
-                platform: 'Desktop',
-                responseDurationMs: null,
-                payloadAvailable: true,
-            },
-        })
-        expect(result.afterReopen).toEqual({
-            count: 3,
-            order: ['tie-second', 'tie-first', 'older'],
-            detail: result.beforeReopen.detail,
-        })
+    expect(result.beforeReopen).toMatchObject({
+      count: 3,
+      order: ['tie-second', 'tie-first', 'older'],
+      firstPage: ['tie-second'],
+      afterTieSecond: ['tie-first'],
+      afterTieFirst: ['older'],
+      detail: {
+        id: 'tie-first',
+        timestamp: 100,
+        date: 'test date',
+        url: 'https://example.test/request',
+        body: 'request body ☃',
+        header: '{"x-test":"preserved"}',
+        response: 'first raw response',
+        success: true,
+        responseType: 'json',
+        chatId: 'response',
+        status: 200,
+        clientId: 'client',
+        platform: 'Desktop',
+        responseDurationMs: null,
+        payloadAvailable: true,
+      },
     })
+    expect(result.afterReopen).toEqual({
+      count: 3,
+      order: ['tie-second', 'tie-first', 'older'],
+      detail: result.beforeReopen.detail,
+    })
+  })
 
-    it('searches request, usage and system logs before paging with Unicode case folding', () => {
-        const result = withIsolatedDatabase(`
+  it('searches request, usage and system logs before paging with Unicode case folding', () => {
+    const result = withIsolatedDatabase(`
             const path = require('node:path');
             const base = process.argv[1];
             const store = require(path.join(base, 'requestLogs.js'));
@@ -118,16 +121,21 @@ describe('request log persistence', () => {
             closeDatabases();
             process.stdout.write(JSON.stringify(output));
         `)
-        expect(result).toEqual({
-            requests: ['a', 'b'], nextRequests: ['c'], requestCount: 3,
-            chatRequests: ['b', 'c'], chatCount: 2,
-            usage: ['b'], usageCount: 1,
-            logs: ['ÉCOLE log'], logCount: 1,
-        })
+    expect(result).toEqual({
+      requests: ['a', 'b'],
+      nextRequests: ['c'],
+      requestCount: 3,
+      chatRequests: ['b', 'c'],
+      chatCount: 2,
+      usage: ['b'],
+      usageCount: 1,
+      logs: ['ÉCOLE log'],
+      logCount: 1,
     })
+  })
 
-    it('keeps metadata and the newest payloads when a legacy database exceeds the payload budget', () => {
-        const legacySetup = `
+  it('keeps metadata and the newest payloads when a legacy database exceeds the payload budget', () => {
+    const legacySetup = `
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
@@ -160,7 +168,7 @@ describe('request log persistence', () => {
             legacyDb.close();
             process.stdout.write(JSON.stringify({ bodyBytes }));
         `
-        const inspectStore = `
+    const inspectStore = `
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
@@ -197,62 +205,78 @@ describe('request log persistence', () => {
                 };
             };
         `
-        const result = withIsolatedDatabase(legacySetup, `
+    const result = withIsolatedDatabase(
+      legacySetup,
+      `
             ${inspectStore}
             const afterMigration = inspect(require(path.join(base, 'requestLogs.js')));
             const migrationFile = scriptDatabaseSize();
             closeDatabases();
             process.stdout.write(JSON.stringify({ afterMigration, migrationFile }));
-        `, `
+        `,
+      `
             ${inspectStore}
             const afterReopen = inspect(require(path.join(base, 'requestLogs.js')));
             const reopenedFile = scriptDatabaseSize();
             closeDatabases();
             process.stdout.write(JSON.stringify({ afterReopen, reopenedFile }));
-        `)
+        `,
+    )
 
-        const ids = Array.from({ length: 9 }, (_, index) =>
-            'legacy-' + String(index).padStart(2, '0'))
-        const expectedMetadata = {
-            count: 9,
-            order: [...ids].reverse(),
-            afterNewest: ['legacy-07'],
+    const ids = Array.from({ length: 9 }, (_, index) => 'legacy-' + String(index).padStart(2, '0'))
+    const expectedMetadata = {
+      count: 9,
+      order: [...ids].reverse(),
+      afterNewest: ['legacy-07'],
+    }
+    const verifyMigration = (migration: typeof result.afterMigration) => {
+      expect(migration).toMatchObject(expectedMetadata)
+      expect(migration.details).toHaveLength(9)
+      expect(migration.details[0]).toMatchObject({
+        id: 'legacy-00',
+        timestamp: 100,
+        payloadAvailable: false,
+        bodyLength: 0,
+        marker: '',
+        lastMarker: '',
+      })
+      expect(migration.details.at(-1)).toMatchObject({
+        id: 'legacy-08',
+        timestamp: 100,
+        payloadAvailable: true,
+        bodyLength: 256 * 1024,
+        marker: 'I',
+        lastMarker: 'I',
+      })
+      for (const [index, detail] of migration.details.entries()) {
+        expect(detail).toMatchObject({
+          id: ids[index],
+          date: 'legacy date',
+          url: 'https://example.test/legacy',
+          status: 200,
+          chatId: 'legacy-chat',
+        })
+        if (detail.payloadAvailable) {
+          const marker = String.fromCharCode(65 + index)
+          expect(detail).toMatchObject({
+            bodyLength: 256 * 1024,
+            marker,
+            lastMarker: marker,
+          })
+        } else {
+          expect(detail).toMatchObject({ bodyLength: 0, marker: '', lastMarker: '' })
         }
-        const verifyMigration = (migration: typeof result.afterMigration) => {
-            expect(migration).toMatchObject(expectedMetadata)
-            expect(migration.details).toHaveLength(9)
-            expect(migration.details[0]).toMatchObject({
-                id: 'legacy-00', timestamp: 100, payloadAvailable: false,
-                bodyLength: 0, marker: '', lastMarker: '',
-            })
-            expect(migration.details.at(-1)).toMatchObject({
-                id: 'legacy-08', timestamp: 100, payloadAvailable: true,
-                bodyLength: 256 * 1024, marker: 'I', lastMarker: 'I',
-            })
-            for (const [index, detail] of migration.details.entries()) {
-                expect(detail).toMatchObject({
-                    id: ids[index], date: 'legacy date', url: 'https://example.test/legacy',
-                    status: 200, chatId: 'legacy-chat',
-                })
-                if (detail.payloadAvailable) {
-                    const marker = String.fromCharCode(65 + index)
-                    expect(detail).toMatchObject({
-                        bodyLength: 256 * 1024, marker, lastMarker: marker,
-                    })
-                } else {
-                    expect(detail).toMatchObject({ bodyLength: 0, marker: '', lastMarker: '' })
-                }
-            }
-        }
-        expect(result.bodyBytes).toBe(256 * 1024)
-        verifyMigration(result.afterMigration)
-        expect(result.afterReopen).toEqual(result.afterMigration)
-        expect(result.migrationFile.bytes).toBeLessThanOrEqual(2 * 1024 * 1024)
-        expect(result.reopenedFile.bytes).toBeLessThanOrEqual(2 * 1024 * 1024)
-    })
+      }
+    }
+    expect(result.bodyBytes).toBe(256 * 1024)
+    verifyMigration(result.afterMigration)
+    expect(result.afterReopen).toEqual(result.afterMigration)
+    expect(result.migrationFile.bytes).toBeLessThanOrEqual(2 * 1024 * 1024)
+    expect(result.reopenedFile.bytes).toBeLessThanOrEqual(2 * 1024 * 1024)
+  })
 
-    it('bounds the payload database and reclaims pages through upsert, delete, and clear', () => {
-        const result = withIsolatedDatabase(`
+  it('bounds the payload database and reclaims pages through upsert, delete, and clear', () => {
+    const result = withIsolatedDatabase(`
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
@@ -362,51 +386,57 @@ describe('request log persistence', () => {
             }));
         `)
 
-        const mebibyte = 1024 * 1024
-        const payloadBudget = 2 * mebibyte
-        expect(result.boundary).toEqual({
-            count: 32,
-            allMetadataPreserved: true,
-            summariesOmitPayload: true,
-            oldestPayloadAvailable: false,
-            newestPayloadAvailable: true,
-            databaseBytes: expect.any(Number),
-        })
-        expect(result.boundary.databaseBytes).toBeLessThanOrEqual(payloadBudget)
-        expect(result.metadataOnlyUpdate).toEqual({
-            updated: true, payloadAvailable: false,
-            status: 504, success: false, duration: 9000 - 1000,
-        })
-        expect(result.upserted).toEqual({
-            body: 'small body', header: 'small header', response: 'small response',
-            payloadAvailable: true, status: null,
-        })
-        expect(result.afterShrink).toEqual({
-            count: 33,
-            upsertedPayload: true,
-            upsertedBody: 'small body',
-            newPayloadAvailable: true,
-        })
-        expect(result.deleted).toBe(true)
-        expect(result.afterDelete).toBeNull()
-        expect(result.deleteFreedBudget).toEqual({
-            count: 33,
-            newPayloadAvailable: true,
-        })
-        expect(result.afterPayloadClear.count).toBe(33)
-        expect(result.afterPayloadClear.metadataRemains).toBe(true)
-        expect(result.afterPayloadClear.oldestPayloadAvailable).toBe(false)
-        expect(result.afterPayloadClear.newestPayloadAvailable).toBe(false)
-        expect(result.afterPayloadClear.databaseBytes).toBeLessThanOrEqual(payloadBudget)
-        expect(result.afterPayloadClear.databaseBytes).toBeLessThan(result.beforePayloadClearBytes)
-        expect(result.afterPayloadClearInsert.count).toBe(34)
-        expect(result.afterPayloadClearInsert.payloadAvailable).toBe(true)
-        expect(result.afterPayloadClearInsert.databaseBytes).toBeLessThanOrEqual(payloadBudget)
-        expect(result.afterClear).toEqual({ count: 0, priorMetadata: null })
+    const mebibyte = 1024 * 1024
+    const payloadBudget = 2 * mebibyte
+    expect(result.boundary).toEqual({
+      count: 32,
+      allMetadataPreserved: true,
+      summariesOmitPayload: true,
+      oldestPayloadAvailable: false,
+      newestPayloadAvailable: true,
+      databaseBytes: expect.any(Number),
     })
+    expect(result.boundary.databaseBytes).toBeLessThanOrEqual(payloadBudget)
+    expect(result.metadataOnlyUpdate).toEqual({
+      updated: true,
+      payloadAvailable: false,
+      status: 504,
+      success: false,
+      duration: 9000 - 1000,
+    })
+    expect(result.upserted).toEqual({
+      body: 'small body',
+      header: 'small header',
+      response: 'small response',
+      payloadAvailable: true,
+      status: null,
+    })
+    expect(result.afterShrink).toEqual({
+      count: 33,
+      upsertedPayload: true,
+      upsertedBody: 'small body',
+      newPayloadAvailable: true,
+    })
+    expect(result.deleted).toBe(true)
+    expect(result.afterDelete).toBeNull()
+    expect(result.deleteFreedBudget).toEqual({
+      count: 33,
+      newPayloadAvailable: true,
+    })
+    expect(result.afterPayloadClear.count).toBe(33)
+    expect(result.afterPayloadClear.metadataRemains).toBe(true)
+    expect(result.afterPayloadClear.oldestPayloadAvailable).toBe(false)
+    expect(result.afterPayloadClear.newestPayloadAvailable).toBe(false)
+    expect(result.afterPayloadClear.databaseBytes).toBeLessThanOrEqual(payloadBudget)
+    expect(result.afterPayloadClear.databaseBytes).toBeLessThan(result.beforePayloadClearBytes)
+    expect(result.afterPayloadClearInsert.count).toBe(34)
+    expect(result.afterPayloadClearInsert.payloadAvailable).toBe(true)
+    expect(result.afterPayloadClearInsert.databaseBytes).toBeLessThanOrEqual(payloadBudget)
+    expect(result.afterClear).toEqual({ count: 0, priorMetadata: null })
+  })
 
-    it('persists an editable quota and trims only raw scripts when lowered', () => {
-        const loadStores = `
+  it('persists an editable quota and trims only raw scripts when lowered', () => {
+    const loadStores = `
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
@@ -418,7 +448,8 @@ describe('request log persistence', () => {
             const scriptPath = databases.requestDb.prepare('PRAGMA database_list').all()
                 .find(entry => entry.name === 'request_script').file;
         `
-        const result = withIsolatedDatabase(`
+    const result = withIsolatedDatabase(
+      `
             ${loadStores}
             const makeLog = (id, timestamp) => ({
                 id, timestamp, date: 'quota test', url: 'https://example.test/quota',
@@ -449,7 +480,8 @@ describe('request log persistence', () => {
             logs.addRequestLog(makeLog('quota-4', 4));
             closeDatabases();
             process.stdout.write(JSON.stringify({ twoMiB, twoMiBState, fourMiB }));
-        `, `
+        `,
+      `
             ${loadStores}
             const afterRestart = {
                 storage: logs.getRequestLogStorage(),
@@ -470,39 +502,48 @@ describe('request log persistence', () => {
             const activeDatabaseBytes = fs.statSync(scriptPath).size;
             closeDatabases();
             process.stdout.write(JSON.stringify({ afterRestart, oneMiB, afterLowering, activeDatabaseBytes }));
-        `)
+        `,
+    )
 
-        const mebibyte = 1024 * 1024
-        expect(result.twoMiB.maxBytes).toBe(2 * mebibyte)
-        expect(result.twoMiBState).toMatchObject({
-            count: 3,
-            payloads: [false, true, true],
-            signature: [{
-                responseId: 'signature-kept', adapterKind: 'google-gemini', model: 'gemini',
-                turns: [{ signature: 'opaque' }],
-            }],
-        })
-        expect(result.twoMiBState.storage).toMatchObject({ maxBytes: 2 * mebibyte })
-        expect(result.twoMiBState.storage.currentBytes).toBeLessThanOrEqual(2 * mebibyte)
-        expect(result.twoMiBState.walBytes).toBeGreaterThan(2 * mebibyte)
-        expect(result.fourMiB.maxBytes).toBe(4 * mebibyte)
-        expect(result.afterRestart).toMatchObject({
-            storage: { maxBytes: 4 * mebibyte },
-            payloadAvailable: true,
-            count: 4,
-        })
-        expect(result.oneMiB.maxBytes).toBe(mebibyte)
-        expect(result.afterLowering).toMatchObject({
-            storage: { maxBytes: mebibyte },
-            count: 4,
-            metadataIds: ['quota-1', 'quota-2', 'quota-3', 'quota-4'],
-            payloads: [false, false, false, true],
-            signature: [{
-                responseId: 'signature-kept', adapterKind: 'google-gemini', model: 'gemini',
-                turns: [{ signature: 'opaque' }],
-            }],
-        })
-        expect(result.afterLowering.storage.currentBytes).toBeLessThanOrEqual(mebibyte)
-        expect(result.activeDatabaseBytes).toBeLessThanOrEqual(mebibyte)
+    const mebibyte = 1024 * 1024
+    expect(result.twoMiB.maxBytes).toBe(2 * mebibyte)
+    expect(result.twoMiBState).toMatchObject({
+      count: 3,
+      payloads: [false, true, true],
+      signature: [
+        {
+          responseId: 'signature-kept',
+          adapterKind: 'google-gemini',
+          model: 'gemini',
+          turns: [{ signature: 'opaque' }],
+        },
+      ],
     })
+    expect(result.twoMiBState.storage).toMatchObject({ maxBytes: 2 * mebibyte })
+    expect(result.twoMiBState.storage.currentBytes).toBeLessThanOrEqual(2 * mebibyte)
+    expect(result.twoMiBState.walBytes).toBeGreaterThan(2 * mebibyte)
+    expect(result.fourMiB.maxBytes).toBe(4 * mebibyte)
+    expect(result.afterRestart).toMatchObject({
+      storage: { maxBytes: 4 * mebibyte },
+      payloadAvailable: true,
+      count: 4,
+    })
+    expect(result.oneMiB.maxBytes).toBe(mebibyte)
+    expect(result.afterLowering).toMatchObject({
+      storage: { maxBytes: mebibyte },
+      count: 4,
+      metadataIds: ['quota-1', 'quota-2', 'quota-3', 'quota-4'],
+      payloads: [false, false, false, true],
+      signature: [
+        {
+          responseId: 'signature-kept',
+          adapterKind: 'google-gemini',
+          model: 'gemini',
+          turns: [{ signature: 'opaque' }],
+        },
+      ],
+    })
+    expect(result.afterLowering.storage.currentBytes).toBeLessThanOrEqual(mebibyte)
+    expect(result.activeDatabaseBytes).toBeLessThanOrEqual(mebibyte)
+  })
 })

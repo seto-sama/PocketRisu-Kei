@@ -1,71 +1,71 @@
 import { getModelPresetAdapterDefinition } from './registry.ts'
 import {
-    createThoughtSignatureCollector,
-    supportsThoughtSignatures,
-    type ThoughtSignatureContext,
+  createThoughtSignatureCollector,
+  supportsThoughtSignatures,
+  type ThoughtSignatureContext,
 } from './thoughtSignatures.ts'
 import type { DecodedChatEvent } from './decodedEvents.ts'
 import type { AdapterResponseDecoder } from './types.ts'
 
 const DECODER_ADAPTER_KINDS: ReadonlySet<string> = new Set<AdapterResponseDecoder['adapterKind']>([
-    'openai-compatible',
-    'openai-responses',
-    'anthropic-messages',
-    'google-gemini',
-    'amazon-bedrock',
+  'openai-compatible',
+  'openai-responses',
+  'anthropic-messages',
+  'google-gemini',
+  'amazon-bedrock',
 ])
 
 /** Validates a decoder received from an untrusted request. */
 export function parseAdapterResponseDecoder(value: unknown): AdapterResponseDecoder | undefined {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-    const input = value as Record<string, unknown>
-    if (typeof input.adapterKind !== 'string' || !DECODER_ADAPTER_KINDS.has(input.adapterKind)) return undefined
-    if (typeof input.stream !== 'boolean') return undefined
-    const decoder: AdapterResponseDecoder = {
-        adapterKind: input.adapterKind as AdapterResponseDecoder['adapterKind'],
-        stream: input.stream,
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const input = value as Record<string, unknown>
+  if (typeof input.adapterKind !== 'string' || !DECODER_ADAPTER_KINDS.has(input.adapterKind)) return undefined
+  if (typeof input.stream !== 'boolean') return undefined
+  const decoder: AdapterResponseDecoder = {
+    adapterKind: input.adapterKind as AdapterResponseDecoder['adapterKind'],
+    stream: input.stream,
+  }
+  const reasoning = input.reasoning as Record<string, unknown> | undefined
+  if (reasoning !== undefined) {
+    if (typeof reasoning?.includeNative !== 'boolean' || typeof reasoning.thinkTagFallback !== 'boolean') {
+      return undefined
     }
-    const reasoning = input.reasoning as Record<string, unknown> | undefined
-    if (reasoning !== undefined) {
-        if (typeof reasoning?.includeNative !== 'boolean' || typeof reasoning.thinkTagFallback !== 'boolean') {
-            return undefined
-        }
-        decoder.reasoning = {
-            includeNative: reasoning.includeNative,
-            thinkTagFallback: reasoning.thinkTagFallback,
-        }
+    decoder.reasoning = {
+      includeNative: reasoning.includeNative,
+      thinkTagFallback: reasoning.thinkTagFallback,
     }
-    if (input.imageGeneration === true) decoder.imageGeneration = true
-    if (input.batchCustomId !== undefined) {
-        if (typeof input.batchCustomId !== 'string' || input.batchCustomId.length > 256) return undefined
-        decoder.batchCustomId = input.batchCustomId
-    }
-    return decoder
+  }
+  if (input.imageGeneration === true) decoder.imageGeneration = true
+  if (input.batchCustomId !== undefined) {
+    if (typeof input.batchCustomId !== 'string' || input.batchCustomId.length > 256) return undefined
+    decoder.batchCustomId = input.batchCustomId
+  }
+  return decoder
 }
 
 // Preserve thought context on decode failure so callers can keep partial results.
 export async function decodeAdapterResponseBody(
-    decoder: AdapterResponseDecoder,
-    body: ReadableStream<Uint8Array>,
-    emit: (event: DecodedChatEvent) => void,
-    onThoughtContext?: (context: ThoughtSignatureContext) => void,
+  decoder: AdapterResponseDecoder,
+  body: ReadableStream<Uint8Array>,
+  emit: (event: DecodedChatEvent) => void,
+  onThoughtContext?: (context: ThoughtSignatureContext) => void,
 ): Promise<void> {
-    const definition = getModelPresetAdapterDefinition(decoder.adapterKind)
-    const signatures =
-        onThoughtContext && supportsThoughtSignatures(decoder.adapterKind)
-            ? createThoughtSignatureCollector(decoder.adapterKind)
-            : undefined
-    try {
-        if (decoder.stream) {
-            for await (const delta of definition.decodeStream(body, decoder, signatures?.add)) {
-                emit({ type: 'delta', delta })
-            }
-        } else {
-            const text = await new Response(body).text()
-            emit({ type: 'response', response: definition.decodeResponse(text, decoder, signatures?.add) })
-        }
-    } finally {
-        const context = signatures?.finish()
-        if (context) onThoughtContext?.(context)
+  const definition = getModelPresetAdapterDefinition(decoder.adapterKind)
+  const signatures =
+    onThoughtContext && supportsThoughtSignatures(decoder.adapterKind)
+      ? createThoughtSignatureCollector(decoder.adapterKind)
+      : undefined
+  try {
+    if (decoder.stream) {
+      for await (const delta of definition.decodeStream(body, decoder, signatures?.add)) {
+        emit({ type: 'delta', delta })
+      }
+    } else {
+      const text = await new Response(body).text()
+      emit({ type: 'response', response: definition.decodeResponse(text, decoder, signatures?.add) })
     }
+  } finally {
+    const context = signatures?.finish()
+    if (context) onThoughtContext?.(context)
+  }
 }

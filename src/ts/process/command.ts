@@ -3,11 +3,11 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
 import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import {
-    getCurrentCharacter,
-    getCurrentChat,
-    getDatabase,
-    normalizeChat,
-    setDatabase,
+  getCurrentCharacter,
+  getCurrentChat,
+  getDatabase,
+  normalizeChat,
+  setDatabase,
 } from '../storage/database.svelte'
 import { selIdState } from '../stores.svelte'
 import { alertInput, alertMd, alertNormal, alertSelect } from '../alert.svelte'
@@ -18,237 +18,237 @@ import { loadLoreBookV3Prompt } from './lorebook.svelte'
 import { runTrigger } from './triggers'
 
 export async function processMultiCommand(command: string) {
-    let pipe = ''
-    const splited: string[] = []
-    let lastIndex = 0
-    let quoteDepth = false
-    for (let i = 0; i < command.length; i++) {
-        const char = command[i]
-        if (char === '"') {
-            quoteDepth = !quoteDepth
-        } else if (char === '|' && quoteDepth === false) {
-            if (command.startsWith('|||', i)) {
-                i += 2
-                continue
-            }
-            splited.push(command.slice(lastIndex, i))
-            lastIndex = i + 1
-        }
+  let pipe = ''
+  const splited: string[] = []
+  let lastIndex = 0
+  let quoteDepth = false
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]
+    if (char === '"') {
+      quoteDepth = !quoteDepth
+    } else if (char === '|' && quoteDepth === false) {
+      if (command.startsWith('|||', i)) {
+        i += 2
+        continue
+      }
+      splited.push(command.slice(lastIndex, i))
+      lastIndex = i + 1
     }
-    splited.push(command.slice(lastIndex))
+  }
+  splited.push(command.slice(lastIndex))
+  if (isDebugEnabled()) {
+    console.debug(splited)
+  }
+  for (let i = 0; i < splited.length; i++) {
+    const result = await processCommand(splited[i].trim(), pipe)
     if (isDebugEnabled()) {
-        console.debug(splited)
+      console.debug(pipe)
     }
-    for (let i = 0; i < splited.length; i++) {
-        const result = await processCommand(splited[i].trim(), pipe)
-        if (isDebugEnabled()) {
-            console.debug(pipe)
-        }
-        if (result === false) {
-            return false
-        } else {
-            pipe = result
-        }
+    if (result === false) {
+      return false
+    } else {
+      pipe = result
     }
-    return pipe
+  }
+  return pipe
 }
 
 async function processCommand(command: string, pipe: string): Promise<false | string> {
-    const db = getDatabase()
-    const currentChar = db.characters[selIdState.selId]
-    const currentChat = currentChar.chats[getChatPage(currentChar)]
-    let { commandName, arg, namedArg } = commandParser(command, pipe)
+  const db = getDatabase()
+  const currentChar = db.characters[selIdState.selId]
+  const currentChat = currentChar.chats[getChatPage(currentChar)]
+  let { commandName, arg, namedArg } = commandParser(command, pipe)
 
-    if (!arg) {
-        arg = pipe
-    }
+  if (!arg) {
+    arg = pipe
+  }
 
-    arg = risuChatParser(arg, {
-        chara: currentChar.type === 'character' ? currentChar : null,
+  arg = risuChatParser(arg, {
+    chara: currentChar.type === 'character' ? currentChar : null,
+  })
+
+  const namedArgKeys = Object.keys(namedArg)
+  for (const key of namedArgKeys) {
+    namedArg[key] = risuChatParser(namedArg[key], {
+      chara: currentChar.type === 'character' ? currentChar : null,
     })
+  }
 
-    const namedArgKeys = Object.keys(namedArg)
-    for (const key of namedArgKeys) {
-        namedArg[key] = risuChatParser(namedArg[key], {
-            chara: currentChar.type === 'character' ? currentChar : null,
-        })
+  switch (commandName) {
+    case 'input': {
+      pipe = await alertInput(arg)
+      return pipe
     }
+    case 'echo':
+    case 'popup': {
+      alertNormal(arg)
+      return pipe
+    }
+    case 'pass': {
+      pipe = arg
+      return pipe
+    }
+    case 'buttons': {
+      if (namedArg.labels) {
+        try {
+          const JSONLabels = JSON.parse(namedArg.labels)
+          if (Array.isArray(JSONLabels)) {
+            pipe = await alertSelect(JSONLabels)
+          }
+        } catch {}
+      }
+      return pipe
+    }
+    case 'setinput': {
+      return false
+    }
+    case 'speak': {
+      if (currentChar) {
+        await sayTTS(currentChar, arg)
+      }
+      return pipe
+    }
+    case 'send': {
+      currentChat.message.push(
+        ensureMessageId({
+          role: 'user',
+          data: arg,
+        }),
+      )
+      setDatabase(db)
+      return pipe
+    }
+    case 'sendas': {
+      currentChat.message.push(
+        ensureMessageId({
+          role: 'char',
+          data: arg,
+        }),
+      )
+      setDatabase(db)
+      return pipe
+    }
+    case 'comment': {
+      // Risu stores comments as a block in the previous message.
+      const addition = `<Comment>\n${arg}\n</Comment>`
+      const message = currentChat.message[currentChat.message.length - 1]
+      setMessageContent(message, message.data + addition)
+      setDatabase(db)
+      return pipe
+    }
+    case 'cut': {
+      if (arg.includes('-')) {
+        const [start, end] = arg.split('-')
+        currentChat.message = currentChat.message.slice(parseInt(start), parseInt(end))
+        setDatabase(db)
+      } else if (!isNaN(parseInt(arg))) {
+        const index = parseInt(arg)
+        currentChat.message = currentChat.message.splice(index, 1)
+        setDatabase(db)
+      } else {
+        // Risu also accepts a message ID here.
+        const id = arg
+        currentChat.message = currentChat.message.filter(e => e.chatId !== id)
+        setDatabase(db)
+      }
+      return pipe
+    }
+    case 'del': {
+      const size = parseInt(arg)
+      if (!isNaN(size)) {
+        currentChat.message = currentChat.message.slice(currentChat.message.length - size)
+        setDatabase(db)
+      }
+      return pipe
+    }
+    case 'len': {
+      try {
+        const parsed = JSON.parse(arg)
+        if (Array.isArray(parsed)) {
+          pipe = parsed.length.toString()
+        }
+      } catch {}
+      return pipe
+    }
+    case 'multisend': {
+      const messages = arg.split('|||')
+      const clear = messages[0].trim() === 'clear'
+      if (clear) messages.shift()
+      await sendChatBatch(messages, { clear })
+      return ''
+    }
+    case 'setvar': {
+      if (isDebugEnabled()) {
+        console.debug(namedArg, arg)
+      }
+      const db = getDatabase()
+      const selectedChar = selIdState.selId
+      const char = db.characters[selectedChar]
+      const chat = char.chats[getChatPage(char)]
+      chat.scriptstate = chat.scriptstate ?? {}
+      chat.scriptstate['$' + namedArg['key']] = arg
+      if (isDebugEnabled()) {
+        console.debug(chat.scriptstate)
+      }
 
-    switch (commandName) {
-        case 'input': {
-            pipe = await alertInput(arg)
-            return pipe
-        }
-        case 'echo':
-        case 'popup': {
-            alertNormal(arg)
-            return pipe
-        }
-        case 'pass': {
-            pipe = arg
-            return pipe
-        }
-        case 'buttons': {
-            if (namedArg.labels) {
-                try {
-                    const JSONLabels = JSON.parse(namedArg.labels)
-                    if (Array.isArray(JSONLabels)) {
-                        pipe = await alertSelect(JSONLabels)
-                    }
-                } catch {}
-            }
-            return pipe
-        }
-        case 'setinput': {
-            return false
-        }
-        case 'speak': {
-            if (currentChar) {
-                await sayTTS(currentChar, arg)
-            }
-            return pipe
-        }
-        case 'send': {
-            currentChat.message.push(
-                ensureMessageId({
-                    role: 'user',
-                    data: arg,
-                }),
-            )
-            setDatabase(db)
-            return pipe
-        }
-        case 'sendas': {
-            currentChat.message.push(
-                ensureMessageId({
-                    role: 'char',
-                    data: arg,
-                }),
-            )
-            setDatabase(db)
-            return pipe
-        }
-        case 'comment': {
-            // Risu stores comments as a block in the previous message.
-            const addition = `<Comment>\n${arg}\n</Comment>`
-            const message = currentChat.message[currentChat.message.length - 1]
-            setMessageContent(message, message.data + addition)
-            setDatabase(db)
-            return pipe
-        }
-        case 'cut': {
-            if (arg.includes('-')) {
-                const [start, end] = arg.split('-')
-                currentChat.message = currentChat.message.slice(parseInt(start), parseInt(end))
-                setDatabase(db)
-            } else if (!isNaN(parseInt(arg))) {
-                const index = parseInt(arg)
-                currentChat.message = currentChat.message.splice(index, 1)
-                setDatabase(db)
-            } else {
-                // Risu also accepts a message ID here.
-                const id = arg
-                currentChat.message = currentChat.message.filter(e => e.chatId !== id)
-                setDatabase(db)
-            }
-            return pipe
-        }
-        case 'del': {
-            const size = parseInt(arg)
-            if (!isNaN(size)) {
-                currentChat.message = currentChat.message.slice(currentChat.message.length - size)
-                setDatabase(db)
-            }
-            return pipe
-        }
-        case 'len': {
-            try {
-                const parsed = JSON.parse(arg)
-                if (Array.isArray(parsed)) {
-                    pipe = parsed.length.toString()
-                }
-            } catch {}
-            return pipe
-        }
-        case 'multisend': {
-            const messages = arg.split('|||')
-            const clear = messages[0].trim() === 'clear'
-            if (clear) messages.shift()
-            await sendChatBatch(messages, { clear })
-            return ''
-        }
-        case 'setvar': {
-            if (isDebugEnabled()) {
-                console.debug(namedArg, arg)
-            }
-            const db = getDatabase()
-            const selectedChar = selIdState.selId
-            const char = db.characters[selectedChar]
-            const chat = char.chats[getChatPage(char)]
-            chat.scriptstate = chat.scriptstate ?? {}
-            chat.scriptstate['$' + namedArg['key']] = arg
-            if (isDebugEnabled()) {
-                console.debug(chat.scriptstate)
-            }
+      char.chats[getChatPage(char)] = chat
+      db.characters[selectedChar] = char
+      setDatabase(db)
+      return ''
+    }
+    case 'addvar': {
+      const db = getDatabase()
+      const selectedChar = selIdState.selId
+      const char = db.characters[selectedChar]
+      const chat = char.chats[getChatPage(char)]
+      chat.scriptstate = chat.scriptstate ?? {}
+      chat.scriptstate['$' + namedArg['key']] = (
+        Number(chat.scriptstate['$' + namedArg['key']]) + Number(arg)
+      ).toString()
 
-            char.chats[getChatPage(char)] = chat
-            db.characters[selectedChar] = char
-            setDatabase(db)
-            return ''
-        }
-        case 'addvar': {
-            const db = getDatabase()
-            const selectedChar = selIdState.selId
-            const char = db.characters[selectedChar]
-            const chat = char.chats[getChatPage(char)]
-            chat.scriptstate = chat.scriptstate ?? {}
-            chat.scriptstate['$' + namedArg['key']] = (
-                Number(chat.scriptstate['$' + namedArg['key']]) + Number(arg)
-            ).toString()
+      char.chats[getChatPage(char)] = chat
+      db.characters[selectedChar] = char
+      setDatabase(db)
+      return ''
+    }
+    case 'getvar': {
+      const db = getDatabase()
+      const selectedChar = selIdState.selId
+      const char = db.characters[selectedChar]
+      const chat = char.chats[getChatPage(char)]
+      chat.scriptstate = chat.scriptstate ?? {}
+      pipe = chat.scriptstate['$' + namedArg['key']].toString() ?? 'null'
+      return pipe
+    }
+    case 'test_lorebook': {
+      const p = await loadLoreBookV3Prompt()
+      if (isDebugEnabled()) {
+        console.debug(p)
+      }
+      alertNormal(p.actives.map(e => e.prompt).join('§'))
+      return JSON.stringify(p)
+    }
+    case 'trigger': {
+      const currentChar = getCurrentCharacter()
+      const currentChat = getCurrentChat()
+      const characterId = currentChar.chaId
+      const roomId = currentChat.id
+      const triggerResult = await runTrigger(currentChar, 'manual', {
+        chat: currentChat,
+        manualName: arg,
+      })
 
-            char.chats[getChatPage(char)] = chat
-            db.characters[selectedChar] = char
-            setDatabase(db)
-            return ''
+      if (triggerResult) {
+        const targetCharacter = getDatabase().characters.find(character => character?.chaId === characterId)
+        const targetChatIndex = targetCharacter?.chats?.findIndex(chat => chat?.id === roomId) ?? -1
+        if (targetCharacter && targetChatIndex >= 0) {
+          targetCharacter.chats[targetChatIndex] = normalizeChat(triggerResult.chat)
         }
-        case 'getvar': {
-            const db = getDatabase()
-            const selectedChar = selIdState.selId
-            const char = db.characters[selectedChar]
-            const chat = char.chats[getChatPage(char)]
-            chat.scriptstate = chat.scriptstate ?? {}
-            pipe = chat.scriptstate['$' + namedArg['key']].toString() ?? 'null'
-            return pipe
-        }
-        case 'test_lorebook': {
-            const p = await loadLoreBookV3Prompt()
-            if (isDebugEnabled()) {
-                console.debug(p)
-            }
-            alertNormal(p.actives.map(e => e.prompt).join('§'))
-            return JSON.stringify(p)
-        }
-        case 'trigger': {
-            const currentChar = getCurrentCharacter()
-            const currentChat = getCurrentChat()
-            const characterId = currentChar.chaId
-            const roomId = currentChat.id
-            const triggerResult = await runTrigger(currentChar, 'manual', {
-                chat: currentChat,
-                manualName: arg,
-            })
-
-            if (triggerResult) {
-                const targetCharacter = getDatabase().characters.find(character => character?.chaId === characterId)
-                const targetChatIndex = targetCharacter?.chats?.findIndex(chat => chat?.id === roomId) ?? -1
-                if (targetCharacter && targetChatIndex >= 0) {
-                    targetCharacter.chats[targetChatIndex] = normalizeChat(triggerResult.chat)
-                }
-            }
-            return
-        }
-        case '?': {
-            alertMd(`
+      }
+      return
+    }
+    case '?': {
+      alertMd(`
             # /input [text]
             - Show input dialog
             - Return input text
@@ -303,31 +303,31 @@ async function processCommand(command: string, pipe: string): Promise<false | st
             # /?
             - Show help
             `)
-            return 'help'
-        }
+      return 'help'
     }
-    return false
+  }
+  return false
 }
 
 function commandParser(command: string, pipe: string) {
-    if (command.startsWith('/')) {
-        command = command.slice(1)
+  if (command.startsWith('/')) {
+    command = command.slice(1)
+  }
+  const sliced = command.split(' ').filter(e => e != '')
+  const commandName = sliced[0]
+  const argArray: string[] = []
+  const namedArg: { [key: string]: string } = {}
+  for (let i = 1; i < sliced.length; i++) {
+    if (sliced[i].includes('=')) {
+      const [key, value] = sliced[i].split('=')
+      namedArg[key] = value
+    } else {
+      argArray.push(sliced[i])
     }
-    const sliced = command.split(' ').filter(e => e != '')
-    const commandName = sliced[0]
-    const argArray: string[] = []
-    const namedArg: { [key: string]: string } = {}
-    for (let i = 1; i < sliced.length; i++) {
-        if (sliced[i].includes('=')) {
-            const [key, value] = sliced[i].split('=')
-            namedArg[key] = value
-        } else {
-            argArray.push(sliced[i])
-        }
-    }
-    const arg = argArray
-        .join(' ')
-        .replace('{{pipe}}', pipe) //STScript compatibility
-        .replace('{{slot}}', pipe) //Risu default
-    return { commandName, arg, namedArg }
+  }
+  const arg = argArray
+    .join(' ')
+    .replace('{{pipe}}', pipe) //STScript compatibility
+    .replace('{{slot}}', pipe) //Risu default
+  return { commandName, arg, namedArg }
 }

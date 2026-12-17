@@ -2,14 +2,14 @@ import { describe, expect, test, vi } from 'vitest'
 import { setDatabase } from './database.svelte'
 
 vi.mock('../stores.svelte', () => ({
-    DBState: { db: {} as any },
-    selIdState: { selId: -1 },
+  DBState: { db: {} as any },
+  selIdState: { selId: -1 },
 }))
 
 vi.mock('../globalApi.svelte', () => ({
-    forageStorage: { realStorage: null },
-    downloadFile: () => {},
-    saveAsset: async () => '',
+  forageStorage: { realStorage: null },
+  downloadFile: () => {},
+  saveAsset: async () => '',
 }))
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
@@ -17,42 +17,42 @@ vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 function makeDatabase(inlayImageLossless?: boolean) {
-    return {
-        botPresets: [],
-        formatingOrder: ['main'],
-        ...(inlayImageLossless === undefined ? {} : { inlayImageLossless }),
-    } as any
+  return {
+    botPresets: [],
+    formatingOrder: ['main'],
+    ...(inlayImageLossless === undefined ? {} : { inlayImageLossless }),
+  } as any
 }
 
 describe('inlay image settings migration', () => {
-    test.each([
-        [undefined, true],
-        [false, true],
-        [true, false],
-    ])('migrates legacy lossless=%s to compression=%s', (legacy, expected) => {
-        const database = makeDatabase(legacy)
+  test.each([
+    [undefined, true],
+    [false, true],
+    [true, false],
+  ])('migrates legacy lossless=%s to compression=%s', (legacy, expected) => {
+    const database = makeDatabase(legacy)
 
-        setDatabase(database)
+    setDatabase(database)
 
-        expect(database.inlayImageCompression).toBe(expected)
-        expect(database).not.toHaveProperty('inlayImageLossless')
-        expect(database).toMatchObject({
-            inlayImageSize: '1k',
-            inlayImageFormat: 'webp',
-            inlayImageLossy: true,
-            inlayImageQuality: 0.85,
-        })
+    expect(database.inlayImageCompression).toBe(expected)
+    expect(database).not.toHaveProperty('inlayImageLossless')
+    expect(database).toMatchObject({
+      inlayImageSize: '1k',
+      inlayImageFormat: 'webp',
+      inlayImageLossy: true,
+      inlayImageQuality: 0.85,
     })
+  })
 
-    test('keeps an existing new compression setting over the legacy value', () => {
-        const database = {
-            ...makeDatabase(true),
-            inlayImageCompression: true,
-        }
+  test('keeps an existing new compression setting over the legacy value', () => {
+    const database = {
+      ...makeDatabase(true),
+      inlayImageCompression: true,
+    }
 
-        setDatabase(database)
+    setDatabase(database)
 
-        expect(database.inlayImageCompression).toBe(true)
-        expect(database).not.toHaveProperty('inlayImageLossless')
-    })
+    expect(database.inlayImageCompression).toBe(true)
+    expect(database).not.toHaveProperty('inlayImageLossless')
+  })
 })

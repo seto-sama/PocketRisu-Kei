@@ -7,4 +7,4 @@ export const PLUGIN_STORAGE_TABLE_SQL = `
     owner TEXT,
     PRIMARY KEY (namespace, storage_key)
   )
-`;
+`

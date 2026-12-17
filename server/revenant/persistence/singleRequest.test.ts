@@ -6,9 +6,15 @@ import { expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../../childScripts'
 
 it('persists provider bytes as a BLOB and preserves them through queue claim', () => {
-    const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-binary-dispatch-'))
-    try {
-        const result = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
+  const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-binary-dispatch-'))
+  try {
+    const result = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          ...workingSaveDirArgs,
+          '-e',
+          `
             const path = require('path');
             const base = process.argv[1];
             const repository = require(path.join(base, 'generationDb.js'));
@@ -27,18 +33,34 @@ it('persists provider bytes as a BLOB and preserves them through queue claim', (
                 targetUrl: claimed.requestSpec.targetUrl,
                 cleared: db.prepare('SELECT request_spec FROM kometes WHERE komet_id = ?').get('binary').request_spec,
             }));
-        `, resolve('server/revenant')], { cwd: directory, encoding: 'utf8' }))
-        expect(result).toEqual({
-            type: 'blob', queued: [0, 255, 128, 234, 176], claimed: [0, 255, 128, 234, 176],
-            targetUrl: 'https://example.test', cleared: null,
-        })
-    } finally { rmSync(directory, { recursive: true, force: true }) }
+        `,
+          resolve('server/revenant'),
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      ),
+    )
+    expect(result).toEqual({
+      type: 'blob',
+      queued: [0, 255, 128, 234, 176],
+      claimed: [0, 255, 128, 234, 176],
+      targetUrl: 'https://example.test',
+      cleared: null,
+    })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 it('owns standalone requests in independent one-step workflows and retains consumed terminal jobs', () => {
-    const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-single-request-'))
-    try {
-        const result = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
+  const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-single-request-'))
+  try {
+    const result = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          ...workingSaveDirArgs,
+          '-e',
+          `
             const db = require(process.argv[1]);
             const out = [];
             for (const [jobId, status] of [['translation', 'generated'], ['test', 'failed'], ['cancel', 'cancelled']]) {
@@ -52,13 +74,20 @@ it('owns standalone requests in independent one-step workflows and retains consu
             const test = db.createSingleGenerationJob({ jobId: 'preset-test', jobType: 'otherAx' });
             db.finishGenerationJob(test.jobId, 'generated', 'done');
             process.stdout.write(JSON.stringify(out));
-        `, resolve('server/revenant/generationDb.js')], { cwd: directory, encoding: 'utf8' }))
-        expect(result.map(item => item.workflow.status)).toEqual(['completed', 'failed', 'cancelled'])
-        for (const item of result) {
-            expect(item.workflow.steps).toHaveLength(1)
-            expect(item.jobs).toHaveLength(1)
-            expect(item.jobs[0].roomId).toBe('room')
-            expect(item.jobs[0].materializedAt).toBeTypeOf('number')
-        }
-    } finally { rmSync(directory, { recursive: true, force: true }) }
+        `,
+          resolve('server/revenant/generationDb.js'),
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      ),
+    )
+    expect(result.map(item => item.workflow.status)).toEqual(['completed', 'failed', 'cancelled'])
+    for (const item of result) {
+      expect(item.workflow.steps).toHaveLength(1)
+      expect(item.jobs).toHaveLength(1)
+      expect(item.jobs[0].roomId).toBe('room')
+      expect(item.jobs[0].materializedAt).toBeTypeOf('number')
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

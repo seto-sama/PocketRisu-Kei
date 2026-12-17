@@ -1,55 +1,55 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
-    import { untrack } from 'svelte'
-    import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
-    import Help from 'src/lib/Others/Help.svelte'
-    import { language } from 'src/lang'
+  import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+  import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+  import { untrack } from 'svelte'
+  import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
+  import Help from 'src/lib/Others/Help.svelte'
+  import { language } from 'src/lang'
 
-    interface Props {
-        item: SettingItem
-        ctx: SettingContext
-    }
+  interface Props {
+    item: SettingItem
+    ctx: SettingContext
+  }
 
-    let { item, ctx }: Props = $props()
+  let { item, ctx }: Props = $props()
 
-    let localValue = $derived(getSettingValue(item, ctx) as string)
+  let localValue = $derived(getSettingValue(item, ctx) as string)
 
-    function commitValue(val: string) {
-        localValue = val
-        untrack(() => {
-            if (val !== getSettingValue(item, ctx)) {
-                setSettingValue(item, val, ctx)
-            }
-        })
-    }
+  function commitValue(val: string) {
+    localValue = val
+    untrack(() => {
+      if (val !== getSettingValue(item, ctx)) {
+        setSettingValue(item, val, ctx)
+      }
+    })
+  }
 
-    let processedOptions = $derived(
-        (item.options?.selectOptions ?? [])
-            .filter(opt => !opt.condition || opt.condition(ctx))
-            .map(opt => ({
-                value: String(opt.value),
-                label: opt.labelKey ? language[opt.labelKey] : (opt.label ?? ''),
-                description: opt.descriptionKey ? language[opt.descriptionKey] : undefined,
-            })),
-    )
+  let processedOptions = $derived(
+    (item.options?.selectOptions ?? [])
+      .filter(opt => !opt.condition || opt.condition(ctx))
+      .map(opt => ({
+        value: String(opt.value),
+        label: opt.labelKey ? language[opt.labelKey] : (opt.label ?? ''),
+        description: opt.descriptionKey ? language[opt.descriptionKey] : undefined,
+      })),
+  )
 
-    const helpText = $derived(item.helpKey ? language.help[item.helpKey] : undefined)
+  const helpText = $derived(item.helpKey ? language.help[item.helpKey] : undefined)
 </script>
 
 {#if ctx.layout === 'row'}
-    <!-- Radio groups are vertical, so they stay stacked even in row mode. -->
-    <div class="py-3 border-t border-darkborderc" data-setting-id={item.id}>
-        <div class="flex flex-col min-w-0">
-            <span class="text-sm text-maintext">{getLabel(item)}</span>
-            {#if helpText}<p class="text-xs text-subtext mt-0.5 risu-plain-text">{helpText}</p>{/if}
-        </div>
-        <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
+  <!-- Radio groups are vertical, so they stay stacked even in row mode. -->
+  <div class="py-3 border-t border-darkborderc" data-setting-id={item.id}>
+    <div class="flex flex-col min-w-0">
+      <span class="text-sm text-maintext">{getLabel(item)}</span>
+      {#if helpText}<p class="text-xs text-subtext mt-0.5 risu-plain-text">{helpText}</p>{/if}
     </div>
-{:else}
-    <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
-        {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey} />{/if}
-    </span>
     <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
+  </div>
+{:else}
+  <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
+    {getLabel(item)}
+    {#if item.helpKey}<Help key={item.helpKey} />{/if}
+  </span>
+  <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
 {/if}

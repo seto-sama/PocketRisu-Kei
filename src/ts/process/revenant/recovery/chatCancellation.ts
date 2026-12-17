@@ -4,88 +4,85 @@ import type { RevenantRerollSnapshot } from '../types'
 import { buildRerollSwipeMetadata } from './chatGenerationTarget'
 
 export interface CancelledGenerationProjection {
-    messageChatId: string
-    content: string
-    targetMessage?: Message
-    rerollSnapshot?: RevenantRerollSnapshot
+  messageChatId: string
+  content: string
+  targetMessage?: Message
+  rerollSnapshot?: RevenantRerollSnapshot
 }
 
 function clearRecoveryDisplay(message: Message): void {
-    delete message.isRecovering
-    delete message.recoveryDisplayData
+  delete message.isRecovering
+  delete message.recoveryDisplayData
 }
 
 /** Preserve received bytes on cancellation, matching a locally cancelled stream. */
 export function applyCancelledGenerationProjection(chat: Chat, projection: CancelledGenerationProjection): void {
-    const content = projection.content
-    const snapshot = projection.rerollSnapshot
-    const target =
-        projection.targetMessage ?? chat.message.find(message => message?.chatId === projection.messageChatId)
+  const content = projection.content
+  const snapshot = projection.rerollSnapshot
+  const target = projection.targetMessage ?? chat.message.find(message => message?.chatId === projection.messageChatId)
 
-    if (!content.trim()) {
-        if (snapshot) {
-            chat.message.splice(
-                snapshot.targetIndex,
-                Math.max(0, chat.message.length - snapshot.targetIndex),
-                structuredClone(snapshot.targetMessage),
-                ...structuredClone(snapshot.trailingMessages),
-            )
-        } else {
-            chat.message = chat.message.filter(
-                message => message !== target && message?.chatId !== projection.messageChatId,
-            )
-        }
-        if (target) clearRecoveryDisplay(target)
-        chat.isStreaming = false
-        return
-    }
-
+  if (!content.trim()) {
     if (snapshot) {
-        const previousSwipes = Array.isArray(snapshot.targetMessage.swipes)
-            ? [...snapshot.targetMessage.swipes]
-            : [snapshot.targetMessage.data]
-        const committed: Message = {
-            ...structuredClone(snapshot.targetMessage),
-            ...(target
-                ? {
-                      saying: target.saying,
-                      time: target.time,
-                      generationInfo: target.generationInfo,
-                      promptInfo: target.promptInfo,
-                  }
-                : {}),
-            role: 'char',
-            data: content,
-            chatId: projection.messageChatId,
-            swipes: [...previousSwipes, content],
-            swipeId: previousSwipes.length,
-            swipeMetadata: target?.swipeMetadata
-                ? cloneStoredValue(target.swipeMetadata)
-                : buildRerollSwipeMetadata(snapshot.targetMessage, {
-                      chatId: projection.messageChatId,
-                      time: target?.time,
-                      generationInfo: target?.generationInfo,
-                      promptInfo: target?.promptInfo,
-                  }),
-        }
-        clearRecoveryDisplay(committed)
-        chat.message.splice(
-            snapshot.targetIndex,
-            Math.max(0, chat.message.length - snapshot.targetIndex),
-            committed,
-            ...structuredClone(snapshot.trailingMessages),
-        )
-    } else if (target) {
-        target.data = content
-        target.chatId = projection.messageChatId
-        clearRecoveryDisplay(target)
+      chat.message.splice(
+        snapshot.targetIndex,
+        Math.max(0, chat.message.length - snapshot.targetIndex),
+        structuredClone(snapshot.targetMessage),
+        ...structuredClone(snapshot.trailingMessages),
+      )
     } else {
-        chat.message.push({
-            role: 'char',
-            data: content,
-            chatId: projection.messageChatId,
-        })
+      chat.message = chat.message.filter(message => message !== target && message?.chatId !== projection.messageChatId)
     }
-
+    if (target) clearRecoveryDisplay(target)
     chat.isStreaming = false
+    return
+  }
+
+  if (snapshot) {
+    const previousSwipes = Array.isArray(snapshot.targetMessage.swipes)
+      ? [...snapshot.targetMessage.swipes]
+      : [snapshot.targetMessage.data]
+    const committed: Message = {
+      ...structuredClone(snapshot.targetMessage),
+      ...(target
+        ? {
+            saying: target.saying,
+            time: target.time,
+            generationInfo: target.generationInfo,
+            promptInfo: target.promptInfo,
+          }
+        : {}),
+      role: 'char',
+      data: content,
+      chatId: projection.messageChatId,
+      swipes: [...previousSwipes, content],
+      swipeId: previousSwipes.length,
+      swipeMetadata: target?.swipeMetadata
+        ? cloneStoredValue(target.swipeMetadata)
+        : buildRerollSwipeMetadata(snapshot.targetMessage, {
+            chatId: projection.messageChatId,
+            time: target?.time,
+            generationInfo: target?.generationInfo,
+            promptInfo: target?.promptInfo,
+          }),
+    }
+    clearRecoveryDisplay(committed)
+    chat.message.splice(
+      snapshot.targetIndex,
+      Math.max(0, chat.message.length - snapshot.targetIndex),
+      committed,
+      ...structuredClone(snapshot.trailingMessages),
+    )
+  } else if (target) {
+    target.data = content
+    target.chatId = projection.messageChatId
+    clearRecoveryDisplay(target)
+  } else {
+    chat.message.push({
+      role: 'char',
+      data: content,
+      chatId: projection.messageChatId,
+    })
+  }
+
+  chat.isStreaming = false
 }

@@ -16,16 +16,16 @@ import SettingCustom from 'src/lib/Setting/Wrappers/SettingCustom.svelte'
 type WrapperComponent = Component<{ item: SettingItem; ctx: SettingContext }>
 
 export const settingRegistry: Record<SettingType, WrapperComponent> = {
-    check: SettingCheck,
-    text: SettingText,
-    number: SettingNumber,
-    textarea: SettingTextarea,
-    slider: SettingSlider,
-    select: SettingSelect,
-    radio: SettingRadio,
-    segmented: SettingSegmented,
-    header: SettingHeader,
-    button: SettingButton,
-    accordion: SettingAccordion,
-    custom: SettingCustom,
+  check: SettingCheck,
+  text: SettingText,
+  number: SettingNumber,
+  textarea: SettingTextarea,
+  slider: SettingSlider,
+  select: SettingSelect,
+  radio: SettingRadio,
+  segmented: SettingSegmented,
+  header: SettingHeader,
+  button: SettingButton,
+  accordion: SettingAccordion,
+  custom: SettingCustom,
 }

@@ -1,182 +1,181 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte'
-    import { language } from 'src/lang'
-    import { ChevronLeftIcon, ChevronRightIcon, InfoIcon, LoaderCircleIcon, XIcon } from '@lucide/svelte'
-    import Dialog from './Dialog.svelte'
-    import IconButton from './IconButton.svelte'
-    import IconButtonGroup from './IconButtonGroup.svelte'
-    import { createSingleFlightRunner } from 'src/ts/util/singleFlight'
+  import type { Snippet } from 'svelte'
+  import { language } from 'src/lang'
+  import { ChevronLeftIcon, ChevronRightIcon, InfoIcon, LoaderCircleIcon, XIcon } from '@lucide/svelte'
+  import Dialog from './Dialog.svelte'
+  import IconButton from './IconButton.svelte'
+  import IconButtonGroup from './IconButtonGroup.svelte'
+  import { createSingleFlightRunner } from 'src/ts/util/singleFlight'
 
-    interface Props {
-        open?: boolean
-        src?: string
-        alt?: string
-        title?: string
-        subtitle?: string
-        position?: number
-        total?: number
-        loading?: boolean
-        error?: string
-        canGoPrev?: boolean
-        canGoNext?: boolean
-        onOpenChange?: (open: boolean) => void
-        onPrev?: () => void
-        onNext?: () => void
-        onDelete?: () => void | Promise<void>
-        onDownload?: () => void | Promise<void>
-        viewerContent?: Snippet
-        actions?: Snippet
-        metadataOverlay?: Snippet
+  interface Props {
+    open?: boolean
+    src?: string
+    alt?: string
+    title?: string
+    subtitle?: string
+    position?: number
+    total?: number
+    loading?: boolean
+    error?: string
+    canGoPrev?: boolean
+    canGoNext?: boolean
+    onOpenChange?: (open: boolean) => void
+    onPrev?: () => void
+    onNext?: () => void
+    onDelete?: () => void | Promise<void>
+    onDownload?: () => void | Promise<void>
+    viewerContent?: Snippet
+    actions?: Snippet
+    metadataOverlay?: Snippet
+  }
+
+  let {
+    open = $bindable(false),
+    src = '',
+    alt = '',
+    title = '',
+    subtitle = '',
+    position = -1,
+    total = 0,
+    loading = false,
+    error = '',
+    canGoPrev = false,
+    canGoNext = false,
+    onOpenChange,
+    onPrev,
+    onNext,
+    onDelete,
+    onDownload,
+    viewerContent,
+    actions,
+    metadataOverlay,
+  }: Props = $props()
+  let metadataOpen = $state(true)
+  const runShortcutAction = createSingleFlightRunner('ImageViewerShortcut')
+
+  function close() {
+    open = false
+    onOpenChange?.(false)
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!open) {
+      return
     }
-
-    let {
-        open = $bindable(false),
-        src = '',
-        alt = '',
-        title = '',
-        subtitle = '',
-        position = -1,
-        total = 0,
-        loading = false,
-        error = '',
-        canGoPrev = false,
-        canGoNext = false,
-        onOpenChange,
-        onPrev,
-        onNext,
-        onDelete,
-        onDownload,
-        viewerContent,
-        actions,
-        metadataOverlay,
-    }: Props = $props()
-    let metadataOpen = $state(true)
-    const runShortcutAction = createSingleFlightRunner('ImageViewerShortcut')
-
-    function close() {
-        open = false
-        onOpenChange?.(false)
+    if (event.key === 'Delete' && onDelete) {
+      event.preventDefault()
+      runShortcutAction('delete', onDelete)
+    } else if (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey) && onDownload) {
+      event.preventDefault()
+      runShortcutAction('download', onDownload)
+    } else if (event.key === 'ArrowLeft' && canGoPrev) {
+      event.preventDefault()
+      onPrev?.()
+    } else if (event.key === 'ArrowRight' && canGoNext) {
+      event.preventDefault()
+      onNext?.()
     }
-
-    function handleKeydown(event: KeyboardEvent) {
-        if (!open) {
-            return
-        }
-        if (event.key === 'Delete' && onDelete) {
-            event.preventDefault()
-            runShortcutAction('delete', onDelete)
-        } else if (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey) && onDownload) {
-            event.preventDefault()
-            runShortcutAction('download', onDownload)
-        } else if (event.key === 'ArrowLeft' && canGoPrev) {
-            event.preventDefault()
-            onPrev?.()
-        } else if (event.key === 'ArrowRight' && canGoNext) {
-            event.preventDefault()
-            onNext?.()
-        }
-    }
+  }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
 <Dialog
-    bind:open
-    {onOpenChange}
-    fullscreen
-    closable={false}
-    ariaLabel={title || alt}
-    contentClass="gap-0 overflow-hidden bg-lightbg p-0"
-    bodyClass="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden"
+  bind:open
+  {onOpenChange}
+  fullscreen
+  closable={false}
+  ariaLabel={title || alt}
+  contentClass="gap-0 overflow-hidden bg-lightbg p-0"
+  bodyClass="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden"
 >
-    <div
-        class="absolute top-0 inset-x-0 z-10 flex items-center gap-3 px-4 py-3 bg-gradient-to-b from-darkbg/90 to-transparent pointer-events-none"
-    >
-        <div class="flex-1 min-w-0">
-            <p class="text-maintext text-sm font-semibold truncate">{title}</p>
-            {#if subtitle || (position >= 0 && total > 0)}
-                <p class="flex min-w-0 items-center gap-2 text-subtext text-xs">
-                    {#if subtitle}<span class="truncate">{subtitle}</span>{/if}
-                    {#if subtitle && position >= 0 && total > 0}<span class="h-3 w-px shrink-0 bg-subtext/40"
-                        ></span>{/if}
-                    {#if position >= 0 && total > 0}<span class="shrink-0">{position + 1}/{total}</span>{/if}
-                </p>
-            {/if}
-        </div>
-        <IconButtonGroup
-            size="lg"
-            cellSize={32}
-            className="shrink-0 gap-1 pointer-events-auto [&_[data-icon-button]]:rounded-sm [&_[data-icon-button]]:risu-interactive-surface"
-        >
-            {#if metadataOverlay}
-                <IconButton
-                    onclick={() => (metadataOpen = !metadataOpen)}
-                    title={language.inlayGallery.inlayInfo}
-                    aria-pressed={metadataOpen}
-                    active={metadataOpen}
-                    className="text-maintext"
-                >
-                    <InfoIcon />
-                </IconButton>
-            {/if}
-            {#if actions}
-                {@render actions()}
-            {/if}
-            <IconButton onclick={close} title={language.close} className="text-maintext">
-                <XIcon />
-            </IconButton>
-        </IconButtonGroup>
+  <div
+    class="absolute top-0 inset-x-0 z-10 flex items-center gap-3 px-4 py-3 bg-gradient-to-b from-darkbg/90 to-transparent pointer-events-none"
+  >
+    <div class="flex-1 min-w-0">
+      <p class="text-maintext text-sm font-semibold truncate">{title}</p>
+      {#if subtitle || (position >= 0 && total > 0)}
+        <p class="flex min-w-0 items-center gap-2 text-subtext text-xs">
+          {#if subtitle}<span class="truncate">{subtitle}</span>{/if}
+          {#if subtitle && position >= 0 && total > 0}<span class="h-3 w-px shrink-0 bg-subtext/40"></span>{/if}
+          {#if position >= 0 && total > 0}<span class="shrink-0">{position + 1}/{total}</span>{/if}
+        </p>
+      {/if}
     </div>
-
-    {#if canGoPrev}
-        <button
-            type="button"
-            class="absolute left-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
-            onclick={onPrev}
-            aria-label={language.inlayGallery.inlayPreviousImage}
-        >
-            <ChevronLeftIcon size={20} class="-translate-x-px" />
-        </button>
-    {/if}
-
-    <div
-        class="w-full h-full flex items-center justify-center px-16 py-14"
-        role="presentation"
-        onclick={event => {
-            if (event.target === event.currentTarget) close()
-        }}
+    <IconButtonGroup
+      size="lg"
+      cellSize={32}
+      className="shrink-0 gap-1 pointer-events-auto [&_[data-icon-button]]:rounded-sm [&_[data-icon-button]]:risu-interactive-surface"
     >
-        {#if loading}
-            <div class="flex flex-col items-center gap-4">
-                <LoaderCircleIcon class="size-12 animate-spin text-primary" />
-                <p class="text-subtext text-sm">{language.inlayGallery.inlayLoadingOriginal}</p>
-            </div>
-        {:else if error}
-            <p class="text-danger text-sm">{error}</p>
-        {:else if viewerContent}
-            {@render viewerContent()}
-        {:else if src}
-            <img {src} {alt} class="max-w-full max-h-full object-contain rounded shadow-2xl" />
-        {/if}
+      {#if metadataOverlay}
+        <IconButton
+          onclick={() => (metadataOpen = !metadataOpen)}
+          title={language.inlayGallery.inlayInfo}
+          aria-pressed={metadataOpen}
+          active={metadataOpen}
+          className="text-maintext"
+        >
+          <InfoIcon />
+        </IconButton>
+      {/if}
+      {#if actions}
+        {@render actions()}
+      {/if}
+      <IconButton onclick={close} title={language.close} className="text-maintext">
+        <XIcon />
+      </IconButton>
+    </IconButtonGroup>
+  </div>
+
+  {#if canGoPrev}
+    <button
+      type="button"
+      class="absolute left-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
+      onclick={onPrev}
+      aria-label={language.inlayGallery.inlayPreviousImage}
+    >
+      <ChevronLeftIcon size={20} class="-translate-x-px" />
+    </button>
+  {/if}
+
+  <div
+    class="w-full h-full flex items-center justify-center px-16 py-14"
+    role="presentation"
+    onclick={event => {
+      if (event.target === event.currentTarget) close()
+    }}
+  >
+    {#if loading}
+      <div class="flex flex-col items-center gap-4">
+        <LoaderCircleIcon class="size-12 animate-spin text-primary" />
+        <p class="text-subtext text-sm">{language.inlayGallery.inlayLoadingOriginal}</p>
+      </div>
+    {:else if error}
+      <p class="text-danger text-sm">{error}</p>
+    {:else if viewerContent}
+      {@render viewerContent()}
+    {:else if src}
+      <img {src} {alt} class="max-w-full max-h-full object-contain rounded shadow-2xl" />
+    {/if}
+  </div>
+
+  {#if canGoNext}
+    <button
+      type="button"
+      class="absolute right-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
+      data-risu-dialog-autofocus
+      onclick={onNext}
+      aria-label={language.inlayGallery.inlayNextImage}
+    >
+      <ChevronRightIcon size={20} class="translate-x-px" />
+    </button>
+  {/if}
+
+  {#if metadataOpen && metadataOverlay}
+    <div
+      class="absolute bottom-3 left-3 right-3 z-10 max-h-[35dvh] overflow-y-auto rounded-md border border-darkborderc bg-darkbg/90 px-3 py-2 shadow-lg backdrop-blur-sm sm:right-auto sm:max-w-md"
+    >
+      {@render metadataOverlay()}
     </div>
-
-    {#if canGoNext}
-        <button
-            type="button"
-            class="absolute right-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
-            data-risu-dialog-autofocus
-            onclick={onNext}
-            aria-label={language.inlayGallery.inlayNextImage}
-        >
-            <ChevronRightIcon size={20} class="translate-x-px" />
-        </button>
-    {/if}
-
-    {#if metadataOpen && metadataOverlay}
-        <div
-            class="absolute bottom-3 left-3 right-3 z-10 max-h-[35dvh] overflow-y-auto rounded-md border border-darkborderc bg-darkbg/90 px-3 py-2 shadow-lg backdrop-blur-sm sm:right-auto sm:max-w-md"
-        >
-            {@render metadataOverlay()}
-        </div>
-    {/if}
+  {/if}
 </Dialog>

@@ -4,133 +4,133 @@ import type { CustomComponentId, CustomComponentProps } from './customComponents
 import type { InputCommitMode } from '../inputCommit'
 
 export interface SettingContext {
-    db: Database
-    // Optional binding root. Defaults to DBState.db for backwards compatibility.
-    target?: object
-    // Only SettingSlider and SettingNumber implement 'block'; other wrappers fall back to 'stacked'.
-    layout?: 'stacked' | 'row' | 'block'
-    compact?: boolean
+  db: Database
+  // Optional binding root. Defaults to DBState.db for backwards compatibility.
+  target?: object
+  // Only SettingSlider and SettingNumber implement 'block'; other wrappers fall back to 'stacked'.
+  layout?: 'stacked' | 'row' | 'block'
+  compact?: boolean
 }
 
 export type SettingType =
-    | 'check'
-    | 'text'
-    | 'number'
-    | 'textarea'
-    | 'slider'
-    | 'select'
-    | 'radio'
-    | 'segmented'
-    | 'header'
-    | 'button'
-    | 'accordion'
-    | 'custom'
+  | 'check'
+  | 'text'
+  | 'number'
+  | 'textarea'
+  | 'slider'
+  | 'select'
+  | 'radio'
+  | 'segmented'
+  | 'header'
+  | 'button'
+  | 'accordion'
+  | 'custom'
 
 // The first option is the fallback when a stored value is no longer offered, so list the safest one first.
 export interface SelectOption {
-    value: string
-    label?: string
-    // Takes precedence over label.
-    labelKey?: string
-    // Radio groups only.
-    descriptionKey?: string
-    condition?: (ctx: SettingContext) => boolean
+  value: string
+  label?: string
+  // Takes precedence over label.
+  labelKey?: string
+  // Radio groups only.
+  descriptionKey?: string
+  condition?: (ctx: SettingContext) => boolean
 }
 
 export interface SegmentOption {
-    value: string | number
-    label?: string
-    // Takes precedence over label.
-    labelKey?: string
-    condition?: (ctx: SettingContext) => boolean
+  value: string | number
+  label?: string
+  // Takes precedence over label.
+  labelKey?: string
+  condition?: (ctx: SettingContext) => boolean
 }
 
 export interface SettingOptions {
-    reverse?: boolean
+  reverse?: boolean
 
-    min?: number
-    max?: number
-    step?: number
-    fixed?: number // Decimal places for slider
-    disableable?: boolean // Allow -1000 to disable (slider/number)
-    customText?: string | ((value: number) => string)
-    multiple?: number // Multiplier for display value
+  min?: number
+  max?: number
+  step?: number
+  fixed?: number // Decimal places for slider
+  disableable?: boolean // Allow -1000 to disable (slider/number)
+  customText?: string | ((value: number) => string)
+  multiple?: number // Multiplier for display value
 
-    selectOptions?: SelectOption[]
+  selectOptions?: SelectOption[]
 
-    segmentOptions?: SegmentOption[]
+  segmentOptions?: SegmentOption[]
 
-    placeholder?: string
-    hideText?: boolean
-    suggestions?: string[] // Optional datalist suggestions; free-form input remains allowed
-    // Display value when undefined; also restored when a disableable numeric field is enabled.
-    defaultValue?: unknown
-    showTokenCount?: boolean
-    commitMode?: InputCommitMode
-    debounceMs?: number
+  placeholder?: string
+  hideText?: boolean
+  suggestions?: string[] // Optional datalist suggestions; free-form input remains allowed
+  // Display value when undefined; also restored when a disableable numeric field is enabled.
+  defaultValue?: unknown
+  showTokenCount?: boolean
+  commitMode?: InputCommitMode
+  debounceMs?: number
 
-    inputClassName?: string
-    marginBottom?: boolean
-    suffix?: string | (() => string) // A function for translated units
-    disabled?: boolean | ((ctx: SettingContext) => boolean)
-    onCommit?: (value: number, ctx: SettingContext) => void | Promise<void>
+  inputClassName?: string
+  marginBottom?: boolean
+  suffix?: string | (() => string) // A function for translated units
+  disabled?: boolean | ((ctx: SettingContext) => boolean)
+  onCommit?: (value: number, ctx: SettingContext) => void | Promise<void>
 
-    onClick?: () => void | Promise<void>
+  onClick?: () => void | Promise<void>
 
-    level?: 'h2' | 'span' | 'warning'
+  level?: 'h2' | 'span' | 'warning'
 
-    styled?: boolean
-    children?: SettingItem[]
+  styled?: boolean
+  children?: SettingItem[]
 }
 
 export interface SettingItem {
-    id: string
+  id: string
 
-    type: SettingType
+  type: SettingType
 
-    labelKey?: string
+  labelKey?: string
 
-    fallbackLabel?: string
+  fallbackLabel?: string
 
-    // Already-localized description for settings assembled inside a component.
-    description?: string
+  // Already-localized description for settings assembled inside a component.
+  description?: string
 
-    helpKey?: keyof typeof language.help
+  helpKey?: keyof typeof language.help
 
-    helpUnrecommended?: boolean
+  helpUnrecommended?: boolean
 
-    showExperimental?: boolean
+  showExperimental?: boolean
 
-    bindKey?: keyof Database
+  bindKey?: keyof Database
 
-    // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
-    bindPath?: string
+  // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
+  bindPath?: string
 
-    condition?: (ctx: SettingContext) => boolean
+  condition?: (ctx: SettingContext) => boolean
 
-    options?: SettingOptions
+  options?: SettingOptions
 
-    keywords?: string[]
+  keywords?: string[]
 
-    // Custom CSS classes for the main container or label
-    classes?: string
-    // Custom CSS classes for the outer container wrapper
-    containerClasses?: string
+  // Custom CSS classes for the main container or label
+  classes?: string
+  // Custom CSS classes for the outer container wrapper
+  containerClasses?: string
 
-    componentId?: CustomComponentId
+  componentId?: CustomComponentId
 
-    componentProps?: CustomComponentProps
+  componentProps?: CustomComponentProps
 
-    getValue?: (db: Database, ctx?: SettingContext) => unknown
+  getValue?: (db: Database, ctx?: SettingContext) => unknown
 
-    setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
+  setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
 
-    onChange?: (val: unknown, ctx: SettingContext) => void
+  onChange?: (val: unknown, ctx: SettingContext) => void
 }
 
 export interface SettingCategory {
-    id: string
-    labelKey: string
-    icon?: string
-    items: SettingItem[]
+  id: string
+  labelKey: string
+  icon?: string
+  items: SettingItem[]
 }

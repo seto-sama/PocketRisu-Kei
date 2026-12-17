@@ -84,9 +84,7 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
 
   const dbBin = encodeRisuSaveLegacy(database)
 
-  const entries: Array<{ name: string; data: Buffer }> = [
-    { name: 'database.risudat', data: dbBin },
-  ]
+  const entries: Array<{ name: string; data: Buffer }> = [{ name: 'database.risudat', data: dbBin }]
 
   for (const cs of coldStorageCharacters) {
     if (cs.fullData !== null) {

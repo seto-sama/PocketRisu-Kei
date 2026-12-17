@@ -9,139 +9,139 @@ export const onboardingVarNameAttr = 'risu-change-var-name'
 export const onboardingVarValueAttr = 'risu-change-var-value'
 
 export function createOnboarding(): CharacterOnboarding {
-    return {
-        enabled: true,
-        mode: 'form',
-        title: '',
-        description: '',
-        questions: [],
-        html: '',
-        floatingButton: false,
-    }
+  return {
+    enabled: true,
+    mode: 'form',
+    title: '',
+    description: '',
+    questions: [],
+    html: '',
+    floatingButton: false,
+  }
 }
 
 export function createOnboardingQuestion(): OnboardingQuestion {
-    return {
-        id: createEntityId(),
-        title: '',
-        description: '',
-        type: 'single',
-        varName: '',
-        required: false,
-        options: [{ label: '', value: '' }],
-    }
+  return {
+    id: createEntityId(),
+    title: '',
+    description: '',
+    type: 'single',
+    varName: '',
+    required: false,
+    options: [{ label: '', value: '' }],
+  }
 }
 
 export function getActiveOnboarding(char: character | undefined): CharacterOnboarding | null {
-    const onboarding = char?.onboarding
-    if (!onboarding?.enabled) {
-        return null
-    }
-    if (onboarding.mode === 'html') {
-        return /\S/.test(onboarding.html ?? '') ? onboarding : null
-    }
-    return onboarding.questions?.length > 0 ? onboarding : null
+  const onboarding = char?.onboarding
+  if (!onboarding?.enabled) {
+    return null
+  }
+  if (onboarding.mode === 'html') {
+    return /\S/.test(onboarding.html ?? '') ? onboarding : null
+  }
+  return onboarding.questions?.length > 0 ? onboarding : null
 }
 
 export function readOnboardingVar(char: character, chat: Chat, varName: string): string | undefined {
-    const value = getChatVarOf(chat, varName, char.defaultVariables)
-    return value === '' ? undefined : value
+  const value = getChatVarOf(chat, varName, char.defaultVariables)
+  return value === '' ? undefined : value
 }
 
 /** Multiple-choice answers are stored as a JSON array, the same format CBS array functions use. */
 export function parseMultipleValue(value: string | undefined): string[] {
-    if (!value) {
-        return []
+  if (!value) {
+    return []
+  }
+  try {
+    const parsed = JSON.parse(value)
+    if (Array.isArray(parsed)) {
+      return parsed.map(v => String(v))
     }
-    try {
-        const parsed = JSON.parse(value)
-        if (Array.isArray(parsed)) {
-            return parsed.map(v => String(v))
-        }
-    } catch {}
-    return [value]
+  } catch {}
+  return [value]
 }
 
 export function stringifyMultipleValue(values: string[]): string {
-    return JSON.stringify(values)
+  return JSON.stringify(values)
 }
 
 export function getOptionValue(option: { label: string; value: string }): string {
-    return option.value !== '' ? option.value : option.label
+  return option.value !== '' ? option.value : option.label
 }
 
 export function readFormAnswers(char: character, chat: Chat, questions: OnboardingQuestion[]): Record<string, string> {
-    const answers: Record<string, string> = {}
-    for (const question of questions) {
-        if (!question.varName) {
-            continue
-        }
-        const value = readOnboardingVar(char, chat, question.varName)
-        if (value !== undefined) {
-            answers[question.varName] = value
-        }
+  const answers: Record<string, string> = {}
+  for (const question of questions) {
+    if (!question.varName) {
+      continue
     }
-    return answers
+    const value = readOnboardingVar(char, chat, question.varName)
+    if (value !== undefined) {
+      answers[question.varName] = value
+    }
+  }
+  return answers
 }
 
 export function isQuestionAnswered(question: OnboardingQuestion, answers: Record<string, string>): boolean {
-    const value = answers[question.varName]
-    if (question.type === 'multiple') {
-        return parseMultipleValue(value).length > 0
-    }
-    return !!value && value.trim() !== ''
+  const value = answers[question.varName]
+  if (question.type === 'multiple') {
+    return parseMultipleValue(value).length > 0
+  }
+  return !!value && value.trim() !== ''
 }
 
 export async function applyOnboardingAnswers(
-    target: ChatWorkingCopyTarget,
-    answers: Record<string, string>,
+  target: ChatWorkingCopyTarget,
+  answers: Record<string, string>,
 ): Promise<boolean> {
-    const origin = resolveTriggerOrigin(target)
-    if (!origin || origin.chat._placeholder) {
-        return false
-    }
-    const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate }, onboardingDone: true }
-    const entries = Object.entries(answers).filter(([varName]) => varName)
-    for (const [varName, value] of entries) {
-        setChatVarOf(chat, varName, value)
-    }
-    if (!(await commitTriggerChat(target, chat))) {
-        return false
-    }
-    // Rendered messages and background HTML may read the new variables.
-    if (entries.length > 0) {
-        invalidateDisplay()
-    }
-    return true
+  const origin = resolveTriggerOrigin(target)
+  if (!origin || origin.chat._placeholder) {
+    return false
+  }
+  const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate }, onboardingDone: true }
+  const entries = Object.entries(answers).filter(([varName]) => varName)
+  for (const [varName, value] of entries) {
+    setChatVarOf(chat, varName, value)
+  }
+  if (!(await commitTriggerChat(target, chat))) {
+    return false
+  }
+  // Rendered messages and background HTML may read the new variables.
+  if (entries.length > 0) {
+    invalidateDisplay()
+  }
+  return true
 }
 
 export function normalizeOnboarding(raw: unknown): CharacterOnboarding | undefined {
-    if (!raw || typeof raw !== 'object') {
-        return undefined
-    }
-    const data = raw as Partial<CharacterOnboarding>
-    const str = (v: unknown) => (typeof v === 'string' ? v : '')
-    const questions = Array.isArray(data.questions) ? data.questions : []
-    return {
-        enabled: data.enabled === true,
-        mode: data.mode === 'html' ? 'html' : 'form',
-        title: str(data.title),
-        description: str(data.description),
-        html: str(data.html),
-        floatingButton: data.floatingButton === true,
-        questions: questions
-            .filter(q => q && typeof q === 'object')
-            .map(q => ({
-                id: str(q.id) || createEntityId(),
-                title: str(q.title),
-                description: str(q.description),
-                type: q.type === 'multiple' || q.type === 'text' ? q.type : 'single',
-                varName: str(q.varName),
-                required: q.required === true,
-                placeholder: str(q.placeholder),
-                options: (Array.isArray(q.options) ? q.options : [])
-                    .filter(o => o && typeof o === 'object')
-                    .map(o => ({ label: str(o.label), value: str(o.value) })),
-            })),
-    }
+  if (!raw || typeof raw !== 'object') {
+    return undefined
+  }
+  const data = raw as Partial<CharacterOnboarding>
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const questions = Array.isArray(data.questions) ? data.questions : []
+  return {
+    enabled: data.enabled === true,
+    mode: data.mode === 'html' ? 'html' : 'form',
+    title: str(data.title),
+    description: str(data.description),
+    html: str(data.html),
+    floatingButton: data.floatingButton === true,
+    questions: questions
+      .filter(q => q && typeof q === 'object')
+      .map(q => ({
+        id: str(q.id) || createEntityId(),
+        title: str(q.title),
+        description: str(q.description),
+        type: q.type === 'multiple' || q.type === 'text' ? q.type : 'single',
+        varName: str(q.varName),
+        required: q.required === true,
+        placeholder: str(q.placeholder),
+        options: (Array.isArray(q.options) ? q.options : [])
+          .filter(o => o && typeof o === 'object')
+          .map(o => ({ label: str(o.label), value: str(o.value) })),
+      })),
+  }
 }

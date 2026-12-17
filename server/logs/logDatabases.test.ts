@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { runRestartingScripts, withIsolatedDatabase } from './restartingScripts'
 
 const withRestartedMigration = (interruption: string, recovery: string) =>
-    JSON.parse(runRestartingScripts(interruption, recovery)[1])
+  JSON.parse(runRestartingScripts(interruption, recovery)[1])
 
 describe('log database migration', () => {
-    it('migrates deployed log files, preserves row ordering and sequence, and retains originals', () => {
-        const result = withIsolatedDatabase(`
+  it('migrates deployed log files, preserves row ordering and sequence, and retains originals', () => {
+    const result = withIsolatedDatabase(
+      `
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -115,7 +116,8 @@ describe('log database migration', () => {
             stores.requestDb.close();
             stores.systemDb.close();
             process.stdout.write(JSON.stringify({ beforeRestart }));
-        `, `
+        `,
+      `
             const path = require('node:path');
             const base = process.argv[1];
             const stores = require(path.join(base, 'logDatabases.js'));
@@ -131,7 +133,8 @@ describe('log database migration', () => {
             stores.requestDb.close();
             stores.systemDb.close();
             process.stdout.write(JSON.stringify({ afterRestart }));
-        `, `
+        `,
+      `
             const path = require('node:path');
             const base = process.argv[1];
             const stores = require(path.join(base, 'logDatabases.js'));
@@ -139,45 +142,59 @@ describe('log database migration', () => {
             stores.requestDb.close();
             stores.systemDb.close();
             process.stdout.write(JSON.stringify({ afterManualClear }));
-        `)
+        `,
+    )
 
-        expect(result.beforeRestart.logRows.map((row: { id: number }) => row.id)).toEqual([51, 7])
-        expect(result.beforeRestart.requestOrder).toEqual(['req-second', 'req-first'])
-        expect(result.beforeRestart.request).toMatchObject({
-            id: 'req-first',
-            body: JSON.stringify({ model: 'legacy-model', messages: [] }),
-            header: '{"x-test":"first"}',
-            response: '{"answer":"first"}',
-            responseDurationMs: null,
-            model: 'legacy-model',
-            payloadAvailable: true,
-        })
-        expect(result.beforeRestart.usage).toEqual([{
-            jobId: 'req-first', timestamp: 200, chatId: 'chat-legacy', provider: 'openai',
-            model: 'legacy-model', promptTokens: 10, completionTokens: 20, totalTokens: 30,
-            cachedTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, reasoningTokens: 5,
-            serviceTier: 'priority', gatewayCost: 0.25,
-        }])
-        expect(result.beforeRestart.databases).toEqual([
-            { name: 'main', file: 'request-metadata.db' },
-            { name: 'request_script', file: 'request-script.db' },
-        ])
-        expect(result.beforeRestart.mainTables).toEqual(['requests', 'thought_signatures', 'usage'])
-        expect(result.beforeRestart.scriptTables).toEqual(['request_payloads'])
-        expect(result.beforeRestart.origins).toEqual([
-            { name: 'logs.db', retained: true, sourceRemains: false },
-            { name: 'request-logs.db', retained: true, sourceRemains: false },
-            { name: 'usage.db', retained: true, sourceRemains: false },
-        ])
-        expect(result.afterRestart).toMatchObject({
-            logIds: [51, 7], requestOrder: ['req-second', 'req-first'],
-            usage: result.beforeRestart.usage,
-        })
-        expect(result.afterManualClear).toEqual([])
+    expect(result.beforeRestart.logRows.map((row: { id: number }) => row.id)).toEqual([51, 7])
+    expect(result.beforeRestart.requestOrder).toEqual(['req-second', 'req-first'])
+    expect(result.beforeRestart.request).toMatchObject({
+      id: 'req-first',
+      body: JSON.stringify({ model: 'legacy-model', messages: [] }),
+      header: '{"x-test":"first"}',
+      response: '{"answer":"first"}',
+      responseDurationMs: null,
+      model: 'legacy-model',
+      payloadAvailable: true,
     })
+    expect(result.beforeRestart.usage).toEqual([
+      {
+        jobId: 'req-first',
+        timestamp: 200,
+        chatId: 'chat-legacy',
+        provider: 'openai',
+        model: 'legacy-model',
+        promptTokens: 10,
+        completionTokens: 20,
+        totalTokens: 30,
+        cachedTokens: 2,
+        cacheReadTokens: 3,
+        cacheCreationTokens: 4,
+        reasoningTokens: 5,
+        serviceTier: 'priority',
+        gatewayCost: 0.25,
+      },
+    ])
+    expect(result.beforeRestart.databases).toEqual([
+      { name: 'main', file: 'request-metadata.db' },
+      { name: 'request_script', file: 'request-script.db' },
+    ])
+    expect(result.beforeRestart.mainTables).toEqual(['requests', 'thought_signatures', 'usage'])
+    expect(result.beforeRestart.scriptTables).toEqual(['request_payloads'])
+    expect(result.beforeRestart.origins).toEqual([
+      { name: 'logs.db', retained: true, sourceRemains: false },
+      { name: 'request-logs.db', retained: true, sourceRemains: false },
+      { name: 'usage.db', retained: true, sourceRemains: false },
+    ])
+    expect(result.afterRestart).toMatchObject({
+      logIds: [51, 7],
+      requestOrder: ['req-second', 'req-first'],
+      usage: result.beforeRestart.usage,
+    })
+    expect(result.afterManualClear).toEqual([])
+  })
 
-    it('renames a version-1 split layout and its usage column in place, keeping rows', () => {
-        const result = withIsolatedDatabase(`
+  it('renames a version-1 split layout and its usage column in place, keeping rows', () => {
+    const result = withIsolatedDatabase(`
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -228,15 +245,16 @@ describe('log database migration', () => {
             process.stdout.write(JSON.stringify(result));
         `)
 
-        expect(result.main.filter((name: string) => name.includes('metadata'))).toEqual([])
-        expect(result.main).toContain('idx_requests_timestamp')
-        expect(result.script).toEqual(['idx_request_payloads_timestamp', 'request_payloads'])
-        expect(result.request).toMatchObject({ id: 'kept', payloadAvailable: true })
-        expect(result.usage).toMatchObject([{ jobId: 'job-kept', promptTokens: 7 }])
-    })
+    expect(result.main.filter((name: string) => name.includes('metadata'))).toEqual([])
+    expect(result.main).toContain('idx_requests_timestamp')
+    expect(result.script).toEqual(['idx_request_payloads_timestamp', 'request_payloads'])
+    expect(result.request).toMatchObject({ id: 'kept', payloadAvailable: true })
+    expect(result.usage).toMatchObject([{ jobId: 'job-kept', promptTokens: 7 }])
+  })
 
-    it('migrates committed request rows from a source WAL and keeps that backup readable', () => {
-        const result = withRestartedMigration(`
+  it('migrates committed request rows from a source WAL and keeps that backup readable', () => {
+    const result = withRestartedMigration(
+      `
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -269,7 +287,8 @@ describe('log database migration', () => {
             }
             fs.writeFileSync(path.join(save, 'seeded-wal-size.txt'), String(fs.statSync(walPath).size));
             process.exit(0);
-        `, `
+        `,
+      `
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -292,28 +311,29 @@ describe('log database migration', () => {
             stores.requestDb.close();
             stores.systemDb.close();
             process.stdout.write(JSON.stringify(result));
-        `)
+        `,
+    )
 
-        expect(result.originalWalBytes).toBeGreaterThan(32)
-        expect(result.backupWalBytes).toBe(result.originalWalBytes)
-        expect(result.detail).toMatchObject({
-            id: 'wal-request',
-            body: JSON.stringify({ model: 'wal-model', messages: [{ role: 'user', content: 'committed in WAL' }] }),
-            header: '{"x-wal":"retained"}',
-            response: '{"answer":"from WAL"}',
-            model: 'wal-model',
-            payloadAvailable: true,
-        })
-        expect(result.originRow).toEqual({
-            id: 'wal-request',
-            body: JSON.stringify({ model: 'wal-model', messages: [{ role: 'user', content: 'committed in WAL' }] }),
-            header: '{"x-wal":"retained"}',
-            response: '{"answer":"from WAL"}',
-        })
+    expect(result.originalWalBytes).toBeGreaterThan(32)
+    expect(result.backupWalBytes).toBe(result.originalWalBytes)
+    expect(result.detail).toMatchObject({
+      id: 'wal-request',
+      body: JSON.stringify({ model: 'wal-model', messages: [{ role: 'user', content: 'committed in WAL' }] }),
+      header: '{"x-wal":"retained"}',
+      response: '{"answer":"from WAL"}',
+      model: 'wal-model',
+      payloadAvailable: true,
     })
+    expect(result.originRow).toEqual({
+      id: 'wal-request',
+      body: JSON.stringify({ model: 'wal-model', messages: [{ role: 'user', content: 'committed in WAL' }] }),
+      header: '{"x-wal":"retained"}',
+      response: '{"answer":"from WAL"}',
+    })
+  })
 
-    it('retains successful originals for 24 hours, then cleans them up', () => {
-        const result = withIsolatedDatabase(`
+  it('retains successful originals for 24 hours, then cleans them up', () => {
+    const result = withIsolatedDatabase(`
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -372,23 +392,23 @@ describe('log database migration', () => {
             }));
         `)
 
-        expect(result).toEqual({
-            retentionMs: 24 * 60 * 60 * 1000,
-            phase: 'complete',
-            sourceRemoved: true,
-            retainedBeforeDeadline: true,
-            injectedFailure: true,
-            recoveryThrew: false,
-            targetSurvivesFailure: true,
-            originRetainedAfterFailure: true,
-            stateRetainedAfterFailure: true,
-            removedAtDeadline: true,
-            stateRemovedAtDeadline: true,
-        })
+    expect(result).toEqual({
+      retentionMs: 24 * 60 * 60 * 1000,
+      phase: 'complete',
+      sourceRemoved: true,
+      retainedBeforeDeadline: true,
+      injectedFailure: true,
+      recoveryThrew: false,
+      targetSurvivesFailure: true,
+      originRetainedAfterFailure: true,
+      stateRetainedAfterFailure: true,
+      removedAtDeadline: true,
+      stateRemovedAtDeadline: true,
     })
+  })
 
-    it('restores both request targets when installation fails after the first promotion', () => {
-        const result = withIsolatedDatabase(`
+  it('restores both request targets when installation fails after the first promotion', () => {
+    const result = withIsolatedDatabase(`
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -434,26 +454,33 @@ describe('log database migration', () => {
             }));
         `)
 
-        expect(result.error).toContain('Migration request-logs failed')
-        expect(result.injectedFailure).toBe(true)
-        expect(result.values).toEqual({
-            'request-logs.db': 'legacy requests',
-            'usage.db': 'legacy usage',
-            'request-metadata.db': 'old metadata',
-            'request-metadata.db-wal': 'old metadata wal',
-            'request-script.db': 'old script',
-            'request-script.db-shm': 'old script shm',
-        })
-        expect(result.phase).toBe('failed')
-        expect(result.backedUp).toEqual(expect.arrayContaining([
-            'request-logs.db', 'usage.db', 'request-metadata.db', 'request-metadata.db-wal',
-            'request-script.db', 'request-script.db-shm',
-        ]))
-        expect(result.tempRemoved).toBe(true)
+    expect(result.error).toContain('Migration request-logs failed')
+    expect(result.injectedFailure).toBe(true)
+    expect(result.values).toEqual({
+      'request-logs.db': 'legacy requests',
+      'usage.db': 'legacy usage',
+      'request-metadata.db': 'old metadata',
+      'request-metadata.db-wal': 'old metadata wal',
+      'request-script.db': 'old script',
+      'request-script.db-shm': 'old script shm',
     })
+    expect(result.phase).toBe('failed')
+    expect(result.backedUp).toEqual(
+      expect.arrayContaining([
+        'request-logs.db',
+        'usage.db',
+        'request-metadata.db',
+        'request-metadata.db-wal',
+        'request-script.db',
+        'request-script.db-shm',
+      ]),
+    )
+    expect(result.tempRemoved).toBe(true)
+  })
 
-    it('recovers an interrupted request pair while a completed system-log migration survives', () => {
-        const result = withRestartedMigration(`
+  it('recovers an interrupted request pair while a completed system-log migration survives', () => {
+    const result = withRestartedMigration(
+      `
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -486,7 +513,8 @@ describe('log database migration', () => {
                     fs.writeFileSync(path.join(tmp, 'request-script.db'), 'new script');
                 },
             });
-        `, `
+        `,
+      `
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
@@ -506,17 +534,18 @@ describe('log database migration', () => {
                 requestOriginRetained: fs.existsSync(path.join(save, 'migration', 'origin', 'request-logs', 'request-logs.db')),
                 requestTempRemoved: !fs.existsSync(path.join(save, 'migration', 'tmp', 'request-logs')),
             }));
-        `)
+        `,
+    )
 
-        expect(result).toEqual({
-            systemTarget: 'migrated logs',
-            systemSourceRemoved: true,
-            requestSources: ['legacy requests', 'legacy usage'],
-            requestTargets: ['old metadata', 'old script'],
-            systemPhase: 'complete',
-            requestPhase: 'failed',
-            requestOriginRetained: true,
-            requestTempRemoved: true,
-        })
+    expect(result).toEqual({
+      systemTarget: 'migrated logs',
+      systemSourceRemoved: true,
+      requestSources: ['legacy requests', 'legacy usage'],
+      requestTargets: ['old metadata', 'old script'],
+      systemPhase: 'complete',
+      requestPhase: 'failed',
+      requestOriginRetained: true,
+      requestTempRemoved: true,
     })
+  })
 })

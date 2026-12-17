@@ -5,7 +5,9 @@ export interface RisuClient {
   /** Page-scoped id used by the server to suppress sync self-echoes. */
   clientId: string
   exportBackup: () => Promise<Buffer>
-  importBackup: (data: Buffer) => Promise<{ ok: boolean; assetsRestored?: number; coldStorageFailed?: number; error?: string }>
+  importBackup: (
+    data: Buffer,
+  ) => Promise<{ ok: boolean; assetsRestored?: number; coldStorageFailed?: number; error?: string }>
   fetch: (path: string, init?: RequestInit) => Promise<Response>
 }
 
@@ -47,7 +49,7 @@ export async function createClient(port: number, password: string): Promise<Risu
       body: JSON.stringify({ size: data.byteLength }),
     })
     if (!prepRes.ok) {
-      const body = await prepRes.json().catch(() => ({})) as Record<string, unknown>
+      const body = (await prepRes.json().catch(() => ({}))) as Record<string, unknown>
       throw new Error(`Import prepare failed (${prepRes.status}): ${JSON.stringify(body)}`)
     }
 

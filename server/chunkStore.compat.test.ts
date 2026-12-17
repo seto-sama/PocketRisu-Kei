@@ -8,7 +8,9 @@ import { createSeedBackup } from './testSupport/compat/seed.js'
 import { normalizeBackup } from './testSupport/compat/normalize.js'
 
 const servers: ServerHandle[] = []
-afterAll(async () => { await Promise.allSettled(servers.map((s) => s.cleanup())) })
+afterAll(async () => {
+  await Promise.allSettled(servers.map(s => s.cleanup()))
+})
 
 async function boot(): Promise<{ client: RisuClient; srv: ServerHandle }> {
   const srv = await spawnServer()
@@ -23,16 +25,38 @@ function oversizedSeed(): Buffer {
 
 function bigDbBlob(salt = ''): Buffer {
   const characters = Array.from({ length: 5 }, (_, ci) => ({
-    name: `Char${ci}`, chaId: `c${ci}`, type: 'character', chatPage: 0, image: '', desc: 'x', firstMessage: 'hi',
-    chats: [{
-      id: `chat${ci}`, name: 'c', lastDate: 0, localLore: [], scriptstate: {}, note: '',
-      message: Array.from({ length: 2000 }, (_, mi) => ({ role: mi % 2 ? 'char' : 'user', data: `msg ${mi} of char ${ci} ${salt} ${'x'.repeat(20)}` })),
-    }],
+    name: `Char${ci}`,
+    chaId: `c${ci}`,
+    type: 'character',
+    chatPage: 0,
+    image: '',
+    desc: 'x',
+    firstMessage: 'hi',
+    chats: [
+      {
+        id: `chat${ci}`,
+        name: 'c',
+        lastDate: 0,
+        localLore: [],
+        scriptstate: {},
+        note: '',
+        message: Array.from({ length: 2000 }, (_, mi) => ({
+          role: mi % 2 ? 'char' : 'user',
+          data: `msg ${mi} of char ${ci} ${salt} ${'x'.repeat(20)}`,
+        })),
+      },
+    ],
   }))
-  const database = { characters, apiType: 'openai', personas: [{ name: 'D', icon: '', personaPrompt: '' }], botPresets: [], botPresetsId: 0, selectedCharacter: 0 }
+  const database = {
+    characters,
+    apiType: 'openai',
+    personas: [{ name: 'D', icon: '', personaPrompt: '' }],
+    botPresets: [],
+    botPresetsId: 0,
+    selectedCharacter: 0,
+  }
   return encodeRisuSaveLegacy(database)
 }
-
 
 async function exportedDatabaseContains(client: RisuClient, text: string): Promise<boolean> {
   const { raw } = normalizeBackup(await client.exportBackup())
@@ -64,7 +88,7 @@ describe('database backup round-trip and save-folder migration', () => {
 
   test('2.0.2 KV database blob migrates chat data into relational storage', async () => {
     const srv = await spawnServer({
-      seedSave: async (saveDir) => {
+      seedSave: async saveDir => {
         using db = openDatabase(path.join(saveDir, 'risuai.db'))
         db.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
         db.prepare("INSERT INTO kv (key, value) VALUES ('database/database.bin', ?)").run(bigDbBlob('LEGACY-KV-BLOB'))

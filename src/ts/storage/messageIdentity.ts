@@ -4,14 +4,14 @@ import { getActiveSwipeMetadata } from '../process/revenant/recovery/chatGenerat
 
 /** Memory follows the room's message; provider context follows the selected response. */
 export function getMessagePromptIdentity(message: Message) {
-    return {
-        memo: message.chatId,
-        responseId: getActiveSwipeMetadata(message)?.chatId ?? message.chatId,
-    }
+  return {
+    memo: message.chatId,
+    responseId: getActiveSwipeMetadata(message)?.chatId ?? message.chatId,
+  }
 }
 
 export function ensureMessageId<T extends object>(message: T): T & { chatId: string } {
-    const identified = message as T & { chatId?: string }
-    if (!identified.chatId) identified.chatId = createEntityId()
-    return identified as T & { chatId: string }
+  const identified = message as T & { chatId?: string }
+  if (!identified.chatId) identified.chatId = createEntityId()
+  return identified as T & { chatId: string }
 }

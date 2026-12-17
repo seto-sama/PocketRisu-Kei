@@ -9,9 +9,14 @@ import { workingSaveDirArgs } from './childScripts'
 const dbPath = fileURLToPath(new URL('./db.js', import.meta.url))
 
 function runWithKv(source: string) {
-    const directory = mkdtempSync(join(tmpdir(), 'kei-kv-prefix-'))
-    try {
-        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
+  const directory = mkdtempSync(join(tmpdir(), 'kei-kv-prefix-'))
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        ...workingSaveDirArgs,
+        '-e',
+        `
             const assert = require('node:assert/strict');
             const { db, kvSet, kvList, kvSearchJson, kvCount, kvListWithSizes, kvDelPrefix } = require(${JSON.stringify(dbPath)});
             const keys = [
@@ -34,15 +39,18 @@ function runWithKv(source: string) {
             } finally {
                 db.close();
             }
-        `], { cwd: directory, stdio: 'pipe' })
-    } finally {
-        rmSync(directory, { recursive: true, force: true })
-    }
+        `,
+      ],
+      { cwd: directory, stdio: 'pipe' },
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 }
 
 describe('KV prefix queries', () => {
-    it('lists, counts and sizes only keys matching the literal prefix', () => {
-        runWithKv(`
+  it('lists, counts and sizes only keys matching the literal prefix', () => {
+    runWithKv(`
             for (const prefix of prefixes) {
                 const expected = keys.filter(key => key.startsWith(prefix)).sort();
                 assert.deepEqual(kvList(prefix).sort(), expected);
@@ -53,20 +61,20 @@ describe('KV prefix queries', () => {
             assert.deepEqual(kvList().sort(), keys.toSorted());
             assert.equal(kvCount(), keys.length);
         `)
-    })
+  })
 
-    it('keeps latest-first pagination and counts consistent with the prefix', () => {
-        runWithKv(`
+  it('keeps latest-first pagination and counts consistent with the prefix', () => {
+    runWithKv(`
             for (const prefix of [...prefixes, undefined]) {
                 const expected = keys.toReversed().filter(key => !prefix || key.startsWith(prefix));
                 assert.deepEqual(kvList(prefix, { order: 'updated-desc', limit: 2, offset: 1 }), expected.slice(1, 3));
                 assert.equal(kvCount(prefix), expected.length);
             }
         `)
-    })
+  })
 
-    it('searches JSON string fields latest-first with paging, field and case options', () => {
-        runWithKv(`
+  it('searches JSON string fields latest-first with paging, field and case options', () => {
+    runWithKv(`
             const put = (key, value, at) => {
                 kvSet(key, Buffer.from(JSON.stringify(value)));
                 db.prepare('UPDATE kv SET updated_at = ? WHERE key = ?').run(at, key);
@@ -84,15 +92,15 @@ describe('KV prefix queries', () => {
             assert.deepEqual(kvSearchJson('cache/', 'hello', { field: 'key' }).keys, ['cache/a']);
             assert.deepEqual(kvSearchJson('cache/', 'hello', { caseSensitive: true }).keys, []);
         `)
-    })
+  })
 
-    it('deletes only keys matching the literal prefix', () => {
-        runWithKv(`
+  it('deletes only keys matching the literal prefix', () => {
+    runWithKv(`
             for (const prefix of prefixes) {
                 seed();
                 kvDelPrefix(prefix);
                 assert.deepEqual(kvList().sort(), keys.filter(key => !key.startsWith(prefix)).sort());
             }
         `)
-    })
+  })
 })

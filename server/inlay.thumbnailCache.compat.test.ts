@@ -7,7 +7,9 @@ import { encodeInlayAsset } from '../src/ts/storage/inlayTransport'
 
 let server: ServerHandle
 
-afterAll(async () => { await server?.cleanup() })
+afterAll(async () => {
+  await server?.cleanup()
+})
 
 test('preserves the cached image preview through compression and removes it with the original', async () => {
   server = await spawnServer()
@@ -48,7 +50,8 @@ test('preserves the cached image preview through compression and removes it with
     body: JSON.stringify({ format: 'webp', size: 'original', lossy: false }),
   })
   expect(compression.status).toBe(202)
-  await expect.poll(status, { timeout: 10_000 })
+  await expect
+    .poll(status, { timeout: 10_000 })
     .toMatchObject({ running: false, current: 2, total: 2, compressed: 2, skipped: 0, error: null })
   expect((await stat(cachePath)).mtimeMs).toBe(before)
 

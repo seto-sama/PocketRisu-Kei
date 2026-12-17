@@ -49,18 +49,16 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
 
   const port = await getFreePort()
 
-  const child: ChildProcess = spawn(
-    process.execPath,
-    [SERVER_SCRIPT, ...(opts.args ?? [])],
-    {
-      cwd: tempDir,
-      env: { ...process.env, PORT: String(port), NODE_ENV: 'test', ...opts.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  )
+  const child: ChildProcess = spawn(process.execPath, [SERVER_SCRIPT, ...(opts.args ?? [])], {
+    cwd: tempDir,
+    env: { ...process.env, PORT: String(port), NODE_ENV: 'test', ...opts.env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
 
   let stderrBuf = ''
-  child.stderr?.on('data', (chunk: Buffer) => { stderrBuf += chunk.toString() })
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderrBuf += chunk.toString()
+  })
 
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -74,15 +72,20 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
       }
     })
 
-    child.on('error', (err) => { clearTimeout(timeout); reject(err) })
-    child.on('exit', (code) => {
+    child.on('error', err => {
+      clearTimeout(timeout)
+      reject(err)
+    })
+    child.on('exit', code => {
       clearTimeout(timeout)
       reject(new Error(`Server exited early with code ${code}.\nstderr: ${stderrBuf}`))
     })
   })
 
   let exited = child.exitCode !== null
-  child.on('exit', () => { exited = true })
+  child.on('exit', () => {
+    exited = true
+  })
 
   const cleanup = async () => {
     if (!exited) {
@@ -92,7 +95,10 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
           if (!exited) child.kill('SIGKILL')
           resolve()
         }, 3000)
-        child.on('exit', () => { clearTimeout(timeout); resolve() })
+        child.on('exit', () => {
+          clearTimeout(timeout)
+          resolve()
+        })
       })
     }
     await rm(tempDir, { recursive: true, force: true })
