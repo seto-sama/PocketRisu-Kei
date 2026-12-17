@@ -6,7 +6,6 @@
     PackageIcon,
     CogIcon,
     ContactIcon,
-    FlaskConicalIcon,
     ImageIcon,
     KeyboardIcon,
     LanguagesIcon,
@@ -36,7 +35,6 @@
   import InlayImageGallery from './Pages/InlayImageGallery.svelte'
   import RemoteAccessSettings from './Pages/RemoteAccessSettings.svelte'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
-  import DevPanel from 'src/lib/_dev/DevPanel.svelte'
   import AddonSettings from './Pages/AddonSettings.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
@@ -45,8 +43,6 @@
   import { SettingsRoute, type SettingsRouteValue } from 'src/ts/routing'
   import { mdViewport } from 'src/ts/gui/breakpoints'
 
-  // The localStorage flag gates both dev panel entry points; changes require a reload.
-  const devPanelEnabled = typeof localStorage !== 'undefined' && localStorage.getItem('risu-dev-panel') === '1'
   let searchOpen = $state(false)
   let suppressMenuClick = $state(false)
 
@@ -130,19 +126,6 @@
               </button>
             {/each}
           </SortableList>
-          {#if devPanelEnabled}
-            <button
-              class="flex items-center risu-interactive-foreground"
-              class:text-maintext={settingsMenu.index === SettingsRoute.DevPanel}
-              class:text-subtext={settingsMenu.index !== SettingsRoute.DevPanel}
-              onclick={() => {
-                settingsMenu.index = SettingsRoute.DevPanel
-              }}
-            >
-              <FlaskConicalIcon />
-              <span>Dev Panel</span>
-            </button>
-          {/if}
           {#if additionalSettingsMenu.length > 0}
             <div class="border-t border-selected mt-2 pt-2">
               <span class="text-subtext text-xs ml-1">{language.plugin}</span>
@@ -196,8 +179,6 @@
               <ActivePage />
             {:else if settingsMenu.index === SettingsRoute.Files}
               <FilesSettings />
-            {:else if settingsMenu.index === SettingsRoute.DevPanel && devPanelEnabled}
-              <DevPanel />
             {/if}
           </div>
         </div>

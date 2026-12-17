@@ -105,13 +105,6 @@ Chạy chế độ phát triển bằng `pnpm dev`; để xem cả nhật ký de
 
 Các lệnh debug bật cấu hình Node `NODE_DEBUG=pocketrisu`. Có thể bật nhật ký cho ứng dụng đã build mà không cần build lại bằng lệnh `NODE_DEBUG=pocketrisu pnpm runserver`.
 
-Bảng điều khiển dành cho nhà phát triển được bật riêng. Chạy lệnh sau trong console của trình duyệt:
-
-```js
-localStorage.setItem('risu-dev-panel', '1')
-location.reload()
-```
-
 ### Phông chữ cục bộ
 
 Kho mã nguồn không kèm tệp phông chữ. Để thêm phông chữ mà bạn có quyền sử dụng:

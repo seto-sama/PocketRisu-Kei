@@ -18,7 +18,6 @@ export const SettingsRoute = {
   InlayImageGallery: 23,
   AdminAndStats: 24,
   Hotkeys: 25,
-  DevPanel: 99,
 } as const
 export type SettingsRouteValue = (typeof SettingsRoute)[keyof typeof SettingsRoute]
 export const AddonSettingsTab = { Plugin: 0, Module: 1, MCP: 2 } as const
