@@ -465,14 +465,12 @@ export const helpEn = {
   personaExport: 'Export the current persona as a PNG file.',
   personaDelete:
     'Delete the current persona. Unlike characters, personas are deleted immediately without being moved to the trash.',
-
   hypaV3Description: 'HypaMemory V3 is a long-term memory system that uses both summarization and vector search.',
   hypaV3Preset: 'HypaV3 settings preset. Save and load groups of frequently used summarization and retrieval settings.',
   hypaV3EmbeddingModel: 'The embedding model to use from the selected provider.',
   embeddingApiKey: 'The API key used to call the embedding model.',
   embeddingCustomURL:
     'OpenAI-compatible endpoint URL of a custom embedding model. Use this when you self-host or run an open-source embedding server.',
-
   ttsEnable: 'Enable the TTS button and related settings so messages can be played as speech.',
   ttsAutoSpeech:
     "Automatically play the character's response as speech when it arrives. Mobile browsers may block this in the background — after enabling, tap the screen once to grant permission.",
@@ -483,7 +481,6 @@ export const helpEn = {
   ttsVoicevoxUrl:
     'URL of a locally running VOICEVOX (`https://voicevox.hiroshiba.jp/`) engine (e.g. `http://localhost:50021`). Strong on Japanese synthesis.',
   ttsFishSpeechKey: 'Fish Audio (`https://fish.audio/`) API key. Provides natural-sounding multi-speaker voices.',
-
   naiModel:
     'NovelAI image model to use. Newer models look better and cost slightly more (Anlas drawn from your subscription plan).',
   naiResolution:
@@ -512,7 +509,6 @@ export const helpEn = {
   comfyUrl:
     'URL of the local ComfyUI server accessed by this browser (e.g. `http://localhost:8188`). During generation, the browser uses this URL and its local workflow to contact ComfyUI while Node coordinates only job state and the result, so no external firewall port is required.',
   comfyTimeout: 'If ComfyUI does not return a response within this time, the request is treated as failed.',
-
   bootBackupReminder:
     'When enabled, PocketRisu Kei prompts you on every boot whether to create a server backup right away. Useful as a lightweight safety net before opening the app each session. Confirming runs a full server backup (the loading screen waits while it finishes); skipping continues straight to the app.',
   autoBackupSchedule:

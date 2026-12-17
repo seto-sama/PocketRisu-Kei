@@ -14,9 +14,7 @@ describe('mergeLanguage', () => {
       menu: { title: '설정' },
       steps: ['첫 번째'],
     }
-
     const result = mergeLanguage(fallback, translation)
-
     expect(result).toEqual({
       menu: {
         title: '설정',

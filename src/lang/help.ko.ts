@@ -372,7 +372,6 @@ export const helpKo = {
   reasoningEffort:
     '추론 모델 전용 옵션으로, 얼마나 열심히 추론할지를 나타냅니다. 높을수록 더 깊게 추론하지만 느리고 비쌉니다.',
   verbosity: 'OpenAI 일부 모델의 응답 길이를 제어할 때 사용합니다.',
-
   hypaV3Description: '하이파메모리 V3는 요약과 벡터 검색을 모두 사용하는 장기 기억 시스템입니다.',
   hypaV3Preset: '하이파메모리 요약 프롬프트 및 설정 묶음입니다.',
   hypaV3EmbeddingModel: '벡터 검색을 수행할 모델을 선택합니다.',

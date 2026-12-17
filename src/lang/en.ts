@@ -1,3 +1,4 @@
+import { triggerDescriptions } from './triggerDescriptions'
 import { helpEn } from './help.en'
 import { formatBytes, formatWithSize } from '../ts/util/bytes'
 import apiErrorMessages from '../../shared/apiErrorMessages.json' with { type: 'json' }
@@ -10,19 +11,16 @@ const image = noun('image')
 const asset = noun('asset')
 const character = noun('character')
 const moduleLabel = noun('module')
-
 const entry = noun('entry', 'entries')
 const vector = noun('vector')
 const unusedTranslations = (count: number, size: number) =>
   formatWithSize(`${count.toLocaleString()} unused translation cache ${entry.count(count)}`, size)
 const unusedVectors = (count: number, size: number) =>
   formatWithSize(`${count.toLocaleString()} unused HypaMemory ${vector.count(count)}`, size)
-
 const deleteConfirm = (name: string) => `Do you want to delete ${name}?`
 const permanentDeleteConfirm = (name: string, again = false) =>
   `Do you ${again ? 'really ' : ''}want to permanently delete ${name}?`
 const irreversible = (prompt: string) => `${prompt} This cannot be undone.`
-
 export const languageEnglish = {
   serverDrive: {
     title: 'Server Drive',
@@ -203,201 +201,139 @@ export const languageEnglish = {
     Array: 'Array',
     Others: 'Others',
   },
-  triggerDesc: {
+  triggerDesc: triggerDescriptions({
     v2Header: 'Header',
-    v2HeaderDesc: 'Header',
     v2Else: 'Else',
-    v2ElseDesc: 'Else',
     v2EndIndent: 'End Indent',
-    v2EndIndentDesc: 'End Indent',
-    v2SetVar: 'Set Variable',
-    v2SetVarDesc: 'Set Variable {{var}} {{operator}} {{value}}',
+    v2SetVar: ['Set Variable', 'Set Variable {{var}} {{operator}} {{value}}'],
     v2Loop: 'Loop Forever',
-    v2LoopDesc: 'Loop Forever',
     v2BreakLoop: 'Break Loop',
-    v2BreakLoopDesc: 'Break Loop',
-    v2RunTrigger: 'Run Trigger',
-    v2RunTriggerDesc: 'Run Trigger {{target}}',
-    v2ConsoleLog: 'Console Log',
-    v2ConsoleLogDesc: 'Console Log {{source}}',
+    v2RunTrigger: ['Run Trigger', 'Run Trigger {{target}}'],
+    v2ConsoleLog: ['Console Log', 'Console Log {{source}}'],
     v2StopTrigger: 'Stop Trigger',
-    v2StopTriggerDesc: 'Stop Trigger',
-    v2CutChat: 'Cut Chat',
-    v2CutChatDesc: 'Cut Chat from {{start}} to {{end}}',
-    v2ModifyChat: 'Modify Chat',
-    v2ModifyChatDesc: 'Modify Chat at index {{index}} with {{value}}',
-    v2SystemPrompt: 'Add System Prompt',
-    v2SystemPromptDesc: 'Add System Prompt at {{location}} with {{value}}',
-    v2Impersonate: 'Send Chat',
-    v2ImpersonateDesc: 'Send Chat as {{role}} with {{value}}',
-    v2Command: 'Run Command',
-    v2CommandDesc: 'Run command with {{value}}',
+    v2CutChat: ['Cut Chat', 'Cut Chat from {{start}} to {{end}}'],
+    v2ModifyChat: ['Modify Chat', 'Modify Chat at index {{index}} with {{value}}'],
+    v2SystemPrompt: ['Add System Prompt', 'Add System Prompt at {{location}} with {{value}}'],
+    v2Impersonate: ['Send Chat', 'Send Chat as {{role}} with {{value}}'],
+    v2Command: ['Run Command', 'Run command with {{value}}'],
     v2SendAIprompt: 'Send AI Prompt',
-    v2SendAIpromptDesc: 'Send AI Prompt',
-    v2ImgGen: 'Image Generation',
-    v2ImgGenDesc: 'Generate image from {{value}}, negative from {{negValue}} => {{outputVar}}',
-    v2CheckSimilarity: 'Check Similarity',
-    v2CheckSimilarityDesc: 'Check similarity between {{source}} and {{value}} => {{outputVar}}',
-    v2RunLLM: 'Run Model',
-    v2RunLLMDesc: 'Send request to model from {{value}} => {{outputVar}}',
-    v2ShowAlert: 'Show Alert',
-    v2ShowAlertDesc: 'Show alert with {{value}}',
-    v2ExtractRegex: 'Extract Regex',
-    v2ExtractRegexDesc:
+    v2ImgGen: ['Image Generation', 'Generate image from {{value}}, negative from {{negValue}} => {{outputVar}}'],
+    v2CheckSimilarity: ['Check Similarity', 'Check similarity between {{source}} and {{value}} => {{outputVar}}'],
+    v2RunLLM: ['Run Model', 'Send request to model from {{value}} => {{outputVar}}'],
+    v2ShowAlert: ['Show Alert', 'Show alert with {{value}}'],
+    v2ExtractRegex: [
+      'Extract Regex',
       'Extract text from {{value}} with regex {{regexType}} {{regex}} and flags {{flagsType}} {{flags}}, then store result as {{resultType}} {{result}} => {{outputVar}}',
-    v2RegexTest: 'Regex Test',
-    v2RegexTestDesc: 'Test {{value}} with regex {{regex}} and flags {{flags}} => {{outputVar}}',
-    v2GetLastMessage: 'Get Last Message',
-    v2GetLastMessageDesc: 'Get Last Message => {{outputVar}}',
-    v2GetMessageAtIndex: 'Get Message at Index',
-    v2GetMessageAtIndexDesc: 'Get Message at Index {{index}} => {{outputVar}}',
-    v2GetMessageCount: 'Get Message Count',
-    v2GetMessageCountDesc: 'Get Message Count => {{outputVar}}',
-    v2LoopNTimes: 'Loop N Times',
-    v2LoopNTimesDesc: 'Loop {{value}} Times',
-    v2Random: 'Random',
-    v2RandomDesc: 'Random from {{min}} to {{max}} => {{outputVar}}',
-    v2GetCharAt: 'Get Character at Index',
-    v2GetCharAtDesc: 'Get Character at Index {{index}} from {{source}} => {{outputVar}}',
-    v2GetCharCount: 'Get Character Count',
-    v2GetCharCountDesc: 'Get Character Count from {{source}} => {{outputVar}}',
-    v2ToLowerCase: 'Convert to Lower Case',
-    v2ToLowerCaseDesc: 'Convert {{source}} to Lower Case => {{outputVar}}',
-    v2ToUpperCase: 'Convert to Upper Case',
-    v2ToUpperCaseDesc: 'Convert {{source}} to Upper Case => {{outputVar}}',
-    v2SetCharAt: 'Set Character at Index',
-    v2SetCharAtDesc: 'Set Character at Index {{index}} in {{source}} to {{value}} => {{outputVar}}',
-    v2SplitString: 'Split String',
-    v2SplitStringDesc: 'Split {{source}} by {{delimiter}} => {{outputVar}}',
-    v2GetCharacterDesc: 'Get Character Description',
-    v2GetCharacterDescDesc: 'Get Character Description => {{outputVar}}',
-    v2SetCharacterDesc: 'Set Character Description',
-    v2SetCharacterDescDesc: 'Set Character Description to {{value}}',
-    v2GetPersonaDesc: 'Get Persona Prompt',
-    v2GetPersonaDescDesc: 'Get Persona Prompt => {{outputVar}}',
-    v2SetPersonaDesc: 'Set Persona Prompt',
-    v2SetPersonaDescDesc: 'Set Persona Prompt to {{value}}',
-    v2GetReplaceGlobalNote: 'Get Replace Global Note',
-    v2GetReplaceGlobalNoteDesc: 'Get Replace Global Note => {{outputVar}}',
-    v2SetReplaceGlobalNote: 'Set Replace Global Note',
-    v2SetReplaceGlobalNoteDesc: 'Set Replace Global Note to {{value}}',
-    v2GetAuthorNote: 'Get Author Note',
-    v2GetAuthorNoteDesc: 'Get Author Note => {{outputVar}}',
-    v2SetAuthorNote: 'Set Author Note',
-    v2SetAuthorNoteDesc: 'Set Author Note to {{value}}',
-    v2Comment: 'Add Comment',
-    v2CommentDesc: '{{value}}',
-    v2DeclareLocalVar: 'Declare Local Variable',
-    v2DeclareLocalVarDesc: 'Declare local variable {{var}} with value {{value}}',
-    v2MakeArrayVar: 'Make Array Variable',
-    v2MakeArrayVarDesc: 'Make Array Variable {{var}}',
-    v2GetArrayVarLength: 'Get Array Variable Length',
-    v2GetArrayVarLengthDesc: 'Get Length of Array Variable {{var}} => {{outputVar}}',
-    v2GetArrayVar: 'Get Array Variable',
-    v2GetArrayVarDesc: 'Get Value at Index {{index}} from Array Variable {{var}} => {{outputVar}}',
-    v2SetArrayVar: 'Set Array Variable',
-    v2SetArrayVarDesc: 'Set Value at Index {{index}} in Array Variable {{var}} to {{value}}',
-    v2PushArrayVar: 'Add to Array Variable',
-    v2PushArrayVarDesc: 'Add {{value}} to Array Variable {{var}}',
-    v2PopArrayVar: 'Remove last value from Array Variable and get',
-    v2PopArrayVarDesc: 'Remove last value from Array Variable {{var}} => {{outputVar}}',
-    v2ShiftArrayVar: 'Remove first value from from Array Variable and get',
-    v2ShiftArrayVarDesc: 'Remove first value from Array Variable {{var}} => {{outputVar}}',
-    v2UnshiftArrayVar: 'Add to Array Variable as first value',
-    v2UnshiftArrayVarDesc: 'Add {{value}} as first value of Array Variable {{var}}',
-    v2SpliceArrayVar: 'Add to Array Variable in Index',
-    v2SpliceArrayVarDesc: 'Add {{value}} as {{start}} value of Array Variable {{var}}',
-    v2SliceArrayVar: 'Slice Array Variable',
-    v2SliceArrayVarDesc: 'Slice Array Variable {{var}} from {{start}} to {{end}} => {{outputVar}}',
-    v2GetIndexOfValueInArrayVar: 'Get Index of Value in Array Variable',
-    v2GetIndexOfValueInArrayVarDesc: 'Get Index of {{value}} in Array Variable {{var}} => {{outputVar}}',
-    v2RemoveIndexFromArrayVar: 'Remove Index from Array Variable',
-    v2RemoveIndexFromArrayVarDesc: 'Remove Value at Index {{index}} from Array Variable {{var}}',
-    v2JoinArrayVar: 'Join Array',
-    v2JoinArrayVarDesc: 'Join Array {{var}} with {{delimiter}} => {{outputVar}}',
-    v2MakeDictVar: 'Make Dictionary Variable',
-    v2MakeDictVarDesc: 'Make Dictionary Variable {{var}}',
-    v2GetDictVar: 'Get Dictionary Value',
-    v2GetDictVarDesc: 'Get Value for Key {{key}} from Dictionary {{var}} => {{outputVar}}',
-    v2SetDictVar: 'Set Dictionary Value',
-    v2SetDictVarDesc: 'Set Value for Key {{key}} in Dictionary {{var}} to {{value}}',
-    v2DeleteDictKey: 'Delete Dictionary Key',
-    v2DeleteDictKeyDesc: 'Delete Key {{key}} from Dictionary {{var}}',
-    v2HasDictKey: 'Has Dictionary Key',
-    v2HasDictKeyDesc: 'Check if Dictionary {{var}} has Key {{key}} => {{outputVar}}',
-    v2ClearDict: 'Clear Dictionary',
-    v2ClearDictDesc: 'Clear Dictionary {{var}}',
-    v2GetDictSize: 'Get Dictionary Size',
-    v2GetDictSizeDesc: 'Get Size of Dictionary {{var}} => {{outputVar}}',
-    v2GetDictKeys: 'Get Dictionary Keys',
-    v2GetDictKeysDesc: 'Get All Keys from Dictionary {{var}} => {{outputVar}}',
-    v2GetDictValues: 'Get Dictionary Values',
-    v2GetDictValuesDesc: 'Get All Values from Dictionary {{var}} => {{outputVar}}',
-    v2ConcatString: 'Concatenate Strings',
-    v2ConcatStringDesc: 'Concatenate {{source1}} and {{source2}} => {{outputVar}}',
-    v2GetLastUserMessage: 'Get Last User Message',
-    v2GetLastUserMessageDesc: 'Get Last User Message => {{outputVar}}',
-    v2GetLastCharMessage: 'Get Last Character Message',
-    v2GetLastCharMessageDesc: 'Get Last Character Message => {{outputVar}}',
-    v2GetFirstMessage: 'Get First Message',
-    v2GetFirstMessageDesc: 'Get First Message => {{outputVar}}',
-    v2GetAlertInput: 'Get Alert Input',
-    v2GetAlertInputDesc: 'Get Alert Input => {{outputVar}}',
-    v2GetAlertSelect: 'Get Alert Select',
-    v2GetAlertSelectDesc: 'Get Alert Select {{display}} options {{value}} => {{outputVar}}',
+    ],
+    v2RegexTest: ['Regex Test', 'Test {{value}} with regex {{regex}} and flags {{flags}} => {{outputVar}}'],
+    v2GetLastMessage: ['Get Last Message', 'Get Last Message => {{outputVar}}'],
+    v2GetMessageAtIndex: ['Get Message at Index', 'Get Message at Index {{index}} => {{outputVar}}'],
+    v2GetMessageCount: ['Get Message Count', 'Get Message Count => {{outputVar}}'],
+    v2LoopNTimes: ['Loop N Times', 'Loop {{value}} Times'],
+    v2Random: ['Random', 'Random from {{min}} to {{max}} => {{outputVar}}'],
+    v2GetCharAt: ['Get Character at Index', 'Get Character at Index {{index}} from {{source}} => {{outputVar}}'],
+    v2GetCharCount: ['Get Character Count', 'Get Character Count from {{source}} => {{outputVar}}'],
+    v2ToLowerCase: ['Convert to Lower Case', 'Convert {{source}} to Lower Case => {{outputVar}}'],
+    v2ToUpperCase: ['Convert to Upper Case', 'Convert {{source}} to Upper Case => {{outputVar}}'],
+    v2SetCharAt: [
+      'Set Character at Index',
+      'Set Character at Index {{index}} in {{source}} to {{value}} => {{outputVar}}',
+    ],
+    v2SplitString: ['Split String', 'Split {{source}} by {{delimiter}} => {{outputVar}}'],
+    v2GetCharacterDesc: ['Get Character Description', 'Get Character Description => {{outputVar}}'],
+    v2SetCharacterDesc: ['Set Character Description', 'Set Character Description to {{value}}'],
+    v2GetPersonaDesc: ['Get Persona Prompt', 'Get Persona Prompt => {{outputVar}}'],
+    v2SetPersonaDesc: ['Set Persona Prompt', 'Set Persona Prompt to {{value}}'],
+    v2GetReplaceGlobalNote: ['Get Replace Global Note', 'Get Replace Global Note => {{outputVar}}'],
+    v2SetReplaceGlobalNote: ['Set Replace Global Note', 'Set Replace Global Note to {{value}}'],
+    v2GetAuthorNote: ['Get Author Note', 'Get Author Note => {{outputVar}}'],
+    v2SetAuthorNote: ['Set Author Note', 'Set Author Note to {{value}}'],
+    v2Comment: ['Add Comment', '{{value}}'],
+    v2DeclareLocalVar: ['Declare Local Variable', 'Declare local variable {{var}} with value {{value}}'],
+    v2MakeArrayVar: ['Make Array Variable', 'Make Array Variable {{var}}'],
+    v2GetArrayVarLength: ['Get Array Variable Length', 'Get Length of Array Variable {{var}} => {{outputVar}}'],
+    v2GetArrayVar: ['Get Array Variable', 'Get Value at Index {{index}} from Array Variable {{var}} => {{outputVar}}'],
+    v2SetArrayVar: ['Set Array Variable', 'Set Value at Index {{index}} in Array Variable {{var}} to {{value}}'],
+    v2PushArrayVar: ['Add to Array Variable', 'Add {{value}} to Array Variable {{var}}'],
+    v2PopArrayVar: [
+      'Remove last value from Array Variable and get',
+      'Remove last value from Array Variable {{var}} => {{outputVar}}',
+    ],
+    v2ShiftArrayVar: [
+      'Remove first value from from Array Variable and get',
+      'Remove first value from Array Variable {{var}} => {{outputVar}}',
+    ],
+    v2UnshiftArrayVar: [
+      'Add to Array Variable as first value',
+      'Add {{value}} as first value of Array Variable {{var}}',
+    ],
+    v2SpliceArrayVar: ['Add to Array Variable in Index', 'Add {{value}} as {{start}} value of Array Variable {{var}}'],
+    v2SliceArrayVar: [
+      'Slice Array Variable',
+      'Slice Array Variable {{var}} from {{start}} to {{end}} => {{outputVar}}',
+    ],
+    v2GetIndexOfValueInArrayVar: [
+      'Get Index of Value in Array Variable',
+      'Get Index of {{value}} in Array Variable {{var}} => {{outputVar}}',
+    ],
+    v2RemoveIndexFromArrayVar: [
+      'Remove Index from Array Variable',
+      'Remove Value at Index {{index}} from Array Variable {{var}}',
+    ],
+    v2JoinArrayVar: ['Join Array', 'Join Array {{var}} with {{delimiter}} => {{outputVar}}'],
+    v2MakeDictVar: ['Make Dictionary Variable', 'Make Dictionary Variable {{var}}'],
+    v2GetDictVar: ['Get Dictionary Value', 'Get Value for Key {{key}} from Dictionary {{var}} => {{outputVar}}'],
+    v2SetDictVar: ['Set Dictionary Value', 'Set Value for Key {{key}} in Dictionary {{var}} to {{value}}'],
+    v2DeleteDictKey: ['Delete Dictionary Key', 'Delete Key {{key}} from Dictionary {{var}}'],
+    v2HasDictKey: ['Has Dictionary Key', 'Check if Dictionary {{var}} has Key {{key}} => {{outputVar}}'],
+    v2ClearDict: ['Clear Dictionary', 'Clear Dictionary {{var}}'],
+    v2GetDictSize: ['Get Dictionary Size', 'Get Size of Dictionary {{var}} => {{outputVar}}'],
+    v2GetDictKeys: ['Get Dictionary Keys', 'Get All Keys from Dictionary {{var}} => {{outputVar}}'],
+    v2GetDictValues: ['Get Dictionary Values', 'Get All Values from Dictionary {{var}} => {{outputVar}}'],
+    v2ConcatString: ['Concatenate Strings', 'Concatenate {{source1}} and {{source2}} => {{outputVar}}'],
+    v2GetLastUserMessage: ['Get Last User Message', 'Get Last User Message => {{outputVar}}'],
+    v2GetLastCharMessage: ['Get Last Character Message', 'Get Last Character Message => {{outputVar}}'],
+    v2GetFirstMessage: ['Get First Message', 'Get First Message => {{outputVar}}'],
+    v2GetAlertInput: ['Get Alert Input', 'Get Alert Input => {{outputVar}}'],
+    v2GetAlertSelect: ['Get Alert Select', 'Get Alert Select {{display}} options {{value}} => {{outputVar}}'],
     v2UnsupportedTrigger: 'Unsupported Trigger',
-    v2UnsupportedTriggerDesc: 'Unsupported Trigger',
-    v2GetDisplayState: 'Get Display State',
-    v2GetDisplayStateDesc: 'Get Display State => {{outputVar}}',
-    v2SetDisplayState: 'Set Display State',
-    v2SetDisplayStateDesc: 'Set Display State to {{value}}',
+    v2GetDisplayState: ['Get Display State', 'Get Display State => {{outputVar}}'],
+    v2SetDisplayState: ['Set Display State', 'Set Display State to {{value}}'],
     v2UpdateGUI: 'Update GUI',
-    v2UpdateGUIDesc: 'Update GUI',
-    v2UpdateChatAt: 'Update Chat At Index',
-    v2UpdateChatAtDesc: 'Redraw chat at {{index}}',
-    v2Wait: 'Wait',
-    v2WaitDesc: 'Wait {{value}} seconds',
-    v2GetRequestState: 'Get Request Data Content',
-    v2GetRequestStateDesc: 'Get Request Content at {{index}} => {{outputVar}}',
-    v2SetRequestState: 'Set Request Data Content',
-    v2SetRequestStateDesc: 'Set Request Content at {{index}} to {{value}}',
-    v2GetRequestStateRole: 'Get Request Data Role',
-    v2GetRequestStateRoleDesc: 'Get Request Data Role at {{index}} => {{outputVar}}',
-    v2SetRequestStateRole: 'Set Request Data Role',
-    v2SetRequestStateRoleDesc: 'Set Request Data Role at {{index}} to {{value}}',
-    v2GetRequestStateLength: 'Get Request Data Length',
-    v2GetRequestStateLengthDesc: 'Get Request Data Length => {{outputVar}}',
-    v2IfAdvanced: 'If',
-    v2IfAdvancedDesc: 'If {{source}} {{condition}} {{target}}',
-    v2QuickSearchChat: 'Quick Search Chat',
-    v2QuickSearchChatDesc:
+    v2UpdateChatAt: ['Update Chat At Index', 'Redraw chat at {{index}}'],
+    v2Wait: ['Wait', 'Wait {{value}} seconds'],
+    v2GetRequestState: ['Get Request Data Content', 'Get Request Content at {{index}} => {{outputVar}}'],
+    v2SetRequestState: ['Set Request Data Content', 'Set Request Content at {{index}} to {{value}}'],
+    v2GetRequestStateRole: ['Get Request Data Role', 'Get Request Data Role at {{index}} => {{outputVar}}'],
+    v2SetRequestStateRole: ['Set Request Data Role', 'Set Request Data Role at {{index}} to {{value}}'],
+    v2GetRequestStateLength: ['Get Request Data Length', 'Get Request Data Length => {{outputVar}}'],
+    v2IfAdvanced: ['If', 'If {{source}} {{condition}} {{target}}'],
+    v2QuickSearchChat: [
+      'Quick Search Chat',
       'Quick search {{value}} in chat with {{condition}} condition in {{depth}} depth => {{outputVar}}',
+    ],
     v2StopPromptSending: 'Stop Prompt Sending',
-    v2StopPromptSendingDesc: 'Stop Prompt Sending',
-    v2Tokenize: 'Tokenize',
-    v2TokenizeDesc: 'Tokenize {{value}} => {{outputVar}}',
-    v2GetAllLorebooks: 'Get All Lorebooks',
-    v2GetAllLorebooksDesc: 'Get all lorebook prompts as array => {{outputVar}}',
-    v2GetLorebookByName: 'Get Lorebook Indices by Name',
-    v2GetLorebookByNameDesc: 'Get lorebook indices array by name {{name}} => {{outputVar}}',
-    v2GetLorebookByIndex: 'Get Lorebook',
-    v2GetLorebookByIndexDesc: 'Get lorebook prompt at index {{index}} => {{outputVar}}',
-    v2CreateLorebook: 'Create Lorebook',
-    v2CreateLorebookDesc: 'Create lorebook with name {{name}}, key {{key}}, content {{content}}',
-    v2ModifyLorebookByIndex: 'Modify Lorebook',
-    v2ModifyLorebookByIndexDesc:
+    v2Tokenize: ['Tokenize', 'Tokenize {{value}} => {{outputVar}}'],
+    v2GetAllLorebooks: ['Get All Lorebooks', 'Get all lorebook prompts as array => {{outputVar}}'],
+    v2GetLorebookByName: [
+      'Get Lorebook Indices by Name',
+      'Get lorebook indices array by name {{name}} => {{outputVar}}',
+    ],
+    v2GetLorebookByIndex: ['Get Lorebook', 'Get lorebook prompt at index {{index}} => {{outputVar}}'],
+    v2CreateLorebook: ['Create Lorebook', 'Create lorebook with name {{name}}, key {{key}}, content {{content}}'],
+    v2ModifyLorebookByIndex: [
+      'Modify Lorebook',
       'Modify lorebook at index {{index}} with name {{name}}, key {{key}}, content {{content}}',
-    v2DeleteLorebookByIndex: 'Delete Lorebook',
-    v2DeleteLorebookByIndexDesc: 'Delete lorebook at index {{index}}',
-    v2GetLorebookCountNew: 'Get Lorebook Count',
-    v2GetLorebookCountNewDesc: 'Get total lorebook count => {{outputVar}}',
-    v2SetLorebookAlwaysActive: 'Set Lorebook Always Active',
-    v2SetLorebookAlwaysActiveDesc: 'Set lorebook at index {{index}} always active to {{value}}',
-    v2Calculate: 'Calculate',
-    v2CalculateDesc: 'Calculate {{expression}} => {{outputVar}}',
-    v2ReplaceString: 'Replace String',
-    v2ReplaceStringDesc: 'Replace {{source}} with regex {{regex}} to {{replacement}} => {{outputVar}}',
-  },
+    ],
+    v2DeleteLorebookByIndex: ['Delete Lorebook', 'Delete lorebook at index {{index}}'],
+    v2GetLorebookCountNew: ['Get Lorebook Count', 'Get total lorebook count => {{outputVar}}'],
+    v2SetLorebookAlwaysActive: [
+      'Set Lorebook Always Active',
+      'Set lorebook at index {{index}} always active to {{value}}',
+    ],
+    v2Calculate: ['Calculate', 'Calculate {{expression}} => {{outputVar}}'],
+    v2ReplaceString: ['Replace String', 'Replace {{source}} with regex {{regex}} to {{replacement}} => {{outputVar}}'],
+  }),
   triggerInputLabels: {
     value: 'Value',
     content: 'Content',
@@ -1893,7 +1829,6 @@ export const languageEnglish = {
   apply: 'Apply',
   send: 'Send',
   add: 'Add',
-
   generatedByAIDisclaimer: 'This content was generated by AI and may contain inaccuracies or biases.',
   duplicatePluginFoundUpdateIt: 'Duplicate plugin found. do you want to update the existing plugin?',
   pluginUpdateFoundInstallIt: 'Plugin update found. do you want to install the update?',
@@ -2044,7 +1979,6 @@ export const languageEnglish = {
   togglePinLabel: 'Bind',
   togglePinSaved: 'Toggles bound.',
   togglePinUpdate: 'Save toggles',
-
   togglePinRemove: 'Unbind toggles?',
   togglePinUnbind: 'Unbind toggles',
   togglePinUnbound: 'Toggles unbound.',
@@ -2101,11 +2035,9 @@ export const languageEnglish = {
     'Cloudflare Quick Tunnel does not work on Termux. Use Tailscale or another remote access tool instead.',
   appInstall: 'App Installation',
   appInstallAction: 'Install App',
-
   secureConnectionRequiredTitle: 'Secure connection required',
   secureConnectionRequiredBody:
     'PocketRisu Kei only supports HTTPS connections. Please connect via localhost or HTTPS.',
-
   system: 'System',
   storageManagement: 'Storage',
   adminAndStats: 'Statistics',
@@ -2222,17 +2154,14 @@ export const languageEnglish = {
   usageEndDate: 'End date',
   usageChartTitle: 'Token usage by period',
   usageEntries: 'Individual usage records',
-
   systemDashboard: 'Dashboard',
   storageFailedLoad: 'Failed to load storage stats',
-
   storageDiskUsage: 'Storage',
   storageDiskHeader: (used: number, total: number) => `${formatBytes(used)} used of ${formatBytes(total)}`,
   storageDiskHeaderUnknown: 'Disk size unavailable',
   storageDiskOther: 'External usage',
   storageDiskFree: 'Free',
   storageDiskRisuTotal: (size: number) => `PocketRisu Kei total: ${formatBytes(size)}`,
-
   storageRowFileBackups: 'Disk backups (.bin)',
   storageRowMainData: 'Chats, characters & settings',
   storageRowPluginData: 'Plugin data',
@@ -2243,7 +2172,6 @@ export const languageEnglish = {
   storageRowKvUncategorized: 'Other data',
   storageRowReclaimablePages: 'Space that can be cleaned up',
   storageInternalOnly: 'Show with full disk',
-
   storageOptimize: 'Clean up now',
   storageOptimizing: 'Cleaning up...',
   storageOptimizeHeader: (dbSize: number, reclaim: number) =>
@@ -2256,9 +2184,7 @@ export const languageEnglish = {
   storageOptimizeDone: (reclaimed: number, ms: number) =>
     `Reclaimed ${formatBytes(reclaimed)} in ${(ms / 1000).toFixed(1)}s.`,
   storageOptimizeFailed: 'Cleanup failed',
-
   storageCleanup: 'Clean up unused DB space',
-
   storageOrphan: 'Orphan assets',
   storageOrphanHeader: (count: number, size: number) =>
     `${count.toLocaleString()} ${file.count(count)} · ${formatBytes(size)}`,
@@ -2271,7 +2197,6 @@ export const languageEnglish = {
     `Deleted ${formatWithSize(`${count.toLocaleString()} ${asset.count(count)}`, size)}.`,
   storageOrphanFailed: 'Orphan asset cleanup failed',
   storageOrphanAutoClean: 'Automatically delete on startup',
-
   storageWalCleanup_btn: 'Clean up WAL',
   storageWalCleanuping: 'Cleaning up WAL...',
   storageWalCleanupConfirm: (walSize: number) =>
@@ -2279,7 +2204,6 @@ export const languageEnglish = {
   storageWalCleanupDone: (reclaimed: number, ms: number) => `Reclaimed ${formatBytes(reclaimed)} in ${ms}ms.`,
   storageWalCleanupNoop: 'WAL is already clean.',
   storageWalCleanupFailed: 'WAL cleanup failed',
-
   storageHypaCleanup: 'Clean up HypaMemory vector cache',
   storageHypaCleanupHeader: (size: number, count: number) => `${count} ${vector.count(count)} · ${formatBytes(size)}`,
   storageHypaCleanup_btn: 'Remove unused vectors',
@@ -2289,7 +2213,6 @@ export const languageEnglish = {
   storageHypaCleanupDone: (count: number, size: number) => `Deleted ${unusedVectors(count, size)}.`,
   storageHypaCleanupNoop: 'No unused HypaMemory vectors were found.',
   storageHypaCleanupFailed: 'HypaMemory vector cleanup failed',
-
   storageCharacters: 'Per-character usage',
   storageCharactersMeasure: 'Measure',
   storageCharactersMeasuring: 'Measuring...',
@@ -2305,7 +2228,6 @@ export const languageEnglish = {
   storageCharactersEmpty: 'No characters',
   storageLoadMore: (remaining: number) => `Show more (${remaining.toLocaleString()} left)`,
   storageShowingOf: (shown: number, total: number) => `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`,
-
   storageModules: 'Per-module usage',
   storageModulesMeasure: 'Measure',
   storageModulesMeasuring: 'Measuring...',
@@ -2314,19 +2236,15 @@ export const languageEnglish = {
   storageModulesBody: 'body',
   storageModulesAssets: 'assets',
   storageModulesEmpty: 'No modules',
-
   storageDebug: 'Debug info',
-
   migration: 'Data Migration',
   migrationLoadUpstreamBackup: 'Load Original RisuAI local backup',
   migrationCompatBackupExportButton: 'Export compatible backup',
   migrationCompatBackupImportButton: 'Import compatible backup',
   migrationDatasetExportButton: 'Export dataset',
-
   systemBackups: 'Backups',
   backupCreateSection: 'Backup management',
   backupCreateNow: 'Back up now',
-
   backupSnapshot: 'Snapshot (DB only)',
   backupSnapshotShort: 'Snapshot',
   backupSnapshotAutomatic: 'Automatic snapshots',
@@ -2369,7 +2287,6 @@ export const languageEnglish = {
   backupSnapshotLimitsFailed: 'Failed to update limits',
   backupSnapshotLimitsCountRange: (min: number, max: number) => `Integer between ${min} and ${max}`,
   backupSnapshotLimitsBytesRange: (minMB: number, maxMB: number) => `Between ${minMB} and ${maxMB.toLocaleString()} MB`,
-
   backupServer: 'Server backup',
   backupServerSummary: (count: number, bytes: number) => `Current ${count} · ${formatBytes(bytes)} on disk`,
   backupServerCreate: 'Create server backup',
@@ -2393,7 +2310,6 @@ export const languageEnglish = {
   backupScheduleFailed: 'Failed to update backup schedule',
   storageDiskUsageHighWarning: (pct: number) => `Disk ${pct.toFixed(0)}% full — cleanup needed.`,
   backupServerInsufficient: 'Insufficient disk space — cannot create a new backup.',
-
   backupServerPath: 'Stored at',
   backupServerPathDefault: 'Default location',
   backupServerPathChange: 'Change',
@@ -2401,7 +2317,6 @@ export const languageEnglish = {
   backupServerPathDialogDesc:
     'Absolute path to the folder where new backups will be saved. Existing backup files remain at the old location — move them manually if needed.',
   backupServerPathSuccess: 'Backup location updated.',
-
   backupLocal: 'Local backup',
   backupLocalDownload: 'Download backup to device',
   backupLocalPartialDownload: 'Download partial local backup',
@@ -2411,7 +2326,6 @@ export const languageEnglish = {
   backupLocalPreparing: 'Preparing backup file list...',
   backupMissingAssets: (files: string) =>
     `The following assets could not be found and were excluded from the backup:\n${files}`,
-
   backupSettingsOnly: 'Export Settings',
   backupSettingsOnlyEstimating: 'Calculating settings backup size...',
   backupSettingsOnlyConfirm: (size: string) =>
@@ -2423,7 +2337,6 @@ export const languageEnglish = {
   backupSettingsOnlyModuleAssetsSkipped:
     'Settings were exported without module assets. Module images may be blank until the modules are downloaded again.',
   backupSettingsOnlyFailed: 'Failed to export settings',
-
   relatedGithub: 'GitHub',
   recentlyUploadedCharacters: 'Recently Uploaded',
   relatedLinks: 'Related Links',
@@ -2476,7 +2389,6 @@ export const languageEnglish = {
   relatedFeedbackFormDesc: 'Submit a bug report or share a suggestion.',
   relatedArcaLive: 'ArcaLive Channel',
   relatedArcaLiveDesc: 'Discuss with other users in the AI chat channel.',
-
   recentChatsTitle: 'Recent Chats',
   noRecentChatsDesc: 'No conversations yet',
   hideRecentChats: 'Hide conversation list',
@@ -2493,7 +2405,6 @@ export const languageEnglish = {
   sidebarMenuDeleteDivider: 'Delete divider',
   sidebarMenuHideIcon: 'Hide icon',
   sidebarMenuShowIcon: 'Show icon',
-
   showRequestStatus: 'Show request status',
   requestStatus: {
     cancelRequest: 'Cancel request',
@@ -2516,7 +2427,6 @@ export const languageEnglish = {
     tokensPerSec: 'tok/s',
     cacheHit: 'Cache hit · {n} tokens',
   },
-
   risuTosTitle: 'RisuAI Terms of Service',
   risuTosDesc:
     "This feature uses servers operated by RisuAI.\nPocketRisu Kei is an independent project separate from RisuAI, and the terms below are RisuAI's own terms, not PocketRisu Kei's. Declining does not affect the rest of PocketRisu Kei.",
@@ -2530,9 +2440,7 @@ export const languageEnglish = {
   risuTosGate: "RisuRealm uses servers operated by RisuAI. Accept RisuAI's Terms of Service to use it.",
   risuTosGateButton: 'Review terms',
 } satisfies I18nTranslation
-
 type I18nTranslationFunction = (...args: never[]) => string
-
 type I18nTranslation = {
   [key: string]: string | I18nTranslation | string[] | I18nTranslationFunction
 }

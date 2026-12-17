@@ -1,3 +1,4 @@
+import { isRecord } from '../ts/util/isRecord'
 import { languageChinese } from './cn'
 import { languageGerman } from './de'
 import { languageEnglish } from './en'
@@ -8,20 +9,16 @@ import { languageSpanish } from './es'
 
 export let language: typeof languageEnglish = languageEnglish
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-
 /** Fill missing translation entries from English while replacing leaf values whole. */
 export function mergeLanguage<T extends Record<string, unknown>>(fallback: T, translation: DeepPartial<T>): T {
   const mergeObject = (base: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> => {
     const result = { ...base }
     for (const [key, value] of Object.entries(override)) {
       if (value === undefined) continue
-      result[key] = isPlainObject(base[key]) && isPlainObject(value) ? mergeObject(base[key], value) : value
+      result[key] = isRecord(base[key]) && isRecord(value) ? mergeObject(base[key], value) : value
     }
     return result
   }
-
   return mergeObject(fallback, translation as Record<string, unknown>) as T
 }
 
