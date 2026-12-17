@@ -28,7 +28,6 @@ it('counts with the Gemma 3 vocabulary without adding special tokens', async () 
     expect(await tokenize(content)).toBe(8)
     expect(await chat.tokenizeChat({ role: 'user', content })).toBe(7)
     expect(await tokenize(content)).toBe(8)
-
     for (const [text, expected] of [
       ['', []],
       ['Hello world', [9259, 1902]],

@@ -61,7 +61,6 @@ describe('request status chat navigation', () => {
       id: 'placeholder-room',
       _placeholder: true,
     } as never)
-
     expect(findRequestStatusChatTarget(db, 'placeholder-room')).toEqual({
       characterId: 'character-2',
       chatIndex: 1,

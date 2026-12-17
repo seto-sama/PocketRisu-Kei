@@ -3,7 +3,6 @@ import { maskTranslationSource } from '../../../shared/translationMask.mjs'
 const placeholderSource = String.raw`<x-notrans\s+n\s*=\s*["']?(\d+)["']?\s*(?:\/>|>\s*<\/x-notrans\s*>)`
 const placeholderPattern = new RegExp(placeholderSource, 'gi')
 const placeholderProbe = new RegExp(placeholderSource, 'i')
-
 export interface MaskedTranslationSource {
   source: string
   restore: (translated: string, mode?: 'preview' | 'final') => string
@@ -19,7 +18,6 @@ export function maskUntranslatable(source: string): MaskedTranslationSource {
   const { source: masked, segments } = maskTranslationSource(source)
   if (segments.length === 0) return unmasked(source)
   const layout = placeholderLayout(masked, segments.length)
-
   return {
     source: masked,
     restore(translated, mode) {
@@ -42,7 +40,6 @@ export function maskUntranslatable(source: string): MaskedTranslationSource {
 
 const PARAGRAPH_BREAK = /\n[ \t]*\n/
 const placeholderOf = (index: number) => `<x-notrans n="${index}"></x-notrans>`
-
 interface Anchor {
   // Body paragraphs are counted without the ones that hold nothing but placeholders.
   paragraph: number
@@ -78,7 +75,6 @@ function reinsert(translated: string, missing: (Anchor & { segment: string })[],
     from === to ? position : Math.round((position * to) / Math.max(1, from))
   const within = (anchor: Anchor) =>
     2 * Math.min(paragraphs - 1, scale(anchor.paragraph, bodyParagraphs - 1, paragraphs - 1))
-
   for (const anchor of missing) {
     if (anchor.placement === 'line') parts[within(anchor)] += '\n' + anchor.segment
     if (anchor.placement === 'inline') parts[within(anchor)] += ' ' + anchor.segment

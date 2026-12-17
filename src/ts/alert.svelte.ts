@@ -13,13 +13,11 @@ export interface AlertAction {
   label: string
   variant?: ButtonVariant
 }
-
 export interface AlertSelectOptions {
   display?: string
   /** Defaults to true. Disable only when the caller cannot safely handle cancellation. */
   closeOnOutsideClick?: boolean
 }
-
 export interface alertData {
   type:
     | 'error'
@@ -45,7 +43,6 @@ export interface alertData {
   hideConfirm?: boolean
   closeOnOutsideClick?: boolean
 }
-
 export interface NotifyOptions {
   description?: string
   id?: string
@@ -79,22 +76,13 @@ export const requestDiagnosticsTabs = {
   requestLog: 2,
 } as const
 export type RequestDiagnosticsTab = (typeof requestDiagnosticsTabs)[keyof typeof requestDiagnosticsTabs]
-
-export type AlertGenerationInfo = {
-  genInfo: MessageGenerationInfo
-  idx: number
-  initialTab?: RequestDiagnosticsTab
-}
-
+export type AlertGenerationInfo = { genInfo: MessageGenerationInfo; idx: number; initialTab?: RequestDiagnosticsTab }
 type ConfirmationContent =
   | { kind: 'confirm'; message: string; description?: string }
   | { kind: 'multi'; message: string; description?: string; actions: AlertAction[] }
   | { kind: 'terms' }
 
-type ConfirmationDialog = ConfirmationContent & {
-  id: symbol
-  complete: (result: boolean | number) => void
-}
+type ConfirmationDialog = ConfirmationContent & { id: symbol; complete: (result: boolean | number) => void }
 
 function requestConfirmation(content: ConfirmationContent): Promise<boolean | number> {
   return new Promise(resolve => {
@@ -127,7 +115,6 @@ let confirmations = $state.raw<ConfirmationDialog[]>([])
 let generationInfo = $state.raw<AlertGenerationInfo | null>(null)
 let tosAccepted = $state(readRisuTosAccepted())
 let closeWaiters: ((msg: string) => void)[] = []
-
 export const alertState = {
   get current() {
     return current
@@ -165,9 +152,7 @@ function requestAlert(data: alertData): Promise<string> {
 function normalizeErrorMessage(msg: unknown): { message: string; stack?: string } {
   if (typeof msg === 'string') return { message: msg }
   try {
-    if (msg instanceof Error) {
-      return { message: msg.message || String(msg), stack: msg.stack }
-    }
+    if (msg instanceof Error) return { message: msg.message || String(msg), stack: msg.stack }
     if (msg && typeof msg === 'object') {
       const errorLike = msg as { message?: unknown; stack?: unknown }
       const stack = typeof errorLike.stack === 'string' ? errorLike.stack : undefined
@@ -186,30 +171,21 @@ export function alertError(msg: unknown) {
   nativeConsoleError(`[${PRODUCT_NAME} v${pocketKeiVer}]`, msg)
   let { message: errorMessage, stack: stackTrace } = normalizeErrorMessage(msg)
   errorMessage = errorMessage.trim()
-  if (!errorMessage) {
-    errorMessage = 'Unknown error'
-  }
-
-  if (errorMessage === '{}') {
-    return
-  }
-
+  if (!errorMessage) errorMessage = 'Unknown error'
+  if (errorMessage === '{}') return
   let submsg = ''
-
   if (
     errorMessage.includes('Failed to fetch') ||
     errorMessage.includes('NetworkError when attempting to fetch resource.')
   ) {
     submsg = language.errors.networkFetch
   }
-
   addLog({
     level: 'error',
     message: errorMessage,
     description: stackTrace,
     source: 'blocking-alert',
   })
-
   setAlert({
     type: 'error',
     msg: errorMessage,
@@ -255,18 +231,14 @@ export function doingAlert() {
 
 // Finish progress feedback without dismissing dialogs awaiting user input.
 function clearTransitionalAlert() {
-  if (current.type === 'wait' || current.type === 'progress') {
-    setAlert({ type: 'none', msg: '' })
-  }
+  if (current.type === 'wait' || current.type === 'progress') setAlert({ type: 'none', msg: '' })
 }
 
 function notify(type: 'error' | 'warning' | 'info' | 'success', msg: unknown, opts?: NotifyOptions) {
   clearTransitionalAlert()
   const { message, stack } = normalizeErrorMessage(msg)
   const description = opts?.description ?? (type === 'error' || type === 'warning' ? stack : undefined)
-  if (type !== 'success' && opts?.log !== false) {
-    addLog({ level: type, message, description, source: opts?.source })
-  }
+  if (type !== 'success' && opts?.log !== false) addLog({ level: type, message, description, source: opts?.source })
   toast[type](message, toastOptions({ ...opts, description }))
 }
 
@@ -285,7 +257,6 @@ export function notifyInfo(msg: unknown, opts?: NotifyOptions) {
 export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'description' | 'id' | 'action' | 'duration'>) {
   notify('success', msg, opts)
 }
-
 export interface AlertProgressOptions {
   title?: string
   detail?: string
@@ -328,17 +299,13 @@ export async function alertConfirmMulti(prompt: string, actions: (string | Alert
 
 export async function alertCardExport(type: string = '') {
   const raw = await requestAlert({ type: 'cardexport', msg: '', submsg: type })
-  if (!raw) {
-    return { type: 'cancel', type2: '' }
-  }
-
+  if (!raw) return { type: 'cancel', type2: '' }
   try {
     const parsed = JSON.parse(raw) as { type?: unknown; type2?: unknown }
     if (typeof parsed.type === 'string' && typeof parsed.type2 === 'string') {
       return { type: parsed.type, type2: parsed.type2 }
     }
   } catch {}
-
   return { type: 'cancel', type2: '' }
 }
 

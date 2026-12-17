@@ -14,7 +14,6 @@ export function formatAssetPromptList(assetNames: string[]): string {
     names.some(
       other => other.length > name.length + 1 && other.startsWith(name) && separatorPattern.test(other[name.length]),
     )
-
   const groups = new Map<string, { keyword: string; separator: string }[]>()
   for (const name of names) {
     const split = Math.max(name.lastIndexOf(' '), name.lastIndexOf('_'))
@@ -45,7 +44,6 @@ export function formatAssetPromptList(assetNames: string[]): string {
     )
     groups.delete(character)
   }
-
   const keywordOwners = new Map<string, number>()
   for (const members of groups.values()) {
     for (const keyword of new Set(members.map(member => member.keyword))) {
@@ -54,7 +52,6 @@ export function formatAssetPromptList(assetNames: string[]): string {
   }
   // If every character has only an unshared keyword, use plain asset names.
   const isLone = (members: { keyword: string }[]) => members.length === 1 && keywordOwners.get(members[0].keyword) === 1
-
   const insertWhen = 'When a character newly appears or their emotion or situation changes'
 
   // Unsplit names are omitted once any character has keyword groups.
@@ -69,7 +66,6 @@ export function formatAssetPromptList(assetNames: string[]): string {
       names.join(', '),
     ].join('\n')
   }
-
   const members = [...groups.values()].flat()
   const underscores = members.filter(member => member.separator === '_').length
   const separator = underscores > members.length / 2 ? '_' : ' '
@@ -94,7 +90,6 @@ export function formatAssetPromptList(assetNames: string[]): string {
 }
 
 const assetListToken = '{{chardisplayasset::grouped}}'
-
 export const prebuiltAssetCommand = `
 
 ## Asset Command Guide

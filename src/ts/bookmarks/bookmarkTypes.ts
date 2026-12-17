@@ -8,32 +8,23 @@ export interface BookmarkCatalogEntry {
   tagIds: string[]
   sortOrder: number
 }
-
 export interface BookmarkCatalog {
   revision: number
   entries: BookmarkCatalogEntry[]
 }
-
 export interface BookmarkTarget {
   characterId: string
   chatId: string
   messageId: string
 }
-
 export interface BookmarkCompatibilityData {
   bookmarks: string[]
   bookmarkNames?: Record<string, string>
   bookmarkTagIds?: Record<string, string[]>
 }
-
 export interface BookmarkCompatibilityResult {
-  entries: Array<{
-    characterId: string
-    chatId: string
-    data: BookmarkCompatibilityData
-  }>
+  entries: Array<{ characterId: string; chatId: string; data: BookmarkCompatibilityData }>
 }
-
 export interface GlobalBookmarkEntry extends BookmarkCatalogEntry {
   characterIndex: number
   characterName: string

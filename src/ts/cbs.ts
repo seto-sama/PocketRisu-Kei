@@ -74,7 +74,6 @@ export const defaultCBSRegisterArg: CBSRegisterArg = {
   isMobile: false,
   pocketKeiVer: '0.0.0',
 }
-
 export type matcherArg = {
   chatID: number
   db: Database
@@ -90,10 +89,7 @@ export type matcherArg = {
   text?: string
   recursiveCount?: number
   lowLevelAccess?: boolean
-  variableOverrides?: {
-    chat?: Record<string, string>
-    global?: Record<string, string>
-  }
+  variableOverrides?: { chat?: Record<string, string>; global?: Record<string, string> }
   cbsConditions: CbsConditions
   triggerId?: string
   cachedResults?: Map<string, { args: string[]; value: string }>
@@ -105,13 +101,7 @@ export type RegisterCallback = (
   matcherArg: matcherArg,
   args: string[],
   vars: { [key: string]: string } | null,
-) =>
-  | {
-      text: string
-      var: { [key: string]: string }
-    }
-  | string
-  | null
+) => { text: string; var: { [key: string]: string } } | string | null
 
 export type CBSDefinition = {
   name: string
@@ -119,15 +109,10 @@ export type CBSDefinition = {
   alias: string[]
   description: string
   hint?: string
-  deprecated?: {
-    message: string
-    since?: string
-    replacement?: string
-  }
+  deprecated?: { message: string; since?: string; replacement?: string }
   internalOnly?: boolean
   preview?: 'expression' | 'chatVariable' | 'globalVariable' | 'condition'
 }
-
 export type CBSRegisterArg = {
   registerFunction: (arg: CBSDefinition) => void | Promise<void>
   getDatabase: () => Database
@@ -170,19 +155,19 @@ export function registerCBSMatchers(
     },
   })
 }
-
-export type CBSRegistry = CBSRegisterArg & {
-  registerReusable: (definition: CBSDefinition & { callback: RegisterCallback }) => void
+export type CBSCommand = Omit<CBSDefinition, 'alias'> & { alias?: string[] }
+export type CBSRegistry = Omit<CBSRegisterArg, 'registerFunction'> & {
+  registerFunction: (definition: CBSCommand) => void | Promise<void>
+  registerReusable: (definition: CBSCommand & { callback: RegisterCallback }) => void
 }
 
 export function registerCBS(arg: CBSRegisterArg) {
   const registeredNames = new Map<string, string>()
-  const registerFunction: CBSRegisterArg['registerFunction'] = definition => {
+  function registerFunction(command: CBSCommand) {
+    const definition = { alias: [], ...command }
     for (const name of [definition.name, ...definition.alias]) {
       const owner = registeredNames.get(name)
-      if (owner) {
-        throw new Error(`Duplicate CBS name or alias: ${name} (${owner}, ${definition.name})`)
-      }
+      if (owner) throw new Error(`Duplicate CBS name or alias: ${name} (${owner}, ${definition.name})`)
       registeredNames.set(name, definition.name)
     }
     return arg.registerFunction(definition)
@@ -190,23 +175,20 @@ export function registerCBS(arg: CBSRegisterArg) {
 
   // Only for commands stable within a synchronous parse. Keep one argument tuple per
   // command so loops over distinct inputs cannot retain every intermediate array.
-  function registerReusable(definition: CBSDefinition & { callback: RegisterCallback }) {
+  function registerReusable(definition: CBSCommand & { callback: RegisterCallback }) {
     const { name, callback } = definition
     registerFunction({
       ...definition,
       callback(source, context, args, vars) {
         const cache = (context.cachedResults ??= new Map())
         const last = cache.get(name)
-        if (last && last.args.length === args.length && args.every((arg, i) => arg === last.args[i])) {
-          return last.value
-        }
+        if (last && last.args.length === args.length && args.every((arg, i) => arg === last.args[i])) return last.value
         const value = callback(source, context, args, vars)
         if (typeof value === 'string') cache.set(name, { args, value })
         return value
       },
     })
   }
-
   const registry = { ...arg, registerFunction, registerReusable }
   registerCharacterCommands(registry)
   registerMessageTimeCommands(registry)
@@ -229,7 +211,6 @@ let cachedCBSDefinitions: readonly CBSDefinition[] | undefined
 
 export function getCBSDefinitions(): readonly CBSDefinition[] {
   if (cachedCBSDefinitions) return cachedCBSDefinitions
-
   const definitions: CBSDefinition[] = []
   registerCBS({
     ...defaultCBSRegisterArg,
@@ -240,17 +221,10 @@ export function getCBSDefinitions(): readonly CBSDefinition[] {
   cachedCBSDefinitions = definitions
   return cachedCBSDefinitions
 }
-
-export type CBSCompletionEntry = {
-  name: string
-  hint: string
-  detail: string
-  deprecated: boolean
-}
+export type CBSCompletionEntry = { name: string; hint: string; detail: string; deprecated: boolean }
 
 export function getCBSCompletionEntries(): CBSCompletionEntry[] {
   const entries = new Map<string, CBSCompletionEntry>()
-
   for (const definition of getCBSDefinitions()) {
     if (definition.internalOnly) continue
     for (const name of [definition.name, ...definition.alias]) {
@@ -276,6 +250,5 @@ export function getCBSCompletionEntries(): CBSCompletionEntry[] {
       }
     }
   }
-
   return [...entries.values()]
 }

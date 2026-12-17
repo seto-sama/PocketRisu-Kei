@@ -2,7 +2,6 @@ import { getRisuHub, type hubType } from './characterCards'
 
 export const REALM_PREVIEW_COUNT = 24
 const CACHE_DURATION_MS = 60_000
-
 let request: Promise<hubType[]> | undefined
 let expiresAt = 0
 

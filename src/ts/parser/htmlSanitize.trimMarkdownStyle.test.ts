@@ -49,7 +49,6 @@ describe('trimMarkdown custom styles', () => {
       await prepareMarkdownSource(`<style>${css}</style><p class="bg">text</p>`, null, 'back'),
       'back',
     )
-
     expect(output).toContain('.chattext ')
     expect(output).toContain('data:image/svg+xml,<svg>')
     expect(output).toContain('content:"<label>"')
@@ -57,7 +56,6 @@ describe('trimMarkdown custom styles', () => {
 
   it('keeps the no-style path sanitized without constructing style output', () => {
     const output = trimMarkdown('<div onmouseover="alert(1)">safe</div>')
-
     expect(output).toContain('safe')
     expect(output).not.toContain('onmouseover')
   })
@@ -67,7 +65,6 @@ describe('trimMarkdown custom styles', () => {
       trimMarkdown('<a href="https://example.com">new tab</a><a href="https://example.org" rel="ugc">existing rel</a>'),
     )
     const [newTab, existingRel] = body.querySelectorAll('a')
-
     expect(newTab.getAttribute('href')).toBe('https://example.com')
     expect(newTab.getAttribute('target')).toBe('_blank')
     expect(newTab.rel.split(/\s+/).sort()).toEqual(['noopener', 'noreferrer'])
@@ -78,7 +75,6 @@ describe('trimMarkdown custom styles', () => {
     const css = '.safe{content:"</style><img src=x onerror=alert(1)>";}'
     const hex = Buffer.from(css).toString('hex')
     const body = parse(trimMarkdown(`<risu-style>${hex}</risu-style>`))
-
     expect(body.querySelectorAll('style')).toHaveLength(1)
     expect(body.querySelector('img')).toBeNull()
   })
@@ -86,7 +82,6 @@ describe('trimMarkdown custom styles', () => {
   it('does not decode a style token embedded in an attribute', () => {
     const hex = Buffer.from('body{display:none}').toString('hex')
     const body = parse(trimMarkdown(`<div title='<risu-style>${hex}</risu-style>'>safe</div>`))
-
     expect(body.querySelector('style')).toBeNull()
     expect(body.textContent).toContain('safe')
   })
@@ -94,9 +89,7 @@ describe('trimMarkdown custom styles', () => {
   it('uses one text-only fallback path for CSS errors and caches it per setting', () => {
     const hex = Buffer.from('<img src=x onerror=alert(1)>').toString('hex')
     const input = `<risu-style>${hex}</risu-style>`
-
     expect(trimMarkdown(input)).toBe('')
-
     storeMocks.DBState.db.returnCSSError = true
     const body = parse(trimMarkdown(input))
     expect(body.textContent).toContain('CSS ERROR:')

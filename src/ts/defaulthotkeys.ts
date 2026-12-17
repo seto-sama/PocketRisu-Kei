@@ -71,13 +71,11 @@ export const defaultHotkeys: Hotkey[] = [
 ]
 
 export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
-
 const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)
 
 export function isSupportedHotkey(hotkey: Hotkey): boolean {
   return supportedHotkeyActions.has(hotkey.action)
 }
-
 export interface MobileGestures {
   twoFingerTap: string
   threeFingerTap: string

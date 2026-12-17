@@ -6,10 +6,8 @@ describe('overlay stack', () => {
     const dialog = acquireOverlayLayer()
     const menu = acquireOverlayLayer({ parent: dialog.zIndex })
     const confirmation = acquireOverlayLayer()
-
     expect(menu.zIndex).toBeGreaterThan(dialog.zIndex)
     expect(confirmation.zIndex).toBeGreaterThan(menu.zIndex)
-
     confirmation.release()
     menu.release()
     dialog.release()
@@ -19,7 +17,6 @@ describe('overlay stack', () => {
     const first = acquireOverlayLayer()
     first.release()
     const second = acquireOverlayLayer()
-
     expect(second.zIndex).toBe(first.zIndex)
     second.release()
   })

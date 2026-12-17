@@ -1,16 +1,7 @@
 import css, { type CssAtRuleAST } from '@adobe/css-tools'
 
-export type HiddenImageColors = {
-  darkbg?: string
-  darkborderc?: string
-  subtext?: string
-}
-
-const fallbackColors: Required<HiddenImageColors> = {
-  darkbg: '#21222c',
-  darkborderc: '#4b5563',
-  subtext: '#64748b',
-}
+export type HiddenImageColors = { darkbg?: string; darkborderc?: string; subtext?: string }
+const fallbackColors: Required<HiddenImageColors> = { darkbg: '#21222c', darkborderc: '#4b5563', subtext: '#64748b' }
 
 // Custom schemes are free text, so only plain color values reach the SVG
 const safeColorRegex = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/]+\))$/i
@@ -66,14 +57,11 @@ export const hiddenImageSrc = hiddenImageDataUri()
 const hiddenImageCssUrl = `url("${hiddenImageSrc}")`
 
 export function applyHiddenImageTheme(html: string, colors?: HiddenImageColors) {
-  if (!html.includes(hiddenImageSrc)) {
-    return html
-  }
+  if (!html.includes(hiddenImageSrc)) return html
   return html.replaceAll(hiddenImageSrc, hiddenImageDataUri(colors))
 }
 
 const transparentGifPrefix = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP'
-
 const imageFunctionRegex = /(?<![\w-])(?:url|(?:-webkit-)?image-set)\(/gi
 
 function findClosingParen(text: string, start: number) {
@@ -86,18 +74,14 @@ function findClosingParen(text: string, start: number) {
       continue
     }
     if (quote) {
-      if (c === quote) {
-        quote = ''
-      }
+      if (c === quote) quote = ''
       continue
     }
     if (c === '"' || c === "'") {
       quote = c
     } else if (c === '(') {
       depth++
-    } else if (c === ')' && --depth === 0) {
-      return i
-    }
+    } else if (c === ')' && --depth === 0) return i
   }
   return -1
 }
@@ -114,9 +98,7 @@ function isHiddenImageExempt(src: string) {
 
 // Fragment URLs reference in-document SVG resources, not images.
 export function hideCssImageUrls(value: string) {
-  if (!value || !/url\(|image-set\(/i.test(value)) {
-    return value
-  }
+  if (!value || !/url\(|image-set\(/i.test(value)) return value
   const regex = new RegExp(imageFunctionRegex)
   let out = ''
   let last = 0
@@ -134,16 +116,13 @@ export function hideCssImageUrls(value: string) {
         .slice(open, close)
         .trim()
         .replace(/^(['"])(.*)\1$/s, '$2')
-      if (isHiddenImageExempt(arg)) {
-        continue
-      }
+      if (isHiddenImageExempt(arg)) continue
     }
     out += value.slice(last, match.index) + hiddenImageCssUrl
     last = close + 1
   }
   return out + value.slice(last)
 }
-
 type CssWalkNode = {
   type: string
   property?: string
@@ -159,9 +138,7 @@ export function hideStyleRuleImages(rule: CssAtRuleAST) {
 
 function walkRule(rule: CssWalkNode) {
   // fonts and imported sheets are not images
-  if (rule.type === 'font-face' || rule.type === 'import') {
-    return
-  }
+  if (rule.type === 'font-face' || rule.type === 'import') return
   for (const decl of rule.declarations ?? []) {
     if (decl.type === 'declaration' && decl.value && decl.property?.toLowerCase() !== 'cursor') {
       decl.value = hideCssImageUrls(decl.value)
@@ -176,9 +153,7 @@ function walkRule(rule: CssWalkNode) {
 }
 
 export function hideStyleSheetImages(text: string) {
-  if (!text || !/url\(|image-set\(/i.test(text)) {
-    return text
-  }
+  if (!text || !/url\(|image-set\(/i.test(text)) return text
   try {
     const ast = css.parse(text)
     for (const rule of ast.stylesheet.rules) {

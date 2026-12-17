@@ -16,7 +16,6 @@ import { normalizeJSON } from './normalizeJSON'
 
 type BaselineCharacter = { chaId: string; name?: string; chats?: object[] }
 type BaselineData = object & { characters?: BaselineCharacter[]; pluginCustomStorage?: unknown }
-
 export type SaveChanges = {
   character: string[]
   chat: [string, string][]
@@ -36,7 +35,6 @@ export const saveFieldKeys = {
 
 export class EntityBaseline {
   private entries = new Map<string, ReturnType<typeof databaseToEntities>[number]>()
-
   private persistentEntry(
     target: ReturnType<typeof databaseToEntities>[number]['target'],
     value: unknown,
@@ -59,15 +57,12 @@ export class EntityBaseline {
     }
     return { target, value: normalizeJSON(value) }
   }
-
   private persistentEntries(data: BaselineData, preserveOwned: boolean) {
     return databaseToEntities(data).map(({ target, value }) => this.persistentEntry(target, value, preserveOwned))
   }
-
   private install(entries: ReturnType<typeof databaseToEntities>) {
     this.entries = new Map(entries.map(entry => [entityKey(entry.target), entry]))
   }
-
   async init(data: object) {
     this.install(this.persistentEntries(data, false))
   }
@@ -76,7 +71,6 @@ export class EntityBaseline {
   getBaselineView(): Database & Record<string, unknown> {
     return entitiesToDatabase([...this.entries.values()]) as Database & Record<string, unknown>
   }
-
   private setScoped(data: BaselineData, changes: SaveChanges) {
     data ??= {}
     const previous: ReturnType<typeof databaseToEntities> = []
@@ -119,7 +113,6 @@ export class EntityBaseline {
         { kind: 'character-index' },
         currentIds.map(chaId => ({ chaId })),
       )
-
       const changedIds = new Set(changes.character)
       const previousIds = new Set<string>(previousIndex.map(entry => entry.chaId))
       for (const chaId of previousIds) if (!characterById.has(chaId)) changedIds.add(chaId)
@@ -132,7 +125,6 @@ export class EntityBaseline {
         update(target, character, character !== undefined)
       }
     }
-
     const operations = diffEntities(previous, next)
     for (const [key, entry] of updates) {
       if (entry) this.entries.set(key, entry)
@@ -140,7 +132,6 @@ export class EntityBaseline {
     }
     return { operations }
   }
-
   async set(data: object, changes?: SaveChanges) {
     if (changes) return this.setScoped(data, changes)
     const next = this.persistentEntries(data, true)

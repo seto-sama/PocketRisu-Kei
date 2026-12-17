@@ -8,7 +8,6 @@ export interface TranslatorPreset extends PresetTagFields {
   name: string
   prompt: string
 }
-
 export interface TranslatorPresetStateLike {
   translatorPrompt?: string
   translatorPresets?: unknown[]
@@ -22,7 +21,6 @@ export const defaultTranslatorPrompt =
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
-
 type TranslatorPresetInput = Omit<TranslatorPreset, 'id'> & {
   folderId?: string | string[]
 }
@@ -46,10 +44,7 @@ function getDefaultTranslatorPreset(state: TranslatorPresetStateLike): Translato
 }
 
 function getNormalizedTranslatorPresetName(name: unknown, index: number): string {
-  if (typeof name === 'string' && name.trim().length > 0) {
-    return name
-  }
-
+  if (typeof name === 'string' && name.trim().length > 0) return name
   return `Preset ${index + 1}`
 }
 
@@ -66,7 +61,6 @@ export function createTranslatorPreset(
     folderId: existing.folderId,
   })
 }
-
 type TranslatorPresetCollection = {
   translatorPresets: TranslatorPreset[]
   translatorPresetId: number
@@ -120,46 +114,34 @@ export function normalizeTranslatorPresetState<T extends TranslatorPresetStateLi
     Array.isArray(state.translatorPresets) && state.translatorPresets.length > 0
       ? state.translatorPresets
       : [defaultPreset]
-
   state.translatorPresets = sourcePresets.map((preset, index) => {
     const normalizedPreset = isRecord(preset) ? preset : {}
     return createTranslatorPreset(getNormalizedTranslatorPresetName(normalizedPreset.name, index), normalizedPreset)
   })
-
   const requestedId =
     typeof state.translatorPresetId === 'number' && Number.isInteger(state.translatorPresetId)
       ? state.translatorPresetId
       : 0
-
   state.translatorPresetId = Math.min(Math.max(requestedId, 0), Math.max(state.translatorPresets.length - 1, 0))
-
   return syncCurrentTranslatorPresetToLegacyFields(state)
 }
 
 export function syncCurrentTranslatorPresetToLegacyFields<T extends TranslatorPresetStateLike>(state: T): T {
   const preset = state.translatorPresets?.[state.translatorPresetId ?? 0] as TranslatorPreset
-
   state.translatorPrompt = preset.prompt
-
   return state
 }
 
 export function getCurrentTranslatorPresetFromState<T extends TranslatorPresetStateLike>(state: T): TranslatorPreset {
   const preset = state.translatorPresets![state.translatorPresetId!] as TranslatorPreset
-
   state.translatorPrompt = preset.prompt
-
   return preset
 }
 
 export async function decodeTranslatorPresetFile(data: Uint8Array): Promise<TranslatorPreset> {
   const { forageStorage } = await import('../storage/autoStorage')
   const parsedPreset: unknown = await forageStorage.decodeFile('translator', data)
-
-  if (!isTranslatorPresetInput(parsedPreset)) {
-    throw new Error('Invalid translator preset file.')
-  }
-
+  if (!isTranslatorPresetInput(parsedPreset)) throw new Error('Invalid translator preset file.')
   return createTranslatorPreset(parsedPreset.name.trim().length > 0 ? parsedPreset.name : 'Imported Preset', {
     prompt: parsedPreset.prompt,
     tagIds: parsedPreset.tagIds,

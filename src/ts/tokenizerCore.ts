@@ -43,7 +43,6 @@ export function createTokenEncoder(sources: TokenizerSources) {
     const { Tokenizer } = await import('@huggingface/tokenizers')
     return new Tokenizer(await sources.loadTokenizerConfig(file), {})
   })
-
   return async function encodeWithTokenizer(text: string, tokenizer: string): Promise<EncodedTokens> {
     const file = Object.hasOwn(jsonTokenizerFiles, tokenizer) ? jsonTokenizerFiles[tokenizer] : undefined
     if (!file) return (await tiktoken('o200k_base')).encode(text, [], [])

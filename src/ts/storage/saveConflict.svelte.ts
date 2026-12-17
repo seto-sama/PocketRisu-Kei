@@ -12,7 +12,6 @@ import type { DeltaPatch } from './nodeStorage'
 import { presentSaveConflict, type ConflictPresentation } from '../gui/saveConflictPresentation'
 
 export type ConflictSelection = 'server' | 'local' | 'both' | null
-
 export type ConflictComparisonRequest = {
   title: string
   items: ConflictPresentation[]
@@ -22,11 +21,9 @@ export type ConflictComparisonRequest = {
   localLabel?: string
   submitLabel?: string
 }
-
 export type SaveConflictDialogState = ConflictComparisonRequest & {
   complete: (choices: ConflictSelection[] | null) => void
 }
-
 export const saveConflictState = new (class {
   current = $state.raw<SaveConflictDialogState | null>(null)
 })()
@@ -61,7 +58,6 @@ export async function chooseConflictComparison(
   signal?: AbortSignal,
 ): Promise<ConflictSelection[]> {
   if (signal?.aborted) throw new SaveConflictCancelledError()
-
   const previous = dialogQueue
   let release!: () => void
   dialogQueue = new Promise<void>(resolve => {

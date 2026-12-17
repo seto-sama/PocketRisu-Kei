@@ -29,9 +29,7 @@ export const customComponents = {
   ModelRegistryRefresh,
   ModelProviderFilter,
 } as const
-
 export type CustomComponentId = keyof typeof customComponents
-
 export interface CustomComponentProps {
   [key: string]: unknown
 }

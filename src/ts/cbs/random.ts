@@ -8,11 +8,8 @@ export function registerRandomCommands({
   getSelectedCharID,
   getChatPage,
 }: CBSRegistry) {
-  const randomPickImpl = (str: string, matcherArg: matcherArg, args: string[], rand: number): string => {
-    if (args.length === 0) {
-      return rand.toString()
-    }
-
+  const randomPickImpl = (matcherArg: matcherArg, args: string[], rand: number): string => {
+    if (args.length === 0) return rand.toString()
     let arr: unknown[]
     if (args.length === 1) {
       if (args[0].startsWith('[') && args[0].endsWith(']')) {
@@ -23,100 +20,57 @@ export function registerRandomCommands({
     } else {
       arr = args
     }
-
     const index = matcherArg.tokenizeAccurate ? 0 : Math.floor(rand * arr.length)
     const element = arr[index]
     return typeof element === 'string' ? element.replace(/§X/g, ',') : (JSON.stringify(element) ?? '')
   }
 
+  function chatRandom(index = 0) {
+    const character = getDatabase().characters[getSelectedCharID()]
+    const chat = character.chats[getChatPage(character)]
+    return pickHashRand(chat.message.length + index * 15, character.chaId + (chat.id ?? ''))
+  }
+
+  function roll(notation: string | undefined, random: (index: number) => number) {
+    if (notation === undefined) return '1'
+    const parts = notation.split('d')
+    let count = 1
+    let sides = 6
+    if (parts.length === 1) sides = Number(parts[0])
+    if (parts.length === 2) {
+      count = Number(parts[0] || 1)
+      sides = Number(parts[1] || 6)
+    }
+    if (!(count >= 1 && sides >= 1)) return 'NaN'
+    let total = 0
+    for (let i = 0; i < count; i++) total += Math.floor(random(i) * sides) + 1
+    return total.toString()
+  }
   registerFunction({
     name: 'random',
     hint: 'Picks a random value from arguments or a delimited list.',
-    callback: (str, matcherArg, args, _vars) => {
-      return randomPickImpl(str, matcherArg, args, Math.random())
-    },
-    alias: [],
+    callback: (_str, matcherArg, args) => randomPickImpl(matcherArg, args, Math.random()),
     description:
       'Returns a random number between 0 and 1 if no arguments. With one argument, returns a random element from the provided array or string split by commas/colons. With multiple arguments, returns a random argument.\n\nUsage:: {{random}} or {{random::a,b,c}} → "b"',
   })
-
   registerFunction({
     name: 'pick',
     hint: 'Picks a chat-stable value from arguments or a delimited list.',
-    callback: (str, matcherArg, args, _vars) => {
-      const db = getDatabase()
-      const selchar = db.characters[getSelectedCharID()]
-      const selChat = selchar.chats[getChatPage(selchar)]
-      const cid = selChat.message.length
-      const hashRand = pickHashRand(cid, selchar.chaId + (selChat.id ?? ''))
-      return randomPickImpl(str, matcherArg, args, hashRand)
-    },
-    alias: [],
+    callback: (_str, matcherArg, args) => randomPickImpl(matcherArg, args, chatRandom()),
     description:
       'Returns a random number between 0 and 1 if no arguments. With one argument, returns a random element from the provided array or string split by commas/colons. With multiple arguments, returns a random argument. unlike {{random}}, uses a hash-based randomization based on chat ID and character ID for consistent results across messages.\n\nUsage:: {{pick}} or {{pick::a,b,c}} → "b"',
   })
-
   registerFunction({
     name: 'roll',
     hint: 'Rolls dice and returns their sum.',
-    callback: (str, matcherArg, args, _vars) => {
-      if (args.length === 0) {
-        return '1'
-      }
-      const notation = args[0].split('d')
-      let num = 1
-      let sides = 6
-      if (notation.length === 2) {
-        num = Number(notation[0] || 1)
-        sides = Number(notation[1] || 6)
-      } else if (notation.length === 1) {
-        sides = Number(notation[0])
-      }
-      if (isNaN(num) || isNaN(sides) || num < 1 || sides < 1) {
-        return 'NaN'
-      }
-      let total = 0
-      for (let i = 0; i < num; i++) {
-        total += Math.floor(Math.random() * sides) + 1
-      }
-      return total.toString()
-    },
-    alias: [],
+    callback: (_str, _matcherArg, args) => roll(args[0], Math.random),
     description:
       'Simulates rolling dice using standard RPG notation (XdY = X dice with Y sides each). Returns sum of all dice rolls. If no arguments, defaults to 1d6.\n\nUsage:: {{roll::2d6}} → random number 2-12, {{roll::20}} → random number 1-20',
   })
-
   registerFunction({
     name: 'rollp',
     hint: 'Returns a chat-stable dice roll sum.',
-    callback: (str, matcherArg, args, _vars) => {
-      if (args.length === 0) {
-        return '1'
-      }
-      const notation = args[0].split('d')
-      let num = 1
-      let sides = 6
-      if (notation.length === 2) {
-        num = Number(notation[0] || 1)
-        sides = Number(notation[1] || 6)
-      } else if (notation.length === 1) {
-        sides = Number(notation[0])
-      }
-      if (isNaN(num) || isNaN(sides) || num < 1 || sides < 1) {
-        return 'NaN'
-      }
-      let total = 0
-      for (let i = 0; i < num; i++) {
-        const db = getDatabase()
-        const selchar = db.characters[getSelectedCharID()]
-        const selChat = selchar.chats[getChatPage(selchar)]
-        const cid = selChat.message.length + i * 15
-        const hashRand = pickHashRand(cid, selchar.chaId + (selChat.id ?? ''))
-        total += Math.floor(hashRand * sides) + 1
-      }
-
-      return total.toString()
-    },
+    callback: (_str, _matcherArg, args) => roll(args[0], chatRandom),
     alias: ['rollpick'],
     description:
       'Simulates rolling dice using standard RPG notation (XdY = X dice with Y sides each). Returns sum of all dice rolls. If no arguments, defaults to 1d6. Unlike {{roll}}, uses a hash-based randomization based on chat ID and character ID for consistent results across messages.\n\nUsage:: {{rollp::2d6}} → random number 2-12, {{rollp::20}} → random number 1-20',

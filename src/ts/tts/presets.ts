@@ -4,7 +4,6 @@ import { createEntityId } from '../id'
 export type TTSProvider = 'fishspeech' | 'elevenlab' | 'gptsovits' | 'VOICEVOX' | 'webspeech'
 export type TTSSupportedLanguage =
   'auto' | 'auto_yue' | 'en' | 'zh' | 'ja' | 'yue' | 'ko' | 'all_zh' | 'all_ja' | 'all_yue' | 'all_ko'
-
 export interface TTSPresetSettings {
   provider: TTSProvider
   apiKeyRefs: Partial<Record<'elevenlabs' | 'fishspeech', string>>
@@ -33,7 +32,6 @@ export interface TTSPresetSettings {
     normalize: boolean
   }
 }
-
 export interface TTSPreset {
   id: string
   name: string

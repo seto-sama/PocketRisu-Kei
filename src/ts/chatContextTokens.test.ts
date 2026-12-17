@@ -23,7 +23,6 @@ describe('chat context token selection', () => {
         keptAssistant,
       ]),
     )
-
     expect(selected).toEqual({
       messages: [keptUser, keptAssistant],
       startsAfterCutoff: true,
@@ -42,7 +41,6 @@ describe('chat context token selection', () => {
       { tokenizeChat },
       message => message.data.toUpperCase(),
     )
-
     expect(tokens).toBe(12)
     expect(tokenizeChat.mock.calls.map(([value]) => value)).toEqual([
       { role: 'assistant', content: 'RECENT' },
@@ -61,14 +59,12 @@ describe('chat context token selection', () => {
       3,
       { tokenizeChat },
     )
-
     expect(tokens).toBe(18)
   })
 
   it('does no tokenization when the recent message count is zero', async () => {
     const tokenizeChat = vi.fn(async () => 1)
     const tokens = await getRecentContextToken([{ role: 'user', content: 'ignored' }], 0, { tokenizeChat })
-
     expect(tokens).toBe(0)
     expect(tokenizeChat).not.toHaveBeenCalled()
   })

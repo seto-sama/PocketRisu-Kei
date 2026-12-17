@@ -40,7 +40,6 @@ export function captureClipboardTarget(
     !input && selection?.rangeCount && element.contains(selection.anchorNode)
       ? selection.getRangeAt(0).cloneRange()
       : null
-
   return text => {
     if (!element.isConnected) return
     element.focus({ preventScroll: true })

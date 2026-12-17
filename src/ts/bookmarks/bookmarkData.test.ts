@@ -33,7 +33,6 @@ describe('server bookmark catalog projection', () => {
         },
       ],
     }
-
     expect(collectGlobalBookmarks(db, catalog)).toEqual([
       expect.objectContaining({
         name: 'Saved',

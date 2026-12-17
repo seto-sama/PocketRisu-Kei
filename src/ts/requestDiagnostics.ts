@@ -33,7 +33,6 @@ export function resolveRequestDiagnosticContext(
       hasSwipeSet: true,
     }
   }
-
   const generationInfo = fallbackGenerationInfo ?? message?.generationInfo ?? {}
   return {
     generationInfo,

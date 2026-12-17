@@ -1,16 +1,9 @@
 type UserAgentDataLike = {
   platform?: string
-  getHighEntropyValues?: (hints: string[]) => Promise<{
-    platformVersion?: string
-  }>
+  getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: string }>
 }
-
-type BrowserNavigator = Navigator & {
-  userAgentData?: UserAgentDataLike
-}
-
+type BrowserNavigator = Navigator & { userAgentData?: UserAgentDataLike }
 export type RisuEnvironmentLabel = 'node' | 'node(dev)'
-
 const browserNavigator = navigator as BrowserNavigator
 
 // Fixed per page load: toggling the guard reloads every connected client.
@@ -20,10 +13,7 @@ export const isMobile: boolean = /Android|iPhone|iPad|iPod|webOS/i.test(browserN
 export const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(browserNavigator.userAgent)
 
 function normalizeOSVersion(version?: string | null): string | null {
-  if (!version) {
-    return null
-  }
-
+  if (!version) return null
   const normalized = version.trim().replace(/_/g, '.')
   return normalized && normalized !== '0.0.0' ? normalized : null
 }
@@ -53,37 +43,28 @@ function joinOSLabel(osName: string, version: string | null): string {
 
 export function isIOS(): boolean {
   if (typeof navigator === 'undefined') return false
-
   const ua = browserNavigator.userAgent || ''
   const isAppleMobile = /iPad|iPhone|iPod/.test(ua)
-
   const isIpadOS = browserNavigator.platform === 'MacIntel' && browserNavigator.maxTouchPoints > 1
-
   return isAppleMobile || isIpadOS
 }
 
 function getBrowserOSName(): string {
   const uaPlatform = browserNavigator.userAgentData?.platform
-  if (uaPlatform) {
-    return formatOSName(uaPlatform)
-  }
-
+  if (uaPlatform) return formatOSName(uaPlatform)
   const ua = browserNavigator.userAgent || ''
   const platform = browserNavigator.platform || ''
-
   if (/Windows/i.test(ua)) return 'Windows'
   if (/Android/i.test(ua)) return 'Android'
   if (isIOS()) return 'iOS'
   if (/CrOS/i.test(ua)) return 'ChromeOS'
   if (/Mac/i.test(platform) || /Mac OS X/i.test(ua)) return 'macOS'
   if (/Linux/i.test(platform) || /Linux/i.test(ua)) return 'Linux'
-
   return platform || 'Unknown'
 }
 
 function getUserAgentOSVersion(osName: string): string | null {
   const ua = browserNavigator.userAgent || ''
-
   switch (osName) {
     case 'Android':
       return normalizeOSVersion(ua.match(/Android ([\d.]+)/i)?.[1])
@@ -122,6 +103,5 @@ export function getFallbackOSLabel(): string {
 export async function getDetailedOSLabel(): Promise<string> {
   const osName = getBrowserOSName()
   const browserVersion = await getBrowserHighEntropyOSVersion()
-
   return joinOSLabel(osName, browserVersion ?? getUserAgentOSVersion(osName))
 }

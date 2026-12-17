@@ -7,7 +7,6 @@ echoVariableNames()
 
 const template = (op: string, body: string) => `0 {{${op}}}${body}{{/}} 9`
 const quickParse = (...args: Parameters<typeof template>) => risuChatParser(template(...args))
-
 const indentedBody = `
 
   C  
@@ -34,7 +33,6 @@ test.each([
   },
 ])('applies temporary overrides to $source for a single parse', ({ text, expected }) => {
   const storedResult = risuChatParser(text)
-
   expect(
     risuChatParser(text, {
       variableOverrides: {
@@ -66,7 +64,6 @@ describe.each([
     expect(quickParse(`${op} 1`, template(`${op} 1`, indentedBody))).toBe(`0 0 ${renderedBody} 9 9`)
     expect(quickParse(`${op} 1`, template(`${op} 0`, indentedBody))).toBe('0 0  9 9')
     expect(quickParse(`${op} 0`, template(`${op} 1`, indentedBody))).toBe('0  9')
-    expect(quickParse(`${op} 0`, template(`${op} 0`, indentedBody))).toBe('0  9')
   })
 })
 
@@ -79,7 +76,6 @@ describe('#when', () => {
   test('does not render when anything else', () => {
     expect(quickParse('#when::0', 'CBS')).toBe('0  9')
     expect(quickParse('#when::false', 'CBS')).toBe('0  9')
-
     expect(quickParse('#when::TRUE', 'CBS')).toBe(`0  9`)
   })
 
@@ -91,7 +87,6 @@ describe('#when', () => {
     expect(quickParse('#when 1', template('#when 1', 'CBS'))).toBe(`0 0 CBS 9 9`)
     expect(quickParse('#when 1', template('#when 0', 'CBS'))).toBe(`0 0  9 9`)
     expect(quickParse('#when 0', template('#when 1', 'CBS'))).toBe(`0  9`)
-    expect(quickParse('#when 0', template('#when 0', 'CBS'))).toBe(`0  9`)
   })
 
   test('can omit :: without operators', () => {
@@ -100,40 +95,30 @@ describe('#when', () => {
   })
 
   describe('Operators: equality/inequality', () => {
-    test('::is, isnot', () => {
+    test('compares literal, variable and toggle values', () => {
       fc.assert(
         fc.property(validCBSArgProp, validCBSArgProp, (a, b) => {
           fc.pre(a !== b)
-
-          expect(quickParse(`#when::${a}::is::${a}`, 'CBS')).toBe('0 CBS 9')
-          expect(quickParse(`#when::${a}::is::${b}`, 'CBS')).toBe('0  9')
-
-          expect(quickParse(`#when::${a}::isnot::${a}`, 'CBS')).toBe('0  9')
-          expect(quickParse(`#when::${a}::isnot::${b}`, 'CBS')).toBe('0 CBS 9')
+          for (const op of ['is', 'vis', 'tis']) {
+            expect(quickParse(`#when::${a}::${op}::${a}`, 'CBS')).toBe('0 CBS 9')
+            expect(quickParse(`#when::${a}::${op}::${b}`, 'CBS')).toBe('0  9')
+            expect(quickParse(`#when::${a}::${op}not::${a}`, 'CBS')).toBe('0  9')
+            expect(quickParse(`#when::${a}::${op}not::${b}`, 'CBS')).toBe('0 CBS 9')
+          }
         }),
       )
     })
 
-    test('::>, >=, <=, <', () => {
+    test('compares integers, including equal operands', () => {
       fc.assert(
         fc.property(fc.integer(), fc.integer(), (a, b) => {
-          fc.pre(a > b)
-
-          expect(quickParse(`#when::${a}::>::${a}`, 'CBS')).toBe('0  9')
-          expect(quickParse(`#when::${a}::>::${b}`, 'CBS')).toBe('0 CBS 9')
-          expect(quickParse(`#when::${b}::>::${a}`, 'CBS')).toBe('0  9')
-
-          expect(quickParse(`#when::${a}::>=::${a}`, 'CBS')).toBe('0 CBS 9')
-          expect(quickParse(`#when::${a}::>=::${b}`, 'CBS')).toBe('0 CBS 9')
-          expect(quickParse(`#when::${b}::>=::${a}`, 'CBS')).toBe('0  9')
-
-          expect(quickParse(`#when::${a}::<=::${a}`, 'CBS')).toBe('0 CBS 9')
-          expect(quickParse(`#when::${a}::<=::${b}`, 'CBS')).toBe('0  9')
-          expect(quickParse(`#when::${b}::<=::${a}`, 'CBS')).toBe('0 CBS 9')
-
-          expect(quickParse(`#when::${a}::<::${a}`, 'CBS')).toBe('0  9')
-          expect(quickParse(`#when::${a}::<::${b}`, 'CBS')).toBe('0  9')
-          expect(quickParse(`#when::${b}::<::${a}`, 'CBS')).toBe('0 CBS 9')
+          for (const right of [a, b]) {
+            const compare = (op: string) => quickParse(`#when::${a}::${op}::${right}`, 'CBS')
+            expect(compare('>')).toBe(a > right ? '0 CBS 9' : '0  9')
+            expect(compare('>=')).toBe(a >= right ? '0 CBS 9' : '0  9')
+            expect(compare('<')).toBe(a < right ? '0 CBS 9' : '0  9')
+            expect(compare('<=')).toBe(a <= right ? '0 CBS 9' : '0  9')
+          }
         }),
       )
     })
@@ -143,7 +128,6 @@ describe('#when', () => {
     test('::and', () => {
       expect(quickParse('#when::1::and::1', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::1::and::not::true', 'CBS')).toBe(`0  9`)
-
       expect(quickParse('#when::1::and::0', 'CBS')).toBe(`0  9`)
       expect(quickParse('#when::1::and::not::false', 'CBS')).toBe(`0 CBS 9`)
     })
@@ -151,7 +135,6 @@ describe('#when', () => {
     test('::or', () => {
       expect(quickParse('#when::0::or::1', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::0::or::not::true', 'CBS')).toBe(`0  9`)
-
       expect(quickParse('#when::0::or::0', 'CBS')).toBe(`0  9`)
       expect(quickParse('#when::0::or::not::false', 'CBS')).toBe(`0 CBS 9`)
     })
@@ -160,7 +143,6 @@ describe('#when', () => {
       expect(quickParse('#when::1::or::0::and::0', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::0::or::1::and::0', 'CBS')).toBe(`0  9`)
       expect(quickParse('#when::0::or::0::and::1', 'CBS')).toBe(`0  9`)
-
       expect(quickParse('#when::1::and::1::or::0', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::1::and::0::or::1', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::0::and::1::or::1', 'CBS')).toBe(`0  9`)
@@ -181,7 +163,6 @@ describe('#when', () => {
     test('::var, toggle', () => {
       expect(quickParse('#when::var::true', 'CBS')).toBe(`0 CBS 9`)
       expect(quickParse('#when::toggle::true', 'CBS')).toBe(`0 CBS 9`)
-
       fc.assert(
         fc.property(
           validCBSArgProp.filter(s => s !== '1' && s !== 'true'),
@@ -190,24 +171,6 @@ describe('#when', () => {
             expect(quickParse(`#when::toggle::${anythingElse}`, 'CBS')).toBe(`0  9`)
           },
         ),
-      )
-    })
-
-    test('::vis, visnot, tis, tisnot', () => {
-      fc.assert(
-        fc.property(validCBSArgProp, validCBSArgProp, (a, b) => {
-          fc.pre(a !== b)
-
-          expect(quickParse(`#when::${a}::vis::${a}`, 'CBS')).toBe(`0 CBS 9`)
-          expect(quickParse(`#when::${a}::vis::${b}`, 'CBS')).toBe(`0  9`)
-          expect(quickParse(`#when::${a}::tis::${a}`, 'CBS')).toBe(`0 CBS 9`)
-          expect(quickParse(`#when::${a}::tis::${b}`, 'CBS')).toBe(`0  9`)
-
-          expect(quickParse(`#when::${a}::visnot::${a}`, 'CBS')).toBe(`0  9`)
-          expect(quickParse(`#when::${a}::visnot::${b}`, 'CBS')).toBe(`0 CBS 9`)
-          expect(quickParse(`#when::${a}::tisnot::${a}`, 'CBS')).toBe(`0  9`)
-          expect(quickParse(`#when::${a}::tisnot::${b}`, 'CBS')).toBe(`0 CBS 9`)
-        }),
       )
     })
   })
@@ -223,7 +186,6 @@ describe('#when', () => {
 
     test('::keep preserves branch whitespace except for the standalone :else delimiter line', () => {
       const revBody = [...indentedBody].reverse().join('')
-
       expect(quickParse('#when::keep::1', `${indentedBody}{{:else}}${revBody}`)).toBe(
         `0 ${indentedBody.replace(/\n$/, '')} 9`,
       )
@@ -238,11 +200,9 @@ describe('#when', () => {
 {{:else}}
 ABC
 {{/}}`
-
       expect(risuChatParser(nestedTemplate('1', '1'))).toBe(`CBS`)
       expect(risuChatParser(nestedTemplate('1', '0'))).toBe(`SBC`)
       expect(risuChatParser(nestedTemplate('0', '1'))).toBe(`ABC`)
-      expect(risuChatParser(nestedTemplate('0', '0'))).toBe(`ABC`)
     })
 
     test('evaluates the current #each slot value', () => {

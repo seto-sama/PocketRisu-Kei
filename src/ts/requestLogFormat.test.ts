@@ -5,7 +5,6 @@ describe('formatRequestBody', () => {
   it('pretty-prints nested JSON and displays decoded newlines', () => {
     const body = '{"messages":[{"role":"user","content":"First\\n\\nSecond"}],"literal":"\\\\n"}'
     const formatted = formatRequestBody(body)
-
     expect(formatted).toContain('"messages": [')
     expect(formatted).toContain('"content": |\n        First\n        \n        Second')
     expect(formatted).toContain('"literal": |\n    \\n')
@@ -23,7 +22,6 @@ describe('formatResponseBody', () => {
       url: 'https://example.test/generate',
       body: '{}',
     })
-
     expect(formatted).toContain('"candidates": [')
     expect(formatted).toContain('"text": |')
     expect(formatted).toContain('First\n')
@@ -47,13 +45,11 @@ describe('getResponseBodyDetails', () => {
       'event: response.output_item.done\ndata: {"type":"response.output_item.done"}',
       'event: response.completed\ndata: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"First line\\n\\nSecond line"}]}]}}',
     ].join('\n\n')
-
     const details = getResponseBodyDetails({
       response,
       url: 'https://api.openai.com/v1/responses',
       body: '{}',
     })
-
     expect(details).not.toBeNull()
     expect(new Set(details!.groups.map(group => group.event))).toEqual(
       new Set([
@@ -68,7 +64,6 @@ describe('getResponseBodyDetails', () => {
         'response.completed',
       ]),
     )
-
     const outputItemGroup = details!.groups.find(group => group.event === 'response.output_item.added')
     const deltaGroup = details!.groups.find(group => group.event === 'response.output_text.delta')
     const completedGroup = details!.groups.find(group => group.event === 'response.completed')
@@ -101,7 +96,6 @@ describe('getResponseBodyDetails', () => {
       url: 'https://api.openai.com/v1/responses',
       body: '{}',
     })
-
     expect(details?.groups).toHaveLength(1)
     expect(details?.groups[0]).toMatchObject({
       event: 'response.completed',

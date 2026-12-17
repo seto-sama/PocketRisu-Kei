@@ -115,7 +115,6 @@ describe('request lifecycle', () => {
     expect(hasRequestStatusAction('g1')).toBe(true)
     expect(activateRequestStatus('g1')).toBe(true)
     expect(onActivate).toHaveBeenCalledOnce()
-
     clearStatus('g1')
     expect(hasRequestStatusAction('g1')).toBe(false)
     expect(activateRequestStatus('g1')).toBe(false)
@@ -133,7 +132,6 @@ describe('request lifecycle', () => {
       abortSignal: controller.signal,
       onCancel: () => controller.abort(),
     })
-
     await expect(getRequestCancellation('g1')!()).rejects.toThrow('Offline')
     expect(controller.signal.aborted).toBe(false)
     await getRequestCancellation('g1')!()
@@ -185,7 +183,6 @@ describe('request lifecycle', () => {
     expect(requestStatuses.get('g1')!.phase).toBe('thinking')
     observeText('g1', { thinking: 'thought', response: 'first' }, 20)
     observeText('g1', { thinking: 'thought', response: 'first chunk' }, 30)
-
     const entry = requestStatuses.get('g1')!
     expect(entry.phase).toBe('responding')
     expect(entry.thinkingText).toBe('thought')
@@ -223,7 +220,6 @@ describe('request lifecycle', () => {
     startStatus('g1', { kind: 'main', label: 'x', now: Date.now(), abortSignal: controller.signal })
     endStatus('g1', 'failed', { now: Date.now(), error: 'Synthetic failure' })
     vi.advanceTimersByTime(STATUS_TICK_MS)
-
     markPhase('g1', 'responding', Date.now())
     expect(requestStatuses.get('g1')?.phase).toBe('failed')
     if (alreadyAborted) controller.abort()
@@ -285,12 +281,10 @@ describe('tick-time tokenization', () => {
     })
     startStatus('g1', { kind: 'main', label: 'x', now: 0 })
     appendText('g1', { response: 'hello' }, 10)
-
     endStatus('g1', 'done', { now: 20 })
     endStatus('g1', 'done', { now: 30, usage: { responseTokens: 42 } })
     release()
     await settleRequestStatusTokenization()
-
     const entry = requestStatuses.get('g1')!
     expect(entry.phase).toBe('done')
     expect(entry.endedAt).toBe(20)
@@ -338,7 +332,6 @@ describe('request monitoring', () => {
     startStatus('g1', { kind: 'main', label: 'x', now: firstStartedAt })
     endStatus('g1', 'done', { now: firstStartedAt + 10 })
     vi.advanceTimersByTime(STATUS_TICK_MS * 2)
-
     const secondStartedAt = Date.now()
     startStatus('g2', { kind: 'main', label: 'x', now: secondStartedAt })
     markPhase('g2', 'responding', secondStartedAt)
@@ -346,7 +339,6 @@ describe('request monitoring', () => {
     expect(requestStatuses.get('g2')?.phase).toBe('stalled')
     endStatus('g2', 'failed', { now: Date.now() })
     vi.advanceTimersByTime(STATUS_TICK_MS)
-
     markPhase('g2', 'retrying', Date.now())
     appendText('g2', { response: 'Synthetic response' }, Date.now())
     vi.advanceTimersByTime(STALL_THRESHOLD_MS + STATUS_TICK_MS)

@@ -32,7 +32,6 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('keeps the flushed current data as a manual snapshot before a restore', async () => {
   await expect(confirmRestore('backup.bin')).resolves.toBe(true)
-
   expect(mocks.requestImmediateSave.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[0])
   const [url, init] = fetchMock.mock.calls[0]
   expect(url).toBe('/api/backup/snapshots')
@@ -42,15 +41,12 @@ it('keeps the flushed current data as a manual snapshot before a restore', async
 it('lets the user decide whether to restore without a snapshot', async () => {
   fetchMock.mockResolvedValue(new Response('{"error":"disk full"}', { status: 507 }))
   mocks.alertConfirm.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-
   await expect(confirmRestore('backup.bin')).resolves.toBe(false)
-
   expect(mocks.alertConfirm).toHaveBeenLastCalledWith(language.preRestoreSnapshotFailed, expect.any(String))
 })
 
 it('restores an automatic snapshot without the save that could rotate it away', async () => {
   await expect(confirmRestore('snapshot', { flush: false })).resolves.toBe(true)
-
   expect(mocks.requestImmediateSave).not.toHaveBeenCalled()
   expect(fetchMock).toHaveBeenCalledOnce()
 })

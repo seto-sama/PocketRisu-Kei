@@ -81,21 +81,16 @@ export function purgeUnsupportedGroupChats(db: Database): number {
     const nextOrder: (string | folder)[] = []
     for (const entry of db.characterOrder) {
       if (typeof entry === 'string') {
-        if (validIds.has(entry)) {
-          nextOrder.push(entry)
-        }
+        if (validIds.has(entry)) nextOrder.push(entry)
         continue
       }
       const data = entry.data.filter(id => validIds.has(id))
-      if (data.length > 0) {
-        nextOrder.push({ ...entry, data })
-      }
+      if (data.length > 0) nextOrder.push({ ...entry, data })
     }
     db.characterOrder = nextOrder
   }
   return before - db.characters.length
 }
-
 interface GetDatabaseOptions {
   snapshot?: boolean
 }
@@ -169,9 +164,7 @@ export function initializeToggleValues(
 function snapshotToggleValues(db: Database): Record<string, string> {
   const values = getToggleDefaults(db)
   for (const [key, value] of Object.entries(db.globalChatVariables)) {
-    if (key.startsWith('toggle_') && value !== undefined) {
-      values[key] = value
-    }
+    if (key.startsWith('toggle_') && value !== undefined) values[key] = value
   }
   return values
 }

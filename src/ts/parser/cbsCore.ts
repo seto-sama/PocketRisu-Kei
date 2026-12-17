@@ -6,11 +6,7 @@ import { parseArray } from './cbsValues.ts'
 
 export { dateTimeFormat, makeArray, parseArray, parseDict, risuEscape, risuUnescape } from './cbsValues.ts'
 
-export type CbsConditions = {
-  firstmsg?: boolean
-  chatRole?: string
-}
-
+export type CbsConditions = { firstmsg?: boolean; chatRole?: string }
 export type CbsParserArg = {
   chatID?: number
   db?: Database
@@ -27,7 +23,6 @@ export type CbsParserArg = {
   variableOverrides?: matcherArg['variableOverrides']
   cbsConditions?: CbsConditions
 }
-
 export type CbsParserEnv = {
   matchers: Map<string, RegisterCallback>
   ensureMatchers?: () => void
@@ -43,15 +38,8 @@ function matcher(
   matcherArg: matcherArg,
   vars: { [key: string]: string } | null,
   env: CbsParserEnv,
-):
-  | {
-      text: string
-      var: { [key: string]: string }
-    }
-  | string
-  | null {
+): { text: string; var: { [key: string]: string } } | string | null {
   env.ensureMatchers?.()
-
   try {
     if (p1.startsWith('? ')) {
       const substring = p1.substring(2)
@@ -67,7 +55,6 @@ function matcher(
       return callback(p1, matcherArg, args, vars)
     }
   } catch {}
-
   return null
 }
 
@@ -78,29 +65,17 @@ export function hasCbsSyntax(text: string) {
 export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): string {
   if (da == null) return ''
   arg.callStack = (arg.callStack ?? 0) + 1
-
-  if (arg.callStack > 20) {
-    return 'ERROR: Call stack limit reached'
-  }
-
-  if (!hasCbsSyntax(da)) {
-    return da
-  }
+  if (arg.callStack > 20) return 'ERROR: Call stack limit reached'
+  if (!hasCbsSyntax(da)) return da
   const chatID = arg.chatID ?? -1
   const db = arg.db ?? env.getDatabase()
   const aChara = arg.chara
   let chara: character | string = null
-
-  if (aChara) {
-    chara = aChara
-  }
+  if (aChara) chara = aChara
   if (arg.tokenizeAccurate) {
     const selchar = chara ?? env.getSelectedCharacter(db)
-    if (!selchar) {
-      chara = 'bot'
-    }
+    if (!selchar) chara = 'bot'
   }
-
   let pointer = 0
   const stackType = new Uint8Array(512)
   const parents: string[] = []
@@ -118,14 +93,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
   const blocks: ReturnType<typeof blockStartMatcher>[] = []
   let pureMode = false
   let tempVar: { [key: string]: string } = {}
-  const functions: Map<
-    string,
-    {
-      data: string
-      arg: string[]
-    }
-  > = arg.functions ?? new Map()
-
+  const functions: Map<string, { data: string; arg: string[] }> = arg.functions ?? new Map()
   const matcherObj = {
     chatID: chatID,
     chara: chara,
@@ -147,9 +115,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
       current = val
     },
   }
-
   da = da.replace(/<(user|char|bot)>/gi, '{{$1}}')
-
   const opener = /\{[{#]/g
   const delimiter = /\{[{#]|[}#]\}/g
   while (pointer < da.length) {
@@ -179,9 +145,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         if (dat.startsWith('#') || dat.startsWith(':')) {
           if (pureMode) {
             current += `{{${dat}}}`
-            if (dat !== ':else') {
-              enter(6)
-            }
+            if (dat !== ':else') enter(6)
             break
           }
           const matchResult = blockStartMatcher(dat, matcherObj, env)
@@ -218,9 +182,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
               if (asIndex === -1) {
                 // Handle the older `each` syntax without `as`.
                 const subind = blockType.type2.lastIndexOf(' ')
-                if (subind === -1) {
-                  break
-                }
+                if (subind === -1) break
                 sub = blockType.type2.substring(subind + 1)
                 array = parseArray(blockType.type2.substring(0, subind))
               }
@@ -280,17 +242,13 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         } else {
           current += mc.text
           tempVar = mc.var
-          if (tempVar['__force_return__']) {
-            return tempVar['__return__'] ?? 'null'
-          }
+          if (tempVar['__force_return__']) return tempVar['__return__'] ?? 'null'
         }
         break
       }
     }
   }
-  if (parents.length === 0) {
-    return current
-  }
+  if (parents.length === 0) return current
   let result = ''
   while (parents.length > 0) {
     let dat = stackType[parents.length + 1] === 1 ? '{{' : '<'

@@ -16,21 +16,13 @@ const QUOTE_TEST_RE = /['"]/
 const QUOTE_RE = /['"]/g
 const APOSTROPHE = '’'
 const MAX_OPENERS = 1000
-
 type QuoteKind = 'single' | 'double'
-type QuoteOpener = {
-  tokenIdx: number
-  contentPos: number
-  kind: QuoteKind
-  level: number
-  prevSameQuoteIdx: number
-}
+type QuoteOpener = { tokenIdx: number; contentPos: number; kind: QuoteKind; level: number; prevSameQuoteIdx: number }
 type Replacements = Record<number, Record<number, string>>
 
 export function allowAttachedText(md: MarkdownIt): void {
   const { isMdAsciiPunct, isPunctCharCode, isWhiteSpace } = md.utils
   const isPunct = (code: number) => isMdAsciiPunct(code) || isPunctCharCode(code)
-
   md.inline.State = class extends md.inline.State {
     scanDelims(start: number, canSplitWord: boolean) {
       const scanned = super.scanDelims(start, canSplitWord)
@@ -62,7 +54,6 @@ export function allowAttachedText(md: MarkdownIt): void {
     }
     return 0x20
   }
-
   const processInlines = (tokens: Token[], state: StateCore) => {
     const stack: QuoteOpener[] = []
     const heads: Record<QuoteKind, number> = { single: -1, double: -1 }
@@ -117,7 +108,6 @@ export function allowAttachedText(md: MarkdownIt): void {
       token.content = token.content.replace(QUOTE_RE, (quote, pos: number) => edits[pos] ?? quote)
     }
   }
-
   md.core.ruler.at('smartquotes', state => {
     if (!state.md.options.typographer) return
     for (let blkIdx = state.tokens.length - 1; blkIdx >= 0; blkIdx--) {

@@ -15,7 +15,6 @@ export async function readDefaultAvatarImage(): Promise<Uint8Array> {
       defaultAvatarImagePromise = null
       throw error
     })
-
   return (await defaultAvatarImagePromise).slice()
 }
 

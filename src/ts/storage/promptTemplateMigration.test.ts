@@ -7,10 +7,7 @@ const { decodeFile } = vi.hoisted(() => ({
   decodeFile: vi.fn(async (_format: string, data: Uint8Array) => JSON.parse(new TextDecoder().decode(data))),
 }))
 
-vi.mock('../stores.svelte', () => ({
-  DBState: { db: {} as any },
-  selIdState: { selId: -1 },
-}))
+vi.mock('../stores.svelte', () => ({ DBState: { db: {} as any }, selIdState: { selId: -1 } }))
 
 vi.mock('../globalApi.svelte', () => ({
   forageStorage: { realStorage: null, decodeFile },
@@ -49,9 +46,7 @@ describe('legacy prompt template migration', () => {
     ['null', null],
   ])('materializes %s promptTemplate from legacy prompt fields', (_, promptTemplate) => {
     const database = makeLegacyDatabase(promptTemplate)
-
     setDatabase(database)
-
     expect(database.promptTemplate).toEqual(migratedLegacyTextItems)
   })
 
@@ -70,9 +65,7 @@ describe('legacy prompt template migration', () => {
         },
       ],
     } as any
-
     setDatabase(database)
-
     expect(database.promptTemplate).toEqual([])
     expect(database.botPresets[0].promptTemplate).toEqual([])
   })
@@ -86,9 +79,7 @@ describe('legacy prompt template migration', () => {
       promptTemplate: null,
       botPresets: [],
     } as any
-
     setDatabase(database)
-
     expect(database.promptTemplate).toEqual([
       { type: 'plain', type2: 'globalNote', text: 'Assistant note', role: 'bot' },
       { type: 'description' },
@@ -108,9 +99,7 @@ describe('legacy prompt template migration', () => {
       promptTemplate: [cotBlock(), { ...cotBlock(), name: 'Named' }],
       botPresets: [{ id: 'saved', promptTemplate: [cotBlock()] }],
     } as any
-
     setDatabase(database)
-
     const plain = { type: 'plain', type2: 'normal', text: 'Think first', role: 'bot', name: 'CoT' }
     expect(database.promptTemplate).toEqual([plain, { ...plain, name: 'Named' }])
     expect(database.botPresets[0].promptTemplate).toEqual([plain])
@@ -124,14 +113,12 @@ describe('legacy prompt template migration', () => {
       globalNote: '@@assistant\nImported note',
       formatingOrder: ['jailbreak', 'main', 'globalNote'],
     }
-
     const preset = await readPromptPresetFiles([
       {
         name: 'legacy.json',
         data: new TextEncoder().encode(JSON.stringify(importedPreset)),
       },
     ])
-
     expect(preset.promptTemplate).toEqual([
       { type: 'jailbreak', type2: 'normal', text: 'Imported jailbreak', role: 'system' },
       { type: 'plain', type2: 'main', text: 'Imported main', role: 'user' },
@@ -149,7 +136,6 @@ test('keeps only current prompt preset fields on import', async () => {
       ),
     },
   ])
-
   expect(preset).toMatchObject({ name: 'Imported', image: 'preset-image', tagIds: ['folder'] })
   expect(preset).not.toHaveProperty('chainOfThought')
 })
@@ -195,14 +181,12 @@ describe('external prompt preset import', () => {
         },
       ],
     }
-
     const preset = await readPromptPresetFiles([
       {
         name: 'st-chat.json',
         data: new TextEncoder().encode(JSON.stringify(importedPreset)),
       },
     ])
-
     expect(preset).toMatchObject({
       name: 'ST preset',
       promptTemplate: [

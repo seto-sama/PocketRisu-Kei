@@ -1,5 +1,4 @@
 type InputModality = 'keyboard' | 'pointer'
-
 const modalityByDocument = new WeakMap<Document, InputModality>()
 const trackedDocuments = new WeakSet<Document>()
 

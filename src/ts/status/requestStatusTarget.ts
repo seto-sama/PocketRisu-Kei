@@ -12,7 +12,6 @@ export function findRequestStatusChatTarget(
   scopeCharacterId?: string,
 ): RequestStatusChatTarget | null {
   let roomFallback: RequestStatusChatTarget | null = null
-
   for (const character of db.characters) {
     if (!character?.chaId || character.trashTime) continue
     if (scopeCharacterId && character.chaId !== scopeCharacterId) continue
@@ -20,21 +19,14 @@ export function findRequestStatusChatTarget(
     for (let chatIndex = 0; chatIndex < character.chats.length; chatIndex++) {
       const chat = character.chats[chatIndex]
       if (!chat) continue
-
       if (chat._placeholder) {
-        if (chat.id === requestChatId) {
-          roomFallback = { characterId, chatIndex, messageIndex: null }
-        }
+        if (chat.id === requestChatId) roomFallback = { characterId, chatIndex, messageIndex: null }
         continue
       }
-
       const messageIndex = chat.message.findIndex(
         message => message?.chatId === requestChatId || message?.generationInfo?.generationId === requestChatId,
       )
-      if (messageIndex >= 0) {
-        return { characterId, chatIndex, messageIndex }
-      }
-
+      if (messageIndex >= 0) return { characterId, chatIndex, messageIndex }
       if (chat.id === requestChatId) {
         let latestCharacterMessage = -1
         for (let index = chat.message.length - 1; index >= 0; index--) {
@@ -56,6 +48,5 @@ export function findRequestStatusChatTarget(
       }
     }
   }
-
   return roomFallback
 }

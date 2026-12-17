@@ -4,7 +4,6 @@ export const SIDEBAR_MENU_BOOKMARKS = 'core:bookmarks'
 export const SIDEBAR_MENU_DRIVE = 'core:drive'
 export const SIDEBAR_MENU_SETTINGS = 'core:settings'
 export const SIDEBAR_MENU_DEFAULT_DIVIDER = 'divider:plugins'
-
 export const SIDEBAR_MENU_CORE_KEYS = [
   SIDEBAR_MENU_HOME,
   SIDEBAR_MENU_CHARACTERS,
@@ -12,7 +11,6 @@ export const SIDEBAR_MENU_CORE_KEYS = [
   SIDEBAR_MENU_DRIVE,
   SIDEBAR_MENU_SETTINGS,
 ] as const
-
 export const DEFAULT_SIDEBAR_MENU_ORDER = [...SIDEBAR_MENU_CORE_KEYS, SIDEBAR_MENU_DEFAULT_DIVIDER]
 
 export function pluginSidebarMenuKey(id: string): string {
@@ -82,7 +80,6 @@ export function getVisibleSidebarMenuOrder(
       (editing || !hidden.has(key)),
   )
   if (editing) return available
-
   const compacted: string[] = []
   let pendingDivider: string | undefined
   for (const key of available) {
@@ -108,7 +105,6 @@ export function mergeVisibleSidebarMenuOrder(storedOrder: string[], visibleOrder
   const merged = storedOrder.map(key => (visibleKeys.has(key) ? visibleOrder[visibleIndex++] : key))
   return [...merged, ...visibleOrder.slice(visibleIndex)]
 }
-
 type SidebarMenuPersistence = {
   sidebarMenuOrder?: string[]
   sidebarMenuHidden?: string[]
@@ -121,9 +117,7 @@ export function rememberPluginSidebarMenuItem(
   pluginName: string,
 ): void {
   state.sidebarMenuPluginOwners ??= {}
-  if (state.sidebarMenuPluginOwners[menuKey] !== pluginName) {
-    state.sidebarMenuPluginOwners[menuKey] = pluginName
-  }
+  if (state.sidebarMenuPluginOwners[menuKey] !== pluginName) state.sidebarMenuPluginOwners[menuKey] = pluginName
 }
 
 export function removeSidebarMenuKeys(state: SidebarMenuPersistence, keys: Iterable<string>): void {

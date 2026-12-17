@@ -67,9 +67,7 @@ export const realmURL = 'https://realm.risuai.net'
 
 // Recognized only to point users at a converter; V1 cards are no longer imported.
 function isLegacyCharacterCardJSON(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const data = value as Record<string, unknown>
   return !!(
     (data.char_name || data.name) &&
@@ -151,15 +149,10 @@ export async function importFile(name: string, data: Uint8Array | File): Promise
   if (type !== 'preset' && type !== 'module') return rejectUnsupportedImport()
   if (type === 'preset') {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
-    if (await importPresets('prompt', [{ name, data: bytes }])) {
-      openSettings(SettingsRoute.PromptPreset)
-    }
-  } else if (await importModule({ name, data })) {
-    openAddonSettings(AddonSettingsTab.Module)
-  }
+    if (await importPresets('prompt', [{ name, data: bytes }])) openSettings(SettingsRoute.PromptPreset)
+  } else if (await importModule({ name, data })) openAddonSettings(AddonSettingsTab.Module)
   return true
 }
-
 type CharacterImport<T extends boolean> = {
   name: string
   data: Uint8Array | File | ReadableStream<Uint8Array>
@@ -171,9 +164,7 @@ export function importCharacterProcess<T extends boolean = false>(
 export async function importCharacterProcess(f: CharacterImport<boolean>): Promise<character | number | null> {
   const fileName = f.name.toLowerCase()
   if (fileName.endsWith('.json')) {
-    if (f.data instanceof ReadableStream) {
-      return null
-    }
+    if (f.data instanceof ReadableStream) return null
     const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
     let da: unknown
     try {
@@ -191,9 +182,7 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
       return
     }
     const imported = await importCharacterCardSpec(da)
-    if (imported === null) {
-      return null
-    }
+    if (imported === null) return null
     if (imported) {
       const db = getDatabase()
       return db.characters.length - 1
@@ -204,13 +193,9 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
   }
   const db = getDatabase()
   db.statics.imports += 1
-
   if (fileName.endsWith('.charx') || fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')) {
-    if (isDebugEnabled()) {
-      console.debug('reading charx')
-    }
+    if (isDebugEnabled()) console.debug('reading charx')
     alertWait('Loading... (Reading)')
-
     const importer = new CharXImporter()
     importer.alertInfo = true
     await importer.parse(f.data)
@@ -231,26 +216,19 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
       card.data.extensions.risuai ??= {}
       card.data.extensions.risuai.triggerscript = md.trigger ?? []
       card.data.extensions.risuai.customScripts = md.regex ?? []
-      if (md.lorebook) {
-        lorebook = md.lorebook
-      }
+      if (md.lorebook) lorebook = md.lorebook
     }
     const v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
-    if (!v) {
-      return v === null ? null : undefined
-    }
+    if (!v) return v === null ? null : undefined
     if (typeof v === 'object') return v
     return getDatabase().characters.length - 1
   }
-
   if (!fileName.endsWith('.png')) {
     alertError(language.unsupportedFileType)
     return
   }
-
   alertWait('Loading... (Reading)')
   await sleep(10)
-
   let readedChara = ''
   let readedCCv3 = ''
   let img: Uint8Array
@@ -261,24 +239,18 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
   const assets: { [key: string]: string } = {}
   const pngAssets = new CardAssetBatch()
   for await (const chunk of readGenerator) {
-    if (!chunk) {
-      continue
-    }
+    if (!chunk) continue
     if (chunk instanceof AppendableBuffer) {
       img = chunk.buffer
       break
     }
     if (chunk.key === 'chara') {
       // Limit the retained card payload to 5 MB to reduce import memory use.
-      if (readedChara.length < 5 * 1024 * 1024) {
-        readedChara = chunk.value
-      }
+      if (readedChara.length < 5 * 1024 * 1024) readedChara = chunk.value
       continue
     }
     if (chunk.key === 'ccv3') {
-      if (readedCCv3.length < 5 * 1024 * 1024) {
-        readedCCv3 = chunk.value
-      }
+      if (readedCCv3.length < 5 * 1024 * 1024) readedCCv3 = chunk.value
       continue
     }
     if (chunk.key.startsWith('chara-ext-asset_')) {
@@ -288,22 +260,16 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
       alertWait(`Loading... (Assets ${++loadedAssets})`)
     }
   }
-
   await pngAssets.flush()
   if (!readedChara && !readedCCv3) {
     alertError(language.unsupportedFileType)
     return
   }
-
-  if (readedCCv3) {
-    readedChara = readedCCv3
-  }
-
+  if (readedCCv3) readedChara = readedCCv3
   if (!img) {
     alertError(language.errors.noData)
     return
   }
-
   let parsed: unknown
   try {
     parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
@@ -316,15 +282,12 @@ export async function importCharacterProcess(f: CharacterImport<boolean>): Promi
       parsed as CharacterCardV2Risu
     ).data.character_version.toString()
   }
-
   if (!isCurrentCharacterCard(parsed)) {
     alertError(language.errors.legacyCharacterCard)
     return
   }
   const imported = await importCharacterCardSpec(parsed, img, 'normal', assets)
-  if (!imported) {
-    return imported === null ? null : undefined
-  }
+  if (!imported) return imported === null ? null : undefined
   return getDatabase().characters.length - 1
 }
 
@@ -342,9 +305,7 @@ export const getRealmInfo = async (realmPath: string) => {
   const url = new URL(location.href)
   url.searchParams.delete('realm')
   window.history.pushState(null, '', url.toString())
-
   if (!(await alertTOS())) return
-
   try {
     const info = await fetchRealmInfo(realmPath)
     if (await confirmRealmContent(realmPath, info.creator)) overlayState.realmInfo = info
@@ -370,7 +331,6 @@ async function downloadImportFile(
 export async function characterURLImport() {
   const realmPath = new URLSearchParams(location.search).get('realm')
   if (realmPath) getRealmInfo(realmPath)
-
   const charPath = new URLSearchParams(location.search).get('charahub')
   if (charPath) {
     alertWait('Loading from Chub...')
@@ -393,7 +353,6 @@ export async function characterURLImport() {
     if (!data) return null
     await importFile('charahub.png', data.bytes)
   }
-
   const hash = location.hash
   if (hash.startsWith('#import=')) {
     location.hash = ''
@@ -405,9 +364,7 @@ export async function characterURLImport() {
   if (hash.startsWith('#import_module=')) {
     const data = hash.replace('#import_module=', '')
     const importData = await prepareImportedModule(JSON.parse(bytesToUtf8(base64ToBytes(decodeURIComponent(data)))))
-    if (!importData) {
-      return false
-    }
+    if (!importData) return false
     getDatabase().modules.push(importData)
     notifySuccess(language.successImport)
     openAddonSettings(AddonSettingsTab.Module)
@@ -427,9 +384,7 @@ export async function characterURLImport() {
   }
   if (hash.startsWith('#share_character')) {
     const data = await fetch('/sw/share/character')
-    if (data.status !== 200) {
-      return
-    }
+    if (data.status !== 200) return
     const charx = new Uint8Array(await data.arrayBuffer())
     await importCharacterProcess({
       name: 'shared.charx',
@@ -438,19 +393,13 @@ export async function characterURLImport() {
   }
   if (hash.startsWith('#share_module')) {
     const data = await fetch('/sw/share/module')
-    if (data.status !== 200) {
-      return
-    }
+    if (data.status !== 200) return
     const module = new Uint8Array(await data.arrayBuffer())
-    if (await importModule({ name: 'shared.risum', data: module })) {
-      openAddonSettings(AddonSettingsTab.Module)
-    }
+    if (await importModule({ name: 'shared.risum', data: module })) openAddonSettings(AddonSettingsTab.Module)
   }
   if (hash.startsWith('#share_preset')) {
     const data = await fetch('/sw/share/preset')
-    if (data.status !== 200) {
-      return
-    }
+    if (data.status !== 200) return
     const preset = new Uint8Array(await data.arrayBuffer())
     await importPresets('prompt', [
       {
@@ -487,9 +436,7 @@ export async function characterURLImport() {
       if (matches) {
         if (matches[1]) {
           return decodeURIComponent(matches[1])
-        } else if (matches[2]) {
-          return matches[2]
-        }
+        } else if (matches[2]) return matches[2]
       }
       return null
     }
@@ -507,11 +454,7 @@ export async function characterURLImport() {
 
 export async function exportChar(charaID: number): Promise<string> {
   const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
-
-  if (!char.image) {
-    char.image = await saveAsset(await readDefaultAvatarImage())
-  }
-
+  if (!char.image) char.image = await saveAsset(await readDefaultAvatarImage())
   const option = await alertCardExport()
   if (option.type === '') {
     const format = (['json', 'charx', 'charxJpeg'] as const).find(format => format === option.type2) ?? 'png'
@@ -532,14 +475,8 @@ async function importCharacterCardSpec(
   overrideLorebook: loreBook[] = null,
   returnValue = false,
 ): Promise<character | boolean | null> {
-  if (!card || (card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3')) {
-    return false
-  }
-
-  if (isDebugEnabled()) {
-    console.debug(`Importing ${card.spec}, mode is ${mode}`)
-  }
-
+  if (!card || (card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3')) return false
+  if (isDebugEnabled()) console.debug(`Importing ${card.spec}, mode is ${mode}`)
   const data = card.data
   const risuext = structuredClone(data.extensions.risuai)
   if (risuext?.lowLevelAccess && !(await alertConfirm(language.lowLevelAccessConfirm))) {
@@ -548,7 +485,6 @@ async function importCharacterCardSpec(
   }
   let im = img ? await saveAsset(img) : undefined
   const db = getDatabase()
-
   const emotions: [string, string][] = []
   const extAssets: [string, string, string][] = []
   const ccAssets: character['ccAssets'] = []
@@ -557,7 +493,6 @@ async function importCharacterCardSpec(
     if (!uri) throw new Error('Error while importing, asset ' + key + ' not found')
     return uri
   }
-
   if (risuext && card.spec === 'chara_card_v2') {
     const loadAsset = async (source: string, fileName = '') =>
       source.startsWith('__asset:')
@@ -612,13 +547,10 @@ async function importCharacterCardSpec(
     }
     await inlineAssets.flush()
   }
-
   const book = data.character_book ? convertCharbook(data.character_book) : undefined
-
   const ext = structuredClone(data?.extensions ?? {})
   delete ext.risuai
   delete ext.depth_prompt
-
   const { triggers, removed } = removeTriggerCode(risuext?.triggerscript ?? [], `character "${data.name}"`)
   logRemovedTriggerCode(removed)
   const char: character = {
@@ -687,7 +619,6 @@ async function importCharacterCardSpec(
     customModuleToggle: risuext?.toggles ?? '',
     moduleNamespace: risuext?.moduleNamespace,
   }
-
   if (card.spec === 'chara_card_v3') {
     char.group_only_greetings = card.data.group_only_greetings ?? []
     char.nickname = card.data.nickname ?? ''
@@ -695,13 +626,8 @@ async function importCharacterCardSpec(
     char.creation_date = card.data.creation_date ?? 0
     char.modification_date = card.data.modification_date ?? 0
   }
-
   migrateEmotionImagesToAssets(char)
-
-  if (returnValue) {
-    return char
-  }
-
+  if (returnValue) return char
   db.characters.push(char)
   notifySuccess(language.importedCharacter)
   return true
@@ -721,17 +647,11 @@ function convertCharbook(charbook: CharacterBook) {
       fullWordMatching: charbook?.extensions?.risu_fullWordMatching ?? false,
     }
   }
-
   const lorebook: loreBook[] = []
   for (const book of charbook.entries) {
     let content = book.content
-
-    if (book.use_regex && !book.keys?.[0]?.startsWith('/')) {
-      book.use_regex = false
-    }
-
+    if (book.use_regex && !book.keys?.[0]?.startsWith('/')) book.use_regex = false
     const extensions = book.extensions ?? {}
-
     if (extensions.useProbability && extensions.probability !== undefined && extensions.probability !== 100) {
       content = `@@probability ${extensions.probability}\n` + content
       delete extensions.useProbability
@@ -746,9 +666,7 @@ function convertCharbook(charbook: CharacterBook) {
     if (typeof extensions.selectiveLogic === 'number' && book.secondary_keys && book.secondary_keys.length > 0) {
       switch (extensions.selectiveLogic) {
         case 0: {
-          if (!book.secondary_keys || book.secondary_keys.length === 0) {
-            book.selective = false
-          }
+          if (!book.secondary_keys || book.secondary_keys.length === 0) book.selective = false
           break
         }
         case 1: {
@@ -784,7 +702,6 @@ function convertCharbook(charbook: CharacterBook) {
       content = `@@match_partial_word\n` + content
       delete extensions.match_whole_words
     }
-
     lorebook.push({
       key: book.keys.join(', '),
       secondkey: book.secondary_keys?.join(', ') ?? '',
@@ -801,7 +718,6 @@ function convertCharbook(charbook: CharacterBook) {
       folder: book.folder,
     })
   }
-
   return { lorebook, loresettings, loreExt: charbook.extensions }
 }
 
@@ -834,7 +750,6 @@ function createCardData(char: character, spec: 'v2' | 'v3'): CharacterCardV2Risu
   const entries = char.globalLore.map(lore => exportLorebookEntry(lore, spec === 'v3'))
   char.loreExt ??= {}
   char.loreExt.risu_fullWordMatching = char.loreSettings?.fullWordMatching ?? false
-
   const data: CharacterCardV2Risu['data'] = {
     name: char.name,
     description: char.desc ?? '',
@@ -940,9 +855,7 @@ export async function exportCharacterCard(
         await exportPresetFile(fileName, JSON.stringify(card, null, 4))
         return
       }
-
       onProgress('Loading... (Writing)', 0, 0)
-
       await writer.write('chara', bytesToBase64(utf8ToBytes(JSON.stringify(card))))
     } else if (card) {
       const used = new Set<string>()
@@ -1019,10 +932,7 @@ export async function exportCharacterCard(
       }
     }
     if (!serverZip) await writer.end()
-
-    if (!arg.writer) {
-      await exportPresetFile(fileName, (localWriter as VirtualWriter).blob)
-    }
+    if (!arg.writer) await exportPresetFile(fileName, (localWriter as VirtualWriter).blob)
   } catch (e) {
     if (arg.writer) throw e
     alertError(e)
@@ -1066,7 +976,6 @@ export function createBaseV3(char: character): CharacterCardV3 {
     },
   }
 }
-
 export type hubType = {
   name: string
   desc: string
@@ -1097,26 +1006,18 @@ export async function getRisuHub(arg: {
   signal?: AbortSignal
 }): Promise<hubType[]> {
   try {
-    if (!(await alertTOS())) {
-      return []
-    }
-
+    if (!(await alertTOS())) return []
     const search = `${arg.search} __shared`
     const stringArg = `search==${search}&&page==${arg.page}&&nsfw==${arg.nsfw}&&sort==${arg.sort}&&web==other`
-
     const da = await fetch(getRealmProxyUrl('/realm/' + encodeURIComponent(stringArg)), {
       signal: arg.signal,
       headers: {
         'x-risuai-info': pocketKeiVer + ';node',
       },
     })
-    if (da.status !== 200) {
-      return []
-    }
+    if (da.status !== 200) return []
     const jso = await da.json()
-    if (Array.isArray(jso)) {
-      return jso
-    }
+    if (Array.isArray(jso)) return jso
     hubAdditionalHTML = jso.additionalHTML || hubAdditionalHTML
     return jso.cards
   } catch {
@@ -1134,7 +1035,6 @@ export async function downloadRisuHub(
     const beforeFormat = getDatabase()
     const importedCharacter = importedIndex == null ? undefined : beforeFormat.characters[importedIndex]
     if (!importedCharacter) return null
-
     characterFormatUpdate(importedIndex)
     checkCharOrder()
     const db = getDatabase()
@@ -1144,28 +1044,18 @@ export async function downloadRisuHub(
     await requestImmediateSave({ characterIds: [characterId] })
     return { db, characterId }
   }
-
   const finishImport = async (importedIndex: number | null) => {
     const persisted = await persistImportedCharacter(importedIndex)
     if (!persisted) return false
-    if (persisted.db.goCharacterOnImport) {
-      changeChar(persisted.characterId)
-    }
+    if (persisted.db.goCharacterOnImport) changeChar(persisted.characterId)
     alertClear()
     return true
   }
-
   try {
-    if (!(await alertTOS())) {
-      return false
-    }
-
+    if (!(await alertTOS())) return false
     let creator = arg.creator
-    if (!creator?.trim() && getRealmMutes().creators.length > 0) {
-      creator = (await fetchRealmInfo(id)).creator
-    }
+    if (!creator?.trim() && getRealmMutes().creators.length > 0) creator = (await fetchRealmInfo(id)).creator
     if (!(await confirmRealmContent(id, creator))) return false
-
     alertWait('Downloading...')
     const res = await fetch(`${realmURL}/api/v1/download/dynamic/${encodeURIComponent(id)}?cors=true`, {
       headers: {
@@ -1177,7 +1067,6 @@ export async function downloadRisuHub(
       notifyError(await res.text())
       return false
     }
-
     const contentType = res.headers.get('content-type')?.split(';', 1)[0]
     if (contentType === 'image/png' || contentType === 'application/zip' || contentType === 'application/charx') {
       let importedIndex: number | null
@@ -1194,17 +1083,12 @@ export async function downloadRisuHub(
       }
       return await finishImport(importedIndex)
     }
-
     const result = await res.json()
     const data: CharacterCardV3 = result.card
     const img: string = result.img
-
     data.data.extensions ??= {}
     data.data.extensions.risuRealmImportId = id
-
-    if (!(await importCharacterCardSpec(data, await getHubResources(img), 'hub'))) {
-      return false
-    }
+    if (!(await importCharacterCardSpec(data, await getHubResources(img), 'hub'))) return false
     return await finishImport(getDatabase().characters.length - 1)
   } catch (error) {
     console.error(error)
@@ -1215,24 +1099,15 @@ export async function downloadRisuHub(
 
 async function getHubResources(id: string) {
   const res = await fetch(getRealmProxyUrl(`/resource/${id}`))
-  if (res.status !== 200) {
-    throw await res.text()
-  }
+  if (res.status !== 200) throw await res.text()
   return new Uint8Array(await res.arrayBuffer())
 }
 
 export function isCharacterHasAssets(char: character) {
-  if (char.additionalAssets && char.additionalAssets.length > 0) {
-    return true
-  }
-
-  if (char.ccAssets && char.ccAssets.length > 0) {
-    return true
-  }
-
+  if (char.additionalAssets && char.additionalAssets.length > 0) return true
+  if (char.ccAssets && char.ccAssets.length > 0) return true
   return false
 }
-
 type CharacterCardV2Risu = {
   spec: 'chara_card_v2'
   spec_version: '2.0'
@@ -1270,7 +1145,6 @@ type CharacterCardV2Risu = {
     }
   }
 }
-
 type CharacterBook = {
   name?: string
   description?: string
@@ -1280,17 +1154,14 @@ type CharacterBook = {
   extensions: Record<string, unknown> & { risu_fullWordMatching?: boolean }
   entries: Array<charBookEntry>
 }
-
 interface charBookEntry {
   keys: Array<string>
   content: string
   extensions: Record<string, unknown> & { risu_activationPercent?: number; risu_loreCache?: loreBook['loreCache'] }
   enabled: boolean
   insertion_order: number // if two entries inserted, lower "insertion order" = inserted higher
-
   name?: string
   priority?: number // if token budget reached, lower priority value = discarded first
-
   id?: number
   comment?: string
   selective?: boolean // if `true`, require a key from both `keys` and `secondary_keys` to trigger the entry
@@ -1325,14 +1196,8 @@ export async function importModule(input?: { name: string; data: Uint8Array | Fi
   const db = getDatabase()
   if (fileName.endsWith('.charx')) {
     try {
-      const char = await importCharacterProcess({
-        name: f.name,
-        data: fileData,
-        returnCharacter: true,
-      })
-      if (char === null) {
-        return false
-      }
+      const char = await importCharacterProcess({ name: f.name, data: fileData, returnCharacter: true })
+      if (char === null) return false
       if (!char || typeof char === 'number') {
         alertError(language.errors.noData)
         return false
@@ -1351,9 +1216,7 @@ export async function importModule(input?: { name: string; data: Uint8Array | Fi
     try {
       const bytes = fileData instanceof Uint8Array ? fileData : new Uint8Array(await fileData.arrayBuffer())
       const module = await readModule(bytes, prepareImportedModule)
-      if (!module) {
-        return false
-      }
+      if (!module) return false
       db.modules.push(module)
       notifySuccess(language.successImport)
       return true

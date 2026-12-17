@@ -9,12 +9,7 @@ const mocks = vi.hoisted(() => {
   const downloadFile = vi.fn(async () => {})
   const readAvatarImageOrDefault = vi.fn()
   const writePng = vi.fn(async (_image: Uint8Array, _metadata: Record<string, string>) => new Uint8Array([9, 8, 7]))
-  return {
-    database,
-    downloadFile,
-    readAvatarImageOrDefault,
-    writePng,
-  }
+  return { database, downloadFile, readAvatarImageOrDefault, writePng }
 })
 
 vi.mock('./storage/database.svelte', () => ({
@@ -22,10 +17,7 @@ vi.mock('./storage/database.svelte', () => ({
 }))
 vi.mock('./stores.svelte', () => ({ DBState: { db: mocks.database } }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
-vi.mock('./util', () => ({
-  selectSingleImageFile: vi.fn(),
-  selectSingleImportFile: vi.fn(),
-}))
+vi.mock('./util', () => ({ selectSingleImageFile: vi.fn(), selectSingleImportFile: vi.fn() }))
 vi.mock('./alert.svelte', () => ({
   alertConfirm: vi.fn(),
   alertError: vi.fn(),
@@ -59,18 +51,14 @@ describe('exportUserPersona', () => {
         icon: 'other-avatar',
       },
     ]
-
     let resolveAvatar!: (image: Uint8Array) => void
     mocks.readAvatarImageOrDefault.mockReturnValue(
       new Promise<Uint8Array>(resolve => {
         resolveAvatar = resolve
       }),
     )
-
     const exporting = exportUserPersona(0)
-
     expect(mocks.readAvatarImageOrDefault).toHaveBeenCalledWith('edited-avatar')
-
     changeUserPersona(1, 'noSave')
     Object.assign(mocks.database.personas[0], {
       name: 'Changed while exporting',
@@ -78,9 +66,7 @@ describe('exportUserPersona', () => {
       note: 'Changed note',
     })
     resolveAvatar(new Uint8Array([1, 2, 3]))
-
     await exporting
-
     const metadata = mocks.writePng.mock.calls[0][1].persona
     expect(JSON.parse(Buffer.from(metadata, 'base64').toString('utf-8'))).toEqual({
       name: 'Edited Persona',

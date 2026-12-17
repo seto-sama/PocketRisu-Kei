@@ -33,7 +33,6 @@ describe('plugin startup storage warning', () => {
         { name: 'small', displayName: 'Small', bytes: 10 },
       ],
     }
-
     expect(buildPluginMemoryDecision(stats, ['small'], true)).toEqual({
       excludedPluginNames: ['large'],
       excludeUnclassified: false,
@@ -48,7 +47,6 @@ describe('plugin startup storage warning', () => {
       excludeUnclassified: true,
       excludeAll: false,
     })
-
     expect(pluginDisabledForMemorySession({ name: 'large' })).toBe(true)
     expect(pluginDisabledForMemorySession({ name: 'small' })).toBe(false)
   })

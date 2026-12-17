@@ -108,7 +108,6 @@ describe('inactive chat release', () => {
     unloadInactiveChat(owner, chat.id)
     expect(owner.chats[0]).toEqual(stubToPlaceholder(chatToStub(chat)))
     expect(getChatServerState(chaId, chat.id)).toBeUndefined()
-
     const updated = { ...chat, note: 'updated' }
     storageMocks.fetchChatState.mockResolvedValueOnce({ chat: updated, etag: 'v2' })
     await ensureChatHydrated(owner, 0)
@@ -137,9 +136,7 @@ describe('chat body hydration failures', () => {
     const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
     const chats = [placeholder]
     storageMocks.fetchChatState.mockResolvedValue(null)
-
     await expect(ensureChatHydrated({ chaId: 'character-1', chats }, 0)).resolves.toBeNull()
-
     expect(chats[0]).toBe(placeholder)
     expect(chats[0]._placeholder).toBe(true)
     expect(failureFor()).toBe('missing')
@@ -150,9 +147,7 @@ describe('chat body hydration failures', () => {
     const chats = [placeholder]
     const error = new Error('network unavailable')
     storageMocks.fetchChatState.mockRejectedValue(error)
-
     await expect(ensureChatHydrated({ chaId: 'character-1', chats }, 0)).rejects.toBe(error)
-
     expect(chats[0]).toBe(placeholder)
     expect(chats[0]._placeholder).toBe(true)
     expect(failureFor()).toBe('error')
@@ -164,11 +159,9 @@ describe('chat body hydration failures', () => {
     storageMocks.fetchChatState.mockResolvedValueOnce(null)
     await ensureChatHydrated({ chaId: 'character-1', chats }, 0)
     expect(failureFor()).toBe('missing')
-
     const resolveFetch = deferChatFetch()
     const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
     const retry = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
-
     expect(failureFor()).toBeUndefined()
     resolveFetch(hydrated)
     await expect(retry).resolves.toBe(hydrated)
@@ -182,11 +175,9 @@ describe('chat body hydration failures', () => {
     const tail = { messages: [{ chatId: 'm9', role: 'user', data: 'newest' }], offset: 8 }
     storageMocks.fetchChatTail.mockResolvedValue(tail)
     const preview = () => chatPreviews.get(chatKey('character-1', 'c1'))
-
     const pending = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
     await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(true)
     expect(preview()).toEqual(tail)
-
     resolveFetch(makeTestChat({ id: 'c1' }))
     await pending
     expect(preview()).toBeUndefined()
@@ -199,7 +190,6 @@ describe('chat body hydration failures', () => {
     const resolveFetch = deferChatFetch()
     storageMocks.fetchChatTail.mockResolvedValue({ messages: [], offset: 0 })
     const pending = ensureChatHydrated({ chaId: 'character-2', chats }, 0)
-
     await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
     expect(chatPreviews.get(chatKey('character-2', 'c1'))).toBeUndefined()
     resolveFetch(makeTestChat())
@@ -210,7 +200,6 @@ describe('chat body hydration failures', () => {
     const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
     const resolveFetch = deferChatFetch()
     const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
-
     const first = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
     const second = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
     await expect.poll(() => storageMocks.fetchChatState).toHaveBeenCalledTimes(1)
@@ -228,11 +217,9 @@ describe('chat body hydration failures', () => {
     }
     const resolveFetch = deferChatFetch()
     const hydrated = makeTestChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
-
     const pending = ensureChatHydrated(owner, 0)
     owner.chats = owner.chats.filter(chat => chat.id !== 'c2')
     resolveFetch(hydrated)
-
     await expect(pending).resolves.toBe(hydrated)
     expect(owner.chats[0]).toBe(hydrated)
   })

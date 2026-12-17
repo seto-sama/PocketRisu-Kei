@@ -41,7 +41,6 @@ describe('patch conflict rebase', () => {
     // Content-first creation appends on the server, while the UI prepends.
     const server = { [field]: [old, added] }
     const { mergedValue } = reconcilePendingChanges(base, local, server)
-
     expect(mergedValue).toEqual(local)
     expect(server[field]).toEqual([old, added])
     expect(reconcilePendingChanges(base, local, mergedValue).mergedValue).toEqual(local)
@@ -75,7 +74,6 @@ describe('patch conflict rebase', () => {
         },
       ],
     }
-
     const { mergedValue } = reconcilePendingChanges(base, local, server)
     expect(mergedValue.characters).toEqual([
       { chaId: 'concurrent', chats: [] },

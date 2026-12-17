@@ -1,118 +1,28 @@
+import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte'
 import { syncMobileBackNavigationGuard } from '../mobileBackNavigation'
 
+const setting = settingGroup('acc')
 export const accessibilitySettingsItems: SettingItem[] = [
-  {
-    id: 'acc.confirmReroll',
-    type: 'check',
-    labelKey: 'confirmReroll',
-    bindKey: 'confirmReroll',
-    helpKey: 'confirmReroll',
-    keywords: ['reroll', 'regenerate', 'confirm', 'message'],
-  },
-  {
-    id: 'acc.confirmMessageDelete',
-    type: 'check',
-    labelKey: 'confirmMessageDelete',
-    bindKey: 'confirmMessageDelete',
-    helpKey: 'confirmMessageDelete',
-    keywords: ['delete', 'remove', 'confirm', 'message'],
-  },
-  {
-    id: 'acc.showPreviousChatSwipeButtons',
-    type: 'check',
-    labelKey: 'showPreviousChatSwipeButtons',
-    bindKey: 'showPreviousChatSwipeButtons',
-    helpKey: 'showPreviousChatSwipeButtons',
+  setting('check', 'confirmReroll', { keywords: ['reroll', 'regenerate', 'confirm', 'message'] }),
+  setting('check', 'confirmMessageDelete', { keywords: ['delete', 'remove', 'confirm', 'message'] }),
+  setting('check', 'showPreviousChatSwipeButtons', {
     keywords: ['previous', 'chat', 'swipe', 'alternate', 'greeting', 'message'],
-  },
-  {
-    id: 'acc.fixedChatTextarea',
-    type: 'check',
-    labelKey: 'fixedChatTextarea',
-    bindKey: 'fixedChatTextarea',
-    helpKey: 'fixedChatTextarea',
-    keywords: ['fixed', 'chat', 'textarea', 'input'],
-  },
-  {
-    id: 'acc.clickToEdit',
-    type: 'check',
-    labelKey: 'clickToEdit',
-    bindKey: 'clickToEdit',
-    helpKey: 'clickToEdit',
-    keywords: ['click', 'edit', 'message'],
-  },
-  {
-    id: 'acc.enableBlockPartialEdit',
-    type: 'check',
-    labelKey: 'enableBlockPartialEdit',
-    bindKey: 'enableBlockPartialEdit',
-    helpKey: 'enableBlockPartialEdit',
-    keywords: ['partial', 'edit', 'block', 'hover'],
-  },
-  {
-    id: 'acc.showInputActionBar',
-    type: 'check',
-    labelKey: 'showInputActionBar',
-    bindKey: 'showInputActionBar',
-    helpKey: 'showInputActionBar',
+  }),
+  setting('check', 'fixedChatTextarea', { keywords: ['fixed', 'chat', 'textarea', 'input'] }),
+  setting('check', 'clickToEdit', { keywords: ['click', 'edit', 'message'] }),
+  setting('check', 'enableBlockPartialEdit', { keywords: ['partial', 'edit', 'block', 'hover'] }),
+  setting('check', 'showInputActionBar', {
     keywords: ['input', 'action', 'bar', 'toolbar', 'copy', 'reset', 'expand', 'editor'],
-  },
-  {
-    id: 'acc.enableDragPartialEdit',
-    type: 'check',
-    labelKey: 'enableDragPartialEdit',
-    bindKey: 'enableDragPartialEdit',
-    helpKey: 'enableDragPartialEdit',
-    keywords: ['partial', 'edit', 'drag', 'selection'],
-  },
-  {
-    id: 'acc.botSettingAtStart',
-    type: 'check',
-    labelKey: 'botSettingAtStart',
-    bindKey: 'botSettingAtStart',
-    helpKey: 'botSettingAtStart',
-    keywords: ['bot', 'setting', 'start', 'open'],
-  },
-  {
-    id: 'acc.showMenuChatList',
-    type: 'check',
-    labelKey: 'showMenuChatList',
-    bindKey: 'showMenuChatList',
-    helpKey: 'showMenuChatList',
-    keywords: ['menu', 'chat', 'list', 'show'],
-  },
-  {
-    id: 'acc.goCharacterOnImport',
-    type: 'check',
-    labelKey: 'goCharacterOnImport',
-    bindKey: 'goCharacterOnImport',
-    helpKey: 'goCharacterOnImport',
-    keywords: ['character', 'import', 'navigate'],
-  },
-  {
-    id: 'acc.sideMenuRerollButton',
-    type: 'check',
-    labelKey: 'sideMenuRerollButton',
-    bindKey: 'sideMenuRerollButton',
-    helpKey: 'sideMenuRerollButton',
-    keywords: ['side', 'menu', 'reroll', 'button'],
-  },
-  {
-    id: 'acc.autoScrollToNewMessage',
-    type: 'check',
-    labelKey: 'autoScrollToNewMessage',
-    bindKey: 'autoScrollToNewMessage',
-    helpKey: 'autoScrollToNewMessage',
-    keywords: ['auto', 'scroll', 'new', 'message'],
-  },
-  {
-    id: 'acc.newMessageButtonStyle',
-    type: 'select',
-    labelKey: 'newMessageButtonStyle',
-    bindKey: 'newMessageButtonStyle',
-    helpKey: 'newMessageButtonStyle',
+  }),
+  setting('check', 'enableDragPartialEdit', { keywords: ['partial', 'edit', 'drag', 'selection'] }),
+  setting('check', 'botSettingAtStart', { keywords: ['bot', 'setting', 'start', 'open'] }),
+  setting('check', 'showMenuChatList', { keywords: ['menu', 'chat', 'list', 'show'] }),
+  setting('check', 'goCharacterOnImport', { keywords: ['character', 'import', 'navigate'] }),
+  setting('check', 'sideMenuRerollButton', { keywords: ['side', 'menu', 'reroll', 'button'] }),
+  setting('check', 'autoScrollToNewMessage', { keywords: ['auto', 'scroll', 'new', 'message'] }),
+  setting('select', 'newMessageButtonStyle', {
     options: {
       selectOptions: [
         { value: 'off', labelKey: 'newMessageButtonDisabled' },
@@ -124,64 +34,27 @@ export const accessibilitySettingsItems: SettingItem[] = [
         { value: 'top-bar', labelKey: 'newMessageButtonTopBar' },
       ],
     },
-  },
-  {
-    id: 'acc.stickyChatToolbar',
-    type: 'check',
-    labelKey: 'stickyChatToolbar',
-    bindKey: 'stickyChatToolbar',
-    helpKey: 'stickyChatToolbar',
+  }),
+  setting('check', 'stickyChatToolbar', {
     condition: ctx => getStickyChatToolbarVariant(ctx.db.theme) !== null,
     keywords: ['sticky', 'chat', 'toolbar', 'request', 'info', 'scroll'],
-  },
-  {
-    id: 'acc.chatLoadInitialPages',
-    type: 'slider',
-    labelKey: 'chatLoadInitialPages',
-    bindKey: 'chatLoadInitialPages',
-    helpKey: 'chatLoadInitialPages',
+  }),
+  setting('slider', 'chatLoadInitialPages', {
     options: { min: 10, max: 60, step: 1 },
     keywords: ['chat', 'load', 'initial', 'pages', 'scroll', 'message', 'count'],
-  },
-  {
-    id: 'acc.chatLoadAdditionalPages',
-    type: 'slider',
-    labelKey: 'chatLoadAdditionalPages',
-    bindKey: 'chatLoadAdditionalPages',
-    helpKey: 'chatLoadAdditionalPages',
+  }),
+  setting('slider', 'chatLoadAdditionalPages', {
     options: { min: 5, max: 30, step: 1 },
     keywords: ['chat', 'load', 'additional', 'pages', 'scroll', 'message', 'count'],
-  },
-  {
-    id: 'acc.createFolderOnBranch',
-    type: 'check',
-    labelKey: 'createFolderOnBranch',
-    bindKey: 'createFolderOnBranch',
-    helpKey: 'createFolderOnBranch',
-    keywords: ['create', 'folder', 'branch'],
-  },
-  {
-    id: 'acc.hamburgerButtonBottom',
-    type: 'check',
-    labelKey: 'hamburgerButtonBottom',
-    bindKey: 'hamburgerButtonBottom',
-    helpKey: 'hamburgerButtonBottom',
+  }),
+  setting('check', 'createFolderOnBranch', { keywords: ['create', 'folder', 'branch'] }),
+  setting('check', 'hamburgerButtonBottom', {
     keywords: ['hamburger', 'button', 'bottom', 'menu', 'sidebar', 'accessibility'],
-  },
-  {
-    id: 'acc.hideLeftBarCollapseButton',
-    type: 'check',
-    labelKey: 'hideLeftBarCollapseButton',
-    bindKey: 'hideLeftBarCollapseButton',
-    helpKey: 'hideLeftBarCollapseButton',
+  }),
+  setting('check', 'hideLeftBarCollapseButton', {
     keywords: ['left', 'bar', 'collapse', 'toggle', 'mobile', 'sidebar', 'hide'],
-  },
-  {
-    id: 'acc.scrollButtonType',
-    type: 'select',
-    labelKey: 'scrollButtonType',
-    bindKey: 'scrollButtonType',
-    helpKey: 'scrollButtonType',
+  }),
+  setting('select', 'scrollButtonType', {
     options: {
       selectOptions: [
         { value: 'four', labelKey: 'scrollButtonTypeFour' },
@@ -190,71 +63,19 @@ export const accessibilitySettingsItems: SettingItem[] = [
       ],
     },
     keywords: ['scroll', 'button', 'navigate', 'message'],
-  },
-  {
-    id: 'acc.showModelInSidebar',
-    type: 'check',
-    labelKey: 'showModelInSidebar',
-    bindKey: 'showModelInSidebar',
-    helpKey: 'showModelInSidebar',
-    keywords: ['sidebar', 'model', 'show', 'select'],
-  },
-  {
-    id: 'acc.showPresetInSidebar',
-    type: 'check',
-    labelKey: 'showPresetInSidebar',
-    bindKey: 'showPresetInSidebar',
-    helpKey: 'showPresetInSidebar',
-    keywords: ['sidebar', 'preset', 'show', 'select'],
-  },
-  {
-    id: 'acc.showPersonaInSidebar',
-    type: 'check',
-    labelKey: 'showPersonaInSidebar',
-    bindKey: 'showPersonaInSidebar',
-    helpKey: 'showPersonaInSidebar',
-    keywords: ['sidebar', 'persona', 'binding', 'show'],
-  },
-  {
-    id: 'acc.showModuleSidebar',
-    type: 'check',
-    labelKey: 'showModuleSidebar',
-    bindKey: 'showModuleSidebar',
-    helpKey: 'showModuleSidebar',
-    keywords: ['sidebar', 'module', 'show', 'select'],
-  },
-  {
-    id: 'acc.keiClipboard',
-    type: 'check',
-    labelKey: 'keiClipboard',
-    bindKey: 'keiClipboard',
-    helpKey: 'keiClipboard',
-    keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'],
-  },
-  {
-    id: 'acc.keepSessionAlive',
-    type: 'check',
-    labelKey: 'keepSessionAlive',
-    bindKey: 'keepSessionAlive',
-    helpKey: 'keepSessionAlive',
-    keywords: ['session', 'alive', 'sound', 'browser', 'background'],
-  },
-  {
-    id: 'acc.disableMobileBackNavigation',
-    type: 'check',
-    labelKey: 'disableMobileBackNavigation',
-    bindKey: 'disableMobileBackNavigation',
-    helpKey: 'disableMobileBackNavigation',
+  }),
+  setting('check', 'showModelInSidebar', { keywords: ['sidebar', 'model', 'show', 'select'] }),
+  setting('check', 'showPresetInSidebar', { keywords: ['sidebar', 'preset', 'show', 'select'] }),
+  setting('check', 'showPersonaInSidebar', { keywords: ['sidebar', 'persona', 'binding', 'show'] }),
+  setting('check', 'showModuleSidebar', { keywords: ['sidebar', 'module', 'show', 'select'] }),
+  setting('check', 'keiClipboard', { keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'] }),
+  setting('check', 'keepSessionAlive', { keywords: ['session', 'alive', 'sound', 'browser', 'background'] }),
+  setting('check', 'disableMobileBackNavigation', {
     keywords: ['mobile', 'browser', 'back', 'navigation', 'history', 'disable'],
     onChange: enabled => syncMobileBackNavigationGuard(Boolean(enabled), true),
-  },
-  {
-    id: 'acc.disableToggleBinding',
-    type: 'check',
-    labelKey: 'disableToggleBinding',
-    bindKey: 'disableToggleBinding',
+  }),
+  setting('check', 'disableToggleBinding', {
     options: { reverse: true },
-    helpKey: 'disableToggleBinding',
     keywords: ['sidebar', 'toggle', 'binding', 'chat', 'show'],
     onChange: disabled => {
       if (!disabled) {
@@ -262,13 +83,12 @@ export const accessibilitySettingsItems: SettingItem[] = [
         if (chat) loadTogglesFromChat(chat)
       }
     },
-  },
+  }),
 ]
 
 // The flat array above stays the source of truth and search index.
 const pick = (ids: string[]): SettingItem[] =>
   ids.map(id => accessibilitySettingsItems.find(i => i.id === id)).filter((i): i is SettingItem => !!i)
-
 export const accessibilityEditingItems = pick([
   'acc.confirmReroll',
   'acc.confirmMessageDelete',
@@ -298,9 +118,7 @@ export const accessibilityChatPanelItems = pick([
 ])
 
 export const accessibilityInputItems = pick(['acc.showMenuChatList', 'acc.sideMenuRerollButton'])
-
 export const accessibilityMenuBarItems = pick(['acc.hamburgerButtonBottom', 'acc.hideLeftBarCollapseButton'])
-
 export const accessibilityOtherItems = pick([
   'acc.botSettingAtStart',
   'acc.goCharacterOnImport',

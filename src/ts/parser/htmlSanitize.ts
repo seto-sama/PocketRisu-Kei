@@ -26,22 +26,14 @@ function shouldHideImages() {
 DOMPurify.addHook('uponSanitizeElement', (node: HTMLElement, data) => {
   if (data.tagName === 'iframe') {
     const src = node.getAttribute('src') || ''
-    if (!src.startsWith('https://www.youtube.com/embed/')) {
-      return node.parentNode.removeChild(node)
-    }
+    if (!src.startsWith('https://www.youtube.com/embed/')) return node.parentNode.removeChild(node)
   }
-  if (shouldHideImages()) {
-    hideElementImages(node, data.tagName)
-  }
+  if (shouldHideImages()) hideElementImages(node, data.tagName)
   if (data.tagName === 'img') {
     const loading = node.getAttribute('loading')
-    if (!loading) {
-      node.setAttribute('loading', 'lazy')
-    }
+    if (!loading) node.setAttribute('loading', 'lazy')
     const decoding = node.getAttribute('decoding')
-    if (!decoding) {
-      node.setAttribute('decoding', 'async')
-    }
+    if (!decoding) node.setAttribute('decoding', 'async')
   }
 })
 
@@ -88,21 +80,15 @@ function hideAttributeImage(node: Element, data: { attrName: string; attrValue: 
 }
 
 DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
-  if (shouldHideImages() && hideAttributeImage(node, data)) {
-    return
-  }
+  if (shouldHideImages() && hideAttributeImage(node, data)) return
   switch (data.attrName) {
     case 'class': {
       if (data.attrValue) {
         data.attrValue = data.attrValue
           .split(' ')
           .map(v => {
-            if (v.startsWith('hljs')) {
-              return v
-            }
-            if (v.startsWith('x-risu-')) {
-              return v
-            }
+            if (v.startsWith('hljs')) return v
+            if (v.startsWith('x-risu-')) return v
             return 'x-risu-' + v
           })
           .join(' ')
@@ -122,15 +108,12 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
 
 DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
   if (['IMG', 'SOURCE', 'VIDEO', 'AUDIO', 'STYLE'].includes(node.nodeName) && data.attrName === 'src') {
-    if (data.attrValue.startsWith('blob:')) {
-      data.forceKeepAttr = true
-    }
+    if (data.attrValue.startsWith('blob:')) data.forceKeepAttr = true
   }
 })
 
 DOMPurify.addHook('afterSanitizeAttributes', node => {
   if (node.nodeName.toLowerCase() !== 'a' || node.getAttribute('target') !== '_blank') return
-
   const rel = node.getAttribute('rel')?.split(/\s+/).filter(Boolean) ?? []
   for (const required of ['noopener', 'noreferrer']) {
     if (!rel.some(value => value.toLowerCase() === required)) rel.push(required)
@@ -180,9 +163,7 @@ export function trimMarkdown(data: string) {
   let cached = trimCache.get(cacheKey)
   if (cached === undefined) {
     cached = trimMarkdownUncached(data)
-    if (trimCache.size >= TRIM_CACHE_MAX) {
-      trimCache.delete(trimCache.keys().next().value!)
-    }
+    if (trimCache.size >= TRIM_CACHE_MAX) trimCache.delete(trimCache.keys().next().value!)
     trimCache.set(cacheKey, cached)
   }
   // Theme after caching so color schemes stay out of the cache key.
@@ -206,9 +187,7 @@ export function sanitizeOnboardingHtml(data: string) {
 
 function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfig = trimPurifyConfig) {
   // Most messages have no custom styles; skip building a DOM for them.
-  if (!data.includes('<risu-style')) {
-    return DOMPurify.sanitize(data, purifyConfig)
-  }
+  if (!data.includes('<risu-style')) return DOMPurify.sanitize(data, purifyConfig)
 
   // Swap only real elements so attribute text stays inert and decoded CSS skips the HTML parser.
   const sourceRoot = new DOMParser().parseFromString(data, 'text/html').body
@@ -219,7 +198,6 @@ function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfi
   while (data.includes(markerPrefix)) markerPrefix += '9'
   const markerSuffix = '8'.repeat(markerPrefix.length)
   const markerRegex = new RegExp(`(?:<span>)?${markerPrefix}(\\d{${indexWidth}})${markerSuffix}(?:</span>)?`, 'g')
-
   const replacements: ReturnType<typeof decodeStyleContent>[] = []
   for (const element of styleElements) {
     replacements.push(decodeStyleContent(element.textContent ?? ''))
@@ -228,13 +206,10 @@ function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfi
     placeholder.textContent = `${markerPrefix}${(replacements.length - 1).toString().padStart(indexWidth, '0')}${markerSuffix}`
     element.replaceWith(placeholder)
   }
-
   const sanitized = DOMPurify.sanitize(sourceRoot.innerHTML, purifyConfig)
   return sanitized.replace(markerRegex, (_marker, index: string) => {
     const decoded = replacements[Number(index)]
-    if (decoded?.css === undefined) {
-      return escapeHtml(decoded?.fallback ?? '')
-    }
+    if (decoded?.css === undefined) return escapeHtml(decoded?.fallback ?? '')
     // A literal </style is the only way out of the element once remounted.
     return `<style>${decoded.css.replaceAll(/<\/(?=style)/gi, '<\\/')}</style>`
   })
@@ -265,14 +240,10 @@ function decodeStyleRule<T extends CssAtRuleAST | CssDeclarationAST>(rule: T): T
       if (slt) {
         const parser = cssSelectorParser(root => {
           root.walkClasses(classes => {
-            if (!classes.value.startsWith('x-risu-')) {
-              classes.value = 'x-risu-' + classes.value
-            }
+            if (!classes.value.startsWith('x-risu-')) classes.value = 'x-risu-' + classes.value
           })
         })
-
         slt = parser.processSync(slt)
-
         rule.selectors[i] = '.chattext ' + slt
       }
     }
@@ -289,9 +260,7 @@ function decodeStyleRule<T extends CssAtRuleAST | CssDeclarationAST>(rule: T): T
     }
   }
   if (rule.type === 'import') {
-    if (rule.import.startsWith('data:')) {
-      rule.import = 'data:,'
-    }
+    if (rule.import.startsWith('data:')) rule.import = 'data:,'
   }
   return rule
 }
@@ -304,16 +273,9 @@ function decodeStyleContent(hexText: string): { css?: string; fallback?: string 
     const rules = ast.stylesheet.rules
     for (let i = 0; i < rules.length; i++) {
       rules[i] = decodeStyleRule(rules[i])
-      if (shouldHideImages()) {
-        hideStyleRuleImages(rules[i])
-      }
+      if (shouldHideImages()) hideStyleRuleImages(rules[i])
     }
-    return {
-      css: css.stringify(ast, {
-        indent: '',
-        compress: true,
-      }),
-    }
+    return { css: css.stringify(ast, { indent: '', compress: true }) }
   } catch (error) {
     return {
       fallback: DBState.db.returnCSSError ? `CSS ERROR: ${error}` : '',

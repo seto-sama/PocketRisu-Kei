@@ -164,7 +164,6 @@ it('receives compression progress before downloading', async () => {
   expect(new Headers(fetchMock.mock.calls[0][1].headers).get('risu-auth')).toBe('auth-token')
   expect(click).not.toHaveBeenCalled()
   expect(finished).toBe(false)
-
   const event = { stage: 'compressing', bytes: 10, totalBytes: 20, backupBytes: 105, label: '압축' }
   controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n'))
   await expect.poll(() => progress).toHaveBeenCalledWith(expect.objectContaining(event))
@@ -198,13 +197,11 @@ it('transfers file formats with authentication and preserves binary values', asy
   expect(sent.name).toBe(value.name)
   expect(new Uint8Array(sent.bytes)).toEqual(bytes)
   expect(new Headers(fetchMock.mock.calls[0][1].headers).get('risu-auth')).toBe('auth-token')
-
   fetchMock.mockResolvedValueOnce(new Response(encode(value)))
   const received = await storage.decodeFile('preset', bytes)
   expect(received).toMatchObject({ name: value.name, bytes: expect.any(Uint8Array) })
   expect(new Uint8Array((received as typeof value).bytes)).toEqual(bytes)
   expect(fetchMock.mock.calls[1][0]).toBe('/api/file-formats/preset/decode')
-
   fetchMock.mockResolvedValueOnce(new Response('{"code":"AUTH_REQUIRED"}', { status: 401 }))
   await expect(storage.decodeFile('save', bytes)).rejects.toMatchObject({ status: 401, code: 'AUTH_REQUIRED' })
 })
@@ -218,7 +215,6 @@ it('reads drive imports as authenticated files without starting a browser downlo
   expect(fetchMock.mock.calls[0][0]).toBe(`/api/drive/download?${new URLSearchParams({ path: '자료/한글 &.risum' })}`)
   expect(new Headers(fetchMock.mock.calls[0][1].headers).get('risu-auth')).toBe('auth-token')
   expect(click).not.toHaveBeenCalled()
-
   fetchMock.mockResolvedValueOnce(new Response('{"code":"AUTH_REQUIRED"}', { status: 401 }))
   await expect(storage.readDriveFile('private.risup')).rejects.toMatchObject({ status: 401, code: 'AUTH_REQUIRED' })
 })
@@ -236,7 +232,6 @@ it('carries folder merge comparisons, choices, and completed moves through the d
     code: 'DRIVE_MERGE_CONFLICT',
     details: plan,
   })
-
   const merge = { revision: plan.revision, choices: { [entry.path]: 'both' as const } }
   const result = { entry, moves: [{ from: 'source/a.txt', to: 'target/a (1).txt' }] }
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(result)))
@@ -251,7 +246,6 @@ it('carries folder merge comparisons, choices, and completed moves through the d
     merge,
     destination: '',
   })
-
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ entry })))
   expect(await storage.copyDriveEntry('source', 'target', 'overwrite', merge, '')).toEqual(entry)
   const [copyUrl, copyRequest] = fetchMock.mock.calls[2]
@@ -286,18 +280,15 @@ it('streams server backup entries as they arrive', async () => {
     .then(() => {
       finished = true
     })
-
   const encoder = new TextEncoder()
   controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
   await expect.poll(() => entries).toEqual([first])
   expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server')
   expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
   expect(finished).toBe(false)
-
   controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [second] } })}\n`))
   controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
   controller.close()
-
   await listing
   expect(entries).toEqual([first, second])
 })
@@ -378,10 +369,11 @@ describe('storage request integration', () => {
             chat: { id: 'chat', name: 'renamed', note: 'before' },
             messages: [],
           }),
-          { headers: cursorHeaders(3, true) },
+          {
+            headers: cursorHeaders(3, true),
+          },
         ),
       )
-
     const first = await storage.fetchChatState('character', 'chat')
     first!.chat.message[0].data = 'local edit'
     const updated = await storage.fetchChatState('character', 'chat', { chat: first!.baseline, sync: first!.sync })
@@ -399,7 +391,6 @@ describe('storage request integration', () => {
     const request = fetchMock.mock.calls[1][1] as RequestInit
     expect(new Headers(request.headers).get('x-chat-base-revision')).toBe('1')
     expect(new Headers(request.headers).get('x-chat-base-epoch')).toBe('server-session')
-
     const unchanged = await storage.fetchChatState('character', 'chat', {
       chat: updated!.baseline,
       sync: updated!.sync,
@@ -466,12 +457,10 @@ describe('storage request integration', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'AUTH_TOKEN_EXPIRED' }), { status: 401 }))
       .mockResolvedValueOnce(new Response(bytes))
     expect(new Uint8Array(await storage.getItem('assets/a.png'))).toEqual(bytes)
-
     expect(fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('risu-auth'))).toEqual([
       'expired',
       'fresh',
     ])
-
     fetchMock.mockClear()
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'AUTH_INVALID_PASSWORD' }), { status: 401 }))
     await expect(storage.getItem('assets/a.png')).rejects.toMatchObject({ code: 'AUTH_INVALID_PASSWORD' })
@@ -648,7 +637,6 @@ describe('NodeStorage entity transport', () => {
         },
       ),
     )
-
     await expect(storage.getEntityBootstrap()).resolves.toEqual({
       entries,
       initialized: true,
@@ -692,12 +680,10 @@ describe('NodeStorage entity transport', () => {
       unclassified: true,
     })
     const target = { kind: 'settings' }
-
     await storage.getEntityBootstrap()
     await storage.patchEntities({
       operations: [{ target, changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target) }],
     })
-
     expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
     expect(fetchMock.mock.calls[1][0]).toBe('/api/cosmos/batch')
     const readHeader = new Headers(fetchMock.mock.calls[0][1].headers).get('x-risu-plugin-storage-exclusion')!
@@ -723,7 +709,6 @@ describe('NodeStorage entity transport', () => {
         },
       ),
     )
-
     const database = { language: 'en', characters: [] }
     await expect(storage.initializeEntities(database, 0)).resolves.toEqual({
       success: false,

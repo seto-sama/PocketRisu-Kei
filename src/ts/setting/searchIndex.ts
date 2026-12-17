@@ -191,7 +191,6 @@ function routeLabel(route: SettingsRouteValue): string {
       return ''
   }
 }
-
 export interface SettingSearchResult {
   key: string
   label: string
@@ -209,9 +208,7 @@ function flattenItems(items: SettingItem[], ctx: SettingContext): SettingItem[] 
     if (!checkCondition(item, ctx)) continue
     if (item.type === 'accordion') {
       result.push(...flattenItems(item.options?.children ?? [], ctx))
-    } else if (item.type !== 'header') {
-      result.push(item)
-    }
+    } else if (item.type !== 'header') result.push(item)
   }
   return result
 }
@@ -236,7 +233,6 @@ export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSe
   const query = rawQuery.trim().toLowerCase()
   if (!query) return []
   const results: SettingSearchResult[] = []
-
   for (const source of declarativeSources) {
     for (const item of flattenItems(source.items, ctx)) {
       const label = getLabel(item)
@@ -260,7 +256,6 @@ export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSe
       })
     }
   }
-
   for (const entry of searchManifestEntries) {
     const label = entry.label()
     const help = entry.help?.()
@@ -277,7 +272,6 @@ export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSe
       rank,
     })
   }
-
   return results.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).slice(0, 30)
 }
 
@@ -322,7 +316,5 @@ function scrollToSettingAnchor(itemId: string, attempt = 0): void {
       duration: 1600,
       easing: 'ease-out',
     })
-  } else if (attempt < 40) {
-    requestAnimationFrame(() => scrollToSettingAnchor(itemId, attempt + 1))
-  }
+  } else if (attempt < 40) requestAnimationFrame(() => scrollToSettingAnchor(itemId, attempt + 1))
 }

@@ -6,7 +6,6 @@ export class DeltaSave<Snapshot, Result, Request = DeltaPatch> {
   private pending: { request: Request; snapshot: Snapshot } | null = null
   private send: (request: Request, snapshot: Snapshot) => Promise<Result>
   private acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>
-
   constructor(
     send: (request: Request, snapshot: Snapshot) => Promise<Result>,
     acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>,
@@ -14,15 +13,12 @@ export class DeltaSave<Snapshot, Result, Request = DeltaPatch> {
     this.send = send
     this.acknowledge = acknowledge
   }
-
   clear() {
     this.pending = null
   }
-
   get hasPending() {
     return this.pending !== null
   }
-
   async flush(): Promise<Result | undefined> {
     const pending = this.pending
     if (!pending) return
@@ -37,7 +33,6 @@ export class DeltaSave<Snapshot, Result, Request = DeltaPatch> {
       throw error
     }
   }
-
   async save(request: Request, snapshot: Snapshot): Promise<Result | undefined> {
     if (this.pending) throw new Error('Pending delta must be settled before creating a new save')
     this.pending = { request, snapshot }

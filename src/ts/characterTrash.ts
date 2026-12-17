@@ -20,7 +20,5 @@ export function restoreFromTrash(order: CharacterOrder, char: character) {
   const existing = order.find((entry): entry is folder => typeof entry !== 'string' && entry.id === saved.id)
   if (!existing) {
     order.push({ ...saved, data: [char.chaId] })
-  } else if (!existing.data.includes(char.chaId)) {
-    existing.data.push(char.chaId)
-  }
+  } else if (!existing.data.includes(char.chaId)) existing.data.push(char.chaId)
 }

@@ -15,132 +15,97 @@ export function registerUtilityCommands({
   registerFunction({
     name: 'fixnum',
     hint: 'Formats a number with the specified number of decimal places.',
-    callback: (str, matcherArg, args, _vars) => {
-      return Number(args[0]).toFixed(Number(args[1]))
-    },
+    callback: (str, matcherArg, args) => Number(args[0]).toFixed(Number(args[1])),
     alias: ['fixnumber'],
     description:
       'Rounds a number to the specified number of decimal places. Uses toFixed() method for consistent formatting.\n\nUsage:: {{fixnum::3.14159::2}} → 3.14',
   })
-
   registerFunction({
     name: 'unicodeencode',
     hint: 'Returns the UTF-16 code unit at the selected string index.',
-    callback: (str, matcherArg, args, _vars) => {
-      return args[0].charCodeAt(args[1] ? Number(args[1]) : 0).toString()
-    },
+    callback: (str, matcherArg, args) => args[0].charCodeAt(args[1] ? Number(args[1]) : 0).toString(),
     alias: ['unicode_encode'],
     description:
       'Returns the Unicode code point of a character at the specified index (default 0) in the string. Returns numeric code as string.\n\nUsage:: {{unicodeencode::A}} → 65',
   })
-
   registerFunction({
     name: 'unicodedecode',
     hint: 'Converts a decimal character code to a character.',
-    callback: (str, matcherArg, args, _vars) => {
-      return String.fromCharCode(Number(args[0]))
-    },
+    callback: (str, matcherArg, args) => String.fromCharCode(Number(args[0])),
     alias: ['unicode_decode'],
     description:
       'Converts a Unicode code point number back to its corresponding character. Inverse of unicodeencode.\n\nUsage:: {{unicodedecode::65}} → A',
   })
-
   registerFunction({
     name: 'u',
     hint: 'Converts a hexadecimal character code to a character.',
-    callback: (str, matcherArg, args, _vars) => {
-      return String.fromCharCode(parseInt(args[0], 16))
-    },
+    callback: (str, matcherArg, args) => String.fromCharCode(parseInt(args[0], 16)),
     alias: ['unicodedecodefromhex'],
     description:
       'Converts a hexadecimal Unicode code to its corresponding character. Useful for special characters and symbols.\n\nUsage:: {{u::41}} → A',
   })
-
   registerFunction({
     name: 'ue',
     hint: 'Converts a hexadecimal character code to a character.',
-    callback: (str, matcherArg, args, _vars) => {
-      return String.fromCharCode(parseInt(args[0], 16))
-    },
+    callback: (str, matcherArg, args) => String.fromCharCode(parseInt(args[0], 16)),
     alias: ['unicodeencodefromhex'],
     description:
       'Converts a hexadecimal Unicode code to its corresponding character. Alias for {{u}}.\n\nUsage:: {{ue::41}} → A',
   })
-
   registerFunction({
     name: 'hash',
     hint: 'Returns a deterministic seven-digit number derived from a string.',
-    callback: (str, matcherArg, args, _vars) => {
-      return (pickHashRand(0, args[0]) * 10000000 + 1).toFixed(0).padStart(7, '0')
-    },
-    alias: [],
+    callback: (str, matcherArg, args) => (pickHashRand(0, args[0]) * 10000000 + 1).toFixed(0).padStart(7, '0'),
     description:
       'Generates a deterministic 7-digit number based on the input string hash. Same input always produces the same output. Useful for consistent randomization.\n\nUsage:: {{hash::hello}} → 1234567',
   })
-
   registerFunction({
     name: 'randint',
     hint: 'Returns a random integer between the supplied bounds, inclusive.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       const min = Number(args[0])
       const max = Number(args[1])
-      if (isNaN(min) || isNaN(max)) {
-        return 'NaN'
-      }
+      if (isNaN(min) || isNaN(max)) return 'NaN'
       return (Math.floor(Math.random() * (max - min + 1)) + min).toString()
     },
-    alias: [],
     description:
       'Generates a random integer between min and max values (inclusive). Returns "NaN" if arguments are not valid numbers.\n\nUsage:: {{randint::1::10}} → random number 1-10',
   })
-
   registerFunction({
     name: 'dice',
     hint: 'Rolls the specified number of dice and returns their total.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       const notation = args[0].split('d')
       const num = Number(notation[0])
       const sides = Number(notation[1])
-      if (isNaN(num) || isNaN(sides)) {
-        return 'NaN'
-      }
+      if (isNaN(num) || isNaN(sides)) return 'NaN'
       let total = 0
       for (let i = 0; i < num; i++) {
         total += Math.floor(Math.random() * sides) + 1
       }
       return total.toString()
     },
-    alias: [],
     description:
       'Simulates dice rolling using standard RPG notation (XdY = X dice with Y sides each). Returns sum of all dice rolls.\n\nUsage:: {{dice::2d6}} → random number 2-12',
   })
-
   registerFunction({
     name: 'fromhex',
     hint: 'Converts a hexadecimal string to a decimal number.',
-    callback: (str, matcherArg, args, _vars) => {
-      return Number.parseInt(args[0], 16).toString()
-    },
-    alias: [],
+    callback: (str, matcherArg, args) => Number.parseInt(args[0], 16).toString(),
     description:
       'Converts a hexadecimal string to its decimal number equivalent. Parses base-16 input to base-10 output.\n\nUsage:: {{fromhex::FF}} → 255',
   })
-
   registerFunction({
     name: 'tohex',
     hint: 'Converts a decimal number to a hexadecimal string.',
-    callback: (str, matcherArg, args, _vars) => {
-      return Number.parseInt(args[0]).toString(16)
-    },
-    alias: [],
+    callback: (str, matcherArg, args) => Number.parseInt(args[0]).toString(16),
     description:
       'Converts a decimal number to its hexadecimal string representation. Parses base-10 input to base-16 output.\n\nUsage:: {{tohex::255}} → ff',
   })
-
   registerReusable({
     name: 'metadata',
     hint: 'Returns system or model metadata for a supported key.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       const db = getDatabase()
       switch (args[0].toLocaleLowerCase()) {
         case 'mobile': {
@@ -202,26 +167,20 @@ export function registerUtilityCommands({
         }
       }
     },
-    alias: [],
     description:
       'Returns various system and application metadata. Supported keys: mobile, local, node, version, language, modelname, etc. Returns error message for invalid keys.\n\nUsage:: {{metadata::version}}',
   })
-
   registerFunction({
     name: 'iserror',
     hint: 'Returns 1 if a string starts with error:, otherwise 0.',
-    callback: (str, matcherArg, args, _vars) => {
-      return args[0].toLocaleLowerCase().startsWith('error:') ? '1' : '0'
-    },
-    alias: [],
+    callback: (str, matcherArg, args) => (args[0].toLocaleLowerCase().startsWith('error:') ? '1' : '0'),
     description:
       'Checks if a string starts with "error:" (case-insensitive). Returns "1" if it\'s an error message, "0" otherwise. Useful for error handling.\n\nUsage:: {{iserror::Error: failed}} → 1',
   })
-
   registerFunction({
     name: 'xor',
     hint: 'Encodes a string with XOR obfuscation and Base64.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       const buf = new TextEncoder().encode(args[0])
       for (let i = 0; i < buf.length; i++) {
         buf[i] ^= 0xff
@@ -232,11 +191,10 @@ export function registerUtilityCommands({
     description:
       'Encrypts a string using XOR cipher with 0xFF key and encodes result as base64. Simple obfuscation method. Reversible with xordecrypt.\n\nUsage:: {{xor::hello}}',
   })
-
   registerFunction({
     name: 'xordecrypt',
     hint: 'Decodes and reverses the XOR/Base64 encoding.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       const buf = Buffer.from(args[0], 'base64')
       for (let i = 0; i < buf.length; i++) {
         buf[i] ^= 0xff
@@ -247,16 +205,12 @@ export function registerUtilityCommands({
     description:
       'Decrypts a base64-encoded XOR-encrypted string back to original text. Reverses the xor function using same 0xFF key.\n\nUsage:: {{xordecrypt::base64string}}',
   })
-
   registerFunction({
     name: 'crypt',
     hint: 'Shifts Unicode characters with a Caesar cipher.',
-    callback: (str, matcherArg, args, _vars) => {
+    callback: (str, matcherArg, args) => {
       let shift = args[1] ? Number(args[1]) : 32768
-      if (isNaN(shift)) {
-        shift = 32768
-      }
-
+      if (isNaN(shift)) shift = 32768
       let result = ''
       for (let i = 0; i < args[0].length; i++) {
         const charCode = args[0].charCodeAt(i)
@@ -265,9 +219,7 @@ export function registerUtilityCommands({
           continue
         }
         let shiftedCode = charCode + shift
-        if (shiftedCode > 65535) {
-          shiftedCode -= 65536
-        }
+        if (shiftedCode > 65535) shiftedCode -= 65536
         result += String.fromCharCode(shiftedCode)
       }
       return result

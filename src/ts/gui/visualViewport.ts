@@ -15,7 +15,6 @@ export function getVisualViewportBounds(): VisualViewportBounds {
   const left = viewport?.offsetLeft ?? 0
   const width = viewport?.width ?? window.innerWidth
   const height = viewport?.height ?? window.innerHeight
-
   return {
     top,
     left,

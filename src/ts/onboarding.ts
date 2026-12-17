@@ -34,12 +34,8 @@ export function createOnboardingQuestion(): OnboardingQuestion {
 
 export function getActiveOnboarding(char: character | undefined): CharacterOnboarding | null {
   const onboarding = char?.onboarding
-  if (!onboarding?.enabled) {
-    return null
-  }
-  if (onboarding.mode === 'html') {
-    return /\S/.test(onboarding.html ?? '') ? onboarding : null
-  }
+  if (!onboarding?.enabled) return null
+  if (onboarding.mode === 'html') return /\S/.test(onboarding.html ?? '') ? onboarding : null
   return onboarding.questions?.length > 0 ? onboarding : null
 }
 
@@ -50,14 +46,10 @@ export function readOnboardingVar(char: character, chat: Chat, varName: string):
 
 /** Multiple-choice answers are stored as a JSON array, the same format CBS array functions use. */
 export function parseMultipleValue(value: string | undefined): string[] {
-  if (!value) {
-    return []
-  }
+  if (!value) return []
   try {
     const parsed = JSON.parse(value)
-    if (Array.isArray(parsed)) {
-      return parsed.map(v => String(v))
-    }
+    if (Array.isArray(parsed)) return parsed.map(v => String(v))
   } catch {}
   return [value]
 }
@@ -73,22 +65,16 @@ export function getOptionValue(option: { label: string; value: string }): string
 export function readFormAnswers(char: character, chat: Chat, questions: OnboardingQuestion[]): Record<string, string> {
   const answers: Record<string, string> = {}
   for (const question of questions) {
-    if (!question.varName) {
-      continue
-    }
+    if (!question.varName) continue
     const value = readOnboardingVar(char, chat, question.varName)
-    if (value !== undefined) {
-      answers[question.varName] = value
-    }
+    if (value !== undefined) answers[question.varName] = value
   }
   return answers
 }
 
 export function isQuestionAnswered(question: OnboardingQuestion, answers: Record<string, string>): boolean {
   const value = answers[question.varName]
-  if (question.type === 'multiple') {
-    return parseMultipleValue(value).length > 0
-  }
+  if (question.type === 'multiple') return parseMultipleValue(value).length > 0
   return !!value && value.trim() !== ''
 }
 
@@ -97,28 +83,20 @@ export async function applyOnboardingAnswers(
   answers: Record<string, string>,
 ): Promise<boolean> {
   const origin = resolveTriggerOrigin(target)
-  if (!origin || origin.chat._placeholder) {
-    return false
-  }
+  if (!origin || origin.chat._placeholder) return false
   const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate }, onboardingDone: true }
   const entries = Object.entries(answers).filter(([varName]) => varName)
   for (const [varName, value] of entries) {
     setChatVarOf(chat, varName, value)
   }
-  if (!(await commitTriggerChat(target, chat))) {
-    return false
-  }
+  if (!(await commitTriggerChat(target, chat))) return false
   // Rendered messages and background HTML may read the new variables.
-  if (entries.length > 0) {
-    invalidateDisplay()
-  }
+  if (entries.length > 0) invalidateDisplay()
   return true
 }
 
 export function normalizeOnboarding(raw: unknown): CharacterOnboarding | undefined {
-  if (!raw || typeof raw !== 'object') {
-    return undefined
-  }
+  if (!raw || typeof raw !== 'object') return undefined
   const data = raw as Partial<CharacterOnboarding>
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const questions = Array.isArray(data.questions) ? data.questions : []

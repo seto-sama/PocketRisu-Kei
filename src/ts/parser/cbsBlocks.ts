@@ -4,28 +4,18 @@ import { risuEscape } from './cbsValues.ts'
 
 export const legacyBlockMatcher = (p1: string) => {
   const bn = p1.indexOf('\n')
-
-  if (bn === -1) {
-    return null
-  }
-
+  if (bn === -1) return null
   const logic = p1.substring(0, bn)
   const content = p1.substring(bn + 1)
   const statement = logic.split(' ', 2)
-
   switch (statement[0]) {
     case 'if': {
-      if (['', '0', '-1'].includes(statement[1])) {
-        return ''
-      }
-
+      if (['', '0', '-1'].includes(statement[1])) return ''
       return content.trim()
     }
   }
-
   return null
 }
-
 type blockMatch =
   | 'ignore'
   | 'parse'
@@ -47,18 +37,12 @@ export function blockStartMatcher(
 ): { type: blockMatch; type2?: string; funcArg?: string[]; mode?: string } {
   const getPreviewChatVar = (key: string) => matcherArg.variableOverrides?.chat?.[key] ?? env.getChatVar(key)
   const getPreviewGlobalVar = (key: string) => matcherArg.variableOverrides?.global?.[key] ?? env.getGlobalChatVar(key)
-
   if (p1.startsWith('#if')) {
     const statement = p1.split(' ', 2)
     const state = statement[1]
-    if (state === 'true' || state === '1') {
-      return {
-        type: p1.startsWith('#if_pure') ? 'ifpure' : 'parse',
-      }
-    }
+    if (state === 'true' || state === '1') return { type: p1.startsWith('#if_pure') ? 'ifpure' : 'parse' }
     return { type: 'ignore' }
   }
-
   if (p1.startsWith('#when')) {
     if (p1.startsWith('#when ')) {
       const statement = p1.split(' ', 2)
@@ -67,7 +51,6 @@ export function blockStartMatcher(
     } else if (p1.startsWith('#when::')) {
       const statement = p1.split('::').slice(1)
       let mode: 'normal' | 'keep' | 'legacy' = 'normal'
-
       const isTruthy = (s: string) => {
         return s === 'true' || s === '1'
       }
@@ -165,26 +148,17 @@ export function blockStartMatcher(
           }
         }
       }
-
       const truthy = isTruthy(statement[0])
-      if (mode === 'legacy') {
-        return { type: truthy ? 'parse' : 'ignore' }
-      }
+      if (mode === 'legacy') return { type: truthy ? 'parse' : 'ignore' }
       const type = truthy ? 'newif' : 'newif-falsy'
       return mode === 'keep' ? { type, type2: 'keep' } : { type }
     } else {
       return { type: 'newif-falsy' }
     }
   }
-  if (p1 === '#pure') {
-    return { type: 'pure' }
-  }
-  if (p1 === '#pure_display' || p1 === '#puredisplay') {
-    return { type: 'pure-display' }
-  }
-  if (p1 === '#code') {
-    return { type: 'normalize' }
-  }
+  if (p1 === '#pure') return { type: 'pure' }
+  if (p1 === '#pure_display' || p1 === '#puredisplay') return { type: 'pure-display' }
+  if (p1 === '#code') return { type: 'normalize' }
   if (p1.startsWith('#escape')) {
     const t2 = p1.substring(7).trim()
     const mode = t2 === '::keep' ? 'keep' : undefined
@@ -197,18 +171,13 @@ export function blockStartMatcher(
       mode = 'keep'
       t2 = t2.substring(7).trim()
     }
-    if (t2.startsWith('as ')) {
-      t2 = t2.substring(3).trim()
-    }
+    if (t2.startsWith('as ')) t2 = t2.substring(3).trim()
     return { type: 'each', type2: t2, mode }
   }
   if (p1.startsWith('#func')) {
     const statement = p1.split(' ')
-    if (statement.length > 1) {
-      return { type: 'function', funcArg: statement.slice(1) }
-    }
+    if (statement.length > 1) return { type: 'function', funcArg: statement.slice(1) }
   }
-
   return { type: 'nothing' }
 }
 
@@ -235,9 +204,7 @@ export function blockEndMatcher(p1: string, type: { type: blockMatch; type2?: st
       return trimLines(p1Trimmed)
     }
     case 'each': {
-      if (type.mode === 'keep') {
-        return p1
-      }
+      if (type.mode === 'keep') return p1
       return trimLines(p1Trimmed)
     }
     case 'ifpure': {
@@ -246,29 +213,17 @@ export function blockEndMatcher(p1: string, type: { type: blockMatch; type2?: st
     case 'newif':
     case 'newif-falsy': {
       const lines = p1.split('\n')
-
       if (lines.length === 1) {
         const elseIndex = p1.indexOf('{{:else}}')
-        if (type.type === 'newif') {
-          return elseIndex === -1 ? p1 : p1.substring(0, elseIndex)
-        }
+        if (type.type === 'newif') return elseIndex === -1 ? p1 : p1.substring(0, elseIndex)
         return elseIndex === -1 ? '' : p1.substring(elseIndex + 9)
       }
-
       const elseLine = lines.findIndex(v => {
         return v.trim() === '{{:else}}'
       })
-
-      if (elseLine !== -1 && type.type === 'newif') {
-        lines.splice(elseLine)
-      }
-      if (elseLine !== -1 && type.type === 'newif-falsy') {
-        lines.splice(0, elseLine + 1)
-      }
-      if (elseLine === -1 && type.type === 'newif-falsy') {
-        return ''
-      }
-
+      if (elseLine !== -1 && type.type === 'newif') lines.splice(elseLine)
+      if (elseLine !== -1 && type.type === 'newif-falsy') lines.splice(0, elseLine + 1)
+      if (elseLine === -1 && type.type === 'newif-falsy') return ''
       if (type.type2 !== 'keep') {
         while (lines.length > 0 && lines[0].trim() === '') {
           lines.shift()
@@ -279,7 +234,6 @@ export function blockEndMatcher(p1: string, type: { type: blockMatch; type2?: st
       }
       return lines.join('\n')
     }
-
     case 'normalize': {
       return p1Trimmed
         .replaceAll('\n', '')

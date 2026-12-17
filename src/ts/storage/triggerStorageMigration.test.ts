@@ -63,9 +63,7 @@ it.each([setDatabase, setDatabaseLite])(
         { id: 'absent' },
       ],
     } as unknown as Database
-
     install(database)
-
     expect(database.characters[0].triggerscript[0].effect[0].type).toBe('v2Header')
     expect(database.characters[0].triggerscript[1].effect[0]).toMatchObject({ type: 'v2SetVar', var: 'counter' })
     expect(database.modules[0].trigger[1].effect[0].type).toBe('v2GetLorebookCountNew')

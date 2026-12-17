@@ -6,11 +6,9 @@ export interface KeiClipboardEntry {
   createdAt: number
   pinned: boolean
 }
-
 export interface KeiClipboardCatalog {
   entries: KeiClipboardEntry[]
 }
-
 export interface PluginClipboardState {
   enabled: boolean
   hasText: boolean

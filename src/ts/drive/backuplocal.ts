@@ -72,7 +72,6 @@ export async function SaveSettingsOnlyBackup() {
     alertWait(language.backupSettingsOnlyEstimating, language.backupSettingsOnly)
     const estimate = await forageStorage.settingsBackupEstimate()
     alertClear()
-
     const baseBytes = estimate.dbBytes + estimate.pluginStorageBytes + estimate.baseAssets.bytes
     if (estimate.moduleAssets.count > 0) {
       const choice = await alertConfirmMulti(
@@ -90,21 +89,11 @@ export async function SaveSettingsOnlyBackup() {
       )
       if (choice !== 0 && choice !== 1) return
       includeModuleAssets = choice === 0
-    } else if (!(await alertConfirm(language.backupSettingsOnlyConfirm(formatBytes(baseBytes))))) {
-      return
-    }
-
-    await downloadLocalBackup({
-      mode: 'settings',
-      moduleAssets: includeModuleAssets,
-    })
+    } else if (!(await alertConfirm(language.backupSettingsOnlyConfirm(formatBytes(baseBytes))))) return
+    await downloadLocalBackup({ mode: 'settings', moduleAssets: includeModuleAssets })
     notifySuccess(
       language.browserDownloadStarted,
-      includeModuleAssets
-        ? undefined
-        : {
-            description: language.backupSettingsOnlyModuleAssetsSkipped,
-          },
+      includeModuleAssets ? undefined : { description: language.backupSettingsOnlyModuleAssetsSkipped },
     )
   } catch (error) {
     alertClear()
@@ -119,17 +108,9 @@ export async function SaveLocalBackupForUpstream() {
 
 export async function SavePartialLocalBackup() {
   const firstConfirm = await alertConfirm(language.partialBackupFirstConfirm)
-
-  if (!firstConfirm) {
-    return
-  }
-
+  if (!firstConfirm) return
   const secondConfirm = await alertConfirm(language.partialBackupSecondConfirm)
-
-  if (!secondConfirm) {
-    return
-  }
-
+  if (!secondConfirm) return
   await SaveLocalBackup({ mode: 'partial' })
 }
 

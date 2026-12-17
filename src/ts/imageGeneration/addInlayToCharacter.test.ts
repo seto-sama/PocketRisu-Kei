@@ -38,9 +38,7 @@ describe('addGeneratedInlayToCharacter', () => {
 
   it('sets the generated image as the icon and preserves the previous icon', async () => {
     const currentCharacter = createCharacter()
-
     const result = await addGeneratedInlayToCharacter('{{inlay::inlay-1}}', currentCharacter, 'icon')
-
     expect(result.name).toBe('generated-image')
     expect(currentCharacter.image).toBe('assets/generated.webp')
     expect(currentCharacter.ccAssets).toContainEqual({
@@ -58,9 +56,7 @@ describe('addGeneratedInlayToCharacter', () => {
         preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
       },
     })
-
     const additional = await addGeneratedInlayToCharacter('{{inlayeddata::inlay-1}}', currentCharacter, 'additional')
-
     expect(additional.name).toBe('Miku_smile')
     expect(currentCharacter.additionalAssets).toEqual([
       ['Miku_smile', 'assets/existing.webp', 'webp'],
@@ -90,12 +86,10 @@ describe('addChatInlaysToCharacterAssets', () => {
     mocks.saveAsset
       .mockReset()
       .mockImplementation(async (_bytes: Uint8Array, id: string, ext: string) => `assets/${id}.${ext}`)
-
     const added = await addChatInlaysToCharacterAssets(
       ['{{inlayed::a}} {{inlay::video}}', '{{inlayeddata::existing}} {{inlayed::b}}', '{{inlayed::a}}'],
       currentCharacter,
     )
-
     expect(added).toBe(2)
     expect(currentCharacter.additionalAssets.map(asset => asset[0])).toEqual(['existing', 'a', 'b'])
     expect(mocks.saveAsset).toHaveBeenCalledTimes(2)

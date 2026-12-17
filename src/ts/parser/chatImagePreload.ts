@@ -1,20 +1,9 @@
 import { DBState } from '../stores.svelte'
 import { replaceBrokenChatImage } from './imageNotice'
 
-type CachedImagePreload = {
-  promise: Promise<boolean>
-  settled: boolean
-}
-type RetainedImagePreload = {
-  image: HTMLImageElement
-  promise: Promise<boolean>
-  cancelLoad: () => void
-}
-type QueuedImageDecode = {
-  image: HTMLImageElement
-  resolve: () => void
-  reject: () => void
-}
+type CachedImagePreload = { promise: Promise<boolean>; settled: boolean }
+type RetainedImagePreload = { image: HTMLImageElement; promise: Promise<boolean>; cancelLoad: () => void }
+type QueuedImageDecode = { image: HTMLImageElement; resolve: () => void; reject: () => void }
 const imagePreloadCache = new Map<string, CachedImagePreload>()
 const retainedImagePreloads = new Map<string, RetainedImagePreload>()
 const priorityImageDecodeQueue: QueuedImageDecode[] = []
@@ -126,14 +115,12 @@ function loadImageElement(
 export function preloadImageUrl(url: string): Promise<boolean> {
   const normalizedUrl = url.trim()
   if (!normalizedUrl) return Promise.resolve(false)
-
   const cached = imagePreloadCache.get(normalizedUrl)
   if (cached) {
     imagePreloadCache.delete(normalizedUrl)
     imagePreloadCache.set(normalizedUrl, cached)
     return cached.promise
   }
-
   const promise = loadImageElement(new Image(), normalizedUrl)
   const entry: CachedImagePreload = { promise, settled: false }
   imagePreloadCache.set(normalizedUrl, entry)
@@ -166,7 +153,6 @@ export function clearRetainedImagePreloads() {
 export function retainImageUrl(url: string): Promise<boolean> {
   const normalizedUrl = url.trim()
   if (!normalizedUrl) return Promise.resolve(false)
-
   let entry = retainedImagePreloads.get(normalizedUrl)
   if (!entry) {
     const image = new Image()
@@ -181,7 +167,6 @@ export function retainImageUrl(url: string): Promise<boolean> {
     retainedImagePreloads.delete(normalizedUrl)
     retainedImagePreloads.set(normalizedUrl, entry)
   }
-
   trimRetainedImagePreloads()
   return entry.promise
 }

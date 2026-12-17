@@ -5,9 +5,7 @@ const CLIENT_ID_KEY = 'risu-client-id'
 const FLUSH_DELAY_MS = 500
 const DEDUPE_WINDOW_MS = 1000
 const MAX_BUFFER = 1000
-
 export type LogLevel = 'error' | 'warning' | 'info'
-
 export interface LogEntry {
   timestamp: number
   level: LogLevel
@@ -19,7 +17,6 @@ export interface LogEntry {
   clientId?: string
   userAgent?: string
 }
-
 export interface AddLogInput {
   level: LogLevel
   message: string
@@ -71,7 +68,6 @@ export function addLog(input: AddLogInput) {
       return
     }
   }
-
   const entry: LogEntry = {
     timestamp: now,
     level: input.level,
@@ -84,11 +80,7 @@ export function addLog(input: AddLogInput) {
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
   }
   buffer.push(entry)
-
-  if (buffer.length > MAX_BUFFER) {
-    buffer.splice(0, buffer.length - MAX_BUFFER)
-  }
-
+  if (buffer.length > MAX_BUFFER) buffer.splice(0, buffer.length - MAX_BUFFER)
   if (!flushTimer) flushTimer = setTimeout(flush, FLUSH_DELAY_MS)
 }
 
@@ -108,7 +100,6 @@ async function flush() {
   } catch {
     // Logging is best-effort; failed batches are discarded.
   }
-
   if (buffer.length > 0 && !flushTimer) {
     // Entries may arrive while the request is in flight.
     flushTimer = setTimeout(flush, FLUSH_DELAY_MS)

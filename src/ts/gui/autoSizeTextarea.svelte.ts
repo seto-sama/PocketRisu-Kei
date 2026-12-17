@@ -14,7 +14,6 @@ export function autoSizeTextarea(options: AutoSizeTextareaOptions) {
     options.text()
     const element = options.element()
     if (!element) return
-
     untrack(() => {
       const previousHeight = element.style.height
       element.style.height = '0px'

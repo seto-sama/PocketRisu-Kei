@@ -25,7 +25,6 @@ async function imageSourceToJpegDataUrl(src: string, quality: number): Promise<s
     URL.revokeObjectURL(objectUrl)
   }
 }
-
 interface ChatClipboardContent {
   html: string
   displayName: string
@@ -53,7 +52,6 @@ async function formatChatHtml({ html, displayName, isUserMessage, model, icon }:
   styleText('em', 'Italic', 'font-style: italic; ')
   styleText('strong', 'Bold', 'font-weight: bold; ')
   styleText('em strong, strong em', 'ItalicBold', 'font-weight: bold; font-style: italic; ')
-
   const images = new Map<string, string | null>()
   for (const img of doc.querySelectorAll('img')) {
     img.alt = `from ${PRODUCT_NAME}`
@@ -64,7 +62,6 @@ async function formatChatHtml({ html, displayName, isUserMessage, model, icon }:
     const data = images.get(url)
     if (data) img.src = data
   }
-
   let iconDataUrl = ''
   try {
     const src = icon ? await getFileSrc(icon) : ''
@@ -73,7 +70,6 @@ async function formatChatHtml({ html, displayName, isUserMessage, model, icon }:
   } catch (error) {
     console.error('Icon error:', error)
   }
-
   return `<div style="font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: ${root.getPropertyValue('--risu-theme-maintext')}; line-height: 1.6; max-width: 600px; margin: 1rem auto; background: ${root.getPropertyValue('--risu-theme-lightbg')}; border-radius: 12px; overflow: hidden;">
 <div style="padding: 20px;">
 <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; text-align: center;">

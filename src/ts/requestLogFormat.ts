@@ -2,7 +2,6 @@ import { parseSseEventBlock } from './preset/adapter/sse'
 import type { FetchLog } from './requestLogStore'
 
 const DEFAULT_OPEN_RESPONSE_EVENT = 'response.completed'
-
 const DETAIL_RESPONSE_EVENTS = new Set([
   'response.created',
   'response.in_progress',
@@ -16,17 +15,10 @@ const DETAIL_RESPONSE_EVENTS = new Set([
 ])
 
 export interface ResponseBodyDetails {
-  groups: Array<{
-    event: string
-    summary: string
-    readable: string
-    raw: string
-    defaultOpen: boolean
-  }>
+  groups: Array<{ event: string; summary: string; readable: string; raw: string; defaultOpen: boolean }>
   remainder: string
   rawRemainder: string
 }
-
 interface ParsedSseBlock {
   event: string | undefined
   data: { type?: unknown; delta?: unknown } | undefined
@@ -59,7 +51,6 @@ export function getResponseBodyDetails(log: Pick<FetchLog, 'response' | 'url' | 
     if (!trimmed) continue
     const parsed = parseReadableSseBlock(trimmed)
     const dataType = typeof parsed.data?.type === 'string' ? parsed.data.type : undefined
-
     const eventType =
       parsed.event && DETAIL_RESPONSE_EVENTS.has(parsed.event)
         ? parsed.event
@@ -74,7 +65,6 @@ export function getResponseBodyDetails(log: Pick<FetchLog, 'response' | 'url' | 
       remainderBlocks.push(parsed)
     }
   }
-
   if (detailBlocks.size === 0) return null
   return {
     groups: Array.from(detailBlocks, ([event, blocks]) => ({
@@ -108,7 +98,6 @@ function formatReadableSseBlocks(blocks: ParsedSseBlock[], showEventName: boolea
   if (!showEventName && blocks.length > 0 && blocks.every(block => typeof block.data?.delta === 'string')) {
     return blocks.map(block => block.data.delta).join('')
   }
-
   return blocks
     .map(block => {
       const content = block.data === undefined ? block.raw : formatReadableEventData(block.data)
@@ -123,28 +112,21 @@ function formatReadableEventData(data: unknown): string {
 
 function formatReadableValue(value: unknown, depth: number): string {
   if (typeof value === 'string') return formatReadableString(value, depth)
-  if (value === null || typeof value !== 'object') {
-    return JSON.stringify(value)
-  }
-
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
   const indent = '  '.repeat(depth)
   const childIndent = '  '.repeat(depth + 1)
   if (Array.isArray(value)) {
     if (value.length === 0) return '[]'
     return `[\n${value.map(item => `${childIndent}${formatReadableValue(item, depth + 1)}`).join(',\n')}\n${indent}]`
   }
-
   const entries = Object.entries(value)
   if (entries.length === 0) return '{}'
-  return `{\n${entries
-    .map(([key, item]) => `${childIndent}${JSON.stringify(key)}: ${formatReadableValue(item, depth + 1)}`)
-    .join(',\n')}\n${indent}}`
+  return `{\n${entries.map(([key, item]) => `${childIndent}${JSON.stringify(key)}: ${formatReadableValue(item, depth + 1)}`).join(',\n')}\n${indent}}`
 }
 
 function formatReadableString(value: string, depth: number): string {
   const normalized = value.replace(/\r\n|\r/g, '\n')
   if (!/[\n\t"\\]/.test(normalized)) return JSON.stringify(normalized)
-
   const contentIndent = '  '.repeat(depth + 1)
   return `|\n${normalized
     .split('\n')
@@ -159,7 +141,6 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
     chunks.every(chunk => chunk?.object === 'chat.completion.chunk') ||
     (isChatCompletionLog(log) && chunks.every(chunk => Array.isArray(chunk?.choices)))
   if (!isChatCompletionStream) return null
-
   const first = chunks[0]
   const choices = new Map<
     number,
@@ -173,7 +154,6 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
     }
   >()
   let usage: unknown
-
   for (const chunk of chunks) {
     if (chunk.usage) usage = chunk.usage
     for (const choice of chunk.choices ?? []) {
@@ -196,7 +176,6 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
       choices.set(index, item)
     }
   }
-
   return {
     id: first.id,
     object: 'chat.completion',
@@ -220,7 +199,6 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
     ...(usage ? { usage } : {}),
   }
 }
-
 interface StreamingToolCall {
   index?: number
   id?: string
@@ -266,7 +244,6 @@ function isChatCompletionLog(log: Pick<FetchLog, 'url' | 'body'>): boolean {
   try {
     if (new URL(log.url).pathname.includes('/chat/completions')) return true
   } catch {}
-
   try {
     return Array.isArray(JSON.parse(log.body)?.messages)
   } catch {

@@ -4,7 +4,6 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null
-
 export const pwaInstallState = $state({
   canInstall: false,
 })
@@ -19,10 +18,8 @@ export function initializePwaInstall() {
     deferredPrompt = null
     pwaInstallState.canInstall = false
   }
-
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
   window.addEventListener('appinstalled', handleAppInstalled)
-
   return () => {
     window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.removeEventListener('appinstalled', handleAppInstalled)
@@ -32,7 +29,6 @@ export function initializePwaInstall() {
 export async function requestPwaInstall() {
   const prompt = deferredPrompt
   if (!prompt) return
-
   deferredPrompt = null
   pwaInstallState.canInstall = false
   await prompt.prompt()

@@ -30,7 +30,6 @@ test('parses ChatML', () => {
       (role1, role2, content, sep) => {
         const input = `<|im_start|>${role1}${sep}${content}<|im_end|><|im_start|>${role2}${sep}${content}<|im_end|>`
         const result = parseChatML(input)
-
         expect(result).toHaveLength(2)
         // Whitespace immediately before an end token belongs to the content.
         expect(result).toEqual([
@@ -60,7 +59,6 @@ test('parses consecutive ChatML segments without ending tokens', () => {
       (role1, role2, content, sep) => {
         const input = `<|im_start|>${role1}${sep}${content}<|im_start|>${role2}${sep}${content}`
         const result = parseChatML(input)
-
         expect(result).toHaveLength(2)
         // In this case, since there's no <|im_end|>, trimming removes both ends
         expect(result).toEqual([
@@ -90,7 +88,6 @@ test('extracts thoughts', () => {
       thoughts: [],
     },
   ])
-
   fc.assert(
     fc.property(
       anythingNotToken.filter(s => s.length > 0),
@@ -98,7 +95,6 @@ test('extracts thoughts', () => {
       (thoughts, content) => {
         const input = `<|im_start|>assistant<|im_sep|><Thoughts>${thoughts}</Thoughts>${content}<|im_end|>`
         const result = parseChatML(input)
-
         expect(result).toHaveLength(1)
         expect(result?.[0]).toEqual({
           role: 'assistant',
@@ -121,7 +117,6 @@ test('defaults to user role if unknown prefix', () => {
       (prefix, content, sep) => {
         const input = `<|im_start|>${prefix}${sep}${content}<|im_end|>`
         const result = parseChatML(input)
-
         expect(result).toHaveLength(1)
         expect(result?.[0]).toEqual({
           role: 'user',
@@ -137,7 +132,6 @@ test('defaults to user role if unknown prefix', () => {
 test('handles empty segments', () => {
   const input = `<|im_start|><|im_start|><|im_start|>user<|im_sep|>Content<|im_end|>`
   const result = parseChatML(input)
-
   expect(result).toHaveLength(1)
   expect(result).toEqual([
     {
@@ -150,7 +144,6 @@ test('handles empty segments', () => {
 
 test('removes all <|im_end|> tokens from message content', () => {
   const input = `<|im_start|>user<|im_sep|>Before<|im_end|>Middle<|im_end|><|im_end|>`
-
   expect(parseChatML(input)).toEqual([
     {
       role: 'user',

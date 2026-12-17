@@ -17,12 +17,10 @@ export function reissueMessageIds(chat: Chat, sourceMessageIds: Iterable<string 
     if (message.chatId) idMap.set(message.chatId, next)
     message.chatId = next
   }
-
   const sourceIds = new Set<string>()
   for (const id of sourceMessageIds) {
     if (id) sourceIds.add(id)
   }
-
   if (chat.hypaV3Data?.summaries) {
     const before = chat.hypaV3Data.summaries.length
     chat.hypaV3Data.summaries = chat.hypaV3Data.summaries.flatMap(summary => {
@@ -45,20 +43,14 @@ export function reissueMessageIds(chat: Chat, sourceMessageIds: Iterable<string 
       delete chat.hypaV3Data.metrics
     }
   }
-
   if (chat.bookmarks) {
     chat.bookmarks = chat.bookmarks.flatMap(id => {
       const mapped = idMap.get(id)
       return mapped ? [mapped] : []
     })
   }
-  if (chat.bookmarkNames) {
-    chat.bookmarkNames = remapMessageKeyedRecord(chat.bookmarkNames, idMap)
-  }
-  if (chat.bookmarkTagIds) {
-    chat.bookmarkTagIds = remapMessageKeyedRecord(chat.bookmarkTagIds, idMap)
-  }
-
+  if (chat.bookmarkNames) chat.bookmarkNames = remapMessageKeyedRecord(chat.bookmarkNames, idMap)
+  if (chat.bookmarkTagIds) chat.bookmarkTagIds = remapMessageKeyedRecord(chat.bookmarkTagIds, idMap)
   return chat
 }
 

@@ -3,12 +3,9 @@ export function editDistance(a: string, b: string, cutoff = Infinity): number {
   const n = a.length
   const m = b.length
   if (Math.abs(n - m) > cutoff) return cutoff + 1
-
   if (cutoff < Math.max(n, m)) return boundedDistance(a, b, Math.floor(cutoff))
-
   const dp = new Array<number>(m + 1)
   for (let j = 0; j <= m; j++) dp[j] = j
-
   for (let i = 1; i <= n; i++) {
     let prev = dp[0]
     dp[0] = i
@@ -28,7 +25,6 @@ function boundedDistance(a: string, b: string, limit: number): number {
   const furthest = new Int32Array(2 * limit + 3)
   furthest.fill(-1)
   const target = a.length - b.length
-
   for (let edits = 0; edits <= limit; edits++) {
     const remaining = limit - edits
     const first = Math.max(-edits, target - remaining)

@@ -5,10 +5,8 @@ import { alertConfirm } from './alert.svelte'
 import { language } from '../lang'
 
 const MOBILE_BACK_GUARD_STATE = '__pocketRisuMobileBackGuard'
-
 type HistoryLike = Pick<History, 'back' | 'forward' | 'go' | 'pushState' | 'state'>
 type NavigationEventTarget = Pick<Window, 'addEventListener' | 'removeEventListener'>
-
 const USER_ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const
 
 function confirmLeavePage(): Promise<boolean> {
@@ -25,7 +23,6 @@ function isGuardState(state: unknown, guardId: string): boolean {
 
 function withGuardState(state: unknown, guardId: string): Record<string, unknown> {
   const existingState = typeof state === 'object' && state !== null ? (state as Record<string, unknown>) : {}
-
   return {
     ...existingState,
     [MOBILE_BACK_GUARD_STATE]: guardId,
@@ -48,18 +45,15 @@ export function createMobileBackNavigationGuard(
   let confirmationQueued = false
   let confirmationPending = false
   let leaveApproved = false
-
   const arm = () => {
     if (isGuardState(browserHistory.state, guardId)) return
     browserHistory.pushState(withGuardState(browserHistory.state, guardId), '', window.location.href)
   }
-
   const leave = () => {
     historyNavigationPending = 'leave'
     // Skip the guard and its same-page base only after explicit confirmation.
     browserHistory.go(-2)
   }
-
   const confirmLeave = async () => {
     confirmationQueued = false
     confirmationPending = true
@@ -72,7 +66,6 @@ export function createMobileBackNavigationGuard(
       confirmationPending = false
     }
   }
-
   const handlePopState = () => {
     // Programmatic history traversal must not dispatch another Escape.
     if (historyNavigationPending) {
@@ -86,12 +79,9 @@ export function createMobileBackNavigationGuard(
       if (active && leaveApproved) {
         // Wait for guard restoration if confirmation resolves during Escape handling.
         leave()
-      } else if (active && confirmationQueued) {
-        void confirmLeave()
-      }
+      } else if (active && confirmationQueued) void confirmLeave()
       return
     }
-
     if (!active) return
     const escapeConsumed = requestEscape()
     if (escapeConsumed || preventNavigation || confirmationPending) {
@@ -106,7 +96,6 @@ export function createMobileBackNavigationGuard(
     historyNavigationPending = 'pass-through'
     browserHistory.back()
   }
-
   const handleUserActivation = (event: Event) => {
     if (!event.isTrusted || !active || historyNavigationPending) return
     // Detect real activation even without UserActivation; touch/pen activates on release, mouse on press.
@@ -118,39 +107,32 @@ export function createMobileBackNavigationGuard(
     }
     arm()
   }
-
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
     if (!active || !preventNavigation || leaveApproved) return
     event.preventDefault()
     event.returnValue = ''
   }
-
   const setBeforeUnloadListening = (shouldListen: boolean) => {
     if (beforeUnloadListening === shouldListen) return
     beforeUnloadListening = shouldListen
-
     if (shouldListen) {
       eventTarget.addEventListener('beforeunload', handleBeforeUnload)
     } else {
       eventTarget.removeEventListener('beforeunload', handleBeforeUnload)
     }
   }
-
   eventTarget.addEventListener('popstate', handlePopState)
   for (const eventName of USER_ACTIVATION_EVENTS) {
     eventTarget.addEventListener(eventName, handleUserActivation, { capture: true, passive: true })
   }
-
   return {
     setEnabled(nextPreventNavigation: boolean, activatedByUser = false, nextActive = true) {
       preventNavigation = nextPreventNavigation
       setBeforeUnloadListening(nextActive && preventNavigation)
-
       if (active === nextActive) {
         if (active && !historyNavigationPending && (activatedByUser || hasUserActivation())) arm()
         return
       }
-
       active = nextActive
       if (active) {
         // Mobile browsers may skip pre-activation entries and close the tab; arm after real activation.
@@ -176,10 +158,7 @@ export function createMobileBackNavigationGuard(
 let mobileBackNavigationGuard: ReturnType<typeof createMobileBackNavigationGuard> | undefined
 
 export function syncMobileBackNavigationGuard(enabled: boolean, activatedByUser = false): void {
-  if (!mobileBackNavigationGuard) {
-    mobileBackNavigationGuard = createMobileBackNavigationGuard(window.history, window)
-  }
-
+  if (!mobileBackNavigationGuard) mobileBackNavigationGuard = createMobileBackNavigationGuard(window.history, window)
   const mobile = isMobile || isIOS()
   mobileBackNavigationGuard.setEnabled(enabled, activatedByUser, mobile)
 }

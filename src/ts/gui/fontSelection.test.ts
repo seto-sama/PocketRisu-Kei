@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { resolveLocalFontSelection } from './fontSelection'
 
 const families = [
@@ -7,54 +7,15 @@ const families = [
   { family: 'Example Thin', variableWeight: false },
 ]
 
-describe('resolveLocalFontSelection', () => {
-  it('resolves a local font with a numeric weight', () => {
-    expect(resolveLocalFontSelection('SUIT Variable 700', families)).toEqual({
-      family: '"SUIT Variable"',
-      weight: 700,
-    })
-  })
-
-  it('allows intermediate variable font weights and preserves fallbacks', () => {
-    expect(resolveLocalFontSelection('SUIT Variable 475, sans-serif', families)).toEqual({
-      family: '"SUIT Variable", sans-serif',
-      weight: 475,
-    })
-  })
-
-  it('uses the local family without forcing a weight', () => {
-    expect(resolveLocalFontSelection('suit variable', families)).toEqual({
-      family: '"SUIT Variable"',
-      weight: null,
-    })
-  })
-
-  it('preserves exact static family names', () => {
-    expect(resolveLocalFontSelection('DIN 2014', families)).toEqual({
-      family: '"DIN 2014"',
-      weight: null,
-    })
-    expect(resolveLocalFontSelection('Example Thin', families)).toEqual({
-      family: '"Example Thin"',
-      weight: null,
-    })
-  })
-
-  it('does not convert numeric suffixes for static families', () => {
-    expect(resolveLocalFontSelection('DIN 2014 600', families)).toEqual({
-      family: 'DIN 2014 600',
-      weight: null,
-    })
-  })
-
-  it('leaves unknown fonts and out-of-range weights unchanged', () => {
-    expect(resolveLocalFontSelection('Unknown Font 700', families)).toEqual({
-      family: 'Unknown Font 700',
-      weight: null,
-    })
-    expect(resolveLocalFontSelection('SUIT Variable 950', families)).toEqual({
-      family: 'SUIT Variable 950',
-      weight: null,
-    })
-  })
+it.each([
+  ['SUIT Variable 700', '"SUIT Variable"', 700],
+  ['SUIT Variable 475, sans-serif', '"SUIT Variable", sans-serif', 475],
+  ['suit variable', '"SUIT Variable"', null],
+  ['DIN 2014', '"DIN 2014"', null],
+  ['Example Thin', '"Example Thin"', null],
+  ['DIN 2014 600', 'DIN 2014 600', null],
+  ['Unknown Font 700', 'Unknown Font 700', null],
+  ['SUIT Variable 950', 'SUIT Variable 950', null],
+] as const)('resolves local font %s', (input, family, weight) => {
+  expect(resolveLocalFontSelection(input, families)).toEqual({ family, weight })
 })

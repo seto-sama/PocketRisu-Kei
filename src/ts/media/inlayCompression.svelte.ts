@@ -12,14 +12,7 @@ export type InlayCompressionStatus = {
   totalSaved: number
   error: string | null
 }
-
-export type InlayCompressionSettings = {
-  size: string
-  format: string
-  lossy: boolean
-  quality: number
-}
-
+export type InlayCompressionSettings = { size: string; format: string; lossy: boolean; quality: number }
 export const inlayCompressionState = $state<InlayCompressionStatus & { requesting: boolean }>({
   requesting: false,
   running: false,
@@ -43,7 +36,6 @@ function applyStatus({ running, current, total, compressed, skipped, totalSaved,
   const finished = awaitingResult && inlayCompressionState.running && !running
   Object.assign(inlayCompressionState, { running, current, total, compressed, skipped, totalSaved, error })
   if (!finished) return
-
   awaitingResult = false
   if (error) notifyError(`Error: ${error}`)
   else {

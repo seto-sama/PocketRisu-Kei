@@ -2,7 +2,6 @@ const JOLT_THRESHOLD = 20
 const JOLTS_PER_SHAKE = 3
 const SHAKE_WINDOW_MS = 1000
 const SHAKE_COOLDOWN_MS = 1500
-
 type MotionPermissionRequest = () => Promise<'granted' | 'denied'>
 
 function motionPermissionRequest(): MotionPermissionRequest | undefined {
@@ -30,7 +29,6 @@ export function installShakeGesture(onShake: () => void): () => void {
   let previous: { x: number; y: number; z: number } | null = null
   let jolts: number[] = []
   let cooldownUntil = 0
-
   const motion = (event: DeviceMotionEvent) => {
     const { x, y, z } = event.accelerationIncludingGravity ?? {}
     if (x == null || y == null || z == null) return
@@ -46,7 +44,6 @@ export function installShakeGesture(onShake: () => void): () => void {
     cooldownUntil = now + SHAKE_COOLDOWN_MS
     onShake()
   }
-
   window.addEventListener('devicemotion', motion)
   return () => window.removeEventListener('devicemotion', motion)
 }

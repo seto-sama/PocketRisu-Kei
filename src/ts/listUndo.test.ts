@@ -33,7 +33,6 @@ describe('removeWithUndo', () => {
     const greetings = mocks.db.characters[0].alternateGreetings
     await removeWithUndo([greetings], () => greetings.splice(0, 1), 'removed', 'confirm?')
     mocks.db.characters.reverse()
-
     expect(await undoLastAction()).toBe(true)
     expect(mocks.db.characters[1].alternateGreetings).toEqual(['one', 'two'])
     expect(mocks.db.characters[0].alternateGreetings).toEqual([])
@@ -62,7 +61,6 @@ describe('removeWithUndo', () => {
     mocks.db.botPresets[0].regex = mocks.db.presetRegex
     mocks.db.activePromptPresetId = 'p2'
     mocks.db.presetRegex = []
-
     expect(await undoLastAction()).toBe(true)
     expect(mocks.db.botPresets[0].regex).toEqual([{ comment: 'keep' }, { comment: 'drop' }])
     expect(mocks.db.presetRegex).toEqual([])
@@ -85,7 +83,6 @@ describe('removeWithUndo', () => {
     const lore = mocks.db.characters[0].globalLore
     await removeWithUndo([lore], () => lore.splice(0, 1), 'removed', 'confirm?')
     lore[0].key = 'edited'
-
     expect(await undoLastAction()).toBe(true)
     expect(mocks.db.characters[0].globalLore).toEqual([
       { id: 'x', key: 'x' },
@@ -97,7 +94,6 @@ describe('removeWithUndo', () => {
     mocks.db = { modules: [], characters: [] }
     const draft = ['x']
     mocks.confirm.mockResolvedValue(false)
-
     expect(await removeWithUndo([draft], () => draft.pop(), 'removed', 'confirm?')).toBe(false)
     expect(draft).toEqual(['x'])
     expect(await undoLastAction()).toBe(false)

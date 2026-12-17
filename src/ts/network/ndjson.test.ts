@@ -22,10 +22,8 @@ describe('NDJSON response helpers', () => {
     )
     const split = bytes.indexOf(0xed) + 1
     const response = responseFromChunks([bytes.subarray(0, split), bytes.subarray(split)])
-
     const messages = []
     for await (const message of readNdjson(response)) messages.push(message)
-
     expect(messages).toEqual([{ type: 'update', data: { name: '한글 🌸' } }, { type: 'done' }])
   })
 
@@ -43,11 +41,9 @@ describe('NDJSON response helpers', () => {
     const reading = readProgressiveJson(response, data => updates.push(data)).then(() => {
       finished = true
     })
-
     controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { filename: 'one.bin' } })}\n`))
     await expect.poll(() => updates).toEqual([{ filename: 'one.bin' }])
     expect(finished).toBe(false)
-
     controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
     controller.close()
     await reading
@@ -62,7 +58,6 @@ describe('NDJSON response helpers', () => {
     const response = responseFromChunks([
       encoder.encode(`${JSON.stringify({ type: 'update', data: { filename: 'one.bin' } })}\n`),
     ])
-
     await expect(readProgressiveJson(response, () => {})).rejects.toThrow('Failed to load data')
   })
 
@@ -91,7 +86,6 @@ describe('NDJSON response helpers', () => {
       message: 'backup missing',
       fallback: 'Failed to load data',
     })
-
     await expect(readProgressiveJson(response, () => {})).rejects.toThrow(expectedMessage)
     expect(canceled).toBe(true)
   })

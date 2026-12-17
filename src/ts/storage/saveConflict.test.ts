@@ -95,7 +95,6 @@ describe('save conflict choices', () => {
     const shown = waitForDialog(language.saveConflict.title)
     const pending = chooseSaveConflict(base, createDelta(base, local), server)
     const state = await shown
-
     expect(state.multiple).not.toBe(true)
     expect(state.items).toEqual([
       {
@@ -116,12 +115,10 @@ describe('save conflict choices', () => {
     const firstShown = waitForDialog('First comparison')
     const firstPending = chooseConflictComparison(comparison('First comparison'))
     const first = await firstShown
-
     const controller = new AbortController()
     const secondPending = chooseConflictComparison(comparison('Second comparison'), controller.signal)
     controller.abort()
     expect(saveConflictState.current?.title).toBe('First comparison')
-
     first.complete(['local'])
     await expect(firstPending).resolves.toEqual(['local'])
     await expect(secondPending).rejects.toBeInstanceOf(SaveConflictCancelledError)
@@ -136,7 +133,6 @@ describe('save conflict choices', () => {
     controller.abort()
     await expect(pending).rejects.toBeInstanceOf(SaveConflictCancelledError)
     expect(saveConflictState.current).toBeNull()
-
     const nextShown = waitForDialog('Multiple comparison')
     const nextPending = chooseConflictComparison({ ...comparison('Multiple comparison'), multiple: true })
     const next = await nextShown

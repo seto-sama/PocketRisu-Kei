@@ -16,7 +16,6 @@ describe('storage error details', () => {
     expect(json).toMatchObject({ operation: 'save', status: 500, serverMessage: 'disk full' })
     expect(json.message).toContain('HTTP 500')
     expect(json.message).toContain('disk full')
-
     const plain = await storageRequestError('save', new Response('unavailable\n' + 'x'.repeat(2000), { status: 503 }))
     expect(plain.serverMessage).toHaveLength(512)
     expect(plain.serverMessage).toMatch(/^unavailable x/)

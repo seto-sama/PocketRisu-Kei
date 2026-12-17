@@ -23,7 +23,6 @@ function run(mutations: Array<(s: any) => void>) {
     list: [{ v: 1 }, { v: 2 }],
     dict: { k1: 1 } as Record<string, any>,
   })
-
   let touchRuns = 0
   let snapRuns = 0
   const stop = $effect.root(() => {
@@ -39,7 +38,6 @@ function run(mutations: Array<(s: any) => void>) {
   flushSync()
   expect(touchRuns).toBe(1)
   expect(snapRuns).toBe(1)
-
   const steps: Array<{ touch: number; snap: number }> = []
   for (const m of mutations) {
     m(state)
@@ -157,7 +155,6 @@ describe('deepTouch — non-plain / inherited edge cases (P2 regressions)', () =
   test('non-plain toJSON() reading reactive state fires deepTouch and snapshot equally', () => {
     const side = $state({ v: 1 })
     const state = $state({ box: new Mirror(() => side.v) })
-
     let touchRuns = 0
     let snapRuns = 0
     const stop = $effect.root(() => {
@@ -172,10 +169,8 @@ describe('deepTouch — non-plain / inherited edge cases (P2 regressions)', () =
     })
     flushSync()
     const before = { t: touchRuns, s: snapRuns }
-
     side.v = 2 // change a value only toJSON() reaches
     flushSync()
-
     expect(touchRuns - before.t).toBe(snapRuns - before.s)
     stop()
   })
@@ -192,7 +187,6 @@ describe('deepTouch — non-plain / inherited edge cases (P2 regressions)', () =
     const obj = Object.create(proto)
     obj.safe = { v: 1 }
     const state = $state({ storage: obj as any })
-
     let threw = false
     const stop = $effect.root(() => {
       $effect(() => {

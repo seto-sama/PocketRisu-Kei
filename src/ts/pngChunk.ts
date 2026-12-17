@@ -7,7 +7,6 @@ import { blobToUint8Array } from './util'
 class StreamChunkWriter {
   private data: Uint8Array
   private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter
-
   constructor(data: Uint8Array, writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
     this.data = data
     this.writer = writer
@@ -19,28 +18,20 @@ class StreamChunkWriter {
     let pos = 8
     const data = this.data
     await this.pushData(data.slice(0, 8))
-
     while (pos < data.length) {
       const len = data[pos] * 0x1000000 + data[pos + 1] * 0x10000 + data[pos + 2] * 0x100 + data[pos + 3]
       const type = data.slice(pos + 4, pos + 8)
       const typeString = new TextDecoder().decode(type)
-      if (typeString === 'IEND') {
-        break
-      }
+      if (typeString === 'IEND') break
       if (typeString === 'tEXt') {
         const endPos = 12 + len + pos
         let key = ''
         while (data[pos + 8] !== 0) {
           key += String.fromCharCode(data[pos + 8])
           pos++
-          if (pos === endPos || key.length > 6) {
-            break
-          }
+          if (pos === endPos || key.length > 6) break
         }
-
-        if (key !== 'ccv3' && key !== 'chara') {
-          await this.pushData(data.slice(pos, endPos))
-        }
+        if (key !== 'ccv3' && key !== 'chara') await this.pushData(data.slice(pos, endPos))
         pos = endPos
       } else {
         await this.pushData(data.slice(pos, pos + 12 + len))
@@ -85,7 +76,6 @@ class StreamChunkWriter {
 
 export const PngChunk = {
   read: readPngText,
-
   readGenerator: async function* (
     data: File | Uint8Array | ReadableStream<Uint8Array>,
     arg: { checkCrc?: boolean; returnTrimed?: boolean } = {},
@@ -102,9 +92,7 @@ export const PngChunk = {
     const trimedData = new AppendableBuffer()
 
     function appendTrimed(data: Uint8Array) {
-      if (arg.returnTrimed) {
-        trimedData.append(data)
-      }
+      if (arg.returnTrimed) trimedData.append(data)
     }
 
     async function slice(start: number, end: number): Promise<Uint8Array> {
@@ -113,24 +101,15 @@ export const PngChunk = {
       } else {
         while (end > readableStreamData.length()) {
           const rs = await reader.read()
-          if (!rs.value && rs.done) {
-            return new Uint8Array(0)
-          }
-          if (!rs.value) {
-            continue
-          }
+          if (!rs.value && rs.done) return new Uint8Array(0)
+          if (!rs.value) continue
           readableStreamData.append(rs.value)
         }
         const data = readableStreamData.slice(start, end)
-
-        if (start - readableStreamData.deapended > 200000) {
-          readableStreamData.deappend(50000)
-        }
-
+        if (start - readableStreamData.deapended > 200000) readableStreamData.deappend(50000)
         return data
       }
     }
-
     await appendTrimed(await slice(0, 8))
     let pos = 8
     const size = data instanceof Uint8Array ? data.length : Infinity
@@ -144,9 +123,7 @@ export const PngChunk = {
         const dataPart = await slice(pos + 8 + len, pos + 12 + len)
         const crc = dataPart[0] * 0x1000000 + dataPart[1] * 0x10000 + dataPart[2] * 0x100 + dataPart[3]
         const crcCheck = crc32((await slice(pos + 4, pos + 8 + len)) as Buffer)
-        if (crc !== crcCheck) {
-          throw new Error('crc check failed')
-        }
+        if (crc !== crcCheck) throw new Error('crc check failed')
       }
       if (typeString === 'IEND') {
         await appendTrimed(await slice(pos, pos + 12 + len))
@@ -159,12 +136,9 @@ export const PngChunk = {
       }
       pos += 12 + len
     }
-    if (arg.returnTrimed) {
-      yield trimedData
-    }
+    if (arg.returnTrimed) yield trimedData
     return null
   },
-
   trim: (data: Uint8Array) => {
     let pos = 8
     const newData: Uint8Array[] = []
@@ -186,7 +160,6 @@ export const PngChunk = {
     newData.push(data.slice(pos))
     return Buffer.concat(newData)
   },
-
   write: async (
     data: Uint8Array,
     chunks: { [key: string]: string },
@@ -202,16 +175,12 @@ export const PngChunk = {
         newData.push(data)
       }
     }
-
     await pushData(data.slice(0, 8))
-
     while (pos < data.length) {
       const len = data[pos] * 0x1000000 + data[pos + 1] * 0x10000 + data[pos + 2] * 0x100 + data[pos + 3]
       const type = data.slice(pos + 4, pos + 8)
       const typeString = new TextDecoder().decode(type)
-      if (typeString === 'IEND') {
-        break
-      }
+      if (typeString === 'IEND') break
       if (typeString === 'tEXt') {
         pos += 12 + len
       } else {
@@ -251,7 +220,6 @@ export const PngChunk = {
         new Uint8Array([(crc / 0x1000000) % 0x100, (crc / 0x10000) % 0x100, (crc / 0x100) % 0x100, crc % 0x100]),
       )
     }
-
     if (options.writer) {
       await options.writer.close()
     } else {

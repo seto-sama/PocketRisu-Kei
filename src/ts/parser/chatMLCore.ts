@@ -4,12 +4,8 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
   const starter = '<|im_start|>'
   const seperator = '<|im_sep|>'
   const ender = '<|im_end|>'
-
   const trimedData = data.trim()
-  if (!trimedData.startsWith(starter)) {
-    return null
-  }
-
+  if (!trimedData.startsWith(starter)) return null
   return trimedData
     .split(starter)
     .filter(f => f !== '')
@@ -34,16 +30,13 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
         role = 'assistant'
         v = v.substring(10)
       }
-
       v = v.trim()
       v = v.replaceAll(ender, '')
-
       const thoughts: string[] = []
       v = v.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (_, p1) => {
         thoughts.push(p1)
         return ''
       })
-
       return {
         role: role,
         content: render(v),

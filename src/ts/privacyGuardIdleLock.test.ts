@@ -15,7 +15,6 @@ it('locks once after the idle period, counting input and busy work as activity',
   let busy = false
   const lock = vi.fn()
   startIdleLock({ getMinutes: () => 10, isBusy: () => busy, lock })
-
   vi.advanceTimersByTime(9 * minute)
   window.dispatchEvent(new KeyboardEvent('keydown'))
   vi.advanceTimersByTime(9 * minute)
@@ -24,7 +23,6 @@ it('locks once after the idle period, counting input and busy work as activity',
   busy = false
   vi.advanceTimersByTime(9 * minute)
   expect(lock).not.toHaveBeenCalled()
-
   vi.advanceTimersByTime(2 * minute)
   expect(lock).toHaveBeenCalledOnce()
   vi.advanceTimersByTime(30 * minute)

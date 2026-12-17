@@ -112,7 +112,6 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
     showChat(target)
   }, language.chatDeleted)
 }
-
 type MessageKey = keyof Message
 
 function pick(message: Message, keys: readonly MessageKey[]) {

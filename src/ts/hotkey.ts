@@ -51,41 +51,32 @@ export function initHotkey() {
     },
     true,
   )
-
   document.addEventListener('keydown', async event => {
     const activeElement = document.activeElement as HTMLElement | null
     const focusedTextEntry = isTextEntryElement(activeElement)
     if (event.defaultPrevented) return
     // Shift alone only types capitals, so it never turns text entry into a hotkey.
-    if (!event.ctrlKey && !event.altKey && !event.metaKey && focusedTextEntry) {
-      return
-    }
-
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && focusedTextEntry) return
     const database = getDatabase()
     const hotkeys = database?.hotkeys ?? defaultHotkeys
     let handled = false
-
     for (const hotkey of hotkeys) {
       if (!isSupportedHotkey(hotkey) || hotkey.action === 'undo') continue
       if (!hotkeyMatches(hotkey, event)) continue
       handled = runHotkeyAction(hotkey.action, event.target)
       if (handled) break
     }
-
     if (handled) {
       event.preventDefault()
       event.stopPropagation()
       return
     }
-
     if (event.key === 'Escape') {
       if (doingAlert() || document.querySelector('[aria-modal="true"][data-state="open"]')) {
         event.preventDefault()
         return
       }
-      if (requestDialogCloseAction()) {
-        event.preventDefault()
-      }
+      if (requestDialogCloseAction()) event.preventDefault()
     }
   })
 
@@ -211,10 +202,8 @@ export function findMostVisibleMessage(
   let bestMessage: HTMLElement | null = null
   let bestArea = 0
   let bestTop = Number.NEGATIVE_INFINITY
-
   for (const message of root.querySelectorAll<HTMLElement>('[data-chat-index]')) {
     if (!isEligible(message)) continue
-
     const rect = message.getBoundingClientRect()
     const visibleWidth = Math.max(0, Math.min(rect.right, viewport.right) - Math.max(rect.left, viewport.left))
     const visibleHeight = Math.max(0, Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top))
@@ -225,7 +214,6 @@ export function findMostVisibleMessage(
       rect.right <= viewport.right &&
       rect.bottom <= viewport.bottom &&
       rect.left >= viewport.left
-
     if (fullyVisible) {
       if (rect.bottom > fullyVisibleBottom) {
         fullyVisibleMessage = message
@@ -233,14 +221,12 @@ export function findMostVisibleMessage(
       }
       continue
     }
-
     if (visibleArea > bestArea || (visibleArea === bestArea && visibleArea > 0 && rect.top > bestTop)) {
       bestMessage = message
       bestArea = visibleArea
       bestTop = rect.top
     }
   }
-
   return fullyVisibleMessage ?? bestMessage
 }
 
@@ -256,7 +242,6 @@ function openVisibleMessageRequestLog(): boolean {
   const root = document.querySelector<HTMLElement>('[data-chat-scroll-root]')
   const chat = getCurrentChat()
   if (!root || !chat) return false
-
   const target = findMostVisibleMessage(root, element => {
     const index = Number(element.dataset.chatIndex)
     if (!Number.isInteger(index)) return false
@@ -266,7 +251,6 @@ function openVisibleMessageRequestLog(): boolean {
     return Object.keys(context.generationInfo).length > 0
   })
   if (!target) return false
-
   const index = Number(target.dataset.chatIndex)
   const message = chat.message[index]
   const context = resolveRequestDiagnosticContext(message, message.generationInfo)
@@ -291,7 +275,6 @@ export function getSidebarCharacterOrder(database: {
   const orderedIds = (database.characterOrder ?? []).flatMap(entry =>
     typeof entry === 'string' ? [entry] : (entry?.data ?? []),
   )
-
   return orderedIds.filter(id => characterIds.has(id))
 }
 
@@ -310,7 +293,6 @@ function selectAdjacentCharacter(direction: -1 | 1): boolean {
 export async function quickMenu() {
   const db = getDatabase()
   const showHypaV3 = db.hypaV3 && db.hypaV3Presets?.length > 1
-
   const items = [
     {
       label: language.modelPresetMenu,
@@ -346,7 +328,6 @@ export async function quickMenu() {
       },
     })
   }
-
   const selected = await alertSelect([...items.map(item => item.label), language.cancel])
   items[parseInt(selected)]?.select()
 }

@@ -82,7 +82,6 @@ export async function collectChatValues(owners: Owner[], field: Exclude<keyof Ch
   }
   return values
 }
-
 type Binding = ChatProjection['modelBinding']
 
 async function patchBinding(chaId: string, chatId: string, name: string, base: Binding, edited: Binding) {

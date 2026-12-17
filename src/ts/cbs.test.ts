@@ -44,7 +44,6 @@ describe('metadata CBS', () => {
         name: 'Bound Preset',
       }),
     })
-
     expect(matchers.get('metadata')!('', context, ['modelname'], null)).toBe('Bound Preset')
   })
 })

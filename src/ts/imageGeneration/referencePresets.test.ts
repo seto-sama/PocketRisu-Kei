@@ -23,9 +23,7 @@ describe('image reference presets', () => {
       ],
       imageReferencePresetIds: ['many', 'deleted', 'many'],
     } as unknown as ImageReferencePresetDatabase
-
     normalizeImageReferencePresetState(state, index => `Ref ${index}`)
-
     const [preset] = state.imageReferencePresets
     expect(preset).toMatchObject({ name: 'Ref 0', mode: 'reference', vibeReferences: [] })
     expect(preset.preciseReferences).toHaveLength(16)
@@ -77,9 +75,7 @@ describe('resolving enabled reference presets', () => {
     const presets = [precise('global', 10), precise('too-many', 7), precise('chat', 6)]
     const ids = getEnabledNAIReferencePresetIds(['global'], ['too-many', 'global', 'chat'])
     expect(ids).toEqual(['global', 'too-many', 'chat'])
-
     const resolved = resolveNAIReferencePresets(presets, ids, 'nai-diffusion-5-full')
-
     expect(resolved.appliedIds).toEqual(['global', 'chat'])
     expect(resolved.count).toBe(16)
     expect(resolved.preciseReferences).toEqual([...presets[0].preciseReferences, ...presets[2].preciseReferences])
@@ -89,9 +85,7 @@ describe('resolving enabled reference presets', () => {
     const empty = precise('empty')
     delete empty.preciseReferences[0].image
     const presets = [empty, vibe('vibe', 'v4-5full'), precise('precise')]
-
     const resolved = resolveNAIReferencePresets(presets, ['empty', 'vibe', 'precise'], 'nai-diffusion-4-5-full')
-
     expect(resolved).toMatchObject({
       mode: 'vibe',
       appliedIds: ['vibe'],
@@ -104,16 +98,13 @@ describe('resolving enabled reference presets', () => {
     'skips incompatible vibes without blocking precise references for %s',
     model => {
       const presets = [vibe('v4-only', 'v4full'), precise('style', 10)]
-
       const resolved = resolveNAIReferencePresets(presets, ['v4-only', 'style'], model)
-
       expect(resolved).toMatchObject({ mode: 'reference', appliedIds: ['style'], count: 10 })
     },
   )
 
   it('returns no references for a model that supports neither mode', () => {
     const presets = [vibe('vibe', 'v4full'), precise('style')]
-
     expect(resolveNAIReferencePresets(presets, ['vibe', 'style'], 'nai-diffusion-3')).toMatchObject({
       preciseReferences: [],
       vibeReferences: [],

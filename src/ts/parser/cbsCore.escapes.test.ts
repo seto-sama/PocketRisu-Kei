@@ -5,36 +5,10 @@ import { risuUnescape } from './cbsCore'
 
 const parse = (s: string): string => risuUnescape(risuChatParser(s))
 
-test('bo, bc', () => {
-  expect(parse('{{bo}}')).toBe('{{')
-  expect(parse('{{bc}}')).toBe('}}')
-})
-
-test('br', () => {
-  expect(parse('{{br}}')).toBe('\n')
-})
-
-test('cbr', () => {
-  expect(parse('{{cbr}}')).toBe('\\n')
-})
-
-test('decbo, decbc', () => {
-  expect(parse('{{decbo}}')).toBe('{')
-  expect(parse('{{decbc}}')).toBe('}')
-})
-
-test(';', () => {
-  expect(parse('{{;}}')).toBe(';')
-})
-
-test('()', () => {
-  expect(parse('{{(}}')).toBe('(')
-  expect(parse('{{)}}')).toBe(')')
-})
-
-test('<>', () => {
-  expect(parse('{{<}}')).toBe('&lt;')
-  expect(parse('{{>}}')).toBe('&gt;')
+test('literal delimiters, newlines and HTML escapes', () => {
+  expect(parse('{{bo}}{{bc}}{{decbo}}{{decbc}}')).toBe('{{}}{}')
+  expect(parse('{{br}}{{cbr}}')).toBe('\n\\n')
+  expect(parse('{{;}}{{(}}{{)}}{{<}}{{>}}')).toBe(';()&lt;&gt;')
 })
 
 test('#pure', () => {

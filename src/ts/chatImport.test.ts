@@ -45,11 +45,9 @@ describe('JSON chat import', () => {
         { name: 'Unopened chat', message: [] },
       ],
     })
-
     await importRisuChats(payload(), target)
     const firstImportIds = target.chats.map((chat: any) => chat.id)
     await importRisuChats(payload(), target)
-
     const ids = target.chats.map((chat: any) => chat.id)
     expect(new Set(ids).size).toBe(4)
     expect(ids).not.toContain('exported-id')
@@ -67,7 +65,6 @@ describe('JSON chat import', () => {
   it('remaps imported folders and bookmark tags', async () => {
     const target = makeCharacter()
     target.chatFolders.push({ id: 'folder-1', folded: false })
-
     await importRisuChats(
       {
         type: 'risuChat',
@@ -84,7 +81,6 @@ describe('JSON chat import', () => {
       },
       target,
     )
-
     const chat = target.chats[0]
     const messageId = chat.message[0].chatId
     expect(target.chatFolders[1].id).not.toBe('folder-1')

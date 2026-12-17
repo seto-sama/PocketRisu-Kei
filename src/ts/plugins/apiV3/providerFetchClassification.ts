@@ -5,7 +5,6 @@ export interface PluginProviderFetchOptions {
   body?: unknown
   headers?: unknown
 }
-
 export interface PluginProviderFetchClassification {
   generation: boolean
   /** Best-effort wire format so the server can project the plugin's response. */
@@ -128,21 +127,17 @@ export function classifyPluginProviderFetch(
 ): PluginProviderFetchClassification {
   const method = (options?.method ?? (options?.body === undefined ? 'GET' : 'POST')).toUpperCase()
   if (method !== 'POST') return { generation: false }
-
   const { hostname, pathname } = requestUrl(url)
   const generationEndpoint = isGenerationEndpoint(pathname)
   if (!workflowDependencyPlaceholder && !generationEndpoint && isAncillaryEndpoint(pathname)) {
     return { generation: false }
   }
   const text = requestBodyText(options?.body)
-  if (workflowDependencyPlaceholder && !text?.includes(workflowDependencyPlaceholder)) {
-    return { generation: false }
-  }
+  if (workflowDependencyPlaceholder && !text?.includes(workflowDependencyPlaceholder)) return { generation: false }
   const body = requestBodyObject(options?.body, text)
   if (!workflowDependencyPlaceholder && !generationEndpoint && !hasGenerationBodyShape(body)) {
     return { generation: false }
   }
-
   const headers = requestHeaders(options?.headers)
   const stream =
     body?.['stream'] === true ||

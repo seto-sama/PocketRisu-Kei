@@ -75,7 +75,6 @@ const HIDDEN_SELECTOR = [...HIDDEN_TAGS].join(',')
 const OPAQUE_TAGS = new Set([...HIDDEN_TAGS, 'pre'])
 // Controls in a copy would act twice; translate="no" elements stay with the translation.
 const NOT_COPIED_SELECTOR = 'button,input,select,textarea,[translate="no"]'
-
 const SOURCE_CLASS = 'x-risu-bilingual-source'
 const SOURCE_LINE_CLASS = 'x-risu-bilingual-line'
 const SOURCE_GLOSS_CLASS = 'x-risu-bilingual-gloss'
@@ -88,9 +87,7 @@ const PAIR_ATTRIBUTE = 'data-risu-bilingual-pair'
 const PAIR_SOURCE_ATTRIBUTE = 'data-risu-bilingual-source'
 const PAIR_TRANSLATION_ATTRIBUTE = 'data-risu-bilingual-translation'
 let pairCount = 0
-
 type Script = 'Latin' | 'Hangul' | 'Han' | 'Kana' | 'Cyrillic' | 'Arabic' | 'Other'
-
 const TARGET_SCRIPTS: Record<string, Script[]> = {
   ko: ['Hangul'],
   ja: ['Kana', 'Han'],
@@ -100,9 +97,7 @@ const TARGET_SCRIPTS: Record<string, Script[]> = {
   uk: ['Cyrillic'],
   fa: ['Arabic'],
 }
-
 type Role = 'heading' | 'prose' | 'container'
-
 interface Unit {
   node: Node
   tag: string
@@ -114,12 +109,10 @@ interface Unit {
   kept: string[]
   segment?: { block: Element; lineBreak: Element | null; last: boolean }
 }
-
 interface Context {
   targetScripts: Script[] | null
   scriptShares: Map<string, number>
 }
-
 type Step =
   | { kind: 'pair'; source: Unit[]; translated: Unit[] }
   | { kind: 'source'; source: Unit }
@@ -188,7 +181,6 @@ function align(source: Unit[], translated: Unit[]): Step[] {
   steps.push(...alignGap(source.slice(i), translated.slice(j)))
   return steps
 }
-
 interface Pin {
   source: number
   start: number
@@ -243,7 +235,6 @@ function alignGap(source: Unit[], translated: Unit[]): Step[] {
     const other = side === 'source' ? translated : source
     const unmatched = new Set(units.filter(unit => !other.some(candidate => compatible(unit, candidate))))
     if (!unmatched.size) continue
-
     const remaining = units.filter(unit => !unmatched.has(unit))
     const steps = side === 'source' ? alignGap(remaining, translated) : alignGap(source, remaining)
     const merged: Step[] = []
@@ -438,7 +429,6 @@ function pairDialogue(source: Element, translated: Element): boolean {
   const sourceDialogue = sourceRuns.filter(run => run.dialogue)
   const translatedDialogue = translatedRuns.filter(run => run.dialogue)
   if (!sourceDialogue.length || sourceDialogue.length !== translatedDialogue.length) return false
-
   translatedDialogue.forEach((run, index) =>
     glossDialogue(run.nodes[0] as Element, sourceDialogue[index].nodes[0] as Element),
   )
@@ -689,9 +679,7 @@ function dominantScript(text: string): Script | null {
 
 function scriptOf(character: string): Script | null {
   const code = character.charCodeAt(0)
-  if (code < 128) {
-    return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? 'Latin' : null
-  }
+  if (code < 128) return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? 'Latin' : null
   if (!/\p{Letter}/u.test(character)) return null
   if (/\p{Script=Latin}/u.test(character)) return 'Latin'
   if (/\p{Script=Hangul}/u.test(character)) return 'Hangul'
@@ -835,12 +823,10 @@ function markAsSource(node: Node): Node {
   wrapper.append(node)
   return wrapper
 }
-
 export interface TextPosition {
   node: Text
   offset: number
 }
-
 export interface BilingualBlockPart {
   text: string
   // Null when the block shows no source of its own, as when the translation already holds it.
@@ -887,12 +873,10 @@ export function bilingualBlockParts(block: Element): BilingualBlockPart[] {
   if (pairedTranslation) parts.push({ text: pairedTranslation, start: translationStart })
   return parts
 }
-
 export interface BilingualSelection {
   original: string
   translation: string
 }
-
 interface SelectedText {
   text: string
   block: Element | null
@@ -907,7 +891,6 @@ export function splitBilingualSelection(range: Range): BilingualSelection {
   const ancestor = range.commonAncestorContainer
   const root = ancestor.nodeType === Node.ELEMENT_NODE ? ancestor : ancestor.parentNode
   if (!root) return { original: '', translation: '' }
-
   const original: SelectedText[] = []
   const translation: SelectedText[] = []
   const seenPairs = new Set<string>()
@@ -916,7 +899,6 @@ export function splitBilingualSelection(range: Range): BilingualSelection {
     const isBreak = node instanceof Element && node.localName === 'br'
     if (!(node instanceof Text) && !isBreak) continue
     if (!range.intersectsNode(node) || node.parentElement?.closest(HIDDEN_SELECTOR)) continue
-
     const pairHolder = node.parentElement?.closest(`[${PAIR_ATTRIBUTE}]`)
     if (pairHolder) {
       const id = pairHolder.getAttribute(PAIR_ATTRIBUTE)!
@@ -934,7 +916,6 @@ export function splitBilingualSelection(range: Range): BilingualSelection {
       continue
     }
     if (node.parentElement?.closest(`.${SOURCE_GLOSS_CLASS}`)) continue
-
     let text = '\n'
     if (node instanceof Text) {
       const end = node === range.endContainer ? range.endOffset : node.data.length

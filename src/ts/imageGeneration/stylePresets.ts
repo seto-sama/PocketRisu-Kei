@@ -5,7 +5,6 @@ import type { loreBook } from '../storage/database.svelte'
 export const IMAGE_STYLE_PRESET_MODULE_NAMESPACE = 'Kei_Img_Preset'
 const IMAGE_STYLE_PRESET_MODULE_NAME = '그림체 프리셋'
 export const IMAGE_STYLE_PRESET_PREFIX = '프리셋 '
-
 export interface ImageStylePresetEntry {
   id: string
   moduleId: string
@@ -15,12 +14,10 @@ export interface ImageStylePresetEntry {
   content: string
   lorebookFolder?: string
 }
-
 interface ImageGenerationBindingDatabase {
   imageGenerationPresets: { id: string }[]
   imageGenerationPresetId: number
 }
-
 interface ImageStylePresetDatabase {
   modules: RisuModule[]
 }
@@ -121,12 +118,7 @@ export function createImageStylePreset(
   name: string,
   positive: string,
   negative: string,
-  target: {
-    moduleId?: string
-    lorebookFolder?: string
-    imageGenerationPresetId?: string
-    preamble?: string
-  } = {},
+  target: { moduleId?: string; lorebookFolder?: string; imageGenerationPresetId?: string; preamble?: string } = {},
 ): ImageStylePresetEntry {
   const module = db.modules.find(item => item.id === target.moduleId) ?? ensureImageStylePresetModule(db)
   module.lorebook ??= []

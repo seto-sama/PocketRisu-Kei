@@ -14,7 +14,6 @@ export interface ImageReferencePresetDatabase {
   imageReferencePresetTags?: PresetTag[]
   imageReferencePresetIds: string[]
 }
-
 type ImageReferencePresetCollection = Pick<
   ImageReferencePresetDatabase,
   'imageReferencePresets' | 'imageReferencePresetIds'

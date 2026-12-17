@@ -21,7 +21,6 @@ describe('translateStackTrace', () => {
   it('maps named and unnamed frames, preserves unmapped frames, and shares the map fetch', async () => {
     fetchMock.mockResolvedValue(Response.json(sourceMap))
     const unmapped = '    at unknown (https://app.example.test/assets/synthetic.js:3:0)'
-
     expect(
       await translateStackTrace(`Error: synthetic failure
     at compiled (https://app.example.test/assets/synthetic.js:1:0)
@@ -43,13 +42,11 @@ ${unmapped}`,
   ] as const)('preserves the original stack for a %s', async (_label, response) => {
     fetchMock.mockResolvedValue(response())
     const stackTrace = 'Error: synthetic failure\n    at compiled (https://app.example.test/assets/synthetic.js:1:0)'
-
     expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
   })
 
   it('skips fetching when no frame has an HTTP JavaScript source', async () => {
     const stackTrace = 'Error: synthetic failure\n    at originalFunction (webpack-internal://src/synthetic.ts:1:0)'
-
     expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
     expect(fetchMock).not.toHaveBeenCalled()
   })

@@ -44,9 +44,7 @@ export const bundledSounds: Record<string, string> = {
 export const bundledSoundIds = Object.keys(bundledSounds)
 
 export async function resolveSoundUrl(value: string | undefined): Promise<string> {
-  if (!value) {
-    return bundledSounds.silent
-  }
+  if (!value) return bundledSounds.silent
   if (value.startsWith('assets/')) {
     const url = await getFileSrc(value)
     return url || bundledSounds.default

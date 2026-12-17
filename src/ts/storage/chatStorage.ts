@@ -71,9 +71,7 @@ export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     return isChatStub(c) ? stubToPlaceholder(c) : (c as Chat)
   })
 }
-
 export type ChatHydrationFailure = 'missing' | 'error'
-
 const hydrationFailures = new SvelteMap<string, ChatHydrationFailure>()
 export const chatHydrationFailures: ReadonlyMap<string, ChatHydrationFailure> = hydrationFailures
 
@@ -84,11 +82,8 @@ function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | nu
 
 // Suppress dirty tracking until hydration and its reactive updates finish.
 const hydrationInFlight = new Set<string>()
-
 const hydrationPromises = new Map<string, Promise<Chat | null>>()
-
 export type ChatPreview = { messages: Message[]; offset: number }
-
 const previews = new SvelteMap<string, ChatPreview>()
 export const chatPreviews: ReadonlyMap<string, ChatPreview> = previews
 
@@ -102,11 +97,7 @@ export async function loadChatPreview(chaId: string, chatId: string, count: numb
   previews.set(key, tail)
   return true
 }
-export type FetchedChatState = {
-  etag?: string
-  isCurrent: () => boolean
-}
-
+export type FetchedChatState = { etag?: string; isCurrent: () => boolean }
 const fetchedChats = new WeakMap<Chat, FetchedChatState>()
 const chatSaveQueues = new Map<string, Promise<unknown>>()
 const chatDeltaSaves = new Map<string, DeltaSave<ChatCommitSnapshot, { etag: string }>>()
@@ -183,9 +174,7 @@ export async function saveChatToServer(
   chat: Chat,
   options?: { getChat?: () => Chat | undefined; tracked?: boolean },
 ): Promise<void> {
-  if (chat.id !== chatId) {
-    throw new Error('Chat save target does not match the payload id')
-  }
+  if (chat.id !== chatId) throw new Error('Chat save target does not match the payload id')
   const key = chatKey(chaId, chatId)
   await queueChatSave(key, async () => {
     const getChat = options?.getChat ?? (() => chat)
@@ -278,7 +267,6 @@ export function setChatServerEtag(chaId: string, chatId: string, etag: string): 
 export function isHydrating(chaId: string, chatId: string): boolean {
   return hydrationInFlight.has(chatKey(chaId, chatId))
 }
-
 type ChatOwner = { chaId: string; chats: Chat[] }
 
 export function unloadInactiveChat(character: ChatOwner, chatId: string) {
@@ -295,16 +283,12 @@ export async function ensureChatHydrated(character: ChatOwner, index: number): P
   const slot = character.chats[index]
   if (!slot) return null
   if (!slot._placeholder) return slot
-
   const chatId = slot.id
   if (!chatId) return null
   const key = chatKey(chaId, chatId)
-
   const existing = hydrationPromises.get(key)
   if (existing) return existing
-
   setChatHydrationFailure(key, null)
-
   const promise = (async () => {
     hydrationInFlight.add(key)
     try {
@@ -319,7 +303,6 @@ export async function ensureChatHydrated(character: ChatOwner, index: number): P
         console.error(`[chatStorage] hydrate failed: chat not found on server (${key})`)
         return null
       }
-
       await new Promise<void>(r => requestAnimationFrame(() => r()))
 
       // Resolve against the live array: deleting or moving a chat replaces it.
@@ -329,12 +312,8 @@ export async function ensureChatHydrated(character: ChatOwner, index: number): P
         console.warn(`[chatStorage] hydrate skipped: chat removed before apply (${key})`)
         return null
       }
-
       const currentSlot = chats[currentIndex]
-      if (!currentSlot?._placeholder) {
-        return currentSlot
-      }
-
+      if (!currentSlot?._placeholder) return currentSlot
       chats[currentIndex] = full
 
       // Keep suppression through Svelte's next update.
@@ -346,7 +325,6 @@ export async function ensureChatHydrated(character: ChatOwner, index: number): P
       previews.delete(key)
     }
   })()
-
   hydrationPromises.set(key, promise)
   return promise
 }

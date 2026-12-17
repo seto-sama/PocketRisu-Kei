@@ -53,13 +53,10 @@ vi.mock('./process/revenant/workflow', () => ({
 class MockWebSocket {
   onmessage: ((event: MessageEvent) => void) | null = null
   onclose: (() => void) | null = null
-
   constructor() {
     state.socketInstances.push(this)
   }
-
   close() {}
-
   receive(data: unknown) {
     this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)
   }
@@ -136,21 +133,17 @@ it('saves lorebook edits without reconciling, while external invalidations still
     await expect.poll(() => state.socketInstances).toHaveLength(1)
     const live = await fetchChatFromServer('character', 'room')
     expect(live).not.toBeNull()
-
     const lore = live!.localLore[0]
     lore.content = 'after'
     await saveChatToServer('character', 'room', live!)
-
     expect(state.chat.localLore[0].content).toBe('after')
     await vi.runAllTimersAsync()
     expect(state.reconcileServerDatabase).not.toHaveBeenCalled()
-
     state.socketInstances[0].receive({
       type: 'database-invalidated',
       chats: [{ characterId: 'character', chatId: 'room' }],
     })
     await vi.runAllTimersAsync()
-
     expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(['character\u0000room']), false, new Set(), {
       entities: [],
       reconnect: false,
@@ -169,14 +162,12 @@ it('keeps a pushed compression status over an older status snapshot', async () =
       }),
   )
   vi.stubGlobal('fetch', statusFetch)
-
   const stop = startSyncReceiver()
   try {
     await expect.poll(() => state.socketInstances).toHaveLength(1)
     const socket = state.socketInstances[0]
     socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
     await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compression')
-
     socket.receive({
       type: 'inlay-compression-updated',
       ...idleCompressionStatus,
@@ -187,7 +178,6 @@ it('keeps a pushed compression status over an older status snapshot', async () =
     resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
-
     socket.receive({
       type: 'inlay-compression-updated',
       ...idleCompressionStatus,
@@ -214,7 +204,6 @@ it.each([
       await expect.poll(() => state.socketInstances).toHaveLength(1)
       state.socketInstances[0].receive({ type: 'sync-ready', revision: serverRevision })
       await vi.runAllTimersAsync()
-
       expect(state.reconcileServerDatabase.mock.calls).toEqual(
         refresh ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]] : [],
       )
@@ -232,7 +221,6 @@ it('passes native entity invalidations through as a scoped refresh', async () =>
     await expect.poll(() => state.socketInstances).toHaveLength(1)
     state.socketInstances[0].receive({ type: 'database-invalidated', entities })
     await vi.runAllTimersAsync()
-
     expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), false, new Set(), {
       entities,
       reconnect: false,
@@ -256,7 +244,6 @@ it.each([
       state.socketInstances[0].receive({ type: 'database-invalidated' })
     }
     await vi.runAllTimersAsync()
-
     expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), allChats, new Set(), {
       entities: undefined,
       reconnect: false,

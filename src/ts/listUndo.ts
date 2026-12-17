@@ -12,7 +12,6 @@ type ListOwner =
   | { presetId: string }
   | { moduleId: string; key: string }
   | { characterId: string; chatId?: string; key: string }
-
 type Holder = Record<string, unknown>
 
 function keyOf(holder: object, list: unknown) {

@@ -424,11 +424,7 @@ const observer = await risuai.createMutationObserver(async mutations => {
 })
 
 // Start observing
-await observer.observe(element, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-})
+await observer.observe(element, { childList: true, subtree: true, attributes: true })
 ```
 
 **Mutation Record Methods:**
@@ -630,12 +626,7 @@ setInterval(() => {
 // New (v3.0)
 // Now its officially supported to register action buttons
 await risuai.registerButton(
-  {
-    name: 'My Action',
-    icon: 'https://example.com/icon.png',
-    iconType: 'img',
-    location: 'action',
-  },
+  { name: 'My Action', icon: 'https://example.com/icon.png', iconType: 'img', location: 'action' },
   () => {
     // Your action here...
   },

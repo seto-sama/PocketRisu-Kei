@@ -19,15 +19,11 @@ export async function setChatToIndex(characterIndex: number, chatIndex: number, 
   if (!chat || typeof chat !== 'object' || Array.isArray(chat)) {
     throw new Error('setChatToIndex: expected a chat object')
   }
-  if (chat._placeholder) {
-    throw new Error('setChatToIndex: this chat is not loaded; read it with getChatFromIndex first')
-  }
+  if (chat._placeholder) throw new Error('setChatToIndex: this chat is not loaded; read it with getChatFromIndex first')
   const character = getCharacterByIndex(characterIndex)
   const slot = character?.chats?.[chatIndex]
   if (!slot) return
-  if (chat.id && chat.id !== slot.id) {
-    throw new Error('setChatToIndex: chat id does not match the target chat')
-  }
+  if (chat.id && chat.id !== slot.id) throw new Error('setChatToIndex: chat id does not match the target chat')
   const saved = normalizeChat({ ...chat, id: slot.id })
   markChatWorkingCopyDirty(character.chaId, saved.id)
   character.chats[chatIndex] = saved

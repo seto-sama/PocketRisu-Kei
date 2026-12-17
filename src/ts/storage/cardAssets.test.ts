@@ -5,11 +5,7 @@ import { readCardAssets } from './cardAssets'
 import { cardBatchBytes, charXMetadata } from './charx'
 import { sha256Hex } from '../hash'
 
-const storage = vi.hoisted(() => ({
-  cardAssetInfo: vi.fn(),
-  saveCardAssets: vi.fn(),
-  getItems: vi.fn(),
-}))
+const storage = vi.hoisted(() => ({ cardAssetInfo: vi.fn(), saveCardAssets: vi.fn(), getItems: vi.fn() }))
 vi.mock('./autoStorage', () => ({ forageStorage: { Init: vi.fn(), realStorage: storage, getItems: storage.getItems } }))
 vi.mock('../globalApi.svelte', () => ({ AppendableBuffer: class {}, readImage: vi.fn() }))
 vi.mock('../util', () => ({ asBuffer: vi.fn() }))

@@ -47,11 +47,9 @@ describe('server bookmark client', () => {
         resolve = r
       }),
     )
-
     const first = service.ensureBookmarkCatalog()
     const second = service.ensureBookmarkCatalog()
     resolve(catalog)
-
     await expect(first).resolves.toEqual(catalog)
     await expect(second).resolves.toEqual(catalog)
     expect(mocks.fetchBookmarkCatalog).toHaveBeenCalledOnce()
@@ -67,7 +65,6 @@ describe('server bookmark client', () => {
       },
       'Saved',
     )
-
     expect(mocks.putBookmark).toHaveBeenCalledWith({
       characterId: 'character-1',
       chatId: 'room-1',
@@ -81,7 +78,6 @@ describe('server bookmark client', () => {
     mocks.putBookmark.mockResolvedValue({ ...catalog, revision: 5 })
     await service.createBookmark(catalog.entries[0], 'Saved')
     mocks.fetchBookmarkCatalog.mockResolvedValue({ ...catalog, revision: 4, entries: [] })
-
     await service.refreshBookmarkCatalog()
     expect(service.bookmarkState.catalog.revision).toBe(5)
     expect(service.bookmarkState.catalog.entries).toHaveLength(1)
@@ -108,9 +104,7 @@ describe('server bookmark client', () => {
       localLore: [],
       message: [{ chatId: 'message-1', role: 'char', data: 'Body' }],
     } as any
-
     const result = await service.prepareBookmarkCompatibleChats('character-1', [source])
-
     expect(mocks.fetchBookmarkCompatibility).toHaveBeenCalledWith([{ characterId: 'character-1', chatId: 'room-1' }])
     expect(result.chats[0].bookmarks).toEqual(['message-1'])
     expect(result.chats[0].bookmarkNames).toEqual({ 'message-1': 'Saved' })
@@ -130,7 +124,6 @@ describe('server bookmark client', () => {
       { id: 'tag-2', name: 'Renamed' },
       { id: 'tag-3', name: 'New' },
     ])
-
     expect(idMap['tag-1']).toBe('tag-1')
     expect(idMap['tag-2']).not.toBe('tag-2')
     expect(idMap['tag-3']).toBe('tag-3')

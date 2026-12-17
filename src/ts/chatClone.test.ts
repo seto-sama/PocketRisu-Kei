@@ -40,7 +40,6 @@ describe('reissueMessageIds', () => {
     const sourceIds = source.message.map(message => message.chatId)
     const copy = reissueChatIds(structuredClone(source))
     const ids = copy.message.map(message => message.chatId)
-
     expect(ids.every(Boolean)).toBe(true)
     expect(copy.id).toBeTruthy()
     expect(copy.id).not.toBe(source.id)
@@ -65,7 +64,6 @@ describe('reissueMessageIds', () => {
     const branch = structuredClone(source)
     branch.message = branch.message.slice(0, 2)
     reissueMessageIds(branch, sourceIds)
-
     expect(branch.hypaV3Data?.summaries.map(summary => summary.text)).toEqual(['first', 'middle', 'legacy orphan'])
     expect(branch.hypaV3Data?.metrics).toBeUndefined()
     expect(branch.bookmarks).toEqual([branch.message[0].chatId])

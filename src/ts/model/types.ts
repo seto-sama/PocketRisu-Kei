@@ -37,7 +37,6 @@ export const LLMFlags = {
   claudeAdaptiveThinking: 22,
 } as const
 export type LLMFlags = (typeof LLMFlags)[keyof typeof LLMFlags]
-
 export const LLMProvider = {
   OpenAI: 0,
   Anthropic: 1,
@@ -55,7 +54,6 @@ export const LLMProvider = {
   NanoGPT: 15,
 } as const
 export type LLMProvider = (typeof LLMProvider)[keyof typeof LLMProvider]
-
 export const LLMFormat = {
   OpenAICompatible: 0,
   OpenAILegacyInstruct: 1,
@@ -81,7 +79,6 @@ export const LLMFormat = {
   NanoGPTLegacy: 23,
 } as const
 export type LLMFormat = (typeof LLMFormat)[keyof typeof LLMFormat]
-
 export const LLMTokenizer = {
   Unknown: 0,
   tiktokenCl100kBase: 1,
@@ -97,7 +94,6 @@ export const LLMTokenizer = {
   DeepSeek: 13,
 } as const
 export type LLMTokenizer = (typeof LLMTokenizer)[keyof typeof LLMTokenizer]
-
 export interface LLMModel {
   id: string
   name: string

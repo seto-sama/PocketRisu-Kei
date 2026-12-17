@@ -1,127 +1,87 @@
-import type { CBSRegistry } from '../cbs.ts'
+import type { CBSCommand, CBSRegistry } from '../cbs.ts'
 
 export function registerSyntaxCommands({ registerFunction }: CBSRegistry) {
-  registerFunction({
+  function documentSyntax(definition: Omit<CBSCommand, 'callback'>) {
+    registerFunction({ ...definition, callback: 'doc_only' })
+  }
+  documentSyntax({
     name: 'asset',
     hint: 'Displays an additional asset using its configured element type.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays additional asset A as appropriate element type.\n\nUsage:: {{asset::assetName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'emotion',
     hint: 'Legacy alias of img; displays an additional asset as an image.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Legacy alias of {{img}}. Displays additional asset A as image element.\n\nUsage:: {{emotion::assetName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'audio',
     hint: 'Displays an audio asset with a player.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays audio asset A as audio element.\n\nUsage:: {{audio::audioName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'bg',
     hint: 'Displays a background image as a background element.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays background image A as background image element.\n\nUsage:: {{bg::backgroundName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'bgm',
     hint: 'Displays an audio asset with a player.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Alias of audio. Displays an audio player for asset A.\n\nUsage:: {{bgm::musicName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'video',
     hint: 'Displays a video asset.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays video asset A as video element.\n\nUsage:: {{video::videoName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'video-img',
     hint: 'Displays a video asset as an image-like element.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays video asset A as image-like element.\n\nUsage:: {{video-img::videoName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'image',
     hint: 'Displays an image asset.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays image asset A as image element.\n\nUsage:: {{image::imageName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'img',
     hint: 'Displays an unstyled image asset.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays A as unstyled image element.\n\nUsage:: {{img::imageName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'path',
     hint: 'Returns the path data for an additional asset.',
-    callback: 'doc_only',
     alias: ['raw'],
     description: "Returns additional asset A's path data.\n\nUsage:: {{path::assetName}}",
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'inlay',
     hint: 'Legacy alias for displaying a styled inlay without sending it to the model.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Legacy alias of inlayed. Displays a styled inlay asset without inserting it into the model request.\n\nUsage:: {{inlay::inlayName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'inlayed',
     hint: 'Displays a styled inlay without adding it to the model request.',
-    callback: 'doc_only',
-    alias: [],
     description:
       "Displays styled inlay asset A, which doesn't inserts at model request.\n\nUsage:: {{inlayed::inlayName}}",
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'inlayeddata',
     hint: 'Displays a styled inlay and adds it to the model request.',
-    callback: 'doc_only',
-    alias: [],
     description: 'Displays styled inlay asset A, which inserts at model request.\n\nUsage:: {{inlayeddata::inlayName}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'source',
     hint: 'Returns the profile source URL for the user or character.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Returns the source URL of user or character\'s profile. argument must be "user" or "char".\n\nUsage:: {{source::user}} or {{source::char}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#if',
     hint: 'Runs a conditional block when its condition is truthy.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Conditional statement for CBS. 1 and "true" are truty, and otherwise false.\n\nUsage:: {{#if condition}}...{{/if}}.',
     deprecated: {
@@ -129,12 +89,9 @@ export function registerSyntaxCommands({ registerFunction }: CBSRegistry) {
       replacement: '#when',
     },
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#if_pure',
     hint: 'Runs a conditional block while preserving its inner whitespace.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Conditional statement for CBS, which has keep whitespace handling. 1 and "true" are truty, and otherwise false.\n\nUsage:: {{#if_pure condition}}...{{/if_pure}}',
     deprecated: {
@@ -143,12 +100,9 @@ export function registerSyntaxCommands({ registerFunction }: CBSRegistry) {
       replacement: '#when',
     },
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#when',
     hint: 'Runs a conditional block with logical, comparison, variable, and toggle operators.',
-    callback: 'doc_only',
-    alias: [],
     preview: 'condition',
     description: `Conditional statement for CBS. 1 and "true" are truty, and otherwise false.
 
@@ -185,21 +139,15 @@ You can use whitespace instead of "::" if there is no operators, like:
 Usage:: {{#when condition}}...{{/when}} or {{#when::not::condition}}...{{/when}}
 `,
   })
-
-  registerFunction({
+  documentSyntax({
     name: ':else',
     hint: 'Runs the alternate branch of a #when block.',
-    callback: 'doc_only',
-    alias: [],
     description:
       "Else statement for CBS. Must be used inside {{#when}}. if {{#when}} is multiline, :else must be on line without additional string. if {{#when}} is used with operator 'legacy', it will not work.\n\nUsage:: {{#when condition}}...{{:else}}...{{/when}} or {{#when::not::condition}}...{{:else}}...{{/when}}",
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#pure',
     hint: 'Emits block content without CBS parsing.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'displays content without any CBS processing. Useful for displaying raw HTML or other content without parsing.\n\nUsage:: {{#puredisplay}}...{{/puredisplay}}',
     deprecated: {
@@ -207,20 +155,15 @@ Usage:: {{#when condition}}...{{/when}} or {{#when::not::condition}}...{{/when}}
       replacement: '#puredisplay',
     },
   })
-  registerFunction({
+  documentSyntax({
     name: '#puredisplay',
     hint: 'Emits block content without CBS parsing.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'displays content without any CBS processing. Useful for displaying raw HTML or other content without parsing.\n\nUsage:: {{#puredisplay}}...{{/puredisplay}}',
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#escape',
     hint: 'Emits literal content by escaping CBS syntax.',
-    callback: 'doc_only',
-    alias: [],
     description: `Escapes curly braces and parentheses, treating content as literal text. Useful for displaying CBS syntax without evaluation.
 
 Operators:
@@ -228,11 +171,9 @@ Operators:
 
 Usage:: {{#escape}}...{{/escape}}`,
   })
-
-  registerFunction({
+  documentSyntax({
     name: '#each',
     hint: 'Iterates over an array, rendering the block for each item.',
-    callback: 'doc_only',
     alias: [':each'],
     description: `Iterates over an array.
 
@@ -241,21 +182,15 @@ Operators:
 
 Usage:: {{#each A as V}} ... {{slot::V}} ... {{/each}}`,
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'slot',
     hint: 'Returns the current item or property in a slot-aware CBS block.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Used in various CBS functions to access specific slots or properties.\n\nUsage:: {{slot::propertyName}} or {{slot}}, depending on context.',
   })
-
-  registerFunction({
+  documentSyntax({
     name: 'position',
     hint: 'Names a position for features such as prompt decorators.',
-    callback: 'doc_only',
-    alias: [],
     description:
       'Defines the position which can be used in various features such as @@position <positionName> decorator.\n\nUsage:: {{position::positionName}}',
   })

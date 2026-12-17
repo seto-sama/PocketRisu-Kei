@@ -31,9 +31,7 @@ describe('inlay image settings migration', () => {
     [true, false],
   ])('migrates legacy lossless=%s to compression=%s', (legacy, expected) => {
     const database = makeDatabase(legacy)
-
     setDatabase(database)
-
     expect(database.inlayImageCompression).toBe(expected)
     expect(database).not.toHaveProperty('inlayImageLossless')
     expect(database).toMatchObject({
@@ -49,9 +47,7 @@ describe('inlay image settings migration', () => {
       ...makeDatabase(true),
       inlayImageCompression: true,
     }
-
     setDatabase(database)
-
     expect(database.inlayImageCompression).toBe(true)
     expect(database).not.toHaveProperty('inlayImageLossless')
   })

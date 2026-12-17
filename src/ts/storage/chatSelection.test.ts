@@ -16,7 +16,6 @@ describe('device chat selection', () => {
   it('restores the selected chat after a reload and follows it through reordering', async () => {
     const { setChatPage } = await import('./chatSelection.svelte')
     setChatPage(character(), 1)
-
     vi.resetModules()
     const { getChatPage, initializeChatSelection } = await import('./chatSelection.svelte')
     const reloaded = character(['c', 'a', 'b'])
@@ -30,7 +29,6 @@ describe('device chat selection', () => {
     initializeChatSelection(imported)
     expect(getChatPage(imported)).toBe(1)
     expect(imported).not.toHaveProperty('chatPage')
-
     const server = { ...character(), chatPage: 0 }
     initializeChatSelection(server)
     expect(getChatPage(server)).toBe(1)

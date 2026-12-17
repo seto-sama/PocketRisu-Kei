@@ -158,11 +158,7 @@ interface MCPToolCallImageAudioContent {
  */
 interface MCPToolCallResourceContent {
   type: 'resource'
-  resource: {
-    uri: string
-    mimeType: string
-    text: string
-  }
+  resource: { uri: string; mimeType: string; text: string }
 }
 
 /**
@@ -236,10 +232,7 @@ interface OpenAIChat {
   role: 'system' | 'user' | 'assistant' | 'function'
   content: string
   name?: string
-  function_call?: {
-    name: string
-    arguments: string
-  }
+  function_call?: { name: string; arguments: string }
 }
 
 /**
@@ -301,10 +294,7 @@ interface RisuPlugin {
   /** API version */
   version?: 1 | 2 | '2.1' | '3.0'
   /** Custom links for plugin UI */
-  customLink: {
-    link: string
-    hoverText?: string
-  }[]
+  customLink: { link: string; hoverText?: string }[]
   /** Argument metadata */
   argMeta: { [key: string]: { [key: string]: string } }
   /** Plugin version string */
@@ -409,12 +399,7 @@ interface DatabaseSubset {
   /** Use separate models for auxiliary models */
   seperateModelsForAxModels?: boolean
   /** Separate model configurations */
-  seperateModels?: {
-    memory: string
-    emotion: string
-    translate: string
-    otherAx: string
-  }
+  seperateModels?: { memory: string; emotion: string; translate: string; otherAx: string }
   /** Custom CSS styles */
   customCSS?: string
   /** Custom GUI HTML */
@@ -422,7 +407,6 @@ interface DatabaseSubset {
   /** Color scheme name */
   colorSchemeName?: string
 }
-
 type DatabaseWriteSubset = Omit<DatabaseSubset, 'modules'> & {
   modules?: (Omit<RisuModule, 'id'> & { id?: string })[]
 }
@@ -448,7 +432,6 @@ interface ColorScheme {
   button: string
   type: 'light' | 'dark'
 }
-
 interface LegacyColorScheme {
   /** @deprecated Use `lightbg`. */
   bgcolor: string
@@ -470,7 +453,6 @@ interface LegacyColorScheme {
   darkbutton: string
   type: 'light' | 'dark'
 }
-
 type ColorSchemeWithLegacyAliases = ColorScheme & LegacyColorScheme
 
 /**
@@ -1428,10 +1410,7 @@ interface RisuaiPluginAPI {
       /** Use tokenizer-accurate parsing behavior where supported. */
       tokenizeAccurate?: boolean
       /** Additional CBS condition flags. */
-      cbsConditions?: {
-        firstmsg?: boolean
-        chatRole?: string
-      }
+      cbsConditions?: { firstmsg?: boolean; chatRole?: string }
     },
   ): Promise<string>
 
@@ -1747,12 +1726,7 @@ interface RisuaiPluginAPI {
    * ```
    */
   registerMCP(
-    arg: {
-      identifier: string
-      name: string
-      version: string
-      description: string
-    },
+    arg: { identifier: string; name: string; version: string; description: string },
     getToolList: () => Promise<MCPToolDef[]>,
     callTool: (toolName: string, content: any) => Promise<MCPToolCallContent[]>,
   ): Promise<void>
@@ -2055,15 +2029,7 @@ interface RisuaiPluginAPI {
    * @returns Array of fetch log entries or null if consent not given
    */
   getFetchLogs(): Promise<
-    | {
-        url: string
-        body: string
-        status?: number
-        response?: string
-        error?: string
-        timestamp: number
-      }[]
-    | null
+    { url: string; body: string; status?: number; response?: string; error?: string; timestamp: number }[] | null
   >
 
   /**
@@ -2075,11 +2041,7 @@ interface RisuaiPluginAPI {
    * Gets runtime information about Risuai environment
    * @returns Object containing apiVersion, platform, and saveMethod
    */
-  getRuntimeInfo(): Promise<{
-    apiVersion: string
-    platform: string
-    saveMethod: string
-  }>
+  getRuntimeInfo(): Promise<{ apiVersion: string; platform: string; saveMethod: string }>
 
   /**
    * Requests permission for a specific action

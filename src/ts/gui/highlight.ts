@@ -2,12 +2,9 @@ import { getCBSDefinitions } from 'src/ts/cbs'
 
 export type HighlightType =
   'decorator' | 'deprecated' | 'cbsnest0' | 'cbsnest1' | 'cbsnest2' | 'cbsnest3' | 'cbsnest4' | 'cbsdisplay' | 'comment'
-
 type HighLightRange = [number, number]
 type HighlightInt = [HighLightRange, HighlightType]
-
 const displayRelatedCBS = ['raw', 'img', 'video', 'audio', 'bg', 'emotion', 'asset', 'video-img', 'comment', 'image']
-
 const cbsDefinitions = getCBSDefinitions().filter(definition => !definition.internalOnly)
 const knownCBSNames = new Set<string>(['/'])
 const deprecatedCBSNames = new Set<string>()
@@ -17,9 +14,7 @@ for (const definition of cbsDefinitions) {
     const normalizedName = name.toLocaleLowerCase()
     knownCBSNames.add(normalizedName)
     // Deprecated block syntax remains common in presets, so preserve its nesting color.
-    if (definition.deprecated && !normalizedName.startsWith('#')) {
-      deprecatedCBSNames.add(normalizedName)
-    }
+    if (definition.deprecated && !normalizedName.startsWith('#')) deprecatedCBSNames.add(normalizedName)
     if (normalizedName.startsWith('#')) {
       const closingName = `/${normalizedName.slice(1)}`
       knownCBSNames.add(closingName)
@@ -55,7 +50,6 @@ export const decorators = [
 ]
 
 const deprecatedDecorators = ['end', 'assistant', 'user', 'system']
-
 const highlighterSyntax = [
   {
     regex: /<(char|user|bot)>/gi,
@@ -74,7 +68,6 @@ const highlighterSyntax = [
 export function getCBSHighlightRanges(text: string): HighlightInt[] {
   const normalizedText = text.toLocaleLowerCase()
   const ranges = simpleCBSHighlightParser(normalizedText)
-
   for (const syntax of highlighterSyntax) {
     syntax.regex.lastIndex = 0
     let match: RegExpExecArray | null
@@ -82,7 +75,6 @@ export function getCBSHighlightRanges(text: string): HighlightInt[] {
       ranges.push([[match.index, match.index + match[0].length], syntax.type])
     }
   }
-
   return ranges
 }
 
@@ -92,11 +84,8 @@ function simpleCBSHighlightParser(text: string) {
   const tokenStarts: number[] = []
   const segmentStarts: number[] = []
   const highlightMode: number[] = []
-
   const ranges: HighlightInt[] = []
-
   text = text.toLowerCase()
-
   const checkHighlight = (rangeEnd: number) => {
     if (depth !== 0 && highlightMode[depth] === 0) {
       highlightMode[depth] = 10
@@ -104,21 +93,16 @@ function simpleCBSHighlightParser(text: string) {
       const token = upString.split(/::|\s/, 1)[0]
       const legacyToken = token.split(':', 1)[0]
       const resolvedName = knownCBSNames.has(token) ? token : knownCBSNames.has(legacyToken) ? legacyToken : ''
-
       if (upString.startsWith('//')) {
         highlightMode[depth] = 4
       } else if (resolvedName && deprecatedCBSNames.has(resolvedName)) {
         highlightMode[depth] = 3
       } else if (resolvedName && displayRelatedCBS.includes(resolvedName)) {
         highlightMode[depth] = 2
-      } else if (resolvedName) {
-        highlightMode[depth] = 1
-      }
-
+      } else if (resolvedName) highlightMode[depth] = 1
       colorHighlight(rangeEnd)
     }
   }
-
   const colorHighlight = (rangeEnd: number) => {
     if (highlightMode[depth] !== 10) {
       const range: HighLightRange = [segmentStarts[depth], rangeEnd]
@@ -139,12 +123,10 @@ function simpleCBSHighlightParser(text: string) {
       }
     }
   }
-
   const finishSegment = (rangeEnd: number) => {
     if (highlightMode[depth] === 0) checkHighlight(rangeEnd)
     else colorHighlight(rangeEnd)
   }
-
   while (pointer < text.length) {
     const c = text[pointer]
     const nextC = text[pointer + 1]
@@ -163,6 +145,5 @@ function simpleCBSHighlightParser(text: string) {
     }
     pointer++
   }
-
   return ranges
 }

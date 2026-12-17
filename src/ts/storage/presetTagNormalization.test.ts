@@ -13,10 +13,8 @@ describe('database preset tag normalization', () => {
         styleB: ['tag-a', 'tag-b'],
       },
     }
-
     normalizePresetTagState(legacy)
     const normalized = legacy as unknown as Record<string, unknown>
-
     expect(normalized.promptPresetTags).toEqual([{ id: 'tag-a', name: 'Legacy' }])
     expect((legacy.botPresets[0] as { tagIds?: string[] }).tagIds).toEqual(['tag-a'])
     expect((legacy.personas[0] as { tagIds?: string[] }).tagIds).toEqual(['tag-a', 'tag-b'])
@@ -26,7 +24,6 @@ describe('database preset tag normalization', () => {
     })
     expect(normalized.promptPresetFolders).toBeUndefined()
     expect(normalized.imageStylePresetFolderBindings).toBeUndefined()
-
     const snapshot = structuredClone(normalized)
     normalizePresetTagState(legacy)
     expect(normalized).toEqual(snapshot)

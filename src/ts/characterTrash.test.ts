@@ -24,10 +24,8 @@ describe('character trash folders', () => {
       localOnly: true,
       imgFile: 'assets/f.png',
     })
-
     order.splice(1, 1) // checkCharOrder drops the now-empty folder
     restoreFromTrash(order, c1)
-
     expect(order).toEqual(['top', folderEntry(['c1'])])
     expect(c1.trashTime).toBeUndefined()
     expect(c1.trashFolder).toBeUndefined()
@@ -41,10 +39,8 @@ describe('character trash folders', () => {
     moveToTrash(order, top)
     expect(top.trashFolder).toBeUndefined()
     ;(order[1] as folder).data = ['c2']
-
     restoreFromTrash(order, c1)
     restoreFromTrash(order, top)
-
     expect(order).toEqual(['top', folderEntry(['c2', 'c1'])])
   })
 })

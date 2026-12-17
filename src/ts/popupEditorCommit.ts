@@ -19,7 +19,6 @@ export function createPopupEditorCommitController(
     if (mode === 'submit') return commit(value)
     await debouncedWriter.flush(value)
   }
-
   return {
     update,
     flush,

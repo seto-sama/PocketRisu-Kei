@@ -1,21 +1,19 @@
+import { buildBigramProfile, diceFromProfiles, mixScore, prefixSuffixScore } from '../util/textSimilarity'
 import { editDistance } from '../util/editDistance'
 
 // Ignore floating-point noise when comparing confidences.
 const CONFIDENCE_EPSILON = 0.001
-
 export interface RangeResult {
   start: number
   end: number
   method: 'exact' | 'anchor' | 'fuzzy' | 'fuzzy+eol' | 'fuzzy+eol+snap' | 'bigram'
   confidence: number
 }
-
 export interface RangeResultWithContext extends RangeResult {
   lineNumber: number
   contextBefore: string
   contextAfter: string
 }
-
 export interface FindRangeOptions {
   anchor?: number
   fuzzyMaxLen?: number
@@ -45,10 +43,8 @@ function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
   } else {
     return ''
   }
-
   const div = document.createElement('div')
   div.innerHTML = html
-
   div.querySelectorAll('ruby').forEach(rb => {
     const base = rb.cloneNode(true) as HTMLElement
     base.querySelectorAll('rt, rp').forEach(n => n.remove())
@@ -56,7 +52,6 @@ function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
     const text = `${base.textContent || ''}${rt ? `(${rt})` : ''}`
     rb.replaceWith(document.createTextNode(text))
   })
-
   return div.textContent || ''
 }
 
@@ -66,44 +61,35 @@ function transformCBSPatterns(s: string): { processed: string; positionMap: numb
   const rubyRegex = /\{\{ruby::([^:}]+)::([^}]+)\}\}/g
   let lastIndex = 0
   let match: RegExpExecArray | null
-
   while ((match = rubyRegex.exec(s)) !== null) {
     const matchStart = match.index
     const matchEnd = matchStart + match[0].length
     const baseText = match[1]
     const rubyText = match[2]
-
     for (let j = lastIndex; j < matchStart; j++) {
       processed += s[j]
       positionMap.push(j)
     }
-
     const baseStart = matchStart + 8
     for (let j = 0; j < baseText.length; j++) {
       processed += baseText[j]
       positionMap.push(j === 0 ? matchStart : baseStart + j)
     }
-
     processed += '('
     positionMap.push(baseStart + baseText.length)
-
     const rubyStart = baseStart + baseText.length + 2
     for (let j = 0; j < rubyText.length; j++) {
       processed += rubyText[j]
       positionMap.push(rubyStart + j)
     }
-
     processed += ')'
     positionMap.push(matchEnd - 1)
-
     lastIndex = matchEnd
   }
-
   for (let j = lastIndex; j < s.length; j++) {
     processed += s[j]
     positionMap.push(j)
   }
-
   return { processed, positionMap }
 }
 
@@ -112,7 +98,6 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
   const map: number[] = []
   let i = 0
   const len = text.length
-
   const typomap: Record<string, string> = {
     '\u2018': "'",
     '\u2019': "'",
@@ -122,10 +107,8 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
     '\u2014': '-',
     '\u3000': ' ',
   }
-
   while (i < len) {
     const ch = text[i]
-
     if (ch === '\r') {
       const next = text[i + 1]
       out.push('\n')
@@ -133,26 +116,22 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
       i += next === '\n' ? 2 : 1
       continue
     }
-
     if ((ch >= '\u200B' && ch <= '\u200D') || ch === '\uFEFF') {
       i++
       continue
     }
-
     if (ch === '\u00A0') {
       out.push(' ')
       map.push(sourceMap[i])
       i++
       continue
     }
-
     if (typomap[ch]) {
       out.push(typomap[ch])
       map.push(sourceMap[i])
       i++
       continue
     }
-
     if (ch === '\u2026') {
       const basePos = sourceMap[i]
       out.push('.', '.', '.')
@@ -160,7 +139,6 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
       i++
       continue
     }
-
     if (ch === ' ' || ch === '\t') {
       if (out.length > 0 && out[out.length - 1] === ' ') {
         i++
@@ -171,12 +149,10 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
       i++
       continue
     }
-
     out.push(ch)
     map.push(sourceMap[i])
     i++
   }
-
   while (out.length && out[0] === ' ') {
     out.shift()
     map.shift()
@@ -185,87 +161,12 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
     out.pop()
     map.pop()
   }
-
   return { norm: out.join(''), map }
 }
 
 function normalizeWithMap(s: string): { norm: string; map: number[] } {
   const stage1 = transformCBSPatterns(s)
   return normalizeText(stage1.processed, stage1.positionMap)
-}
-
-interface BigramProfile {
-  counts: Map<number, number>
-  total: number
-}
-
-function buildBigramProfile(s: string): BigramProfile {
-  const counts = new Map<number, number>()
-  const len = s.length
-
-  for (let i = 0; i < len - 1; i++) {
-    const k = (s.charCodeAt(i) << 16) | s.charCodeAt(i + 1)
-    counts.set(k, (counts.get(k) ?? 0) + 1)
-  }
-
-  return { counts, total: Math.max(0, len - 1) }
-}
-
-function diceFromProfiles(a: BigramProfile, b: BigramProfile): number {
-  if (a.total === 0 || b.total === 0) return 0
-
-  let small = a,
-    large = b
-  if (a.counts.size > b.counts.size) {
-    small = b
-    large = a
-  }
-
-  let inter = 0
-  for (const [k, ca] of small.counts) {
-    const cb = large.counts.get(k)
-    if (cb) inter += Math.min(ca, cb)
-  }
-
-  return (2 * inter) / (a.total + b.total)
-}
-
-function prefixSuffixScore(a: string, b: string): number {
-  const la = a.length
-  const lb = b.length
-  const minLen = Math.min(la, lb)
-  if (!minLen) return la === lb ? 1 : 0
-
-  let prefix = 0
-  while (prefix < minLen && a.charCodeAt(prefix) === b.charCodeAt(prefix)) prefix++
-
-  let suffix = 0
-  while (suffix + prefix < minLen && a.charCodeAt(la - 1 - suffix) === b.charCodeAt(lb - 1 - suffix)) {
-    suffix++
-  }
-
-  const maxLen = Math.max(la, lb)
-  const edgeMatchCount = prefix + suffix
-  const sMax = edgeMatchCount / maxLen
-  const sMin = edgeMatchCount / minLen
-  const lengthRatio = minLen / maxLen
-  const boosted = sMax + (sMin - sMax) * lengthRatio
-  return boosted
-}
-
-const PS_WEIGHT = 0.4
-const DICE_WEIGHT = 0.6
-
-function bigramSimilarity(a: string, b: string): number {
-  if (a === b) return 1
-  if (!a.length || !b.length) return 0
-
-  const ps = prefixSuffixScore(a, b)
-  const profileA = buildBigramProfile(a)
-  const profileB = buildBigramProfile(b)
-  const dice = diceFromProfiles(profileA, profileB)
-
-  return PS_WEIGHT * ps + DICE_WEIGHT * dice
 }
 
 export function findAllOriginalRangesFromText(
@@ -286,9 +187,7 @@ export function findAllOriginalRangesFromText(
   const SNAP_TRIM = opts.snapTrimSpaces ?? true
   const BIGRAM_THRESHOLD = opts.bigramThreshold ?? 0.35
   const BIGRAM_MAX = opts.bigramMaxLen ?? 2000
-
   if (!plainText) return []
-
   const { norm: mdN, map: mdMap } = normalizeWithMap(originalMd)
   const { norm: plN } = normalizeWithMap(plainText)
 
@@ -308,27 +207,20 @@ export function findAllOriginalRangesFromText(
       contextAfter: context.after,
     }
   }
-
   const results: RangeResultWithContext[] = []
 
   function finalizeMatches() {
     results.sort((a, b) => {
-      if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
-        return b.confidence - a.confidence
-      }
+      if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) return b.confidence - a.confidence
       return a.start - b.start
     })
-
     const byLine = new Map<number, RangeResultWithContext>()
     for (const match of results) {
       const existing = byLine.get(match.lineNumber)
-      if (!existing || match.confidence > existing.confidence) {
-        byLine.set(match.lineNumber, match)
-      }
+      if (!existing || match.confidence > existing.confidence) byLine.set(match.lineNumber, match)
     }
     return Array.from(byLine.values()).slice(0, MAX_RESULTS)
   }
-
   let searchPos = 0
   while (results.length < MAX_RESULTS && searchPos <= mdN.length - plN.length) {
     const idx = mdN.indexOf(plN, searchPos)
@@ -337,14 +229,11 @@ export function findAllOriginalRangesFromText(
     results.push(addContext(range))
     searchPos = idx + plN.length
   }
-
   if (results.length > 0) return finalizeMatches()
-
   const N = Math.max(8, Math.min(ANCH, Math.floor(plN.length / 3)))
   if (plN.length >= N * 2) {
     const head = plN.slice(0, N)
     const tail = plN.slice(-N)
-
     let headPos = 0
     while (results.length < MAX_RESULTS && (headPos = mdN.indexOf(head, headPos)) >= 0) {
       const tailPos = mdN.indexOf(tail, headPos + head.length)
@@ -362,54 +251,40 @@ export function findAllOriginalRangesFromText(
       }
     }
   }
-
   if (results.length > 0) return finalizeMatches()
 
-  if (plN.length <= FUZZY_MAX) {
-    const step = Math.max(1, Math.min(8, Math.floor(plN.length / 20)))
-    const threshold = Math.max(5, Math.floor(plN.length * 0.15))
-    const cutoff = Math.min(threshold, opts.fuzzyCutoff ?? threshold)
+  function scanCandidates(step: number, method: RangeResult['method'], score: (segment: string) => number | undefined) {
     const uniqueCandidates = new Map<number, number>()
-
-    function addCandidate(pos: number): number {
-      const distance = editDistance(plN, mdN.slice(pos, pos + plN.length), cutoff)
-      if (distance > cutoff) return 0
-
-      const confidence = 1 - distance / threshold
+    function addCandidate(pos: number) {
+      const confidence = score(mdN.slice(pos, pos + plN.length))
+      if (confidence === undefined) return 0
       uniqueCandidates.set(pos, confidence)
       return confidence
     }
-
     for (let i = 0; i + plN.length <= mdN.length; i += step) {
       if (addCandidate(i) >= 0.9 && uniqueCandidates.size >= MAX_RESULTS) break
     }
-
     const refinedPositions = new Set<number>()
     for (const candPos of Array.from(uniqueCandidates.keys())) {
       const refineStart = Math.max(0, candPos - Math.floor(step / 2))
       const refineEnd = Math.min(mdN.length - plN.length, candPos + Math.floor(step / 2))
-
       for (let i = refineStart; i <= refineEnd; i++) {
         if (refinedPositions.has(i) || uniqueCandidates.has(i)) continue
         refinedPositions.add(i)
         addCandidate(i)
       }
     }
-
     const sortedCandidates = Array.from(uniqueCandidates, ([pos, confidence]) => ({ pos, confidence }))
       .filter(c => c.confidence >= MIN_CONFIDENCE)
       .sort((a, b) => b.confidence - a.confidence)
       .slice(0, MAX_RESULTS)
-
     for (const { pos, confidence } of sortedCandidates) {
       let nStart = pos
       let nEnd = pos + plN.length
-
       if (EXTEND_EOL) {
         const nl = mdN.indexOf('\n', nEnd)
         const hardCapEnd = Math.min(mdN.length, nEnd + EXTEND_MAX)
         nEnd = nl === -1 ? hardCapEnd : Math.min(nl, hardCapEnd)
-
         if (SNAP_BOL) {
           const scanStart = Math.max(0, nStart - SNAP_BACK)
           const local = mdN.slice(scanStart, nStart)
@@ -423,93 +298,33 @@ export function findAllOriginalRangesFromText(
           }
         }
       }
-
-      const method = EXTEND_EOL ? (SNAP_BOL ? 'fuzzy+eol+snap' : 'fuzzy+eol') : 'fuzzy'
       const range = mapBack(nStart, nEnd, method, confidence)
-
       const hasOverlap = results.some(existing => Math.abs(existing.start - range.start) < plN.length * 0.3)
-      if (!hasOverlap) {
-        results.push(addContext(range))
-      }
+      if (!hasOverlap) results.push(addContext(range))
     }
   }
-
+  if (plN.length <= FUZZY_MAX) {
+    const step = Math.max(1, Math.min(8, Math.floor(plN.length / 20)))
+    const threshold = Math.max(5, Math.floor(plN.length * 0.15))
+    const cutoff = Math.min(threshold, opts.fuzzyCutoff ?? threshold)
+    const method = EXTEND_EOL ? (SNAP_BOL ? 'fuzzy+eol+snap' : 'fuzzy+eol') : 'fuzzy'
+    scanCandidates(step, method, segment => {
+      const distance = editDistance(plN, segment, cutoff)
+      return distance > cutoff ? undefined : 1 - distance / threshold
+    })
+  }
   if (results.length > 0) return finalizeMatches()
-
   if (plN.length > FUZZY_MAX || plN.length <= BIGRAM_MAX) {
     const step = Math.max(1, Math.floor(plN.length / 10))
-    const uniqueCandidates = new Map<number, number>()
-
-    for (let i = 0; i + plN.length <= mdN.length; i += step) {
-      const seg = mdN.slice(i, i + plN.length)
-      const score = bigramSimilarity(plN, seg)
-      if (score >= BIGRAM_THRESHOLD) {
-        uniqueCandidates.set(i, score)
-
-        if (score >= 0.9 && uniqueCandidates.size >= MAX_RESULTS) {
-          break
-        }
-      }
-    }
-
-    const refinedPositions = new Set<number>()
-    for (const [candPos] of Array.from(uniqueCandidates.entries())) {
-      const refineStart = Math.max(0, candPos - Math.floor(step / 2))
-      const refineEnd = Math.min(mdN.length - plN.length, candPos + Math.floor(step / 2))
-
-      for (let i = refineStart; i <= refineEnd; i++) {
-        if (refinedPositions.has(i) || uniqueCandidates.has(i)) continue
-        refinedPositions.add(i)
-
-        const seg = mdN.slice(i, i + plN.length)
-        const score = bigramSimilarity(plN, seg)
-        if (score >= BIGRAM_THRESHOLD) {
-          const existing = uniqueCandidates.get(i)
-          if (!existing || score > existing) {
-            uniqueCandidates.set(i, score)
-          }
-        }
-      }
-    }
-
-    const sortedCandidates = Array.from(uniqueCandidates.entries())
-      .map(([pos, score]) => ({ pos, score }))
-      .filter(c => c.score >= MIN_CONFIDENCE)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, MAX_RESULTS)
-
-    for (const { pos, score } of sortedCandidates) {
-      let nStart = pos
-      let nEnd = pos + plN.length
-
-      if (EXTEND_EOL) {
-        const nl = mdN.indexOf('\n', nEnd)
-        const hardCapEnd = Math.min(mdN.length, nEnd + EXTEND_MAX)
-        nEnd = nl === -1 ? hardCapEnd : Math.min(nl, hardCapEnd)
-
-        if (SNAP_BOL) {
-          const scanStart = Math.max(0, nStart - SNAP_BACK)
-          const local = mdN.slice(scanStart, nStart)
-          const nlLocalIdx = local.lastIndexOf('\n')
-          if (nlLocalIdx !== -1) {
-            let s = scanStart + nlLocalIdx + 1
-            if (SNAP_TRIM) {
-              while (s < nStart && (mdN[s] === ' ' || mdN[s] === '\t')) s++
-            }
-            if (s < nEnd) nStart = s
-          }
-        }
-      }
-
-      const range = mapBack(nStart, nEnd, 'bigram', score)
-
-      const hasOverlap = results.some(existing => Math.abs(existing.start - range.start) < plN.length * 0.3)
-      if (!hasOverlap) {
-        results.push(addContext(range))
-      }
-    }
+    const profile = buildBigramProfile(plN)
+    scanCandidates(step, 'bigram', segment => {
+      const score =
+        plN === segment
+          ? 1
+          : mixScore(prefixSuffixScore(plN, segment), diceFromProfiles(profile, buildBigramProfile(segment)))
+      return score >= BIGRAM_THRESHOLD ? score : undefined
+    })
   }
-
   return finalizeMatches()
 }
 
@@ -546,16 +361,13 @@ function extractContext(
   function isEmptyLine(lineContent: string): boolean {
     return lineContent.trim().length === 0
   }
-
   let beforeStart = start
   let contentLinesFound = 0
   let currentLineStart = start
-
   for (let i = start - 1; i >= 0; i--) {
     if (text[i] === '\n' || i === 0) {
       const lineStart = i === 0 ? 0 : i + 1
       const lineContent = text.slice(lineStart, currentLineStart)
-
       if (!isEmptyLine(lineContent)) {
         contentLinesFound++
         if (contentLinesFound >= linesBefore) {
@@ -563,48 +375,32 @@ function extractContext(
           break
         }
       }
-
       beforeStart = lineStart
       currentLineStart = i
-
       if (i === 0) break
     }
   }
-
   let before = text.slice(beforeStart, start).trim()
-  if (before.length > maxChars) {
-    before = '...' + before.slice(-maxChars)
-  }
-
+  if (before.length > maxChars) before = '...' + before.slice(-maxChars)
   let afterEnd = end
   contentLinesFound = 0
   let currentLineEnd = end
-
   for (let i = end; i <= text.length; i++) {
     if (text[i] === '\n' || i === text.length) {
       const lineContent = text.slice(currentLineEnd, i)
-
       if (!isEmptyLine(lineContent)) {
         contentLinesFound++
         afterEnd = i
-        if (contentLinesFound >= linesAfter) {
-          break
-        }
+        if (contentLinesFound >= linesAfter) break
       } else {
         afterEnd = i
       }
-
       currentLineEnd = i + 1
-
       if (i === text.length) break
     }
   }
-
   let after = text.slice(end, afterEnd).trim()
-  if (after.length > maxChars) {
-    after = after.slice(0, maxChars) + '...'
-  }
-
+  if (after.length > maxChars) after = after.slice(0, maxChars) + '...'
   return { before, after }
 }
 

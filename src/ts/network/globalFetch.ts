@@ -22,7 +22,6 @@ interface GlobalFetchArgs {
   networkRoute?: 'auto' | 'local_network'
   llmExecutionPolicy?: LLMExecutionPolicy
 }
-
 interface GlobalFetchResult {
   ok: boolean
   data: unknown
@@ -35,7 +34,6 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
   const arg = { ...input }
   try {
     if (arg.abortSignal?.aborted) return { ok: false, data: 'aborted', headers: {}, status: 400 }
-
     if (arg.generationRequest && arg.interceptor) {
       const response = await fetchNative(url, {
         body: typeof arg.body === 'string' ? arg.body : JSON.stringify(arg.body),
@@ -56,7 +54,6 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
       } catch {}
       return { ok: response.ok, data, headers: Object.fromEntries(response.headers), status: response.status }
     }
-
     if (arg.interceptor) {
       for (const interceptor of bodyIntercepterStore) {
         try {
@@ -66,7 +63,6 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
         }
       }
     }
-
     const timeout = createRequestTimeoutSignal(arg.abortSignal, arg.requestTimeoutMs)
     try {
       const localNetwork = arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)

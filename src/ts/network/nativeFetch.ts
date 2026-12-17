@@ -25,12 +25,10 @@ export interface FetchNativeArgs {
   llmExecutionPolicy?: LLMExecutionPolicy
   redirect?: 'error'
 }
-
 type NativeFetchLogAdapter = {
   create(entry: Record<string, unknown>): string
   update(id: string, response: unknown, status?: number, success?: boolean): void
 }
-
 let logAdapter: NativeFetchLogAdapter | null = null
 
 export function configureNativeFetchLogging(adapter: NativeFetchLogAdapter) {
@@ -66,7 +64,6 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
   if (arg.body === undefined && (arg.method === 'POST' || arg.method === 'PUT')) {
     throw new Error('Body is required for POST and PUT requests')
   }
-
   let headers = arg.headers ?? {}
   if (!DBState.db.hidePublicStats && new URL(url, globalThis.location?.href).hostname === 'openrouter.ai') {
     const identifiedHeaders = new Headers(headers)
@@ -97,7 +94,6 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
   } else {
     throw new Error('Invalid body type')
   }
-
   let fetchLogId = ''
   const withFetchLog = (response: Response) => (fetchLogId ? pipeLoggedResponse(fetchLogId, response) : response)
   const timeoutSignal = createRequestTimeoutSignal(arg.signal, arg.requestTimeoutMs)
@@ -112,7 +108,10 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
           signal,
           redirect: arg.redirect,
         }),
-      { signal: requestSignal, idleTimeoutMs: requestIdleTimeoutMs(arg.requestTimeoutMs) },
+      {
+        signal: requestSignal,
+        idleTimeoutMs: requestIdleTimeoutMs(arg.requestTimeoutMs),
+      },
     )
   const fetchProxy = () =>
     fetchServerProxy(url, {
@@ -142,7 +141,6 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
     if (durableRequired && !useRevenantGenerationJob) {
       throw new Error('Durable LLM transport requires a POST request with generation context and interceptor')
     }
-
     if (useRevenantGenerationJob && durableRequired) {
       try {
         let revenantJobId = ''
@@ -195,12 +193,8 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
     if (arg.llmExecutionPolicy?.providerRoute === 'server' || arg.serverProviderAuth) {
       return withFetchLog(await fetchProxy())
     }
-    if (arg.llmExecutionPolicy?.providerRoute === 'direct') {
-      return withFetchLog(await fetchDirect())
-    }
-    if (arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)) {
-      return withFetchLog(await fetchProxy())
-    }
+    if (arg.llmExecutionPolicy?.providerRoute === 'direct') return withFetchLog(await fetchDirect())
+    if (arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)) return withFetchLog(await fetchProxy())
     try {
       return withFetchLog(await fetchDirect())
     } catch (error) {

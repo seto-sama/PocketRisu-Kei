@@ -1,27 +1,17 @@
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping'
 
 const FETCH_TIMEOUT_MS = 10000
-
 export interface StackTraceTranslationResult {
   stackTrace: string
   didTranslate: boolean
 }
 
 export async function translateStackTrace(stackTrace: string): Promise<StackTraceTranslationResult> {
-  if (!stackTrace) {
-    return {
-      stackTrace: '',
-      didTranslate: false,
-    }
-  }
-
+  if (!stackTrace) return { stackTrace: '', didTranslate: false }
   const stackLines = stackTrace.split('\n')
-
   const consumerCache = new Map<string, TraceMap>()
-
   const urlsToFetch = new Set<string>()
   const linePattern = /(http[s]?:\/\/[^\s)]+\.js):(\d+):(\d+)/
-
   for (const line of stackLines) {
     const match = line.match(linePattern)
     if (match) {
@@ -29,28 +19,18 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
       urlsToFetch.add(mapUrl)
     }
   }
-
-  if (urlsToFetch.size === 0) {
-    return {
-      stackTrace,
-      didTranslate: false,
-    }
-  }
-
+  if (urlsToFetch.size === 0) return { stackTrace, didTranslate: false }
   await Promise.all(
     Array.from(urlsToFetch).map(async mapUrl => {
       try {
         const controller = new AbortController()
         const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-
         try {
           const mapRes = await fetch(mapUrl, {
             method: 'GET',
             signal: controller.signal,
           })
-
           clearTimeout(timeoutId)
-
           if (mapRes.ok) {
             try {
               const mapContent = await mapRes.json()
@@ -66,7 +46,6 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
           }
         } catch (fetchError) {
           clearTimeout(timeoutId)
-
           if (fetchError instanceof Error && fetchError.name === 'AbortError') {
             const errorMsg = `Sourcemap fetch timed out: ${getFileName(mapUrl)}`
             console.error(errorMsg)
@@ -81,14 +60,12 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
       }
     }),
   )
-
   let translatedFrameCount = 0
   const processedLines = stackLines.map(line => {
     const match = line.match(linePattern)
     if (match) {
       const [, url, lineNumber, columnNumber] = match
       const mapUrl = url + '.map'
-
       const consumer = consumerCache.get(mapUrl)
       if (consumer) {
         const originalPosition = originalPositionFor(consumer, {
@@ -106,18 +83,8 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
     }
     return line
   })
-
-  if (translatedFrameCount === 0) {
-    return {
-      stackTrace,
-      didTranslate: false,
-    }
-  }
-
-  return {
-    stackTrace: processedLines.join('\n'),
-    didTranslate: true,
-  }
+  if (translatedFrameCount === 0) return { stackTrace, didTranslate: false }
+  return { stackTrace: processedLines.join('\n'), didTranslate: true }
 }
 
 function getFileName(url: string): string {

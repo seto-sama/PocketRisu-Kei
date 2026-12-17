@@ -3,7 +3,6 @@ import { decode, encode } from 'msgpackr/index-no-eval'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type RecordValue = { value: Uint8Array; owner?: string }
-
 const storageHarness = vi.hoisted(() => {
   const values = new Map<string, Map<string, RecordValue>>()
   const control = {
@@ -50,9 +49,7 @@ const storageHarness = vi.hoisted(() => {
         entries.clear()
         return { success: true }
       }
-      if (request.op === 'list') {
-        return { entries: [...entries].map(([key, record]) => ({ key, owner: record.owner })) }
-      }
+      if (request.op === 'list') return { entries: [...entries].map(([key, record]) => ({ key, owner: record.owner })) }
       if (request.op === 'import') {
         if (control.importFailure) throw new Error('injected import failure')
         for (const entry of request.entries) {
@@ -112,7 +109,6 @@ describe('server-backed plugin storage', () => {
       blob: new Blob(['plugin payload'], { type: 'application/octet-stream' }),
       buffer: Uint8Array.of(0, 7, 128, 255).buffer,
     })
-
     expect(await local.getItem('shared-key')).toBe('local string')
     const restored = await forage.getItem<{ blob: Blob; buffer: ArrayBuffer }>('shared-key')
     expect(restored?.blob).toBeInstanceOf(Blob)
@@ -129,15 +125,12 @@ describe('server-backed plugin storage', () => {
     const { local } = await createStorages('plugin')
     await local.setItem('local-key', 'value')
     expect(await getOwners('localStorage')).toEqual({ 'local-key': 'plugin' })
-
     await forage.setItem('first', { count: 1 })
     await forage.setItem('second', new Blob(['asset']))
     expect(await getOwners('localForage')).toEqual({ first: 'plugin', second: 'plugin' })
-
     const viewer = await createStorages()
     await viewer.forage.setItem('first', { count: 2 })
     expect(await getOwners('localForage')).toEqual({ first: 'plugin', second: 'plugin' })
-
     await forage.removeItem('first')
     expect(await getOwners('localForage')).toEqual({ second: 'plugin' })
     await forage.clear()
@@ -152,13 +145,11 @@ describe('server-backed plugin storage', () => {
     input[0] = 99
     await snapshotWrite
     expect([...new Uint8Array((await forage.getItem<ArrayBuffer>('snapshot'))!)]).toEqual([4, 5, 6])
-
     const firstWriteStarted = deferred()
     const releaseFirstWrite = deferred()
     storageHarness.control.writeDelayKey = 'ordered'
     storageHarness.control.writeDelayGate = releaseFirstWrite.promise
     storageHarness.control.writeDelayStarted = firstWriteStarted.resolve
-
     const firstWrite = forage.setItem('ordered', { revision: 1 })
     await firstWriteStarted.promise
     const secondValue = { revision: 2, bytes: Uint8Array.of(8, 9) }
@@ -166,7 +157,6 @@ describe('server-backed plugin storage', () => {
     secondValue.revision = 99
     releaseFirstWrite.resolve()
     await Promise.all([firstWrite, secondWrite])
-
     expect(await forage.getItem('ordered')).toEqual({ revision: 2, bytes: Uint8Array.of(8, 9) })
   })
 
@@ -174,7 +164,6 @@ describe('server-backed plugin storage', () => {
     const { forage } = await createStorages()
     await forage.setItem('stable', { revision: 1 })
     storageHarness.control.writeFailureKey = 'stable'
-
     await expect(forage.setItem('stable', { revision: 2 })).rejects.toThrow('injected storage write failure')
     expect(await forage.getItem('stable')).toEqual({ revision: 1 })
   })
@@ -186,7 +175,6 @@ describe('server-backed plugin storage', () => {
     storageHarness.control.writeDelayKey = 'before'
     storageHarness.control.writeDelayGate = releaseWrite.promise
     storageHarness.control.writeDelayStarted = writeStarted.resolve
-
     const before = forage.setItem('before', 'old')
     await writeStarted.promise
     const clear = forage.clear()
@@ -194,7 +182,6 @@ describe('server-backed plugin storage', () => {
     const keys = forage.keys()
     await local.setItem('separate', 'untouched')
     releaseWrite.resolve()
-
     await Promise.all([before, clear, after])
     expect(await keys).toEqual(['after'])
     expect(await forage.getItem('after')).toBe('new')
@@ -213,7 +200,6 @@ describe('server-backed plugin storage', () => {
         legacy: { plugin: 'old-plugin', updatedAt: 1 },
       }),
     )
-
     const { local } = await createStorages()
     expect(await local.getItem('existing')).toBe('server value')
     expect(await local.getItem('legacy')).toBe('legacy value')
@@ -231,7 +217,6 @@ describe('server-backed plugin storage', () => {
     const { local } = await createStorages()
     await expect(local.getItem('retry')).rejects.toThrow('injected import failure')
     expect(localStorage.getItem('safe_plugin_retry')).toBe('still here')
-
     storageHarness.control.importFailure = false
     expect(await local.getItem('retry')).toBe('still here')
     expect(localStorage.getItem('safe_plugin_retry')).toBeNull()

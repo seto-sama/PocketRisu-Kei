@@ -4,20 +4,13 @@ export interface ImagePresetMetadata {
   tagBundleNames: string[]
   sceneName: string
 }
-
 export type InlayAssetMeta = {
   createdAt: number
   updatedAt: number
   charId?: string
   chatId?: string
-  imageGeneration?: {
-    prompt: string
-    negativePrompt: string
-    seed?: number
-    preset?: ImagePresetMetadata
-  }
+  imageGeneration?: { prompt: string; negativePrompt: string; seed?: number; preset?: ImagePresetMetadata }
 }
-
 export type InlayInfo = {
   ext: string
   name: string

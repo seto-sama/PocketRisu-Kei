@@ -11,9 +11,7 @@ export interface customscript {
   flag?: string
   ableFlag?: boolean
 }
-
 export type triggerscript = triggerscriptMain
-
 export interface loreBook {
   key: string
   secondkey: string
@@ -24,21 +22,14 @@ export interface loreBook {
   alwaysActive: boolean
   selective: boolean
   role?: 'system' | 'user' | 'assistant'
-  extentions?: {
-    risu_case_sensitive: boolean
-    risu_imageTagBundleId?: string
-  }
+  extentions?: { risu_case_sensitive: boolean; risu_imageTagBundleId?: string }
   activationPercent?: number
-  loreCache?: {
-    key: string
-    data: string[]
-  }
+  loreCache?: { key: string; data: string[] }
   useRegex?: boolean
   bookVersion?: number
   id?: string
   folder?: string
 }
-
 export interface character {
   type?: 'character'
   name: string
@@ -69,11 +60,7 @@ export interface character {
   firstMsgIndex: number
   loreSettings?: loreSettings
   loreExt?: Record<string, unknown> & { risu_fullWordMatching?: boolean; risu_imageTagBundleLorebookId?: string }
-  additionalData?: {
-    tag?: string[]
-    creator?: string
-    character_version?: string
-  }
+  additionalData?: { tag?: string[]; creator?: string; character_version?: string }
   ttsPresetId?: string
   supaMemory?: boolean
   additionalAssets?: [string, string, string][]
@@ -94,12 +81,7 @@ export interface character {
   group_only_greetings?: string[]
   creation_date?: number
   modification_date?: number
-  ccAssets?: Array<{
-    type: string
-    uri: string
-    name: string
-    ext: string
-  }>
+  ccAssets?: Array<{ type: string; uri: string; name: string; ext: string }>
   defaultVariables?: string
   onboarding?: CharacterOnboarding
   lowLevelAccess?: boolean
@@ -116,16 +98,13 @@ export interface character {
   coldStoragedChats?: string[]
   customModuleToggle?: string
 }
-
 export interface loreSettings {
   tokenBudget: number
   scanDepth: number
   recursiveScanning: boolean
   fullWordMatching?: boolean
 }
-
 export type FolderDisplayMode = 'icon' | 'image' | 'name'
-
 export interface folder {
   displayMode?: FolderDisplayMode
   icon?: string
@@ -137,7 +116,6 @@ export interface folder {
   imgFile?: string
   img?: string
 }
-
 export interface Chat {
   message: Message[]
   note: string
@@ -168,12 +146,10 @@ export interface Chat {
   /** In-memory flag while the chat body loads from the server. */
   _placeholder?: boolean
 }
-
 export interface OnboardingOption {
   label: string
   value: string
 }
-
 export interface OnboardingQuestion {
   id: string
   title: string
@@ -184,7 +160,6 @@ export interface OnboardingQuestion {
   options: OnboardingOption[]
   placeholder?: string
 }
-
 export interface CharacterOnboarding {
   enabled: boolean
   mode: 'form' | 'html'
@@ -194,11 +169,8 @@ export interface CharacterOnboarding {
   html?: string
   floatingButton?: boolean
 }
-
 export type { ChatStub } from './chatStub'
-
 export type ChatOrStub = Chat | import('./chatStub').ChatStub
-
 export interface ChatFolder {
   id: string
   name?: string
@@ -207,7 +179,6 @@ export interface ChatFolder {
   localOnly?: boolean
   icon?: string
 }
-
 export interface Message {
   role: 'user' | 'char'
   data: string
@@ -227,14 +198,12 @@ export interface Message {
   // Parallel metadata keeps swipes as strings for card/save compatibility.
   swipeMetadata?: MessageSwipeMetadata[]
 }
-
 export interface MessageSwipeMetadata {
   chatId?: string
   time?: number
   generationInfo?: MessageGenerationInfo
   promptInfo?: MessagePresetInfo
 }
-
 export interface MessageGenerationInfo {
   model?: string
   generationId?: string
@@ -242,14 +211,8 @@ export interface MessageGenerationInfo {
   /** Configured output token limit at generation time. */
   outputTokens?: number
   maxContext?: number
-  stageTiming?: {
-    stage1?: number
-    stage2?: number
-    stage3?: number
-    stage4?: number
-  }
+  stageTiming?: { stage1?: number; stage2?: number; stage3?: number; stage4?: number }
 }
-
 export interface MessagePresetInfo {
   promptName?: string
   promptToggles?: { key: string; value: string }[]

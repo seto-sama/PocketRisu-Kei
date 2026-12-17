@@ -29,9 +29,7 @@ export function applyFontPreference(font: string, customFont: string) {
   renderFont(selection)
   try {
     const serialized = JSON.stringify(selection)
-    if (localStorage.getItem(FONT_PREFERENCE_KEY) !== serialized) {
-      localStorage.setItem(FONT_PREFERENCE_KEY, serialized)
-    }
+    if (localStorage.getItem(FONT_PREFERENCE_KEY) !== serialized) localStorage.setItem(FONT_PREFERENCE_KEY, serialized)
   } catch {}
 }
 

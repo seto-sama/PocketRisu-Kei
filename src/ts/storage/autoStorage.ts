@@ -19,7 +19,6 @@ import {
 export class AutoStorage {
   realStorage: NodeStorage
   private bootstrapRevision: number | null = null
-
   async setItem(key: string, value: Uint8Array): Promise<string | null> {
     await this.realStorage.setItem(key, value)
     return null
@@ -38,26 +37,20 @@ export class AutoStorage {
   async removeItem(key: string) {
     return await this.realStorage.removeItem(key)
   }
-
   async Init() {
     if (!this.realStorage) {
-      if (isDebugEnabled()) {
-        console.debug('using node storage')
-      }
+      if (isDebugEnabled()) console.debug('using node storage')
       this.realStorage = new NodeStorage()
     }
   }
-
   async createAuth(): Promise<string> {
     await this.Init()
     return this.realStorage.createAuth()
   }
-
   async downloadBackupExport(opts?: ExportBackupOptions, onProgress?: (progress: BackupProgress) => void) {
     await this.Init()
     return this.realStorage.downloadBackupExport(opts, onProgress)
   }
-
   async downloadAsset(key: string, filename?: string) {
     await this.Init()
     return this.realStorage.downloadAsset(key, filename)
@@ -66,47 +59,38 @@ export class AutoStorage {
     await this.Init()
     return this.realStorage.settingsBackupEstimate()
   }
-
   async importBackup(file: Blob, onProgress?: (loaded: number, total: number) => void) {
     await this.Init()
     return this.realStorage.importBackup(file, onProgress)
   }
-
   async encodeFile(format: FileFormat, value: unknown) {
     await this.Init()
     return this.realStorage.encodeFile(format, value)
   }
-
   async decodeFile(format: FileFormat, bytes: Uint8Array) {
     await this.Init()
     return this.realStorage.decodeFile(format, bytes)
   }
-
   async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
     const snapshot = await this.getEntitySnapshot()
     return { ...snapshot, database: snapshot.initialized ? (entitiesToDatabase(snapshot.entries) as T) : null }
   }
-
   async getEntitySnapshot(targets?: EntityTarget[]) {
     await this.Init()
     return this.realStorage.getEntityBootstrap(targets)
   }
-
   getBootstrapRevision() {
     return this.bootstrapRevision
   }
-
   markBootstrapApplied(revision: number) {
     if (Number.isSafeInteger(revision) && (this.bootstrapRevision === null || revision >= this.bootstrapRevision)) {
       this.bootstrapRevision = revision
     }
   }
-
   async getPluginStorageStartupStats() {
     await this.Init()
     return this.realStorage.getPluginStorageStartupStats()
   }
-
   async pluginStorageRequest(
     namespace: PluginStorageNamespace,
     request: PluginStorageRequest,
@@ -114,37 +98,29 @@ export class AutoStorage {
     await this.Init()
     return this.realStorage.pluginStorageRequest(namespace, request)
   }
-
   setPluginStorageExclusion(exclusion: Parameters<NodeStorage['setPluginStorageExclusion']>[0]) {
     this.realStorage.setPluginStorageExclusion(exclusion)
   }
-
   async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
     await this.Init()
     return this.realStorage.initializeEntities(database, expectedRevision)
   }
-
   async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
     await this.Init()
     return this.realStorage.patchEntities(patchData)
   }
-
   getDbEtag(): string | null {
     return this.realStorage._lastDbEtag
   }
-
   setDbEtag(etag: string | null) {
     this.realStorage.setDbEtag(etag)
   }
-
   getDbRevision(): number | null {
     return this.realStorage._lastDbRevision
   }
-
   async getItems(keys: string[]) {
     return this.realStorage.getItems(keys)
   }
-
   async saveServerBackup(note = '', onProgress?: (progress: BackupProgress) => void) {
     await this.Init()
     return this.realStorage.saveServerBackup(note, onProgress)

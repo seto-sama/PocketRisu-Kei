@@ -56,7 +56,6 @@ export async function prepareMarkdownSource(
 ) {
   const additionalAssetMode = mode === 'back' ? 'back' : 'normal'
   const char = typeof charArg === 'string' ? findCharacterbyId(charArg) : charArg
-
   if (char) {
     data = await parseAdditionalAssets(data, char, additionalAssetMode, {
       ch: chatID,
@@ -65,13 +64,8 @@ export async function prepareMarkdownSource(
     data = (await processScriptFull(char, data, 'editdisplay', chatID, cbsConditions)).data
     // After display regex, so a bot's own regex can still rewrite asset tags first.
     data = resolveAssetPromptTags(data, char)
-    if (firstParsed !== data) {
-      data = await parseAdditionalAssets(data, char, additionalAssetMode, {
-        ch: chatID,
-      })
-    }
+    if (firstParsed !== data) data = await parseAdditionalAssets(data, char, additionalAssetMode, { ch: chatID })
   }
-
   data ??= ''
   // After display scripts, which may add inlays, so none grows from a placeholder.
   await resolveInlaySizes(data).catch(() => {})
@@ -83,10 +77,7 @@ export async function prepareMarkdownSource(
 export async function renderPreparedMarkdown(data: string, mode: MarkdownRenderMode = 'normal') {
   if (mode === 'normal' || mode === 'notrim') {
     data = await renderHighlightableMarkdown(data)
-
-    if (mode === 'notrim') {
-      return data
-    }
+    if (mode === 'notrim') return data
   }
   return trimMarkdown(data)
 }
@@ -110,33 +101,24 @@ export async function parseOnboardingHTML(data: string, char: character) {
 }
 
 const metaCodes = ['\u200B', '\u200C', '\u200D', '\uFEFF', '\u2060', '\u180E']
-
 const encodedMetadataCache = new Map<string, string>()
 
 function encodeMetadata(modelShortName: string) {
   const metadata = '{' + ['risuai', modelShortName.toLocaleLowerCase().replace(/[^a-z]/g, '')].join('|') + '}'
-
   const cached = encodedMetadataCache.get(metadata)
-  if (cached !== undefined) {
-    return cached
-  }
-
+  if (cached !== undefined) return cached
   let encodedMetaCode = ''
   for (let i = 0; i < metadata.length; i++) {
     for (const digit of (metadata.charCodeAt(i) - 97).toString(6).padStart(2, '0')) {
       encodedMetaCode += metaCodes[Number(digit)]
     }
   }
-
   encodedMetadataCache.set(metadata, encodedMetaCode)
   return encodedMetaCode
 }
 
 export function addMetadataToElement(data: string, modelShortName: string, appendTerminalMetadata = true) {
-  if (!aiWatermarkingLawApplies()) {
-    return data
-  }
-
+  if (!aiWatermarkingLawApplies()) return data
   const encodedMetaCode = encodeMetadata(modelShortName)
   return data.replaceAll('<p>', '<p>' + encodedMetaCode) + (appendTerminalMetadata ? encodedMetaCode : '')
 }

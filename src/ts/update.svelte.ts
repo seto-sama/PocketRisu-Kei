@@ -25,7 +25,6 @@ const DISMISSED_KEY = 'pocketRisuKei_dismissedUpdateVersion'
 function showUpdatePopupOnce(info: UpdateInfo) {
   const dismissed = localStorage.getItem(DISMISSED_KEY)
   if (dismissed === info.latestVersion) return
-
   localStorage.setItem(DISMISSED_KEY, info.latestVersion)
   updateState.popup = info
 }

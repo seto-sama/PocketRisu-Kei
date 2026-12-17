@@ -42,7 +42,6 @@ export function getImageType(arr: Uint8Array): ImageType {
       arr[11] === 0x50:
       return 'WEBP'
   }
-
   return 'Unknown'
 }
 

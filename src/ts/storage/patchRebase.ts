@@ -4,7 +4,6 @@ import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 const identityKeys = ['chaId', 'id', 'chatId'] as const
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
-
 export type MergePath = Array<string | { key: string; value: string }>
 export type MergeConflict = { path: MergePath } & (
   | { kind: 'order'; base: string[]; local: string[]; server: string[] }

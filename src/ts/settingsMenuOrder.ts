@@ -1,6 +1,5 @@
 export const SETTINGS_MENU_SEARCH = 'core:search'
 export const SETTINGS_MENU_LANGUAGE = 'core:10'
-
 export const DEFAULT_SETTINGS_MENU_ORDER = [
   SETTINGS_MENU_SEARCH,
   'core:16',
@@ -27,7 +26,6 @@ export function settingsMenuKey(route: number): string {
 
 export function normalizeSettingsMenuOrder(value: unknown): string[] {
   if (!Array.isArray(value)) return [...DEFAULT_SETTINGS_MENU_ORDER]
-
   const normalized = [
     ...new Set(value.filter((key): key is string => typeof key === 'string' && settingsMenuKeys.has(key))),
   ]

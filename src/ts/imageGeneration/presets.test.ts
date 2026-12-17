@@ -40,9 +40,7 @@ function legacyImageState() {
 describe('image generation presets', () => {
   it('initializes the first preset from legacy global settings', () => {
     const state = legacyImageState()
-
     normalizeImageGenerationPresetState(state as never)
-
     const preset = state.imageGenerationPresets![0]
     expect(preset.settings.NAIImgSizePreset).toBe('custom')
     expect(preset.settings.NAIImgConfig).toEqual(state.NAIImgConfig)
@@ -58,7 +56,6 @@ describe('image generation presets', () => {
     }
     state.imageGenerationPresets!.push(createImageGenerationPreset('Comfy', comfySettings))
     state.imageGenerationPresetId = 1
-
     expect(getCurrentImageGenerationPreset(state as never).settings.sdProvider).toBe('comfyui')
     expect(state.sdProvider).toBe('novelai')
   })
@@ -81,18 +78,14 @@ describe('image generation presets', () => {
     const first = state.imageGenerationPresets![0]
     first.tagIds = ['tag-a']
     first.settings = new Proxy(first.settings, {})
-
     const duplicate = duplicateImageGenerationPreset(state as never, 0, 'Copy')
-
     expect(state.imageGenerationPresetId).toBe(1)
     expect(duplicate?.name).toBe(`${first.name} Copy`)
     expect(duplicate?.id).not.toBe(first.id)
     expect(duplicate?.settings.NAIImgConfig).toEqual(first.settings.NAIImgConfig)
     expect(duplicate?.tagIds).toEqual(['tag-a'])
-
     duplicate!.settings.NAIImgConfig.width = 768
     duplicate!.tagIds!.push('tag-b')
-
     expect(first.settings.NAIImgConfig.width).toBe(1024)
     expect(first.tagIds).toEqual(['tag-a'])
   })
@@ -111,16 +104,13 @@ describe('image generation presets', () => {
       },
     ] as never
     normalizeImageGenerationPresetState(state as never)
-
     expect(state.imageGenerationPresets![0].settings.animaArtistTagCompatibility).toBe(false)
   })
 
   it('captures only lightweight fields for the quick editor', () => {
     const state = legacyImageState()
     normalizeImageGenerationPresetState(state as never)
-
     const draft = captureNAIImageCoreSettings(state.imageGenerationPresets![0].settings)
-
     expect(draft).not.toHaveProperty('NAIApiKey')
     expect(draft.NAIImgConfig).toEqual({
       width: 1024,
@@ -150,9 +140,7 @@ describe('image generation presets', () => {
         },
       }),
     )
-
     const preset = decodeImageGenerationPresetFile(data, fallback)
-
     expect(preset.name).toBe('Imported')
     expect(preset.settings.sdProvider).toBe('comfyui')
     expect(preset.tagIds).toEqual(['legacy-tag'])
@@ -162,7 +150,6 @@ describe('image generation presets', () => {
     const state = legacyImageState()
     normalizeImageGenerationPresetState(state as never)
     const data = new TextEncoder().encode(JSON.stringify({ type: 'other' }))
-
     expect(() =>
       decodeImageGenerationPresetFile(data, state.imageGenerationPresets![0].settings, 'Invalid preset file'),
     ).toThrow('Invalid preset file')

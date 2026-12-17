@@ -120,9 +120,7 @@ export const createPluginApis = (pluginName: string) => {
       const db = getDatabase()
       const [name, realArg] = arg.split('::')
       for (const plugin of db.plugins) {
-        if (plugin.name === name) {
-          return plugin.realArg[realArg]
-        }
+        if (plugin.name === name) return plugin.realArg[realArg]
       }
     },
     getChar: () => {
@@ -180,9 +178,7 @@ export const createPluginApis = (pluginName: string) => {
       const db = getDatabase()
       const [name, realArg] = arg.split('::')
       for (const plugin of db.plugins) {
-        if (plugin.name === name) {
-          plugin.realArg[realArg] = value
-        }
+        if (plugin.name === name) plugin.realArg[realArg] = value
       }
     },
     safeLocalStorage: new SafeLocalStorage(pluginName),
@@ -233,9 +229,7 @@ export const createPluginApis = (pluginName: string) => {
     },
     loadPlugins: loadPlugins,
     readImage: (path: string) => {
-      if (path.startsWith('assets/')) {
-        path = path.slice(7)
-      }
+      if (path.startsWith('assets/')) path = path.slice(7)
       if (path.includes('/') || path.includes('\\')) {
         throw new Error("readImage path cannot contain '/' or '\\' for security reasons, except assets/ prefix.")
       }

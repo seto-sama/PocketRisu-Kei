@@ -17,7 +17,6 @@ describe('claimLoadingOverlay', () => {
     const releaseChatA = claimLoadingOverlay('chat A')
     dismissClaimedLoadingOverlay()
     expect(overlayState.loadingOverlay.active).toBe(false)
-
     releaseChatA()
     expect(overlayState.loadingOverlay.active).toBe(false)
   })

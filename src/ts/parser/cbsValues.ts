@@ -24,15 +24,9 @@ export function risuEscape(text: string) {
 
 export const dateTimeFormat = (main: string, time = 0) => {
   const date = time === 0 ? new Date() : new Date(time)
-  if (!main) {
-    return ''
-  }
-  if (main.startsWith(':')) {
-    main = main.substring(1)
-  }
-  if (main.length > 300) {
-    return ''
-  }
+  if (!main) return ''
+  if (main.startsWith(':')) main = main.substring(1)
+  if (main.length > 300) return ''
   return main
     .replace(/YYYY/g, date.getFullYear().toString())
     .replace(/YY/g, date.getFullYear().toString().substring(2))
@@ -58,9 +52,7 @@ export const dateTimeFormat = (main: string, time = 0) => {
 export function parseArray(p1: string): unknown[] {
   try {
     const arr = JSON.parse(p1)
-    if (Array.isArray(arr)) {
-      return arr
-    }
+    if (Array.isArray(arr)) return arr
     return p1.split('§')
   } catch {
     return p1.split('§')
@@ -78,9 +70,7 @@ export function parseDict(p1: string): { [key: string]: unknown } {
 export function makeArray(p1: unknown[]): string {
   return JSON.stringify(
     p1.map(f => {
-      if (typeof f === 'string') {
-        return f.replace(/::/g, '\\u003A\\u003A')
-      }
+      if (typeof f === 'string') return f.replace(/::/g, '\\u003A\\u003A')
       return f
     }),
   )

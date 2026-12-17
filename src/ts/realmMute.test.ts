@@ -31,7 +31,6 @@ it('stores mutes and notes in the database and updates visible cards when unmute
   muteRealmCharacter(character)
   setRealmCharacterMuteNote(character.id, 'Spam')
   muteRealmCreator(other)
-
   expect(mocks.dbState.db.blockedRealmCharacters).toEqual([{ id: character.id, name: character.name, note: 'Spam' }])
   expect(filterMutedRealmCharacters([character, other], getRealmMutes())).toEqual([])
   unmuteRealmCharacter(character.id)
@@ -52,9 +51,7 @@ it('merges local mutes into existing database entries and removes the migrated l
       ],
     }),
   )
-
   await migrateRealmMutes(async () => {})
-
   expect(getRealmMutes()).toEqual({
     characters: [{ id: 'character', name: 'Character', note: 'Spam' }],
     creators: [

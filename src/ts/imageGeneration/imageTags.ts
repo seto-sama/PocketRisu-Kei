@@ -20,10 +20,8 @@ interface ImageTag {
   count: number
   description: string
 }
-
 export type ImageTagStatus = 'idle' | 'loading' | 'error'
 type SearchTags = (query: string, signal: AbortSignal) => Promise<ImageTag[]>
-
 interface ImagePromptSearchOptions {
   search?: SearchTags
   getBundles?: () => ImageTagBundle[]

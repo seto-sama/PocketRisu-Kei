@@ -104,7 +104,6 @@ configureRevenantGenerationClient({
 })
 
 export type { FetchLog, FetchLogPage, FetchLogSummary, RequestLogStorage } from './requestLogStore'
-
 let fetchLog: FetchLog[] = $state([])
 
 function pushFetchLog(
@@ -145,21 +144,16 @@ export async function readImage(data: string) {
 export async function saveAsset(data: Uint8Array, customId: string = '', fileName: string = '') {
   const id = customId !== '' ? customId : await sha256Hex(data)
   let fileExtension: string = 'png'
-  if (fileName) {
-    fileExtension = fileName.split('.').pop()
-  }
+  if (fileName) fileExtension = fileName.split('.').pop()
   const form = `assets/${id}.${fileExtension}`
   const replacer = await forageStorage.setItem(form, data)
-  if (replacer) {
-    return replacer
-  }
+  if (replacer) return replacer
   return form
 }
 
 export const saving = $state({
   state: false,
 })
-
 interface ImmediateSaveOptions {
   forceFullWrite?: boolean
   requireSuccess?: boolean
@@ -215,7 +209,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
     }
   }
   let changeTracker = emptyChanges()
-
   let patcher = new EntityBaseline()
   let acceptedEntityBaseline: Database | null = null
   function acceptPatcherBaseline() {
@@ -310,9 +303,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
     for (const target of serverAppliedTargets ?? []) {
       const character = DBState.db.characters?.find(item => item?.chaId === target.characterId)
       const chat = character?.chats?.find(item => item?.id === target.chatId)
-      if (chat && !chat._placeholder) {
-        markChatSyncApplied(chat)
-      }
+      if (chat && !chat._placeholder) markChatSyncApplied(chat)
     }
     pruneChatServerStates(
       DBState.db.characters.flatMap(character =>
@@ -338,7 +329,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
       }).catch(() => {})
     } catch {}
   }
-
   $effect.root(() => {
     let knownCharacterIds = new Set<string>(
       (getDatabase()?.characters ?? []).map(character => character?.chaId).filter(Boolean),
@@ -348,7 +338,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
     let trackedActiveChatKey = ''
     const recentChats = new Map<string, ChatWorkingCopyTarget>()
     const recentChatLimit = 3
-
     const debounceTime = 500
     let saveTimeout: ReturnType<typeof setTimeout> | null = null
 
@@ -377,7 +366,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
       if (document.visibilityState === 'hidden') flushImmediate()
     })
     window.addEventListener('pagehide', flushImmediate)
-
     $effect(() => {
       for (const key in DBState.db) {
         if (key !== 'characters' && !Object.hasOwn(saveFieldKeys, key)) {
@@ -412,7 +400,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
     $effect(() => {
       const currentCharacterIds = (DBState?.db?.characters ?? []).map(character => character?.chaId).filter(Boolean)
       deepTouch(currentCharacterIds)
-
       const currentCharacterIdSet = new Set<string>(currentCharacterIds)
       for (const previousCharacterId of knownCharacterIds) {
         if (!currentCharacterIdSet.has(previousCharacterId)) {
@@ -423,14 +410,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
       }
       knownCharacterIds = currentCharacterIdSet
-
       const activeCharacter = DBState?.db?.characters?.[selIdState.selId]
       if (activeCharacter) {
         for (const key in activeCharacter) {
           // Chat bodies use their own save queue.
-          if (key !== 'chats' && isClientWritableCharacterField(key)) {
-            deepTouch(activeCharacter[key])
-          }
+          if (key !== 'chats' && isClientWritableCharacterField(key)) deepTouch(activeCharacter[key])
         }
         deepTouch(
           activeCharacter.chats.map(c => ({
@@ -440,9 +424,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             folderId: c.folderId,
           })),
         )
-        if (changeTracker.character[0] !== activeCharacter.chaId) {
-          changeTracker.character.unshift(activeCharacter.chaId)
-        }
+        if (changeTracker.character[0] !== activeCharacter.chaId) changeTracker.character.unshift(activeCharacter.chaId)
         if (!syncApplying) {
           const knownChatIds = knownChatIdsByCharacter.get(activeCharacter.chaId) ?? new Set<string>()
           for (const chat of activeCharacter.chats ?? []) {
@@ -467,19 +449,14 @@ export async function saveDb(onReady?: () => Promise<void>) {
     $effect(() => {
       const activeChar = DBState?.db?.characters?.[selIdState.selId]
       const activeChat = activeChar?.chats?.[getChatPage(activeChar)]
-      if (activeChat) {
-        deepTouch(activeChat)
-      }
-
+      if (activeChat) deepTouch(activeChat)
       const activeChaId = activeChar?.chaId ?? ''
       const activeChatId = activeChat?.id ?? ''
       const activeKey = activeChaId && activeChatId ? chatKey(activeChaId, activeChatId) : ''
-
       if (!activeKey) {
         trackedActiveChatKey = ''
         return
       }
-
       if (syncApplying) return
 
       // Selecting a different chat establishes a new baseline; only later edits are dirty.
@@ -497,27 +474,19 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
         return
       }
-
-      if (isHydrating(activeChaId, activeChatId)) {
-        return
-      }
-
+      if (isHydrating(activeChaId, activeChatId)) return
       if (consumeChatSyncApplied(activeChat)) return
-
       const projectionChange = observeChatGenerationProjection(activeChaId, activeChat)
       if (projectionChange === 'projection') return
       // Legacy streams lack target ownership metadata, so keep the former protection.
       if (projectionChange === 'inactive' && activeChat.isStreaming) return
-
       markChatWorkingCopyDirty(activeChaId, activeChatId, getChatServerEtag(activeChaId, activeChatId))
-
       if (changeTracker.chat[0]?.[0] !== activeChaId || changeTracker.chat[0]?.[1] !== activeChatId) {
         changeTracker.chat.unshift([activeChaId, activeChatId])
       }
       saveTimeoutExecute()
     })
   })
-
   registerSyncedDatabaseHandler(async (data, etag, options) => {
     if (saveInFlight) await saveInFlight
     if (
@@ -604,7 +573,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
     function add(chaId: string, chatId: string) {
       if (chaId && chatId) chats.set(chatKey(chaId, chatId), [chaId, chatId])
     }
-
     for (const pair of toSave.chat) add(...pair)
     for (const target of listDirtyChatWorkingCopies()) add(target.characterId, target.chatId)
     const changedCharacters = new Set(toSave.character)
@@ -641,7 +609,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
     const trackedChats = collectChatsToPersist(db, toSave)
     const deferredNewCharacterChats = trackedChats.filter(([chaId]) => newCharacterIds.has(chaId))
     const existingCharacterChats = trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
-
     const failedChats: [string, string][] = []
     const chatErrors: unknown[] = []
     const persistChat = async (chaId: string, chatId: string, options?: { establishServerBaseline?: boolean }) => {
@@ -652,9 +619,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
       try {
         if (options?.establishServerBaseline) {
           const serverChat = await fetchChatFromServer(chaId, chatId)
-          if (!serverChat) {
-            throw new Error(`New chat metadata was not created for ${chaId}/${chatId}`)
-          }
+          if (!serverChat) throw new Error(`New chat metadata was not created for ${chaId}/${chatId}`)
           rebaseChatWorkingCopy(chaId, chatId, getChatServerEtag(chaId, chatId))
         }
         await saveChatToServer(chaId, chatId, chat, {
@@ -675,14 +640,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
         chatErrors.push(e)
       }
     }
-
     for (const [chaId, chatId] of existingCharacterChats) {
       await persistChat(chaId, chatId)
     }
-    if (failedChats.length > 0 && !hasMetadataChanges(toSave)) {
-      throw new ChatSaveError(failedChats, false, chatErrors)
-    }
-
+    if (failedChats.length > 0 && !hasMetadataChanges(toSave)) throw new ChatSaveError(failedChats, false, chatErrors)
     await entityDeltaSave.flush()
     const patchData = await patcher.set(db, forceFullWrite ? undefined : toSave)
     if (patchData.operations.length > 0) {
@@ -701,21 +662,15 @@ export async function saveDb(onReady?: () => Promise<void>) {
         throw error
       }
     }
-
     for (const [chaId, chatId] of deferredNewCharacterChats) {
       await persistChat(chaId, chatId, { establishServerBaseline: true })
     }
-
     updateKnownChatsAfterSuccessfulSave()
 
     // Chat failures must not roll back metadata the server already accepted.
-    if (failedChats.length > 0) {
-      throw new ChatSaveError(failedChats, true, chatErrors)
-    }
-
+    if (failedChats.length > 0) throw new ChatSaveError(failedChats, true, chatErrors)
     return 'saved'
   }
-
   const saveRetry = new SaveRetryPolicy()
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   function resumeSave() {
@@ -737,12 +692,8 @@ export async function saveDb(onReady?: () => Promise<void>) {
       if (options?.requireSuccess) return triggerSave(options)
       return
     }
-
     const toSave = takeTrackedChanges()
-    if (!hasTrackedChanges(toSave) && !options?.forceFullWrite) {
-      return
-    }
-
+    if (!hasTrackedChanges(toSave) && !options?.forceFullWrite) return
     clearTimeout(retryTimer)
     retryTimer = undefined
     let failure: { error: unknown } | undefined
@@ -783,15 +734,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         saveInFlight = null
       }
     })()
-
     await saveInFlight
     if (failure) throw failure.error
     // A strict caller must also persist edits made during this attempt before exporting.
-    if (options?.requireSuccess && hasTrackedChanges(changeTracker)) {
-      return triggerSave(options)
-    }
+    if (options?.requireSuccess && hasTrackedChanges(changeTracker)) return triggerSave(options)
   }
-
   requestImmediateSaveImpl = async options => {
     // Include this call's changes even if an earlier save is still finishing.
     if (saveInFlight) await saveInFlight
@@ -814,13 +761,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
       requireSuccess: options?.requireSuccess,
     })
   }
-
   if (onReady) {
     // Initialize reactive dirty tracking before startup migrations edit the database.
     await tick()
     await onReady()
   }
-
   while (true) {
     if (!changed) {
       await sleep(200)
@@ -835,9 +780,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 export async function getFetchData(id: string): Promise<FetchLog | null> {
   if (!id) return null
   for (const log of fetchLog) {
-    if (log.chatId === id) {
-      return log
-    }
+    if (log.chatId === id) return log
   }
   try {
     const [latest] = (await getServerFetchLogs({ chatId: id, limit: 1 })).content
@@ -863,26 +806,17 @@ export function checkCharOrder() {
         orderedIds.add(f)
       }
     }
-    if (typeof folder === 'string') {
-      orderedIds.add(folder)
-    }
+    if (typeof folder === 'string') orderedIds.add(folder)
   }
-
   const charIds = new Set<string>()
-
   for (let i = 0; i < db.characters.length; i++) {
     const char = db.characters[i]
     const charId = char.chaId
-    if (!char.trashTime) {
-      charIds.add(charId)
-    }
+    if (!char.trashTime) charIds.add(charId)
     if (!orderedIds.has(charId)) {
-      if (charId !== '§temp' && !char.trashTime) {
-        db.characterOrder.push(charId)
-      }
+      if (charId !== '§temp' && !char.trashTime) db.characterOrder.push(charId)
     }
   }
-
   for (let i = 0; i < db.characterOrder.length; i++) {
     const data = db.characterOrder[i]
     if (typeof data !== 'string') {
@@ -961,17 +895,14 @@ export function openURL(url: string) {
 
 export class LocalWriter {
   writer: WritableStreamDefaultWriter
-
   async init(fileName: string): Promise<boolean> {
     const writableStream = streamSaver.createWriteStream(fileName)
     this.writer = writableStream.getWriter()
     return true
   }
-
   async write(data: Uint8Array): Promise<void> {
     await this.writer.write(data)
   }
-
   async close(): Promise<void> {
     await this.writer.close()
   }
@@ -979,15 +910,12 @@ export class LocalWriter {
 
 export class VirtualWriter {
   private parts: Blob[] = []
-
   write(data: Uint8Array): void {
     this.parts.push(new Blob([data as BlobPart]))
   }
-
   get blob(): Blob {
     return new Blob(this.parts)
   }
-
   close(): void {}
 }
 
@@ -995,15 +923,12 @@ export class AppendableBuffer {
   deapended: number = 0
   #buffer: Uint8Array
   #byteLength: number = 0
-
   constructor() {
     this.#buffer = new Uint8Array(128)
   }
-
   get buffer(): Uint8Array {
     return this.#buffer.slice(0, this.#byteLength)
   }
-
   append(data: Uint8Array) {
     const requiredLength = this.#byteLength + data.length
     if (this.#buffer.byteLength < requiredLength) {
@@ -1018,21 +943,17 @@ export class AppendableBuffer {
     this.#buffer.set(data, this.#byteLength)
     this.#byteLength += data.length
   }
-
   deappend(length: number) {
     this.#buffer = this.#buffer.slice(length)
     this.deapended += length
     this.#byteLength -= length
   }
-
   slice(start: number, end: number) {
     return this.#buffer.subarray(0, this.#byteLength).slice(start - this.deapended, end - this.deapended)
   }
-
   length() {
     return this.#byteLength + this.deapended
   }
-
   clear() {
     this.#buffer = new Uint8Array(128)
     this.#byteLength = 0
@@ -1042,11 +963,8 @@ export class AppendableBuffer {
 
 export class BlankWriter {
   constructor() {}
-
   async init() {}
-
   async write(_key: string, _data: Uint8Array | string) {}
-
   async end() {}
 }
 
@@ -1063,14 +981,8 @@ export function aiWatermarkingLawApplies(): boolean {
 }
 
 export const chatFoldedState = $state<{
-  data: null | {
-    targetCharacterId: string
-    targetChatId: string
-    targetMessageId: string
-  }
-}>({
-  data: null,
-})
+  data: null | { targetCharacterId: string; targetChatId: string; targetMessageId: string }
+}>({ data: null })
 
 // Exported, so $derived can't be used here.
 export const chatFoldedStateMessageIndex = $state({
@@ -1091,9 +1003,7 @@ $effect.root(() => {
       return
     }
     const messageIndex = chat.message.findIndex(v => v.chatId === target.targetMessageId)
-    if (messageIndex === -1) {
-      console.warn('Target message for folding id' + target.targetMessageId + ' not found')
-    }
+    if (messageIndex === -1) console.warn('Target message for folding id' + target.targetMessageId + ' not found')
     chatFoldedStateMessageIndex.index = messageIndex
   })
 })
@@ -1155,21 +1065,14 @@ export function hydrateSelectedChat(char: character, index: number, source: stri
 
 export function changeChatTo(IdOrIndex: string | number) {
   let index = -1
-  if (typeof IdOrIndex === 'number') {
-    index = IdOrIndex
-  }
-
+  if (typeof IdOrIndex === 'number') index = IdOrIndex
   if (typeof IdOrIndex === 'string') {
     const currentCharacter = getCurrentCharacter()
     index = currentCharacter.chats.findIndex(v => {
       return v.id === IdOrIndex
     })
   }
-
-  if (index === -1) {
-    return
-  }
-
+  if (index === -1) return
   uiState.chatDeselected = false
   const char = DBState.db.characters[selIdState.selId]
   const newChat = char.chats[index]
@@ -1212,7 +1115,6 @@ export async function createPersistedChatCopy(
   copy.name = createChatCopyName(copy.name, type, character.chats)
   prepare?.(copy)
   reissueChatIds(copy, sourceMessageIds)
-
   await createPersistedChat(character, copy)
   await finalizeImportedBookmarks([copy])
   return copy
@@ -1222,7 +1124,6 @@ export async function createPersistedChat(character: character, chat: Chat, inde
   character.chats.splice(index, 0, chat)
   // The per-chat save queue snapshots later edits only after this creation commit's ETag is acked.
   changeChatTo(chat.id)
-
   markChatWorkingCopyDirty(character.chaId, chat.id)
   await saveChatToServer(character.chaId, chat.id, chat)
   await requestImmediateSave({ characterIds: [character.chaId] })

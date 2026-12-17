@@ -71,7 +71,6 @@ beforeEach(() => {
 
 it('adds no character when a later package step fails', async () => {
   await importCharacterPackage(await packageWithBrokenChats())
-
   expect(mocks.alertError).toHaveBeenCalledOnce()
   expect(mocks.db.characters.map(char => char.chaId)).toEqual(['existing'])
 })

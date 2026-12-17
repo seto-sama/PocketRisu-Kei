@@ -35,7 +35,6 @@ export const uiState = $state({
 export const triggerRuntime = {
   currentTriggerId: null as string | null,
 }
-
 export interface BootBackupPromptData {
   estimate: number | null
   free: number | null
@@ -43,7 +42,6 @@ export interface BootBackupPromptData {
   insufficient: boolean
   resolve: (mode: 'skip' | 'snapshot' | 'full') => void
 }
-
 export interface LoadingOverlayData {
   active: boolean
   text: string
@@ -102,7 +100,6 @@ export const settingsMenu = $state({
 })
 
 export type SettingsSubmenuKey = Exclude<keyof typeof settingsMenu, 'index'>
-
 let selectedCharIndex = $state(-1)
 export const selIdState = {
   get selId() {
@@ -116,9 +113,7 @@ export function selectCharacter(id: number) {
   // Apply synchronously so callers immediately see the selected chat's always-on memory toggle.
   const char = DBState?.db?.characters?.[id]
   if (char && DBState.db.hypaV3 && DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings?.alwaysToggleOn) {
-    if (char.chats?.[getChatPage(char)]) {
-      char.chats[getChatPage(char)].supaMemory = true
-    }
+    if (char.chats?.[getChatPage(char)]) char.chats[getChatPage(char)].supaMemory = true
   }
 }
 
@@ -126,7 +121,6 @@ export function selectCharacter(id: number) {
 let displayRevision = $state(0)
 let chatRoomRevision = $state(0)
 let messageRevisions = $state.raw<Record<number, number>>({})
-
 export const renderRevision = {
   get display() {
     return displayRevision
@@ -201,10 +195,7 @@ export function applyCustomCSS(css: string) {
 }
 
 export function createSimpleCharacter(char: character) {
-  if (!char) {
-    return null
-  }
-
+  if (!char) return null
   const simpleChar: simpleCharacterArgument = {
     type: 'simple',
     name: char.name,
@@ -215,14 +206,12 @@ export function createSimpleCharacter(char: character) {
     triggerscript: char.triggerscript,
     prebuiltAssetStyle: char.prebuiltAssetStyle,
   }
-
   return simpleChar
 }
 
 export const DBState = $state({
   db: {} as Database,
 })
-
 export const LoadingStatusState = $state({
   text: '',
 })
@@ -248,7 +237,6 @@ export const QuickSettings = $state({
   open: false,
   index: 0,
 })
-
 export type MenuDef = {
   name: string
   pluginName?: string
@@ -258,30 +246,19 @@ export type MenuDef = {
   callback: () => unknown
   id: string
 }
-
-export type ChatPanelDef = {
-  id: string
-  pluginName: string
-  html: string
-  className?: string
-}
-
+export type ChatPanelDef = { id: string; pluginName: string; html: string; className?: string }
 export const additionalSettingsMenu = $state([] as MenuDef[])
 export const additionalFloatingActionButtons = $state([] as MenuDef[])
 export const additionalHamburgerMenu = $state([] as MenuDef[])
 export const additionalChatMenu = $state([] as MenuDef[])
 export const chatPanelStore = $state([] as ChatPanelDef[])
 export const bodyIntercepterStore = $state(
-  [] as {
-    id: string
-    callback: (body: unknown, type: string) => Promise<unknown>
-  }[],
+  [] as { id: string; callback: (body: unknown, type: string) => Promise<unknown> }[],
 )
 export interface PopupEditorMetadata {
   label: string
   value: string
 }
-
 export interface PopupEditorOptions {
   value: string
   title?: string

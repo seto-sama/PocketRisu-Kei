@@ -56,7 +56,6 @@ describe('shared chat message navigation', () => {
         exact: false,
       }),
     ).toBe(true)
-
     expect(getChatPage(mocks.db.characters[0])).toBe(1)
     expect(mocks.requestMessageScroll).toHaveBeenCalledWith({
       index: 0,
@@ -74,9 +73,7 @@ describe('shared chat message navigation', () => {
 
   it('switches only the room when its character is already active', () => {
     selection.selId = 0
-
     navigateToChatMessage({ characterId: 'character-1', chatIndex: 1, messageIndex: 0 })
-
     expect(mocks.changeChar).not.toHaveBeenCalled()
     expect(mocks.changeChatTo).toHaveBeenCalledWith(1)
   })

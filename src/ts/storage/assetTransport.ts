@@ -8,7 +8,6 @@ export function getAssetUrl(key: string): string {
 export function getAssetDataUrl(key: string): string {
   return `${getAssetUrl(key)}/data`
 }
-
 export interface AssetEntry {
   key: string
   value: Uint8Array

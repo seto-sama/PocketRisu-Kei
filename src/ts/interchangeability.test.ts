@@ -101,7 +101,6 @@ describe('interchangeability: character <-> module round-trip', () => {
     const globalNote = m.lorebook.find(l => l.content.startsWith('@@indicator replace_global_note'))
     expect(globalNote).toBeDefined()
     globalNote!.content = globalNote!.content.replace('replace_global_note', 'phi')
-
     const back = convertModuleToCharacter(m)
     expect(back.replaceGlobalNote).toBe('stay in character')
     expect(back.postHistoryInstructions).toBe('')

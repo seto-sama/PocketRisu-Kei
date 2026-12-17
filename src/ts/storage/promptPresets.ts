@@ -5,22 +5,14 @@ import { clonePresetWithNewId, presetSettingKeys } from '../preset/collection'
 import type { Database, botPreset, FormatingOrderItem } from './databaseTypes'
 
 function normalizePromptRole(role: unknown): PromptRole {
-  if (role === 'user' || role === 'bot' || role === 'system') {
-    return role
-  }
-  if (role === 'assistant' || role === 'char') {
-    return 'bot'
-  }
+  if (role === 'user' || role === 'bot' || role === 'system') return role
+  if (role === 'assistant' || role === 'char') return 'bot'
   return 'system'
 }
 
 function normalizeCacheRole(role: unknown): 'user' | 'assistant' | 'system' | 'all' {
-  if (role === 'user' || role === 'assistant' || role === 'system' || role === 'all') {
-    return role
-  }
-  if (role === 'bot' || role === 'char') {
-    return 'assistant'
-  }
+  if (role === 'user' || role === 'assistant' || role === 'system' || role === 'all') return role
+  if (role === 'bot' || role === 'char') return 'assistant'
   return 'all'
 }
 
@@ -51,7 +43,6 @@ function legacyTextToPromptItems(
   const roleText = text.startsWith('@@') ? text : `@@system\n${text}`
   const parts = roleText.split(/@@@?(user|assistant|system)\n/)
   const items: PromptItem[] = []
-
   for (let index = 1; index < parts.length; index += 2) {
     items.push({
       type,
@@ -60,7 +51,6 @@ function legacyTextToPromptItems(
       role: normalizePromptRole(parts[index]),
     })
   }
-
   return items
 }
 
@@ -70,7 +60,6 @@ function createPromptTemplateFromLegacy(source: LegacyPromptTemplateSource = {})
   const globalNote = typeof source.globalNote === 'string' ? source.globalNote : ''
   const formatOrder = Array.isArray(source.formatingOrder) ? source.formatingOrder : DEFAULT_PROMPT_FORMAT_ORDER
   const template: PromptItem[] = []
-
   for (const item of formatOrder) {
     switch (item) {
       case 'main':
@@ -105,7 +94,6 @@ function createPromptTemplateFromLegacy(source: LegacyPromptTemplateSource = {})
         break
     }
   }
-
   return template
 }
 
@@ -114,9 +102,7 @@ export function normalizePromptTemplate(
   legacySource: LegacyPromptTemplateSource = {},
 ): PromptItem[] {
   // An explicit empty template means "No Format".
-  if (!Array.isArray(template)) {
-    return createPromptTemplateFromLegacy(legacySource)
-  }
+  if (!Array.isArray(template)) return createPromptTemplateFromLegacy(legacySource)
   const normalized = cloneStoredValue(template)
   for (const item of normalized as ImportedPromptItem[]) {
     if (!item || typeof item !== 'object') continue
@@ -186,7 +172,6 @@ export const presetTemplate = {
   thinkingTokens: null,
   verbosity: 1,
 } satisfies botPreset
-
 const promptPresetFieldPairs = presetSettingKeys(presetTemplate)
   .filter(key => key !== 'promptTemplate')
   .map(key => {

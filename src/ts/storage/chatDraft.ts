@@ -63,7 +63,6 @@ async function persistRemove(key: string): Promise<void> {
   draftKeys!.delete(key)
   maybeSaved.delete(key)
 }
-
 interface PendingChatDraft {
   key: string
   draft: ChatDraft

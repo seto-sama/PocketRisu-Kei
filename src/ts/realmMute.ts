@@ -2,13 +2,11 @@ import { DBState } from './stores.svelte'
 import type { hubType } from './characterCards'
 
 const REALM_MUTE_STORAGE_KEY = 'pocketrisu:realm-mutes:v1'
-
 export interface RealmMuteEntry {
   id: string
   name: string
   note?: string
 }
-
 export interface RealmMuteState {
   characters: RealmMuteEntry[]
   creators: RealmMuteEntry[]
@@ -16,7 +14,6 @@ export interface RealmMuteState {
 
 function normalizeEntries(value: unknown): RealmMuteEntry[] {
   if (!Array.isArray(value)) return []
-
   const entries = new Map<string, RealmMuteEntry>()
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
@@ -32,14 +29,8 @@ function normalizeEntries(value: unknown): RealmMuteEntry[] {
 
 function loadRealmMutes(raw: string): RealmMuteState {
   try {
-    const parsed = JSON.parse(raw) as {
-      characters?: unknown
-      creators?: unknown
-    }
-    return {
-      characters: normalizeEntries(parsed.characters),
-      creators: normalizeEntries(parsed.creators),
-    }
+    const parsed = JSON.parse(raw) as { characters?: unknown; creators?: unknown }
+    return { characters: normalizeEntries(parsed.characters), creators: normalizeEntries(parsed.creators) }
   } catch {
     return { characters: [], creators: [] }
   }
@@ -127,7 +118,6 @@ export function clearRealmMutes() {
 
 export function filterMutedRealmCharacters(charas: hubType[], state: RealmMuteState): hubType[] {
   if (state.characters.length === 0 && state.creators.length === 0) return charas
-
   const characterIds = new Set(state.characters.map(entry => entry.id))
   const creatorIds = new Set(state.creators.map(entry => entry.id))
   return charas.filter(

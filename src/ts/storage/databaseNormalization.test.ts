@@ -17,10 +17,7 @@ import { isChatStub } from './chatStub'
 import { DBState } from '../stores.svelte'
 import { setChatPage } from './chatSelection.svelte'
 
-vi.mock('../stores.svelte', () => ({
-  DBState: { db: {} },
-  selIdState: { selId: 0 },
-}))
+vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: 0 } }))
 vi.mock('../globalApi.svelte', () => ({
   forageStorage: { realStorage: null },
   downloadFile: () => {},
@@ -49,7 +46,6 @@ describe('persona module toggles', () => {
     } as unknown as Database
     const chat = { bindedPersona: 'bound' } as Chat
     const character = {} as character
-
     initializeToggleValues(database, character, chat)
     expect(database.globalChatVariables).toEqual({ toggle_global: '0' })
     database.showPersonaInSidebar = true
@@ -69,13 +65,10 @@ describe('hidden chat toggle binding', () => {
       globalChatVariables: { toggle_test: 'current' },
       characters: [{ chats: [chat] }],
     } as unknown as Database
-
     loadTogglesFromChat(chat)
     saveTogglesToChat()
-
     expect(DBState.db.globalChatVariables.toggle_test).toBe('current')
     expect(chat.savedToggleValues).toEqual({ toggle_test: 'saved' })
-
     DBState.db.disableToggleBinding = false
     loadTogglesFromChat(chat)
     expect(DBState.db.globalChatVariables.toggle_test).toBe('saved')
@@ -91,7 +84,6 @@ describe('chat toggle pins', () => {
       globalChatVariables: { toggle_value: 'pinned', toggle_orphan: 'orphan', other: 'untouched' },
       characters: [{ customModuleToggle: 'character=Character', chats: [chat] }],
     } as unknown as Database
-
     saveTogglesToChat()
     expect(chat.savedToggleValues).toEqual({
       toggle_value: 'pinned',
@@ -102,7 +94,6 @@ describe('chat toggle pins', () => {
       toggle_orphan: 'orphan',
     })
     expect(DBState.db.globalChatVariables).toEqual({ ...chat.savedToggleValues, other: 'untouched' })
-
     DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as any
     DBState.db.enabledModules = ['new-module']
     Object.assign(DBState.db.globalChatVariables, {
@@ -115,7 +106,6 @@ describe('chat toggle pins', () => {
       toggle_orphan: 'changed',
     })
     loadTogglesFromChat(chat)
-
     expect(DBState.db.globalChatVariables).toEqual({
       ...chat.savedToggleValues,
       toggle_later: 'keep',
@@ -162,11 +152,7 @@ describe('database chat normalization', () => {
 
   it('preserves server stubs while assigning ids to hydrated messages', () => {
     const stub = { id: 'stub-chat', name: 'Stub', _stub: true }
-    const full: {
-      id: string
-      name: string
-      message: Array<{ role: string; data: string; chatId?: string }>
-    } = {
+    const full: { id: string; name: string; message: Array<{ role: string; data: string; chatId?: string }> } = {
       id: 'full-chat',
       name: 'Full',
       message: [{ role: 'user', data: 'Hello' }],
@@ -174,9 +160,7 @@ describe('database chat normalization', () => {
     const database = {
       characters: [{ chats: [stub, full] }],
     } as any
-
     setDatabaseLite(database)
-
     expect(isChatStub(stub)).toBe(true)
     expect(stub).not.toHaveProperty('message')
     expect(full.message[0].chatId).toEqual(expect.any(String))
@@ -209,7 +193,6 @@ describe('database settings normalization', () => {
       translateSound: 'custom',
       keepSessionAlive: 'pip',
     })
-
     expect(db).toMatchObject({
       messageSound: 'custom',
       messageSoundVolume: 0,
@@ -224,11 +207,9 @@ describe('database settings normalization', () => {
     const db = loadDatabase({ supaMemoryPrompt: 'seed' })
     const preset = db.hypaV3Presets[0]
     expect(preset.settings.summarizationPrompt).toBe('seed')
-
     const id = preset.id
     preset.settings.summarizationPrompt = 'edited'
     setDatabase(db)
-
     expect(db).toMatchObject({
       supaMemoryPrompt: 'seed',
       hypaV3Presets: [{ id, settings: { summarizationPrompt: 'edited' } }],
@@ -261,12 +242,10 @@ describe('database settings normalization', () => {
     })
     const baseline = new EntityBaseline()
     await baseline.init(db)
-
     db.reasoningEffort = 2
     db.comfyConfig.workflow = 'edited'
     saveCurrentPreset()
     await baseline.set(db)
-
     expect(baseline.getBaselineView()).toMatchObject({
       ...legacy,
       comfyConfig: { posNodeID: '4', negNodeID: '5', timeout: 0, workflow: 'edited' },
@@ -284,9 +263,7 @@ describe('database settings normalization', () => {
       personas: [],
       selectedPersona: 4,
     } as Database
-
     normalizePersonaSelection(database)
-
     expect(database.personas).toEqual([
       {
         id: expect.any(String),
@@ -306,9 +283,7 @@ describe('database settings normalization', () => {
       { id: 'b', name: 'B' },
     ]
     const database = { personas, selectedPersona: 2 } as Database
-
     normalizePersonaSelection(database)
-
     expect(database.personas).toBe(personas)
     expect(database.selectedPersona).toBe(0)
   })

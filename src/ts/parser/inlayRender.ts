@@ -20,9 +20,7 @@ type CachedInlayAsset = {
   type: InlayAsset['type'] | 'missing'
   dimensions?: { width: number; height: number }
 }
-
 const INLAY_MEDIA_MIME_TYPES = { video: 'video/mp4', audio: 'audio/mpeg' } as const
-
 const blobUrlCache = new Map<string, CachedInlayAsset>()
 
 function inlayContentHtml(id: string, cached: CachedInlayAsset, hideImages: boolean): string {
@@ -60,13 +58,11 @@ export function parseInlayAssets(data: string, hideImages = !!DBState.db?.hideAl
     const prefix = `<div class="risu-inlay-image" ${INLAY_VIEWER_ID_ATTRIBUTE}="${escapedId}">`
     closingTagAhead.lastIndex = offset + inlay.length
     const postfix = closingTagAhead.test(source) ? '</div>' : '</div>\n\n'
-
     const cached = blobUrlCache.get(id)
     if (!cached) {
       // Keep a minimal box for IntersectionObserver without flashing a loading surface.
       return `${prefix}<div ${INLAY_ID_ATTRIBUTE}="${escapedId}" class="risu-inlay-placeholder"></div>${postfix}`
     }
-
     return `${prefix}${inlayContentHtml(id, cached, hideImages)}${postfix}`
   })
 }
@@ -114,15 +110,11 @@ function observeInlayImageFailure(img: HTMLImageElement, id: string, url: string
 async function processInlayQueue() {
   if (isResolvingPlaceholders || resolveQueue.length === 0) return
   isResolvingPlaceholders = true
-
   while (resolveQueue.length > 0) {
     const batch = resolveQueue.splice(0, 20)
-
     await ensureInlayAssetsCached(batch.map(({ id }) => id))
-
     for (const { el, id } of batch) {
       if (!el.parentNode || el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) continue
-
       const cached = blobUrlCache.get(id)!
       const content = createInlayContent(id, cached)
       const img = content.querySelector('img')
@@ -134,7 +126,6 @@ async function processInlayQueue() {
       if (img) observeInlayImageFailure(img, id, cached.url)
     }
   }
-
   isResolvingPlaceholders = false
 }
 
@@ -201,7 +192,6 @@ export function preloadInlayAssetsWhenNear(root: HTMLElement, data: readonly str
   }
   const ids = getInlayIds(data)
   if (ids.length === 0) return () => {}
-
   const retainImages = () => {
     void loadInlayImages(ids, retainImageUrl)
   }
@@ -229,7 +219,6 @@ export function resolveInlayPlaceholders(root: HTMLElement): () => void {
           void processInlayQueue()
         })
       : () => {}
-
   return () => {
     stopObserving()
     for (const cleanup of directImageCleanups) cleanup()

@@ -25,7 +25,6 @@ describe('PluginPermissionDialogQueue', () => {
     const second = queue.request(unresolved, prompt)
     await started[0].promise
     expect(prompt).toHaveBeenCalledOnce()
-
     await expect(queue.request(async () => false, prompt)).resolves.toEqual({ granted: false, waited: false })
     expect(prompt).toHaveBeenCalledOnce()
     prompts[0].resolve(true)

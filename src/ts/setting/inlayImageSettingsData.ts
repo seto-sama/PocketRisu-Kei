@@ -1,20 +1,11 @@
+import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 
+const setting = settingGroup('inlay')
 export const inlayImageSettingsItems: SettingItem[] = [
-  {
-    id: 'inlay.compression',
-    type: 'check',
-    labelKey: 'inlayImageCompression',
-    bindKey: 'inlayImageCompression',
-    helpKey: 'inlayImageCompression',
-    classes: 'mt-4',
-  },
-  {
+  setting('check', 'inlayImageCompression', { id: 'inlay.compression', classes: 'mt-4' }),
+  setting('select', 'inlayImageSize', {
     id: 'inlay.size',
-    type: 'select',
-    labelKey: 'inlayImageSize',
-    bindKey: 'inlayImageSize',
-    helpKey: 'inlayImageSize',
     condition: ({ db }) => db.inlayImageCompression,
     options: {
       selectOptions: [
@@ -24,13 +15,9 @@ export const inlayImageSettingsItems: SettingItem[] = [
         { value: 'original', labelKey: 'originalSize' },
       ],
     },
-  },
-  {
+  }),
+  setting('select', 'inlayImageFormat', {
     id: 'inlay.format',
-    type: 'select',
-    labelKey: 'inlayImageFormat',
-    bindKey: 'inlayImageFormat',
-    helpKey: 'inlayImageFormat',
     condition: ({ db }) => db.inlayImageCompression,
     options: {
       selectOptions: [
@@ -38,21 +25,13 @@ export const inlayImageSettingsItems: SettingItem[] = [
         { value: 'png', label: 'PNG' },
       ],
     },
-  },
-  {
+  }),
+  setting('check', 'inlayImageLossy', {
     id: 'inlay.lossy',
-    type: 'check',
-    labelKey: 'inlayImageLossy',
-    bindKey: 'inlayImageLossy',
-    helpKey: 'inlayImageLossy',
     condition: ({ db }) => db.inlayImageCompression && db.inlayImageFormat === 'webp',
-  },
-  {
+  }),
+  setting('slider', 'inlayImageQuality', {
     id: 'inlay.quality',
-    type: 'slider',
-    labelKey: 'inlayImageQuality',
-    bindKey: 'inlayImageQuality',
-    helpKey: 'inlayImageQuality',
     condition: ({ db }) => db.inlayImageCompression && db.inlayImageFormat === 'webp' && db.inlayImageLossy,
     options: {
       min: 0.01,
@@ -60,7 +39,7 @@ export const inlayImageSettingsItems: SettingItem[] = [
       step: 0.01,
       fixed: 2,
     },
-  },
+  }),
   {
     id: 'inlay.compress',
     type: 'custom',

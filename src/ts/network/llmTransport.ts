@@ -35,7 +35,6 @@ export function createLLMTransportFetch(options: LLMTransportFetchOptions): type
     const localNetwork = isLocalNetworkUrl(url)
     const generationRequest = options.getGenerationRequest()
     const executionPolicy = options.getExecutionPolicy?.() ?? SINGLE_LLM_EXECUTION
-
     return fetchNative(url, {
       method,
       headers: requestHeaders(input, init),
@@ -52,5 +51,4 @@ export function createLLMTransportFetch(options: LLMTransportFetchOptions): type
     })
   }) as typeof fetch
 }
-
 export type { LLMExecutionPolicy } from './transportTypes'

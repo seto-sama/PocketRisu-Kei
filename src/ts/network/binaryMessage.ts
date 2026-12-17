@@ -4,7 +4,6 @@ export const BINARY_MESSAGE_CONTENT_TYPE = 'application/octet-stream'
 export const BINARY_MESSAGE_PREFIX_BYTES = 4
 // Matches the existing JSON API metadata limit (prompt/reroll snapshots).
 export const MAX_BINARY_METADATA_BYTES = 100 * 1024 * 1024
-
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
@@ -28,10 +27,7 @@ export function encodeBinaryMessage(
   return message
 }
 
-export function decodeBinaryMessage(message: Uint8Array): {
-  metadata: Record<string, unknown>
-  bytes: Uint8Array
-} {
+export function decodeBinaryMessage(message: Uint8Array): { metadata: Record<string, unknown>; bytes: Uint8Array } {
   if (message.length < BINARY_MESSAGE_PREFIX_BYTES) throw new Error('Truncated binary message')
   const jsonLength = new DataView(message.buffer, message.byteOffset, message.byteLength).getUint32(0)
   if (jsonLength > MAX_BINARY_METADATA_BYTES) throw new RangeError('Binary metadata too large')

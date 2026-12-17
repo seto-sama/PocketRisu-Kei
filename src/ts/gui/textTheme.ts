@@ -1,5 +1,4 @@
 export const textThemeNames = ['standard', 'highcontrast', 'custom'] as const
-
 export type TextThemeName = (typeof textThemeNames)[number]
 
 export function normalizeTextTheme(theme: unknown): TextThemeName {
@@ -16,7 +15,6 @@ export const textThemeColorKeys = [
 ] as const
 
 export type TextThemeColors = Record<(typeof textThemeColorKeys)[number], string>
-
 const quoteColors = { FontColorQuote1: '#8BE9FD', FontColorQuote2: '#FFB86C' }
 
 export function presetTextThemeColors(

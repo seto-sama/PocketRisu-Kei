@@ -1,7 +1,6 @@
 import type { Attachment } from 'svelte/attachments'
 
 export const LONG_PRESS_OWNER = '[data-context-action], [data-context-menu-trigger]'
-
 interface LongPressOptions {
   pointerTypes?: readonly string[]
   preventClick?: boolean
@@ -81,7 +80,6 @@ export const longpress =
       event.preventDefault()
       event.stopPropagation()
     }
-
     node.addEventListener('pointerdown', handlePointerDown, true)
     if (preventClick) {
       node.addEventListener('click', handleClick, true)

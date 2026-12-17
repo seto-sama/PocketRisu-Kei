@@ -97,7 +97,6 @@ describe('sidebar menu ordering', () => {
   it('reverses bottom-aligned menus without mutating their stored order', () => {
     const stored = [SIDEBAR_MENU_HOME, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_BOOKMARKS, SIDEBAR_MENU_SETTINGS]
     const displayed = getSidebarMenuDisplayOrder(stored, true)
-
     expect(displayed).toEqual([...stored].reverse())
     expect(stored).toEqual([SIDEBAR_MENU_HOME, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_BOOKMARKS, SIDEBAR_MENU_SETTINGS])
     expect(getSidebarMenuDisplayOrder(displayed, true)).toEqual(stored)

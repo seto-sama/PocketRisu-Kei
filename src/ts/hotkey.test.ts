@@ -68,7 +68,6 @@ afterEach(() => {
 describe('hotkeyMatches', () => {
   it('requires an exact, case-insensitive modifier match', () => {
     const hotkey = { key: 'R', ctrl: true, alt: true, action: 'reroll' }
-
     expect(hotkeyMatches(hotkey, new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true }))).toBe(true)
     expect(
       hotkeyMatches(hotkey, new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, altKey: true, shiftKey: true })),
@@ -91,7 +90,6 @@ describe('hotkeyMatches', () => {
     const input = document.createElement('textarea')
     document.body.appendChild(input)
     input.focus()
-
     expect(hotkeyMatches({ key: ' ', action: 'focusInput' }, new KeyboardEvent('keydown', { key: ' ' }))).toBe(false)
     expect(
       hotkeyMatches(
@@ -155,7 +153,6 @@ describe('application hotkeys', () => {
     input.focus()
     const open = vi.fn()
     onPopupEditorRequest(open)(input)
-
     press('k', { ctrlKey: true }, input)
     expect(open).toHaveBeenCalledOnce()
   })
@@ -207,7 +204,6 @@ describe('application hotkeys', () => {
     const close = vi.fn()
     closeButton.addEventListener('click', close)
     document.body.appendChild(closeButton)
-
     expect(requestEscapeAction()).toBe(true)
     expect(close).toHaveBeenCalledOnce()
     closeButton.remove()
@@ -226,7 +222,6 @@ describe('application hotkeys', () => {
     layer.append(input)
     document.body.append(layer, closeButton)
     input.focus()
-
     const dismissCompletion = vi.fn(() => true)
     const unregisterEscape = registerTextEntryEscapeHandler(input, dismissCompletion)
     expect(requestEscapeAction()).toBe(true)
@@ -235,12 +230,10 @@ describe('application hotkeys', () => {
     expect(closeLayer).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
     unregisterEscape()
-
     expect(requestEscapeAction()).toBe(true)
     expect(document.activeElement).not.toBe(input)
     expect(closeLayer).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
-
     expect(requestEscapeAction()).toBe(true)
     expect(close).toHaveBeenCalledOnce()
   })
@@ -251,7 +244,6 @@ describe('application hotkeys', () => {
     modal.dataset.state = 'open'
     document.body.appendChild(modal)
     uiState.settingsOpen = true
-
     expect(press('Escape').defaultPrevented).toBe(true)
     expect(uiState.settingsOpen).toBe(true)
     uiState.settingsOpen = false
@@ -259,11 +251,9 @@ describe('application hotkeys', () => {
 
   it('opens quick settings only from the character sidebar', () => {
     resetSidebarState()
-
     const chatEvent = press('q', { ctrlKey: true })
     expect(QuickSettings.open).toBe(false)
     expect(chatEvent.defaultPrevented).toBe(true)
-
     uiState.botMakerMode = true
     press('q', { ctrlKey: true })
     expect(QuickSettings.open).toBe(true)
@@ -272,10 +262,8 @@ describe('application hotkeys', () => {
 
   it('toggles chat and character views while clearing nested character state', () => {
     resetSidebarState()
-
     press('q', { ctrlKey: true, altKey: true })
     expect(uiState.botMakerMode).toBe(true)
-
     QuickSettings.open = true
     uiState.sidebarDevTool = true
     press('q', { ctrlKey: true, altKey: true })
@@ -287,7 +275,6 @@ describe('application hotkeys', () => {
   it('does not toggle a sidebar view when no character sidebar is available', () => {
     resetSidebarState()
     selectCharacter(-1)
-
     const event = press('q', { ctrlKey: true, altKey: true })
     expect(uiState.botMakerMode).toBe(false)
     expect(event.defaultPrevented).toBe(false)
@@ -317,68 +304,46 @@ describe('findMostVisibleMessageAction', () => {
     })
   }
 
-  it('selects the action in the message occupying the most viewport area', () => {
+  it.each([
+    {
+      rule: 'largest visible area',
+      bounds: [
+        [-100, 200],
+        [200, 550],
+        [450, 650],
+      ],
+      selected: 1,
+    },
+    {
+      rule: 'lower message on a tie',
+      bounds: [
+        [0, 250],
+        [250, 500],
+      ],
+      selected: 1,
+    },
+    {
+      rule: 'lowest fully visible message before partial ones',
+      bounds: [
+        [-200, 300],
+        [320, 350],
+        [400, 450],
+      ],
+      selected: 2,
+    },
+  ])('selects the action by $rule', ({ bounds, selected }) => {
     const root = document.createElement('div')
     setRect(root, { top: 0, right: 100, bottom: 500, left: 0 })
-
-    const messages = [
-      { top: -100, bottom: 200 },
-      { top: 200, bottom: 550 },
-      { top: 450, bottom: 650 },
-    ].map(bounds => {
-      const message = document.createElement('div')
-      message.dataset.chatIndex = '0'
-      const action = document.createElement('button')
-      action.className = 'target-action'
-      message.appendChild(action)
-      root.appendChild(message)
-      setRect(message, { ...bounds, right: 100, left: 0 })
-      return action
-    })
-
-    expect(findMostVisibleMessageAction(root, '.target-action')).toBe(messages[1])
-  })
-
-  it('prefers the lower message when visible areas are equal', () => {
-    const root = document.createElement('div')
-    setRect(root, { top: 0, right: 100, bottom: 500, left: 0 })
-
-    const actions = [
-      { top: 0, bottom: 250 },
-      { top: 250, bottom: 500 },
-    ].map((bounds, index) => {
-      const message = document.createElement('div')
-      message.dataset.chatIndex = String(index)
-      const action = document.createElement('button')
-      action.className = 'target-action'
-      message.appendChild(action)
-      root.appendChild(message)
-      setRect(message, { ...bounds, right: 100, left: 0 })
-      return action
-    })
-
-    expect(findMostVisibleMessageAction(root, '.target-action')).toBe(actions[1])
-  })
-
-  it('prefers the lowest fully visible message over larger partial messages', () => {
-    const root = document.createElement('div')
-    setRect(root, { top: 0, right: 100, bottom: 500, left: 0 })
-
-    const actions = [
-      { top: -200, bottom: 300 },
-      { top: 320, bottom: 350 },
-      { top: 400, bottom: 450 },
-    ].map((bounds, index) => {
+    const actions = bounds.map(([top, bottom], index) => {
       const message = document.createElement('div')
       message.dataset.chatIndex = String(index)
       const action = document.createElement('button')
       action.className = 'target-action'
       message.appendChild(action)
       root.appendChild(message)
-      setRect(message, { ...bounds, right: 100, left: 0 })
+      setRect(message, { top, bottom, right: 100, left: 0 })
       return action
     })
-
-    expect(findMostVisibleMessageAction(root, '.target-action')).toBe(actions[2])
+    expect(findMostVisibleMessageAction(root, '.target-action')).toBe(actions[selected])
   })
 })

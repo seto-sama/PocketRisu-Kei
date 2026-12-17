@@ -182,7 +182,6 @@ describe('saveDb immediate saves', () => {
         },
       ],
     })
-
     for (const type of ['Copy', 'Branch'] as const) {
       const copy = await createPersistedChatCopy(
         character,
@@ -217,7 +216,6 @@ describe('saveDb immediate saves', () => {
           }
         }),
     )
-
     const firstSave = requestImmediateSave({
       characterIds: ['character-1'],
       chatTargets: [{ characterId: 'character-1', chatId: 'chat-1' }],
@@ -227,17 +225,14 @@ describe('saveDb immediate saves', () => {
       if (startupError) throw startupError
       expect(finishFirstWrite).toBeTypeOf('function')
     })
-
     mocks.dbState.db.characters[0].chats[0].message.push({ data: 'edited while saving' })
     const secondSave = requestImmediateSave({
       characterIds: ['character-1'],
       chatTargets: [{ characterId: 'character-1', chatId: 'chat-1' }],
       requireSuccess: true,
     })
-
     finishFirstWrite!()
     await Promise.all([firstSave, secondSave])
-
     expect(mocks.savedChatSnapshots[0].message).toEqual([])
     expect(mocks.savedChatSnapshots.at(-1)?.message).toEqual([{ data: 'edited while saving' }])
   }, 3000)
@@ -300,7 +295,6 @@ describe('saveDb immediate saves', () => {
       chatTargets: [{ characterId: 'character-1', chatId: 'chat-1' }],
       requireSuccess: true,
     })
-
     expect(mocks.patchEntities).not.toHaveBeenCalled()
     expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
   }, 3000)
@@ -309,9 +303,7 @@ describe('saveDb immediate saves', () => {
     mocks.dbState.db.exportSetting = { enabled: true }
     mocks.dbState.db.plugins = [{ name: 'untracked-plugin', enabled: true }]
     mocks.dbState.db.pluginCustomStorage = { 'untracked-plugin': { value: 'exported' } }
-
     await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
-
     expect(mocks.patchEntities).toHaveBeenCalledOnce()
     const [{ operations }] = mocks.patchEntities.mock.calls[0]
     expect(operations.map(({ target }: any) => target)).toEqual(
@@ -348,7 +340,6 @@ describe('saveDb immediate saves', () => {
     await mocks.syncHandler!(current, 'complete', { revision: ++revision })
     expect(mocks.markBootstrapApplied).toHaveBeenCalledWith(revision)
     mocks.markBootstrapApplied.mockClear()
-
     const stale = { ...structuredClone(current), acknowledgedSetting: 'older server value' }
     const refresh = vi.fn()
     window.addEventListener('risu-sync-refresh-requested', refresh)

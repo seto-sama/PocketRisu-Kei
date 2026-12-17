@@ -15,7 +15,6 @@ export function navigateToChatMessage(target: ChatMessageNavigationTarget): bool
   const character = DBState.db.characters.find(character => character.chaId === target.characterId)
   const chat = character?.chats?.[target.chatIndex]
   if (!character?.chaId || character.trashTime || !chat?.id) return false
-
   if (target.messageIndex !== null && target.messageIndex >= 0) {
     requestMessageScroll({
       index: target.messageIndex,
@@ -27,13 +26,10 @@ export function navigateToChatMessage(target: ChatMessageNavigationTarget): bool
   } else {
     clearMessageScrollRequest()
   }
-
   if (DBState.db.characters[selIdState.selId]?.chaId !== character.chaId) {
     // Set selection first so changeChar hydrates only the destination room.
     setChatPage(character, target.chatIndex)
     changeChar(character.chaId)
-  } else if (getChatPage(character) !== target.chatIndex) {
-    changeChatTo(target.chatIndex)
-  }
+  } else if (getChatPage(character) !== target.chatIndex) changeChatTo(target.chatIndex)
   return true
 }

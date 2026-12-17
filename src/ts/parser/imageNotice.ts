@@ -5,7 +5,6 @@ import { hiddenImageDataUri, hiddenImageIcon, isSpacerImage } from './hideImages
 import { escapeHtml } from '../util/html'
 
 export type ImageNoticeKind = 'hidden' | 'missingInlay' | 'missingImage'
-
 export const HIDE_ALL_IMAGES_LINK_ATTRIBUTE = 'data-risu-hide-all-images-link'
 export const IMAGE_NOTICE_ATTRIBUTE = 'data-risu-image-notice'
 const IMAGE_NOTICE_DETAIL_MAX = 160
@@ -24,9 +23,7 @@ export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''):
   } else {
     message = escapeNoticeText(kind === 'missingInlay' ? language.inlayGallery.inlayMissing : language.imageNotFound)
   }
-  if (detail.length > IMAGE_NOTICE_DETAIL_MAX) {
-    detail = detail.slice(0, IMAGE_NOTICE_DETAIL_MAX) + '\u2026'
-  }
+  if (detail.length > IMAGE_NOTICE_DETAIL_MAX) detail = detail.slice(0, IMAGE_NOTICE_DETAIL_MAX) + '\u2026'
   const detailHtml = detail ? `<span class="x-risu-risu-image-notice-detail">${escapeNoticeText(detail)}</span>` : ''
   const styleAttribute = style ? ` style="${escapeHtml(style)}"` : ''
   return (

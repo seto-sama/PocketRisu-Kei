@@ -1,7 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity'
 
 type Cancellation = () => void | Promise<void>
-
 export interface RequestStatusActions {
   onActivate?: () => void
   onCancel?: Cancellation

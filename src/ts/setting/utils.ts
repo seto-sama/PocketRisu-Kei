@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import type { SettingItem, SettingContext } from './types'
 import { DBState } from '../stores.svelte'
 import { language } from 'src/lang'
@@ -8,9 +9,7 @@ export function getLabel(item: SettingItem): string {
 }
 
 export function getSettingValue(item: SettingItem, ctx: SettingContext): unknown {
-  if (item.getValue) {
-    return item.getValue(DBState.db, ctx)
-  }
+  if (item.getValue) return item.getValue(DBState.db, ctx)
   const root = ctx.target ?? DBState.db
   if (item.bindPath) {
     const parts = item.bindPath.split('.')
@@ -42,13 +41,21 @@ export function setSettingValue(item: SettingItem, newValue: unknown, ctx: Setti
     const root = ctx.target ?? DBState.db
     root[item.bindKey] = newValue
   }
-
-  if (item.onChange) {
-    item.onChange(newValue, ctx)
-  }
+  if (item.onChange) item.onChange(newValue, ctx)
 }
 
 export function checkCondition(item: SettingItem, ctx: SettingContext): boolean {
   if (!item.condition) return true
   return item.condition(ctx)
+}
+
+export function commitSettingValue(item: SettingItem, value: unknown, ctx: SettingContext) {
+  untrack(() => {
+    if (value !== getSettingValue(item, ctx)) setSettingValue(item, value, ctx)
+  })
+}
+
+export function isSettingDisabled({ options }: SettingItem, ctx: SettingContext) {
+  const disabled = options?.disabled
+  return typeof disabled === 'function' ? disabled(ctx) : !!disabled
 }

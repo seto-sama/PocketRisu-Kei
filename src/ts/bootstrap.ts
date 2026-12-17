@@ -62,7 +62,6 @@ export async function loadData() {
       let createdFreshDatabase = false
       {
         await forageStorage.Init()
-
         LoadingStatusState.text = 'Loading Local Save File...'
         await configurePluginStartupMemoryGuard()
         const projection = await forageStorage.getBootstrapDatabase<Database>()
@@ -99,9 +98,7 @@ export async function loadData() {
         const initialized = await forageStorage.initializeEntities(getDatabase(), 0)
         if (initialized.conflict) createdFreshDatabase = false
         const persisted = await forageStorage.getBootstrapDatabase<Database>()
-        if (persisted.database === null) {
-          throw new Error('Initial database projection was not persisted')
-        }
+        if (persisted.database === null) throw new Error('Initial database projection was not persisted')
         setEntitySyncBaseline(persisted.database)
         setDatabase(persisted.database)
         forageStorage.markBootstrapApplied(persisted.revision)
@@ -113,16 +110,13 @@ export async function loadData() {
       } catch {}
       LoadingStatusState.text = 'Checking For Format Update...'
       const createdChatCharacterIds = await checkNewFormat()
-
       {
         const dbForConvert = getDatabase()
         for (const char of dbForConvert.characters) {
           char.chats = convertStubsToPlaceholders(char.chats)
         }
       }
-
       const db = getDatabase()
-
       LoadingStatusState.text = 'Updating States...'
       updateColorScheme()
       updateTextThemeAndCSS()
@@ -131,9 +125,7 @@ export async function loadData() {
       updateGuisize()
       initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
-      if (db.botSettingAtStart) {
-        uiState.botMakerMode = true
-      }
+      if (db.botSettingAtStart) uiState.botMakerMode = true
       try {
         const settings = await getBackupPolicy()
         let scheduledBackupRan = false
@@ -215,10 +207,8 @@ async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boole
   const snapshotEnabled = Number.isFinite(snapshotDays) && snapshotDays > 0
   const serverEnabled = Number.isFinite(serverDays) && serverDays > 0
   if (!snapshotEnabled && !serverEnabled) return false
-
   const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
   let ran = false
-
   if (snapshotEnabled) {
     const latestSnapshot = (await listSnapshots({ kind: 'manual' }))[0]?.timestamp ?? null
     if (isDue(latestSnapshot, snapshotDays)) {
@@ -226,7 +216,6 @@ async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boole
       ran = !!result || ran
     }
   }
-
   if (serverEnabled) {
     const latestBackup = await fetchLatestServerBackupTimestamp(await forageStorage.createAuth())
     if (isDue(latestBackup, serverDays)) {
@@ -234,7 +223,6 @@ async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boole
       ran = !!result || ran
     }
   }
-
   return ran
 }
 
@@ -254,9 +242,7 @@ async function maybeRunBootBackupReminder() {
       if (typeof d?.total === 'number') total = d.total
     }
   } catch {}
-
   const insufficient = estimate != null && free != null && estimate > free
-
   const mode = await new Promise<'skip' | 'snapshot' | 'full'>(resolve => {
     overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
   })
@@ -272,9 +258,7 @@ async function maybeRunBootBackupReminder() {
 function updateErrorHandling() {
   const errorHandler = (event: ErrorEvent) => {
     console.error(event.error)
-    if (!(event.error?.target instanceof Worker)) {
-      alertError(event.error)
-    }
+    if (!(event.error?.target instanceof Worker)) alertError(event.error)
   }
   const rejectHandler = (event: PromiseRejectionEvent) => {
     console.error(event.reason)
@@ -287,30 +271,24 @@ function updateErrorHandling() {
 // New chat bodies must wait until saveDb installs dirty tracking.
 async function checkNewFormat(): Promise<string[]> {
   const db = getDatabase()
-
   db.characters = db.characters.filter(Boolean)
   const chatless = db.characters.filter(character => !character.chats?.length)
   db.characters = db.characters.map(ensureCharacterDefaults)
-
   const removedGroupChats = purgeUnsupportedGroupChats(db)
   if (removedGroupChats > 0) {
     console.warn(
       `[bootstrap] Removed ${removedGroupChats} unsupported group chat entr${removedGroupChats === 1 ? 'y' : 'ies'} from database`,
     )
   }
-
   db.modules = await Promise.all(
     (db.modules ?? []).map(async v => {
       if (v?.lorebook) {
         if (!Array.isArray(v.lorebook)) {
           console.error('Critical: Invalid lorebook format detected in module')
           console.error('Module data:', JSON.stringify(v, null, 2))
-
           alertError(language.bootstrap.dataCorruptionDetected(v.name || 'Unknown', typeof v.lorebook))
           await waitAlert()
-
           const shouldReport = await alertConfirm(language.bootstrap.reportErrorQuestion)
-
           if (shouldReport) {
             try {
               // Keep diagnostics bounded and exclude chat content.
@@ -323,26 +301,18 @@ async function checkNewFormat(): Promise<string[]> {
                 keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
                 formatVersion: db.formatversion || 'Unknown',
               }
-
               const reportData = JSON.stringify(diagnosticInfo, null, 2)
               await alertMd(language.bootstrap.diagnosticInformation(reportData))
               await waitAlert()
-
-              if (isDebugEnabled()) {
-                console.debug('Diagnostic information for developers:', diagnosticInfo)
-              }
+              if (isDebugEnabled()) console.debug('Diagnostic information for developers:', diagnosticInfo)
             } catch (reportError) {
               console.error('Failed to generate diagnostic report:', reportError)
             }
           }
-
           const shouldReset = await alertConfirm(language.bootstrap.resetLorebookQuestion)
-
           if (shouldReset) {
             v.lorebook = []
-            if (isDebugEnabled()) {
-              console.debug('Lorebook reset to empty array by user choice')
-            }
+            if (isDebugEnabled()) console.debug('Lorebook reset to empty array by user choice')
           } else {
             console.warn('User chose to keep corrupted lorebook data')
           }
@@ -353,11 +323,9 @@ async function checkNewFormat(): Promise<string[]> {
       return v
     }),
   )
-
   db.modules = db.modules.filter(v => {
     return v !== null && v !== undefined
   })
-
   db.personas = (db.personas ?? [])
     .map(v => {
       v.id ??= createEntityId()
@@ -366,27 +334,20 @@ async function checkNewFormat(): Promise<string[]> {
     .filter(v => {
       return v !== null && v !== undefined
     })
-
   if (!db.formatversion) {
     function checkClean(data: string) {
       if (data.startsWith('assets') || data.length < 3) {
         return data
       } else {
         const d = 'assets/' + data.replace(/\\/g, '/').split('assets/')[1]
-        if (!d) {
-          return data
-        }
+        if (!d) return data
         return d
       }
     }
-
     db.customBackground = checkClean(db.customBackground)
     db.userIcon = checkClean(db.userIcon)
-
     for (let i = 0; i < db.characters.length; i++) {
-      if (db.characters[i].image) {
-        db.characters[i].image = checkClean(db.characters[i].image)
-      }
+      if (db.characters[i].image) db.characters[i].image = checkClean(db.characters[i].image)
       if (db.characters[i].emotionImages) {
         for (let i2 = 0; i2 < db.characters[i].emotionImages.length; i2++) {
           if (db.characters[i].emotionImages[i2] && db.characters[i].emotionImages[i2].length >= 2) {
@@ -395,35 +356,23 @@ async function checkNewFormat(): Promise<string[]> {
         }
       }
     }
-
     db.formatversion = 2
   }
   if (db.formatversion < 3) db.formatversion = 3
-  if (db.formatversion < 4) {
-    db.formatversion = 4
-  }
+  if (db.formatversion < 4) db.formatversion = 4
   if (db.formatversion < 5) {
-    if (db.loreBookToken < 8000) {
-      db.loreBookToken = 8000
-    }
+    if (db.loreBookToken < 8000) db.loreBookToken = 8000
     db.formatversion = 5
   }
-  if (!db.characterOrder) {
-    db.characterOrder = []
-  }
-  if (db.mainPrompt === oldMainPrompt) {
-    db.mainPrompt = defaultMainPrompt
-  }
-  if (db.mainPrompt === oldJailbreak) {
-    db.mainPrompt = defaultJailbreak
-  }
+  if (!db.characterOrder) db.characterOrder = []
+  if (db.mainPrompt === oldMainPrompt) db.mainPrompt = defaultMainPrompt
+  if (db.mainPrompt === oldJailbreak) db.mainPrompt = defaultJailbreak
   const trashCleanupTime = Date.now()
   db.characters = db.characters.filter(
     character => !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime),
   )
   setDatabase(db)
   checkCharOrder()
-
   const validDraftKeys = new Set<string>()
   for (const char of db.characters) {
     if (!char?.chaId) continue

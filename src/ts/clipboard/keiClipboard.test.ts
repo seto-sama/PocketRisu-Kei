@@ -8,7 +8,6 @@ const mocks = {
   fetchKeiClipboard: vi.fn(),
   addKeiClipboardEntry: vi.fn(),
 }
-
 const entry = (id: string, text: string, createdAt = 1) => ({ id, text, createdAt, pinned: false })
 
 function deferred<T>() {
@@ -57,18 +56,15 @@ describe('Kei clipboard', () => {
   it('keeps a re-copied entry on top when an older fetch resolves after it', async () => {
     mocks.fetchKeiClipboard.mockResolvedValueOnce({ entries: [entry('b', 'B', 2), entry('a', 'A', 1)] })
     await service.refreshKeiClipboard()
-
     const staleFetch = deferred<{ entries: ReturnType<typeof entry>[] }>()
     const stored = deferred<{ entries: ReturnType<typeof entry>[] }>()
     mocks.fetchKeiClipboard.mockReturnValueOnce(staleFetch.promise)
     mocks.addKeiClipboardEntry.mockReturnValue(stored.promise)
-
     const refresh = service.refreshKeiClipboard()
     service.addKeiClipboardText('A')
     staleFetch.resolve({ entries: [entry('b', 'B', 2), entry('a', 'A', 1)] })
     await refresh
     expect(service.keiClipboard.entries.map(item => item.text)).toEqual(['A', 'B'])
-
     stored.resolve({ entries: [entry('a', 'A', 3), entry('b', 'B', 2)] })
     await expect.poll(() => service.keiClipboard.entries[0].id).toBe('a')
   })
@@ -79,7 +75,6 @@ describe('Kei clipboard', () => {
     const field = document.createElement('textarea')
     document.body.appendChild(field)
     field.focus()
-
     vi.setSystemTime(2_000)
     service.addKeiClipboardText('kei text')
     vi.setSystemTime(3_000)
@@ -104,11 +99,9 @@ describe('Kei clipboard', () => {
   it('restores the user setting after the privacy guard forced it on', () => {
     const db = DBState.db
     db.keiClipboard = false
-
     service.enableKeiClipboardForPrivacyGuard()
     service.enableKeiClipboardForPrivacyGuard()
     expect(db).toMatchObject({ keiClipboard: true, keiClipboardBeforePrivacyGuard: false })
-
     expect(service.restoreKeiClipboardAfterPrivacyGuard()).toBe(true)
     expect(db.keiClipboard).toBe(false)
     expect(db).not.toHaveProperty('keiClipboardBeforePrivacyGuard')

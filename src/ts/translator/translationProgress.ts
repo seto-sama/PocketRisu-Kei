@@ -2,7 +2,6 @@
 export function createTranslationProgress<T>() {
   const listeners = new Set<(value: T) => void>()
   let latest: T | undefined
-
   return {
     publish(value: T) {
       if (value === latest) return

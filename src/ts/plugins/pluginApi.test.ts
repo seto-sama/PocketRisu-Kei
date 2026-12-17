@@ -68,9 +68,7 @@ describe('plugin API database writes', () => {
     state.db = { plugins: installed, pluginCustomStorage: {}, temperature: 0.7 }
     const incoming = structuredClone(state.db)
     incoming.temperature = 1.1
-
     await createApi().setDatabase(incoming)
-
     expect(state.db.plugins).toEqual(installed)
     expect(state.db.temperature).toBe(1.1)
     expect(alertConfirm).not.toHaveBeenCalled()
@@ -109,7 +107,6 @@ describe('plugin API database writes', () => {
       { name: 'second', version: '3.0', script: 'second source', enabled: true },
     ]
     state.db = { plugins: installed, pluginCustomStorage: {} }
-
     await createApi().setDatabase({ plugins: [] })
     expect(state.db.plugins).toEqual(installed)
     expect(alertConfirm).not.toHaveBeenCalled()
@@ -118,7 +115,6 @@ describe('plugin API database writes', () => {
   it('keeps installed plugins and appends only approved supported v3 plugins', async () => {
     const installed = [{ name: 'installed', version: '3.0', script: 'stored source', enabled: true }]
     state.db = { plugins: installed, pluginCustomStorage: {} }
-
     await createApi().setDatabase({
       plugins: [
         { name: 'approved addition', version: '3.0', script: 'approved source', enabled: true },
@@ -126,7 +122,6 @@ describe('plugin API database writes', () => {
         { name: 'unsupported addition', version: '2.1', script: 'old source', enabled: true },
       ],
     })
-
     expect(state.db.plugins).toEqual([
       installed[0],
       { name: 'approved addition', version: '3.0', script: 'approved source', enabled: true },
@@ -141,9 +136,7 @@ describe('plugin API database writes', () => {
     ]
     state.db = { plugins: installed, pluginCustomStorage: {} }
     const update = { name: 'first', version: '3.0', script: 'updated source', enabled: false }
-
     await createApi().setDatabase({ plugins: [update] })
-
     expect(state.db.plugins).toEqual([update, installed[1], installed[2]])
     expect(alertConfirm).toHaveBeenCalledWith('Replace first?')
   })
@@ -164,18 +157,14 @@ describe('plugin API database writes', () => {
       realArg: { token: 'untrusted value' },
       displayName: 'Untrusted name',
     }
-
     await createApi().setDatabase({ plugins: [changedSettings] })
-
     expect(state.db.plugins).toEqual([installed])
   })
 
   it('installs an approved plugin when the stored database has no plugins list yet', async () => {
     state.db = { pluginCustomStorage: {} }
     const incoming = { name: 'first plugin', version: '3.0', script: 'new source', enabled: true }
-
     await createApi().setDatabase({ plugins: [incoming] })
-
     expect(state.db.plugins).toEqual([incoming])
     expect(alertConfirm).toHaveBeenCalledWith('Install first plugin?')
   })

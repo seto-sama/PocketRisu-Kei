@@ -1,3 +1,4 @@
+import { settingGroup } from './boundSetting'
 import type { SettingContext, SettingItem } from './types'
 import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation'
 import { updateGuisize } from '../gui/guisize'
@@ -9,13 +10,9 @@ import { supportsCustomChatBackdrop } from '../storage/database.svelte'
 import { syncPublicStatsVisibility } from '../publicStats.svelte'
 import { invalidateDisplay } from '../stores.svelte'
 
+const setting = settingGroup('display')
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
-  {
-    id: 'display.theme',
-    type: 'select',
-    labelKey: 'theme',
-    helpKey: 'theme',
-    bindKey: 'theme',
+  setting('select', 'theme', {
     classes: 'mt-4',
     options: {
       selectOptions: [
@@ -27,7 +24,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
       ],
     },
     keywords: ['theme', 'gui', 'layout'],
-  },
+  }),
   {
     id: 'display.guiHTML',
     type: 'textarea',
@@ -37,12 +34,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     condition: ctx => ctx.db.theme === 'customHTML',
     keywords: ['custom', 'html', 'chat'],
   },
-  {
-    id: 'display.standardChatWidth',
-    type: 'select',
-    labelKey: 'standardChatWidth',
-    helpKey: 'standardChatWidth',
-    bindKey: 'standardChatWidth',
+  setting('select', 'standardChatWidth', {
     condition: ctx => ctx.db.theme === '',
     options: {
       selectOptions: [
@@ -52,13 +44,8 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
       ],
     },
     keywords: ['chat', 'width', 'pocketrisu', 'standard'],
-  },
-  {
-    id: 'display.waifuWidth',
-    type: 'slider',
-    labelKey: 'waifuWidth',
-    helpKey: 'waifuWidth',
-    bindKey: 'waifuWidth',
+  }),
+  setting('slider', 'waifuWidth', {
     condition: ctx => ctx.db.theme === 'waifu',
     options: {
       min: 50,
@@ -66,7 +53,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
       customText: value => `${value}%`,
     },
     keywords: ['waifu', 'width'],
-  },
+  }),
   {
     id: 'display.customBackground',
     type: 'custom',
@@ -88,30 +75,12 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
     keywords: ['text', 'background', 'color'],
   },
-  {
-    id: 'display.customCSS',
-    type: 'textarea',
-    labelKey: 'customCSS',
-    helpKey: 'customCSS',
-    bindKey: 'customCSS',
-    onChange: () => updateTextThemeAndCSS(),
-    keywords: ['custom', 'css'],
-  },
-  {
-    id: 'display.globalCustomCSS',
-    type: 'textarea',
-    labelKey: 'globalCustomCSS',
-    helpKey: 'globalCustomCSS',
-    bindKey: 'globalCustomCSS',
+  setting('textarea', 'customCSS', { onChange: () => updateTextThemeAndCSS(), keywords: ['custom', 'css'] }),
+  setting('textarea', 'globalCustomCSS', {
     onChange: () => updateTextThemeAndCSS(),
     keywords: ['global', 'custom', 'css'],
-  },
-  {
-    id: 'display.font',
-    type: 'select',
-    labelKey: 'font',
-    helpKey: 'font',
-    bindKey: 'font',
+  }),
+  setting('select', 'font', {
     onChange: () => updateTextThemeAndCSS(),
     options: {
       selectOptions: [
@@ -121,20 +90,15 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
       ],
     },
     keywords: ['font', 'typeface'],
-  },
-  {
-    id: 'display.customFont',
-    type: 'text',
-    labelKey: 'customFont',
-    helpKey: 'customFont',
-    bindKey: 'customFont',
+  }),
+  setting('text', 'customFont', {
     condition: ctx => ctx.db.font === 'custom',
     onChange: () => updateTextThemeAndCSS(),
     options: {
       suggestions: localFontFamilies.map(({ family }) => family),
     },
     keywords: ['font', 'custom'],
-  },
+  }),
 ]
 
 export const displayThemePaletteSettingsItems: SettingItem[] = [
@@ -180,15 +144,10 @@ export const displaySizeSettingsItems: SettingItem[] = [
     options: { min: 50, max: 200 },
     keywords: ['ui', 'size', 'zoom'],
   },
-  {
-    id: 'display.lineHeight',
-    type: 'slider',
-    labelKey: 'lineHeight',
-    helpKey: 'lineHeight',
-    bindKey: 'lineHeight',
+  setting('slider', 'lineHeight', {
     options: { min: 0.5, max: 3, step: 0.05, fixed: 2 },
     keywords: ['line', 'height', 'spacing'],
-  },
+  }),
   {
     id: 'display.iconsize',
     type: 'slider',
@@ -198,19 +157,10 @@ export const displaySizeSettingsItems: SettingItem[] = [
     options: { min: 50, max: 200 },
     keywords: ['icon', 'size'],
   },
-  {
-    id: 'display.textAreaSize',
-    type: 'slider',
-    labelKey: 'textAreaSize',
-    helpKey: 'textAreaSize',
-    bindKey: 'textAreaSize',
-    options: {
-      min: -5,
-      max: 5,
-      customText: value => '×' + (1 + value * 0.1).toFixed(1),
-    },
+  setting('slider', 'textAreaSize', {
+    options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
     keywords: ['textarea', 'input', 'size'],
-  },
+  }),
   {
     id: 'display.textAreaTextSize',
     type: 'select',
@@ -250,12 +200,7 @@ export const displaySizeSettingsItems: SettingItem[] = [
     },
     keywords: ['sidebar', 'size'],
   },
-  {
-    id: 'display.assetWidth',
-    type: 'slider',
-    labelKey: 'assetWidth',
-    helpKey: 'assetWidth',
-    bindKey: 'assetWidth',
+  setting('slider', 'assetWidth', {
     onChange: invalidateDisplay,
     options: {
       min: -1,
@@ -264,80 +209,36 @@ export const displaySizeSettingsItems: SettingItem[] = [
       customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
     },
     keywords: ['asset', 'width'],
-  },
-  {
-    id: 'display.animationDurationMultiplier',
-    type: 'slider',
-    labelKey: 'animationDurationMultiplier',
-    helpKey: 'animationDurationMultiplier',
-    bindKey: 'animationDurationMultiplier',
+  }),
+  setting('slider', 'animationDurationMultiplier', {
     setValue: (db, value) => {
       db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
     },
     onChange: () => updateAnimationDurationMultiplier(),
     options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
     keywords: ['animation', 'speed'],
-  },
-  {
-    id: 'display.settingsCloseButtonSize',
-    type: 'slider',
-    labelKey: 'settingsCloseButtonSize',
-    helpKey: 'settingsCloseButtonSize',
-    bindKey: 'settingsCloseButtonSize',
+  }),
+  setting('slider', 'settingsCloseButtonSize', {
     options: { min: 16, max: 48, step: 1 },
     keywords: ['settings', 'close', 'button', 'size'],
-  },
+  }),
 ]
 
 export const displayOtherHomeItems: SettingItem[] = [
-  {
-    id: 'display.showSavingIcon',
-    type: 'check',
-    labelKey: 'showSavingIcon',
-    helpKey: 'showSavingIcon',
-    bindKey: 'showSavingIcon',
-    keywords: ['saving', 'icon'],
-  },
-  {
-    id: 'display.showRequestStatus',
-    type: 'check',
-    labelKey: 'showRequestStatus',
-    helpKey: 'showRequestStatus',
-    bindKey: 'showRequestStatus',
-    keywords: ['request', 'status', 'toast', 'token', 'thinking'],
-  },
-  {
-    id: 'display.hideRecentChats',
-    type: 'check',
-    labelKey: 'hideRecentChats',
-    helpKey: 'hideRecentChats',
-    bindKey: 'hideRecentChats',
-    keywords: ['recent', 'chats', 'conversation', 'list', 'hide'],
-  },
-  {
-    id: 'display.hideRealm',
-    type: 'check',
-    labelKey: 'hideRealm',
-    helpKey: 'hideRealm',
-    bindKey: 'hideRealm',
-    keywords: ['realm', 'hide'],
-  },
-  {
-    id: 'display.hidePublicStats',
-    type: 'check',
-    labelKey: 'hidePublicStats',
-    helpKey: 'hidePublicStats',
-    bindKey: 'hidePublicStats',
+  setting('check', 'showSavingIcon', { keywords: ['saving', 'icon'] }),
+  setting('check', 'showRequestStatus', { keywords: ['request', 'status', 'toast', 'token', 'thinking'] }),
+  setting('check', 'hideRecentChats', { keywords: ['recent', 'chats', 'conversation', 'list', 'hide'] }),
+  setting('check', 'hideRealm', { keywords: ['realm', 'hide'] }),
+  setting('check', 'hidePublicStats', {
     options: { reverse: true },
     onChange: hidden => {
       void syncPublicStatsVisibility(!!hidden)
     },
     keywords: ['statistics', 'stats', 'privacy', 'network', 'send', 'openrouter'],
-  },
+  }),
 ]
 
 const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
-
 export const displayOtherChatItems: SettingItem[] = [
   {
     id: 'display.textBorder',
@@ -361,15 +262,10 @@ export const displayOtherChatItems: SettingItem[] = [
     onChange: invalidateDisplay,
     keywords: ['images', 'hide'],
   },
-  {
-    id: 'display.useAdditionalAssetsPreview',
-    type: 'check',
-    labelKey: 'useAdditionalAssetsPreview',
-    helpKey: 'useAdditionalAssetsPreview',
-    bindKey: 'useAdditionalAssetsPreview',
+  setting('check', 'useAdditionalAssetsPreview', {
     condition: showChatImageSettings,
     keywords: ['additional', 'assets', 'preview'],
-  },
+  }),
   {
     id: 'display.preloadChatImages',
     type: 'check',
@@ -396,43 +292,14 @@ export const displayOtherChatItems: SettingItem[] = [
 ]
 
 export const displayOtherQuoteItems: SettingItem[] = [
-  {
-    id: 'display.unformatQuotes',
-    type: 'check',
-    labelKey: 'unformatQuotes',
-    helpKey: 'unformatQuotes',
-    bindKey: 'unformatQuotes',
+  setting('check', 'unformatQuotes', {
     onChange: invalidateDisplay,
     options: { reverse: true },
     keywords: ['quotes', 'formatting', 'enable'],
-  },
-  {
-    id: 'display.blockquoteStyling',
-    type: 'check',
-    labelKey: 'blockquoteStyling',
-    helpKey: 'blockquoteStyling',
-    bindKey: 'blockquoteStyling',
-    onChange: invalidateDisplay,
-    keywords: ['blockquote', 'quote'],
-  },
-  {
-    id: 'display.cornerBracketStyling',
-    type: 'check',
-    labelKey: 'cornerBracketStyling',
-    helpKey: 'cornerBracketStyling',
-    bindKey: 'cornerBracketStyling',
-    onChange: invalidateDisplay,
-    keywords: ['corner', 'bracket', 'quote'],
-  },
-  {
-    id: 'display.customQuotes',
-    type: 'check',
-    labelKey: 'customQuotes',
-    helpKey: 'customQuotes',
-    bindKey: 'customQuotes',
-    onChange: invalidateDisplay,
-    keywords: ['custom', 'quotes'],
-  },
+  }),
+  setting('check', 'blockquoteStyling', { onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] }),
+  setting('check', 'cornerBracketStyling', { onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] }),
+  setting('check', 'customQuotes', { onChange: invalidateDisplay, keywords: ['custom', 'quotes'] }),
   {
     id: 'display.leadingDoubleQuote',
     type: 'text',

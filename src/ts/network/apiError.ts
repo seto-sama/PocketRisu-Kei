@@ -4,7 +4,6 @@ import apiErrorCodes from '../../../shared/apiErrorCodes.json' with { type: 'jso
 export { apiErrorCodes }
 
 const MAX_API_ERROR_MESSAGE_LENGTH = 512
-
 export interface ApiErrorPayload {
   code?: string
   message: string
@@ -16,7 +15,6 @@ export class ApiRequestError extends Error {
   readonly serverMessage: string
   readonly code?: string
   readonly details?: Record<string, unknown>
-
   constructor(
     status: number,
     serverMessage: string,
@@ -148,7 +146,6 @@ export function localizedApiErrorMessage(payload: {
       return language.unsupportedRemoteSave
   }
   if (payload.status === 413) return language.errors.storageRequestTooLarge
-
   const message = boundedMessage(payload.message)
   return message || payload.fallback || ''
 }

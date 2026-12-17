@@ -28,7 +28,6 @@ export interface ColorScheme {
   scoped?: string
   type: 'light' | 'dark'
 }
-
 export interface LegacyColorSchemeAliases {
   /** @deprecated Use `lightbg`. */
   bgcolor: string
@@ -45,7 +44,6 @@ export interface LegacyColorSchemeAliases {
   /** @deprecated Use `danger`. */
   draculared: string
 }
-
 export type LegacyColorScheme = Omit<
   ColorScheme,
   'lightbg' | 'lightborderc' | 'darkborderc' | 'button' | 'maintext' | 'subtext' | 'danger'
@@ -313,7 +311,6 @@ export const colorSchemes = {
     },
   },
 } as const satisfies Record<string, { label: string; legacy: boolean; colors: ColorScheme }>
-
 const EARLY_COLOR_SCHEME_CACHE_KEY = 'risu-early-color-scheme'
 
 function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {
@@ -329,9 +326,7 @@ export const colorSchemeList = Object.keys(colorSchemes) as (keyof typeof colorS
 export function changeColorScheme(colorScheme: string) {
   try {
     const db = getDatabase()
-    if (colorScheme !== 'custom') {
-      db.colorScheme = structuredClone(colorSchemes[colorScheme].colors)
-    }
+    if (colorScheme !== 'custom') db.colorScheme = structuredClone(colorSchemes[colorScheme].colors)
     db.colorSchemeName = colorScheme
     updateColorScheme()
   } catch {}
@@ -340,14 +335,11 @@ export function changeColorScheme(colorScheme: string) {
 export function updateColorScheme() {
   try {
     const db = getDatabase()
-
     let colorScheme = db.colorScheme
-
     if (colorScheme == null) {
       colorScheme = structuredClone(defaultColorScheme)
       db.colorScheme = colorScheme
     }
-
     colorScheme.highlight ??= defaultColorScheme.highlight
     colorScheme.warning ??= defaultColorScheme.warning
     colorScheme.success ??= defaultColorScheme.success
@@ -356,7 +348,6 @@ export function updateColorScheme() {
     colorScheme.scoped ??= defaultColorScheme.scoped
     colorScheme.white ??= defaultColorScheme.white
     colorScheme.black ??= defaultColorScheme.black
-
     document.documentElement.style.setProperty('--risu-theme-lightbg', colorScheme.lightbg)
     document.documentElement.style.setProperty('--risu-theme-darkbg', colorScheme.darkbg)
     document.documentElement.style.setProperty('--risu-theme-lightborderc', colorScheme.lightborderc)
@@ -398,16 +389,12 @@ export function changeColorSchemeType(type: 'light' | 'dark') {
 export function updateTextThemeAndCSS() {
   const db = getDatabase()
   const root = document.querySelector(':root') as HTMLElement
-  if (!root) {
-    return
-  }
+  if (!root) return
   const colors = effectiveTextThemeColors(db.textTheme, db.colorScheme.type, db.customTextTheme)
   for (const key of textThemeColorKeys) {
     root.style.setProperty(`--${key}`, colors[key])
   }
-
   applyFontPreference(db.font, db.customFont)
-
   if (!uiState.safeMode) {
     applyCustomCSS([db.customCSS, db.globalCustomCSS].filter(Boolean).join('\n'))
   } else {

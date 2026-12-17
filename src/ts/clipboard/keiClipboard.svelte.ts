@@ -7,9 +7,7 @@ import type { KeiClipboardCatalog, KeiClipboardEntry } from './keiClipboardTypes
 import { captureClipboardTarget, focusedEditableField, textInputOf } from '../gui/editableField'
 
 export const keiClipboard = $state({ entries: [] as KeiClipboardEntry[] })
-
 export const keiClipboardPicker = $state({ open: false })
-
 let pickerTarget: ((text: string | null) => void) | null = null
 let requestQueue: Promise<unknown> = Promise.resolve()
 let queuedRefresh: Promise<void> | null = null
@@ -18,7 +16,6 @@ const pendingCopies = new Set<string>()
 // External copy times are unavailable; use the last time the user left the page.
 let lastLeftPageAt = Date.now()
 let nativeClipboardPassthrough = false
-
 const TOP_SEEN_KEY = 'pocketrisu:kei-clipboard-top'
 const EXTERNAL_SEEN_KEY = 'pocketrisu:kei-clipboard-external'
 
@@ -49,7 +46,6 @@ function fingerprint(text: string): string {
   }
   return `${text.length}:${(hash >>> 0).toString(36)}`
 }
-
 interface SeenMark {
   hash: string
   at: number

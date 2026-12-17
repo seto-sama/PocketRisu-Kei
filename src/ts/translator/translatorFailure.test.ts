@@ -60,7 +60,6 @@ vi.mock('../notificationSound', () => ({ playNotificationSound: vi.fn() }))
 vi.mock('../storage/autoStorage', () => ({
   forageStorage: {
     Init: vi.fn(),
-
     keyPage: mocks.keyPage,
     realStorage: {
       importTranslations: mocks.importTranslations,
@@ -143,7 +142,6 @@ describe('translation lifecycle', () => {
   it('skips model requests for empty HTML while still honoring cancellation', async () => {
     await expect(translateHTML('', false, '', -1)).resolves.toBe('')
     expect(mocks.requestChatData).not.toHaveBeenCalled()
-
     const controller = new AbortController()
     const reason = new Error('Cancelled')
     controller.abort(reason)
@@ -181,9 +179,7 @@ describe('translation lifecycle', () => {
         result: 'Requests ending with a model turn are not supported.',
       }
     })
-
     await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
-
     expect(requestArg?.revenantAuxiliaryResultPolicy).toBe('retain-success')
     expect(mocks.notifyError).toHaveBeenCalledWith('Requests ending with a model turn are not supported.')
   })
@@ -194,7 +190,6 @@ describe('translation lifecycle', () => {
       requestArg = arg
       return { type: 'success', result: 'translated' }
     })
-
     await expect(
       runPromptTranslator('hello', {
         preset: {
@@ -206,7 +201,6 @@ describe('translation lifecycle', () => {
         cache: false,
       }),
     ).resolves.toBe('translated')
-
     expect(mocks.recoverRevenantTranslationJobs).not.toHaveBeenCalled()
     expect(mocks.completeRevenantTranslation).not.toHaveBeenCalled()
     expect(requestArg?.revenantOperationContext).toBeUndefined()
@@ -222,7 +216,6 @@ describe('translation lifecycle', () => {
       return { type: 'success', result: 'translated' }
     })
     mocks.completeRevenantTranslation.mockResolvedValueOnce('translated')
-
     await runTranslator('first\nsecond', false, 'ko', 'en')
     expect(requestArg?.formated.find(message => message.role === 'user')?.content).toBe('first\nsecond')
   })
@@ -233,14 +226,12 @@ describe('translation lifecycle', () => {
       result: '',
     })
     mocks.completeRevenantTranslation.mockResolvedValue('   ')
-
     await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
     expect(mocks.notifyError).toHaveBeenCalledWith(expect.any(String))
   })
 
   it('treats a legacy empty persistent cache entry as a cache miss', async () => {
     mocks.readPersistentJsonBatch.mockResolvedValue(new Map([['legacy-empty', { key: 'legacy-empty', value: '' }]]))
-
     await expect(getLLMCache('legacy-empty')).resolves.toBeNull()
   })
 
@@ -251,7 +242,6 @@ describe('translation lifecycle', () => {
         ['source', { key: 'source', value: 'translated' }],
       ]),
     )
-
     await expect(getLLMCache('')).resolves.toBeNull()
     await expect(copyLLMCache('source', ' ')).resolves.toBe(false)
     expect(mocks.writePersistentJson).not.toHaveBeenCalled()

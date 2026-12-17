@@ -86,10 +86,8 @@ describe('chat save serialization', () => {
       const input = createChatCommitSnapshot('character', prepared)
       acknowledgeChatCommit(input, storage.commit(input.changes))
     })
-
     gate.release()
     await Promise.all([autosave, generation])
-
     expect(storage.chat).toEqual(prepared)
   })
 
@@ -104,10 +102,8 @@ describe('chat save serialization', () => {
     await gate.started
     chat.message[0].data = 'after'
     const edit = saveChatToServer('character', chat.id, chat)
-
     gate.release()
     await Promise.all([creation, edit])
-
     expect(storage.chat).toEqual(chat)
   })
 
@@ -119,11 +115,9 @@ describe('chat save serialization', () => {
     const edited = structuredClone(chat)
     markChatWorkingCopyDirty('character', chat.id)
     await flushDirtyChatToServer('character', chat)
-
     chat.isStreaming = true
     chat.message[0].data = ''
     await flushDirtyChatToServer('character', chat)
-
     expect(storage.chat).toEqual(edited)
   })
 })

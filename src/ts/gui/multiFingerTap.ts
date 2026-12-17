@@ -1,6 +1,5 @@
 const TAP_MAX_MS = 500
 const TAP_SLOP_PX = 12
-
 interface TapGesture {
   startedAt: number
   maxTouches: number
@@ -14,7 +13,6 @@ interface TapGesture {
 // Handled taps suppress synthetic clicks to preserve focus and the mobile keyboard.
 export function installMultiFingerTap(onTap: (fingers: number, target: EventTarget | null) => boolean): () => void {
   let gesture: TapGesture | null = null
-
   const start = (event: TouchEvent) => {
     gesture ??= {
       startedAt: performance.now(),
@@ -29,17 +27,13 @@ export function installMultiFingerTap(onTap: (fingers: number, target: EventTarg
     }
     gesture.maxTouches = Math.max(gesture.maxTouches, event.touches.length)
   }
-
   const move = (event: TouchEvent) => {
     if (!gesture || gesture.moved) return
     for (const touch of Array.from(event.changedTouches)) {
       const origin = gesture.origins.get(touch.identifier)
-      if (origin && Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) > TAP_SLOP_PX) {
-        gesture.moved = true
-      }
+      if (origin && Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) > TAP_SLOP_PX) gesture.moved = true
     }
   }
-
   const end = (event: TouchEvent) => {
     if (!gesture) return
     // A cancel may drop only some contacts, so it voids the tap even if the rest lift normally.
@@ -51,7 +45,6 @@ export function installMultiFingerTap(onTap: (fingers: number, target: EventTarg
     if (performance.now() - tap.startedAt > TAP_MAX_MS) return
     if (onTap(tap.maxTouches, tap.target)) event.preventDefault()
   }
-
   document.addEventListener('touchstart', start, { passive: true })
   document.addEventListener('touchmove', move, { passive: true })
   document.addEventListener('touchend', end)

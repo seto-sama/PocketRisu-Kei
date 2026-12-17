@@ -19,12 +19,10 @@ describe('installShakeGesture', () => {
   it('fires once for a shake and ignores a single bump', () => {
     const onShake = vi.fn()
     uninstall = installShakeGesture(onShake)
-
     sample(0)
     sample(25)
     sample(0, 2000)
     expect(onShake).not.toHaveBeenCalled()
-
     for (const x of [25, -5, 25, -5, 25, -5]) sample(x)
     expect(onShake).toHaveBeenCalledTimes(1)
   })

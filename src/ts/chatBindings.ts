@@ -13,7 +13,6 @@ export function bindPromptPresetToCurrentChat(presetId: string): boolean {
   }
   const preset = getDatabase().botPresets.find(item => item.id === presetId)
   if (!preset) return false
-
   chat.bindedBotPreset = preset.id
   notifySuccess(language.promptBindedSuccess)
   return true
@@ -29,7 +28,6 @@ export function bindPersonaToCurrentChat(personaIndex: number): boolean {
   }
   const persona = getDatabase().personas[personaIndex]
   if (!persona) return false
-
   persona.id ||= createEntityId()
   chat.bindedPersona = persona.id
   notifySuccess(language.personaBindedSuccess)

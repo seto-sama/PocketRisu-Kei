@@ -50,7 +50,6 @@ describe('models.dev usage pricing', () => {
       completionTokens: 500,
       reasoningTokens: 100,
     })
-
     expect(value).toBeCloseTo((700 * 2 + 200 * 0.2 + 100 * 2.5 + 400 * 10 + 100 * 12) / 1_000_000)
   })
 
@@ -68,7 +67,6 @@ describe('models.dev usage pricing', () => {
       completionTokens: 500,
       serviceTier,
     })
-
     expect(discounted).toBe((standard ?? 0) / 2)
   })
 
@@ -81,7 +79,6 @@ describe('models.dev usage pricing', () => {
         completionTokens: 1,
       }),
     ).toBeCloseTo((200_001 * 4 + 15) / 1_000_000)
-
     expect(
       estimateModelsDevUsageCost(catalog, {
         provider: 'openai',

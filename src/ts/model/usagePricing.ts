@@ -44,14 +44,11 @@ export function findModelsDevCost(
   modelId: string | undefined,
 ): ModelsDevCost | undefined {
   if (!catalog || !providerId || !modelId) return undefined
-
   const normalizedProvider = providerId.toLowerCase()
   const provider = catalog[normalizedProvider] ?? providerByApiHost(catalog, normalizedProvider)
   if (!provider) return undefined
-
   const exact = provider.models[modelId]?.cost
   if (exact) return exact
-
   const normalizedModel = modelId.toLowerCase()
   return Object.values(provider.models).find(model => model.id.toLowerCase() === normalizedModel)?.cost
 }
@@ -59,7 +56,6 @@ export function findModelsDevCost(
 function selectContextCost(cost: ModelsDevCost, promptTokens: number): ModelsDevBaseCost {
   let selected: ModelsDevBaseCost = cost
   let selectedThreshold = -1
-
   for (const tier of cost.tiers ?? []) {
     const threshold = tier.tier?.size
     if (Number.isFinite(threshold) && promptTokens > threshold && threshold > selectedThreshold) {
@@ -67,10 +63,7 @@ function selectContextCost(cost: ModelsDevCost, promptTokens: number): ModelsDev
       selectedThreshold = threshold
     }
   }
-
-  if (selectedThreshold < 0 && promptTokens > 200_000 && cost.context_over_200k) {
-    selected = cost.context_over_200k
-  }
+  if (selectedThreshold < 0 && promptTokens > 200_000 && cost.context_over_200k) selected = cost.context_over_200k
   return selected
 }
 
@@ -85,10 +78,8 @@ export function estimateModelsDevUsageCost(
 ): number | undefined {
   const gatewayCost = finiteCost(usage.gatewayCost)
   if (gatewayCost !== undefined) return gatewayCost
-
   const cost = findModelsDevCost(catalog, usage.provider, usage.model)
   if (!cost) return undefined
-
   const promptTokens = tokens(usage.promptTokens)
   const completionTokens = tokens(usage.completionTokens)
   const reasoningTokens = Math.min(completionTokens, tokens(usage.reasoningTokens))
@@ -102,7 +93,6 @@ export function estimateModelsDevUsageCost(
   const cacheReadRate = finiteCost(rates.cache_read) ?? inputRate
   const cacheWriteRate = finiteCost(rates.cache_write) ?? inputRate
   const reasoningRate = finiteCost(rates.reasoning) ?? outputRate
-
   const outputTokens = rates.reasoning === undefined ? completionTokens : completionTokens - reasoningTokens
   const costPerMillion =
     uncachedTokens * inputRate +

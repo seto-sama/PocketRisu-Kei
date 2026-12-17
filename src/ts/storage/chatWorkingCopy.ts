@@ -7,11 +7,7 @@ import { cloneStoredValue as cloneChatValue } from './cloneStoredValue'
 
 export { cloneChatValue }
 
-export type ChatWorkingCopyTarget = {
-  characterId: string
-  chatId: string
-}
-
+export type ChatWorkingCopyTarget = { characterId: string; chatId: string }
 export type ChatCommitSnapshot = ChatWorkingCopyTarget & {
   chat: Chat
   baseChat?: Chat
@@ -20,13 +16,7 @@ export type ChatCommitSnapshot = ChatWorkingCopyTarget & {
   changes: ReturnType<typeof createDelta>
   projection?: { messageChatId: string; userOwnedView: Chat }
 }
-
-type DirtyChat = ChatWorkingCopyTarget & {
-  baseEtag?: string
-  revision: number
-  baseChat?: Chat
-}
-
+type DirtyChat = ChatWorkingCopyTarget & { baseEtag?: string; revision: number; baseChat?: Chat }
 const dirtyChats = new Map<string, DirtyChat>()
 const serverChats = new Map<string, { chat: Chat; etag?: string; sync?: ChatSyncCursor }>()
 const syncAppliedChats = new WeakMap<object, Chat>()
@@ -206,17 +196,11 @@ export function consumeChatSyncApplied(chat: Chat) {
   syncAppliedChats.delete(chat)
   return false
 }
-
 type ChatGenerationProjection = {
   messageChatId: string
-  rerollSnapshot?: {
-    targetMessage?: { chatId?: string }
-    trailingMessages?: Array<{ chatId?: string }>
-  }
+  rerollSnapshot?: { targetMessage?: { chatId?: string }; trailingMessages?: Array<{ chatId?: string }> }
 }
-
 type ChatProjectionObservation = 'inactive' | 'projection' | 'edit'
-
 type ServerProjection = {
   messageChatId: string
   ownedMessageIds: Set<string>
@@ -347,17 +331,13 @@ export function resolveChatGenerationCanonical(
 ): Chat {
   const key = chatKey(characterId, canonicalChat.id)
   const projection = serverProjections.get(key)
-  if (!projection?.awaitingCanonical || localChat.id !== canonicalChat.id) {
-    return canonicalChat
-  }
-
+  if (!projection?.awaitingCanonical || localChat.id !== canonicalChat.id) return canonicalChat
   const localView = userOwnedProjectionView(localChat, projection.ownedMessageIds)
   serverProjections.delete(key)
   if (chatValuesEqual(localView, projection.baseUserOwnedView)) {
     clearChatWorkingCopy(characterId, canonicalChat.id)
     return canonicalChat
   }
-
   const dirty = dirtyChats.get(key)
   const { mergedValue, baseline } = reconcilePendingChanges(
     projection.baseUserOwnedView,

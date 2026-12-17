@@ -63,7 +63,6 @@ export function ensurePluginStorageMigration(): Promise<void> {
       const parsed = JSON.parse(ownerSnapshot || '{}')
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) owners = parsed
     } catch {}
-
     const legacy: Array<{ storageKey: string; value: string; owner?: string }> = []
     for (let i = 0; i < localStorage.length; i++) {
       const storageKey = localStorage.key(i)
@@ -74,7 +73,6 @@ export function ensurePluginStorageMigration(): Promise<void> {
       const plugin = owners[key]?.plugin
       legacy.push({ storageKey, value, owner: typeof plugin === 'string' && plugin ? plugin : undefined })
     }
-
     if (legacy.length) {
       const response = await forageStorage.pluginStorageRequest('localStorage', {
         op: 'import',
@@ -86,7 +84,6 @@ export function ensurePluginStorageMigration(): Promise<void> {
       })
       requireSuccessResponse(response)
     }
-
     for (const entry of legacy) {
       if (localStorage.getItem(entry.storageKey) === entry.value) localStorage.removeItem(entry.storageKey)
     }
@@ -103,11 +100,9 @@ export function ensurePluginStorageMigration(): Promise<void> {
 
 export class SafeLocalStorage {
   private owner?: string
-
   constructor(owner?: string) {
     this.owner = owner
   }
-
   async getItem(key: string): Promise<string | null> {
     const storageKey = String(key)
     return queueStorageOperation('localStorage', async () => {
@@ -115,7 +110,6 @@ export class SafeLocalStorage {
       return data === null ? null : (decode(data) as string)
     })
   }
-
   async setItem(key: string, value: string): Promise<void> {
     const storageKey = String(key)
     const snapshot = encode(String(value))
@@ -130,27 +124,22 @@ export class SafeLocalStorage {
       )
     })
   }
-
   async removeItem(key: string): Promise<void> {
     const storageKey = String(key)
     return queueStorageOperation('localStorage', async () => {
       requireSuccessResponse(await request('localStorage', { op: 'remove', key: storageKey }))
     })
   }
-
   async keys(): Promise<string[]> {
     return listNamespaceKeys('localStorage')
   }
-
   async key(index: number): Promise<string | null> {
     const safeKeys = await this.keys()
     return safeKeys[index] ?? null
   }
-
   async clear(): Promise<void> {
     await clearNamespace('localStorage')
   }
-
   get length(): Promise<number> {
     return this.keys().then(keys => keys.length)
   }
@@ -159,11 +148,9 @@ export class SafeLocalStorage {
 export class SafeLocalPluginStorage {
   __classType = 'REMOTE_REQUIRED' as const
   private owner?: string
-
   constructor(owner?: string) {
     this.owner = owner
   }
-
   async getItem<T>(key: string): Promise<T | null> {
     return queueStorageOperation('localForage', async () => {
       const data = requireValueResponse(await request('localForage', { op: 'get', key }))
@@ -171,7 +158,6 @@ export class SafeLocalPluginStorage {
       return decodeLocalPluginStorageValue(data) as T
     })
   }
-
   async setItem<T>(key: string, value: T): Promise<void> {
     const snapshot = encodeLocalPluginStorageValue(value).then(
       data => ({ data }),
@@ -190,17 +176,14 @@ export class SafeLocalPluginStorage {
       )
     })
   }
-
   async removeItem(key: string): Promise<void> {
     return queueStorageOperation('localForage', async () => {
       requireSuccessResponse(await request('localForage', { op: 'remove', key }))
     })
   }
-
   async keys(): Promise<string[]> {
     return listNamespaceKeys('localForage')
   }
-
   async clear(): Promise<void> {
     await clearNamespace('localForage')
   }

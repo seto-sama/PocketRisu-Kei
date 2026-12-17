@@ -11,13 +11,11 @@ export function createDebouncedDraftWriter<T>(
   delayMs: number | (() => number),
 ): DebouncedDraftWriter<T> {
   let timer: ReturnType<typeof setTimeout> | null = null
-
   const cancel = () => {
     if (timer === null) return
     clearTimeout(timer)
     timer = null
   }
-
   return {
     schedule(value) {
       cancel()
@@ -44,7 +42,6 @@ export function createDebouncedDraftWriter<T>(
     cancel,
   }
 }
-
 export interface BrowserDraftStore<T> extends DebouncedDraftWriter<T> {
   load: () => T | null
 }
@@ -54,7 +51,6 @@ export function createBrowserDraftStore<T>(key: string, delayMs = INPUT_COMMIT_D
     globalThis.localStorage?.setItem(key, JSON.stringify(value))
   }
   const writer = createDebouncedDraftWriter(write, delayMs)
-
   return {
     ...writer,
     load() {

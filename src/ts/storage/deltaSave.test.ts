@@ -19,7 +19,6 @@ describe('uncertain projection saves', () => {
         accepted = snapshot
       },
     )
-
     const first = { prompt: 'C' }
     await expect(save.save({ changes: createDelta(accepted, first) }, first)).rejects.toThrow('Failed to fetch')
     expect(save.hasPending).toBe(true)

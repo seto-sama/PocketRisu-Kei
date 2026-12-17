@@ -26,16 +26,13 @@ export type SyncChatTarget = {
   terminalCanonical?: boolean
   read?: FetchedChatState
 }
-
 export type SyncedDatabaseOptions = {
   authoritativeChatReset?: boolean
   serverAppliedChats?: SyncChatTarget[]
   revision?: number
   entityEntries?: ReturnType<typeof databaseToEntities>
 }
-
 type SyncedDatabaseHandler = (data: Database, etag: string | null, options?: SyncedDatabaseOptions) => Promise<void>
-
 let syncedDatabaseHandler: SyncedDatabaseHandler | null = null
 
 export function registerSyncedDatabaseHandler(handler: SyncedDatabaseHandler) {
@@ -108,12 +105,10 @@ export async function reconcileServerDatabase(
     (local.characters ?? []).map(character => [character.chaId, character] as const),
   )
   const serverAppliedChats: SyncChatTarget[] = []
-
   for (const character of remote.characters ?? []) {
     character.chats = convertStubsToPlaceholders(character.chats ?? [])
     const localCharacter = localCharacters.get(character.chaId)
     const localChats = new Map((localCharacter?.chats ?? []).map(chat => [chat.id, chat]))
-
     for (let index = 0; index < character.chats.length; index++) {
       const remoteChat = character.chats[index]
       if (!remoteChat?.id) continue
@@ -129,7 +124,6 @@ export async function reconcileServerDatabase(
           acceptsTargetedCanonical &&
           (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))) ||
         ((refreshAllChats || refresh.reconnect) && loaded)
-
       if (shouldHydrate) {
         const full = await fetchChatFromServer(character.chaId, remoteChat.id)
         if (full) {
@@ -145,9 +139,7 @@ export async function reconcileServerDatabase(
       }
 
       // Preserve a hydrated local body until a targeted canonical fetch.
-      if (loaded) {
-        character.chats[index] = localChat
-      }
+      if (loaded) character.chats[index] = localChat
     }
 
     // A newly created local chat may not be in the remote stub list yet.
@@ -164,7 +156,6 @@ export async function reconcileServerDatabase(
       }
     }
   }
-
   await applySyncedDatabase(remote, snapshot.etag, {
     authoritativeChatReset: refreshAllChats,
     serverAppliedChats,

@@ -20,13 +20,8 @@ function assetKind(ext: string | undefined) {
 function getAssetSrc(assetArr: string[][], assetPaths: AssetPaths) {
   for (const asset of assetArr) {
     const key = asset[0].toLocaleLowerCase()
-    assetPaths[key] ??= {
-      srcPaths: [],
-      ext: asset[2],
-    }
-    if (assetKind(assetPaths[key].ext) === assetKind(asset[2])) {
-      assetPaths[key].srcPaths.push(asset[1])
-    }
+    assetPaths[key] ??= { srcPaths: [], ext: asset[2] }
+    if (assetKind(assetPaths[key].ext) === assetKind(asset[2])) assetPaths[key].srcPaths.push(asset[1])
   }
 }
 
@@ -34,21 +29,12 @@ const fileSrcCache = new Map<string, string>()
 
 async function getFileSrcCached(path: string) {
   const cached = fileSrcCache.get(path)
-  if (cached) {
-    return cached
-  }
+  if (cached) return cached
   const src = await getFileSrc(path)
   fileSrcCache.set(path, src)
   return src
 }
-
-type AssetPaths = {
-  [key: string]: {
-    srcPaths: string[]
-    ext?: string
-  }
-}
-
+type AssetPaths = { [key: string]: { srcPaths: string[]; ext?: string } }
 let assetsCache: AssetPaths | null = null
 let assetsCacheCharacterId = ''
 
@@ -98,9 +84,7 @@ function assetPromptKeys(char: simpleCharacterArgument | character) {
 }
 
 export function resolveAssetPromptTags(data: string, char: simpleCharacterArgument | character) {
-  if (!/<assets\s/i.test(data)) {
-    return data
-  }
+  if (!/<assets\s/i.test(data)) return data
   const names = assetPromptKeys(char)
   return data.replace(assetPromptTagRegex, (_full, name: string) => {
     const key = names.get(normalizeAssetPromptName(name))
@@ -127,9 +111,7 @@ export async function resolveBareAssetImages(
   onMissing?: (img: HTMLImageElement) => void,
 ): Promise<boolean> {
   const imgs = root.querySelectorAll<HTMLImageElement>(bareAssetImageSelector)
-  if (imgs.length === 0) {
-    return false
-  }
+  if (imgs.length === 0) return false
   const currentCharacter = getCurrentCharacter()
   const dynamic = currentCharacter.prebuiltAssetStyle === 'dynamic'
   await Promise.all(
@@ -138,9 +120,7 @@ export async function resolveBareAssetImages(
       img.setAttribute('data-asset-lookup', '')
       const src = name.length <= 200 && !name.includes(':') ? await resolveBareAssetSrc(name, currentCharacter) : null
       img.removeAttribute('data-asset-lookup')
-      if (img.getAttribute('src') !== name) {
-        return
-      }
+      if (img.getAttribute('src') !== name) return
       if (!src) {
         img.setAttribute('noimage', 'true')
         onMissing?.(img)
@@ -171,12 +151,9 @@ export async function parseAdditionalAssets(
     (DBState.db.assetWidth && DBState.db.assetWidth !== -1) || DBState.db.assetWidth === 0
       ? `max-width:${DBState.db.assetWidth}rem;`
       : ''
-
   const assetPaths = ensureAssetsCache(char)
-
   let needsSourceAccess = false
   let cx: number | null = null
-
   data = await replaceAsync(data, assetRegex, async (full: string, type: string, name: string) => {
     const fromAssetPrompt = name.startsWith(assetPromptMarker)
     if (fromAssetPrompt) name = name.slice(assetPromptMarker.length)
@@ -186,12 +163,9 @@ export async function parseAdditionalAssets(
       const html = imageNoticeHtml(kind, detail, assetWidthString)
       return type === 'image' ? `<div class="risu-inlay-image">${html}</div>\n` : html
     }
-
     if (hideImages && imageCBS.includes(type)) {
       // Backgrounds drop hidden assets instead of covering the screen with placeholders.
-      if (mode === 'back') {
-        return ''
-      }
+      if (mode === 'back') return ''
       switch (type) {
         case 'raw':
         case 'path':
@@ -203,7 +177,6 @@ export async function parseAdditionalAssets(
           return assetNotice('hidden')
       }
     }
-
     if (type === 'source') {
       needsSourceAccess = true
       switch (name) {
@@ -215,12 +188,9 @@ export async function parseAdditionalAssets(
         }
       }
     }
-
     let match = assetPaths[name]
-
     if (!match) {
       match = getClosestMatch(char, name, assetPaths)
-
       if (!match) {
         if (mode === 'normal' && (type === 'img' || type === 'image' || type === 'emotion')) {
           return assetNotice('missingImage', displayName)
@@ -228,9 +198,7 @@ export async function parseAdditionalAssets(
         return ''
       }
     }
-
     let pSrc = match.srcPaths[0]
-
     if (match.srcPaths.length > 1) {
       if (cx === null) {
         const chatID = arg.ch
@@ -239,7 +207,6 @@ export async function parseAdditionalAssets(
       const selIndex = Math.floor(cx * match.srcPaths.length)
       pSrc = match.srcPaths[selIndex]
     }
-
     const p = await getFileSrcCached(pSrc)
     switch (type) {
       case 'raw':
@@ -279,25 +246,20 @@ export async function parseAdditionalAssets(
     }
     return ''
   })
-
   if (needsSourceAccess) {
     const chara = getCurrentCharacter()
     data = data.replace(/\uE9b4CHAR\uE9b4/g, chara.image ? await getFileSrc(chara.image) : '')
-
     data = data.replace(/\uE9b4USER\uE9b4/g, getUserIcon() ? await getFileSrc(getUserIcon()) : '')
   }
-
   return data
 }
 
 function getClosestMatch(char: simpleCharacterArgument | character, name: string, assetPaths: AssetPaths) {
   if (!char.additionalAssets) return null
-
   let closest = ''
   let closestDist = 999999
   let targetPath = ''
   let targetExt = ''
-
   const trimmedName = trimmer(name)
   for (const asset of char.additionalAssets) {
     const key = asset[0].toLocaleLowerCase()
@@ -309,16 +271,8 @@ function getClosestMatch(char: simpleCharacterArgument | character, name: string
       targetExt = asset[2]
     }
   }
-
-  if (closestDist > DBState.db.assetMaxDifference) {
-    return null
-  }
-
-  assetPaths[closest] = {
-    srcPaths: [targetPath],
-    ext: targetExt,
-  }
-
+  if (closestDist > DBState.db.assetMaxDifference) return null
+  assetPaths[closest] = { srcPaths: [targetPath], ext: targetExt }
   return assetPaths[closest]
 }
 
@@ -326,10 +280,7 @@ const fuzzyMatchExtensions = [...imageAssetExtensions, ...videoExtensions, 'mp3'
 
 function trimmer(str: string) {
   for (const e of fuzzyMatchExtensions) {
-    if (str.endsWith('.' + e)) {
-      str = str.substring(0, str.length - e.length - 1)
-    }
+    if (str.endsWith('.' + e)) str = str.substring(0, str.length - e.length - 1)
   }
-
   return str.trim().replace(/[_ -.]/g, '')
 }

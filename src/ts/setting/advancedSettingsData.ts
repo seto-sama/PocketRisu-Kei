@@ -1,3 +1,4 @@
+import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { invalidateDisplay } from '../stores.svelte'
 import { isPrivacyGuardActive } from '../platform'
@@ -9,47 +10,14 @@ import {
 } from '../plugins/pluginMemorySafety.svelte'
 import { GENERATION_COUNT_MAX, GENERATION_COUNT_MIN } from '../process/automaticReroll'
 import { OUTPUT_REPETITION_MAX, OUTPUT_REPETITION_MIN } from '../process/request/repetitionDetector'
+const setting = settingGroup('adv')
 export const advancedSettingsItems: SettingItem[] = [
   { type: 'header', id: 'adv.warn', labelKey: 'advancedSettingsWarn', options: { level: 'warning' } },
-
-  {
-    id: 'adv.lbDepth',
-    type: 'number',
-    labelKey: 'loreBookDepth',
-    bindKey: 'loreBookDepth',
-    helpKey: 'loreBookDepth',
-    options: { min: 0, max: 20 },
-    classes: 'mt-4',
-  },
-  {
-    id: 'adv.lbToken',
-    type: 'number',
-    labelKey: 'loreBookToken',
-    bindKey: 'loreBookToken',
-    helpKey: 'loreBookToken',
-    options: { min: 0 },
-  },
-  {
-    id: 'adv.disableLbRecursive',
-    type: 'check',
-    labelKey: 'disableGlobalLorebookRecursiveScanning',
-    bindKey: 'disableGlobalLorebookRecursiveScanning',
-    helpKey: 'disableGlobalLorebookRecursiveScanning',
-  },
-  {
-    id: 'adv.localActivationInCharacterLorebook',
-    type: 'check',
-    labelKey: 'localActivationInGlobalLorebook',
-    bindKey: 'localActivationInGlobalLorebook',
-    helpKey: 'localActivationInGlobalLorebook',
-  },
-  {
-    id: 'adv.bulkEnabling',
-    type: 'check',
-    labelKey: 'bulkEnabling',
-    bindKey: 'bulkEnabling',
-    helpKey: 'bulkEnabling',
-  },
+  setting('number', 'loreBookDepth', { id: 'adv.lbDepth', options: { min: 0, max: 20 }, classes: 'mt-4' }),
+  setting('number', 'loreBookToken', { id: 'adv.lbToken', options: { min: 0 } }),
+  setting('check', 'disableGlobalLorebookRecursiveScanning', { id: 'adv.disableLbRecursive' }),
+  setting('check', 'localActivationInGlobalLorebook', { id: 'adv.localActivationInCharacterLorebook' }),
+  setting('check', 'bulkEnabling', {}),
   {
     id: 'adv.genTime',
     type: 'number',
@@ -89,28 +57,9 @@ export const advancedSettingsItems: SettingItem[] = [
     setValue: (_db, value) => setPluginStorageWarningMB(Number(value)),
     options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
   },
-  {
-    id: 'adv.exp.cachePoint',
-    type: 'check',
-    labelKey: 'automaticCachePoint',
-    bindKey: 'automaticCachePoint',
-    helpKey: 'automaticCachePoint',
-    showExperimental: true,
-  },
-  {
-    id: 'adv.serverDriveFileImport',
-    type: 'check',
-    labelKey: 'useServerDriveForFileImport',
-    bindKey: 'useServerDriveForFileImport',
-    helpKey: 'useServerDriveForFileImport',
-  },
-  {
-    id: 'adv.requestInfo',
-    type: 'check',
-    labelKey: 'requestInfoInsideChat',
-    bindKey: 'requestInfoInsideChat',
-    helpKey: 'requestInfoInsideChat',
-  },
+  setting('check', 'automaticCachePoint', { id: 'adv.exp.cachePoint', showExperimental: true }),
+  setting('check', 'useServerDriveForFileImport', { id: 'adv.serverDriveFileImport' }),
+  setting('check', 'requestInfoInsideChat', { id: 'adv.requestInfo' }),
   {
     id: 'adv.promptInfo',
     type: 'check',
@@ -118,29 +67,9 @@ export const advancedSettingsItems: SettingItem[] = [
     bindKey: 'promptInfoInsideChat',
     helpKey: 'promptInfoInsideChatDesc',
   },
-  {
-    id: 'adv.cssErr',
-    type: 'check',
-    labelKey: 'returnCSSError',
-    bindKey: 'returnCSSError',
-    onChange: invalidateDisplay,
-    helpKey: 'returnCSSError',
-  },
-  {
-    id: 'adv.toolUsage',
-    type: 'check',
-    labelKey: 'rememberToolUsage',
-    bindKey: 'rememberToolUsage',
-    helpKey: 'rememberToolUsage',
-  },
-  {
-    id: 'adv.simpleTool',
-    type: 'check',
-    labelKey: 'simplifiedToolUse',
-    bindKey: 'simplifiedToolUse',
-    helpKey: 'simplifiedToolUse',
-  },
-
+  setting('check', 'returnCSSError', { id: 'adv.cssErr', onChange: invalidateDisplay }),
+  setting('check', 'rememberToolUsage', { id: 'adv.toolUsage' }),
+  setting('check', 'simplifiedToolUse', { id: 'adv.simpleTool' }),
   { type: 'custom', id: 'adv.banChar', componentId: 'BanCharacterSetSettings' },
   { type: 'custom', id: 'adv.privacyGuard', componentId: 'PrivacyGuardToggle', labelKey: 'privacyGuardMode' },
   {

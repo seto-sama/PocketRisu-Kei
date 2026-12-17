@@ -7,7 +7,6 @@ import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmar
 
 export async function importRisuChats(data: unknown, target: character | undefined): Promise<boolean> {
   if (!target || !data || typeof data !== 'object' || Array.isArray(data)) return false
-
   const json = data as {
     type?: string
     ver?: number
@@ -16,10 +15,8 @@ export async function importRisuChats(data: unknown, target: character | undefin
     bookmarkTags?: unknown[]
   }
   if ((json.type !== 'risuAllChats' && json.type !== 'risuChat') || json.ver !== 2) return false
-
   const chats = Array.isArray(json.data) ? json.data : [json.data]
   if (!chats.length || chats.some(chat => !chat || typeof chat !== 'object' || Array.isArray(chat))) return false
-
   const folderIdMap = new Map<string, string>()
   const folders = json.folders ?? []
   for (const folder of folders) {
@@ -31,7 +28,6 @@ export async function importRisuChats(data: unknown, target: character | undefin
     target.chatFolders ??= []
     target.chatFolders.push(...folders)
   }
-
   const tagIdMap = mergeBookmarkTagsForImport(json.bookmarkTags)
   const importedChats = (chats as Chat[]).map(chat => {
     chat.fmIndex ??= -1
@@ -39,7 +35,6 @@ export async function importRisuChats(data: unknown, target: character | undefin
     remapBookmarkTags(chat, tagIdMap)
     return reissueChatIds(normalizeChat(chat))
   })
-
   target.chats.unshift(...importedChats)
   await requestImmediateSave({
     characterIds: [target.chaId],

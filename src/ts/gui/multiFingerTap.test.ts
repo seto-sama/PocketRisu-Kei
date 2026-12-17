@@ -17,9 +17,7 @@ function tap(fingers: number, dragFirstBy = 0) {
   points.forEach((point, index) => {
     document.body.dispatchEvent(touchEvent('touchstart', [point], points.slice(0, index + 1)))
   })
-  if (dragFirstBy) {
-    document.body.dispatchEvent(touchEvent('touchmove', [{ ...points[0], y: dragFirstBy }], points))
-  }
+  if (dragFirstBy) document.body.dispatchEvent(touchEvent('touchmove', [{ ...points[0], y: dragFirstBy }], points))
   points.forEach((point, index) => {
     document.body.dispatchEvent(touchEvent('touchend', [point], points.slice(index + 1)))
   })
@@ -33,18 +31,15 @@ describe('installMultiFingerTap', () => {
   it('reports the finger count once, after every finger lifts', () => {
     const onTap = vi.fn((_fingers: number, _target: EventTarget | null) => true)
     uninstall = installMultiFingerTap(onTap)
-
     tap(4)
     tap(3)
     tap(2)
-
     expect(onTap.mock.calls.map(([fingers]) => fingers)).toEqual([4, 3, 2])
   })
 
   it('ignores single touches, moved taps like pinch or scroll, and cancelled taps', () => {
     const onTap = vi.fn((_fingers: number, _target: EventTarget | null) => true)
     uninstall = installMultiFingerTap(onTap)
-
     tap(1)
     tap(2, 40)
     // The browser cancels one of two contacts; the other lifting normally is no tap.
@@ -55,7 +50,6 @@ describe('installMultiFingerTap', () => {
     document.body.dispatchEvent(touchEvent('touchstart', [first, second], [first, second]))
     document.body.dispatchEvent(touchEvent('touchcancel', [first], [second]))
     document.body.dispatchEvent(touchEvent('touchend', [second], []))
-
     expect(onTap).not.toHaveBeenCalled()
   })
 })

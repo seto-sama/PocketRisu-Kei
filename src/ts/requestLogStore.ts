@@ -19,26 +19,22 @@ export interface FetchLogSummary {
   promptTokens?: number
   completionTokens?: number
 }
-
 export interface FetchLog extends FetchLogSummary {
   body: string
   header: string
   response: string
   payloadAvailable?: boolean
 }
-
 export interface FetchLogPage {
   content: FetchLogSummary[]
   total: number
   storage: RequestLogStorage | null
 }
-
 export interface RequestLogStorage {
   currentBytes: number
   maxBytes: number
   minBytes: number
 }
-
 export type RequestLogClearScope = 'payload' | 'all'
 
 function getFetchLogPlatform(): string {
@@ -70,9 +66,7 @@ export function formatFetchLogValue(value: unknown): string {
   const formatted = JSON.stringify(value, null, 2)
   return formatted === undefined ? '' : formatted
 }
-
 type CreateAuth = () => Promise<string | undefined>
-
 export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string; chatId?: string }
 
 export async function getServerFetchLogs(

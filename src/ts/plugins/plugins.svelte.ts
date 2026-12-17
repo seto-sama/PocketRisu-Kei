@@ -11,7 +11,6 @@ import { pluginCodeTranspiler } from './apiV3/transpiler'
 import { pluginDisabledForMemorySession } from './pluginMemorySafety.svelte'
 
 const supportedPluginApiVersion = '3.0'
-
 interface ProviderPlugin {
   name: string
   displayName?: string
@@ -30,7 +29,6 @@ interface ProviderPluginCustomLink {
   link: string
   hoverText?: string
 }
-
 export type RisuPlugin = ProviderPlugin
 export function isSupportedPlugin(plugin: { version?: unknown }): boolean {
   return plugin.version === supportedPluginApiVersion
@@ -45,7 +43,6 @@ export function getBlankPluginSource() {
     suffix += 1
     name = `new_plugin_${suffix}`
   }
-
   return `//@name ${name}
 //@display-name New Plugin
 //@api 3.0
@@ -73,27 +70,19 @@ const compareVersions = (v1: string, v2: string): 0 | 1 | -1 => {
 }
 
 const updateCache = new Map<string, { version: string; updateURL: string } | undefined>()
-
 export const checkPluginUpdate = async (plugin: RisuPlugin) => {
   try {
-    if (!plugin.updateURL) {
-      return
-    }
-
+    if (!plugin.updateURL) return
     if (updateCache.has(plugin.name)) {
       const cached = updateCache.get(plugin.name)
-      if (compareVersions(cached.version, plugin.versionOfPlugin || '0.0.0') === 1) {
-        return cached
-      }
+      if (compareVersions(cached.version, plugin.versionOfPlugin || '0.0.0') === 1) return cached
     }
-
     const response = await fetch(plugin.updateURL, {
       method: 'GET',
       headers: {
         Range: 'bytes=0-512',
       },
     })
-
     if (response.status >= 200 && response.status < 300) {
       const text = await response.text()
       const versioRegex = /\/\/@version\s+([^\s]+)/
@@ -119,9 +108,7 @@ export const checkPluginUpdate = async (plugin: RisuPlugin) => {
 
 export async function updatePlugin(plugin: RisuPlugin) {
   try {
-    if (!plugin.updateURL) {
-      return false
-    }
+    if (!plugin.updateURL) return false
     const response = await fetch(plugin.updateURL)
     if (response.status >= 200 && response.status < 300) {
       const jsFile = await response.text()
@@ -138,11 +125,7 @@ export async function updatePlugin(plugin: RisuPlugin) {
 
 export async function importPlugin(
   code: string | null = null,
-  argu: {
-    isUpdate?: boolean
-    originalPluginName?: string
-    isTypescript?: boolean
-  } = {},
+  argu: { isUpdate?: boolean; originalPluginName?: string; isTypescript?: boolean } = {},
 ): Promise<boolean> {
   try {
     let jsFile = ''
@@ -150,24 +133,17 @@ export async function importPlugin(
     const isUpdate = argu.isUpdate || false
     const originalPluginName = argu.originalPluginName || ''
     let isTypescript = argu.isTypescript || false
-
     if (code === null) {
       const f = await selectSingleImportFile()
-      if (!f) {
-        return false
-      }
-      if (f.name.endsWith('.ts')) {
-        isTypescript = true
-      }
+      if (!f) return false
+      if (f.name.endsWith('.ts')) isTypescript = true
       jsFile = bytesToUtf8(f.data).replace(/^\uFEFF/gm, '')
     } else {
       jsFile = code
     }
-
     const splitedJs = jsFile.split('\n')
     let name = ''
     const showError = (msg: string) => alertError(msg)
-
     let displayName: string = undefined
     const arg: { [key: string]: 'int' | 'string' | string[] } = {}
     const realArg: { [key: string]: number | string } = {}
@@ -198,7 +174,6 @@ export async function importPlugin(
         }
         displayName = provied.trim()
       }
-
       if (line.startsWith('//@link')) {
         const link = line.split(' ')[1]
         if (!link || link === '') {
@@ -219,7 +194,6 @@ export async function importPlugin(
           return false
         }
         const provKey = provied[1]
-
         if (provied[2] !== 'int' && provied[2] !== 'string') {
           showError(`plugin argument type is "${provied[2]}", which is an unknown type.`)
           return false
@@ -231,7 +205,6 @@ export async function importPlugin(
           arg[provKey] = 'string'
           realArg[provKey] = ''
         }
-
         if (provied.length > 3) {
           const meta: { [key: string]: string } = {}
           //Compatibility layer for unofficial meta
@@ -239,25 +212,17 @@ export async function importPlugin(
             .slice(3)
             .join(' ')
             .replace(/{{(.+?)(::?(.+?))?}}/g, (a, g1: string, g2, g3: string) => {
-              if (isDebugEnabled()) {
-                console.debug(g1, g3)
-              }
+              if (isDebugEnabled()) console.debug(g1, g3)
               meta[g1] = g3 || '1'
               return ''
             })
             .trim()
-
-          if (metaStr) {
-            meta['description'] = metaStr
-          }
-
+          if (metaStr) meta['description'] = metaStr
           argMeta[provKey] = meta
         }
       }
-
       if (line.startsWith('//@update-url')) {
         updateURL = line.split(' ')[1]
-
         try {
           const url = new URL(updateURL)
           if (url.protocol !== 'https:') {
@@ -269,10 +234,8 @@ export async function importPlugin(
           return false
         }
       }
-
       if (line.startsWith('//@version')) {
         versionOfPlugin = line.split(' ').slice(1).join(' ').trim()
-
         const versionLocation = jsFile.indexOf('//@version')
         const numberOfBytesBefore = new TextEncoder().encode(jsFile.slice(0, versionLocation) + line).length
         if (numberOfBytesBefore > 500) {
@@ -282,40 +245,32 @@ export async function importPlugin(
           return false
         }
       }
-
       if (line.startsWith('//@allowed-ipc')) {
         const provied = line.trim().split(' ')
         if (provied.length < 2) {
           showError('plugin allowed IPC declaration is incorrect, did you put space after //@allowed-ipc?')
           return false
         }
-
         const allowedIPCList = provied.slice(1)
-
         ipcList.push(...allowedIPCList)
       }
     }
-
     if (name.length === 0) {
       showError('plugin name not found, did you put it correctly?')
       return false
     }
-
     if (updateURL && versionOfPlugin.length === 0) {
       showError('plugin version not found, did you put it correctly? It is required when update URL is provided.')
       return false
     }
-
     if (versionOfPlugin && compareVersions(versionOfPlugin, '0.0.1') === -1) {
       showError('plugin version must be at least 0.0.1')
       return false
     }
-
     if (apiVersion !== supportedPluginApiVersion) {
       showError(language.pluginApiUnsupported)
       return false
     }
-
     if (isTypescript) {
       try {
         jsFile = await pluginCodeTranspiler(jsFile)
@@ -324,7 +279,6 @@ export async function importPlugin(
         return false
       }
     }
-
     const pluginData: RisuPlugin = {
       name: name,
       script: jsFile,
@@ -339,26 +293,19 @@ export async function importPlugin(
       allowedIPC: ipcList,
       enabled: true,
     }
-
     db.plugins ??= []
-
     const oldPluginIndex = db.plugins.findIndex((p: RisuPlugin) => p.name === pluginData.name)
     const oldPlugin: RisuPlugin | undefined = oldPluginIndex !== -1 ? db.plugins[oldPluginIndex] : undefined
-
     if (originalPluginName && originalPluginName !== pluginData.name) {
       showError(
         `When updating plugin "${originalPluginName}", the plugin name cannot be changed to "${pluginData.name}". Please keep the original name to update.`,
       )
       return false
     }
-
     if (!isUpdate && oldPlugin) {
       const c = await alertConfirm(language.duplicatePluginFoundUpdateIt)
-      if (!c) {
-        return false
-      }
+      if (!c) return false
     }
-
     if (oldPlugin) {
       // Updating code must not discard user-owned configuration.
       for (const key of Object.keys(arg)) {
@@ -368,16 +315,10 @@ export async function importPlugin(
       }
       if (isUpdate) pluginData.enabled = oldPlugin.enabled ?? true
       db.plugins[oldPluginIndex] = pluginData
-    } else if (!isUpdate) {
-      db.plugins.push(pluginData)
-    }
-
-    if (isDebugEnabled()) {
-      console.debug(`Imported plugin: ${pluginData.name} (API v${apiVersion})`)
-    }
+    } else if (!isUpdate) db.plugins.push(pluginData)
+    if (isDebugEnabled()) console.debug(`Imported plugin: ${pluginData.name} (API v${apiVersion})`)
     setDatabaseLite(db)
     void requestImmediateSave()
-
     if (
       isUpdate &&
       oldPlugin &&
@@ -417,13 +358,10 @@ export async function handlePluginInstallViaPlugin(plugins: RisuPlugin[]) {
       }
       const message = installed ? language.confirmReplacePluginViaPlugin : language.confirmInstallPluginViaPlugin
       const confirmation = await alertConfirm(message.replace('{plugin}', plugin.name))
-      if (confirmation) {
-        trimmedPlugins.push(plugin)
-      }
+      if (confirmation) trimmedPlugins.push(plugin)
     } else {
       console.warn(`Plugin "${plugin.name}" already exists, skipping installation via plugin.`)
     }
   }
-
   return trimmedPlugins
 }

@@ -50,7 +50,6 @@ describe('chatDraft write ordering', () => {
       markSaveStarted = resolve
     })
     mockState.onSetItem = markSaveStarted
-
     void flushChatDraft('ser', 'c1', { m: 'hello' })
     await saveStarted
     const remove = removeChatDraft('ser', 'c1')

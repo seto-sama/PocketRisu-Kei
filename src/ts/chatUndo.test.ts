@@ -154,11 +154,9 @@ describe('deleted messages and chats', () => {
       swipeMetadata: [{ chatId: 'first-id' }, { chatId: 'd' }],
     })
     const snapshot = structuredClone(message)
-
     expect(deleteSwipeWithUndo(character, chat, message)).toBe(true)
     expect(chat.message[3]).toMatchObject({ chatId: 'first-id', data: 'first' })
     expect(chat.message[3].swipes).toBeUndefined()
-
     mocks.save.mockRejectedValueOnce(new Error('offline'))
     expect(await undoLastAction()).toBe(false)
     expect(await undoLastAction()).toBe(true)

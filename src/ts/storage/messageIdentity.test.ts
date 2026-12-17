@@ -30,10 +30,8 @@ describe('message identity', () => {
 
   it('assigns an id once and preserves it across normalization', () => {
     const message: { chatId?: string } = {}
-
     const normalized = ensureMessageId(message)
     const firstId = normalized.chatId
-
     expect(firstId).toEqual(expect.any(String))
     expect(firstId).not.toBe('')
     expect(ensureMessageId(message).chatId).toBe(firstId)

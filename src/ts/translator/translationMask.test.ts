@@ -33,14 +33,12 @@ describe('translation masking', () => {
     const key = getTranslationSourceKey(`Hello.\n\n${widget('a')}\n\nBye & <3`)
     const collector = createContentReferenceCollector('translation')
     collector.addChat({ message: [{ data: `Hello.\n\n${widget('b')}\n\nBye & <3` }] })
-
     expect(key).toBe(`Hello.\n\n${placeholder}\n\nBye & <3`)
     expect(matchContentReferences(collector.result(), [key, 'unused']).used).toEqual([true, false])
   })
 
   it('restores tags in place and ignores stray placeholders', () => {
     const { restore } = maskUntranslatable(`One\n${widget('a')}\nTwo`)
-
     expect(restore('Uno\n<x-notrans n="0" />\nDos')).toBe(`Uno\n${widget('a')}\nDos`)
     expect(maskUntranslatable('Hello').restore(`Hallo${placeholder}`)).toBe('Hallo')
   })
@@ -49,7 +47,6 @@ describe('translation masking', () => {
     const { restore } = maskUntranslatable(
       `First.\n\n${widget('a')}\n\nSecond.\n\nThird with ${widget('b')} inline.\nLast line.\n${widget('c')}`,
     )
-
     expect(restore('Erst.\n\nZweit.\n\nDritt inline.\nLetzte Zeile.')).toBe(
       `Erst.\n\n${widget('a')}\n\nZweit.\n\nDritt inline.\nLetzte Zeile. ${widget('b')}\n${widget('c')}`,
     )

@@ -23,19 +23,16 @@ export function getPluginStorageWarningBytes(): number | null {
   const value = getPluginStorageWarningMB()
   return value === DISABLED_THRESHOLD ? null : value * MEGABYTE
 }
-
 export interface PluginMemoryDecision {
   excludedPluginNames: string[]
   excludeUnclassified: boolean
   excludeAll: boolean
 }
-
 export interface PluginMemoryPromptData {
   stats: PluginStorageStartupStats
   thresholdBytes: number
   resolve: (decision: PluginMemoryDecision) => void
 }
-
 interface PluginMemorySessionState {
   disableAll: boolean
   disabledPluginNames: string[]
@@ -43,7 +40,6 @@ interface PluginMemorySessionState {
 
 let prompt = $state<PluginMemoryPromptData | null>(null)
 let session = $state<PluginMemorySessionState>({ disableAll: false, disabledPluginNames: [] })
-
 export const pluginMemoryState = {
   get prompt() {
     return prompt

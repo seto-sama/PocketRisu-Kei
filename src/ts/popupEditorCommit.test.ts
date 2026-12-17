@@ -8,7 +8,6 @@ describe('popup editor commit controller', () => {
     vi.useFakeTimers()
     const commit = vi.fn()
     const controller = createPopupEditorCommitController(commit, () => 250)
-
     controller.update('next', 'debounce')
     expect(commit).not.toHaveBeenCalled()
     await vi.runAllTimersAsync()
@@ -20,7 +19,6 @@ describe('popup editor commit controller', () => {
     vi.useFakeTimers()
     const commit = vi.fn().mockReturnValue(true)
     const controller = createPopupEditorCommitController(commit, () => 250)
-
     controller.update('next', 'submit')
     await vi.runAllTimersAsync()
     expect(commit).not.toHaveBeenCalled()

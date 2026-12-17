@@ -92,7 +92,6 @@ it('includes the selected composing syllable but skips ordinary selected text', 
   const source = createImageTagCompletionSource({ search })
   expect(await source(new CompletionContext(state, 6, false))).toBeNull()
   expect(search).not.toHaveBeenCalled()
-
   const view = { compositionStarted: true } as EditorView
   const result = await source(new CompletionContext(state, 6, false, view))
   expect(search).toHaveBeenCalledWith('장발', expect.any(AbortSignal))

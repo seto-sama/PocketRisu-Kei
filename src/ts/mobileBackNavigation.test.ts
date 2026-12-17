@@ -10,7 +10,6 @@ function createHarness(
 ) {
   let state = initialState
   const listeners = new Map<string, Set<(event?: Event) => void>>()
-
   const browserHistory = {
     get state() {
       return state
@@ -39,7 +38,6 @@ function createHarness(
     requestEscape,
     requestLeaveConfirmation,
   )
-
   return {
     browserHistory,
     eventTarget,
@@ -62,15 +60,12 @@ describe('mobile back navigation guard', () => {
       { route: 'chat' },
       vi.fn(() => true),
     )
-
     harness.guard.setEnabled(true)
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
     expect(harness.browserHistory.state).toMatchObject({ route: 'chat' })
     const guardState = harness.browserHistory.state
-
     harness.guard.setEnabled(true)
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
-
     for (let press = 1; press <= 3; press++) {
       harness.navigateBackTo({ route: 'chat' })
       expect(harness.browserHistory.forward).toHaveBeenCalledTimes(press)
@@ -85,10 +80,8 @@ describe('mobile back navigation guard', () => {
   it('uses Back as Escape before navigation even when prevention is disabled', () => {
     const requestEscape = vi.fn(() => true)
     const harness = createHarness(null, requestEscape)
-
     harness.guard.setEnabled(false)
     harness.navigateBackTo(null)
-
     expect(requestEscape).toHaveBeenCalledTimes(1)
     expect(harness.browserHistory.back).not.toHaveBeenCalled()
     expect(harness.browserHistory.forward).toHaveBeenCalledTimes(1)
@@ -97,11 +90,9 @@ describe('mobile back navigation guard', () => {
 
   it('continues navigation when Escape is unhandled and prevention is disabled', () => {
     const harness = createHarness()
-
     harness.guard.setEnabled(false)
     harness.navigateBackTo(null)
     expect(harness.browserHistory.back).toHaveBeenCalledTimes(1)
-
     harness.navigateBackTo({ route: 'previous' })
     expect(harness.requestEscape).toHaveBeenCalledTimes(1)
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(2)
@@ -113,14 +104,12 @@ describe('mobile back navigation guard', () => {
     const harness = createHarness(null, requestEscape)
     harness.guard.setEnabled(true)
     const guardState = harness.browserHistory.state
-
     for (let attempt = 1; attempt <= 3; attempt++) {
       requestEscape.mockReturnValue(false)
       harness.navigateBackTo(null)
       harness.navigateBackTo(guardState)
       await Promise.resolve()
       expect(harness.requestLeaveConfirmation).toHaveBeenCalledTimes(attempt)
-
       requestEscape.mockReturnValue(true)
       harness.navigateBackTo(null)
       harness.navigateBackTo(guardState)
@@ -139,7 +128,6 @@ describe('mobile back navigation guard', () => {
     harness.navigateBackTo(null)
     harness.navigateBackTo(guardState)
     await Promise.resolve()
-
     expect(harness.browserHistory.go).toHaveBeenCalledExactlyOnceWith(-2)
     const event = new Event('beforeunload', { cancelable: true })
     harness.dispatch('beforeunload', event)
@@ -173,7 +161,6 @@ describe('mobile back navigation guard', () => {
     await Promise.resolve()
     expect(harness.browserHistory.go).not.toHaveBeenCalled()
     harness.navigateBackTo(guardState)
-
     expect(confirm).toHaveBeenCalledOnce()
     expect(harness.browserHistory.go).toHaveBeenCalledTimes(approved ? 1 : 0)
     expect(harness.browserHistory.pushState).toHaveBeenCalledOnce()
@@ -181,11 +168,9 @@ describe('mobile back navigation guard', () => {
 
   it('removes its guard entry when mobile handling is deactivated', () => {
     const harness = createHarness()
-
     harness.guard.setEnabled(false)
     harness.guard.setEnabled(false, false, false)
     expect(harness.browserHistory.back).toHaveBeenCalledTimes(1)
-
     harness.navigateBackTo(null)
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
     expect(harness.requestEscape).not.toHaveBeenCalled()
@@ -193,11 +178,9 @@ describe('mobile back navigation guard', () => {
 
   it('stops reacting to popstate events after destruction', () => {
     const harness = createHarness()
-
     harness.guard.setEnabled(true)
     harness.guard.destroy()
     harness.navigateBackTo(null)
-
     expect(harness.eventTarget.removeEventListener).toHaveBeenCalled()
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
   })
@@ -209,7 +192,6 @@ describe('mobile back navigation guard', () => {
       vi.fn(() => true),
     )
     harness.guard.setEnabled(true)
-
     expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
     expect(harness.browserHistory.state).toMatchObject({ route: 'chat' })
     expect(harness.browserHistory.state).not.toEqual(restoredState)
@@ -223,7 +205,6 @@ describe('mobile back navigation guard', () => {
     harness.guard.setEnabled(true)
     harness.dispatch('pointerdown', { type: 'pointerdown', pointerType: 'touch', isTrusted: true } as PointerEvent)
     expect(harness.browserHistory.pushState).not.toHaveBeenCalled()
-
     harness.dispatch('touchend', { type: 'touchend', isTrusted: true } as Event)
     expect(harness.browserHistory.pushState).toHaveBeenCalledOnce()
   })
@@ -231,11 +212,9 @@ describe('mobile back navigation guard', () => {
   it('cancels a real page unload as a fallback while enabled', () => {
     const harness = createHarness()
     const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
-
     harness.guard.setEnabled(true)
     harness.dispatch('beforeunload', event)
     expect(event.defaultPrevented).toBe(true)
-
     harness.guard.setEnabled(false)
     const disabledEvent = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
     harness.dispatch('beforeunload', disabledEvent)

@@ -51,7 +51,6 @@ export function getNAIImageDimensions(
   const [width, height] = NAI_IMAGE_SIZE_BASE[size].landscape
   return orientation === 'portrait' ? [height, width] : [width, height]
 }
-
 export interface ImageGenerationPresetSettings {
   sdProvider: ImageGenerationProvider
   NAIApiKey: string
@@ -64,7 +63,6 @@ export interface ImageGenerationPresetSettings {
   comfyUiUrl: string
   comfyConfig: Database['comfyConfig']
 }
-
 export interface NAIImageCoreSettings {
   NAIImgModel: string
   NAIImgSizePreset: NAIImageSizePreset
@@ -92,18 +90,15 @@ export function captureNAIImageCoreSettings(settings: ImageGenerationPresetSetti
     },
   }
 }
-
 export interface ImageGenerationPreset extends PresetTagFields {
   id: string
   name: string
   settings: ImageGenerationPresetSettings
 }
-
 interface ImageGenerationPresetLabels {
   defaultName: string
   fallbackName: (index: number) => string
 }
-
 type ImageGenerationPresetCollection = Pick<Database, 'imageGenerationPresets' | 'imageGenerationPresetId'>
 
 export function appendImageGenerationPreset(
@@ -150,7 +145,6 @@ export function moveImageGenerationPreset(
   db.imageGenerationPresetId = result.selectedIndex
   return result.changed
 }
-
 type ImageGenerationDatabase = Pick<
   Database,
   | 'sdProvider'
@@ -266,7 +260,6 @@ export function normalizeImageGenerationPresetState(
       }),
     )
   }
-
   db.imageGenerationPresetTags ??= []
   const selectedIndex = Number.isInteger(db.imageGenerationPresetId) ? db.imageGenerationPresetId : 0
   db.imageGenerationPresetId = Math.min(Math.max(selectedIndex, 0), db.imageGenerationPresets.length - 1)

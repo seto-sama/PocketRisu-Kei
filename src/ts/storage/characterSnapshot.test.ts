@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCharacterByIndex, getCurrentCharacter, getDatabase } from './database.svelte'
 import { DBState, selectCharacter } from '../stores.svelte'
 
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { realStorage: null },
-  saveAsset: async () => '',
-}))
+vi.mock('../globalApi.svelte', () => ({ forageStorage: { realStorage: null }, saveAsset: async () => '' }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))
@@ -28,7 +25,6 @@ afterEach(() => {
 describe('character snapshots', () => {
   it('initializes the live database character list when it is missing', () => {
     DBState.db = {} as typeof DBState.db
-
     expect(getCharacterByIndex(0, { snapshot: true })).toBeUndefined()
     expect(DBState.db.characters).toEqual([])
   })
@@ -46,7 +42,6 @@ describe('character snapshots', () => {
       characters: [{ name: 'selected', chats: [{ message: [{ data: 'hello' }] }] }],
       pluginCustomStorage: { unrelated },
     })
-
     expect(getCharacterByIndex(0, { snapshot: true })).toMatchObject({ name: 'selected' })
     expect(unrelatedReads).toBe(0)
   })
@@ -59,12 +54,10 @@ describe('character snapshots', () => {
       ],
     })
     selectCharacter(1)
-
     const live = getCharacterByIndex(1)
     const snapshot = getCurrentCharacter({ snapshot: true })
     expect(live).toBe(DBState.db.characters[1])
     expect(snapshot).toMatchObject({ name: 'second' })
-
     snapshot.name = 'changed'
     snapshot.chats[0].message[0].data = 'changed'
     expect(DBState.db.characters[1].name).toBe('second')
@@ -86,12 +79,10 @@ describe('character snapshots', () => {
       characters: [{ name: 'character', chats: [] }],
       pluginCustomStorage: { unrelated: { value: 'database data' } },
     })
-
     const snapshot = getDatabase({ snapshot: true })
     expect(snapshot.pluginCustomStorage.unrelated).toEqual({ value: 'database data' })
     snapshot.characters[0].name = 'changed'
     Object.assign(snapshot.pluginCustomStorage.unrelated, { value: 'changed' })
-
     expect(DBState.db.characters[0].name).toBe('character')
     expect(DBState.db.pluginCustomStorage.unrelated).toEqual({ value: 'database data' })
   })

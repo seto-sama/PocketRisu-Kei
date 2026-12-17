@@ -3,19 +3,16 @@ import { clearRequestStatusAction, setRequestStatusActions, type RequestStatusAc
 
 export type RequestPhase =
   'connecting' | 'thinking' | 'responding' | 'retrying' | 'stalled' | 'done' | 'failed' | 'aborted'
-
 export type RequestKind = 'main' | 'translate' | 'memory' | 'sub' | 'image'
 
 export function isTerminalPhase(phase: RequestPhase): boolean {
   return phase === 'done' || phase === 'failed' || phase === 'aborted'
 }
-
 export interface StatusBadge {
   key: string
   text: string
   tone?: 'info' | 'success' | 'warn'
 }
-
 export interface RequestStatusEntry {
   id: string
   chatId?: string
@@ -104,18 +101,14 @@ export function trimSamples(
 ): { at: number; tokens: number }[] {
   const cutoff = now - windowMs
   const trimmed = samples.filter(s => s.at >= cutoff)
-  if (trimmed.length === 0 && samples.length > 0) {
-    return [samples[samples.length - 1]]
-  }
+  if (trimmed.length === 0 && samples.length > 0) return [samples[samples.length - 1]]
   return trimmed
 }
 
 function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEntry {
   if (isTerminalPhase(entry.phase)) return entry
-
   const tokenSamples = trimSamples(entry.tokenSamples, now)
   const tokPerSec = computeTokPerSec(tokenSamples, now)
-
   const stalled =
     now - entry.lastChunkAt > STALL_THRESHOLD_MS && (entry.phase === 'thinking' || entry.phase === 'responding')
   const phase = stalled ? 'stalled' : entry.phase
@@ -126,7 +119,6 @@ function update(id: string, fn: (e: RequestStatusEntry) => RequestStatusEntry): 
   const current = requestStatuses.get(id)
   if (current) requestStatuses.set(id, fn(current))
 }
-
 export interface StartStatusInit extends RequestStatusActions {
   kind: RequestKind
   label: string
@@ -268,7 +260,6 @@ export function setStatusProgress(
         },
   )
 }
-
 export interface EndStatusUsage {
   thinkingTokens?: number
   responseTokens?: number
@@ -399,9 +390,7 @@ function tick(): void {
     }
   }
   trackTokenWork(refreshRequestStatusTokenCounts())
-  if (!hasLiveEntries(requestStatuses)) {
-    stopStatusTimer()
-  }
+  if (!hasLiveEntries(requestStatuses)) stopStatusTimer()
 }
 
 function startStatusTimer(): void {

@@ -42,7 +42,6 @@ async function countTokens(data: string, tokenizer: string) {
     tokenCounts.set(key, cached)
     return cached
   }
-
   const count = (await encodeWithTokenizer(data, tokenizer)).length
   if (key.length > MAX_COUNT_CHARS || tokenCounts.has(key)) return count
   tokenCounts.set(key, count)
@@ -71,7 +70,6 @@ export class ChatTokenizer {
   private chatAdditionalTokens: number
   private useName: 'name' | 'noName'
   private tokenizerOverride?: string
-
   constructor(chatAdditionalTokens: number, useName: 'name' | 'noName', tokenizerOverride?: string) {
     this.chatAdditionalTokens = chatAdditionalTokens
     this.useName = useName
@@ -94,9 +92,7 @@ export class ChatTokenizer {
     } = {},
   ) {
     let encoded = (await this.countText(data.content)) + this.chatAdditionalTokens
-    if (data.name && this.useName === 'name') {
-      encoded += (await this.countText(data.name)) + 1
-    }
+    if (data.name && this.useName === 'name') encoded += (await this.countText(data.name)) + 1
     if (data.multimodals && data.multimodals.length > 0) {
       for (const multimodal of data.multimodals) {
         encoded += await this.tokenizeMultiModal(multimodal)
@@ -110,13 +106,8 @@ export class ChatTokenizer {
     return encoded
   }
   tokenizeMultiModal(data: MultiModal) {
-    if (!supportsInlayImage()) {
-      return this.chatAdditionalTokens
-    }
-    if (getGenerationModelPreset('model')?.gptVisionQuality === 'low') {
-      return 87
-    }
-
+    if (!supportsInlayImage()) return this.chatAdditionalTokens
+    if (getGenerationModelPreset('model')?.gptVisionQuality === 'low') return 87
     let encoded = this.chatAdditionalTokens
     let height = data.height ?? 0
     let width = data.width ?? 0
@@ -125,11 +116,9 @@ export class ChatTokenizer {
       width *= 768 / shortest
       height *= 768 / shortest
     }
-
     const chunkSize = Math.ceil(width / 512) * Math.ceil(height / 512)
     encoded += chunkSize * 2
     encoded += 85
-
     return encoded
   }
 }
@@ -151,7 +140,6 @@ export function getModelPresetChatTokenizerConfig(preset: ModelPreset | undefine
 export async function getCharToken(char?: character | null) {
   let persistant = 0
   let dynamic = 0
-
   if (!char) {
     const c = getCurrentCharacter()
     char = c
@@ -160,24 +148,18 @@ export async function getCharToken(char?: character | null) {
     data = data.replace(/{{char}}/g, char.name).replace(/<char>/g, char.name)
     return await tokenize(data)
   }
-
   persistant += await basicTokenize(char.desc)
   for (const lore of char.globalLore) {
     const cont = lore.content
       .split('\n')
       .filter(line => {
-        if (line.startsWith('@@')) {
-          return false
-        }
-        if (line === '') {
-          return false
-        }
+        if (line.startsWith('@@')) return false
+        if (line === '') return false
         return true
       })
       .join('\n')
     dynamic += await basicTokenize(cont)
   }
-
   return { persistant, dynamic }
 }
 

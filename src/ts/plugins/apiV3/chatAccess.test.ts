@@ -67,7 +67,6 @@ describe('V3 plugin chat access', () => {
     const placeholder = DBState.db.characters[0].chats[1]
     expect(placeholder._placeholder).toBe(true)
     expect(placeholder.message).toEqual([])
-
     const loaded = await getChatFromIndex(0, 0)
     loaded!.message[0].data = 'Plugin copy'
     expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Server body')
@@ -111,7 +110,6 @@ describe('V3 plugin chat access', () => {
     expect(complete).toBe(false)
     release()
     await save
-
     expect(serverChat.id).toBe('unopened')
     expect(serverChat.message[0].data).toBe('Plugin edit')
     expect(isChatWorkingCopyDirty('character', 'unopened')).toBe(false)

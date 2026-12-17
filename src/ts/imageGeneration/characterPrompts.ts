@@ -1,7 +1,6 @@
 export const CHARACTER_POSITION_COLUMNS = 'ABCDEFGHI'
 export const CHARACTER_POSITION_ROWS = 9
 export const MAX_NAI_CHARACTERS = 6
-
 interface CharacterPrompt {
   prompt: string
   position?: string

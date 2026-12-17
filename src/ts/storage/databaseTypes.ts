@@ -22,7 +22,6 @@ export interface TogglePreset {
   values: Record<string, string>
   promptPresetName?: string
 }
-
 export interface RisuPersona extends PresetTagFields {
   personaPrompt: string
   name: string
@@ -32,7 +31,6 @@ export interface RisuPersona extends PresetTagFields {
   note?: string
   embeddedModule?: RisuModule
 }
-
 export type TTSApiKeyProvider = 'elevenlabs' | 'fishspeech'
 
 // databaseLegacy.md lists additional fields declared by RisuAI and PocketRisu.
@@ -120,10 +118,7 @@ export interface Database {
   textBorder?: boolean
   textBorderColor?: string
   characterOrder: (string | folder)[]
-  novelai: {
-    token: string
-    model: string
-  }
+  novelai: { token: string; model: string }
   sendWithEnter: boolean
   sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
   sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
@@ -204,10 +199,7 @@ export interface Database {
   jsonSchema: string
   strictJsonSchema: boolean
   extractJson: string
-  statics: {
-    messages: number
-    imports: number
-  }
+  statics: { messages: number; imports: number }
   customQuotes: boolean
   customQuotesData?: [string, string, string, string]
   guiHTML: string
@@ -251,21 +243,12 @@ export interface Database {
   returnCSSError: boolean
   useExperimentalGoogleTranslator: boolean
   thinkingTokens: number
-  hypaCustomSettings: {
-    url: string
-    key: string
-    model: string
-  }
+  hypaCustomSettings: { url: string; key: string; model: string }
   localActivationInGlobalLorebook: boolean
   automaticCachePoint: boolean
   showRequestStatus: boolean
   seperateModelsForAxModels: boolean
-  seperateModels: {
-    memory: string
-    emotion: string
-    translate: string
-    otherAx: string
-  }
+  seperateModels: { memory: string; emotion: string; translate: string; otherAx: string }
   hotkeys: Hotkey[]
   mobileGestures: MobileGestures
   modelPresets: ModelPreset[]
@@ -290,13 +273,7 @@ export interface Database {
   modelPresetDefaultMaxResponse?: number
   modelPresetPromptPresetFirst?: boolean
   modelPresetPromptParamsFirst?: boolean
-  authRefreshes: {
-    url: string
-    tokenUrl: string
-    refreshToken: string
-    clientId: string
-    clientSecret: string
-  }[]
+  authRefreshes: { url: string; tokenUrl: string; refreshToken: string; clientId: string; clientSecret: string }[]
   promptInfoInsideChat: boolean
   claudeBatching: boolean
   claude1HourCaching: boolean
@@ -341,7 +318,6 @@ export interface Database {
   /** Restored when the privacy guard stops forcing keiClipboard on. */
   keiClipboardBeforePrivacyGuard?: boolean
 }
-
 export interface SeparateParameters {
   temperature?: number
   top_k?: number
@@ -357,7 +333,6 @@ export interface SeparateParameters {
   adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
   verbosity?: number
 }
-
 export interface botPreset extends PresetTagFields {
   id?: string
   name?: string
@@ -404,9 +379,7 @@ export interface botPreset extends PresetTagFields {
 
 /** @deprecated Use PresetTag. */
 export type PromptPresetFolder = PresetTag
-
 export type { PresetTag }
-
 export interface themePreset extends PresetTagFields {
   id: string
   name: string
@@ -447,7 +420,6 @@ export interface themePreset extends PresetTagFields {
   customQuotes: boolean
   customQuotesData?: [string, string, string, string]
 }
-
 export interface NAIImgConfig {
   width: number
   height: number
@@ -459,12 +431,10 @@ export interface NAIImgConfig {
   legacy_uc: boolean
   variety_plus: boolean
 }
-
 interface ComfyConfig {
   workflow: string
   timeout: number
 }
-
 export type FormatingOrderItem =
   | 'main'
   | 'jailbreak'

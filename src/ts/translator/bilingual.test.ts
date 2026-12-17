@@ -106,7 +106,6 @@ describe('composeBilingualHtml', () => {
         widget +
         status,
     )
-
     const poemLines = POEM.flat()
     expect(layout(result)).toEqual([
       '',
@@ -179,7 +178,6 @@ describe('composeBilingualHtml', () => {
       '<h2>Part 1</h2><p>Is this really the Naruto who used to be such a loser?</p><h2>Part 2</h2><p>Naruto is truly a legend.</p>',
       '<p>그찐따같던 나루토가 맞나? 진짜 나루토는 전설이다.</p>',
     )
-
     expect(layout(merged)).toEqual([
       '{Naruto / Sasuke} 나루토 ### 사스케',
       '{Sorry, I baited you just to show you this. / Is the Naruto vs Sasuke fight level for real? / This is truly a fight between the strongest in the universe.}' +
@@ -190,7 +188,6 @@ describe('composeBilingualHtml', () => {
       'source: Part 2',
       '{Is this really the Naruto who used to be such a loser? / Naruto is truly a legend.} 그찐따같던 나루토가 맞나? 진짜 나루토는 전설이다.',
     ])
-
     const reasoningDropped = compose(
       '<details class="x-risu-thoughts"><summary>Thoughts</summary><p>Think of the old days first.</p></details>' +
         '<p>Sorry, I baited you just to show you this.</p><p>Is this really the Naruto who used to be such a loser?</p>',
@@ -237,7 +234,6 @@ describe('composeBilingualHtml', () => {
         .map(text => `<p>${text}</p>`)
         .join(''),
     )
-
     expect(layout(result)).toEqual([
       '“미안하다[(Sorry)],” {a wow came out on its own.} 와 소리 저절로 나오더라. “이거 보여주려고 어그로끌었다[(I baited you just to show you this)].”',
       '“나루토가 없다면[(If Naruto is not here)],” {Sasuke suddenly appeared in an instant and smashed it,} 사스케가 갑자기 순식간에 나타나서 부숴버리곤' +
@@ -280,7 +276,6 @@ describe('composeBilingualHtml', () => {
 
   it('takes as many source sentences into a gloss as it translates', () => {
     const source = '<p>Naruto is a legend. I almost cried.</p>'
-
     expect(
       layout(compose(source, '<p>Naruto is a legend. I almost cried(나루토는 전설이다. 진짜 눈물나려고했다).</p>')),
     ).toEqual(['나루토는 전설이다. 진짜 눈물나려고했다[(Naruto is a legend. I almost cried)].'])
@@ -349,7 +344,6 @@ describe('composeBilingualHtml', () => {
     const line = result.querySelector('.x-risu-bilingual-line')!
     expect(line.innerHTML).toBe('Sorry, I baited you all, <b>just to show you this </b>.')
     expect(result.querySelectorAll('img')).toHaveLength(2)
-
     const unpaired = compose(
       `<h2>Part 1 ${frame}</h2><p>Is this really the Naruto who used to be such a loser?</p><h2>Part 2</h2><p>Naruto is truly a legend.</p>`,
       '<p>그찐따같던 나루토가 맞나? 진짜 나루토는 전설이다.</p>',
@@ -395,7 +389,6 @@ describe('composeBilingualHtml', () => {
         '<p>진짜 나루토처음부터 본사람이면 안울수가없더라</p></details>' +
         note('미안하다 이거 보여주려고 어그로끌었다.<br>진짜 나루토는 전설이다.'),
     )
-
     expect(result.querySelectorAll('style')).toHaveLength(1)
     expect(layout(result.querySelector('.list')!)).toEqual([
       '나루토 4.0 {Naruto is truly the greatest masterpiece among anime.} 나루토는 진짜 애니중최거명작임..',
@@ -443,7 +436,6 @@ describe('splitBilingualSelection', () => {
       range.setEnd(end, endOffset)
       return splitBilingualSelection(range)
     }
-
     expect(select(paragraphs[0].lastChild!, 0, paragraphs[0].lastChild!, 6)).toEqual({
       original: POEM[0][0],
       translation: POEM_KO[0][0],

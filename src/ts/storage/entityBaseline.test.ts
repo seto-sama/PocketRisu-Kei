@@ -61,7 +61,6 @@ describe('entity save baselines', () => {
     const original = baseline.getBaselineView()
     input.customSetting.nested = 'mutated by caller'
     expect(baseline.getBaselineView().customSetting).toEqual({ nested: 'original' })
-
     await baseline.set(input)
     expect(original.customSetting).toEqual({ nested: 'original' })
     expect(baseline.getBaselineView().customSetting).toEqual(input.customSetting)
@@ -71,7 +70,6 @@ describe('entity save baselines', () => {
     const baseline = new EntityBaseline()
     await baseline.init({ customSetting: { constructor: 'before' } })
     const before = baseline.getBaselineView()
-
     await expect(
       baseline.set(
         { customSetting: { constructor: 'after' } },
@@ -86,7 +84,6 @@ describe('entity save baselines', () => {
         },
       ),
     ).rejects.toThrow(/unsafe path key/)
-
     expect(baseline.getBaselineView()).toEqual(before)
   })
 
@@ -132,7 +129,6 @@ describe('entity save baselines', () => {
       },
     })
     const database = { characters: [{ chaId: 'selected', name: 'After' }, untouched] }
-
     const { operations } = await baseline.set(database, {
       character: ['selected'],
       chat: [],
@@ -142,7 +138,6 @@ describe('entity save baselines', () => {
       plugins: false,
       pluginCustomStorage: false,
     })
-
     expect(operations.map(({ target }) => target)).toEqual([{ kind: 'character', id: 'selected' }])
     expect(baseline.getBaselineView().characters.map(({ name }) => name)).toEqual(['After', 'Safe'])
   })
@@ -161,7 +156,6 @@ describe('entity save baselines', () => {
         { chaId: 'first', name: 'First' },
       ],
     }
-
     const { operations } = await baseline.set(database, {
       character: ['added', 'removed'],
       chat: [],
@@ -171,7 +165,6 @@ describe('entity save baselines', () => {
       plugins: false,
       pluginCustomStorage: false,
     })
-
     expect(baseline.getBaselineView().characters.map(({ chaId }) => chaId)).toEqual(['added', 'first'])
     expect(operations.map(({ target }) => target)).toEqual(
       expect.arrayContaining([
@@ -216,7 +209,6 @@ describe('entity save baselines', () => {
       modules: [{ id: 'module', value: 'dedicated change' }],
       plugins: [{ name: 'plugin', value: 'dedicated change' }],
     })
-
     await baseline.set(next, {
       character: [],
       chat: [],
@@ -226,7 +218,6 @@ describe('entity save baselines', () => {
       plugins: false,
       pluginCustomStorage: false,
     })
-
     const snapshot = baseline.getBaselineView()
     for (const field of rootCollectionFields) expect(snapshot[field]).toEqual(next[field])
     expect(snapshot).toMatchObject({

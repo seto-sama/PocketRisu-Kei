@@ -36,7 +36,6 @@ vi.mock(import('../stores.svelte'), () => {
 
 export const cbs = (op: string, ...args: string[]): string =>
   `{{${op}${args.length > 0 ? '::' : ''}${args.join('::')}}}`
-
 export const resetChatVariables = (): void => {
   for (const char of DBState.db.characters) {
     for (const chat of char.chats) {
@@ -44,24 +43,14 @@ export const resetChatVariables = (): void => {
     }
     char.defaultVariables = ''
   }
-
   DBState.db.globalChatVariables = {}
   DBState.db.templateDefaultVariables = ''
 }
 
 const trimVarPrefix = (key: unknown): string => {
-  if (typeof key !== 'string') {
-    return 'null'
-  }
-
-  if (key.startsWith('$')) {
-    return key.slice(1)
-  }
-
-  if (key.startsWith('toggle_')) {
-    return key.slice('toggle_'.length)
-  }
-
+  if (typeof key !== 'string') return 'null'
+  if (key.startsWith('$')) return key.slice(1)
+  if (key.startsWith('toggle_')) return key.slice('toggle_'.length)
   return 'null'
 }
 

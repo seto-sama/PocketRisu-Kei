@@ -5,7 +5,6 @@ import { SaveConflictCancelledError } from './saveConflict.svelte'
 export class ConflictError extends Error {
   readonly currentEtag: string
   readonly code?: string
-
   constructor(message: string, currentEtag: string, code?: string) {
     super(localizedApiErrorMessage({ code, message }))
     this.currentEtag = currentEtag
@@ -26,7 +25,6 @@ export function saveRequestPolicy(bodyBytes = 0) {
 
 export class StorageRequestError extends ApiRequestError {
   readonly operation: string
-
   constructor(operation: string, status: number, serverMessage = '', code?: string, details?: Record<string, unknown>) {
     super(status, serverMessage, code, details, '', `${operation} (HTTP ${status})`)
     this.operation = operation
@@ -43,13 +41,14 @@ export class ChatSaveError extends Error {
   readonly failedChats: [string, string][]
   readonly metadataSaved: boolean
   readonly errors: unknown[]
-
   constructor(failedChats: [string, string][], metadataSaved: boolean, errors: unknown[]) {
     // When a batch cannot be retried, show the error that requires action.
     const first = errors.find(error => !isRetryableSaveError(error)) ?? errors[0]
     super(
       `Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
-      { cause: first },
+      {
+        cause: first,
+      },
     )
     this.failedChats = failedChats
     this.metadataSaved = metadataSaved
@@ -61,9 +60,7 @@ export class ChatSaveError extends Error {
 export function isRetryableSaveError(error: unknown, background = false): boolean {
   if (error instanceof ChatSaveError) return error.errors.every(item => isRetryableSaveError(item, background))
   if (error instanceof ConflictError || error instanceof SaveConflictCancelledError) return false
-  if (error instanceof StorageRequestError) {
-    return error.status === 408 || error.status === 429 || error.status >= 500
-  }
+  if (error instanceof StorageRequestError) return error.status === 408 || error.status === 429 || error.status >= 500
   return !background || error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')
 }
 
@@ -81,22 +78,18 @@ export class SaveConflictError extends Error {
 
 const FAST_RETRIES = 4
 const BACKGROUND_RETRY_MS = 30_000
-
 export type SaveAttemptResult = 'saved' | 'noop'
 
 export class SaveRetryPolicy {
   private failures = 0
-
   reset() {
     this.failures = 0
   }
-
   async runAttempt(save: () => Promise<SaveAttemptResult>) {
     const result = await save()
     if (result === 'saved') this.reset()
     return result
   }
-
   recordFailure(error: unknown) {
     this.failures += 1
     const background = this.failures > FAST_RETRIES

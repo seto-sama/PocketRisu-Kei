@@ -56,7 +56,6 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
       if (!stopped) reconnectTimer = setTimeout(() => void connect(), 2_000)
     }
   }
-
   void connect()
   return () => {
     stopped = true
@@ -92,7 +91,6 @@ async function refreshFromServer() {
   pendingChats.clear()
   pendingTerminalCanonicalChats.clear()
   pendingAllChats = false
-
   refreshInFlight = reconcileServerDatabase(changedChats, refreshAllChats, terminalCanonicalChats, {
     entities,
     reconnect,
@@ -130,7 +128,6 @@ function handleWorkflowUpdate(message: SyncMessage) {
   ) {
     return
   }
-
   if (message.status !== 'active') {
     // The matching targeted invalidation is sent only after canonical
     // materialization; this merely arms the ownership handoff.
@@ -192,7 +189,6 @@ function handleSyncMessage(message: SyncMessage) {
     return
   }
   if (message.type !== 'database-invalidated') return
-
   if (Array.isArray(message.entities)) {
     for (const target of message.entities) pendingEntities.set(entityKey(target), target)
   } else if (!message.chats?.length) pendingAllEntities = true

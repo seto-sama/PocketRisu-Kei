@@ -110,13 +110,11 @@ function escapeStandaloneOrderedListMarkers(markdown: string) {
   if (!/^[ \t]{0,3}\d{1,9}\.[ \t]*\r?$/m.test(markdown)) return markdown
   let fenceCharacter = ''
   let fenceLength = 0
-
   return markdown
     .split('\n')
     .map(line => {
       const carriageReturn = line.endsWith('\r') ? '\r' : ''
       const content = carriageReturn ? line.slice(0, -1) : line
-
       if (fenceCharacter) {
         const fencedCodeClosing = new RegExp(`^[ \\t]{0,3}${fenceCharacter}{${fenceLength},}[ \\t]*$`)
         if (fencedCodeClosing.test(content)) {
@@ -125,14 +123,12 @@ function escapeStandaloneOrderedListMarkers(markdown: string) {
         }
         return line
       }
-
       const opening = content.match(fencedCodeOpening)
       if (opening) {
         fenceCharacter = opening[1][0]
         fenceLength = opening[1].length
         return line
       }
-
       return content.replace(standaloneOrderedListMarker, '$1\\.$2') + carriageReturn
     })
     .join('\n')
@@ -141,7 +137,6 @@ function escapeStandaloneOrderedListMarkers(markdown: string) {
 const htmlTagLine = /^[ \t]{0,3}<\/?[A-Za-z]/
 const htmlTagLineInText = new RegExp(htmlTagLine.source, 'm')
 const rawContentHtmlBlock = /^[ \t]{0,3}<(?:script|pre|style|textarea)(?=[\s/>]|$)/i
-
 const htmlTags = new RegExp(htmlTagPattern.source, 'g')
 
 function htmlNestingChange(line: string) {
@@ -169,9 +164,7 @@ function separateTextAfterClosedHtml(md: MarkdownIt, markdown: string): { source
     let depth = 0
     for (let line = start; line < end - 1; line++) {
       depth = Math.max(0, depth + htmlNestingChange(lines[line]))
-      if (depth === 0 && htmlTagLine.test(lines[line]) && lines[line + 1].trim() !== '') {
-        splitAfter.add(line)
-      }
+      if (depth === 0 && htmlTagLine.test(lines[line]) && lines[line + 1].trim() !== '') splitAfter.add(line)
     }
   }
   if (splitAfter.size === 0) return { source: markdown, tokens }
@@ -203,7 +196,6 @@ function renderMarkdown(md: MarkdownIt, data: string) {
       ? md.renderer.render(prepared.tokens, md.options, {})
       : md.render(straightenQuotes(source)),
   )
-
   if (!DBState.db?.unformatQuotes) {
     if (DBState.db?.cornerBracketStyling) text = applyCornerBracketStyling(text)
     text = DBState.db?.blockquoteStyling ? styleQuotePairs(text) : markQuoteSentinels(text)
@@ -255,12 +247,8 @@ const highlightLanguageAliases: Record<string, string> = {
 async function highlightCode(lang: string, code: string) {
   const language = highlightLanguageAliases[lang] ?? lang
   const loadLanguage = Object.hasOwn(highlightLanguages, language) ? highlightLanguages[language] : null
-  if (!loadLanguage) {
-    return `<pre><code>${escapeHtml(code)}</code></pre>`
-  }
-  if (!hljs.getLanguage(language)) {
-    hljs.registerLanguage(language, (await loadLanguage()).default)
-  }
+  if (!loadLanguage) return `<pre><code>${escapeHtml(code)}</code></pre>`
+  if (!hljs.getLanguage(language)) hljs.registerLanguage(language, (await loadLanguage()).default)
   return `<pre class="hljs"><code>${hljs.highlight(code, { language, ignoreIllegals: true }).value}</code></pre>`
 }
 
@@ -283,7 +271,6 @@ export function applyMarkdownToNode(node: Node) {
       if (markdown !== text) {
         const span = node.ownerDocument.createElement('span')
         span.innerHTML = markdown
-
         const parentStyle = (node.parentNode as HTMLElement)?.style
         if (parentStyle) {
           for (let i = 0; i < parentStyle.length; i++) {

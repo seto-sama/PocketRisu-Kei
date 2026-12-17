@@ -8,13 +8,11 @@ export interface BackupSchedule {
   serverDays: number
   snapshotDays: number
 }
-
 export interface BackupPathInfo {
   path: string
   default: string
   isDefault: boolean
 }
-
 export interface SnapshotLimits {
   maxCount: number
   maxBytes: number
@@ -80,11 +78,9 @@ export async function listSnapshots({
   kind,
   signal,
   onEntries,
-}: {
-  kind?: Snapshot['kind']
-  signal?: AbortSignal
-  onEntries?: (entries: Snapshot[]) => void
-} = {}): Promise<Snapshot[]> {
+}: { kind?: Snapshot['kind']; signal?: AbortSignal; onEntries?: (entries: Snapshot[]) => void } = {}): Promise<
+  Snapshot[]
+> {
   const response = await fetchBackup('snapshots' + (kind ? `?kind=${kind}` : ''), {
     signal,
     headers: { accept: 'application/x-ndjson' },

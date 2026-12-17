@@ -29,14 +29,12 @@ it('opens the other file source once when a file picker trigger is right-clicked
     trigger.dispatchEvent(event)
     return event.defaultPrevented
   }
-
   expect(rightClick()).toBe(true)
   trigger.click()
   db.useServerDriveForFileImport = true
   rightClick()
   trigger.click()
   expect(sources).toEqual([true, false, false, true])
-
   uninstall()
   trigger.remove()
 })

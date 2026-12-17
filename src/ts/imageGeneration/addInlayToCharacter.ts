@@ -25,7 +25,6 @@ async function saveInlayImageAsset(
 ): Promise<{ path: string; name: string; extension: string } | null> {
   const inlay = await getInlayAssetBlob(inlayId)
   if (!inlay || inlay.type !== 'image') return null
-
   const bytes = new Uint8Array(await inlay.data.arrayBuffer())
   const extension = inlay.ext || 'png'
   const hash = await sha256Hex(bytes)
@@ -46,11 +45,9 @@ export async function addGeneratedInlayToCharacter(
 ): Promise<{ path: string; name: string }> {
   const inlayId = getFirstInlayId(message)
   if (!inlayId) throw new GeneratedInlayAssetError()
-
   const asset = await saveInlayImageAsset(inlayId)
   if (!asset) throw new GeneratedInlayAssetError()
   const { path, name, extension } = asset
-
   if (target === 'icon') {
     archiveCurrentCharacterIcon(currentCharacter)
     currentCharacter.image = path

@@ -16,7 +16,6 @@ describe('setting binding target', () => {
     const target = { username: 'before' }
     const item: SettingItem = { id: 'target.key', type: 'text', bindKey: 'username' }
     const ctx = createContext(target)
-
     expect(getSettingValue(item, ctx)).toBe('before')
     setSettingValue(item, 'after', ctx)
     expect(target.username).toBe('after')
@@ -31,7 +30,6 @@ describe('setting binding target', () => {
       options: { defaultValue: 600 },
     }
     const ctx = createContext(target)
-
     expect(getSettingValue(item, ctx)).toBe(600)
     setSettingValue(item, 900, ctx)
     expect(target.promptCaching).toEqual({ ttlSec: 900 })
@@ -42,7 +40,6 @@ describe('setting binding target', () => {
     const item: SettingItem = { id: 'default.target', type: 'text', bindKey: 'username' }
     const ctx = createContext()
     const previous = DBState.db.username
-
     try {
       setSettingValue(item, 'default-target-test', ctx)
       expect(DBState.db.username).toBe('default-target-test')
@@ -68,7 +65,6 @@ describe('setting binding target', () => {
       },
     }
     const ctx = createContext(target)
-
     expect(getSettingValue(item, ctx)).toBe('custom')
     setSettingValue(item, 'next', ctx)
     expect(getterRoot).toBe(DBState.db)

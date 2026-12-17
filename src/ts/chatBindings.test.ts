@@ -28,7 +28,6 @@ describe('current chat bindings', () => {
   it('binds prompt presets and personas to the current chat', () => {
     expect(bindPromptPresetToCurrentChat('prompt-id')).toBe(true)
     expect(bindPersonaToCurrentChat(0)).toBe(true)
-
     expect(state.chat).toMatchObject({
       bindedBotPreset: state.database.botPresets[0].id,
       bindedPersona: state.database.personas[0].id,

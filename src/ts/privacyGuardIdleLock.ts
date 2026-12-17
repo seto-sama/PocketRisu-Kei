@@ -1,6 +1,5 @@
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'] as const
 const CHECK_INTERVAL_MS = 15_000
-
 interface IdleLockOptions {
   getMinutes: () => number | undefined
   /** Work the user is waiting on, such as a reply being generated, counts as activity. */
@@ -31,7 +30,6 @@ export function startIdleLock({ getMinutes, isBusy, lock }: IdleLockOptions) {
     document.removeEventListener('visibilitychange', onVisibility)
     for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, markActive, { capture: true })
   }
-
   for (const type of ACTIVITY_EVENTS) window.addEventListener(type, markActive, { capture: true, passive: true })
   document.addEventListener('visibilitychange', onVisibility)
 }

@@ -37,10 +37,8 @@ test('can get a template default variable', () => {
 test('can set a chat variable over its default value', () => {
   DBState.db.characters[0].defaultVariables = 'char=default'
   DBState.db.templateDefaultVariables = 'template=default'
-
   setChatVar('char', 'overridden')
   setChatVar('template', 'overridden')
-
   expect(getChatVar('char')).toBe('overridden')
   expect(getChatVar('template')).toBe('overridden')
 })
@@ -54,7 +52,6 @@ test.each(['', '0', 'null'])('preserves the stored value %j', value => {
   DBState.db.characters[0].defaultVariables = 'value=fallback'
   setChatVar('value', value)
   DBState.db.globalChatVariables.toggle_value = value
-
   expect(getChatVar('value')).toBe(value)
   expect(getGlobalChatVar('toggle_value')).toBe(value)
 })

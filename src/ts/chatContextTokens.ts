@@ -3,7 +3,6 @@ import type { Chat, Message } from './storage/database.svelte'
 interface ChatTokenCounter {
   tokenizeChat(message: { role: 'system' | 'user' | 'assistant'; content: string }): Promise<number>
 }
-
 export interface TokenizableChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
@@ -12,19 +11,14 @@ export interface TokenizableChatMessage {
 export function selectActiveChatMessages(
   chat: Chat,
   limit = Number.POSITIVE_INFINITY,
-): {
-  messages: Message[]
-  startsAfterCutoff: boolean
-} {
+): { messages: Message[]; startsAfterCutoff: boolean } {
   const messages: Message[] = []
   let startsAfterCutoff = false
   const maxMessages = Math.max(0, limit)
   if (maxMessages === 0) return { messages, startsAfterCutoff }
   for (let index = chat.message.length - 1; index >= 0; index--) {
     const message = chat.message[index]
-    if (message.kind === 'imageGeneration' || message.isRecovering || message.disabled === true) {
-      continue
-    }
+    if (message.kind === 'imageGeneration' || message.isRecovering || message.disabled === true) continue
     if (message.disabled === 'allBefore') {
       startsAfterCutoff = true
       break

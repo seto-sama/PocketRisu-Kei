@@ -21,7 +21,6 @@ import {
   forgetDeletedChatState,
   markChatWorkingCopyDirty,
 } from './chatWorkingCopy'
-
 const backend = vi.hoisted(() => ({
   chat: undefined as Chat | undefined,
   version: 0,
@@ -149,7 +148,6 @@ describe('guarded chat saves', () => {
     const last = saveChatToServer('character', 'room', live)
     gate.resolve()
     await Promise.all([first, last])
-
     expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
     expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
   })
@@ -166,7 +164,6 @@ describe('guarded chat saves', () => {
     await saveChatToServer('character', 'room', live)
     expect(backend.chat.message.map(message => message.chatId)).toEqual(['keep', 'image'])
     expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
-
     live.note = 'another edit'
     markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
     await saveChatToServer('character', 'room', live)
@@ -185,7 +182,6 @@ describe('guarded chat saves', () => {
     })
     await expect(saveChatToServer('character', 'room', live)).rejects.toThrow('Failed to fetch')
     expect(backend.chat.savedToggleValues.toggle_prompt).toBe('C')
-
     live.savedToggleValues.toggle_prompt = 'B'
     markChatWorkingCopyDirty('character', 'room', 'etag-0')
     await saveChatToServer('character', 'room', live)
@@ -207,7 +203,6 @@ describe('guarded chat saves', () => {
     await saveChatToServer('character', 'room', live)
     gate.resolve()
     await fetching
-
     live.savedToggleValues.toggle_prompt = 'C'
     markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
     await saveChatToServer('character', 'room', live)
@@ -247,7 +242,6 @@ describe('guarded chat saves', () => {
     await saveChatToServer('character', 'room', live)
     expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
     expect(backend.chat.note).toBe('server update')
-
     live.savedToggleValues.toggle_prompt = 'D'
     markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
     await saveChatToServer('character', 'room', live)
@@ -271,7 +265,6 @@ describe('guarded chat saves', () => {
     live = { ...structuredClone(live), message: [], isStreaming: true }
     gate.resolve()
     await Promise.all([first, queued])
-
     expect(backend.chat.note).toBe('user edit')
     expect(backend.chat).not.toHaveProperty('isStreaming')
     expect(backend.chat.message).toHaveLength(2)
@@ -283,7 +276,6 @@ describe('guarded chat saves', () => {
     markChatWorkingCopyDirty('character', 'room', 'etag-0')
     backend.chat.message[0].data = 'remote edit'
     backend.version++
-
     const saving = saveChatToServer('character', 'room', live)
     await expect.poll(() => saveConflictState.current).not.toBeNull()
     const dialog = saveConflictState.current!

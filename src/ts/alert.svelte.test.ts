@@ -13,7 +13,6 @@ it('returns the dismissing answer even when a follow-up alert replaces it in the
   const selection = alertSelect(['a', 'b'])
   setAlert({ type: 'none', msg: '1' })
   setAlert({ type: 'wait', msg: 'Working...' })
-
   await expect(selection).resolves.toBe('1')
   setAlert({ type: 'none', msg: '' })
   await expect(waitAlert()).resolves.toBe('')

@@ -15,9 +15,7 @@ function parseHttpUrl(input: string, base?: string): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error('Plugin network requests must use HTTP or HTTPS')
   }
-  if (url.username || url.password) {
-    throw new Error('Plugin network request URLs cannot contain credentials')
-  }
+  if (url.username || url.password) throw new Error('Plugin network request URLs cannot contain credentials')
   return url
 }
 
@@ -37,9 +35,7 @@ export function authorizePluginRequest(
   input: string,
   options: PluginNetworkPolicyOptions,
 ): { url: string; useServer: boolean } {
-  if (typeof input !== 'string' || input.length === 0) {
-    throw new Error('Plugin network request URL is required')
-  }
+  if (typeof input !== 'string' || input.length === 0) throw new Error('Plugin network request URL is required')
   const kei = parseHttpUrl(options.keiUrl)
   const url = parseHttpUrl(input, kei.href)
   const hostname = url.hostname.replace(/\.+$/, '')
@@ -47,14 +43,12 @@ export function authorizePluginRequest(
   if (blocked) throw new Error(`Requests to ${blocked} are blocked for security reasons`)
   const method = (options.method ?? 'GET').toUpperCase()
   if (!allowedMethods.has(method)) throw new Error(`Plugin network method ${method} is not allowed`)
-
   if (url.origin === kei.origin) {
     if ((method === 'GET' || method === 'HEAD') && /^\/assets\/.+/.test(url.pathname)) {
       return { url: url.href, useServer: false }
     }
     throw new Error('Plugin requests to Kei are limited to read-only assets')
   }
-
   if (!options.providerActive && options.comfyUrls.some(baseUrl => isComfyBridgeRequest(url, baseUrl, method))) {
     return { url: url.href, useServer: false }
   }

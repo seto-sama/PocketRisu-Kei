@@ -1,3 +1,4 @@
+import { isRecord } from '../util/isRecord.ts'
 import { isImageOrientation, type ImageOrientation } from './orientation.ts'
 
 export interface NAICharacterPrompt {
@@ -6,19 +7,14 @@ export interface NAICharacterPrompt {
   x?: number
   y?: number
 }
-
 export interface NAICharacterOptions {
   characters?: NAICharacterPrompt[]
   use_coords?: boolean
 }
-
 export interface ImageGenerationOptions extends NAICharacterOptions {
   orientation?: ImageOrientation
   name?: string
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
 
 // Structured Lua coordinates use (0, 0) for automatic placement, independently of the text grid.
 function normalizeNAICoordinate(value: unknown): number {

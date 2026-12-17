@@ -31,13 +31,11 @@ describe('createLLMTransportFetch', () => {
       getGenerationRequest: () => request,
       getExecutionPolicy: () => WORKFLOW_LLM_EXECUTION,
     })
-
     await fetchImpl('https://api.example.com/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: 'Bearer secret' },
       body: '{"messages":[]}',
     })
-
     expect(fetchNativeMock).toHaveBeenCalledWith(
       'https://api.example.com/v1/chat/completions',
       expect.objectContaining({
@@ -59,11 +57,9 @@ describe('createLLMTransportFetch', () => {
       getGenerationRequest: () => undefined,
       getExecutionPolicy: () => directPolicy,
     })
-
     await fetchImpl('https://api.example.com/health', {
       method: 'GET',
     })
-
     expect(fetchNativeMock).toHaveBeenCalledWith(
       'https://api.example.com/health',
       expect.objectContaining({
@@ -83,12 +79,10 @@ describe('createLLMTransportFetch', () => {
       }),
       localNetworkTimeoutMs: 123_000,
     })
-
     await fetchImpl('http://192.168.0.10:11434/v1/chat/completions', {
       method: 'POST',
       body: '{}',
     })
-
     expect(fetchNativeMock).toHaveBeenCalledWith(
       'http://192.168.0.10:11434/v1/chat/completions',
       expect.objectContaining({
@@ -114,11 +108,9 @@ describe('createLLMTransportFetch', () => {
         },
       }),
     })
-
     await fetchImpl('https://api.example.com/v1/chat/completions', { method: 'POST', body: '{}' })
     chatId = 'second'
     await fetchImpl('https://api.example.com/v1/chat/completions', { method: 'POST', body: '{}' })
-
     expect(dispatchedChatIds).toEqual(['first', 'second'])
   })
 })

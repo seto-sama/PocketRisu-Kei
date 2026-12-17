@@ -84,7 +84,6 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
   const api = bridge.apis[0]
   await expect(api.nativeFetch('/api/characters', { method: 'GET' })).rejects.toThrow('read-only assets')
   expect(bridge.nativeFetch).not.toHaveBeenCalled()
-
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   api.addProvider('provider', async (_arg: unknown, signal?: AbortSignal) => {
     const response = await api.nativeFetch('https://provider.example/oauth/token', {
@@ -100,7 +99,6 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
       llmExecutionPolicy: { kind: 'workflow', durability: 'required', providerRoute: 'direct' },
     })
     expect(response.ok).toBe(true)
-
     const legacyResult = await api.risuFetch('https://provider.example/oauth/token', {
       method: 'POST',
       body: { refresh_token: 'legacy-body' },
@@ -110,7 +108,6 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
     await api.nativeFetch('/assets/provider-icon.png', { method: 'GET', signal })
     return { success: true, content: 'done' }
   })
-
   const providerArg: any = { prompt_chat: [] }
   Object.defineProperty(providerArg, pluginProviderRequestContextKey, {
     value: { interceptor: 'host-owned-context' },
@@ -119,7 +116,6 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
     success: true,
     content: 'done',
   })
-
   expect(bridge.nativeFetch).toHaveBeenCalledTimes(3)
   const [providerUrl, providerOptions] = bridge.nativeFetch.mock.calls[0]
   expect(providerUrl).toBe('https://provider.example/oauth/token')
@@ -133,14 +129,12 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
     expect(providerOptions).not.toHaveProperty(injected)
   }
   expect(providerOptions).not.toHaveProperty('redirect')
-
   const [, legacyOptions] = bridge.nativeFetch.mock.calls[1]
   expect(legacyOptions).toMatchObject({
     body: '{"refresh_token":"legacy-body"}',
     llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
   })
   expect(new Headers(legacyOptions.headers).get('content-type')).toBe('application/json')
-
   const [assetUrl, assetOptions] = bridge.nativeFetch.mock.calls[2]
   expect(assetUrl).toBe(new URL('/assets/provider-icon.png', window.location.href).href)
   expect(assetOptions).toMatchObject({
@@ -180,7 +174,6 @@ it('preserves pre-encoded generation bodies in legacy provider requests', async 
     },
   })
   await pluginRuntime.providers.get('provider')!(providerArg)
-
   const [, sent] = bridge.nativeFetch.mock.lastCall!
   expect(sent.body).toBe(body)
   expect(sent.generationRequest.job).toMatchObject({
@@ -251,12 +244,10 @@ it.each([
   } as any
   await loadPlugins()
   bridge.nativeFetch.mockResolvedValueOnce(new Response(test.response, { status: 200 }))
-
   const result = await bridge.apis[0].risuFetch('http://localhost:8188/prompt', {
     body: test.body,
     rawResponse: test.rawResponse,
   })
-
   expect(result).toMatchObject({ ok: test.ok, status: 200, data: test.data })
   const [, options] = bridge.nativeFetch.mock.calls[0]
   expect(options.body).toBe(test.encoded)
@@ -286,7 +277,6 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(v3ProviderModels.map(model => model.name)).toEqual(['Provider model'])
   expect([...pluginRuntime.editinput][0]('text')).toBe('text!')
   expect(pluginRuntime.chatOutput.has(chatListener)).toBe(true)
-
   const aliases = api._getAliases()
   api[aliases.pluginStorage.setItem]('json', '{ "keep": "string" }')
   expect(api[aliases.pluginStorage.getItem]('json')).toBe('{ "keep": "string" }')
@@ -296,9 +286,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
       values.set(request.key, request.value)
       return { success: true }
     }
-    if (request.op === 'list') {
-      return { entries: [...values.keys()].map(key => ({ key })) }
-    }
+    if (request.op === 'list') return { entries: [...values.keys()].map(key => ({ key })) }
     if (request.op === 'get') return { value: values.get(request.key) ?? null }
     if (request.op === 'remove') {
       values.delete(request.key)
@@ -315,7 +303,6 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(await api[aliases.safeLocalStorage.getItem]('key')).toBe('value')
   expect(await api[aliases.safeLocalStorage.key](0)).toBe('key')
   expect(await api[aliases.safeLocalStorage.length]()).toBe(1)
-
   await loadV3Plugins([])
   expect(pluginRuntime.providers.size).toBe(0)
   expect(pluginRuntime.editinput.size).toBe(0)
@@ -334,9 +321,7 @@ it('removes every provider registration owned by a plugin when it reloads', asyn
   api.addProvider('provider', provider, { model: { name: 'First registration' } })
   api.addProvider('provider', provider, { model: { name: 'Replacement' } })
   expect(v3ProviderModels.map(model => model.name)).toEqual(['Replacement'])
-
   await reloadV3Plugin(DBState.db.plugins[0])
-
   expect(pluginRuntime.providers.size).toBe(0)
   expect(v3ProviderModels).toHaveLength(0)
   expect(bridge.terminate).toHaveBeenCalledOnce()
@@ -346,9 +331,7 @@ it('does not register output chat listeners when replacer permission is denied',
   await loadPlugins()
   const listener = vi.fn()
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-
   await bridge.apis[0].addRisuChatListener('output', listener)
-
   expect(alertConfirm).toHaveBeenCalledOnce()
   expect(pluginRuntime.chatOutput.has(listener)).toBe(false)
 })
@@ -358,10 +341,8 @@ it('shares replacer permission with output chat listeners and removes both on un
   const api = bridge.apis[0]
   const replacer = vi.fn<ReplacerFunction>(messages => [...messages, { role: 'user', content: 'replaced' }])
   const listener = vi.fn()
-
   await api.addRisuReplacer('beforeRequest', replacer)
   await api.addRisuChatListener('output', listener)
-
   expect(alertConfirm).toHaveBeenCalledOnce()
   expect(await [...pluginRuntime.replacerbeforeRequest][0]([], 'model')).toEqual([
     { role: 'user', content: 'replaced' },
@@ -369,9 +350,7 @@ it('shares replacer permission with output chat listeners and removes both on un
   const output = { char: {}, chat: {}, characterIndex: 0, chatIndex: 0, messageIndex: 0 }
   for (const registered of pluginRuntime.chatOutput) await registered(output as any)
   expect(listener).toHaveBeenCalledExactlyOnceWith(output)
-
   await loadV3Plugins([])
-
   expect(pluginRuntime.replacerbeforeRequest.has(replacer)).toBe(false)
   expect(pluginRuntime.chatOutput.has(listener)).toBe(false)
 })
@@ -386,13 +365,11 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     temperature: 0.7,
   } as any
   await loadPlugins()
-
   await bridge.apis[0].requestPluginPermission('dbWrite')
   await bridge.apis[0].setDatabaseLite({
     plugins: [],
     temperature: 1.1,
   })
-
   expect(DBState.db.plugins).toEqual(installed)
   expect(DBState.db.temperature).toBe(1.1)
 })
@@ -415,14 +392,12 @@ describe('database write permissions', () => {
     expect(await api.requestPluginPermission('db')).toBe(true)
     vi.mocked(alertConfirm).mockResolvedValueOnce(false)
     await api.setDatabaseLite({ temperature: 1.1 })
-
     const character = { chaId: 'char-a', name: 'Changed', chats: [] }
     await api.setDatabase({ temperature: 1.2 })
     await api.setCharacter(character)
     await api.setChar(character)
     await api.setCharacterToIndex(0, character)
     await api.setChatToIndex(0, 0, { id: 'chat-a', message: [{ role: 'user', data: 'injected' }] })
-
     expect(alertConfirm).toHaveBeenCalledTimes(2)
     expect(DBState.db.temperature).toBe(0.7)
     expect(DBState.db.characters[0].name).toBe('Original')
@@ -446,7 +421,6 @@ describe('database write permissions', () => {
     DBState.db.characters[0].chats[0].message = latestMessages
     approve(true)
     await writes
-
     expect(DBState.db.temperature).toBe(0.9)
     expect(DBState.db.characters[0].chats[0].message).toEqual(latestMessages)
     await api.setDatabaseLite({ temperature: 1.1 })
@@ -468,9 +442,7 @@ describe('database write permissions', () => {
         effect: [{ type: 'setvar', var: 'counter', operator: '=', value: '1' }],
       },
     ]
-
     await api.setCharacterToIndex(0, character)
-
     expect(DBState.db.characters[0].triggerscript).toMatchObject([
       { effect: [{ type: 'v2Header' }] },
       { comment: 'Legacy', effect: [{ type: 'v2SetVar', var: 'counter' }] },
@@ -510,7 +482,6 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   expect(root).toBeTruthy()
   expect(otherRoot).toBeTruthy()
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   const body = root.querySelector('body')
   const parent = root.createElement('div')
   const first = root.createElement('div')
@@ -521,7 +492,6 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   parent.appendChild(first)
   parent.appendChild(second)
   body.appendChild(parent)
-
   const firstNode = document.querySelector('.listener-first')!
   const secondNode = document.querySelector('.listener-second')!
   const parentListener = vi.fn()
@@ -536,10 +506,8 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   await root.addEventListener('scroll', scrollListener)
   document.dispatchEvent(new Event('scroll'))
   expect(scrollListener).toHaveBeenCalledOnce()
-
   second.removeEventListener('click', firstListenerId)
   otherRoot.removeEventListener('click', firstListenerId)
-
   firstNode.dispatchEvent(new MouseEvent('click', { clientX: 12, altKey: true, button: 1 }))
   expect(firstListener).toHaveBeenCalledExactlyOnceWith({
     type: 'click',
@@ -555,17 +523,14 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   expect(secondListener).not.toHaveBeenCalled()
   expect(parentListener).not.toHaveBeenCalled()
   expect(rootListener).not.toHaveBeenCalled()
-
   firstNode.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   expect(firstListener).toHaveBeenCalledTimes(2)
   expect(secondListener).not.toHaveBeenCalled()
   expect(parentListener).toHaveBeenCalledOnce()
   expect(rootListener).toHaveBeenCalledOnce()
-
   first.removeEventListener('mouseover', firstListenerId, true)
   firstNode.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   expect(firstListener).toHaveBeenCalledTimes(2)
-
   const unloadListener = vi.fn()
   await second.addEventListener('click', unloadListener)
   secondNode.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -585,7 +550,6 @@ it('does not deliver delayed keyboard events after listener removal or plugin un
   element.setClassName('delayed-listener-target')
   root.querySelector('body').appendChild(element)
   const node = document.querySelector('.delayed-listener-target')!
-
   vi.useFakeTimers()
   try {
     const removedListener = vi.fn()
@@ -594,7 +558,6 @@ it('does not deliver delayed keyboard events after listener removal or plugin un
     element.removeEventListener('keydown', removedId)
     await vi.runAllTimersAsync()
     expect(removedListener).not.toHaveBeenCalled()
-
     const unloadedListener = vi.fn()
     await element.addEventListener('keydown', unloadedListener)
     node.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'b' }))
@@ -615,22 +578,18 @@ it('keeps decisions across reloads and resets only the installed code', async ()
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
   expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   await loadPlugins()
   expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   DBState.db.plugins[0].script = 'source B'
   await loadPlugins()
   expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-
   await resetPluginPermission('current')
   DBState.db.plugins[0].script = 'source A'
   await loadPlugins()
   expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-
   DBState.db.plugins[0].script = 'source B'
   await loadPlugins()
   expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
@@ -643,19 +602,15 @@ it('retains approvals and denials until permissions are reset', async () => {
   const dateNow = vi.spyOn(Date, 'now').mockReturnValue(10_000)
   expect(await api.requestPluginPermission('replacer')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   dateNow.mockReturnValue(10_000 + 3 * 24 * 60 * 60 * 1000 + 1)
   expect(await api.requestPluginPermission('replacer')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   await resetAllPluginPermissions()
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-
   expect(await api.requestPluginPermission('replacer')).toBe(false)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
   expect(await api.requestPluginPermission('replacer')).toBe(false)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-
   await resetPluginPermission('current')
   expect(await api.requestPluginPermission('replacer')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(3)
@@ -673,16 +628,13 @@ it('shares denials by code and resets them without affecting other code', async 
   await loadPlugins()
   const [first, second, different] = bridge.apis
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-
   await expect(
     Promise.all([first.requestPluginPermission('db'), second.requestPluginPermission('db')]),
   ).resolves.toEqual([false, false])
   expect(alertConfirm).toHaveBeenCalledOnce()
   expect(alertNormalWait).toHaveBeenCalledOnce()
-
   await expect(different.requestPluginPermission('db')).resolves.toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-
   await resetPluginPermission('first')
   await expect(second.requestPluginPermission('db')).resolves.toBe(true)
   await expect(first.requestPluginPermission('db')).resolves.toBe(true)
@@ -713,7 +665,6 @@ it('keeps denial guidance open until dismissed before serving the next permissio
   })
   await shown
   const next = api.requestPluginPermission('mainDom')
-
   try {
     await expect(api.requestPluginPermission('db')).resolves.toBe(false)
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -723,7 +674,6 @@ it('keeps denial guidance open until dismissed before serving the next permissio
   } finally {
     closeGuide()
   }
-
   await expect(denied).resolves.toBe(false)
   await expect(next).resolves.toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
@@ -737,11 +687,9 @@ it('binds permission to the script executed by the host before later database ed
   const plugin = DBState.db.plugins[0]
   await reloadV3Plugin(plugin)
   const originalHostApi = bridge.apis.at(-1)
-
   plugin.script = 'source B'
   await originalHostApi.getRootDocument()
   expect(alertConfirm).toHaveBeenCalledOnce()
-
   await reloadV3Plugin(plugin)
   await bridge.apis.at(-1).getRootDocument()
   expect(alertConfirm).toHaveBeenCalledTimes(2)

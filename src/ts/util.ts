@@ -11,32 +11,13 @@ import { language } from '../lang'
 
 export { sleep } from './sleep'
 
-export function createFrameScheduler(callback: () => void) {
-  let frame: number | null = null
-  return {
-    schedule() {
-      if (frame !== null) return
-      frame = requestAnimationFrame(() => {
-        frame = null
-        callback()
-      })
-    },
-    cancel() {
-      if (frame === null) return
-      cancelAnimationFrame(frame)
-      frame = null
-    },
-  }
-}
-
+export { createFrameScheduler } from './util/frameScheduler'
 export { checkNullish } from './util/nullish'
 
 export async function selectSingleFile(ext: string[]): Promise<{ name: string; data: Uint8Array } | null> {
   const v = await selectFileByDom(ext, 'single')
   const file = v[0]
-  if (!file) {
-    return null
-  }
+  if (!file) return null
   return { name: file.name, data: await readFileAsUint8Array(file) }
 }
 
@@ -71,27 +52,21 @@ export function checkPersonaBinded() {
 
 export function getUserName() {
   const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) {
-    return bindedPersona.name
-  }
+  if (bindedPersona) return bindedPersona.name
   const db = getDatabase()
   return db.username ?? 'User'
 }
 
 export function getUserIcon() {
   const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) {
-    return bindedPersona.icon
-  }
+  if (bindedPersona) return bindedPersona.icon
   const db = getDatabase()
   return db.userIcon ?? ''
 }
 
 export function getPersonaPrompt() {
   const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) {
-    return bindedPersona.personaPrompt
-  }
+  if (bindedPersona) return bindedPersona.personaPrompt
   const db = getDatabase()
   return db.personaPrompt ?? ''
 }
@@ -119,7 +94,6 @@ export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple
         finish([])
         return
       }
-
       const selectedFiles = Array.from(fileInput.files)
       const files = acceptAll
         ? selectedFiles
@@ -127,15 +101,12 @@ export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple
             const fileExtension = file.name.split('.').pop().toLowerCase()
             return !allowedExtensions || allowedExtensions.includes(fileExtension)
           })
-
       if (files.length < selectedFiles.length) {
         notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
       }
-
       finish(files)
     })
     fileInput.addEventListener('cancel', () => finish([]), { once: true })
-
     document.body.appendChild(fileInput)
     fileInput.click()
     fileInput.style.display = 'none'
@@ -145,17 +116,14 @@ export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple
 function readFileAsUint8Array(file: File) {
   return new Promise<Uint8Array>((resolve, reject) => {
     const reader = new FileReader()
-
     reader.onload = event => {
       const buffer = event.target.result
       const uint8Array = new Uint8Array(buffer as ArrayBuffer)
       resolve(uint8Array)
     }
-
     reader.onerror = () => {
       reject(new Error('Failed to read file', { cause: reader.error }))
     }
-
     reader.readAsArrayBuffer(file)
   })
 }
@@ -163,9 +131,7 @@ function readFileAsUint8Array(file: File) {
 export function findCharacterbyId(id: string) {
   const db = getDatabase()
   for (const char of db.characters) {
-    if (char.chaId === id) {
-      return char
-    }
+    if (char.chaId === id) return char
   }
   const unknown = createBlankChar()
   unknown.name = 'Unknown Character'
@@ -187,25 +153,19 @@ export function getAuthorNoteDefaultText() {
   const db = getDatabase()
   const template = db.promptTemplate
   for (const v of template) {
-    if (v.type === 'authornote') {
-      return v.defaultText ?? ''
-    }
+    if (v.type === 'authornote') return v.defaultText ?? ''
   }
   return ''
 }
 
 export function BufferToText(data: Uint8Array) {
-  if (!TextDecoder) {
-    return Buffer.from(data).toString('utf-8')
-  }
+  if (!TextDecoder) return Buffer.from(data).toString('utf-8')
   return new TextDecoder().decode(data)
 }
 
 export function encodeMultilangString(data: { [code: string]: string }) {
   let result = ''
-  if (data.xx) {
-    result = data.xx
-  }
+  if (data.xx) result = data.xx
   for (const key in data) {
     result = `${result}\n# \`${key}\`\n${data[key]}`
   }
@@ -217,9 +177,7 @@ export function parseMultilangString(data: string) {
   const regex = /# `(.+?)`\n([\s\S]+?)(?=\n# `|$)/g
   let m: RegExpExecArray
   while ((m = regex.exec(data)) !== null) {
-    if (m.index === regex.lastIndex) {
-      regex.lastIndex++
-    }
+    if (m.index === regex.lastIndex) regex.lastIndex++
     result[m[1]] = m[2]
   }
   result.xx = data.replace(regex, '')
@@ -411,13 +369,11 @@ export function getNodetextToSentence(node: Node): string {
         result += '\n'
         continue
       }
-
       const childStyle = (child as HTMLElement)?.style
       if (childStyle?.cssText !== '') {
         result += getNodetextToSentence(child)
         continue
       }
-
       if (child.nodeName === 'DEL') {
         result += '~' + getNodetextToSentence(child) + '~'
       } else if (child.nodeName === 'STRONG' || child.nodeName === 'B') {
@@ -474,7 +430,6 @@ export async function replaceAsync(
   let i = 0
   return string.replace(regexp, () => replacements[i++])
 }
-
 interface JsonSchema {
   type?: string | string[]
   properties?: Record<string, JsonSchema>
@@ -500,76 +455,35 @@ export function simplifySchema(
     console.error('Schema is not an object', schema)
     return schema
   }
-
   if (Array.isArray(schema.type)) {
-    if (schema.type.includes('null')) {
-      schema.nullable = true
-    }
+    if (schema.type.includes('null')) schema.nullable = true
     schema.type = (schema.type as string[]).filter(v => v !== 'null')[0]
   }
-
   const result: JsonSchema = {}
-
-  if (schema.type) {
-    result.type = (schema.type as string)?.toLowerCase()
-  }
+  if (schema.type) result.type = (schema.type as string)?.toLowerCase()
   if (schema.type === 'object') {
     result.properties = {}
     for (const key in schema.properties) {
       result.properties[key] = simplifySchema(schema.properties[key], args)
     }
-    if (schema.required && schema.required.length > 0) {
-      result.required = schema.required
-    }
+    if (schema.required && schema.required.length > 0) result.required = schema.required
   }
-  if (schema.type === 'array') {
-    result.items = simplifySchema(schema.items, args)
-  }
-
-  if (schema.type === 'string' && schema.enum && schema.enum.length > 0) {
-    result.enum = schema.enum
-  }
-
-  if (schema.type === 'string' && schema.format) {
-    result.format = schema.format
-  }
-
-  if (schema.nullable) {
-    result.nullable = true
-  }
-
-  if (schema.maxLength !== undefined && schema.maxLength !== null) {
-    result.maxLength = schema.maxLength
-  }
-
-  if (schema.minLength !== undefined && schema.minLength !== null) {
-    result.minLength = schema.minLength
-  }
-
-  if (schema.minProperties !== undefined && schema.minProperties !== null) {
-    result.minProperties = schema.minProperties
-  }
-
-  if (schema.maxProperties !== undefined && schema.maxProperties !== null) {
-    result.maxProperties = schema.maxProperties
-  }
-
-  if (schema.description) {
-    result.description = schema.description
-  }
-
-  if (schema.anyOf && schema.anyOf.length > 0) {
-    result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
-  }
-
+  if (schema.type === 'array') result.items = simplifySchema(schema.items, args)
+  if (schema.type === 'string' && schema.enum && schema.enum.length > 0) result.enum = schema.enum
+  if (schema.type === 'string' && schema.format) result.format = schema.format
+  if (schema.nullable) result.nullable = true
+  if (schema.maxLength !== undefined && schema.maxLength !== null) result.maxLength = schema.maxLength
+  if (schema.minLength !== undefined && schema.minLength !== null) result.minLength = schema.minLength
+  if (schema.minProperties !== undefined && schema.minProperties !== null) result.minProperties = schema.minProperties
+  if (schema.maxProperties !== undefined && schema.maxProperties !== null) result.maxProperties = schema.maxProperties
+  if (schema.description) result.description = schema.description
+  if (schema.anyOf && schema.anyOf.length > 0) result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
   return result
 }
 
 export const jsonOutputTrimmer = (data: string) => {
   data = data.replace(/<Thoughts>(.+?)<\/Thoughts>/gms, '').trim()
-  if (data.startsWith('```json') && data.endsWith('```')) {
-    data = data.slice(7, -3).trim()
-  }
+  if (data.startsWith('```json') && data.endsWith('```')) data = data.slice(7, -3).trim()
   return data.trim()
 }
 
@@ -587,25 +501,13 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
 let agoFormatter: Intl.RelativeTimeFormat | null = null
 
 export function makeAgoText(time: number): string {
-  if (time === 0) {
-    return 'Unknown'
-  }
+  if (time === 0) return 'Unknown'
   agoFormatter ??= new Intl.RelativeTimeFormat(navigator.languages as string[], { style: 'short' })
   const diff = Date.now() - time
-  if (diff < 3600000) {
-    return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
-  }
-  if (diff < 86400000) {
-    return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
-  }
-  if (diff < 604800000) {
-    return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
-  }
-  if (diff < 2592000000) {
-    return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
-  }
-  if (diff < 31536000000) {
-    return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
-  }
+  if (diff < 3600000) return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
+  if (diff < 86400000) return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
+  if (diff < 604800000) return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
+  if (diff < 2592000000) return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
+  if (diff < 31536000000) return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
   return agoFormatter.format(-Math.floor(diff / 31536000000), 'year')
 }

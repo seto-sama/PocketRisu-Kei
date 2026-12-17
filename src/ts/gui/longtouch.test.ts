@@ -1,23 +1,22 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest } from 'src/lib/__testMount'
 import { createAttachmentKey } from 'svelte/attachments'
 import IconButton from 'src/lib/UI/components/IconButton.svelte'
 import { contextAction } from './longtouch'
 
-const mounted: ReturnType<typeof mount>[] = []
 const pointer = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, button: 0 }
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component)))
-  document.body.replaceChildren()
+  await cleanupMounted()
   vi.useRealTimers()
 })
 
 async function renderButton(title: string, props: Record<string, unknown> = {}, target: HTMLElement = document.body) {
   const onClick = vi.fn()
-  mounted.push(mount(IconButton, { target, props: { title, onclick: onClick, ...props } }))
+  mountTest(IconButton, { target, props: { title, onclick: onClick, ...props } })
   await tick()
   return { button: document.querySelector<HTMLButtonElement>(`button[aria-label="${title}"]`)!, onClick }
 }
@@ -50,16 +49,13 @@ describe('touch help', () => {
   it('keeps long-press help open until an outside press without activating the buttons', async () => {
     const a = await renderButton('Help A')
     const b = await renderButton('Help B')
-
     press(a.button)
     await vi.advanceTimersByTimeAsync(1000)
     await release(a.button)
     expect(helpText(a.button)).toBe('Help A')
-
     press(document.getElementById(a.button.getAttribute('aria-describedby')!)!)
     await tick()
     expect(helpText(a.button)).toBe('Help A')
-
     press(b.button)
     await tick()
     expect(helpText(a.button)).toBeUndefined()
@@ -83,7 +79,6 @@ describe('touch help', () => {
     expect(onContextAction).toHaveBeenCalledOnce()
     expect(helpText(button)).toBeUndefined()
     expect(onClick).not.toHaveBeenCalled()
-
     button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     expect(onContextAction).toHaveBeenCalledTimes(2)
   })

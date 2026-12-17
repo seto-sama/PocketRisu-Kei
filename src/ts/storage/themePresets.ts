@@ -15,7 +15,6 @@ export function normalizeTheme(theme: string | undefined | null): string {
 export function supportsCustomChatBackdrop(theme: string | undefined | null): boolean {
   return theme === 'waifu' || theme === 'mobilechat'
 }
-
 export type StickyChatToolbarVariant = 'footer' | 'floating' | null
 
 export function getStickyChatToolbarVariant(theme: string | undefined | null): StickyChatToolbarVariant {
@@ -73,7 +72,6 @@ export const themePresetTemplate: themePreset = {
 }
 
 export const themePresetFields = presetSettingKeys(themePresetTemplate)
-
 type ThemeFields = Partial<Record<(typeof themePresetFields)[number], unknown>>
 
 export function normalizeThemeSettings(data: Pick<themePreset, 'theme' | 'textTheme' | 'colorScheme'>) {

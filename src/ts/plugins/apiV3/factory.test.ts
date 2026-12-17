@@ -23,7 +23,6 @@ describe('SandboxHost lifecycle', () => {
     document.body.appendChild(iframe)
     const ping = vi.fn(async () => 'pong')
     const host = new SandboxHost({ ping })
-
     host.run(iframe, '')
     let resolveResponse!: (message: unknown) => void
     const responsePromise = new Promise<unknown>(resolve => {
@@ -39,7 +38,6 @@ describe('SandboxHost lifecycle', () => {
           data: { type: 'CALL_ROOT', reqId, method: 'ping', args: [] },
         }),
       )
-
     sendRequest('before-termination')
     await expect(responsePromise).resolves.toMatchObject({
       type: 'RESPONSE',
@@ -47,7 +45,6 @@ describe('SandboxHost lifecycle', () => {
       result: 'pong',
     })
     expect(ping).toHaveBeenCalledOnce()
-
     host.terminate()
     postMessage.mockClear()
     sendRequest('after-termination')
@@ -61,7 +58,6 @@ describe('SandboxHost lifecycle', () => {
     document.body.appendChild(iframe)
     const host = new SandboxHost({})
     host.run(iframe, '')
-
     const csp = iframe.getAttribute('csp')!
     const srcdoc = new DOMParser().parseFromString(iframe.srcdoc, 'text/html')
     expect(srcdoc.querySelector('meta#csp-meta')?.getAttribute('content')).toBe(csp)
@@ -71,7 +67,6 @@ describe('SandboxHost lifecycle', () => {
     expect(csp).toContain("connect-src 'none'")
     expect(csp).toContain(`img-src ${window.location.origin}/assets/ data: blob:`)
     expect(csp).toContain('font-src * data: blob:')
-
     host.terminate()
   })
 
@@ -88,7 +83,6 @@ describe('SandboxHost lifecycle', () => {
     value.map = new Map([['view', value.view]])
     const host = new SandboxHost({ read: () => value })
     host.run(iframe, '')
-
     const responsePromise = new Promise<{ error?: string; result: typeof value }>(resolve => {
       vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(
         (
@@ -106,7 +100,6 @@ describe('SandboxHost lifecycle', () => {
         data: { type: 'CALL_ROOT', reqId: 'read-binary', method: 'read', args: [] },
       }),
     )
-
     const response = await responsePromise
     expect(response.error).toBeUndefined()
     const received = response.result
@@ -201,7 +194,6 @@ describe('SandboxHost guest bridge', () => {
     iframe.focus()
     expect(paste().defaultPrevented).toBe(true)
     await expect.poll(() => field.value).toBe('before Kei textafter')
-
     field.setSelectionRange(7, 15)
     const keydown = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey: true, cancelable: true })
     Object.defineProperty(keydown, 'isTrusted', { value: true })
@@ -213,7 +205,6 @@ describe('SandboxHost guest bridge', () => {
     keiClipboardPicker.open = false
     applyKeiClipboardChoice({ ...entry, text: 'history' })
     await expect.poll(() => field.value).toBe('before historyafter')
-
     DBState.db.keiClipboard = false
     await tick()
     expect(paste().defaultPrevented).toBe(false)
@@ -311,7 +302,6 @@ describe('SandboxHost guest bridge', () => {
     const { host, callback } = await hostWithHungCallback()
     const pending = callback('x')
     host.terminate()
-
     await expect(pending).rejects.toThrow('Sandbox terminated')
     await expect(callback('x')).rejects.toThrow('Sandbox terminated')
   })

@@ -58,7 +58,6 @@ export class CardAssetBatch {
   private pending = new Map<string, Uint8Array>()
   private saved = new Set<string>()
   private bytes = 0
-
   async add(data: Uint8Array): Promise<string> {
     const key = `assets/${await sha256Hex(data)}.png`
     if (this.saved.has(key) || this.pending.has(key)) return key
@@ -67,7 +66,6 @@ export class CardAssetBatch {
     this.bytes += data.length
     return key
   }
-
   async flush() {
     if (!this.pending.size) return
     await forageStorage.Init()

@@ -48,7 +48,6 @@ function migrateLegacySettings(data: Database & LegacySettings) {
   data.inlayImageCompression ??= !data.inlayImageLossless
   const keepAlive: unknown = data.keepSessionAlive
   data.keepSessionAlive = keepAlive === true || keepAlive === 'sound' || keepAlive === 'pip'
-
   delete data.playMessage
   delete data.playMessageOnTranslateEnd
   delete data.inlayImageLossless
@@ -146,9 +145,7 @@ function applyTranslationDefaults(data: Database) {
   data.translator ??= ''
   data.autoTranslate ??= false
   data.autoTranslateLastOutputOnly ??= false
-  if (!isSupportedTranslatorType(data.translatorType)) {
-    data.translatorType = 'bergamot'
-  }
+  if (!isSupportedTranslatorType(data.translatorType)) data.translatorType = 'bergamot'
   data.htmlTranslation ??= false
   data.translateBeforeHTMLFormatting ??= true
   data.combineTranslation ??= false
@@ -212,9 +209,7 @@ function applyInputDefaults(data: Database) {
   } else {
     const existingActions = new Set(data.hotkeys.map(hotkey => hotkey.action))
     const missingHotkeys = defaultHotkeys.filter(hotkey => !existingActions.has(hotkey.action))
-    if (missingHotkeys.length > 0) {
-      data.hotkeys.push(...structuredClone(missingHotkeys))
-    }
+    if (missingHotkeys.length > 0) data.hotkeys.push(...structuredClone(missingHotkeys))
   }
   data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
 }
@@ -227,14 +222,12 @@ export function applyDatabaseDefaults(data: Database) {
   applyMemoryDefaults(data)
   applyImageDefaults(data)
   applyTranslationDefaults(data)
-
   data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays)
   data.characters ??= []
   data.jailbreakToggle ??= false
   data.loreBookDepth ??= 5
   data.loreBookToken ??= 800
   data.disableGlobalLorebookRecursiveScanning ??= false
-
   data.username ??= 'User'
   data.userIcon ??= ''
   data.userNote ??= ''
@@ -242,7 +235,6 @@ export function applyDatabaseDefaults(data: Database) {
   data.swipe ??= true
   data.personaPrompt ??= ''
   normalizePersonaSelection(data)
-
   data.plugins ??= []
   data.pluginCustomStorage ??= {}
   data.modules ??= []
@@ -252,7 +244,6 @@ export function applyDatabaseDefaults(data: Database) {
   data.globalChatVariables ??= {}
   data.moduleModelBindings ??= {}
   data.disableToggleBinding ??= false
-
   data.messageSoundVolume ??= 100
   data.translateSoundVolume ??= 100
   data.customSounds ??= []
@@ -264,7 +255,6 @@ export function applyDatabaseDefaults(data: Database) {
     defaultName: language.ttsPresetDefault,
     fallbackName: index => `${language.ttsPresetNew} ${index + 1}`,
   })
-
   data.requestRetrys ??= 2
   data.outputRepetitionLimit ??= OUTPUT_REPETITION_DISABLED
   data.privacyGuardIdleLockMinutes ??= 10
@@ -278,7 +268,6 @@ export function applyDatabaseDefaults(data: Database) {
     messages: 0,
     imports: 0,
   }
-
   data.seperateParametersEnabled ??= false
   data.seperateParameters ??= {
     memory: {},
@@ -297,7 +286,6 @@ export function applyDatabaseDefaults(data: Database) {
   data.authRefreshes ??= []
   data.rememberToolUsage ??= true
   data.simplifiedToolUse ??= false
-
   data.showModelInSidebar ??= true
   data.showPresetInSidebar ??= true
   data.showPersonaInSidebar ??= true
@@ -310,7 +298,6 @@ export function applyDatabaseDefaults(data: Database) {
   data.echoDelay ??= 0
   data.createFolderOnBranch ??= true
   data.hamburgerButtonBottom ??= false
-
   data.sidebarMenuOrder = normalizeSidebarMenuOrder(data.sidebarMenuOrder)
   data.sidebarMenuHidden = normalizeSidebarMenuHidden(data.sidebarMenuHidden)
   data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)

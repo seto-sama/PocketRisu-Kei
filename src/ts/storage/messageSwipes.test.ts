@@ -19,7 +19,6 @@ describe('removeActiveSwipe', () => {
         { chatId: 'third-chat', time: 30, generationInfo: { model: 'third-model' } },
       ],
     }
-
     expect(removeActiveSwipe(message)).toBe(true)
     expect(message.data).toBe('third')
     expect(message.swipes).toEqual(['first', 'third'])
@@ -47,7 +46,6 @@ describe('removeActiveSwipe', () => {
       swipes: ['first', 'second'],
       swipeId: 2,
     }
-
     const originalSingleSwipe = structuredClone(singleSwipe)
     const originalInvalidIndex = structuredClone(invalidIndex)
     expect(removeActiveSwipe(singleSwipe)).toBe(false)

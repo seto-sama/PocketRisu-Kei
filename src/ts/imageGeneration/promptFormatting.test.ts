@@ -13,7 +13,6 @@ describe('image generation prompt formatting', () => {
 
   it('removes Comfy literal-parenthesis escapes for NovelAI without treating them as weights', () => {
     const prompt = String.raw`portrait \(group\), \(detail:1.2\), (masterpiece:1.2)`
-
     expect(formatNovelAIPrompt(prompt)).toBe('portrait (group), (detail:1.2), 1.2::masterpiece::')
     expect(formatComfyUIPrompt(prompt)).toBe(String.raw`portrait \(group\), \(detail:1.2\), (masterpiece:1.2)`)
   })

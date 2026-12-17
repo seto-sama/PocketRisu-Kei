@@ -12,7 +12,6 @@ async function importCharactersAndPackages() {
   const files = await selectFileByDom(['*'], 'multiple')
   if (!files.length) return
   const existingCharacterIds = new Set(getDatabase().characters.map(character => character.chaId))
-
   for (const file of files) {
     if (file.name.toLowerCase().endsWith('.zip')) {
       await importCharacterPackage({

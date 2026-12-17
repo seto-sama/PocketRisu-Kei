@@ -11,7 +11,6 @@ export function createKeepAliveAudio() {
       view.setUint8(offset + i, str.charCodeAt(i))
     }
   }
-
   writeString(0, 'RIFF')
   view.setUint32(4, 36 + samples * 2, true)
   writeString(8, 'WAVE')
@@ -29,7 +28,6 @@ export function createKeepAliveAudio() {
     const value = Math.sin((2 * Math.PI * frequency * i) / sampleRate) * amplitude
     view.setInt16(44 + i * 2, Math.round(value * 32767), true)
   }
-
   const audio = new Audio(URL.createObjectURL(new Blob([view.buffer], { type: 'audio/wav' })))
   audio.loop = true
   return audio

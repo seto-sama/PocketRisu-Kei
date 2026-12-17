@@ -3,15 +3,7 @@ import { identityFor, valuesEqual } from '../../../shared/guardedDelta.mjs'
 import type { MergeConflict, MergePath } from '../storage/patchRebase'
 
 type Preview = { name: string; type: string; text: string }
-
-export type ConflictPresentation = {
-  label: string
-  blocks: Array<{
-    server: Preview
-    local: Preview
-  }>
-}
-
+export type ConflictPresentation = { label: string; blocks: Array<{ server: Preview; local: Preview }> }
 const fieldAliases: Record<string, keyof typeof language> = {
   characters: 'characterList',
   chats: 'chatList',

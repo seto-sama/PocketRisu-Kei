@@ -13,7 +13,6 @@ describe('character persistence shape', () => {
       chatPage: 3,
       lastInteraction: 123,
     }
-
     expect(characterToPersistentShape(character)).toEqual({
       chaId: 'character',
       name: 'Name',
@@ -38,9 +37,7 @@ describe('character persistence shape', () => {
       },
     }
     const visited: unknown[] = []
-
     visitClientWritableRootValues('statics', statics, value => visited.push(value))
-
     expect(visited).toEqual([2])
     expect(messagesRead).toBe(false)
   })

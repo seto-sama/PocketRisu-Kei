@@ -59,9 +59,7 @@ it.each([-1, 0])(
   'preserves selection %i when file selection is cancelled and the last character is trashed',
   async selected => {
     selectCharacter(selected)
-
     await addCharacter()
-
     expect(selIdState.selId).toBe(selected)
   },
 )
@@ -70,9 +68,7 @@ it.each(['invalid.json', 'cancelled.zip'])(
   'keeps the current screen when importing %s adds no character',
   async name => {
     mocks.selectFileByDom.mockResolvedValue([new File([''], name)])
-
     await addCharacter()
-
     expect(selIdState.selId).toBe(-1)
   },
 )
@@ -85,18 +81,14 @@ it('selects the last new character after importing character and package files',
   mocks.importCharacterPackage.mockImplementation(async () => {
     mocks.db.characters.push(createBlankChar())
   })
-
   await addCharacter()
-
   expect(mocks.db.characters).toHaveLength(4)
   expect(selIdState.selId).toBe(3)
 })
 
 it('selects a character created from scratch', async () => {
   mocks.alertAddCharacter.mockResolvedValue('createfromScratch')
-
   await addCharacter()
-
   expect(mocks.db.characters).toHaveLength(3)
   expect(selIdState.selId).toBe(2)
 })
@@ -104,7 +96,6 @@ it('selects a character created from scratch', async () => {
 it('resolves a character UUID against the current array order', () => {
   const target = mocks.db.characters[0]
   mocks.db.characters.reverse()
-
   expect(changeChar(target.chaId)).toBe(true)
   expect(mocks.db.characters[selIdState.selId].chaId).toBe(target.chaId)
 })
@@ -113,7 +104,6 @@ it.each(['missing', 'trashed'])('rejects a %s character without resetting the cu
   selectCharacter(0)
   const reseter = vi.fn()
   const characterId = kind === 'missing' ? 'missing' : mocks.db.characters[1].chaId
-
   expect(changeChar(characterId, { reseter })).toBe(false)
   expect(selIdState.selId).toBe(0)
   expect(reseter).not.toHaveBeenCalled()
@@ -131,9 +121,7 @@ it('moves legacy emotion images into additional assets and enables the asset pro
     viewScreen: 'emotion',
     inlayViewScreen: true,
   } as character
-
   migrateEmotionImagesToAssets(char)
-
   expect(char.additionalAssets).toEqual([
     ['happy', 'assets/happy.png', 'png'],
     ['happy', 'assets/happy-2.webp', 'webp'],

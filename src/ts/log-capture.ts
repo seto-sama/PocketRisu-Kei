@@ -4,7 +4,6 @@ import { addLog, type LogLevel } from './log'
 // Keep native methods so callers that already use addLog can avoid duplicate entries.
 export const nativeConsoleError = console.error.bind(console)
 export const nativeConsoleWarn = console.warn.bind(console)
-
 let installed = false
 let inLog = false
 
@@ -54,7 +53,6 @@ function installConsolePatch() {
 
 function installGlobalHandlers() {
   if (typeof window === 'undefined') return
-
   window.addEventListener('error', ev => {
     const err = ev.error instanceof Error ? ev.error : null
     addLog({
@@ -64,7 +62,6 @@ function installGlobalHandlers() {
       source: 'uncaught',
     })
   })
-
   window.addEventListener('unhandledrejection', ev => {
     const reason = ev.reason
     const err = reason instanceof Error ? reason : null

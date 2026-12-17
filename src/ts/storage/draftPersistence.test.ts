@@ -6,12 +6,10 @@ describe('createDebouncedDraftWriter', () => {
     vi.useFakeTimers()
     const write = vi.fn(async (_value: string) => {})
     const writer = createDebouncedDraftWriter(write, 250)
-
     writer.schedule('first')
     writer.schedule('latest')
     await vi.advanceTimersByTimeAsync(249)
     expect(write).not.toHaveBeenCalled()
-
     await vi.advanceTimersByTimeAsync(1)
     expect(write).toHaveBeenCalledOnce()
     expect(write).toHaveBeenCalledWith('latest')
@@ -22,11 +20,9 @@ describe('createDebouncedDraftWriter', () => {
     vi.useFakeTimers()
     const write = vi.fn(async (_value: string) => {})
     const writer = createDebouncedDraftWriter(write, 250)
-
     writer.schedule('stale')
     await writer.flush('current')
     await vi.runAllTimersAsync()
-
     expect(write).toHaveBeenCalledOnce()
     expect(write).toHaveBeenCalledWith('current')
     vi.useRealTimers()
@@ -38,7 +34,6 @@ describe('createDebouncedDraftWriter', () => {
       throw new Error('storage unavailable')
     })
     const writer = createDebouncedDraftWriter(write, 250)
-
     writer.schedule('draft')
     // A failure escaping the timer callback would reject here.
     await vi.advanceTimersByTimeAsync(250)

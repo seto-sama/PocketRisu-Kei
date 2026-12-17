@@ -5,7 +5,6 @@ export const viewPreferenceKeys = {
 
 export function readViewPreference<T extends string>(key: string, allowedValues: readonly T[], fallback: T): T {
   if (typeof localStorage === 'undefined') return fallback
-
   try {
     const stored = localStorage.getItem(key) as T | null
     return stored && allowedValues.includes(stored) ? stored : fallback
@@ -16,7 +15,6 @@ export function readViewPreference<T extends string>(key: string, allowedValues:
 
 export function writeViewPreference(key: string, value: string) {
   if (typeof localStorage === 'undefined') return
-
   try {
     localStorage.setItem(key, value)
   } catch {}

@@ -10,10 +10,7 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.database, isChatStub: () => false }))
 vi.mock('../storage/autoStorage', () => ({
-  forageStorage: {
-    getEntitySnapshot: state.getEntitySnapshot,
-    realStorage: { fetchChatState: state.fetchChatState },
-  },
+  forageStorage: { getEntitySnapshot: state.getEntitySnapshot, realStorage: { fetchChatState: state.fetchChatState } },
 }))
 
 import { reconcileHydratedChats, reconcileServerDatabase, registerSyncedDatabaseHandler } from './databaseSync'
@@ -27,7 +24,6 @@ import {
   pruneChatServerStates,
   recordChatServerState,
 } from '../storage/chatWorkingCopy'
-
 const chat = () =>
   ({
     id: 'room',
@@ -62,7 +58,6 @@ it('preserves pending edits and their original conflict guards when installing a
   state.fetchChatState.mockResolvedValueOnce({ chat: remote, etag: 'remote', sync: { ...sync, revision: 2 } })
   const fetched = await fetchChatFromServer('character', 'room')
   expect(state.fetchChatState.mock.calls[0][2]).toMatchObject({ chat: base, sync })
-
   const incoming = database(fetched)
   reconcileHydratedChats(incoming, [{ characterId: 'character', chatId: 'room', read: getFetchedChatState(fetched) }])
   const merged = incoming.characters[0].chats[0]
@@ -115,9 +110,7 @@ it('preserves live settings when a scoped entity read is merged into the sync da
     etag: 'partial-etag',
     revision: 7,
   })
-
   await reconcileServerDatabase(new Set(), false, new Set(), { entities: [target] })
-
   expect(state.getEntitySnapshot).toHaveBeenCalledWith([target])
   expect(state.syncedDatabase).toHaveBeenCalledOnce()
   const [merged] = state.syncedDatabase.mock.calls[0]
@@ -141,9 +134,7 @@ it('turns a chat-only invalidation into a character-scoped entity read', async (
     etag: 'chat-etag',
     revision: 8,
   })
-
   await reconcileServerDatabase(new Set(['character\u0000room']), false, new Set(), { entities: [] })
-
   expect(state.getEntitySnapshot).toHaveBeenCalledWith([{ kind: 'character', id: 'character' }])
   expect(state.syncedDatabase).toHaveBeenCalledOnce()
 })

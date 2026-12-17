@@ -1,7 +1,6 @@
 // Mark records whose array fields should also be written one item at a time.
 export class JsonRecord {
   readonly fields: object
-
   constructor(fields: object) {
     this.fields = fields
   }
@@ -19,7 +18,6 @@ class JsonChunks {
       this.pending = ''
     }
   }
-
   value(value: unknown) {
     if (value instanceof JsonRecord) {
       this.append('{')
@@ -31,7 +29,6 @@ class JsonChunks {
       this.append(JSON.stringify(value) ?? 'null')
     }
   }
-
   fields(fields: object, first = true) {
     for (const [key, value] of Object.entries(fields)) {
       if (value === undefined || typeof value === 'function' || typeof value === 'symbol') continue
@@ -40,7 +37,6 @@ class JsonChunks {
       first = false
     }
   }
-
   array(items: Iterable<unknown>) {
     this.append('[')
     let first = true
@@ -51,7 +47,6 @@ class JsonChunks {
     }
     this.append(']')
   }
-
   finish() {
     return new Blob([...this.parts, this.pending], { type: 'application/json' })
   }

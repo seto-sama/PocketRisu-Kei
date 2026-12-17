@@ -1,8 +1,6 @@
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
-
 export const utf8ToBytes = (text: string): Uint8Array => textEncoder.encode(text)
-
 export const bytesToUtf8 = (bytes: AllowSharedBufferSource): string => textDecoder.decode(bytes)
 
 export function bytesToBase64(bytes: Uint8Array): string {

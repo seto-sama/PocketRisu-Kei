@@ -20,7 +20,6 @@ it('downloads UTF-8 text and binary slices with deferred object URL cleanup', as
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
     names.push(this.download)
   })
-
   await downloadFile('프리셋.json', '{"name":"한글 🌸"}')
   await downloadFile('image.bin', Uint8Array.of(99, 0, 255, 99).subarray(1, 3))
   await downloadFile('loaded.json', new Blob(['{"already":"loaded"}']))

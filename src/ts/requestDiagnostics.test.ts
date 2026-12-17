@@ -12,7 +12,6 @@ describe('resolveRequestDiagnosticContext', () => {
       generationInfo: { generationId: 'generation-1', model: 'model-1' },
       promptInfo: { promptName: 'preset-1' },
     } as Message
-
     expect(resolveRequestDiagnosticContext(message)).toMatchObject({
       requestKey: 'generation-1',
       time: 100,
@@ -42,7 +41,6 @@ describe('resolveRequestDiagnosticContext', () => {
         },
       ],
     } as Message
-
     expect(resolveRequestDiagnosticContext(message)).toMatchObject({
       requestKey: 'old-generation',
       time: 100,
@@ -61,7 +59,6 @@ describe('resolveRequestDiagnosticContext', () => {
       swipes: ['old answer', 'new answer'],
       swipeId: 0,
     } as Message
-
     expect(resolveRequestDiagnosticContext(message, message.generationInfo)).toEqual({
       generationInfo: {},
       promptInfo: undefined,
@@ -83,7 +80,6 @@ describe('resolveRequestDiagnosticContext', () => {
       swipes: ['old answer', 'new answer'],
       swipeId: 1,
     } as Message
-
     expect(resolveRequestDiagnosticContext(message)).toEqual({
       generationInfo: { generationId: 'newest-generation', model: 'new-model' },
       promptInfo: { promptName: 'new-preset' },
@@ -116,7 +112,6 @@ describe('resolveRequestDiagnosticContext', () => {
         },
       ],
     } as Message
-
     expect(resolveRequestDiagnosticContext(message)).toEqual({
       generationInfo: {},
       promptInfo: undefined,
@@ -136,7 +131,6 @@ describe('resolveRequestDiagnosticContext', () => {
       swipeId: 2,
       swipeMetadata: [{ chatId: 'generation-1' }, { chatId: 'generation-2' }],
     } as Message
-
     expect(resolveRequestDiagnosticContext(message)).toEqual({
       generationInfo: {},
       promptInfo: undefined,
@@ -169,7 +163,6 @@ describe('resolveRequestDiagnosticContext', () => {
         },
       ],
     } as Message
-
     expect(resolveRequestDiagnosticContext(message).generationInfo.stageTiming).toEqual({
       stage1: 100,
       stage2: 0,

@@ -11,7 +11,6 @@ type MsgType =
   | 'RESPONSE'
   | 'RELEASE_INSTANCE'
   | 'ABORT_SIGNAL'
-
 interface RpcMessage {
   type: MsgType
   reqId?: string
@@ -22,17 +21,14 @@ interface RpcMessage {
   error?: string
   abortId?: string
 }
-
 interface RemoteRef {
   __type: 'REMOTE_REF'
   id: string
 }
-
 interface CallbackRef {
   __type: 'CALLBACK_REF'
   id: string
 }
-
 interface AbortSignalRef {
   __type: 'ABORT_SIGNAL_REF'
   abortId: string
@@ -104,19 +100,15 @@ function replaceStreamsWithPorts(
   let remaining = 0
   const ports: MessagePort[] = []
   if (!obj || typeof obj !== 'object') return { result: obj, ports }
-
   const replace = (val: unknown) => {
     if (!(val instanceof ReadableStream)) return val
-
     const reader = val.getReader()
     const ch = new MessageChannel()
     ports.push(ch.port2)
-
     remaining++
     let credits = 0
     let reading = false
     let finished = false
-
     const finish = () => {
       if (finished) return
       finished = true
@@ -125,7 +117,6 @@ function replaceStreamsWithPorts(
       active?.delete(cleanup)
       if (--remaining === 0) release()
     }
-
     const cleanup = () => {
       if (finished) return
       reader.cancel().catch(() => {})
@@ -133,7 +124,6 @@ function replaceStreamsWithPorts(
     }
     active?.add(cleanup)
     cleanups.push(cleanup)
-
     const pump = async () => {
       if (reading || finished) return
       reading = true
@@ -158,7 +148,6 @@ function replaceStreamsWithPorts(
         reading = false
       }
     }
-
     ch.port1.onmessage = (e: MessageEvent) => {
       if (e.data?.cancel) {
         cleanup()
@@ -167,17 +156,14 @@ function replaceStreamsWithPorts(
         pump()
       }
     }
-
     return { __type: 'STREAM_PORT', portIndex: ports.length - 1 }
   }
-
   if (obj instanceof ReadableStream) return { result: replace(obj), ports }
   if (obj.constructor === Object) {
     const out: Record<string, unknown> = {}
     for (const k of Object.keys(obj)) out[k] = replace(obj[k])
     return { result: ports.length ? out : obj, ports }
   }
-
   return { result: obj, ports }
 }
 
@@ -516,12 +502,10 @@ export class SandboxHost {
   private apiFactory: Record<string, unknown>
   private nonce = createEntityId()
   private csp: string
-
   private instanceRegistry = new Map<string, object>()
   private abortControllers = new Map<string, AbortController>()
   private messageHandlerRef: ((event: MessageEvent) => void) | null = null
   private callbackWrapperCache = new Map<string, (...args: unknown[]) => Promise<unknown>>()
-
   private pendingCallbacks = new Map<
     string,
     { resolve: (value: unknown) => void; reject: (reason: unknown) => void; call?: Promise<unknown> }
@@ -530,22 +514,18 @@ export class SandboxHost {
 
   // Close bridged streams on termination so peers do not wait for an iframe that is gone.
   private activeStreamCleanups = new Set<() => void>()
-
   constructor(apiFactory: Record<string, unknown>) {
     this.apiFactory = apiFactory
     const appOrigin = new URL(window.location.href).origin
     const resourceOrigin = appOrigin === 'null' ? '' : `${appOrigin}/assets/ `
     this.csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src ${resourceOrigin}https://fonts.googleapis.com 'unsafe-inline'; default-src 'none'; img-src ${resourceOrigin}data: blob:; font-src * data: blob:; media-src ${resourceOrigin}data: blob:; form-action 'none'; base-uri 'none';`
   }
-
   public executeInIframe(code: string): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const reqId = 'exec_' + Math.random().toString(36).substring(2)
-
       const handler = (event: MessageEvent) => {
         if (event.source !== this.iframe.contentWindow) return
         const data = event.data
-
         if (data.type === 'EXEC_RESULT' && data.reqId === reqId) {
           window.removeEventListener('message', handler)
           if (data.error) {
@@ -555,9 +535,7 @@ export class SandboxHost {
           }
         }
       }
-
       window.addEventListener('message', handler)
-
       this.iframe.contentWindow?.postMessage(
         {
           type: 'EXECUTE_CODE',
@@ -568,7 +546,6 @@ export class SandboxHost {
       )
     })
   }
-
   private serialize(val: unknown) {
     if (
       val &&
@@ -580,38 +557,25 @@ export class SandboxHost {
       this.instanceRegistry.set(id, val)
       return { __type: 'REMOTE_REF', id } as RemoteRef
     }
-
     if (val instanceof Response) {
       return {
         __type: 'CALLBACK_STREAMS',
         __specialType: 'Response',
         value: val.body,
-        init: {
-          status: val.status,
-          statusText: val.statusText,
-          headers: Array.from(val.headers.entries()),
-        },
+        init: { status: val.status, statusText: val.statusText, headers: Array.from(val.headers.entries()) },
       }
     }
-
     if (val instanceof WritableStream || val instanceof TransformStream) {
-      return {
-        __type: 'CALLBACK_STREAMS',
-        __specialType: 'none',
-        value: val,
-      }
+      return { __type: 'CALLBACK_STREAMS', __specialType: 'none', value: val }
     }
     return val
   }
-
   private deserializeArgs(args: unknown[], usedAbortIds?: string[]) {
     return args.map(arg => {
       if (hasTag(arg, 'CALLBACK_REF')) {
         const cbRef = arg as CallbackRef
-
         const cached = this.callbackWrapperCache.get(cbRef.id)
         if (cached) return cached
-
         const wrapper = (...innerArgs: unknown[]) => {
           if (this.terminated) return quietSandboxTerminated()
           const reqId = 'cb_req_' + Math.random().toString(36).substring(2)
@@ -649,7 +613,6 @@ export class SandboxHost {
               }
               return this.serialize(arg)
             })
-
             const message = {
               type: 'INVOKE_CALLBACK',
               id: cbRef.id,
@@ -669,9 +632,7 @@ export class SandboxHost {
       if (hasTag(arg, 'REMOTE_REF')) {
         const remoteRef = arg as RemoteRef
         const instance = this.instanceRegistry.get(remoteRef.id)
-        if (instance) {
-          return instance
-        }
+        if (instance) return instance
       }
       if (arg && typeof arg === 'object' && arg.constructor === Object) {
         let out: Record<string, unknown> = null
@@ -680,15 +641,11 @@ export class SandboxHost {
             if (!out) out = { ...arg }
             const abortRef = val as AbortSignalRef,
               controller = new AbortController()
-
             if (abortRef.aborted) controller.abort()
             else this.abortControllers.set(abortRef.abortId, controller)
-
             usedAbortIds?.push(abortRef.abortId)
             out[key] = controller.signal
-            if (abortRef.metadata) {
-              rpcAbortSignalMetadata.set(controller.signal, abortRef.metadata)
-            }
+            if (abortRef.metadata) rpcAbortSignalMetadata.set(controller.signal, abortRef.metadata)
           }
         }
         if (out) return out
@@ -696,16 +653,12 @@ export class SandboxHost {
       return arg
     })
   }
-
   private reconstructStreamsFromPorts(obj: unknown, ports: readonly MessagePort[]): unknown {
     if (!obj || typeof obj !== 'object' || ports.length === 0) return obj
-
     const reconstruct = (val: unknown) => {
       if (!hasTag(val, 'STREAM_PORT') || !('portIndex' in val) || typeof val.portIndex !== 'number') return val
-
       const port = ports[val.portIndex]
       if (!port) throw new Error(`Stream port at index ${val.portIndex} not received`)
-
       const cleanups = this.activeStreamCleanups
       let cleanup: (() => void) | null = null
       const unregister = () => {
@@ -714,7 +667,6 @@ export class SandboxHost {
           cleanup = null
         }
       }
-
       return new ReadableStream({
         start(controller) {
           port.onmessage = (e: MessageEvent) => {
@@ -746,13 +698,11 @@ export class SandboxHost {
         },
       })
     }
-
     if (hasTag(obj, 'STREAM_PORT')) return reconstruct(obj)
     const out: Record<string, unknown> = {}
     for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k])
     return out
   }
-
   private closeActiveStreams() {
     for (const cleanup of [...this.activeStreamCleanups]) {
       try {
@@ -761,7 +711,6 @@ export class SandboxHost {
     }
     this.activeStreamCleanups.clear()
   }
-
   public run(container: HTMLElement | HTMLIFrameElement, userCode: string) {
     if (container instanceof HTMLIFrameElement) {
       this.iframe = container
@@ -769,25 +718,19 @@ export class SandboxHost {
       this.iframe = document.createElement('iframe')
       container.appendChild(this.iframe)
     }
-
     this.iframe.style.width = '100%'
     this.iframe.style.height = '100%'
     this.iframe.style.border = 'none'
-
     this.iframe.style.backgroundColor = 'transparent'
     this.iframe.setAttribute('allowTransparency', 'true')
-
     this.iframe.sandbox.add('allow-scripts')
     this.iframe.sandbox.add('allow-modals')
     this.iframe.sandbox.add('allow-downloads')
     this.iframe.setAttribute('allow', 'screen-wake-lock')
-
     this.iframe.setAttribute('csp', this.csp)
-
     const messageHandler = async (event: MessageEvent) => {
       if (event.source !== this.iframe.contentWindow) return
       const data = event.data as RpcMessage
-
       if (data.type === 'CALLBACK_RETURN') {
         const req = this.pendingCallbacks.get(data.reqId!)
         if (req) {
@@ -803,7 +746,6 @@ export class SandboxHost {
         }
         return
       }
-
       if (data.type === 'ABORT_SIGNAL') {
         const controller = this.abortControllers.get(data.abortId!)
         if (controller) {
@@ -812,12 +754,10 @@ export class SandboxHost {
         }
         return
       }
-
       if (data.type === 'RELEASE_INSTANCE') {
         this.instanceRegistry.delete(data.id!)
         return
       }
-
       if (data.type === 'CALL_ROOT' || data.type === 'CALL_INSTANCE') {
         const response: RpcMessage = { type: 'RESPONSE', reqId: data.reqId }
         const usedAbortIds: string[] = []
@@ -826,11 +766,9 @@ export class SandboxHost {
         const release = () => {
           for (const id of usedAbortIds) this.abortControllers.delete(id)
         }
-
         try {
           const args = this.deserializeArgs(data.args || [], usedAbortIds)
           let result: unknown
-
           if (data.type === 'CALL_ROOT') {
             const fn = this.apiFactory[data.method!]
             if (!Object.hasOwn(this.apiFactory, data.method!) || typeof fn !== 'function') {
@@ -844,7 +782,6 @@ export class SandboxHost {
             if (typeof method !== 'function') throw new Error(`Method ${data.method} missing on instance`)
             result = await Reflect.apply(method, instance, args)
           }
-
           response.result = this.serialize(result)
           const { result: streamResult, ports: streamPorts } = replaceStreamsWithPorts(
             response.result,
@@ -861,7 +798,6 @@ export class SandboxHost {
         } finally {
           if (!streamCleanups.length) release()
         }
-
         if (isDebugEnabled()) {
           console.debug('Original request:', data)
           console.debug('Original response:', response, transferables)
@@ -884,10 +820,8 @@ export class SandboxHost {
         }
       }
     }
-
     this.messageHandlerRef = messageHandler
     window.addEventListener('message', this.messageHandlerRef)
-
     const methods = Object.keys(this.apiFactory).filter(key => typeof this.apiFactory[key] === 'function')
     const html = `
       <!DOCTYPE html>
@@ -916,23 +850,18 @@ export class SandboxHost {
       </body>
       </html>
     `
-
     this.iframe.srcdoc = html
-
     return () => {
       this.terminate()
     }
   }
-
   public terminate() {
     this.terminated = true
     if (this.messageHandlerRef) {
       window.removeEventListener('message', this.messageHandlerRef)
       this.messageHandlerRef = null
     }
-    if (this.iframe) {
-      this.iframe.remove()
-    }
+    if (this.iframe) this.iframe.remove()
     this.closeActiveStreams()
     this.instanceRegistry.clear()
     // Unawaited listener callbacks still need their termination rejection handled.

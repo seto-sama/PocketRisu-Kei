@@ -8,9 +8,7 @@ vi.mock('src/ts/util', () => ({
   checkPersonaBinded: () => null,
 }))
 
-vi.mock('src/ts/storage/autoStorage', () => ({
-  forageStorage: { decodeFile },
-}))
+vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { decodeFile } }))
 
 import {
   createTranslatorPreset,
@@ -27,9 +25,7 @@ describe('normalizeTranslatorPresetState', () => {
     const state: TranslatorPresetStateLike = {
       translatorPrompt: 'Translate to {{slot}}.',
     }
-
     normalizeTranslatorPresetState(state)
-
     expect(state.translatorPresets).toEqual([
       expect.objectContaining({
         id: expect.any(String),
@@ -53,9 +49,7 @@ describe('normalizeTranslatorPresetState', () => {
       ],
       translatorPresetId: 99,
     }
-
     normalizeTranslatorPresetState(state)
-
     expect(state.translatorPresetId).toBe(0)
     expect(state.translatorPrompt).toBe('Fast preset')
     expect(state.translatorPresets?.[0]).toEqual(
@@ -75,9 +69,7 @@ describe('normalizeTranslatorPresetState', () => {
       translatorPresets: [second, first],
       translatorPresetId: 1,
     }
-
     normalizeTranslatorPresetState(state)
-
     expect(state.translatorPresets?.map(preset => (preset as { id: string }).id)).toEqual([second.id, first.id])
   })
 })
@@ -97,9 +89,7 @@ describe('getCurrentTranslatorPresetFromState', () => {
       translatorPresets: presets,
       translatorPresetId: 1,
     }
-
     const preset = getCurrentTranslatorPresetFromState(state)
-
     expect(preset).toBe(presets[1])
     expect(state.translatorPresets).toBe(presets)
     expect(state.translatorPrompt).toBe('Detailed prompt')
@@ -114,9 +104,7 @@ describe('translator preset collection operations', () => {
       translatorPresetId: 0,
       translatorPrompt: '',
     }
-
     const duplicate = duplicateTranslatorPreset(state, 0, 'Copy')
-
     expect(state.translatorPresetId).toBe(1)
     expect(duplicate?.name).toBe('First Copy')
     expect(duplicate?.id).not.toBe(first.id)
@@ -138,7 +126,6 @@ describe('translator preset file codec', () => {
 
   it('rejects decoded translator payloads with an invalid shape', async () => {
     decodeFile.mockResolvedValue({ name: 3, prompt: 'Invalid' })
-
     await expect(decodeTranslatorPresetFile(Uint8Array.of(1))).rejects.toThrow('Invalid translator preset file.')
   })
 })

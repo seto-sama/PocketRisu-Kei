@@ -33,7 +33,6 @@ it('shares one login across storage instances, so a retry after a wrong password
   })
   vi.stubGlobal('fetch', fetchMock)
   alertPassword.mockImplementation(async () => logins.shift())
-
   const Storage = await unauthenticatedNodeStorage()
   const main = new Storage()
   await expect(main.createAuth()).rejects.toThrow()
@@ -53,7 +52,6 @@ it('retries shared authentication after header and response-body timeouts', asyn
       .mockResolvedValueOnce(new Response(new ReadableStream()))
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok', token: 'token', expiresInMs: 60000 })))
     vi.stubGlobal('fetch', fetchMock)
-
     for (let attempt = 0; attempt < 2; attempt++) {
       const failed = expect(storage.createAuth()).rejects.toMatchObject({ name: 'TimeoutError' })
       await vi.advanceTimersByTimeAsync(30_000)

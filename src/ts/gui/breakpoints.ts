@@ -11,5 +11,4 @@ function breakpointQuery(breakpoint: TailwindBreakpoint) {
 
 export const mdViewport = breakpointQuery('md')
 export const lgViewport = breakpointQuery('lg')
-
 export const isTouchDevice = new MediaQuery('pointer: coarse')

@@ -17,7 +17,6 @@ describe('image style presets', () => {
     const preset = createImageStylePreset(db, '수채화', 'watercolor', 'photo')
     const module = db.modules[0]
     const lorebook = module.lorebook![0]
-
     expect(module.namespace).toBe(IMAGE_STYLE_PRESET_MODULE_NAMESPACE)
     expect(lorebook).toMatchObject({
       comment: '프리셋 수채화',
@@ -42,7 +41,6 @@ describe('image style presets', () => {
     const { content } = createImageStylePreset({ modules: [] }, 'Ink', 'ink', 'photo', {
       imageGenerationPresetId: 'bound-id',
     })
-
     expect(content).toBe('[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
     expect(applyImageStylePreset(content, 'portrait', 'blurry')).toEqual({
       prompt: 'ink,\nportrait',
@@ -57,7 +55,6 @@ describe('image style presets', () => {
   it('keeps a preamble ahead of the binding when re-saving', () => {
     const parsed = parseImageStylePresetContent('Style notes\n\n[Positive]\nink\n\n[Negative]\nphoto')
     const saved = formatImageStylePresetContent(parsed.positive, parsed.negative, 'bound-id', parsed.preamble)
-
     expect(saved).toBe('Style notes\n\n[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
     expect(parseImageStylePresetContent(saved)).toEqual({
       preamble: 'Style notes',
@@ -72,7 +69,6 @@ describe('image style presets', () => {
       imageGenerationPresets: [{ id: 'first' }, { id: 'bound-id' }],
       imageGenerationPresetId: 0,
     }
-
     expect(applyImageStylePresetBinding(db, '[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')).toBe(true)
     expect(db.imageGenerationPresetId).toBe(1)
     expect(applyImageStylePresetBinding(db, '[Binding]\ndeleted-id\n\n[Positive]\nink\n\n[Negative]\nphoto')).toBe(
@@ -84,18 +80,14 @@ describe('image style presets', () => {
   it('creates presets inside a selected module', () => {
     const target = { id: 'external', name: 'External', description: '', lorebook: [] }
     const db = { modules: [target] }
-
     createImageStylePreset(db, 'Ink', 'ink', '', { moduleId: target.id })
-
     expect(target.lorebook[0]).toMatchObject({ comment: '프리셋 Ink' })
   })
 
   it('creates a lorebook folder only inside an existing selected module', () => {
     const target = { id: 'external', name: 'External', description: '', lorebook: [] }
     const db = { modules: [target] }
-
     const key = createImageStyleLorebookFolder(db, target.id, 'Styles')
-
     expect(key).toMatch(/^\uf000folder:/)
     expect(target.lorebook[0]).toMatchObject({ key, mode: 'folder', comment: 'Styles' })
     expect(createImageStyleLorebookFolder(db, 'missing', 'Ignored')).toBeUndefined()
@@ -127,11 +119,9 @@ describe('image style presets', () => {
     }
     const module = { id: 'external', name: 'External', description: '', lorebook: [lorebook] }
     const db = { modules: [module] }
-
     const preset = loadImageStylePresets(db)[0]
     expect(lorebook.secondkey).toMatch(/^[0-9a-f-]{36}$/)
     lorebook.comment = '프리셋 Renamed'
-
     expect(loadImageStylePresets(db)[0].id).toBe(preset.id)
   })
 
@@ -142,12 +132,10 @@ describe('image style presets', () => {
     first.lorebook[0].secondkey = '006'
     const second = { ...first, id: 'second', lorebook: structuredClone(first.lorebook) }
     db.modules.push(second)
-
     const presets = loadImageStylePresets(db)
     expect(presets).toHaveLength(2)
     expect(presets[0].id).not.toBe(presets[1].id)
     expect(second.lorebook[0].secondkey).toBe('006')
-
     first.lorebook.push({ ...first.lorebook[0], secondkey: ' 006 ' })
     expect(() => loadImageStylePresets(db)).toThrow()
   })
@@ -165,9 +153,7 @@ describe('image style presets', () => {
     ]
     const before = structuredClone(otherLorebooks)
     module.lorebook.push(...otherLorebooks)
-
     loadImageStylePresets(db)
-
     expect(otherLorebooks).toEqual(before)
   })
 })

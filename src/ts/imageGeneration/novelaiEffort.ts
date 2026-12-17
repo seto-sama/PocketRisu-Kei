@@ -2,7 +2,6 @@ export const NAI_V5_FULL_MODELS = {
   high: 'nai-diffusion-5-full',
   medium: 'nai-diffusion-5-full-medium',
 } as const
-
 export type NAIImageEffort = keyof typeof NAI_V5_FULL_MODELS
 
 // Apply NovelAI's fixed Medium settings only on the server to preserve the preset's High values.

@@ -35,7 +35,6 @@ function stripCBSTokens(source: string): string {
   let depth = 0
   let index = 0
   let visibleStart = 0
-
   while (index < source.length) {
     if (source.startsWith('{{', index)) {
       if (depth === 0) visibleChunks.push(source.slice(visibleStart, index))
@@ -51,7 +50,6 @@ function stripCBSTokens(source: string): string {
     }
     index += 1
   }
-
   if (depth === 0) visibleChunks.push(source.slice(visibleStart))
   return visibleChunks.join('')
 }
@@ -62,23 +60,18 @@ export function isTextLikelyDifferentFromUiLanguage(text: string, uiLanguage: st
   const uiScriptPattern = getUiLanguageScriptPattern(uiLanguage)
   let uiScriptLetters = 0
   let otherScriptLetters = 0
-
   for (const character of visibleText) {
     if (!LETTER_PATTERN.test(character)) continue
     if (uiScriptPattern.test(character)) uiScriptLetters += 1
     else otherScriptLetters += 1
   }
-
   return otherScriptLetters > uiScriptLetters
 }
 
 // Media metadata and chain-of-thought can hold lots of foreign text, so they are excluded.
 export function getRenderedTextForLanguageDetection(html: string): string {
   const withoutRawThoughts = stripDisplayedThoughts(html)
-  if (typeof DOMParser === 'undefined') {
-    return withoutRawThoughts.replace(/<[^>]*>/gu, ' ')
-  }
-
+  if (typeof DOMParser === 'undefined') return withoutRawThoughts.replace(/<[^>]*>/gu, ' ')
   const document = new DOMParser().parseFromString(withoutRawThoughts, 'text/html')
   document.querySelectorAll(NON_LANGUAGE_CONTENT_SELECTOR).forEach(element => element.remove())
   return document.body.textContent ?? ''

@@ -5,14 +5,12 @@ import type { LLMExecutionPolicy } from '../network/transportTypes'
 
 /** Host-only metadata attached to provider requests before they enter a plugin sandbox. */
 export const pluginProviderRequestContextKey: unique symbol = Symbol('pluginProviderRequestContext')
-
 export type PluginProviderRequestContext = {
   chatId?: string
   generationRequest?: RevenantGenerationRequest
   llmExecutionPolicy?: LLMExecutionPolicy
   interceptor: string
 }
-
 export type PluginProviderArgument = {
   prompt_chat: OpenAIChat[]
   frequency_penalty: number
@@ -26,7 +24,6 @@ export type PluginProviderArgument = {
   max_tokens: number
   [pluginProviderRequestContextKey]?: PluginProviderRequestContext
 }
-
 export type PluginProviderFunction = (
   arg: PluginProviderArgument,
   abortSignal?: AbortSignal,
@@ -35,7 +32,6 @@ export type PluginProviderFunction = (
 export type EditFunction = (content: string) => string | null | undefined | Promise<string | null | undefined>
 export type ReplacerFunction = (content: OpenAIChat[], type: string) => OpenAIChat[] | Promise<OpenAIChat[]>
 type AfterRequestReplacerFunction = (content: string, type: string) => string | Promise<string>
-
 type ChatOutputListenerArg = {
   char: character
   chat: Chat
@@ -44,7 +40,6 @@ type ChatOutputListenerArg = {
   messageIndex: number
 }
 export type ChatOutputListener = (arg: ChatOutputListenerArg) => void | Promise<void>
-
 export const pluginRuntime = {
   providers: new Map<string, PluginProviderFunction>(),
   editdisplay: new Set<EditFunction>(),

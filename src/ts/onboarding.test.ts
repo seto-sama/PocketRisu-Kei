@@ -46,7 +46,6 @@ describe('onboarding', () => {
     await expect(
       applyOnboardingAnswers({ characterId: 'char', chatId: 'opened' }, { route: 'a', '': 'ignored' }),
     ).resolves.toBe(true)
-
     expect(mocks.commitTriggerChat).toHaveBeenCalledWith(
       { characterId: 'char', chatId: 'opened' },
       expect.objectContaining({ id: 'opened', onboardingDone: true, scriptstate: { $kept: 'yes', $route: 'a' } }),

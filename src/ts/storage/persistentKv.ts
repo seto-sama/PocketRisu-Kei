@@ -6,13 +6,10 @@ import type { KeyPage, KeyPageOptions, KeySearch } from './nodeStorage'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-
 let initPromise: Promise<void> | null = null
 
 async function ensureStorageReady() {
-  if (!initPromise) {
-    initPromise = forageStorage.Init()
-  }
+  if (!initPromise) initPromise = forageStorage.Init()
   await initPromise
 }
 
@@ -30,7 +27,6 @@ export async function readPersistentJson<T>(storageKey: string): Promise<T | nul
 export async function readPersistentJsonBatch<T>(storageKeys: string[]): Promise<Map<string, T>> {
   await ensureStorageReady()
   if (storageKeys.length === 0) return new Map()
-
   const entries = await forageStorage.getItems(storageKeys)
   const values = new Map<string, T>()
   for (const entry of entries) {

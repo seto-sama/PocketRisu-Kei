@@ -21,7 +21,6 @@ export async function navigateToBookmark(target: BookmarkLocation): Promise<bool
   if (!chat) return false
   const messageIndex = chat.message.findIndex(message => message?.chatId === target.messageId)
   if (messageIndex < 0) return false
-
   return navigateToChatMessage({
     characterId: target.characterId,
     chatIndex: location.chatIndex,

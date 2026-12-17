@@ -8,13 +8,11 @@ import { ensureImageStylePresetModule, IMAGE_STYLE_PRESET_MODULE_NAMESPACE } fro
 
 const CHARACTER_TAG_LOREBOOK_NAME = 'lb-xnai.lb.extra'
 const bundlePrefix = /^###(?!#)[\t ]*/
-
 export interface ImageTagBundle {
   name: string
   content: string
   source: string
 }
-
 type BundleDatabase = { modules: RisuModule[] } & Partial<
   Pick<Database, 'username' | 'personas' | 'showPersonaInSidebar'>
 >

@@ -2,16 +2,13 @@ import { getNAIImageBaseModel, NAI_V5_FULL_MODELS } from './novelaiEffort.ts'
 import { createEntityId } from '../../../shared/entityIds.mjs'
 
 export type NAIReferenceType = 'character' | 'style' | 'character&style' | 'outfit'
-
 export const MAX_NAI_REFERENCES = 16
-
 const NAI_VIBE_MODELS = {
   v4full: 'nai-diffusion-4-full',
   v4curated: 'nai-diffusion-4-curated-preview',
   'v4-5full': 'nai-diffusion-4-5-full',
   'v4-5curated': 'nai-diffusion-4-5-curated',
 } as const
-
 export interface NAIPreciseReference {
   id: string
   image?: string
@@ -25,12 +22,10 @@ export interface NAIPreciseReference {
 export function usesNAICharacterImage(reference: Pick<NAIPreciseReference, 'useCharacterImage'>) {
   return reference.useCharacterImage === true
 }
-
 export interface NAIVibeEncoding {
   encoding: string
   params: { information_extracted: number }
 }
-
 export interface NAIVibeData {
   identifier: string
   version: number
@@ -43,16 +38,13 @@ export interface NAIVibeData {
   createdAt: number
   importInfo: { model: string; information_extracted: number; strength: number }
 }
-
 export interface NAIVibeReference {
   id: string
   data?: NAIVibeData
   informationExtracted?: number
   strength: number
 }
-
 export type NAIReferenceMode = 'reference' | 'vibe'
-
 export interface NAIReferencePreset {
   id: string
   name: string
@@ -107,9 +99,7 @@ export function getNAIPreciseReferenceVersion(model: string) {
 }
 
 export function getNAIReferenceType(type: unknown, supportsOutfit: boolean): NAIReferenceType {
-  if (type === 'style' || type === 'character&style' || (supportsOutfit && type === 'outfit')) {
-    return type
-  }
+  if (type === 'style' || type === 'character&style' || (supportsOutfit && type === 'outfit')) return type
   return 'character'
 }
 
@@ -150,7 +140,6 @@ export function getEnabledNAIReferencePresetIds(globalIds: unknown, chatIds: unk
   const ids = [globalIds, chatIds].flatMap(value => (Array.isArray(value) ? value : []))
   return [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0))]
 }
-
 export interface ResolvedNAIReferences {
   mode?: NAIReferenceMode
   preciseReferences: NAIPreciseReference[]

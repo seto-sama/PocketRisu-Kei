@@ -5,11 +5,7 @@ import { createBlankChar } from 'src/ts/blankCharacter'
 
 export function convertModuleToCharacter(m: RisuModule): character {
   const char = createBlankChar()
-
-  if (m.mcp) {
-    throw new Error('MCP modules are not supported for character conversion.')
-  }
-
+  if (m.mcp) throw new Error('MCP modules are not supported for character conversion.')
   char.name = m.name
   char.creatorNotes = m.description
   // Clone the lorebook before consuming indicator entries.
@@ -25,7 +21,6 @@ export function convertModuleToCharacter(m: RisuModule): character {
   char.loreExt.risu_imageTagBundleLorebookId = m.imageTagBundleLorebookId
   char.customModuleToggle = m.customModuleToggle || ''
   char.image = m.icon || ''
-
   for (let i = 0; i < char.globalLore.length; i++) {
     const lore = structuredClone(char.globalLore[i])
     if (lore.content.startsWith('@@indicator replace_global_note') || lore.content.startsWith('@@indicator phi')) {
@@ -42,16 +37,13 @@ export function convertModuleToCharacter(m: RisuModule): character {
     if (lore.content.startsWith('@@indicator character_first_message')) {
       const firstMsgContent = lore.content.replace('@@indicator character_first_message', '').trim()
       const fmMatch = firstMsgContent.match(/<FM>([\s\S]*?)<\/FM>/)
-      if (fmMatch) {
-        char.firstMessage = fmMatch[1].trim()
-      }
+      if (fmMatch) char.firstMessage = fmMatch[1].trim()
       const altFmMatches = [...firstMsgContent.matchAll(/<FM_alt>([\s\S]*?)<\/FM_alt>/g)]
       char.alternateGreetings = altFmMatches.map(m => m[1].trim())
       char.globalLore.splice(i, 1)
       i--
     }
   }
-
   return structuredClone(char)
 }
 
@@ -74,7 +66,6 @@ export function convertCharacterToModule(c: character): RisuModule {
   }
   // Clone the lorebook before adding indicator entries.
   mod.lorebook = structuredClone(mod.lorebook || [])
-
   if (c.desc) {
     mod.lorebook.push({
       key: '',
@@ -87,14 +78,12 @@ export function convertCharacterToModule(c: character): RisuModule {
       selective: false,
     })
   }
-
   if (c.firstMessage || (c.alternateGreetings && c.alternateGreetings.length > 0)) {
     let firstMessages = `<FM>\n${c.firstMessage}\n</FM>`
     c.alternateGreetings ??= []
     for (let i = 0; i < c.alternateGreetings.length; i++) {
       firstMessages += `\n<FM_alt>\n${c.alternateGreetings[i]}\n</FM_alt>`
     }
-
     mod.lorebook.push({
       key: '',
       secondkey: '',
@@ -106,7 +95,6 @@ export function convertCharacterToModule(c: character): RisuModule {
       selective: false,
     })
   }
-
   if (c.replaceGlobalNote) {
     mod.lorebook.push({
       key: '',
@@ -119,6 +107,5 @@ export function convertCharacterToModule(c: character): RisuModule {
       selective: false,
     })
   }
-
   return structuredClone(mod)
 }

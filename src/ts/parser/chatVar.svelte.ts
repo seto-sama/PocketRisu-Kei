@@ -6,9 +6,7 @@ import type { Chat } from '../storage/database.svelte'
 export function getChatVar(key: string): string {
   const selectedChar = selIdState.selId
   const char = DBState.db.characters[selectedChar]
-  if (!char) {
-    return ''
-  }
+  if (!char) return ''
   return getChatVarOf(char.chats[getChatPage(char)], key, char.defaultVariables)
 }
 
@@ -20,9 +18,7 @@ export function getChatVarOf(chat: Chat, key: string, defaults = ''): string {
     const findResult = defaultVariables.find(f => {
       return f[0] === key
     })
-    if (findResult) {
-      return findResult[1]
-    }
+    if (findResult) return findResult[1]
     return ''
   }
   return state.toString()

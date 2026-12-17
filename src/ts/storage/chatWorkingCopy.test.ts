@@ -30,7 +30,6 @@ describe('chat working copies', () => {
   it('rejects a missing message ID without changing the live chat during save', () => {
     const chat = room({ message: [{ role: 'user', data: 'missing ID' }] })
     const before = structuredClone(chat)
-
     expect(() => createChatCommitSnapshot('character', chat)).toThrow()
     expect(chat).toEqual(before)
   })
@@ -52,7 +51,6 @@ describe('chat working copies', () => {
     local.message[1] = { chatId: 'generated', role: 'char', data: 'live partial' }
     markChatWorkingCopyDirty('character', 'room', 'input-etag')
     awaitChatGenerationCanonical('character', 'room')
-
     const canonical = structuredClone(base)
     canonical.message[1] = {
       chatId: 'generated',
@@ -62,7 +60,6 @@ describe('chat working copies', () => {
       swipeId: 1,
     }
     const resolved = resolveChatGenerationCanonical('character', local, canonical, 'canonical-etag')
-
     expect(resolved).toEqual(canonical)
   })
 
@@ -82,11 +79,9 @@ describe('chat working copies', () => {
     local.message[1] = { chatId: 'generated', role: 'char', data: 'live partial' }
     markChatWorkingCopyDirty('character', 'room', 'input-etag')
     awaitChatGenerationCanonical('character', 'room')
-
     const canonical = structuredClone(base)
     canonical.message[1] = { chatId: 'generated', role: 'char', data: 'server partial' }
     const resolved = resolveChatGenerationCanonical('character', local, canonical, 'canonical-etag')
-
     expect(resolved.message).toEqual([
       { chatId: 'earlier', role: 'user', data: 'edited locally' },
       { chatId: 'generated', role: 'char', data: 'server partial' },
@@ -120,7 +115,6 @@ describe('chat working copies', () => {
         { chatId: 'generated', role: 'char', data: '' },
       ]
       prepared.isStreaming = true
-
       const preparedInput = prepareChatGenerationInput(reroll ? input.chat : undefined, prepared, {
         messageChatId: 'generated',
         rerollSnapshot: reroll
@@ -135,7 +129,6 @@ describe('chat working copies', () => {
         scriptstate: prepared.scriptstate,
         message: [{ ...base.message[0], data: 'prepared question' }, ...base.message.slice(1)],
       }
-
       const commit = createChatCommitSnapshot('character', preparedInput)
       expect(applyDelta(base, commit.changes)).toEqual(expected)
     },
@@ -159,9 +152,7 @@ describe('chat working copies', () => {
     canonical.scriptstate.$state = '{"turn":2,"days":3}'
     canonical.message.push({ chatId: 'generated', role: 'char', data: 'finished' })
     awaitChatGenerationCanonical('character', 'room')
-
     const merged = resolveChatGenerationCanonical('character', local, canonical, 'completed')
-
     expect(merged.scriptstate).toEqual({ ...canonical.scriptstate, $display: 'compact' })
     expect(merged.message).toEqual(canonical.message)
     expect(applyDelta(canonical, createChatCommitSnapshot('character', merged).changes)).toEqual(merged)
@@ -203,7 +194,6 @@ describe('chat working copies', () => {
       acknowledgeChatCommit(snapshot, 'saved')
       return snapshot
     }
-
     save()
     expect(server).toEqual(initialServer)
     local.scriptstate.$display = 'compact'

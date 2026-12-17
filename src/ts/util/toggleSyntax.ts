@@ -1,52 +1,18 @@
-export type sidebarToggleGroup = {
-  key?: string
-  value?: string
-  type: 'group'
-  children: sidebarToggle[]
-}
-
-export type sidebarToggleGroupEnd = {
-  key?: string
-  value?: string
-  type: 'groupEnd'
-}
-
+export type sidebarToggleGroup = { key?: string; value?: string; type: 'group'; children: sidebarToggle[] }
+export type sidebarToggleGroupEnd = { key?: string; value?: string; type: 'groupEnd' }
 export type sidebarToggle =
   | sidebarToggleGroup
   | sidebarToggleGroupEnd
-  | {
-      key?: string
-      value?: string
-      type: 'caption'
-    }
-  | {
-      key?: string
-      value?: string
-      type: 'divider'
-    }
-  | {
-      key: string
-      value: string
-      type: 'select'
-      options: string[]
-    }
-  | {
-      key: string
-      value: string
-      type: 'text' | 'textarea' | undefined
-      options?: string[]
-    }
+  | { key?: string; value?: string; type: 'caption' }
+  | { key?: string; value?: string; type: 'divider' }
+  | { key: string; value: string; type: 'select'; options: string[] }
+  | { key: string; value: string; type: 'text' | 'textarea' | undefined; options?: string[] }
 
 export function parseToggleSyntax(template: string) {
   try {
-    if (!template) {
-      return []
-    }
-
+    if (!template) return []
     const keyValue: sidebarToggle[] = []
-
     const splited = template.split('\n')
-
     for (const line of splited) {
       const [key, value, type, option] = line.split('=')
       if (type === 'group' || type === 'groupEnd' || type === 'divider') {
@@ -71,7 +37,6 @@ export function parseToggleSyntax(template: string) {
         })
       }
     }
-
     return keyValue
   } catch (error) {
     console.error(error)

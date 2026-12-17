@@ -78,7 +78,6 @@ describe('isTextLikelyDifferentFromUiLanguage', () => {
       '<img src="english-status-panel.png" alt="Date Location Weather Status">',
       '<p>안녕하세요. 오늘도 반가워요.</p>',
     ].join('')
-
     expect(getRenderedTextForLanguageDetection(rendered)).toContain('안녕하세요')
     expect(getRenderedTextForLanguageDetection(rendered)).not.toContain('reasoning')
     expect(getRenderedTextForLanguageDetection(rendered)).not.toContain('Date')

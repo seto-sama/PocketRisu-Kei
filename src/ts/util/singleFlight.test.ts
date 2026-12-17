@@ -9,7 +9,6 @@ it('blocks only the pending key and accepts it again after completion', async ()
   const pending = new Promise<void>(resolve => {
     finish = resolve
   })
-
   run('delete', async () => {
     events.push('started')
     await pending
@@ -20,7 +19,6 @@ it('blocks only the pending key and accepts it again after completion', async ()
   })
   await setImmediate()
   expect(events).toEqual(['started'])
-
   run('delete', () => {
     events.push('duplicate while running')
   })
@@ -29,7 +27,6 @@ it('blocks only the pending key and accepts it again after completion', async ()
   })
   await setImmediate()
   expect(events).toEqual(['started', 'downloaded'])
-
   finish()
   await setImmediate()
   run('delete', () => {

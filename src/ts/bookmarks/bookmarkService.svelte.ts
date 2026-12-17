@@ -7,12 +7,10 @@ import { applyBookmarkCompatibility, stripBookmarkCompatibility } from './bookma
 import type { BookmarkCatalog, BookmarkTarget } from './bookmarkTypes'
 
 const emptyCatalog: BookmarkCatalog = { revision: 0, entries: [] }
-
 let catalog = $state.raw<BookmarkCatalog>(emptyCatalog)
 let keys = $state.raw(new Set<string>())
 let catalogLoading = $state(false)
 let catalogLoaded = false
-
 export const bookmarkState = {
   get catalog() {
     return catalog

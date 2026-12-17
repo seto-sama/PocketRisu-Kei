@@ -10,9 +10,7 @@ describe('public statistics visibility', () => {
   it('clears existing statistics without making a request when hidden', async () => {
     publicStats.current = { dau: 10, yesterdayDau: 9, visits: 15, timezone: 'UTC' }
     const fetchMock = vi.spyOn(globalThis, 'fetch')
-
     await syncPublicStatsVisibility(true)
-
     expect(fetchMock).not.toHaveBeenCalled()
     expect(publicStats.current).toBeNull()
   })
@@ -25,9 +23,7 @@ describe('public statistics visibility', () => {
         headers: { 'content-type': 'application/json' },
       }),
     )
-
     await syncPublicStatsVisibility(false)
-
     expect(fetchMock).toHaveBeenCalledWith('/api/system/public-stats')
     expect(publicStats.current).toEqual(stats)
   })
@@ -39,12 +35,10 @@ describe('public statistics visibility', () => {
         resolveResponse = resolve
       }),
     )
-
     const loading = syncPublicStatsVisibility(false)
     await syncPublicStatsVisibility(true)
     resolveResponse(new Response(JSON.stringify({ dau: 10, yesterdayDau: 9, visits: 15, timezone: 'UTC' })))
     await loading
-
     expect(publicStats.current).toBeNull()
   })
 })

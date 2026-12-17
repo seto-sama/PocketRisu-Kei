@@ -26,13 +26,11 @@ function context(translatorType: Database['translatorType'], htmlTranslation = f
 describe('translation settings', () => {
   it('only offers supported translator engines', () => {
     const values = setting('lang.translatorType').options?.selectOptions?.map(option => option.value)
-
     expect(values).toEqual(['llm', 'google', 'bergamot'])
   })
 
   it('shows combine translation only for Google and non-HTML Bergamot', () => {
     const condition = setting('lang.combineTranslation').condition
-
     expect(condition?.(context('llm'))).toBe(false)
     expect(condition?.(context('google'))).toBe(true)
     expect(condition?.(context('bergamot', false))).toBe(true)

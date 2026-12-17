@@ -17,7 +17,6 @@ import { scanDatabaseContent } from '../storage/scanDatabaseContent'
 import { recordPatchUndo } from '../undo'
 
 export type LLMCacheEntry = { key: string; value: string }
-
 const llmTranslateCache = new Map<string, string>()
 let llmTranslationCacheRevision = 0
 // Keep cache invalidation outside Svelte's global reactive graph: a single
@@ -43,13 +42,7 @@ export function subscribeLLMTranslationCache(listener: (key: string | null, valu
 }
 
 const inFlightLLMCacheReads = new Map<string, Promise<string | null>>()
-
-type PendingLLMCacheRead = {
-  text: string
-  resolve: (value: string | null) => void
-  reject: (reason: unknown) => void
-}
-
+type PendingLLMCacheRead = { text: string; resolve: (value: string | null) => void; reject: (reason: unknown) => void }
 let pendingReads: PendingLLMCacheRead[] = []
 
 function resolveRead(request: PendingLLMCacheRead, entry?: LLMCacheEntry | null) {
@@ -98,7 +91,6 @@ async function storeLLMTranslation(key: string, value: string): Promise<boolean>
   notifyLLMTranslationCacheChanged(key, value)
   return true
 }
-
 type CacheProgress = (processed: number, total: number) => void
 
 function invalidateTranslations() {

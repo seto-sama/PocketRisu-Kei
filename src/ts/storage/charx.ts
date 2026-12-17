@@ -8,7 +8,6 @@ export const isStoredCardAsset = (key: unknown): key is string =>
   typeof key === 'string' && /^assets\/[\w.-]+$/.test(key) && !key.endsWith('/..') && !key.endsWith('/.')
 
 export type CharXEntry = { key: string | null; path: string; metaPath: string }
-
 const categories: Record<string, string[]> = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'unknown'],
   audio: ['mp3', 'wav', 'ogg', 'flac'],

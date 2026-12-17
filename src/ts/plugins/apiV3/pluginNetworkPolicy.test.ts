@@ -61,10 +61,16 @@ describe('authorizePluginRequest', () => {
         providerActive: true,
         method: 'GET',
       }),
-    ).toEqual({ url: 'http://192.168.1.22:5000/v1/models', useServer: true })
+    ).toEqual({
+      url: 'http://192.168.1.22:5000/v1/models',
+      useServer: true,
+    })
     expect(
       authorizePluginRequest('http://localhost:8188/prompt', { ...policy, providerActive: true, method: 'POST' }),
-    ).toEqual({ url: 'http://localhost:8188/prompt', useServer: true })
+    ).toEqual({
+      url: 'http://localhost:8188/prompt',
+      useServer: true,
+    })
   })
 
   it('rejects non-HTTP URLs and embedded credentials', () => {

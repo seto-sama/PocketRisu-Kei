@@ -19,7 +19,6 @@ describe('Escape requests', () => {
       event.preventDefault()
     })
     input.addEventListener('keydown', cancelEdit)
-
     expect(requestEscapeAction()).toBe(true)
     expect(cancelEdit).toHaveBeenCalledOnce()
     expect(cancelEdit.mock.calls[0][0].key).toBe('Escape')
@@ -33,7 +32,6 @@ describe('Escape requests', () => {
   it('recognizes native and contenteditable text entry elements', () => {
     const contenteditable = document.createElement('div')
     contenteditable.contentEditable = 'true'
-
     expect(isTextEntryElement(document.createElement('input'))).toBe(true)
     expect(isTextEntryElement(document.createElement('textarea'))).toBe(true)
     expect(isTextEntryElement(contenteditable)).toBe(true)
@@ -55,7 +53,6 @@ describe('Escape requests', () => {
     first.addEventListener('click', firstClose)
     last.addEventListener('click', lastClose)
     scope.append(first, last)
-
     expect(requestDialogCloseAction(scope)).toBe(true)
     expect(firstClose).not.toHaveBeenCalled()
     expect(lastClose).toHaveBeenCalledOnce()

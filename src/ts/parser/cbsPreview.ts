@@ -7,7 +7,6 @@ export type CBSPreviewReference =
   | { kind: 'toggle'; key: string }
 
 type PreviewDefinition = CBSDefinition & { preview: NonNullable<CBSDefinition['preview']> }
-
 const previewDefinitions = new Map<string, PreviewDefinition>()
 for (const definition of getCBSDefinitions()) {
   if (!definition.preview) continue
@@ -25,7 +24,6 @@ function referenceGroup(reference: CBSPreviewReference): number {
 function getWhenReferences(body: string): CBSPreviewReference[] {
   const parts = body.split('::').slice(1)
   const references: CBSPreviewReference[] = []
-
   for (let index = 0; index < parts.length; index++) {
     const operator = parts[index].toLocaleLowerCase()
     if ((operator === 'tis' || operator === 'tisnot') && parts[index - 1]) {
@@ -34,11 +32,8 @@ function getWhenReferences(body: string): CBSPreviewReference[] {
       references.push({ kind: 'chat', key: parts[index - 1] })
     } else if (operator === 'toggle' && parts[index + 1]) {
       references.push({ kind: 'toggle', key: parts[index + 1] })
-    } else if (operator === 'var' && parts[index + 1]) {
-      references.push({ kind: 'chat', key: parts[index + 1] })
-    }
+    } else if (operator === 'var' && parts[index + 1]) references.push({ kind: 'chat', key: parts[index + 1] })
   }
-
   return references
 }
 
@@ -53,13 +48,11 @@ function canonicalExpression(definition: PreviewDefinition): string {
 export function extractCBSPreviewReferences(text: string): CBSPreviewReference[] {
   const references = new Map<string, { reference: CBSPreviewReference; position: number }>()
   const starts: number[] = []
-
   const add = (reference: CBSPreviewReference, position: number) => {
     const id = referenceId(reference)
     const existing = references.get(id)
     if (!existing || position < existing.position) references.set(id, { reference, position })
   }
-
   for (let index = 0; index < text.length - 1; index++) {
     const pair = text.slice(index, index + 2)
     if (pair === '{{') {
@@ -68,7 +61,6 @@ export function extractCBSPreviewReferences(text: string): CBSPreviewReference[]
       continue
     }
     if (pair !== '}}' || starts.length === 0) continue
-
     const start = starts.pop()!
     const expression = text.slice(start, index + 2)
     const body = expression.slice(2, -2).trim()
@@ -94,14 +86,12 @@ export function extractCBSPreviewReferences(text: string): CBSPreviewReference[]
     }
     index++
   }
-
   for (const match of text.matchAll(/<(user|char|bot)>/gi)) {
     const definition = previewDefinitions.get(match[1].toLocaleLowerCase())
     if (definition?.preview === 'expression') {
       add({ kind: 'expression', expression: canonicalExpression(definition) }, match.index)
     }
   }
-
   return [...references.values()]
     .sort((a, b) => referenceGroup(a.reference) - referenceGroup(b.reference) || a.position - b.position)
     .map(item => item.reference)
@@ -115,9 +105,7 @@ export function applyCBSPreviewValues(
     if (item.expression === '{{char}}') {
       return result.replace(/\{\{\s*(?:char|bot)\s*\}\}|<(?:char|bot)>/gi, () => item.value)
     }
-    if (item.expression === '{{user}}') {
-      return result.replace(/\{\{\s*user\s*\}\}|<user>/gi, () => item.value)
-    }
+    if (item.expression === '{{user}}') return result.replace(/\{\{\s*user\s*\}\}|<user>/gi, () => item.value)
     return result.replaceAll(item.expression, item.value)
   }, text)
 }
