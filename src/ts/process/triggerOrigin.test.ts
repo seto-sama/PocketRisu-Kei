@@ -43,3 +43,20 @@ it('does not restore a deleted trigger target or save over a different chat', as
   expect(state.db.characters[0].chats).toEqual([{ id: 'other', message: [] }])
   expect(state.saved).toEqual([])
 })
+
+it('preserves messages sent while a recovered trigger was finishing', async () => {
+  const original = { chatId: 'first', data: 'scene' }
+  const progress = { chatId: 'progress', data: 'working' }
+  const later = { chatId: 'later', data: 'new message' }
+  const base = { id: 'chat', message: [original, progress] }
+  const result = { ...original, data: 'completed' }
+  state.db.characters = [{ chaId: 'origin', chats: [{ ...base, message: [...base.message, later] }] }]
+
+  await commitTriggerChat(
+    { characterId: 'origin', chatId: 'chat' },
+    { id: 'chat', message: [result] } as never,
+    base as never,
+  )
+
+  expect(state.db.characters[0].chats[0].message).toEqual([result, later])
+})

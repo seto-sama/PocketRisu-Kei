@@ -35,7 +35,8 @@ import {
 } from './revenant/auxiliary'
 import { loadLoreBookV3Prompt } from './lorebook.svelte'
 import { getPersonaPrompt, getUserName, getUserIcon } from '../util'
-import { commitTriggerChat } from './triggerOrigin'
+import { prepareLuaReplayChat, trackLuaMessages } from './revenant/recovery/luaMessages'
+import { commitTriggerChat, resolveTriggerOrigin } from './triggerOrigin'
 import {
   createRevenantOperation,
   isRevenantJobActive,
@@ -73,6 +74,7 @@ interface LuaInvocation {
   character: character | simpleCharacterArgument
   moduleId?: string
   execution?: LuaExecution
+  messageTracker?: ReturnType<typeof trackLuaMessages>
   completedJobIds: Set<string>
   nextCallIndex: number
   core: LuaCoreAdapter
@@ -113,6 +115,11 @@ async function getLuaReplayJob(replayKey: string): Promise<RecoverableAuxiliaryJ
       job.operationContext.replayKey === replayKey,
   )
 }
+async function luaAnchorId(chat: Chat) {
+  const tail = chat.message?.at(-1)
+  return tail?.chatId ?? sha256Hex(`${chat.message?.length ?? 0}:${tail?.role ?? ''}:${tail?.data ?? ''}`)
+}
+
 interface ScriptArgs {
   char?: character | simpleCharacterArgument
   chat?: Chat
@@ -123,7 +130,7 @@ interface ScriptArgs {
   meta?: object
   mode?: string
   moduleId?: string
-  revenantReplayJobIds?: string[]
+  replay?: { context: RevenantLuaLlmOperation; jobIds: string[]; base?: Chat }
 }
 
 export function runScripted(code: string, arg: ScriptArgs) {
@@ -133,7 +140,7 @@ export function runScripted(code: string, arg: ScriptArgs) {
   return queueLua(mode, () => {
     const script = { code, moduleId: arg.moduleId, lowLevelAccess: arg.lowLevelAccess ?? false }
     // Recovery replays the script from its initial state.
-    const slot = arg.revenantReplayJobIds ? undefined : prepareSlots(mode, char.chaId, chat?.id, [script])[0]
+    const slot = arg.replay ? undefined : prepareSlots(mode, char.chaId, chat?.id, [script])[0]
     return executeScript(code, { ...arg, char, chat, mode }, slot)
   })
 }
@@ -155,24 +162,23 @@ async function executeScript(
   let stopSending = false
   const lowLevelAccess = arg.lowLevelAccess ?? false
   let execution: LuaExecution | undefined
-  const completedJobIds = new Set(arg.revenantReplayJobIds)
+  const completedJobIds = new Set(arg.replay?.jobIds)
   if (char.type === 'character' && char.chaId && chat?.id && lowLevelAccess) {
-    const lastMessage = chat.message?.at(-1)
-    const anchorMessageId =
-      lastMessage?.chatId ??
-      (await sha256Hex(
-        new TextEncoder().encode(`${chat.message?.length ?? 0}:${lastMessage?.role ?? ''}:${lastMessage?.data ?? ''}`),
-      ))
-    const codeHash = await sha256Hex(new TextEncoder().encode(code))
+    const anchorMessageId = arg.replay?.context.anchorMessageId ?? (await luaAnchorId(chat))
     const interactionInput =
       (mode === 'onButtonClick' || mode === 'onFormSubmit') && typeof data === 'string' ? { data, meta } : undefined
-    const inputHash = interactionInput
-      ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
-      : undefined
+    let executionKey = arg.replay?.context.executionKey
+    if (!executionKey) {
+      const codeHash = await sha256Hex(code)
+      const inputHash = interactionInput ? await sha256Hex(JSON.stringify([data, meta])) : undefined
+      executionKey = `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`
+    }
     execution = {
       kind: 'lua-llm',
       sessionId: luaSessionId,
-      executionKey: `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`,
+      executionKey,
+      // Further calls made on a replay copy still recover against the same persisted writes.
+      messageWrites: arg.replay?.base ? arg.replay.context.messageWrites : undefined,
       characterId: char.chaId,
       roomId: chat.id,
       mode,
@@ -187,18 +193,21 @@ async function executeScript(
   if (slot) slot.cached = undefined
   let accessKey: string | undefined
   const state = cached ?? (await createScriptEngine())
+  const messageTracker = execution && !execution.messageWrites ? trackLuaMessages() : undefined
   state.current = {
     character: char,
     chat,
     moduleId: arg.moduleId,
     lowLevelAccess,
     execution,
+    messageTracker,
     completedJobIds,
     nextCallIndex: 0,
     core: {
       canSetVariable: key => key === accessKey,
       canMutate: key => mode !== 'editDisplay' && key === accessKey,
       getChat: () => chat,
+      trackMessageWrite: messageTracker?.trackMessageWrite,
       getCharacter: () => {
         const db = getDatabase()
         return db.characters.find(character => character.chaId === char.chaId) ?? (char as character)
@@ -229,7 +238,7 @@ async function executeScript(
     let chatSaved = false
     if (scriptCompleted && execution && completedJobIds.size > 0 && char.type === 'character' && chat?.id) {
       // Save side effects before acknowledging the provider results so recovery can replay safely.
-      chatSaved = await commitTriggerChat({ characterId: char.chaId, chatId: chat.id }, chat)
+      chatSaved = await commitTriggerChat({ characterId: char.chaId, chatId: chat.id }, chat, arg.replay?.base)
       if (!chatSaved) throw new Error(`Revenant Lua target chat not found: ${chat.id}`)
       for (const jobId of completedJobIds) {
         await consumeRecoverableAuxiliaryGeneration(jobId)
@@ -407,9 +416,8 @@ async function initializeScript(state: ScriptEngine, code: string) {
       // Failed or interrupted work has no reliable return value; consume it before retrying.
       await consumeRecoverableAuxiliaryGeneration(existing.jobId)
     }
-    return {
-      operationContext: createRevenantOperation({ ...execution, replayKey, callIndex }),
-    }
+    const messageWrites = execution.messageWrites ?? (await current.messageTracker?.snapshot(current.chat))
+    return { operationContext: createRevenantOperation({ ...execution, replayKey, callIndex, messageWrites }) }
   }
   const completeRevenantLuaCall = async (operationContext: RevenantLuaLlmOperation | undefined): Promise<boolean> => {
     if (!operationContext) return true
@@ -614,6 +622,7 @@ export async function recoverRevenantLuaJobsForChat(
     for (const job of jobs) {
       const context = job.operationContext
       const group = grouped.get(context.executionKey) ?? { context, jobIds: [] }
+      if (context.callIndex > group.context.callIndex) group.context = context
       group.jobIds.push(job.jobId)
       grouped.set(context.executionKey, group)
     }
@@ -632,20 +641,19 @@ export async function recoverRevenantLuaJobsForChat(
         }
         continue
       }
-      const anchorExists = chat.message.some(message => message?.chatId === context.anchorMessageId)
-      if (!anchorExists && chat.message.at(-1)?.chatId) {
-        // Removed or replaced triggering messages invalidate old script results.
-        continue
-      }
+      const origin = resolveTriggerOrigin({ characterId: char.chaId, chatId: chat.id })
+      if (!origin) break
+      const replay = await prepareLuaReplayChat(origin.chat, context)
+      if (!replay || (await luaAnchorId(replay.chat)) !== context.anchorMessageId) continue
       await runScripted(context.code, {
         char,
-        chat,
+        chat: replay.chat,
         lowLevelAccess: context.lowLevelAccess,
         data: context.data,
         meta: context.meta,
         moduleId: context.moduleId,
         mode: context.mode,
-        revenantReplayJobIds: jobIds,
+        replay: { context, jobIds, base: replay.base },
       })
       recovered += 1
     }

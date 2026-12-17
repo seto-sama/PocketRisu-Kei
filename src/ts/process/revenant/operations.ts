@@ -38,6 +38,7 @@ export interface RevenantLuaLlmOperation {
   data?: string
   meta?: object
   moduleId?: string
+  messageWrites?: { chatId: string; before?: { role: 'user' | 'char'; data: string }; afterHash: string }[]
   anchorMessageId: string
   callIndex: number
 }

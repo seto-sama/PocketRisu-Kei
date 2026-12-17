@@ -455,3 +455,60 @@ it('does not replay a button while its image is pending', async () => {
   expect(state.image).toHaveBeenCalledTimes(1)
   expect(chat.message).toHaveLength(2)
 })
+
+it.each(['saved', 'unsaved', 'edited', 'appended'])(
+  'recovers a button with %s pre-request messages',
+  async scenario => {
+    const { runLuaInteractionTrigger, recoverRevenantLuaJobsForChat } = await import('./scriptings')
+    const chat = { id: 'progress-' + scenario, message: [{ role: 'char', data: 'scene', chatId: 'start' }] }
+    const code = `onButtonClick = async(function(id, key)
+        local text = getChat(id, 0).data .. '!'
+        setChat(id, 0, text)
+        addChat(id, 'user', 'working')
+        local response = axLLM(id, {{ role = 'user', content = text }})
+        assert(response.success)
+        setChat(id, 0, text .. response.result)
+        removeChat(id, -1)
+    end)`
+    const character = {
+      type: 'character',
+      chaId: 'artist',
+      lowLevelAccess: true,
+      chats: [chat],
+      triggerscript: [{ effect: [{ type: 'triggerlua', code }] }],
+    }
+    state.db.characters = [character]
+    let saved = structuredClone(chat)
+    state.request.mockImplementationOnce(async options => {
+      if (scenario !== 'unsaved') saved = structuredClone(chat)
+      state.jobs.push({
+        jobId: 'description',
+        status: 'generated',
+        operationContext: options.revenantOperationContext,
+        projection: { content: 'landscape' },
+      })
+      throw new Error('page disconnected')
+    })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await runLuaInteractionTrigger('button', character as never, 'draw', chat as never)
+    } finally {
+      errors.mockRestore()
+    }
+    if (scenario === 'edited') saved.message[0].data = 'manual edit'
+    if (scenario === 'appended') saved.message.push({ role: 'user', data: 'later', chatId: 'new' })
+    character.chats[0] = saved
+    const before = structuredClone(saved)
+    const recovered = await recoverRevenantLuaJobsForChat(character as never, saved as never)
+    expect(state.request).toHaveBeenCalledTimes(1)
+    if (scenario === 'edited' || scenario === 'appended') {
+      expect(recovered).toBe(0)
+      expect(character.chats[0]).toEqual(before)
+      expect(state.consume).not.toHaveBeenCalled()
+    } else {
+      expect(recovered).toBe(1)
+      expect(character.chats[0].message.map(message => message.data)).toEqual(['scene!landscape'])
+      expect(state.consume).toHaveBeenCalledExactlyOnceWith('description')
+    }
+  },
+)

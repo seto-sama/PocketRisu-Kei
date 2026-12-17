@@ -16,6 +16,7 @@ export type LuaCoreAdapter = {
   getGlobalVar: (key: string) => string
   stop: () => void
   render: (value: string) => string
+  trackMessageWrite?: (message: LuaCoreMessage, added: boolean) => void
   markCharacterMutation?: (field: keyof LuaCoreCharacter, value: string) => void
 }
 export type LuaApiHandler = (...args: unknown[]) => unknown
@@ -151,13 +152,17 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
     const adapter = getAdapter()
     if (!adapter.canMutate(String(accessKey))) return
     const message = adapter.getChat().message.at(Number(index))
-    if (message) setMessageContent(message, String(value ?? ''))
+    if (!message) return
+    adapter.trackMessageWrite?.(message, false)
+    setMessageContent(message, String(value ?? ''))
   })
   declare('setChatRole', (accessKey, index, role) => {
     const adapter = getAdapter()
     if (!adapter.canMutate(String(accessKey))) return
     const message = adapter.getChat().message.at(Number(index))
-    if (message) message.role = normalizeRole(role)
+    if (!message) return
+    adapter.trackMessageWrite?.(message, false)
+    message.role = normalizeRole(role)
   })
   declare('cutChat', (accessKey, start, end) => {
     const adapter = getAdapter()
@@ -174,25 +179,16 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
       applyScriptMessageDeletion(chat, remaining)
     }
   })
-  declare('addChat', (accessKey, role, value) => {
+  function insertMessage(accessKey: unknown, role: unknown, value: unknown, index?: number) {
     const adapter = getAdapter()
-    if (adapter.canMutate(String(accessKey))) {
-      adapter.getChat().message.push(ensureMessageId({ role: normalizeRole(role), data: String(value ?? '') }))
-    }
-  })
-  declare('insertChat', (accessKey, index, role, value) => {
-    const adapter = getAdapter()
-    if (adapter.canMutate(String(accessKey))) {
-      adapter.getChat().message.splice(
-        Number(index),
-        0,
-        ensureMessageId({
-          role: normalizeRole(role),
-          data: String(value ?? ''),
-        }),
-      )
-    }
-  })
+    if (!adapter.canMutate(String(accessKey))) return
+    const messages = adapter.getChat().message
+    const message = ensureMessageId({ role: normalizeRole(role), data: String(value ?? '') })
+    adapter.trackMessageWrite?.(message, true)
+    messages.splice(index ?? messages.length, 0, message)
+  }
+  declare('addChat', (accessKey, role, value) => insertMessage(accessKey, role, value))
+  declare('insertChat', (accessKey, index, role, value) => insertMessage(accessKey, role, value, Number(index)))
   declare('getChatLength', () => getAdapter().getChat().message.length)
   declare('getFullChatMain', (_accessKey, asTable) => {
     const view = getAdapter().getChat().message.map(luaMessageView)
