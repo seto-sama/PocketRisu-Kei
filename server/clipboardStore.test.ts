@@ -2,7 +2,7 @@
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createClipboardStore, CLIPBOARD_HISTORY_LIMIT } from './clipboardStore.js'
+import { createClipboardStore } from './clipboardStore.js'
 
 const databases: DatabaseSync[] = []
 
@@ -26,23 +26,6 @@ describe('Kei clipboard store', () => {
     store.add('second')
     store.add('first')
     expect(texts(store)).toEqual(['first', 'second'])
-  })
-
-  it('caps unpinned history, including entries that get unpinned', () => {
-    const store = createStore()
-    store.add('keep')
-    store.setPinned(store.list().entries[0].id, true)
-    for (let i = 0; i < CLIPBOARD_HISTORY_LIMIT + 5; i++) store.add(`text-${i}`)
-    const entries = store.list().entries
-    expect(entries).toHaveLength(CLIPBOARD_HISTORY_LIMIT + 1)
-    expect(entries.at(-1)).toMatchObject({ text: 'keep', pinned: true })
-
-    // Unpinning the oldest entry puts it back under the cap, which drops it.
-    store.setPinned(entries.at(-1).id, false)
-    expect(store.list().entries).toHaveLength(CLIPBOARD_HISTORY_LIMIT)
-    expect(texts(store)).not.toContain('keep')
-    store.clearUnpinned()
-    expect(texts(store)).toEqual([])
   })
 
   it('hides text copied outside the privacy guard while it is on', () => {

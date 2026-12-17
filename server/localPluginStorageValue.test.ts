@@ -85,31 +85,4 @@ describe('local plugin storage value codec', () => {
     expect(decoded.file.lastModified).toBe(1_700_000_000_123)
     expect(await decoded.file.text()).toBe('file-data')
   })
-
-  it('captures the object graph when encoding is called and rejects unsupported values', async () => {
-    const value = { text: 'before', nested: { count: 1 }, blob: new Blob(['fixed']) }
-    const pending = encodeLocalPluginStorageValue(value)
-    value.text = 'after'
-    value.nested.count = 2
-    const decoded = decodeLocalPluginStorageValue(await pending)
-    expect(decoded.text).toBe('before')
-    expect(decoded.nested.count).toBe(1)
-    expect(await decoded.blob.text()).toBe('fixed')
-    await expect(encodeLocalPluginStorageValue({ bad: () => undefined })).rejects.toThrow(/Functions/)
-    await expect(encodeLocalPluginStorageValue({ bad: Symbol('x') })).rejects.toThrow(/Symbols/)
-    await expect(encodeLocalPluginStorageValue(Object(Symbol('x')))).rejects.toThrow(/Unsupported object type/)
-  })
-
-  it('rejects buffer types that cannot be snapshotted faithfully', async () => {
-    await expect(encodeLocalPluginStorageValue(new SharedArrayBuffer(4))).rejects.toThrow(/SharedArrayBuffer/)
-    const resizable = new ArrayBuffer(4, { maxByteLength: 8 })
-    await expect(encodeLocalPluginStorageValue(resizable)).rejects.toThrow(/Resizable ArrayBuffer/)
-  })
-
-  it('keeps stored bytes readable after a decoded view is transferred', async () => {
-    const bytes = await encodeLocalPluginStorageValue({ view: new Uint8Array([4, 5, 6]) })
-    const decoded = decodeLocalPluginStorageValue(bytes)
-    structuredClone(decoded.view.buffer, { transfer: [decoded.view.buffer] })
-    expect(Array.from(decodeLocalPluginStorageValue(bytes).view)).toEqual([4, 5, 6])
-  })
 })

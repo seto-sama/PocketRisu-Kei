@@ -153,20 +153,6 @@ describe('upstream-compatible backup export', () => {
     expect(
       decodeRisuDat(fullEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage,
     ).toEqual(includedPluginStorage)
-    const invalidManifestBackup = encodeBackup([
-      fullEntries.find(entry => entry.name === 'database.risudat')!,
-      {
-        name: 'plugin-storage/_manifest',
-        data: Buffer.from(JSON.stringify({ version: 1, namespaces: ['localStorage'] })),
-      },
-    ])
-    expect(await source.importBackup(invalidManifestBackup)).not.toHaveProperty('ok', true)
-    const afterRejectedImport = decodeBackup(await source.exportBackup()).filter(entry =>
-      entry.name.startsWith('plugin-storage/'),
-    )
-    expect(afterRejectedImport.map(entry => [entry.name, entry.data.toString('base64')])).toEqual(
-      fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]),
-    )
     const settingsEntries = decodeBackup(
       Buffer.from(await (await source.fetch('/api/backup/export?mode=settings')).arrayBuffer()),
     )

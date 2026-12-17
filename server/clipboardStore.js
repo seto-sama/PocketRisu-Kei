@@ -73,4 +73,4 @@ function createClipboardStore(db) {
   return { list, add, setPinned, remove, clearUnpinned }
 }
 
-export { createClipboardStore, CLIPBOARD_HISTORY_LIMIT, CLIPBOARD_TEXT_LIMIT }
+export { createClipboardStore, CLIPBOARD_TEXT_LIMIT }

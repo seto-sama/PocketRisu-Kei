@@ -1,77 +1,39 @@
 import path from 'node:path'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
 const BACKUP_NOTES_FILENAME = '.risu-backup-notes.json'
 const BACKUP_NOTE_MAX_LENGTH = 200
 
-function notesPath(directory) {
-  return path.join(directory, BACKUP_NOTES_FILENAME)
-}
-
 function normalizeBackupNote(value) {
-  if (typeof value !== 'string') return ''
-  return value.trim().slice(0, BACKUP_NOTE_MAX_LENGTH)
-}
-
-function backupNoteKey(kind, id) {
-  return `${kind}:${id}`
+  return typeof value === 'string' ? value.trim().slice(0, BACKUP_NOTE_MAX_LENGTH) : ''
 }
 
 function readBackupNotes(directory) {
   try {
-    const parsed = JSON.parse(readFileSync(notesPath(directory), 'utf-8'))
-    if (!parsed || parsed.version !== 1 || typeof parsed.notes !== 'object' || Array.isArray(parsed.notes)) return {}
-    const notes = {}
-    for (const [key, value] of Object.entries(parsed.notes)) {
-      const note = normalizeBackupNote(value)
-      if (note) notes[key] = note
-    }
-    return notes
+    return JSON.parse(readFileSync(path.join(directory, BACKUP_NOTES_FILENAME), 'utf-8')).notes ?? {}
   } catch {
     return {}
   }
 }
 
-function writeBackupNotes(directory, notes) {
-  mkdirSync(directory, { recursive: true })
-  const target = notesPath(directory)
-  const temporary = `${target}.${process.pid}.tmp`
-  try {
-    writeFileSync(temporary, JSON.stringify({ version: 1, notes }, null, 2) + '\n', 'utf-8')
-    renameSync(temporary, target)
-  } finally {
-    if (existsSync(temporary)) unlinkSync(temporary)
-  }
-}
-
 function getBackupNote(notes, kind, id) {
-  return normalizeBackupNote(notes[backupNoteKey(kind, id)])
+  return notes[`${kind}:${id}`] ?? ''
 }
 
 function setBackupNote(directory, kind, id, value) {
   const notes = readBackupNotes(directory)
-  const key = backupNoteKey(kind, id)
   const note = normalizeBackupNote(value)
-  if (note) notes[key] = note
-  else delete notes[key]
-  writeBackupNotes(directory, notes)
+  if (note) notes[`${kind}:${id}`] = note
+  else delete notes[`${kind}:${id}`]
+  mkdirSync(directory, { recursive: true })
+  const target = path.join(directory, BACKUP_NOTES_FILENAME)
+  writeFileSync(`${target}.tmp`, JSON.stringify({ version: 1, notes }, null, 2) + '\n', 'utf-8')
+  renameSync(`${target}.tmp`, target)
   return note
 }
 
 function deleteBackupNote(directory, kind, id) {
-  const notes = readBackupNotes(directory)
-  const key = backupNoteKey(kind, id)
-  if (!(key in notes)) return
-  delete notes[key]
-  writeBackupNotes(directory, notes)
+  if (getBackupNote(readBackupNotes(directory), kind, id)) setBackupNote(directory, kind, id, '')
 }
 
-export {
-  BACKUP_NOTE_MAX_LENGTH,
-  BACKUP_NOTES_FILENAME,
-  deleteBackupNote,
-  getBackupNote,
-  normalizeBackupNote,
-  readBackupNotes,
-  setBackupNote,
-}
+export { deleteBackupNote, getBackupNote, normalizeBackupNote, readBackupNotes, setBackupNote }

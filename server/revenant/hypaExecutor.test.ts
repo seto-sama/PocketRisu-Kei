@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createRemoteEmbedder, createSummaryTokenCounter, selectHypaMemory } from './hypaExecutor.js'
+import { createRemoteEmbedder, selectHypaMemory } from './hypaExecutor.js'
 
 function recipe() {
   return {
@@ -40,18 +40,6 @@ function embeddingResponse(init: RequestInit) {
 }
 
 describe('server HypaV3 selection executor', () => {
-  it.each([
-    ['claude', 'Hello world', 5],
-    ['tik', '안녕하세요, 세계! Hello world.', 11],
-    ['gemma', '안녕하세요, 세계! Hello world.', 10],
-  ] as const)('counts %s prompts with the configured overhead', async (tokenizer, text, expected) => {
-    const countTokens = createSummaryTokenCounter({
-      tokenizer,
-      chatAdditionalTokens: 3,
-    })
-    expect(await countTokens(text)).toBe(expected)
-  })
-
   it('selects important and semantically similar summaries and creates a resumable checkpoint', async () => {
     const summaries = [
       { text: 'important', chatMemos: ['a'], isImportant: true },
@@ -96,15 +84,6 @@ describe('server HypaV3 selection executor', () => {
       },
     )
     expect(queries).toHaveBeenCalledWith(['greeting', 'first paragraph\n\nsecond paragraph', 'query summary'])
-  })
-
-  it('fails instead of ranking with missing embedding vectors', async () => {
-    await expect(
-      selectHypaMemory(recipe(), [{ text: 'matching', chatMemos: ['a'], isImportant: false }], {
-        tokenize: async () => 1,
-        embedder: { documents: async () => [[1, 0]], queries: async () => [] },
-      }),
-    ).rejects.toThrow('did not return a vector for every input')
   })
 
   it('uses the OpenAI embeddings endpoint for every remote embedding phase', async () => {

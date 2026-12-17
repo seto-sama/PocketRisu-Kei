@@ -3,7 +3,6 @@ import { migrateLogDatabases, migrateSystemLogSchema, migrateRequestLogSchemas }
 import fs from 'node:fs'
 import path from 'node:path'
 import { createScriptStore } from './requestScripts.js'
-import { scheduleMigrationCleanup } from '../migrations/fileMigration.js'
 import { getSaveDir } from '../saveDir.js'
 
 const saveDir = getSaveDir()
@@ -89,6 +88,5 @@ migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDatabase })
 const systemDb = openSystemDatabase(saveDir)
 const requestDb = openRequestDatabase(saveDir)
 const scriptStore = createScriptStore(requestDb)
-scheduleMigrationCleanup(saveDir)
 
 export { systemDb, requestDb, scriptStore }

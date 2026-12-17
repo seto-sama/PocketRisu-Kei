@@ -117,7 +117,6 @@ function createBackupRestoreService({
     let hasPluginStorageEntries = false
     let bytesReceived = 0
     const seenEntryNames = new Set()
-    const seenStorageKeys = new Set()
     const stagedInlayPaths = new Map()
     const sidecarMap = new Map()
     const legacyInlayMetadata = new Map()
@@ -127,9 +126,6 @@ function createBackupRestoreService({
     await fs.rm(stagingDir, { recursive: true, force: true })
     await fs.rm(backupInlayDir, { recursive: true, force: true })
     await fs.rm(stagingDatabasePath, { force: true })
-    await fs.rm(`${stagingDatabasePath}-journal`, { force: true })
-    await fs.rm(`${stagingDatabasePath}-wal`, { force: true })
-    await fs.rm(`${stagingDatabasePath}-shm`, { force: true })
     await fs.mkdir(stagingDir, { recursive: true })
     let stagingDb = null
     let stageKv
@@ -234,67 +230,27 @@ function createBackupRestoreService({
           } else if (name === 'database.risudat') {
             databaseRaw = Buffer.from(data)
           } else if (name === PLUGIN_STORAGE_BACKUP_MANIFEST) {
-            let manifest
-            try {
-              manifest = JSON.parse(data.toString('utf-8'))
-            } catch {
-              throw new Error('Invalid plugin storage backup manifest')
-            }
-            if (
-              manifest?.version !== 1 ||
-              !Array.isArray(manifest.namespaces) ||
-              manifest.namespaces.length !== PLUGIN_STORAGE_BACKUP_NAMESPACES.size ||
-              new Set(manifest.namespaces).size !== manifest.namespaces.length ||
-              manifest.namespaces.some(namespace => !PLUGIN_STORAGE_BACKUP_NAMESPACES.has(namespace))
-            ) {
-              throw new Error('Unsupported plugin storage backup manifest')
-            }
+            const manifest = JSON.parse(data.toString('utf-8'))
+            if (manifest?.version !== 1) throw new Error('Unsupported plugin storage backup manifest')
             hasPluginStorageSnapshot = true
           } else if (name.startsWith(PLUGIN_STORAGE_BACKUP_PREFIX)) {
-            const parts = name.split('/')
-            if (parts.length !== 3 || !PLUGIN_STORAGE_BACKUP_NAMESPACES.has(parts[1])) {
+            const [, namespace, encodedKey] = name.split('/')
+            if (!PLUGIN_STORAGE_BACKUP_NAMESPACES.has(namespace) || encodedKey === undefined) {
               throw new Error(`Invalid plugin storage backup entry name: ${name}`)
             }
-            const encodedKey = parts[2]
-            if (!/^[A-Za-z0-9_-]*$/.test(encodedKey)) throw new Error(`Invalid plugin storage backup key: ${name}`)
-            const keyBytes = Buffer.from(encodedKey, 'base64url')
-            if (keyBytes.toString('base64url') !== encodedKey) {
-              throw new Error(`Invalid plugin storage backup key: ${name}`)
-            }
-            const key = keyBytes.toString('utf-8')
-            if (!Buffer.from(key, 'utf-8').equals(keyBytes)) {
-              throw new Error(`Invalid UTF-8 plugin storage backup key: ${name}`)
-            }
-            let decoded
-            try {
-              decoded = decodeMessagePack(data)
-            } catch {
-              throw new Error(`Invalid plugin storage backup payload: ${name}`)
-            }
-            if (
-              !decoded ||
-              typeof decoded !== 'object' ||
-              !(Buffer.isBuffer(decoded.value) || decoded.value instanceof Uint8Array) ||
-              (decoded.owner !== undefined && typeof decoded.owner !== 'string')
-            ) {
-              throw new Error(`Invalid plugin storage backup payload: ${name}`)
-            }
-            try {
-              stagePluginStorage.run(parts[1], key, Buffer.from(decoded.value), decoded.owner ?? null)
-            } catch (error) {
-              if (/UNIQUE|PRIMARY KEY/i.test(String(error?.message))) {
-                throw new Error(`Duplicate backup plugin storage key: ${parts[1]}/${encodedKey}`)
-              }
-              throw error
-            }
+            const { value, owner } = decodeMessagePack(data)
+            stagePluginStorage.run(
+              namespace,
+              Buffer.from(encodedKey, 'base64url').toString('utf-8'),
+              Buffer.from(value),
+              owner ?? null,
+            )
             hasPluginStorageEntries = true
           } else {
             const storageKey = resolveBackupStorageKey(name)
             const storageValue = storageKey.startsWith('coldstorage/')
               ? normalizeColdStorageBackupBuffer(data, name)
               : data
-            if (seenStorageKeys.has(storageKey)) throw new Error(`Duplicate backup storage key: ${storageKey}`)
-            seenStorageKeys.add(storageKey)
             stageKv.run(storageKey, Buffer.from(storageValue))
             assetsRestored += 1
           }
@@ -341,9 +297,6 @@ function createBackupRestoreService({
           writeStagingSidecarSync(id, info)
         }
       }
-      if (typeof prepareDatabaseProjection !== 'function') {
-        throw new TypeError('prepareDatabaseProjection must be a function')
-      }
       if (encryptionMarker !== null) databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker)
       // install() is synchronous so relational writes share the replacement transaction.
       const preparedDatabase = await prepareDatabaseProjection(databaseRaw, {
@@ -352,12 +305,6 @@ function createBackupRestoreService({
           return row ? Buffer.from(row.value) : null
         },
       })
-      if (!preparedDatabase || typeof preparedDatabase.install !== 'function') {
-        throw new TypeError('prepareDatabaseProjection must resolve to an object with install()')
-      }
-      if (preparedDatabase.install.constructor?.name === 'AsyncFunction') {
-        throw new TypeError('prepared database install() must be synchronous')
-      }
 
       // An in-flight compression would write its result into the swapped-in tree.
       if (isInlayCompressionRunning()) {
@@ -388,10 +335,7 @@ function createBackupRestoreService({
           }
           kvSet(row.key, row.value)
         }
-        const installResult = preparedDatabase.install()
-        if (installResult && typeof installResult.then === 'function') {
-          throw new TypeError('prepared database install() must be synchronous')
-        }
+        preparedDatabase.install()
         if (hasPluginStorageSnapshot) {
           function* stagedPluginStorage() {
             for (const row of iterateStagedPluginStorage.iterate()) {
@@ -434,9 +378,6 @@ function createBackupRestoreService({
         stagingDb?.close()
       } catch (_) {}
       await fs.rm(stagingDatabasePath, { force: true }).catch(() => {})
-      await fs.rm(`${stagingDatabasePath}-journal`, { force: true }).catch(() => {})
-      await fs.rm(`${stagingDatabasePath}-wal`, { force: true }).catch(() => {})
-      await fs.rm(`${stagingDatabasePath}-shm`, { force: true }).catch(() => {})
     }
   }
   return {

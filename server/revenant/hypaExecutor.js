@@ -221,4 +221,4 @@ async function selectHypaMemory(recipe, summaries, deps = {}) {
   }
 }
 
-export { REMOTE_HYPA_MODELS, createRemoteEmbedder, createSummaryTokenCounter, selectHypaMemory }
+export { REMOTE_HYPA_MODELS, createRemoteEmbedder, selectHypaMemory }
