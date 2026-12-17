@@ -58,12 +58,16 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     id: 'display.customBackground',
     type: 'custom',
     componentId: 'CustomBackgroundToggle',
+    labelKey: 'useCustomBackground',
+    helpKey: 'customBackground',
     condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
     keywords: ['custom', 'background'],
   },
   {
     id: 'display.textScreenColor',
     type: 'custom',
+    labelKey: 'textBackgrounds',
+    helpKey: 'textScreenColor',
     componentId: 'NullableTextColorToggle',
     componentProps: {
       field: 'textScreenColor',
@@ -106,12 +110,16 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
     id: 'display.colorScheme',
     type: 'custom',
     componentId: 'ColorSchemeSelect',
+    labelKey: 'colorScheme',
+    helpKey: 'colorScheme',
     keywords: ['color', 'scheme', 'theme'],
   },
   {
     id: 'display.customColorScheme',
     type: 'custom',
     componentId: 'CustomColorSchemeEditor',
+    labelKey: 'darkMode',
+    helpKey: 'darkMode',
     keywords: ['custom', 'color', 'scheme'],
   },
 ]
@@ -243,6 +251,8 @@ export const displayOtherChatItems: SettingItem[] = [
   {
     id: 'display.textBorder',
     type: 'custom',
+    labelKey: 'textBorder',
+    helpKey: 'textBorder',
     componentId: 'NullableTextColorToggle',
     componentProps: {
       field: 'textBorderColor',

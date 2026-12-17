@@ -74,6 +74,8 @@ export const languageSettingsItems: SettingItem[] = [
     id: 'lang.llmPresets',
     type: 'custom',
     componentId: 'TranslatorPresetSettings',
+    labelKey: 'presets',
+    helpKey: 'translatorPreset',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
   },
   {

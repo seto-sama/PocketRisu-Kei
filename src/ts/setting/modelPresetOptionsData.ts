@@ -38,11 +38,13 @@ export const modelPresetRegistryOptionsItems: SettingItem[] = [
     id: 'modelPreset.registryRefresh',
     type: 'custom',
     componentId: 'ModelRegistryRefresh',
+    labelKey: 'registryRefresh',
   },
   {
     id: 'modelPreset.providerFilter',
     type: 'custom',
     componentId: 'ModelProviderFilter',
+    labelKey: 'modelProviderFilter',
   },
   {
     id: 'modelPreset.visibilityLevel',

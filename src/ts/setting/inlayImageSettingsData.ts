@@ -44,6 +44,8 @@ export const inlayImageSettingsItems: SettingItem[] = [
     id: 'inlay.compress',
     type: 'custom',
     componentId: 'InlayCompressButton',
+    labelKey: 'inlayCompressAll',
+    helpKey: 'inlayCompressAllDesc',
     condition: ({ db }) => db.inlayImageCompression,
   },
 ]

@@ -312,9 +312,9 @@ function scrollToSettingAnchor(itemId: string, attempt = 0): void {
   const element = document.querySelector<HTMLElement>(`[data-setting-id="${escaped}"]`)
   if (element) {
     element.scrollIntoView({ block: 'center' })
-    element.animate?.([{ boxShadow: '0 0 0 3px var(--risu-theme-primary)' }, { boxShadow: '0 0 0 3px transparent' }], {
-      duration: 1600,
-      easing: 'ease-out',
-    })
+    // Reading layout between the two restarts the glow when the same setting is opened again.
+    element.removeAttribute('data-setting-highlight')
+    void element.offsetWidth
+    element.setAttribute('data-setting-highlight', '')
   } else if (attempt < 40) requestAnimationFrame(() => scrollToSettingAnchor(itemId, attempt + 1))
 }

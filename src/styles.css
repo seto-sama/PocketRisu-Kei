@@ -510,6 +510,12 @@ body {
   --FontColorQuote1: #8c8d93;
   --FontColorQuote2: #8c8d93;
   --risu-animation-duration-multiplier: 1;
+  --risu-glow-gradient: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--risu-theme-primary) 16%, transparent) 0%,
+    color-mix(in srgb, var(--risu-theme-primary) 7%, transparent) 45%,
+    transparent 100%
+  );
   --risu-duration-fast: calc(150ms * var(--risu-animation-duration-multiplier));
   --risu-theme-lightbg: #282a36;
   --risu-theme-darkbg: #21222c;
@@ -869,6 +875,41 @@ html {
 .x-risu-risu-inlay-image img:focus-visible {
   outline: 2px solid var(--risu-theme-primary);
   outline-offset: 3px;
+}
+
+/* Marks the setting a search result or link jumped to, glowing up from its bottom divider. */
+[data-setting-highlight] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-setting-highlight]::after {
+  content: '';
+  position: absolute;
+  /* The visible divider is the next row's top border. */
+  inset: 0 0 -1px;
+  z-index: -1;
+  pointer-events: none;
+  border-bottom: 2px solid var(--risu-theme-primary);
+  background: var(--risu-glow-gradient) bottom / 100% 100% no-repeat;
+  box-shadow: inset 0 -8px 12px -8px color-mix(in srgb, var(--risu-theme-primary) 38%, transparent);
+  animation: risu-setting-glow calc(2s * var(--risu-animation-duration-multiplier)) ease-out both;
+}
+
+@keyframes risu-setting-glow {
+  0% {
+    opacity: 0;
+    background-size: 100% 0%;
+  }
+  8%,
+  55% {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+  100% {
+    opacity: 0;
+    background-size: 100% 100%;
+  }
 }
 
 /* Hidden-image SVGs have no intrinsic size; zero-specificity defaults yield to card dimensions. */

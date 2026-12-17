@@ -910,12 +910,7 @@
 
   .sidebar-mode-button.active {
     color: var(--risu-theme-maintext);
-    background: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--risu-theme-primary) 16%, transparent) 0%,
-      color-mix(in srgb, var(--risu-theme-primary) 7%, transparent) 45%,
-      transparent 100%
-    );
+    background: var(--risu-glow-gradient);
   }
 
   .sidebar-mode-button.active::after {

@@ -70,8 +70,20 @@ export const advancedSettingsItems: SettingItem[] = [
   setting('check', 'returnCSSError', { id: 'adv.cssErr', onChange: invalidateDisplay }),
   setting('check', 'rememberToolUsage', { id: 'adv.toolUsage' }),
   setting('check', 'simplifiedToolUse', { id: 'adv.simpleTool' }),
-  { type: 'custom', id: 'adv.banChar', componentId: 'BanCharacterSetSettings' },
-  { type: 'custom', id: 'adv.privacyGuard', componentId: 'PrivacyGuardToggle', labelKey: 'privacyGuardMode' },
+  {
+    type: 'custom',
+    id: 'adv.banChar',
+    componentId: 'BanCharacterSetSettings',
+    labelKey: 'banCharacterset',
+    helpKey: 'banCharacterset',
+  },
+  {
+    type: 'custom',
+    id: 'adv.privacyGuard',
+    componentId: 'PrivacyGuardToggle',
+    labelKey: 'privacyGuardMode',
+    helpKey: 'privacyGuardMode',
+  },
   {
     id: 'adv.privacyGuardIdleLock',
     type: 'number',
