@@ -15,26 +15,21 @@ export function textResult(text: string): RPCToolCallTextContent[] {
   return [{ type: 'text', text }]
 }
 
-export class MCPClientLike {
-  url: string
+export abstract class MCPClientLike {
   serverInfo: MCPClient['serverInfo']
-  constructor(url: string) {
-    this.url = url
+  constructor(name: string, instructions: string, version = '1.0.0') {
     this.serverInfo = {
       protocolVersion: '2025-03-26',
       capabilities: { tools: {} },
-      serverInfo: { name: 'Internal Tool', version: '1.0.0' },
+      serverInfo: { name, version },
+      instructions,
     }
   }
   async checkHandshake() {
     return this.serverInfo
   }
-  async getToolList(): Promise<MCPTool[]> {
-    return []
-  }
-  async callTool(toolName: string, _args: unknown): Promise<RPCToolCallContent[]> {
-    return textResult(`Tool ${toolName} not implemented`)
-  }
+  abstract getToolList(): Promise<MCPTool[]>
+  abstract callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]>
   destroy() {
     // No cleanup needed for internal tools
   }

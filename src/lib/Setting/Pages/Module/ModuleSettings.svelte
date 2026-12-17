@@ -27,7 +27,7 @@
   } from '@lucide/svelte'
   import { alertConfirm, alertError, alertSelect, notifySuccess } from 'src/ts/alert.svelte'
   import Input from '../../../UI/components/Input.svelte'
-  import { builtInMCPIds, importMCPModule, type BuiltInMCPId } from 'src/ts/process/mcp/mcp'
+  import { builtInMCPs, importMCPModule } from 'src/ts/process/mcp/mcp'
   import { convertModuleToCharacter } from 'src/ts/interchangeability'
   import { checkCharOrder, requestImmediateSave } from 'src/ts/globalApi.svelte'
   import { getCharImage } from 'src/ts/characters'
@@ -65,7 +65,7 @@
   let visiblePersonaIndexes = $state<number[]>([])
   let emptyPersonaMessage = $state('')
   let mcpImportOpen = $state(false)
-  let mcpImportSource = $state<string>(builtInMCPIds[0])
+  let mcpImportSource = $state<string>(builtInMCPs[0].id)
   let customMCPAddress = $state('')
   let mcpImporting = $state(false)
   const personaTags = $derived(DBState.db.personaTags ?? [])
@@ -268,25 +268,8 @@
     mode = 0
   }
 
-  function builtInMCPLabel(id: BuiltInMCPId): string {
-    switch (id) {
-      case 'internal:aiaccess':
-        return language.mcpImport.builtIn.aiAccess
-      case 'internal:risuai':
-        return language.mcpImport.builtIn.risuAccess
-      case 'internal:fs':
-        return language.mcpImport.builtIn.fileSystem
-      case 'internal:googlesearch':
-        return language.mcpImport.builtIn.googleSearch
-      case 'internal:dice':
-        return language.mcpImport.builtIn.dice
-      case 'internal:graphmem':
-        return language.mcpImport.builtIn.graphMemory
-    }
-  }
-
   function openMCPImportDialog() {
-    mcpImportSource = builtInMCPIds[0]
+    mcpImportSource = builtInMCPs[0].id
     customMCPAddress = ''
     mcpImportOpen = true
   }
@@ -544,8 +527,8 @@
     <div class="flex flex-col gap-1.5">
       <span class="text-sm text-subtext">{language.mcpImport.source}</span>
       <Select bind:value={mcpImportSource}>
-        {#each builtInMCPIds as id (id)}
-          <SelectOption value={id}>{builtInMCPLabel(id)} ({id})</SelectOption>
+        {#each builtInMCPs as { id, label } (id)}
+          <SelectOption value={id}>{language.mcpImport.builtIn[label]} ({id})</SelectOption>
         {/each}
         <SelectOption value="custom">{language.mcpImport.customSource}</SelectOption>
       </Select>

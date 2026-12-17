@@ -14,10 +14,7 @@ export class CustomPluginMCPClient extends MCPClientLike {
     getToolList: () => Promise<MCPTool[]>
     callTool: (toolName: string, content: unknown) => Promise<RPCToolCallContent[]>
   }) {
-    super(arg.identifier)
-    this.serverInfo.serverInfo.name = arg.name
-    this.serverInfo.serverInfo.version = arg.version
-    this.serverInfo.instructions = arg.description
+    super(arg.name, arg.description, arg.version)
     this.#getToolList = arg.getToolList
     this.#callTool = arg.callTool
   }

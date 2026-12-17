@@ -5,16 +5,6 @@ import { createEntityId } from 'src/ts/id'
 import { fetchNative, openURL } from '../../globalApi.svelte'
 import { alertInput, alertTOS } from '../../alert.svelte'
 
-export type MCPPrompt = {
-  name: string
-  description?: string
-  arguments?: {
-    name: string
-    description?: string
-    required?: boolean
-  }[]
-  url?: string
-}
 export type MCPTool = {
   name: string
   description: string
@@ -51,38 +41,19 @@ export class MCPClient {
   sseIdDone: Set<string | number> = new Set()
   protocolVersion: '2025-03-26' | '2024-11-05' = '2025-03-26'
   sses: { stream: ReadableStream; abortController?: AbortController }[] = []
-  customTransport?: {
-    send: (message: JsonRPC) => void | Promise<void>
-    addListener: (callback: (message: JsonRPC) => void | Promise<void>) => void
-    removeListener: (callback: (message: JsonRPC) => void | Promise<void>) => void
-  }
-  onDestroy: (() => void) | null = null
   serverInfo: {
     protocolVersion: MCPClient['protocolVersion']
     capabilities: { [key: string]: unknown }
     serverInfo: { name: string; version: string }
     instructions?: string
   }
-  cached: {
-    prompts?: MCPPrompt[]
-    tools?: MCPTool[]
-  } = {
-    prompts: [],
-    tools: [],
-  }
+  private cachedTools: MCPTool[] = []
   registerRefreshToken:
     ((arg: { clientId: string; clientSecret: string; refreshToken: string; tokenUrl: string }) => void) | null = null
   getRefreshToken:
     (() => Promise<{ clientId: string; clientSecret: string; refreshToken: string; tokenUrl: string }>) | null = null
-  constructor(
-    url: string,
-    arg: {
-      accessToken?: string
-      debug?: boolean
-    } = {},
-  ) {
+  constructor(url: string) {
     this.url = url
-    if (arg.accessToken) this.accessToken = arg.accessToken
   }
   async connectSSE(stream: ReadableStream, abortController?: AbortController) {
     const reader = stream.getReader()
@@ -189,26 +160,6 @@ export class MCPClient {
         delete body.id
       } else if (!params) delete body.params
     }
-    if (this.customTransport) {
-      return new Promise<RPCRequestResult>(resolve => {
-        const func = (message: JsonRPC) => {
-          if (message.id === body.id) {
-            resolve({
-              rpc: message,
-              http: {
-                status: 200,
-                headers: {},
-              },
-            })
-            this.customTransport.removeListener(func)
-          }
-        }
-        Promise.resolve(this.customTransport.addListener(func))
-          .then(() => this.customTransport.send(body as JsonRPC))
-          // TODO: handle send errors properly (e.g. timeout, reject with RPC error)
-          .catch(() => {})
-      })
-    }
     try {
       const headers: Record<string, string> = !this.sseEndpoint
         ? { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
@@ -216,18 +167,6 @@ export class MCPClient {
       if (this.sessionId) headers['Mcp-Session-Id'] = this.sessionId
       if (this.accessToken) headers['Authorization'] = `Bearer ${this.accessToken}`
       const abortController = new AbortController()
-      const requestParams = {
-        body: JSON.stringify(body),
-        method: 'POST',
-        headers: headers,
-        signal: abortController.signal,
-      } as {
-        body?: string
-        method: 'GET' | 'POST'
-        headers: Record<string, string>
-        signal?: AbortSignal
-      }
-      if (requestParams.method === 'GET') delete requestParams.body
       let responsePromise: Promise<RPCRequestResult> | null = null
       if (this.sseEndpoint && !options.notifications) {
         responsePromise = new Promise<RPCRequestResult>(resolve => {
@@ -248,7 +187,12 @@ export class MCPClient {
           document.addEventListener('mcp-sse', sseListener)
         })
       }
-      const response = await fetchNative(url, requestParams)
+      const response = await fetchNative(url, {
+        body: JSON.stringify(body),
+        method: 'POST',
+        headers,
+        signal: abortController.signal,
+      })
       if (this.sseEndpoint && options.notifications) {
         return {
           rpc: {
@@ -349,17 +293,6 @@ export class MCPClient {
         },
       }
     }
-  }
-  async getCapabilities() {
-    await this.checkHandshake()
-    return this.serverInfo?.capabilities || {}
-  }
-  async loadPrompt(mcpPrompt: MCPPrompt) {
-    await this.checkHandshake()
-    const d = await this.request('prompts/get', {
-      name: mcpPrompt.name,
-    })
-    return d
   }
   checkHandshake() {
     if (this.initialized) {
@@ -566,34 +499,10 @@ export class MCPClient {
     }
     this.accessToken = tokenData.access_token
   }
-  async getPromptList(): Promise<MCPPrompt[]> {
-    await this.checkHandshake()
-    if (!this.serverInfo.capabilities?.prompts) return []
-    if (this.cached.prompts.length > 0) return this.cached.prompts
-    const prompts: MCPPrompt[] = []
-    let cursor: string | null = null
-    while (true) {
-      const args = cursor ? { cursor } : {}
-      const response = await this.request('prompts/list', args)
-      const page = response.rpc.result as { prompts?: MCPPrompt[]; nextCursor?: string }
-      if (page?.prompts) {
-        prompts.push(...page.prompts)
-        if (page.nextCursor) {
-          cursor = page.nextCursor
-        } else {
-          break
-        }
-      } else {
-        break
-      }
-    }
-    this.cached.prompts = prompts
-    return prompts
-  }
   async getToolList(): Promise<MCPTool[]> {
     await this.checkHandshake()
     if (!this.serverInfo.capabilities?.tools) return []
-    if (this.cached.tools.length > 0) return this.cached.tools
+    if (this.cachedTools.length > 0) return this.cachedTools
     const tools: MCPTool[] = []
     let cursor: string | null = null
     while (true) {
@@ -601,18 +510,12 @@ export class MCPClient {
       const response = await this.request('tools/list', args)
       if (isDebugEnabled()) console.debug('MCP Tools List Response', response)
       const page = response.rpc.result as { tools?: MCPTool[]; nextCursor?: string }
-      if (page?.tools) {
-        tools.push(...page.tools)
-        if (page.nextCursor) {
-          cursor = page.nextCursor
-        } else {
-          break
-        }
-      } else {
-        break
-      }
+      if (!page?.tools) break
+      tools.push(...page.tools)
+      cursor = page.nextCursor
+      if (!cursor) break
     }
-    this.cached.tools = tools
+    this.cachedTools = tools
     return tools
   }
   async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
@@ -633,9 +536,5 @@ export class MCPClient {
     }
     this.sseIdDone.clear()
     this.sses = []
-    this.onDestroy?.()
-  }
-  ping() {
-    return this.request('ping')
   }
 }

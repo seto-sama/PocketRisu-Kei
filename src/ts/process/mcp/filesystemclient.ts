@@ -1,3 +1,5 @@
+import { bytesToBase64 } from '../../util/bytes'
+import { sha256Hex } from '../../hash'
 import { isDebugEnabled } from 'src/ts/debug'
 import { MCPClientLike, textResult, tool } from './internalmcp'
 import type { MCPTool, RPCToolCallContent } from './mcplib'
@@ -8,21 +10,11 @@ const directoryNotSelected = () => textResult('No directory selected. Use fs_sel
 
 export class FileSystemClient extends MCPClientLike {
   private directoryHandle: FileSystemDirectoryHandle | null = null
-  private initialized: boolean = false
   constructor() {
-    super('internal:fs')
-    this.serverInfo.serverInfo.name = 'File System Access MCP'
-    this.serverInfo.serverInfo.version = '1.0.0'
-    this.serverInfo.instructions = 'FProvides file system access using the File System Access API'
+    super('File System Access MCP', 'Provides file system access using the File System Access API')
   }
   async checkHandshake() {
-    if (!this.initialized) {
-      await this.initializeDirectory()
-      this.initialized = true
-    }
-    return this.serverInfo
-  }
-  private async initializeDirectory(): Promise<void> {
+    if (this.directoryHandle) return this.serverInfo
     if (!('showDirectoryPicker' in window)) {
       throw new Error(
         'File System Access API is not supported in this browser. Please use a compatible browser like Chrome or Edge.',
@@ -35,6 +27,7 @@ export class FileSystemClient extends MCPClientLike {
     } catch (error) {
       throw new Error('Directory selection cancelled or failed. Please try again.', { cause: error })
     }
+    return this.serverInfo
   }
   async getToolList(): Promise<MCPTool[]> {
     const filePath = { type: 'string', description: 'Path to the file relative to selected directory' }
@@ -181,71 +174,18 @@ export class FileSystemClient extends MCPClientLike {
     const fileHandle = await this.getFileHandle(path)
     const file = await fileHandle.getFile()
     if (file.size === 0) return textResult('File is empty')
-    const maxTextLimit = 100000
-    const maxImageLimit = 5 * 1024 * 1024
-    const encoding = this.detectFileEncoding(file)
     try {
-      if (encoding === 'base64') {
-        return await this.readFileAsBase64(file, 0, maxImageLimit)
-      } else {
-        return await this.readFileAsText(file, 0, maxTextLimit)
+      if (file.type.toLowerCase().startsWith('image/') || /\.(jpe?g|png|gif|bmp|webp|svg|ico)$/i.test(file.name)) {
+        const bytes = new Uint8Array(await file.slice(0, 5 * 1024 * 1024).arrayBuffer())
+        return [{ type: 'image', data: bytesToBase64(bytes), mimeType: file.type || 'application/octet-stream' }]
       }
+      const slice = file.slice(0, 100000)
+      const prefix =
+        slice.size < file.size ? `Content truncated (showing ${slice.size} of ${file.size} remaining bytes)\n\n` : ''
+      return textResult(prefix + (await slice.text()))
     } catch (error) {
       return textResult(`Error reading file: ${error.message}. Only text/code files and images are supported.`)
     }
-  }
-  private detectFileEncoding(file: File): string {
-    const mimeType = file.type.toLowerCase()
-    const fileName = file.name.toLowerCase()
-    const imageTypes = ['image/']
-    const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico']
-    if (imageTypes.some(type => mimeType.startsWith(type)) || imageExtensions.some(ext => fileName.endsWith(ext))) {
-      return 'base64'
-    }
-    return 'text'
-  }
-  private async readFileAsText(file: File, offset: number, limit: number): Promise<RPCToolCallContent[]> {
-    let content: string
-    if (offset === 0 && file.size <= limit) {
-      content = await file.text()
-    } else {
-      const endOffset = Math.min(offset + limit, file.size)
-      const slice = file.slice(offset, endOffset)
-      content = await slice.text()
-    }
-    const wasTruncated = offset + content.length < file.size
-    const info: string[] = []
-    if (offset > 0) info.push(`Reading from byte ${offset}`)
-    if (wasTruncated) {
-      info.push(`Content truncated (showing ${content.length} of ${file.size - offset} remaining bytes)`)
-    }
-    const result = info.length > 0 ? `${info.join(', ')}\n\n${content}` : content
-    return textResult(result)
-  }
-  private async readFileAsBase64(file: File, offset: number, limit: number): Promise<RPCToolCallContent[]> {
-    let arrayBuffer: ArrayBuffer
-    if (offset === 0 && file.size <= limit) {
-      arrayBuffer = await file.arrayBuffer()
-    } else {
-      const endOffset = Math.min(offset + limit, file.size)
-      const slice = file.slice(offset, endOffset)
-      arrayBuffer = await slice.arrayBuffer()
-    }
-    const uint8Array = new Uint8Array(arrayBuffer)
-    const base64 = btoa(String.fromCharCode(...uint8Array))
-    const wasTruncated = offset + arrayBuffer.byteLength < file.size
-    const info: string[] = [`File type: ${file.type || 'unknown'}`, `Size: ${this.formatBytes(file.size)}`]
-    if (offset > 0) info.push(`Reading from byte ${offset}`)
-    if (wasTruncated) {
-      info.push(`Content truncated (showing ${arrayBuffer.byteLength} of ${file.size - offset} remaining bytes)`)
-    }
-    return [
-      {
-        type: 'image',
-        data: base64,
-        mimeType: file.type || 'application/octet-stream',
-      },
-    ]
   }
   private async writeFile(path: string, content: string): Promise<RPCToolCallContent[]> {
     if (!this.directoryHandle) return directoryNotSelected()
@@ -272,23 +212,18 @@ export class FileSystemClient extends MCPClientLike {
   }
   private async deleteFile(path: string): Promise<RPCToolCallContent[]> {
     if (!this.directoryHandle) return directoryNotSelected()
-    const pathParts = path.split('/').filter(part => part.length > 0)
-    const fileName = pathParts.pop()!
-    let currentDir = this.directoryHandle
-    for (const part of pathParts) {
-      currentDir = await currentDir.getDirectoryHandle(part)
-    }
-    await currentDir.removeEntry(fileName)
+    const { directory, name } = await this.fileLocation(path)
+    await directory.removeEntry(name)
     return textResult(`Successfully deleted: ${path}`)
   }
   private async getFileHandle(path: string, create = false): Promise<FileSystemFileHandle> {
-    const pathParts = path.split('/').filter(part => part.length > 0)
-    const fileName = pathParts.pop()!
-    let currentDir = this.directoryHandle!
-    for (const part of pathParts) {
-      currentDir = await currentDir.getDirectoryHandle(part, { create })
-    }
-    return await currentDir.getFileHandle(fileName, { create })
+    const { directory, name } = await this.fileLocation(path, create)
+    return directory.getFileHandle(name, { create })
+  }
+  private async fileLocation(path: string, create = false) {
+    const parts = path.split('/').filter(Boolean)
+    const name = parts.pop()!
+    return { directory: await this.getDirectoryHandle(parts.join('/'), create), name }
   }
   private async getDirectoryHandle(path: string, create = false): Promise<FileSystemDirectoryHandle> {
     const pathParts = path.split('/').filter(part => part.length > 0)
@@ -415,64 +350,36 @@ export class FileSystemClient extends MCPClientLike {
   private async findDuplicates(path: string, byContent: boolean): Promise<RPCToolCallContent[]> {
     if (!this.directoryHandle) return directoryUnavailable()
     const searchDir = path ? await this.getDirectoryHandle(path) : this.directoryHandle
-    const files: { path: string; name: string; content?: string; hash?: string }[] = []
-    await this.collectFiles(searchDir, '', files)
-    if (byContent) {
-      const hashMap = new Map<string, string[]>()
-      for (const file of files) {
-        try {
-          const fileHandle = await this.getFileHandle(file.path)
-          const fileObj = await fileHandle.getFile()
-          const arrayBuffer = await fileObj.arrayBuffer()
-          const hash = await this.generateHash(arrayBuffer)
-          if (!hashMap.has(hash)) hashMap.set(hash, [])
-          hashMap.get(hash)!.push(file.path)
-        } catch {
-          // Unreadable files don't abort the duplicate scan.
+    const groups = new Map<string, string[]>()
+    async function collect(dir: FileSystemDirectoryHandle, prefix: string) {
+      for await (const [name, handle] of dir.entries()) {
+        const path = prefix + name
+        if (handle.kind === 'directory') {
+          await collect(handle, path + '/')
+          continue
         }
-      }
-      const duplicates: string[] = []
-      for (const paths of hashMap.values()) {
-        if (paths.length > 1) {
-          duplicates.push(`Duplicate content (${paths.length} files):`)
-          paths.forEach(p => duplicates.push(`  ${p}`))
-          duplicates.push('')
+        let key = name
+        if (byContent) {
+          try {
+            key = await sha256Hex(new Uint8Array(await (await handle.getFile()).arrayBuffer()))
+          } catch {
+            continue
+          }
         }
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key)!.push(path)
       }
-      return textResult(duplicates.length > 0 ? duplicates.join('\n') : 'No duplicate files found by content')
-    } else {
-      const nameMap = new Map<string, string[]>()
-      for (const file of files) {
-        if (!nameMap.has(file.name)) nameMap.set(file.name, [])
-        nameMap.get(file.name)!.push(file.path)
-      }
-      const duplicates: string[] = []
-      for (const [name, paths] of nameMap) {
-        if (paths.length > 1) {
-          duplicates.push(`Duplicate name "${name}" (${paths.length} files):`)
-          paths.forEach(p => duplicates.push(`  ${p}`))
-          duplicates.push('')
-        }
-      }
-      return textResult(duplicates.length > 0 ? duplicates.join('\n') : 'No duplicate files found by name')
     }
-  }
-  private async collectFiles(
-    dirHandle: FileSystemDirectoryHandle,
-    currentPath: string,
-    files: { path: string; name: string }[],
-  ): Promise<void> {
-    for await (const [name, handle] of dirHandle.entries()) {
-      const fullPath = currentPath ? `${currentPath}/${name}` : name
-      if (handle.kind === 'file') {
-        files.push({ path: fullPath, name })
-      } else if (handle.kind === 'directory') await this.collectFiles(handle, fullPath, files)
+    await collect(searchDir, '')
+    const duplicates: string[] = []
+    for (const [key, paths] of groups) {
+      if (paths.length < 2) continue
+      const label = byContent ? 'content' : `name "${key}"`
+      duplicates.push(`Duplicate ${label} (${paths.length} files):`)
+      for (const path of paths) duplicates.push(`  ${path}`)
+      duplicates.push('')
     }
-  }
-  private async generateHash(buffer: ArrayBuffer): Promise<string> {
-    const hashBuffer = await crypto.subtle.digest('SHA-256', buffer)
-    const hashArray = Array.from(new Uint8Array(hashBuffer))
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+    return textResult(duplicates.join('\n') || `No duplicate files found by ${byContent ? 'content' : 'name'}`)
   }
   private async getTreeView(path: string, maxDepth: number, showHidden: boolean): Promise<RPCToolCallContent[]> {
     if (!this.directoryHandle) return directoryUnavailable()

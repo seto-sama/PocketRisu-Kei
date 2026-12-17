@@ -3,10 +3,7 @@ import type { RPCToolCallContent } from './mcplib'
 
 export class DiceClient extends MCPClientLike {
   constructor() {
-    super('internal:dice')
-    this.serverInfo.serverInfo.name = 'Dice'
-    this.serverInfo.serverInfo.version = '1.0.0'
-    this.serverInfo.instructions = "A tool to roll dice in various formats. like '2d6+3' or 'd20'."
+    super('Dice', "A tool to roll dice in various formats. like '2d6+3' or 'd20'.")
   }
   async getToolList() {
     return [

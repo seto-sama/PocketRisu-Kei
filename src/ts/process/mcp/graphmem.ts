@@ -9,10 +9,7 @@ type ReadMemory = { query: string[]; search_depth?: number; threshold?: number }
 
 export class GraphMemClient extends MCPClientLike {
   constructor() {
-    super('internal:graphmem')
-    this.serverInfo.serverInfo.name = 'GraphMem'
-    this.serverInfo.serverInfo.version = '1.0.0'
-    this.serverInfo.instructions = 'Memory management using graph database.'
+    super('GraphMem', 'Memory management using graph database.')
   }
   async getToolList(): Promise<MCPTool[]> {
     return [

@@ -24,30 +24,23 @@ interface SearchArgs {
 }
 
 export class GoogleSearchClient extends MCPClientLike {
-  private initialized: boolean = false
   private API_KEY = ''
   private SEARCH_ENGINE_ID = ''
   constructor() {
-    super('internal:googlesearch')
-    this.serverInfo.serverInfo.name = 'Google Search Client'
-    this.serverInfo.serverInfo.version = '1.0.0'
-    this.serverInfo.instructions =
-      'Provides Google Custom Search functionality using the Google Custom Search REST API to search the web and find images'
+    super(
+      'Google Search Client',
+      'Provides Google Custom Search functionality using the Google Custom Search REST API to search the web and find images',
+    )
   }
   async checkHandshake() {
-    if (!this.initialized) {
-      await this.initializeCredentials()
-      this.initialized = true
-    }
-    return this.serverInfo
-  }
-  private async initializeCredentials(): Promise<void> {
+    if (this.API_KEY && this.SEARCH_ENGINE_ID) return this.serverInfo
     const apiKey = await alertInput('Please enter your Google Custom Search API Key:')
     if (!apiKey || apiKey.trim() === '') throw new Error('Google Custom Search API Key is required')
     const searchEngineId = await alertInput('Please enter your Google Custom Search Engine ID:')
     if (!searchEngineId || searchEngineId.trim() === '') throw new Error('Google Custom Search Engine ID is required')
     this.API_KEY = apiKey.trim()
     this.SEARCH_ENGINE_ID = searchEngineId.trim()
+    return this.serverInfo
   }
   async getToolList(): Promise<MCPTool[]> {
     const start = {
@@ -215,7 +208,6 @@ export class GoogleSearchClient extends MCPClientLike {
     }
   }
   destroy() {
-    this.initialized = false
     this.API_KEY = ''
     this.SEARCH_ENGINE_ID = ''
   }

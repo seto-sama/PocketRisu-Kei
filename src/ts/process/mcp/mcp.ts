@@ -1,4 +1,3 @@
-import { isDebugEnabled } from 'src/ts/debug'
 import { getDatabase } from 'src/ts/storage/database.svelte'
 import { MCPClient, type MCPTool, type RPCToolCallContent } from './mcplib'
 import { DBState } from 'src/ts/stores.svelte'
@@ -10,152 +9,97 @@ import { registeredCustomPluginMCPs } from './pluginmcp'
 import { makeEncodedStorageKey, readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 
 export type MCPToolWithURL = MCPTool & { mcpURL: string }
-export const MCPs: Record<string, MCPClient | MCPClientLike> = {}
-export const builtInMCPIds = [
-  'internal:aiaccess',
-  'internal:risuai',
-  'internal:fs',
-  'internal:googlesearch',
-  'internal:dice',
-  'internal:graphmem',
+const MCPs: Record<string, MCPClient | MCPClientLike> = Object.create(null)
+export const builtInMCPs = [
+  {
+    id: 'internal:aiaccess',
+    label: 'aiAccess',
+    create: async () => new (await import('./aiaccess')).AIAccessClient(),
+  },
+  {
+    id: 'internal:risuai',
+    label: 'risuAccess',
+    create: async () => new (await import('./risuaccess')).RisuAccessClient(),
+  },
+  {
+    id: 'internal:fs',
+    label: 'fileSystem',
+    create: async () => new (await import('./filesystemclient')).FileSystemClient(),
+  },
+  {
+    id: 'internal:googlesearch',
+    label: 'googleSearch',
+    create: async () => new (await import('./googlesearchclient')).GoogleSearchClient(),
+  },
+  { id: 'internal:dice', label: 'dice', create: async () => new (await import('./dice')).DiceClient() },
+  {
+    id: 'internal:graphmem',
+    label: 'graphMemory',
+    create: async () => new (await import('./graphmem')).GraphMemClient(),
+  },
 ] as const
-export type BuiltInMCPId = (typeof builtInMCPIds)[number]
 
-export async function initializeMCPs(additionalMCPs?: string[]) {
-  const mcpUrls = getModuleMcps()
-  if (additionalMCPs && additionalMCPs.length > 0) {
-    for (const mcp of additionalMCPs) {
-      if (!mcpUrls.includes(mcp)) mcpUrls.push(mcp)
-    }
-  }
+async function initializeMCPs(additionalMCPs: string[] = []) {
+  const mcpUrls = new Set([...getModuleMcps(), ...additionalMCPs])
   for (const mcp of mcpUrls) {
-    if (!MCPs[mcp]) {
-      let mcpUrl = mcp
-      if (mcp.startsWith('internal:')) {
-        switch (mcp) {
-          case 'internal:fs': {
-            const { FileSystemClient } = await import('./filesystemclient')
-            MCPs[mcp] = new FileSystemClient()
-            break
-          }
-          case 'internal:risuai': {
-            const { RisuAccessClient } = await import('./risuaccess')
-            MCPs[mcp] = new RisuAccessClient()
-            break
-          }
-          case 'internal:aiaccess': {
-            const { AIAccessClient } = await import('./aiaccess')
-            MCPs[mcp] = new AIAccessClient()
-            break
-          }
-          case 'internal:googlesearch': {
-            const { GoogleSearchClient } = await import('./googlesearchclient')
-            MCPs[mcp] = new GoogleSearchClient()
-            break
-          }
-          case 'internal:graphmem': {
-            const { GraphMemClient } = await import('./graphmem')
-            MCPs[mcp] = new GraphMemClient()
-            break
-          }
-          case 'internal:dice': {
-            const { DiceClient } = await import('./dice')
-            MCPs[mcp] = new DiceClient()
-            break
-          }
-        }
-        await MCPs[mcp].checkHandshake()
-        continue
-      }
-      if (mcp.startsWith('plugin:')) {
-        const customMCP = registeredCustomPluginMCPs.get(mcp)
-        if (customMCP) {
-          MCPs[mcp] = customMCP
-          await MCPs[mcp].checkHandshake()
-          continue
-        }
-      }
-      if (mcp.startsWith('stdio:')) {
-        const MCPJSON = mcp.slice('stdio:'.length)
-        try {
-          const MCPData = JSON.parse(MCPJSON)
-          if (MCPData.url) {
-            mcpUrl = MCPData.url
-          } else if (MCPData.command && MCPData.args) {
-            throw new Error('stdio command MCPs are not supported. Use an HTTP or HTTPS MCP URL instead.')
-          } else {
-            throw new Error('MCP JSON does not contain a valid URL')
-          }
-        } catch (error) {
-          throw new Error(`Failed to parse MCP JSON: ${error}`, { cause: error })
-        }
-      }
-      const registerRefresh: typeof MCPClient.prototype.registerRefreshToken = arg => {
-        DBState.db.authRefreshes.push({
-          url: mcp,
-          ...arg,
-        })
-      }
-      const getRefresh: typeof MCPClient.prototype.getRefreshToken = async () => {
-        return DBState.db.authRefreshes.find(refresh => refresh.url === mcp)
-      }
+    if (MCPs[mcp]) continue
+    const builtIn = builtInMCPs.find(entry => entry.id === mcp)
+    const local = builtIn ? await builtIn.create() : registeredCustomPluginMCPs.get(mcp)
+    if (local) {
+      await local.checkHandshake()
+      MCPs[mcp] = local
+      continue
+    }
+    let mcpUrl = mcp
+    if (mcp.startsWith('stdio:')) {
+      const MCPJSON = mcp.slice('stdio:'.length)
       try {
-        if (!mcpUrl.startsWith('https://') && !mcpUrl.startsWith('http://')) throw new Error('Invalid MCP URL')
-        const mcpClient = new MCPClient(mcpUrl)
-        mcpClient.registerRefreshToken = registerRefresh
-        mcpClient.getRefreshToken = getRefresh
-        await mcpClient.checkHandshake()
-        MCPs[mcp] = mcpClient
+        const MCPData = JSON.parse(MCPJSON)
+        if (MCPData.url) {
+          mcpUrl = MCPData.url
+        } else if (MCPData.command && MCPData.args) {
+          throw new Error('stdio command MCPs are not supported. Use an HTTP or HTTPS MCP URL instead.')
+        } else {
+          throw new Error('MCP JSON does not contain a valid URL')
+        }
       } catch (error) {
-        console.error(`Failed to initialize MCP at ${mcp}:`, error)
+        throw new Error(`Failed to parse MCP JSON: ${error}`, { cause: error })
       }
+    }
+    try {
+      if (!mcpUrl.startsWith('https://') && !mcpUrl.startsWith('http://')) throw new Error('Invalid MCP URL')
+      const mcpClient = new MCPClient(mcpUrl)
+      mcpClient.registerRefreshToken = arg => DBState.db.authRefreshes.push({ url: mcp, ...arg })
+      mcpClient.getRefreshToken = async () => DBState.db.authRefreshes.find(refresh => refresh.url === mcp)
+      await mcpClient.checkHandshake()
+      MCPs[mcp] = mcpClient
+    } catch (error) {
+      console.error(`Failed to initialize MCP at ${mcp}:`, error)
     }
   }
   for (const key of Object.keys(MCPs)) {
-    if (!mcpUrls.includes(key)) {
+    if (!mcpUrls.has(key)) {
       MCPs[key].destroy()
       delete MCPs[key]
     }
   }
 }
 
-export async function getMCPTools(additionalMCPs?: string[]) {
-  await initializeMCPs(additionalMCPs)
+export async function getTools() {
+  await initializeMCPs()
   const tools: MCPToolWithURL[] = []
-  for (const key of Object.keys(MCPs)) {
-    const t = (await MCPs[key].getToolList()).map(tool => {
-      return { ...tool, mcpURL: key }
-    })
-    tools.push(...t)
+  for (const [mcpURL, client] of Object.entries(MCPs)) {
+    for (const tool of await client.getToolList()) tools.push({ ...tool, mcpURL })
   }
   return tools
 }
 
-export async function getMCPMeta(additionalMCPs?: string[]) {
-  await initializeMCPs(additionalMCPs)
-  const meta: Record<string, typeof MCPClient.prototype.serverInfo> = {}
-  for (const key of Object.keys(MCPs)) {
-    meta[key] = MCPs[key].serverInfo
-  }
-  return meta
-}
-
-export async function callMCPTool(methodName: string, args: unknown): Promise<RPCToolCallContent[]> {
+export async function callTool(methodName: string, args: unknown): Promise<RPCToolCallContent[]> {
   await initializeMCPs()
-  for (const key of Object.keys(MCPs)) {
-    const tools = await MCPs[key].getToolList()
-    const tool = tools.find(t => t.name === methodName)
-    if (tool) return await MCPs[key].callTool(methodName, args)
+  for (const client of Object.values(MCPs)) {
+    if ((await client.getToolList()).some(tool => tool.name === methodName)) return client.callTool(methodName, args)
   }
   return textResult(`Tool ${methodName} not found on any MCP`)
-}
-
-export async function getTools() {
-  return await getMCPTools()
-}
-
-export async function callTool(methodName: string, args: unknown) {
-  return await callMCPTool(methodName, args)
 }
 
 export async function importMCPModule(source: string): Promise<boolean> {
@@ -177,9 +121,8 @@ export async function importMCPModule(source: string): Promise<boolean> {
     return false
   }
   try {
-    const metas = await getMCPMeta([x])
-    if (isDebugEnabled()) console.debug(metas)
-    const meta = metas[x]
+    await initializeMCPs([x])
+    const meta = MCPs[x]?.serverInfo
     if (!meta) {
       notifyError('MCP module not found or invalid URL')
       return false

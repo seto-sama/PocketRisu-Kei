@@ -5,9 +5,7 @@ import type { MCPTool, RPCToolCallContent } from './mcplib'
 
 export class AIAccessClient extends MCPClientLike {
   constructor() {
-    super('internal:aiaccess')
-    this.serverInfo.serverInfo.name = 'AI Access Client'
-    this.serverInfo.instructions = 'Client for accessing AI services and tools.'
+    super('AI Access Client', 'Client for accessing AI services and tools.')
   }
   async getToolList(): Promise<MCPTool[]> {
     return [
