@@ -18,7 +18,8 @@ export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''):
   let message: string
   if (kind === 'hidden') {
     const [before = '', after = ''] = language.hideAllImagesNotice.split('{{setting}}')
-    const link = `<button type="button" class="x-risu-risu-image-notice-link" ${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}>${escapeNoticeText(language.hideAllImages)}</button>`
+    // Cards wrap images in buttons, and the HTML parser closes an outer button at a nested one.
+    const link = `<span role="button" tabindex="0" class="x-risu-risu-image-notice-link" ${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}>${escapeNoticeText(language.hideAllImages)}</span>`
     message = escapeNoticeText(before) + link + escapeNoticeText(after)
   } else {
     message = escapeNoticeText(kind === 'missingInlay' ? language.inlayGallery.inlayMissing : language.imageNotFound)
@@ -41,13 +42,16 @@ export function createImageNotice(kind: ImageNoticeKind, detail = ''): HTMLEleme
   return template.content.firstElementChild as HTMLElement
 }
 
+// A sized, styled or interactive image keeps its element so the card layout and actions hold.
+export function keepsImageElement(img: Element) {
+  return img.getAttributeNames().some(name => /^(class|style|width|height|id|risu-.*)$/.test(name))
+}
+
 export function replaceBrokenChatImage(img: HTMLImageElement) {
   if (img.hasAttribute('data-risu-hidden-image') || img.closest(`[${INLAY_VIEWER_ID_ATTRIBUTE}]`)) return
   const src = img.getAttribute('src') ?? ''
   if (!src || isSpacerImage(src)) return
-  const styled = ['class', 'style', 'width', 'height'].some(name => img.hasAttribute(name))
-  // A sized or styled image keeps its box so the card layout holds.
-  if (!styled) {
+  if (!keepsImageElement(img)) {
     img.replaceWith(createImageNotice('missingImage', src))
     return
   }

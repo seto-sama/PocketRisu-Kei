@@ -42,6 +42,7 @@ vi.mock(import('../process/scripts'), () => ({
 import { IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
 import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from './parser'
 import { trimMarkdown } from './htmlSanitize'
+import { language } from 'src/lang'
 import type { simpleCharacterArgument } from './types'
 import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages } from './hideImages'
 
@@ -130,6 +131,30 @@ describe('image notices', () => {
     const body = await render('see {{img::gone_*1*}} here', 'normal')
     const notice = body.querySelector(`[${IMAGE_NOTICE_ATTRIBUTE}="missingImage"]`)
     expect(notice?.textContent).toContain('gone_*1*')
+  })
+
+  it('explains plain hidden images only where chat bodies mount, keeping sized and interactive ones', async () => {
+    const hidden = `[${IMAGE_NOTICE_ATTRIBUTE}="hidden"]`
+    const rendered = async (input: string) =>
+      renderPreparedMarkdown(await prepareMarkdownSource(input, char, 'normal'), 'normal')
+    const plain = await rendered('<table><tr><td><img src="{{raw::shared}}" alt="shared"></td></tr></table>')
+    expect(parse(plain).querySelector(hidden)).toBeNull()
+    const body = parse(trimMarkdown(plain, true))
+    expect(body.querySelector(`td > ${hidden}`)?.textContent).toContain(language.hideAllImages)
+    expect(body.querySelector('img')).toBeNull()
+
+    for (const attribute of ['width="40"', 'risu-btn="open"']) {
+      const kept = parse(trimMarkdown(await rendered(`<div><img ${attribute} src="{{raw::shared}}"></div>`), true))
+      expect(kept.querySelector('img')?.hasAttribute('data-risu-hidden-image')).toBe(true)
+      expect(kept.querySelector(hidden)).toBeNull()
+    }
+  })
+
+  it('nests no button in a notice, since cards put images inside buttons', async () => {
+    const body = await render('<button type="button">{{img::shared}}</button>', 'normal')
+    const notice = body.querySelector(`button [${IMAGE_NOTICE_ATTRIBUTE}="hidden"]`)
+    expect(notice?.querySelector('[role="button"][tabindex="0"]')?.textContent).toBe(language.hideAllImages)
+    expect(notice?.querySelector('button')).toBeNull()
   })
 
   it('leaves onboarding images visible', async () => {

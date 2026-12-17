@@ -899,6 +899,7 @@ html {
 
 .x-risu-risu-image-notice {
   @apply inline-flex items-center justify-center text-center align-middle rounded-[10px] border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
+  container-type: inline-size;
   width: 20rem;
   max-width: 100%;
   aspect-ratio: 16 / 9;
@@ -909,11 +910,18 @@ html {
 }
 
 .x-risu-risu-image-notice-icon {
-  @apply size-10 shrink-0;
+  @apply size-10 max-w-full shrink-0;
 }
 
 .x-risu-risu-image-notice-caption {
   @apply flex flex-col items-center gap-0.5 max-w-full;
+}
+
+/* Cards can shrink the box to an avatar, where only the icon fits. */
+@container (max-width: 6rem) {
+  .x-risu-risu-image-notice-caption {
+    display: none;
+  }
 }
 
 .x-risu-risu-image-notice-text {
@@ -921,11 +929,7 @@ html {
 }
 
 .x-risu-risu-image-notice-link {
-  @apply underline underline-offset-2 text-primary cursor-pointer;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
+  @apply underline decoration-dotted underline-offset-2 text-primary cursor-pointer;
 }
 
 .x-risu-risu-image-notice-detail {

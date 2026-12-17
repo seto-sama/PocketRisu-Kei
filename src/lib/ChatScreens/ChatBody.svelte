@@ -569,6 +569,10 @@
     }
   })
 
+  function mountedHtml(html: string, appendTerminalMetadata = true) {
+    return addMetadataToElement(trimMarkdown(html, true), modelShortName, appendTerminalMetadata)
+  }
+
   async function commitRender(result: ChatBodyRenderResult, promise: Promise<ChatBodyRenderResult>) {
     // A cached inlay can beat the module CSS that constrains its size.
     if (background?.pending && result.html.includes(INLAY_VIEWER_ID_ATTRIBUTE)) {
@@ -603,14 +607,14 @@
 </script>
 
 {#if previewHtml}
-  {@html addMetadataToElement(trimMarkdown(previewHtml), modelShortName)}
+  {@html mountedHtml(previewHtml)}
 {:else if committedRender}
   {#if committedRender.streamingRender && committedRender.streamingRender.stableBlocks.length > 0}
     {#each committedRender.streamingRender.stableBlocks as block (block.key)}
-      {@html addMetadataToElement(trimMarkdown(block.html), modelShortName, false)}
+      {@html mountedHtml(block.html, false)}
     {/each}
-    {@html addMetadataToElement(trimMarkdown(committedRender.streamingRender.tail.html), modelShortName)}
+    {@html mountedHtml(committedRender.streamingRender.tail.html)}
   {:else}
-    {@html addMetadataToElement(trimMarkdown(committedRender.html), modelShortName)}
+    {@html mountedHtml(committedRender.html)}
   {/if}
 {/if}

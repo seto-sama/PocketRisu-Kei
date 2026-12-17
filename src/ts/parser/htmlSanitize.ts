@@ -13,11 +13,13 @@ import {
   hideStyleSheetImages,
   isSpacerImage,
 } from './hideImages'
+import { createImageNotice, keepsImageElement } from './imageNotice'
 import { escapeHtml } from '../util/html'
 import { renderChatMarkdown } from './markdownRender'
 
 // Sanitizer hooks get no render context, so onboarding flips this while it sanitizes.
 let showImagesForOnboarding = false
+let hiddenImageNotices = false
 
 function shouldHideImages() {
   return !showImagesForOnboarding && !!DBState.db?.hideAllImages
@@ -46,6 +48,10 @@ function hideElementImages(node: Element, tagName: string) {
       node.setAttribute('alt', '')
       // picked up by styles.css for a default size
       node.setAttribute('data-risu-hidden-image', '')
+      // The sanitizer visits the inserted notice next.
+      if (hiddenImageNotices && tagName === 'img' && !keepsImageElement(node)) {
+        node.replaceWith(createImageNotice('hidden'))
+      }
     }
   } else if (tagName === 'style') {
     // Raw <style> blocks that skipped encodeStyle, e.g. <style type="text/css">
@@ -157,12 +163,18 @@ const trimPurifyConfig = {
 const trimCache = new Map<string, string>()
 const TRIM_CACHE_MAX = 200
 
-export function trimMarkdown(data: string) {
+// Only mounted chat bodies opt in: translation input, copies and backgrounds must not gain notice text.
+export function trimMarkdown(data: string, showHiddenNotices = false) {
   if (!data) return ''
-  const cacheKey = `${DBState.db?.hideAllImages ? '1' : '0'}|${DBState.db?.returnCSSError ? '1' : '0'}|${data}`
+  const cacheKey = `${DBState.db?.hideAllImages ? '1' : '0'}|${DBState.db?.returnCSSError ? '1' : '0'}|${showHiddenNotices ? DBState.db?.language : ''}|${data}`
   let cached = trimCache.get(cacheKey)
   if (cached === undefined) {
-    cached = trimMarkdownUncached(data)
+    hiddenImageNotices = showHiddenNotices
+    try {
+      cached = trimMarkdownUncached(data)
+    } finally {
+      hiddenImageNotices = false
+    }
     if (trimCache.size >= TRIM_CACHE_MAX) trimCache.delete(trimCache.keys().next().value!)
     trimCache.set(cacheKey, cached)
   }

@@ -170,11 +170,7 @@
 
   function handleChatScreenAction(event: MouseEvent | KeyboardEvent) {
     if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return
-    if (
-      event.type === 'click' &&
-      event.target instanceof Element &&
-      event.target.closest(`[${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}]`)
-    ) {
+    if (event.target instanceof Element && event.target.closest(`[${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}]`)) {
       event.preventDefault()
       event.stopPropagation()
       void import('src/ts/setting/searchIndex').then(({ openSettingItem }) => openSettingItem('display.hideAllImages'))
