@@ -1,4 +1,4 @@
-import { db as sqliteDb, kvList, kvGet, kvSet, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js'
+import { db as sqliteDb, kvList, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { createReadStream, createWriteStream as createFsWriteStream } from 'node:fs'
@@ -168,7 +168,9 @@ function installBackupRoutes(
     savePath,
     inlayDir,
     sqliteDb,
+    kvGet,
     kvSet,
+    kvDel,
     kvDelPrefix,
     checkpointWal,
     createBackupAndRotate: createPreReplacementSnapshot,

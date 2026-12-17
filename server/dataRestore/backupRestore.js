@@ -8,6 +8,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { decode as decodeMessagePack } from 'msgpackr'
 import { decryptAccountBackup } from './accountBackup.js'
+import { INLAY_SWAP_KEY, previousInlayDir, rollBackInlaySwap } from './inlaySwap.js'
 
 const DEFAULT_MAX_ENTRY_NAME_BYTES = 1024
 const HASHED_ASSET_NAME = /^([0-9a-f]{64})\.[^/]+$/
@@ -19,7 +20,9 @@ function createBackupRestoreService({
   savePath,
   inlayDir,
   sqliteDb,
+  kvGet,
   kvSet,
+  kvDel,
   kvDelPrefix,
   checkpointWal,
   createBackupAndRotate,
@@ -121,8 +124,10 @@ function createBackupRestoreService({
     const sidecarMap = new Map()
     const legacyInlayMetadata = new Map()
     const stagingDir = path.join(savePath, 'inlays_import_staging')
-    const backupInlayDir = path.join(savePath, 'inlays_import_backup')
+    const backupInlayDir = previousInlayDir(savePath)
     const stagingDatabasePath = path.join(savePath, 'backup_restore_stage.sqlite')
+    const inlaySwap = { savePath, inlayDir, kvGet, kvDel }
+    rollBackInlaySwap(inlaySwap)
     await fs.rm(stagingDir, { recursive: true, force: true })
     await fs.rm(backupInlayDir, { recursive: true, force: true })
     await fs.rm(stagingDatabasePath, { force: true })
@@ -133,25 +138,6 @@ function createBackupRestoreService({
     let iterateStagedKv
     let stagePluginStorage
     let iterateStagedPluginStorage
-    let liveInlaysMoved = false
-    let stagedInlaysPromoted = false
-    let restoreCommitted = false
-
-    async function restorePreviousInlays() {
-      if (stagedInlaysPromoted) await fs.rm(inlayDir, { recursive: true, force: true }).catch(() => {})
-      let previousInlaysRestored = !liveInlaysMoved
-      if (liveInlaysMoved && fsSync.existsSync(backupInlayDir)) {
-        try {
-          await fs.rename(backupInlayDir, inlayDir)
-          previousInlaysRestored = true
-        } catch (restoreError) {
-          // Keep the backup directory recoverable when an OS error blocks the automatic rollback.
-          logger.error('[Backup Import] Failed to restore previous inlay directory:', restoreError)
-        }
-      }
-      await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
-      if (previousInlaysRestored) await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
-    }
 
     function stagingInlayFilePath(id, ext) {
       const filePath = path.resolve(stagingDir, `${id}.${normalizeInlayExt(ext)}`)
@@ -318,13 +304,11 @@ function createBackupRestoreService({
 
       // Swap the inlay tree just before commit; a failed transaction restores the old tree.
       await ensureInlayDir()
-      if (fsSync.existsSync(inlayDir)) {
-        await fs.rename(inlayDir, backupInlayDir)
-        liveInlaysMoved = true
-      }
+      kvSet(INLAY_SWAP_KEY, Buffer.from('1'))
+      await fs.rename(inlayDir, backupInlayDir)
       await fs.rename(stagingDir, inlayDir)
-      stagedInlaysPromoted = true
       withTransaction(sqliteDb, () => {
+        kvDel(INLAY_SWAP_KEY)
         kvDelPrefix('assets/')
         kvDelPrefix('drafts/')
         for (const row of iterateStagedKv.iterate()) {
@@ -350,7 +334,6 @@ function createBackupRestoreService({
           replacePluginStorage(stagedPluginStorage())
         }
       })
-      restoreCommitted = true
       await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
       syncTrashRetention()
       const { coldStorageFailed = 0, pluginStorageColdFailed = 0, skippedSaveBlocks = [] } = preparedDatabase
@@ -371,7 +354,13 @@ function createBackupRestoreService({
       }
       return { assetsRestored, bytesReceived, coldStorageFailed, pluginStorageColdFailed, skippedSaveBlocks }
     } catch (error) {
-      if (!restoreCommitted) await restorePreviousInlays()
+      try {
+        rollBackInlaySwap(inlaySwap)
+      } catch (rollbackError) {
+        // The key stays, so the next restore or restart tries again.
+        logger.error('[Backup Import] Failed to restore previous inlay directory:', rollbackError)
+      }
+      await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
       throw error
     } finally {
       try {

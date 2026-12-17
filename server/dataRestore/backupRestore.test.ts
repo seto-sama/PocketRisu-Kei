@@ -1,4 +1,5 @@
 import { createHash, createCipheriv } from 'node:crypto'
+import { cpSync } from 'node:fs'
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -9,6 +10,7 @@ import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackupRestoreService, createLegacyRestoreService, restoreMissingAssetsFromBackupFile } from './index.js'
+import { INLAY_SWAP_KEY, rollBackInlaySwap } from './inlaySwap.js'
 import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../testSupport/compat/encode'
 
 const temporaryDirectories = new Set<string>()
@@ -86,6 +88,7 @@ async function fullRestoreHarness(
       return value ? Buffer.from(value) : null
     },
     kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
+    kvDel: (key: string) => db.prepare('DELETE FROM kv WHERE key = ?').run(key),
     kvDelPrefix: (prefix: string) => db.prepare('DELETE FROM kv WHERE key LIKE ?').run(`${prefix}%`),
     checkpointWal: () => {},
     createBackupAndRotate: () => {},
@@ -477,6 +480,37 @@ describe('createBackupRestoreService', () => {
     ])
     const stored = store.exportProjection().pluginCustomStorage
     expect(stored).toEqual(expected)
+  })
+
+  it('puts previous inlays back only when the server died before the restore committed', async () => {
+    const crashedPath = join(await makeTemporaryDirectory('pocketrisu-crashed-restore-'), 'save')
+    let harness!: Awaited<ReturnType<typeof fullRestoreHarness>>
+    harness = await fullRestoreHarness(async () => ({
+      install: () => cpSync(harness.savePath, crashedPath, { recursive: true }),
+    }))
+    const rollBack = (savePath: string, pending: boolean) => {
+      const kvDel = vi.fn()
+      rollBackInlaySwap({
+        savePath,
+        inlayDir: join(savePath, 'inlays'),
+        kvGet: () => (pending ? Buffer.from('1') : null),
+        kvDel,
+      })
+      return kvDel
+    }
+    await writeFile(join(harness.inlayDir, 'old.png'), Buffer.from('old inlay'))
+    async function* chunks() {
+      yield backupEntry('inlay/new.png', Buffer.from('new inlay'))
+      yield backupEntry('database.risudat', Buffer.from('database'))
+    }
+    await harness.service.importBackupFromSource(chunks())
+    expect(await readdir(join(crashedPath, 'inlays'))).toContain('new.png')
+    expect(rollBack(crashedPath, true)).toHaveBeenCalledWith(INLAY_SWAP_KEY)
+    expect(await readdir(join(crashedPath, 'inlays'))).toEqual(['old.png'])
+    expect(await readdir(crashedPath)).not.toContain('inlays_import_backup')
+    expect(harness.get.get(INLAY_SWAP_KEY)).toBeUndefined()
+    rollBack(harness.savePath, false)
+    expect(await readdir(harness.inlayDir)).toContain('new.png')
   })
 
   it('rolls back database, cold storage, assets, and inlays when installation fails', async () => {
