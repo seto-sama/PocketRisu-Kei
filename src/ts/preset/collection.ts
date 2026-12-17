@@ -6,7 +6,6 @@ export interface PresetCollectionResult<T> {
   selectedIndex: number
   changed: boolean
 }
-
 export interface PresetCollectionInsertResult<T> extends PresetCollectionResult<T> {
   item?: T
 }
@@ -66,10 +65,7 @@ export function removePresetItem<T>(
   minimumItems = 1,
 ): PresetCollectionResult<T> {
   const index = typeof target === 'string' ? items.findIndex(item => presetId(item) === target) : target
-  if (items.length <= minimumItems || !items[index]) {
-    return { items, selectedIndex, changed: false }
-  }
-
+  if (items.length <= minimumItems || !items[index]) return { items, selectedIndex, changed: false }
   const next = items.filter((_, itemIndex) => itemIndex !== index)
   return {
     items: next,
@@ -87,13 +83,11 @@ export function movePresetItem<T>(
   if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= items.length || toIndex > items.length) {
     return { items, selectedIndex, changed: false }
   }
-
   const selectedIdentity = presetIdentity(items[selectedIndex])
   const next = [...items]
   const [moved] = next.splice(fromIndex, 1)
   if (!moved) return { items, selectedIndex, changed: false }
   next.splice(fromIndex < toIndex ? toIndex - 1 : toIndex, 0, moved)
-
   return {
     items: next,
     selectedIndex: Math.max(
@@ -109,16 +103,10 @@ export function reorderPresetSubset<T>(
   selectedIndex: number,
   orderedIds: string[],
 ): PresetCollectionResult<T> {
-  if (new Set(orderedIds).size !== orderedIds.length) {
-    return { items, selectedIndex, changed: false }
-  }
-
+  if (new Set(orderedIds).size !== orderedIds.length) return { items, selectedIndex, changed: false }
   const byId = new Map(items.map(item => [presetId(item), item]))
   const reordered = orderedIds.map(id => byId.get(id)).filter((item): item is T => !!item)
-  if (reordered.length !== orderedIds.length) {
-    return { items, selectedIndex, changed: false }
-  }
-
+  if (reordered.length !== orderedIds.length) return { items, selectedIndex, changed: false }
   const targetIds = new Set(orderedIds)
   const selectedIdentity = presetIdentity(items[selectedIndex])
   let reorderedIndex = 0
@@ -126,7 +114,6 @@ export function reorderPresetSubset<T>(
     const id = presetId(item)
     return id && targetIds.has(id) ? reordered[reorderedIndex++] : item
   })
-
   return {
     items: next,
     selectedIndex: Math.max(

@@ -12,7 +12,6 @@ function buildSpecialRegistry(): RegistryCache {
   const customProvider = developerCustomProvider as BaseProviderDefinition
   const echo = echoProfile as ModelProfile
   const custom = customProfile as ModelProfile
-
   return {
     schemaVersion: 4,
     registries: {
@@ -32,9 +31,7 @@ function buildSpecialRegistry(): RegistryCache {
 }
 
 export function loadSpecialRegistry(): RegistryCache {
-  if (!cachedRegistry) {
-    cachedRegistry = buildSpecialRegistry()
-  }
+  if (!cachedRegistry) cachedRegistry = buildSpecialRegistry()
   return cachedRegistry
 }
 

@@ -33,8 +33,5 @@ function sanitize(value: string | undefined, label: string): string {
 }
 
 function invalid(message: string): ModelPresetAdapterError {
-  return new ModelPresetAdapterError('invalid-request', message, {
-    retryable: false,
-    fallbackEligible: false,
-  })
+  return new ModelPresetAdapterError('invalid-request', message)
 }

@@ -41,9 +41,7 @@ describe('compileModelPreset', () => {
       alternateRole: true,
       userValues: { max_tokens: 8192 },
     })
-
     const compiled = compileModelPreset(source)
-
     expect(compiled.backend).toBe('http')
     expect(compiled.adapterKind).toBe('openai-compatible')
     expect(compiled.preset).toBe(source)
@@ -77,9 +75,7 @@ describe('compileModelPreset', () => {
         customFlag_hasAudioInput: true,
       },
     })
-
     const compiled = compileModelPreset(source)
-
     expect(compiled.backend).toBe('http')
     expect(compiled.adapterKind).toBe('google-gemini')
     expect(compiled.sourcePreset).toBe(source)
@@ -109,14 +105,8 @@ describe('compileModelPreset', () => {
       }),
     )
     const custom = compileModelPreset(
-      preset('custom', {
-        userValues: {
-          customFormat: 'google-gemini',
-          customFlag_hasImageOutput: true,
-        },
-      }),
+      preset('custom', { userValues: { customFormat: 'google-gemini', customFlag_hasImageOutput: true } }),
     )
-
     expect(fixed.features.mediaOutput).toBe(true)
     expect(custom.features.mediaOutput).toBe(true)
   })
@@ -132,7 +122,6 @@ describe('compileModelPreset', () => {
           },
         }),
       ).features.streaming
-
     expect(compileStreaming(undefined)).toBe(true)
     expect(compileStreaming([])).toBe(false)
     expect(compileStreaming(['streaming'])).toBe(true)
@@ -145,15 +134,12 @@ describe('compileModelPreset', () => {
         capabilities: ['json'],
       },
     })
-
     const notRequested = compileModelPreset(jsonPreset)
     expect(notRequested.availability.jsonSchema).toBe(true)
     expect(notRequested.features.jsonSchema).toBe(false)
-
     const enabled = compileModelPreset(jsonPreset, { jsonSchemaRequested: true })
     expect(enabled.availability.jsonSchema).toBe(true)
     expect(enabled.features.jsonSchema).toBe(true)
-
     const undeclared = compileModelPreset(
       preset('openai-compatible', {
         profileSnapshot: {
@@ -165,7 +151,6 @@ describe('compileModelPreset', () => {
     )
     expect(undeclared.availability.jsonSchema).toBe(false)
     expect(undeclared.features.jsonSchema).toBe(false)
-
     const unsupportedWire = compileModelPreset(
       preset('amazon-bedrock', {
         profileSnapshot: {
@@ -180,27 +165,15 @@ describe('compileModelPreset', () => {
   })
 
   test('derives system-prompt folding solely from registry policy', () => {
+    expect(compileModelPreset(preset('openai-compatible', { foldSystemPrompt: true })).behavior.foldSystemPrompt).toBe(
+      true,
+    )
+    expect(compileModelPreset(preset('openai-responses', { foldSystemPrompt: true })).behavior.foldSystemPrompt).toBe(
+      false,
+    )
     expect(
-      compileModelPreset(
-        preset('openai-compatible', {
-          foldSystemPrompt: true,
-        }),
-      ).behavior.foldSystemPrompt,
-    ).toBe(true)
-    expect(
-      compileModelPreset(
-        preset('openai-responses', {
-          foldSystemPrompt: true,
-        }),
-      ).behavior.foldSystemPrompt,
-    ).toBe(false)
-    expect(
-      compileModelPreset(
-        preset('custom', {
-          foldSystemPrompt: true,
-          userValues: { customFormat: 'openai-responses' },
-        }),
-      ).behavior.foldSystemPrompt,
+      compileModelPreset(preset('custom', { foldSystemPrompt: true, userValues: { customFormat: 'openai-responses' } }))
+        .behavior.foldSystemPrompt,
     ).toBe(true)
     expect(
       compileModelPreset(
@@ -239,9 +212,7 @@ describe('compileModelPreset', () => {
         outputCap: 4096,
       },
     })
-
     const compiled = compileModelPreset(source)
-
     expect(compiled.modelId).toBe('selected-model')
     expect(compiled.generation.maxOutputTokens).toBe(4096)
   })
@@ -266,7 +237,6 @@ describe('compileModelPreset', () => {
         },
       }),
     )
-
     expect(compiled.backend).toBe('plugin')
     expect(compiled.availability.streaming).toBe(true)
     expect(compiled.features.streaming).toBe(true)

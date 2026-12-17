@@ -14,7 +14,6 @@ describe('OpenAI prompt cache key', () => {
         text: 'Stable instructions',
       },
     ])
-
     expect(key).toMatch(/^rk-12345678-[0-9a-f]{12}$/)
   })
 
@@ -41,7 +40,6 @@ describe('OpenAI prompt cache key', () => {
       { type: 'cache', name: 'last B', depth: 3, role: 'user' },
       { type: 'plain', type2: 'normal', role: 'user', text: 'different suffix' },
     ])
-
     expect(first).toBe(second)
   })
 
@@ -62,7 +60,6 @@ describe('OpenAI prompt cache key', () => {
         text: 'B',
       },
     ])
-
     expect(first).not.toBe(second)
   })
 

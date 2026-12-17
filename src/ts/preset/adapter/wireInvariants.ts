@@ -1,3 +1,4 @@
+import type { AdapterChatMessage } from './types.ts'
 import type { ModelPreset } from '../types.ts'
 import { getPresetModelIdValue } from '../runtime/effectiveConfig.ts'
 import { ModelPresetAdapterError } from './error.ts'
@@ -17,6 +18,24 @@ export function resolveWireModelId(preset: ModelPreset, options: { vendorName?: 
     )
       ? `${vendorName} adapter requires a non-empty string modelId user value`
       : `${vendorName} adapter requires a modelId`,
-    { retryable: false },
   )
+}
+
+export function collectSystemAndChat(messages: AdapterChatMessage[]): {
+  system: string
+  chat: AdapterChatMessage[]
+  systemCachePoint: boolean
+} {
+  const systems: string[] = []
+  const chat: AdapterChatMessage[] = []
+  let systemCachePoint = false
+  for (const message of messages) {
+    if (message.role === 'system') {
+      systems.push(message.content)
+      if (message.cachePoint) systemCachePoint = true
+    } else {
+      chat.push(message)
+    }
+  }
+  return { system: systems.join('\n\n'), chat, systemCachePoint }
 }

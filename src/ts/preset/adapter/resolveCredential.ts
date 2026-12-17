@@ -17,19 +17,14 @@ export interface ResolveCredentialInput {
 // Browser prep defers service-account exchange so the JSON stays available for server dispatch.
 export async function resolveAdapterCredential(input: ResolveCredentialInput): Promise<AdapterCredential | undefined> {
   const authKind = resolvePresetAuth(input.preset).kind
-  if (authKind !== 'google-service-account') {
-    return input.credential
-  }
-
+  if (authKind !== 'google-service-account') return input.credential
   const saJson = input.credential?.apiKey
   if (typeof saJson !== 'string' || saJson.length === 0) {
     throw new ModelPresetAdapterError(
       'auth',
       "Auth kind 'google-service-account' requires the service account JSON in credential.apiKey",
-      { retryable: false, fallbackEligible: false },
     )
   }
-
   const serviceAccount = parseServiceAccountJson(saJson)
   const cache = input.tokenCache
   if (!cache) return { apiKey: '[server-auth]' }
@@ -38,7 +33,6 @@ export async function resolveAdapterCredential(input: ResolveCredentialInput): P
     scope: input.scope,
     abortSignal: input.abortSignal,
   })
-
   return {
     apiKey: token.accessToken,
     inlineCredential: {
@@ -49,7 +43,6 @@ export async function resolveAdapterCredential(input: ResolveCredentialInput): P
     },
   }
 }
-
 export interface PrepareAdapterRequestInput extends AdapterRequestContext {
   scope?: string
   tokenCache?: ServiceAccountTokenCache

@@ -18,9 +18,7 @@ export function resolveModelPresetCredential(
   for (const field of preset.profileSnapshot.schema) {
     if (field.mapsTo?.target !== 'auth') continue
     const value = preset.userValues?.[field.key]
-    if (typeof value === 'string' && value.length > 0) {
-      return { apiKey: value }
-    }
+    if (typeof value === 'string' && value.length > 0) return { apiKey: value }
   }
   return undefined
 }

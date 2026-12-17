@@ -58,9 +58,7 @@ describe('OpenAI API mode', () => {
       headers: {},
       body: {},
     }
-
     applyOpenAiApiModeEndpoint(selected, prepared)
-
     expect(resolveModelPresetAdapterKind(selected)).toBe('openai-responses')
     expect(prepared.url).toBe('https://gateway.test/v1/responses')
   })
@@ -71,9 +69,7 @@ describe('OpenAI API mode', () => {
       reasoning_effort: 'high',
       verbosity: 'medium',
     }
-
     normalizeOpenAiResponsesBodyForMode(preset('responses'), body)
-
     expect(body).toEqual({
       max_output_tokens: 4096,
       reasoning: { effort: 'high' },
@@ -89,9 +85,7 @@ describe('OpenAI API mode', () => {
       headers: {},
       body: {},
     }
-
     applyOpenAiApiModeEndpoint(legacy, prepared)
-
     expect(resolveModelPresetAdapterKind(legacy)).toBe('openai-compatible')
     expect(prepared.url).toBe('https://gateway.test/v1/chat/completions')
   })
@@ -123,7 +117,6 @@ describe.each([
       },
       { apiKey: 'sk-test' },
     )
-
     expect(prepared.body.prompt_cache_key).toBe('automatic-key')
     expect(prepared.body.prompt_cache_options).toMatchObject({ mode: 'explicit' })
     const messages = prepared.body[messagesField] as Array<{
@@ -148,7 +141,6 @@ describe.each([
       },
       { apiKey: 'sk-test' },
     )
-
     expect(prepared.body.prompt_cache_key).toBe(expectedKey)
   })
 
@@ -161,7 +153,6 @@ describe.each([
       },
       { apiKey: 'sk-test' },
     )
-
     expect(prepared.body.prompt_cache_key).toBeUndefined()
     expect(prepared.body.prompt_cache_options).toBeUndefined()
   })

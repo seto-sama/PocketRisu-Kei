@@ -1,7 +1,21 @@
+import type { AdapterChatStreamDelta } from './types'
 import { decodedChatErrorEvent, encodeDecodedChatEvent, type DecodedChatEvent } from './decodedEvents'
 import { decodeAdapterResponseBody } from './responseDecoder'
 import type { LLMRequestInit } from '../../network/transportTypes'
 
+export async function collectStream(stream: AsyncIterable<AdapterChatStreamDelta>) {
+  let text = ''
+  let reasoning = ''
+  let finishReason: string | undefined
+  let usage: AdapterChatStreamDelta['usage']
+  for await (const delta of stream) {
+    text += delta.textDelta ?? ''
+    reasoning += delta.reasoningDelta ?? ''
+    if (delta.finishReason) finishReason = delta.finishReason
+    if (delta.usage) usage = delta.usage
+  }
+  return { text, reasoning, finishReason, usage }
+}
 interface CapturedCall {
   url: string
   method: string
@@ -17,7 +31,7 @@ export function jsonResponse(body: unknown, init: { status?: number } = {}): Res
   })
 }
 
-export function sseResponse(chunks: string[]): Response {
+export function sseResponse(chunks: (string | Error)[]): Response {
   const encoder = new TextEncoder()
   const remaining = chunks.values()
   return new Response(
@@ -25,7 +39,8 @@ export function sseResponse(chunks: string[]): Response {
       pull(controller) {
         const next = remaining.next()
         if (next.done) controller.close()
-        else controller.enqueue(encoder.encode(next.value))
+        else if (typeof next.value === 'string') controller.enqueue(encoder.encode(next.value))
+        else controller.error(next.value)
       },
     }),
     { headers: { 'Content-Type': 'text/event-stream' } },

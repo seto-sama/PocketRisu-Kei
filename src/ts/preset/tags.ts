@@ -2,11 +2,9 @@ export interface PresetTag {
   id: string
   name: string
 }
-
 export interface PresetTagFields {
   tagIds?: string[]
 }
-
 type LegacyPresetTagFields = PresetTagFields & {
   folderId?: unknown
 }
@@ -83,7 +81,6 @@ export function normalizePresetTagState(value: object): void {
     target[tagKey] = Array.isArray(current) ? current : Array.isArray(legacy) ? legacy : []
     delete target[folderKey]
   }
-
   for (const key of [
     'botPresets',
     'themePresets',
@@ -100,7 +97,6 @@ export function normalizePresetTagState(value: object): void {
       if (item && typeof item === 'object') normalizePresetTagFields(item)
     }
   }
-
   target.imageStylePresetTagBindings = normalizePresetTagBindings(
     target.imageStylePresetTagBindings ?? target.imageStylePresetFolderBindings,
   )

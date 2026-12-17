@@ -15,7 +15,6 @@ describe('resolveSnapshot', () => {
     const registry = loadSpecialRegistry()
     const snapshot = resolveSnapshot(registry, 'developer:custom')
     const base = registry.registries[getOfficialRegistryId()]?.baseProviders?.['developer-custom']
-
     expect(snapshot.adapterKind).toBe('custom')
     expect(snapshot.endpoint.url).toBe('')
     expect(snapshot.schema.some(field => field.key === 'endpointUrl')).toBe(true)
@@ -88,7 +87,6 @@ describe('resolveSnapshot', () => {
         },
       },
     }
-
     const snapshot = resolveSnapshot(registry, profile.id)
     expect(new Set(snapshot.schema.map(field => field.key))).toEqual(new Set(['apiKey', 'modelId', 'temperature']))
     expect(snapshot.schema.find(field => field.key === 'modelId')?.default).toBe('model-v1')
@@ -102,7 +100,6 @@ describe('resolveSnapshot', () => {
 
   test('throws typed errors for missing profiles and base providers', () => {
     expect(() => resolveSnapshot(loadSpecialRegistry(), 'missing')).toThrow(RegistryProfileNotFoundError)
-
     const malformed: RegistryCache = {
       schemaVersion: 4,
       registries: {
@@ -143,9 +140,7 @@ describe('resolveSnapshot', () => {
         },
       },
     } as unknown as RegistryCache
-
     const snapshot = resolveSnapshot(registry, 'x')
-
     expect(snapshot.schema).toEqual([
       { key: 'a', type: 'string' },
       { key: 'b', type: 'string' },

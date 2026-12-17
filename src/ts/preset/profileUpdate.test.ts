@@ -114,7 +114,6 @@ describe('ModelPreset profile lifecycle', () => {
         fields: [{ key: 'verbosity', widget: 'select', visibility: 'basic' }],
       },
     })
-
     const preset = createModelPresetFromProfile(makeTarget(profile), {
       id: 'new-preset',
       apiKeyRef: 'key-1',
@@ -124,7 +123,6 @@ describe('ModelPreset profile lifecycle', () => {
       },
       now: () => 900,
     })
-
     expect(preset).toMatchObject({
       id: 'new-preset',
       name: 'Demo Standard',
@@ -156,7 +154,6 @@ describe('ModelPreset profile lifecycle', () => {
         now: () => 700,
       },
     )
-
     expect(preset?.sourceProfile).toBeUndefined()
     expect(preset?.startWithUserInput).toBe(true)
   })
@@ -167,31 +164,11 @@ describe('ModelPreset profile lifecycle', () => {
       displayName: 'Replacement',
       modelId: 'demo-v2',
       updatedAt: 600,
-      schema: [
-        {
-          key: 'verbosity',
-          type: 'string',
-          label: 'Verbosity',
-          default: 'high',
-        },
-      ],
-      uiSchema: {
-        groups: [],
-        fields: [{ key: 'verbosity', widget: 'select', visibility: 'basic' }],
-      },
+      schema: [{ key: 'verbosity', type: 'string', label: 'Verbosity', default: 'high' }],
+      uiSchema: { groups: [], fields: [{ key: 'verbosity', widget: 'select', visibility: 'basic' }] },
     })
-    const original = makePreset({
-      userValues: {
-        apiKey: 'sk-test',
-        modelId: 'custom-model',
-        removed: 'drop-me',
-      },
-    })
-
-    const result = replaceModelPresetProfile(original, makeTarget(profile), {
-      now: () => 950,
-    })
-
+    const original = makePreset({ userValues: { apiKey: 'sk-test', modelId: 'custom-model', removed: 'drop-me' } })
+    const result = replaceModelPresetProfile(original, makeTarget(profile), { now: () => 950 })
     expect(result?.droppedKeys).toEqual(['removed'])
     expect(result?.preset.userValues).toEqual({
       apiKey: 'sk-test',
@@ -240,9 +217,7 @@ describe('ModelPreset profile lifecycle', () => {
       },
       orphanValues: { older: 'kept' },
     })
-
     const result = replaceModelPresetProfile(original, makeTarget(profile))
-
     expect(result?.droppedKeys).toEqual(['verbosity'])
     expect(result?.preset.userValues).toEqual({
       apiKey: 'sk-test',
@@ -278,7 +253,6 @@ describe('ModelPreset profile lifecycle', () => {
         uiSchema: { groups: [], fields: [] },
       }),
     )
-
     const snapshot = resolveSnapshot(target.registry, profile.id)
     expect(isUsableModelProfileSnapshot(snapshot)).toBe(true)
     const preset = createModelPresetFromProfile(
@@ -341,9 +315,7 @@ describe('refreshModelPresetProfile', () => {
         ],
       },
     })
-
     const result = refreshModelPresetProfile(preset, makeTarget(profile), { now: () => 900 })
-
     expect(result?.preset.profileSnapshot.uiSchema.fields).toContainEqual(
       expect.objectContaining({
         key: 'verbosity',
@@ -367,21 +339,17 @@ describe('refreshModelPresetProfile', () => {
 
   test('keeps transient plugin presets self-contained', () => {
     const preset = makePreset({ sourceProfile: undefined })
-
     const result = refreshModelPresetProfile(preset, {
       ...makeTarget(),
       transient: true,
     })
-
     expect(result?.preset.sourceProfile).toBeUndefined()
   })
 
   test('backfills source metadata for a legacy self-contained preset', () => {
     const preset = makePreset({ sourceProfile: undefined })
     const profile = makeProfile({ updatedAt: 700 })
-
     const result = refreshModelPresetProfile(preset, makeTarget(profile), { now: () => 800 })
-
     expect(result?.preset.sourceProfile).toEqual({
       registryId: 'synthetic',
       profileId: 'demo:standard',
@@ -392,7 +360,6 @@ describe('refreshModelPresetProfile', () => {
 
   test('returns undefined when the exact source registry has no matching profile', () => {
     const preset = makePreset()
-
     expect(
       refreshModelPresetProfile(preset, {
         ...makeTarget(),
@@ -468,9 +435,7 @@ describe('diffProfileSnapshot', () => {
     const latest = makeSnapshot({
       schema: current.schema.map(field => (field.key === 'modelId' ? { ...field, semantic: 'modelId' } : field)),
     })
-
     const diff = diffProfileSnapshot(current, latest)
-
     expect(diff.schemaChanges.find(change => change.key === 'modelId')).toMatchObject({
       changeKind: 'modified',
       modifiedAttributes: ['semantic'],
@@ -577,14 +542,12 @@ describe('applyProfileSnapshotUpdate', () => {
   test('uses provided sourceProfile and falls back to bumping the current one', () => {
     const preset = makePreset()
     const latestSnapshot = makeSnapshot()
-
     const sourceProfile = { registryId: 'custom', profileId: 'demo:standard', fetchedAt: 500 }
     const explicit = applyProfileSnapshotUpdate(preset, latestSnapshot, {
       sourceProfile: { ...sourceProfile },
       now: () => 500,
     })
     expect(explicit.preset.sourceProfile).toEqual(sourceProfile)
-
     let currentTime = 600
     const bumped = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => currentTime++ })
     expect(bumped.preset.updatedAt).toBe(600)
@@ -593,7 +556,6 @@ describe('applyProfileSnapshotUpdate', () => {
       profileId: 'demo:standard',
       fetchedAt: 600,
     })
-
     const noSource = applyProfileSnapshotUpdate(makePreset({ sourceProfile: undefined }), latestSnapshot, {
       now: () => 700,
     })
@@ -615,12 +577,10 @@ describe('applyProfileSnapshotUpdate', () => {
       profileSnapshot: makeSnapshot({ schema: [...schema, legacyA, legacyB] }),
       userValues: { apiKey: 'sk', modelId: 'm', legacyA: 'a-value', legacyB: 'b-value' },
     })
-
     const afterFirst = applyProfileSnapshotUpdate(preset, makeSnapshot({ schema: [...schema, legacyB] }), {
       now: () => 800,
     }).preset
     expect(afterFirst.orphanValues).toEqual({ legacyA: 'a-value' })
-
     const afterSecond = applyProfileSnapshotUpdate(afterFirst, makeSnapshot(), { now: () => 900 }).preset
     expect(afterSecond.orphanValues).toEqual({ legacyA: 'a-value', legacyB: 'b-value' })
   })

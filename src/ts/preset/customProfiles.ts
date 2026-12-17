@@ -12,7 +12,6 @@ export function getProfileUpdateStatus(
   }
   return 'none'
 }
-
 export interface MigrateUserValuesOptions {
   currentSchema?: RegistryFieldSchema[]
   /** Profile replacement seeds defaults; snapshot repair/update leaves them implicit. */

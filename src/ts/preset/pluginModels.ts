@@ -12,7 +12,6 @@ import type {
 export const PLUGIN_MODEL_ID_PREFIX = 'pluginmodel:::'
 export const PLUGIN_REGISTRY_ID = 'plugins'
 export const PLUGIN_PROVIDER_BASE_ID = 'developer-plugin'
-
 export const DEFAULT_PLUGIN_PARAMETERS = [
   'temperature',
   'top_p',
@@ -147,7 +146,6 @@ const PARAMETER_SCHEMA: Record<string, Omit<RegistryFieldSchema, 'key'>> = {
     ],
   },
 }
-
 export interface PluginModelDefinition {
   providerName: string
   modelId: string
@@ -166,7 +164,6 @@ export function listPluginModels(metadata: readonly LLMModel[]): PluginModelDefi
     const providerName = providerNameFromModelId(model.id)
     if (providerName) byProvider.set(providerName, model)
   }
-
   return [...byProvider.entries()].map(([providerName, model]) => {
     return {
       providerName,
@@ -272,7 +269,6 @@ function profileId(providerName: string): string {
 
 export function buildPluginRegistry(definitions: readonly PluginModelDefinition[], description: string): RegistryCache {
   const profiles: Record<string, ModelProfile> = {}
-
   for (const definition of definitions) {
     const schema = buildSchema(definition.metadata)
     const id = profileId(definition.providerName)
@@ -303,7 +299,6 @@ export function buildPluginRegistry(definitions: readonly PluginModelDefinition[
       sourceUrls: [],
     }
   }
-
   const baseProvider: BaseProviderDefinition = {
     id: PLUGIN_PROVIDER_BASE_ID,
     displayName: 'Plugin',
@@ -317,7 +312,6 @@ export function buildPluginRegistry(definitions: readonly PluginModelDefinition[
     capabilities: ['streaming'],
     sourceUrls: [],
   }
-
   return {
     schemaVersion: 4,
     registries: {

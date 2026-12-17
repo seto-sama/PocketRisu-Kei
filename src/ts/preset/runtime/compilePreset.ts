@@ -15,7 +15,6 @@ import type { AdapterKind, ModelPreset } from '../types.ts'
 import { getPresetMaxOutputTokens, getPresetModelIdValue } from './effectiveConfig.ts'
 
 export type ModelPresetBackend = 'http' | 'plugin' | 'echo'
-
 export interface CompiledPresetFeatures {
   readonly streaming: boolean
   readonly tools: boolean
@@ -26,7 +25,6 @@ export interface CompiledPresetFeatures {
   readonly cache: boolean
   readonly jsonSchema: boolean
 }
-
 export interface CompiledPresetAvailability {
   readonly streaming: boolean
   readonly tools: boolean
@@ -34,7 +32,6 @@ export interface CompiledPresetAvailability {
   readonly cache: boolean
   readonly jsonSchema: boolean
 }
-
 export interface CompiledPresetBehavior {
   readonly canFoldSystemPrompt: boolean
   readonly foldSystemPrompt: boolean
@@ -44,7 +41,6 @@ export interface CompiledPresetBehavior {
   readonly developerRole: boolean
   readonly deepSeekThinkingInput: boolean
 }
-
 interface CompiledModelPresetBase {
   /** The persisted object. It is never mutated by compilation. */
   readonly sourcePreset: ModelPreset
@@ -59,25 +55,20 @@ interface CompiledModelPresetBase {
     readonly maxOutputTokens?: number
   }
 }
-
 export interface CompiledHttpModelPreset extends CompiledModelPresetBase {
   readonly backend: 'http'
   readonly adapterKind: HttpAdapterKind
   readonly adapter: ModelPresetAdapterDefinition
 }
-
 export interface CompiledPluginModelPreset extends CompiledModelPresetBase {
   readonly backend: 'plugin'
   readonly adapterKind: 'plugin'
 }
-
 export interface CompiledEchoModelPreset extends CompiledModelPresetBase {
   readonly backend: 'echo'
   readonly adapterKind: 'echo'
 }
-
 export type CompiledModelPreset = CompiledHttpModelPreset | CompiledPluginModelPreset | CompiledEchoModelPreset
-
 export interface CompileModelPresetOptions {
   jsonSchemaRequested?: boolean
 }
@@ -93,7 +84,6 @@ export function compileModelPreset(
   const capabilitiesDeclared = preset.profileSnapshot.capabilities !== undefined
   const declared = new Set(preset.profileSnapshot.capabilities ?? [])
   const custom = isCustomPreset(preset)
-
   const foldingPolicy = adapter?.support.systemPromptFolding
   const keepOnlyLeadingSystemPrompt = foldingPolicy === 'leading-only'
   const canFoldSystemPrompt =
@@ -110,7 +100,6 @@ export function compileModelPreset(
     cache: adapterKind === 'google-gemini' && declared.has('cache'),
     jsonSchema: adapter?.support.jsonSchema === true && declared.has('json'),
   }
-
   const features: CompiledPresetFeatures = {
     streaming: availability.streaming,
     tools: availability.tools && preset.toolUse === true,
@@ -149,13 +138,8 @@ export function compileModelPreset(
     behavior,
     generation: { maxOutputTokens: getPresetMaxOutputTokens(preset) },
   }
-
-  if (adapterKind === 'plugin') {
-    return { ...common, backend: 'plugin', adapterKind }
-  }
-  if (adapterKind === 'echo') {
-    return { ...common, backend: 'echo', adapterKind }
-  }
+  if (adapterKind === 'plugin') return { ...common, backend: 'plugin', adapterKind }
+  if (adapterKind === 'echo') return { ...common, backend: 'echo', adapterKind }
   if (!adapter) {
     // Fail malformed imported snapshots here before they reach a transport.
     throw new Error(`Model preset adapter "${adapterKind}" does not have an HTTP implementation.`)

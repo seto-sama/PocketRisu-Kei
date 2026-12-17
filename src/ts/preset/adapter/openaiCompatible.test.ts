@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { createTestModelPreset as makePreset, createTestProfileSnapshot } from './__testFixtures'
-import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
+import { captureFetch, collectStream, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
 import type { ResolvedModelProfileSnapshot } from '../types'
 import { sendChatRequest, streamChatRequest, previewChatRequest } from './openaiCompatible'
 import { createThoughtSignatureCollector, restoreThoughtSignatures } from './thoughtSignatures'
@@ -15,6 +15,14 @@ const userMessages: AdapterChatMessage[] = [
   { role: 'system', content: 'You are helpful.' },
   { role: 'user', content: 'Hello' },
 ]
+
+function sendChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+}
+
+function streamChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return streamChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+}
 
 describe('sendChatRequest (non-stream)', () => {
   test('builds OpenAI-compatible body and parses choices/usage', async () => {
@@ -33,7 +41,6 @@ describe('sendChatRequest (non-stream)', () => {
     expect(result.text).toBe('hi there')
     expect(result.finishReason).toBe('stop')
     expect(result.usage).toEqual({ promptTokens: 9, completionTokens: 2, totalTokens: 11 })
-
     expect(calls).toHaveLength(1)
     expect(calls[0].url).toBe('https://demo.test/v1/chat/completions')
     expect(calls[0].method).toBe('POST')
@@ -51,18 +58,12 @@ describe('sendChatRequest (non-stream)', () => {
 
   test('customBody cannot override messages or stream', async () => {
     const preset = makePreset({
-      customBody: {
-        messages: [{ role: 'system', content: 'hijacked' }],
-        stream: true,
-        extra: 'kept',
-      },
+      customBody: { messages: [{ role: 'system', content: 'hijacked' }], stream: true, extra: 'kept' },
     })
     const { fetchImpl, calls } = captureFetch(
-      jsonResponse({
-        choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }],
-      }),
+      jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
     )
-    await sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].body.messages).toEqual([
       { role: 'system', content: 'You are helpful.' },
       { role: 'user', content: 'Hello' },
@@ -72,14 +73,11 @@ describe('sendChatRequest (non-stream)', () => {
   })
 
   test('customBody.model cannot override the wire model id', async () => {
-    const preset = makePreset({
-      userValues: { modelId: 'demo-fast' },
-      customBody: { model: 'hijacked-model' },
-    })
+    const preset = makePreset({ userValues: { modelId: 'demo-fast' }, customBody: { model: 'hijacked-model' } })
     const { fetchImpl, calls } = captureFetch(
       jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
     )
-    await sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].body.model).toBe('demo-fast')
   })
 
@@ -89,18 +87,14 @@ describe('sendChatRequest (non-stream)', () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
     )
-    await expect(
-      sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
-    ).rejects.toMatchObject({ kind: 'invalid-request', retryable: false })
+    await expect(sendChat(fetchImpl, preset)).rejects.toMatchObject({ kind: 'invalid-request', retryable: false })
   })
 
   test('throws auth error on 401 with provider error message', async () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({ error: { message: 'invalid key', type: 'auth' } }, { status: 401 }),
     )
-    await expect(
-      sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
-    ).rejects.toMatchObject({
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
       name: 'ModelPresetAdapterError',
       kind: 'auth',
       status: 401,
@@ -112,16 +106,12 @@ describe('sendChatRequest (non-stream)', () => {
 
   test('throws server error on 500 with parsed message', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'upstream down' } }, { status: 500 }))
-    await expect(
-      sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
-    ).rejects.toMatchObject({ kind: 'server', status: 500, fallbackEligible: true })
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({ kind: 'server', status: 500, fallbackEligible: true })
   })
 
   test('throws parse error when response is missing choices', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ choices: [] }))
-    await expect(
-      sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
-    ).rejects.toMatchObject({ kind: 'parse' })
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({ kind: 'parse' })
   })
 
   test('passes through abort signal and normalizes AbortError', async () => {
@@ -145,9 +135,11 @@ describe('sendChatRequest (non-stream)', () => {
     const fetchImpl: typeof fetch = decodingFetch(async () => {
       throw new TypeError('fetch failed')
     })
-    await expect(
-      sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
-    ).rejects.toMatchObject({ kind: 'network', retryable: true, fallbackEligible: true })
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
+      kind: 'network',
+      retryable: true,
+      fallbackEligible: true,
+    })
   })
 
   test('translates AdapterChatMessage fields to wire format (name, tool_call_id)', async () => {
@@ -183,18 +175,9 @@ describe('streamChatRequest', () => {
         'data: [DONE]\n\n',
       ]),
     )
-    const deltas: string[] = []
-    let lastFinish: string | undefined
-    for await (const delta of streamChatRequest(
-      makePreset(),
-      { messages: userMessages, fetchImpl },
-      { apiKey: 'sk' },
-    )) {
-      if (delta.textDelta) deltas.push(delta.textDelta)
-      if (delta.finishReason) lastFinish = delta.finishReason
-    }
-    expect(deltas.join('')).toBe('Hello')
-    expect(lastFinish).toBe('stop')
+    const { text, finishReason } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('Hello')
+    expect(finishReason).toBe('stop')
     expect(calls[0].body.stream).toBe(true)
     expect(calls[0].headers.Accept).toBe('text/event-stream')
   })
@@ -208,18 +191,9 @@ describe('streamChatRequest', () => {
         'data: [DONE]\n\n',
       ]),
     )
-    const text: string[] = []
-    const reasoning: string[] = []
-    for await (const delta of streamChatRequest(
-      makePreset(),
-      { messages: userMessages, fetchImpl },
-      { apiKey: 'sk' },
-    )) {
-      if (delta.textDelta) text.push(delta.textDelta)
-      if (delta.reasoningDelta) reasoning.push(delta.reasoningDelta)
-    }
-    expect(text.join('')).toBe('answer')
-    expect(reasoning.join('')).toBe('step two')
+    const { text, reasoning } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('answer')
+    expect(reasoning).toBe('step two')
   })
 
   test('separates split think tags in a DeepSeek stream when output is enabled', async () => {
@@ -232,24 +206,14 @@ describe('streamChatRequest', () => {
         'data: [DONE]\n\n',
       ]),
     )
-    const text: string[] = []
-    const reasoning: string[] = []
-    for await (const delta of streamChatRequest(
-      makePreset({
-        userValues: {
-          modelId: 'deepseek-chat',
-          customFlag_deepSeekThinkingOutput: true,
-        },
-      }),
-      { messages: userMessages, fetchImpl },
-      { apiKey: 'sk' },
-    )) {
-      if (delta.textDelta) text.push(delta.textDelta)
-      if (delta.reasoningDelta) reasoning.push(delta.reasoningDelta)
-    }
-
-    expect(text.join('')).toBe('visible answer')
-    expect(reasoning.join('')).toBe('fallback reasoning')
+    const { text, reasoning } = await collectStream(
+      streamChat(
+        fetchImpl,
+        makePreset({ userValues: { modelId: 'deepseek-chat', customFlag_deepSeekThinkingOutput: true } }),
+      ),
+    )
+    expect(text).toBe('visible answer')
+    expect(reasoning).toBe('fallback reasoning')
   })
 
   test('captures usage emitted in the final chunk', async () => {
@@ -260,97 +224,43 @@ describe('streamChatRequest', () => {
         'data: [DONE]\n\n',
       ]),
     )
-    let usage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined
-    for await (const delta of streamChatRequest(
-      makePreset(),
-      { messages: userMessages, fetchImpl },
-      { apiKey: 'sk' },
-    )) {
-      if (delta.usage) usage = delta.usage
-    }
+    const { usage } = await collectStream(streamChat(fetchImpl))
     expect(usage).toEqual({ promptTokens: 5, completionTokens: 1, totalTokens: 6 })
   })
 
   test('requests usage in first-party OpenAI streams', async () => {
     const { fetchImpl, calls } = captureFetch(sseResponse(['data: [DONE]\n\n']))
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ providerBaseId: 'openai' }),
-    })
-
-    for await (const delta of streamChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })) {
+    const preset = makePreset({ profileSnapshot: makeSnapshot({ providerBaseId: 'openai' }) })
+    for await (const delta of streamChat(fetchImpl, preset)) {
       expect(delta.textDelta).toBeFalsy()
     }
-
     expect(calls[0].body.stream_options).toEqual({ include_usage: true })
   })
 
   test('throws parse error on non-JSON SSE data', async () => {
     const { fetchImpl } = captureFetch(sseResponse(['data: {not json}\n\n']))
-    const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+    const gen = streamChat(fetchImpl)
     await expect(gen.next()).rejects.toMatchObject({ kind: 'parse' })
   })
 
   test('classifies HTTP errors before streaming starts', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'Rate limit exceeded' } }, { status: 429 }))
-    const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
-    await expect(gen.next()).rejects.toMatchObject({
-      kind: 'rate-limit',
-      retryable: true,
-      fallbackEligible: false,
-    })
+    const gen = streamChat(fetchImpl)
+    await expect(gen.next()).rejects.toMatchObject({ kind: 'rate-limit', retryable: true, fallbackEligible: false })
   })
 
-  test('normalizes AbortError thrown during stream body read', async () => {
-    const abort = new Error('user cancelled mid stream')
-    abort.name = 'AbortError'
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"x"}}]}\n\n'))
-        controller.error(abort)
-      },
-    })
-    const fetchImpl: typeof fetch = decodingFetch(
-      async () =>
-        new Response(stream, {
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
-    )
-    const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
-    const collect = async () => {
-      const out: string[] = []
-      for await (const delta of gen) {
-        if (delta.textDelta) out.push(delta.textDelta)
-      }
-      return out
-    }
-    await expect(collect()).rejects.toMatchObject({
-      name: 'ModelPresetAdapterError',
-      kind: 'aborted',
-      retryable: false,
-    })
-  })
-
-  test('normalizes network errors thrown during stream body read', async () => {
-    const networkErr = new TypeError('connection reset')
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.error(networkErr)
-      },
-    })
-    const fetchImpl: typeof fetch = decodingFetch(
-      async () =>
-        new Response(stream, {
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
-    )
-    const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+  test.each([
+    { error: new DOMException('cancelled', 'AbortError'), kind: 'aborted', retryable: false },
+    { error: new TypeError('connection reset'), kind: 'network', retryable: true },
+  ])('normalizes $kind failures while reading the stream', async ({ error, kind, retryable }) => {
+    const { fetchImpl } = captureFetch(sseResponse(['data: {"choices":[{"delta":{"content":"x"}}]}\n\n', error]))
+    const gen = streamChat(fetchImpl)
+    await expect(gen.next()).resolves.toMatchObject({ value: { textDelta: 'x' } })
     await expect(gen.next()).rejects.toMatchObject({
       name: 'ModelPresetAdapterError',
-      kind: 'network',
-      retryable: true,
-      fallbackEligible: true,
+      kind,
+      retryable,
+      fallbackEligible: retryable,
     })
   })
 })
@@ -504,7 +414,6 @@ describe('tool use (Stage 1)', () => {
       { apiKey: 'sk' },
     )
     expect(result.toolCalls).toEqual([{ id: 'g1', name: 'search', arguments: '{}', signature: 'SIG-XYZ' }])
-
     const { fetchImpl: fetchImpl2, calls } = captureFetch(
       jsonResponse({ choices: [{ message: { role: 'assistant', content: 'done' } }] }),
     )
@@ -566,7 +475,7 @@ describe('vision (Stage 3)', () => {
 
   test('a text-only user turn stays a plain string (no regression)', async () => {
     const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
-    await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+    await sendChat(fetchImpl)
     const wire = calls[0].body.messages as Array<Record<string, unknown>>
     expect(wire[1]).toEqual({ role: 'user', content: 'Hello' })
   })
@@ -607,139 +516,54 @@ describe('vision (Stage 3)', () => {
 })
 
 describe('reasoning display (Stage 4a)', () => {
-  test('parses the OpenRouter `reasoning` string into a reasoning part', async () => {
-    const { fetchImpl } = captureFetch(
-      jsonResponse({ choices: [{ message: { content: 'answer', reasoning: 'because' } }] }),
-    )
-    const result = await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+  test.each(['reasoning', 'reasoning_content'])('reads the provider %s field', async field => {
+    const message = { content: 'answer', [field]: 'because' }
+    const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message }] }))
+    const result = await sendChat(fetchImpl)
     expect(result.reasoning).toEqual([{ text: 'because' }])
   })
 
-  test('falls back to `reasoning_content` (DeepSeek-style)', async () => {
-    const { fetchImpl } = captureFetch(
-      jsonResponse({ choices: [{ message: { content: 'a', reasoning_content: 'step' } }] }),
-    )
-    const result = await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
-    expect(result.reasoning).toEqual([{ text: 'step' }])
-  })
-
-  test('gates DeepSeek reasoning output behind its per-preset flag', async () => {
-    const response = () =>
-      jsonResponse({
-        choices: [
-          {
-            message: {
-              content: 'answer',
-              reasoning_content: 'hidden reasoning',
-            },
-          },
-        ],
+  test.each(['deepseek', 'ollama-cloud'])('gates DeepSeek reasoning for %s', async providerBaseId => {
+    const direct = providerBaseId === 'deepseek'
+    const modelId = direct ? 'opaque-chat-model' : 'opaque-hosted-model'
+    const profileSnapshot = makeSnapshot({ providerBaseId, modelId })
+    if (!direct) {
+      profileSnapshot.schema.push({
+        key: 'customFlag_deepSeekThinkingOutput',
+        type: 'boolean',
+        label: 'deepSeekThinkingOutput',
+        default: false,
       })
-    const deepSeekSnapshot = makeSnapshot({
-      providerBaseId: 'deepseek',
-      modelId: 'opaque-chat-model',
-    })
-    const disabled = makePreset({
-      profileSnapshot: deepSeekSnapshot,
-      userValues: { modelId: 'opaque-chat-model' },
-    })
-    const enabled = makePreset({
-      profileSnapshot: deepSeekSnapshot,
-      userValues: {
-        modelId: 'opaque-chat-model',
-        customFlag_deepSeekThinkingOutput: true,
-      },
-    })
-
-    const off = await sendChatRequest(
-      disabled,
-      { messages: userMessages, fetchImpl: captureFetch(response).fetchImpl },
-      { apiKey: 'sk' },
-    )
-    const on = await sendChatRequest(
-      enabled,
-      { messages: userMessages, fetchImpl: captureFetch(response).fetchImpl },
-      { apiKey: 'sk' },
-    )
-
-    expect(off.reasoning).toBeUndefined()
-    expect(on.reasoning).toEqual([{ text: 'hidden reasoning' }])
-  })
-
-  test('gates output for a DeepSeek-family profile served by another provider', async () => {
-    const response = () =>
-      jsonResponse({
-        choices: [
-          {
-            message: {
-              content: 'answer',
-              reasoning_content: 'hosted reasoning',
-            },
-          },
-        ],
+    }
+    const userValues = direct ? { modelId } : {}
+    const message = { content: 'answer', reasoning_content: 'hidden reasoning' }
+    async function request(enabled: boolean) {
+      const preset = makePreset({
+        profileSnapshot,
+        userValues: enabled ? { ...userValues, customFlag_deepSeekThinkingOutput: true } : userValues,
       })
-    const baseSnapshot = makeSnapshot()
-    const hostedSnapshot = makeSnapshot({
-      providerBaseId: 'ollama-cloud',
-      modelId: 'opaque-hosted-model',
-      schema: [
-        ...baseSnapshot.schema,
-        {
-          key: 'customFlag_deepSeekThinkingOutput',
-          type: 'boolean',
-          label: 'deepSeekThinkingOutput',
-          default: false,
-        },
-      ],
-    })
-    const off = await sendChatRequest(
-      makePreset({ profileSnapshot: hostedSnapshot }),
-      { messages: userMessages, fetchImpl: captureFetch(response).fetchImpl },
-      { apiKey: 'sk' },
-    )
-    const on = await sendChatRequest(
-      makePreset({
-        profileSnapshot: hostedSnapshot,
-        userValues: { customFlag_deepSeekThinkingOutput: true },
-      }),
-      { messages: userMessages, fetchImpl: captureFetch(response).fetchImpl },
-      { apiKey: 'sk' },
-    )
-
-    expect(off.reasoning).toBeUndefined()
-    expect(on.reasoning).toEqual([{ text: 'hosted reasoning' }])
+      const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message }] }))
+      return sendChat(fetchImpl, preset)
+    }
+    expect((await request(false)).reasoning).toBeUndefined()
+    expect((await request(true)).reasoning).toEqual([{ text: 'hidden reasoning' }])
   })
 
   test('uses think tags when enabled DeepSeek output has no native reasoning field', async () => {
     const { fetchImpl } = captureFetch(
-      jsonResponse({
-        choices: [
-          {
-            message: {
-              content: '<think>fallback reasoning</think>visible answer',
-            },
-          },
-        ],
-      }),
+      jsonResponse({ choices: [{ message: { content: '<think>fallback reasoning</think>visible answer' } }] }),
     )
-    const result = await sendChatRequest(
-      makePreset({
-        userValues: {
-          modelId: 'deepseek-chat',
-          customFlag_deepSeekThinkingOutput: true,
-        },
-      }),
-      { messages: userMessages, fetchImpl },
-      { apiKey: 'sk' },
+    const result = await sendChat(
+      fetchImpl,
+      makePreset({ userValues: { modelId: 'deepseek-chat', customFlag_deepSeekThinkingOutput: true } }),
     )
-
     expect(result.reasoning).toEqual([{ text: 'fallback reasoning' }])
     expect(result.text).toBe('visible answer')
   })
 
   test('no reasoning field → undefined (non-reasoning models unchanged)', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message: { content: 'a' } }] }))
-    const result = await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
+    const result = await sendChat(fetchImpl)
     expect(result.reasoning).toBeUndefined()
   })
 })
@@ -786,7 +610,6 @@ describe('previewChatRequest (no network)', () => {
       },
       { apiKey: 'sk' },
     )
-
     expect(calls[0].body).toEqual({
       model: 'gpt-image-2',
       prompt: 'draw a cat',
@@ -801,10 +624,7 @@ describe('previewChatRequest (no network)', () => {
     'automatically applies the %s provider assistant-prefill extension for current profiles',
     async (providerBaseId, modelId, extension) => {
       const prepared = await previewChatRequest(
-        makePreset({
-          profileSnapshot: makeSnapshot({ providerBaseId, modelId }),
-          userValues: { modelId },
-        }),
+        makePreset({ profileSnapshot: makeSnapshot({ providerBaseId, modelId }), userValues: { modelId } }),
         {
           messages: [
             { role: 'assistant', content: 'Earlier assistant turn' },
@@ -815,38 +635,26 @@ describe('previewChatRequest (no network)', () => {
         { apiKey: 'sk' },
       )
       const messages = prepared.body.messages as Array<Record<string, unknown>>
-
       expect(messages[0]).not.toHaveProperty(extension)
-      expect(messages[2]).toMatchObject({
-        role: 'assistant',
-        content: 'Answer: ',
-        [extension]: true,
-      })
+      expect(messages[2]).toMatchObject({ role: 'assistant', content: 'Answer: ', [extension]: true })
     },
   )
 
-  test('uses DeepSeek beta endpoint for direct prefix completion', async () => {
-    const prepared = await previewChatRequest(
-      makePreset({
-        profileSnapshot: makeSnapshot({
-          providerBaseId: 'deepseek',
-          endpoint: {
-            kind: 'static',
-            url: 'https://api.deepseek.com/chat/completions',
-          },
-        }),
-        userValues: { modelId: 'deepseek-chat' },
+  test.each([
+    { prefill: true, url: 'https://api.deepseek.com/beta/chat/completions' },
+    { prefill: false, url: 'https://api.deepseek.com/chat/completions' },
+  ])('selects the direct DeepSeek endpoint with assistant prefill=$prefill', async ({ prefill, url }) => {
+    const messages: AdapterChatMessage[] = [{ role: 'user', content: 'Continue this' }]
+    if (prefill) messages.push({ role: 'assistant', content: 'Answer: ' })
+    const preset = makePreset({
+      profileSnapshot: makeSnapshot({
+        providerBaseId: 'deepseek',
+        endpoint: { kind: 'static', url: 'https://api.deepseek.com/chat/completions' },
       }),
-      {
-        messages: [
-          { role: 'user', content: 'Continue this' },
-          { role: 'assistant', content: 'Answer: ' },
-        ],
-      },
-      { apiKey: 'sk' },
-    )
-
-    expect(prepared.url).toBe('https://api.deepseek.com/beta/chat/completions')
+      userValues: { modelId: 'deepseek-chat' },
+    })
+    const prepared = await previewChatRequest(preset, { messages }, { apiKey: 'sk' })
+    expect(prepared.url).toBe(url)
   })
 
   test('sends saved reasoning_content only for an enabled final DeepSeek prefill', async () => {
@@ -875,31 +683,8 @@ describe('previewChatRequest (no network)', () => {
       { apiKey: 'sk' },
     )
     const messages = prepared.body.messages as Array<Record<string, unknown>>
-
     expect(messages[0]).not.toHaveProperty('reasoning_content')
-    expect(messages[2]).toMatchObject({
-      prefix: true,
-      reasoning_content: 'first thought\nsecond thought',
-    })
-  })
-
-  test('keeps the ordinary DeepSeek endpoint when there is no assistant prefill', async () => {
-    const prepared = await previewChatRequest(
-      makePreset({
-        profileSnapshot: makeSnapshot({
-          providerBaseId: 'deepseek',
-          endpoint: {
-            kind: 'static',
-            url: 'https://api.deepseek.com/chat/completions',
-          },
-        }),
-        userValues: { modelId: 'deepseek-chat' },
-      }),
-      { messages: [{ role: 'user', content: 'Normal request' }] },
-      { apiKey: 'sk' },
-    )
-
-    expect(prepared.url).toBe('https://api.deepseek.com/chat/completions')
+    expect(messages[2]).toMatchObject({ prefix: true, reasoning_content: 'first thought\nsecond thought' })
   })
 
   test('uses a regional Bedrock Mantle Chat Completions endpoint and bearer API key', async () => {
@@ -947,7 +732,6 @@ describe('previewChatRequest (no network)', () => {
       { messages: [{ role: 'user', content: 'hello' }] },
       { apiKey: 'bedrock-api-key' },
     )
-
     expect(prepared.url).toBe('https://bedrock-mantle.us-west-2.api.aws/openai/v1/chat/completions')
     expect(prepared.headers.Authorization).toBe('Bearer bedrock-api-key')
     expect(prepared.body.model).toBe('openai.gpt-5.6-sol')

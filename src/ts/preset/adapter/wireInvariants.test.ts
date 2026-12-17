@@ -43,7 +43,6 @@ describe('resolveWireModelId', () => {
         modelId: 'anthropic/claude-opus-4-6',
       }),
     })
-
     expect(resolveWireModelId(preset)).toBe('anthropic/claude-opus-4.6')
   })
 

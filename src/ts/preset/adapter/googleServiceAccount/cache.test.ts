@@ -13,7 +13,6 @@ describe('createServiceAccountTokenCache', () => {
     const { cache } = makeTokenCacheFixture(() => now)
     const first = await cache.getAccessToken({ serviceAccount })
     expect(first).toMatchObject({ accessToken: 'token-1', expiresAtMs: now + 3_600_000 })
-
     now = first.expiresAtMs - remaining * 1000
     expect((await cache.getAccessToken({ serviceAccount })).accessToken).toBe(expected)
   })
@@ -24,7 +23,6 @@ describe('createServiceAccountTokenCache', () => {
     expect(results.map(result => result.accessToken)).toEqual(['token-1', 'token-1', 'token-1'])
     expect(exchange).toHaveBeenCalledTimes(1)
   })
-
   const otherAccount = makeServiceAccountFixture({ clientEmail: 'other@example.test' })
   test.each([
     { key: 'scope', other: { serviceAccount, scope: 'scope-b' } },
@@ -54,7 +52,6 @@ describe('createServiceAccountTokenCache', () => {
     const second = await cache.getAccessToken({ serviceAccount })
     expect(second.accessToken).not.toBe(first.accessToken)
   })
-
   const aborted = { kind: 'aborted', retryable: false, fallbackEligible: false }
 
   test('aborting one caller leaves the shared refresh available to another', async () => {
@@ -63,7 +60,6 @@ describe('createServiceAccountTokenCache', () => {
     const first = cache.getAccessToken({ serviceAccount, abortSignal: controller.signal })
     const second = cache.getAccessToken({ serviceAccount })
     controller.abort()
-
     await expect(first).rejects.toMatchObject(aborted)
     await expect(second).resolves.toMatchObject({ accessToken: 'token-1' })
     expect(exchange).toHaveBeenCalledTimes(1)
@@ -90,7 +86,6 @@ describe('createServiceAccountTokenCache', () => {
     const caller = cache.getAccessToken({ serviceAccount, abortSignal: controller.signal })
     controller.abort()
     await expect(caller).rejects.toMatchObject(aborted)
-
     rejectExchange(new Error('background exchange failure'))
     await Promise.resolve()
     await expect(cache.getAccessToken({ serviceAccount })).resolves.toMatchObject({ accessToken: 'token-1' })

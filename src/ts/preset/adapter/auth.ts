@@ -35,9 +35,7 @@ export function applyAuth(
       return prepared
     default: {
       const exhaustiveCheck: never = auth.kind
-      throw new ModelPresetAdapterError('unsupported', `Unknown auth kind '${exhaustiveCheck as string}'`, {
-        retryable: false,
-      })
+      throw new ModelPresetAdapterError('unsupported', `Unknown auth kind '${exhaustiveCheck as string}'`)
     }
   }
 }
@@ -45,9 +43,7 @@ export function applyAuth(
 function requireApiKey(kind: string, credential: AdapterCredential | undefined): string {
   const key = credential?.apiKey
   if (typeof key !== 'string' || key.length === 0) {
-    throw new ModelPresetAdapterError('auth', `Auth kind '${kind}' requires an apiKey in credential`, {
-      retryable: false,
-    })
+    throw new ModelPresetAdapterError('auth', `Auth kind '${kind}' requires an apiKey in credential`)
   }
   return key
 }

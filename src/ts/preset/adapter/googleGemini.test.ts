@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
-import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
+import { captureFetch, collectStream, jsonResponse, sseResponse } from './__testDecodingFetch'
 import { resetGeminiContextCacheRuntime } from '../cache/geminiContextCache'
 import { resetGeminiCacheWiringRuntime, settleGeminiCacheTasks } from '../cache/geminiCacheWiring'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
@@ -59,6 +59,14 @@ const messagesWithSystem: AdapterChatMessage[] = [
   { role: 'user', content: 'Hi' },
 ]
 
+function sendChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return sendGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+}
+
+function streamChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return streamGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+}
+
 async function sendCompiledGeminiRequest(
   promptMessages: Parameters<typeof formatPresetMessages>[0],
   db: Parameters<typeof formatPresetMessages>[2],
@@ -94,7 +102,6 @@ describe('Gemini compiled system prompt formatting', () => {
         ],
         { systemRoleReplacement, systemContentReplacement },
       )
-
       expect(formatted[0].cachePoint).toBe(true)
       expect(body.systemInstruction).toEqual({
         parts: [{ text: 'Be helpful.\n\nFollow the safety rules.' }],
@@ -116,7 +123,6 @@ describe('Gemini compiled system prompt formatting', () => {
       ],
       { systemRoleReplacement: 'assistant', systemContentReplacement: '' },
     )
-
     expect(body.systemInstruction).toBeUndefined()
     expect(body.contents).toEqual([
       { role: 'user', parts: [{ text: 'Question?' }] },
@@ -146,7 +152,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
     expect(result.text).toBe('hello')
     expect(result.finishReason).toBe('STOP')
     expect(result.usage).toEqual({ promptTokens: 10, completionTokens: 2, totalTokens: 12 })
-
     expect(calls[0].url).toBe('https://demo.test/v1beta/models/gemini-demo:generateContent')
     expect(calls[0].headers['x-goog-api-key']).toBe('goog-test')
     expect(calls[0].body.model).toBeUndefined()
@@ -167,9 +172,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
         },
       }),
     })
-
     await sendGoogleChatRequest(value, { messages: [{ role: 'user', content: 'x' }], fetchImpl }, { apiKey: 'k' })
-
     expect(calls[0].body.generationConfig).toEqual({
       thinkingConfig: {
         thinkingLevel: 'high',
@@ -304,7 +307,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
       { apiKey: 'k' },
     )
     expect(r.toolCalls![0].id).toBe('fc-7')
-
     const { fetchImpl: f2, calls } = captureFetch(
       jsonResponse({ candidates: [{ content: { parts: [{ text: 'done' }] } }] }),
     )
@@ -376,7 +378,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
   test('URL-encodes modelId', async () => {
     const preset = makePreset({ userValues: { modelId: 'gemini/2.5-pro' } })
     const { fetchImpl, calls } = captureFetch(jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
-    await sendGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].url).toBe('https://demo.test/v1beta/models/gemini%2F2.5-pro:generateContent')
   })
 
@@ -402,9 +404,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
       }),
     })
     const { fetchImpl } = captureFetch(jsonResponse({}))
-    await expect(
-      sendGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({ kind: 'invalid-request', retryable: false })
+    await expect(sendChat(fetchImpl, preset)).rejects.toMatchObject({ kind: 'invalid-request', retryable: false })
   })
 
   test('customBody cannot inject systemInstruction when user provided no system message', async () => {
@@ -418,14 +418,10 @@ describe('sendGoogleChatRequest (non-stream)', () => {
   })
 
   test('customBody.systemInstruction cannot override user-provided system message', async () => {
-    const preset = makePreset({
-      customBody: { systemInstruction: { parts: [{ text: 'HIJACK' }] } },
-    })
+    const preset = makePreset({ customBody: { systemInstruction: { parts: [{ text: 'HIJACK' }] } } })
     const { fetchImpl, calls } = captureFetch(jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
-    await sendGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    expect(calls[0].body.systemInstruction).toEqual({
-      parts: [{ text: 'You are factual.' }],
-    })
+    await sendChat(fetchImpl, preset)
+    expect(calls[0].body.systemInstruction).toEqual({ parts: [{ text: 'You are factual.' }] })
   })
 
   test('customBody.model cannot redirect the URL path modelId', async () => {
@@ -434,7 +430,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
       customBody: { model: 'HIJACK', generationConfig: { temperature: 0.5 } },
     })
     const { fetchImpl, calls } = captureFetch(jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
-    await sendGoogleChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].url).toBe('https://demo.test/v1beta/models/gemini-real:generateContent')
     expect(calls[0].body.model).toBeUndefined()
     expect(calls[0].body.generationConfig).toEqual({ temperature: 0.5 })
@@ -443,15 +439,10 @@ describe('sendGoogleChatRequest (non-stream)', () => {
   test('non-stream promptFeedback.blockReason throws invalid-request (non-retryable, non-eligible)', async () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({
-        promptFeedback: {
-          blockReason: 'SAFETY',
-          blockReasonMessage: 'Blocked due to safety policy.',
-        },
+        promptFeedback: { blockReason: 'SAFETY', blockReasonMessage: 'Blocked due to safety policy.' },
       }),
     )
-    await expect(
-      sendGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
       kind: 'invalid-request',
       retryable: false,
       fallbackEligible: false,
@@ -461,9 +452,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
 
   test('non-stream promptFeedback.blockReason without message falls back to the reason code', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ promptFeedback: { blockReason: 'SAFETY' } }))
-    await expect(
-      sendGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
       kind: 'invalid-request',
       message: 'Gemini blocked the prompt: SAFETY',
     })
@@ -473,9 +462,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({ error: { code: 400, message: 'invalid argument', status: 'INVALID_ARGUMENT' } }, { status: 400 }),
     )
-    await expect(
-      sendGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
       kind: 'invalid-request',
       status: 400,
       message: 'invalid argument',
@@ -492,19 +479,8 @@ describe('streamGoogleChatRequest', () => {
         'data: {"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":1,"totalTokenCount":4}}\n\n',
       ]),
     )
-    const deltas: string[] = []
-    let finishReason: string | undefined
-    let usage: { promptTokens?: number } | undefined
-    for await (const delta of streamGoogleChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )) {
-      if (delta.textDelta) deltas.push(delta.textDelta)
-      if (delta.finishReason) finishReason = delta.finishReason
-      if (delta.usage) usage = delta.usage
-    }
-    expect(deltas.join('')).toBe('Hello')
+    const { text, finishReason, usage } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('Hello')
     expect(finishReason).toBe('STOP')
     expect(usage).toEqual({ promptTokens: 3, completionTokens: 1, totalTokens: 4 })
     expect(calls[0].url).toBe('https://demo.test/v1beta/models/gemini-demo:streamGenerateContent?alt=sse')
@@ -519,23 +495,14 @@ describe('streamGoogleChatRequest', () => {
         'data: {"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}]}\n\n',
       ]),
     )
-    const text: string[] = []
-    const reasoning: string[] = []
-    for await (const delta of streamGoogleChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )) {
-      if (delta.textDelta) text.push(delta.textDelta)
-      if (delta.reasoningDelta) reasoning.push(delta.reasoningDelta)
-    }
-    expect(text.join('')).toBe('answer')
-    expect(reasoning.join('')).toBe('thinking...')
+    const { text, reasoning } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('answer')
+    expect(reasoning).toBe('thinking...')
   })
 
   test('throws parse error on non-JSON SSE data', async () => {
     const { fetchImpl } = captureFetch(sseResponse(['data: not json\n\n']))
-    const gen = streamGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    const gen = streamChat(fetchImpl)
     await expect(gen.next()).rejects.toMatchObject({ kind: 'parse' })
   })
 
@@ -545,7 +512,7 @@ describe('streamGoogleChatRequest', () => {
         'data: {"promptFeedback":{"blockReason":"SAFETY","blockReasonMessage":"Blocked due to safety policy."}}\n\n',
       ]),
     )
-    const gen = streamGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    const gen = streamChat(fetchImpl)
     await expect(gen.next()).rejects.toMatchObject({
       kind: 'invalid-request',
       retryable: false,
@@ -556,58 +523,34 @@ describe('streamGoogleChatRequest', () => {
 
   test('classifies HTTP 429 before streaming starts', async () => {
     const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'Rate limit exceeded' } }, { status: 429 }))
-    const gen = streamGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    await expect(gen.next()).rejects.toMatchObject({
-      kind: 'rate-limit',
-      retryable: true,
-      fallbackEligible: false,
-    })
+    const gen = streamChat(fetchImpl)
+    await expect(gen.next()).rejects.toMatchObject({ kind: 'rate-limit', retryable: true, fallbackEligible: false })
   })
 
   test('normalizes AbortError during stream body read', async () => {
-    const abort = new Error('cancel')
-    abort.name = 'AbortError'
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"x"}]}}]}\n\n'))
-        controller.error(abort)
-      },
-    })
-    const fetchImpl: typeof fetch = decodingFetch(
-      async () =>
-        new Response(stream, {
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
+    const { fetchImpl } = captureFetch(
+      sseResponse([
+        'data: {"candidates":[{"content":{"parts":[{"text":"x"}]}}]}\n\n',
+        new DOMException('cancel', 'AbortError'),
+      ]),
     )
-    const gen = streamGoogleChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    const collect = async () => {
-      const out: string[] = []
-      for await (const delta of gen) {
-        if (delta.textDelta) out.push(delta.textDelta)
-      }
-      return out
-    }
-    await expect(collect()).rejects.toMatchObject({ kind: 'aborted', retryable: false })
+    const gen = streamChat(fetchImpl)
+    await expect(gen.next()).resolves.toMatchObject({ value: { textDelta: 'x' } })
+    await expect(gen.next()).rejects.toMatchObject({ kind: 'aborted', retryable: false })
   })
 })
 
 describe('vision (Stage 3)', () => {
-  test('appends an inlineData part (raw base64 + mimeType) to the user turn', async () => {
+  test.each([
+    { content: 'look', mime: 'image/webp', base64: 'CCCC', textParts: [{ text: 'look' }] },
+    { content: '', mime: 'image/png', base64: 'DD', textParts: [] },
+  ])('sends inlineData and omits empty text for $mime', async ({ content, mime, base64, textParts }) => {
     const { fetchImpl, calls } = captureFetch(jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
-    await sendGoogleChatRequest(
-      makePreset(),
-      {
-        messages: [{ role: 'user', content: 'look', images: [{ kind: 'image', base64: 'CCCC', mime: 'image/webp' }] }],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
-    )
-    const contents = calls[0].body.contents as Array<Record<string, unknown>>
-    expect(contents[0]).toEqual({
-      role: 'user',
-      parts: [{ text: 'look' }, { inlineData: { mimeType: 'image/webp', data: 'CCCC' } }],
-    })
+    const messages: AdapterChatMessage[] = [{ role: 'user', content, images: [{ kind: 'image', base64, mime }] }]
+    await sendGoogleChatRequest(makePreset(), { messages, fetchImpl }, { apiKey: 'k' })
+    expect(calls[0].body.contents).toEqual([
+      { role: 'user', parts: [...textParts, { inlineData: { mimeType: mime, data: base64 } }] },
+    ])
   })
 
   test('sends enabled audio/video inlineData and requests generated audio', async () => {
@@ -643,9 +586,7 @@ describe('vision (Stage 3)', () => {
         { inlineData: { mimeType: 'video/mp4', data: 'VV' } },
       ],
     })
-    expect(calls[0].body.generationConfig).toMatchObject({
-      responseModalities: ['TEXT', 'AUDIO'],
-    })
+    expect(calls[0].body.generationConfig).toMatchObject({ responseModalities: ['TEXT', 'AUDIO'] })
   })
 
   test('requests IMAGE-only output for registry image-generation profiles', async () => {
@@ -673,7 +614,6 @@ describe('vision (Stage 3)', () => {
       },
       { apiKey: 'k' },
     )
-
     expect(calls[0].body.generationConfig).toMatchObject({
       responseModalities: ['IMAGE'],
     })
@@ -700,26 +640,11 @@ describe('vision (Stage 3)', () => {
       { messages: [{ role: 'user', content: 'make media' }], fetchImpl },
       { apiKey: 'k' },
     )
-
     expect(response.text).toBe('done')
     expect(response.media).toEqual([
       { kind: 'image', mime: 'image/png', base64: 'IMG' },
       { kind: 'audio', mime: 'audio/wav', base64: 'AUD' },
     ])
-  })
-
-  test('a pure-image user turn (empty text) omits the empty text part', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
-    await sendGoogleChatRequest(
-      makePreset(),
-      {
-        messages: [{ role: 'user', content: '', images: [{ kind: 'image', base64: 'DD', mime: 'image/png' }] }],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
-    )
-    const contents = calls[0].body.contents as Array<Record<string, unknown>>
-    expect(contents[0]).toEqual({ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'DD' } }] })
   })
 
   test('maps the preset Vision Quality to generationConfig.mediaResolution', async () => {
@@ -786,13 +711,21 @@ describe('context caching wiring', () => {
         usageMetadata: { promptTokenCount, candidatesTokenCount: 2, totalTokenCount: promptTokenCount + 2 },
       })
   }
-
   const turnOneMessages: AdapterChatMessage[] = [
     { role: 'system', content: 'You are factual.' },
     { role: 'user', content: 'turn 1', cachePoint: true },
     { role: 'assistant', content: 'reply 1' },
     { role: 'user', content: 'turn 2' },
   ]
+  const turnTwoMessages: AdapterChatMessage[] = [
+    ...turnOneMessages,
+    { role: 'assistant', content: 'reply 2' },
+    { role: 'user', content: 'turn 3' },
+  ]
+
+  function sendCached(fetchImpl: typeof fetch, messages: AdapterChatMessage[], preset = makePreset(), apiKey = 'k') {
+    return sendGoogleChatRequest(preset, { messages, fetchImpl, cache: makeCacheContext(fetchImpl) }, { apiKey })
+  }
 
   test('first turn sends uncached, then creates the cache through the cache fetch in the background', async () => {
     const chat = routedFetch(chatJson(10_000))
@@ -844,11 +777,6 @@ describe('context caching wiring', () => {
       )
       await settleGeminiCacheTasks()
     }
-    const turnTwoMessages: AdapterChatMessage[] = [
-      ...turnOneMessages,
-      { role: 'assistant', content: 'reply 2' },
-      { role: 'user', content: 'turn 3' },
-    ]
     await send(turnOneMessages)
     await send(turnTwoMessages)
     expect(creates).toBe(1)
@@ -871,11 +799,7 @@ describe('context caching wiring', () => {
 
   test('Vertex: cachedContents URL is location-rooted and the create model is the full resource path', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makeVertexPreset(),
-      { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: VERTEX_SA_JSON },
-    )
+    await sendCached(fetchImpl, turnOneMessages, makeVertexPreset(), VERTEX_SA_JSON)
     expect(calls[0].url).toBe(
       'https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global' +
         '/publishers/google/models/gemini-demo:generateContent',
@@ -896,23 +820,10 @@ describe('context caching wiring', () => {
 
   test('Vertex: second turn applies the cache (cachedContent + suffix), Bearer auth reused', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makeVertexPreset(),
-      { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: VERTEX_SA_JSON },
-    )
+    await sendCached(fetchImpl, turnOneMessages, makeVertexPreset(), VERTEX_SA_JSON)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
-    const turnTwoMessages: AdapterChatMessage[] = [
-      ...turnOneMessages,
-      { role: 'assistant', content: 'reply 2' },
-      { role: 'user', content: 'turn 3' },
-    ]
-    await sendGoogleChatRequest(
-      makeVertexPreset(),
-      { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: VERTEX_SA_JSON },
-    )
+    await sendCached(fetchImpl, turnTwoMessages, makeVertexPreset(), VERTEX_SA_JSON)
     expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
     expect(calls[2].body.systemInstruction).toBeUndefined()
     expect(calls[2].headers['Authorization']).toBe('Bearer [server-auth]')
@@ -920,23 +831,10 @@ describe('context caching wiring', () => {
 
   test('second turn applies the cache: cachedContent + suffix only, systemInstruction stripped', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, turnOneMessages)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
-    const turnTwoMessages: AdapterChatMessage[] = [
-      ...turnOneMessages,
-      { role: 'assistant', content: 'reply 2' },
-      { role: 'user', content: 'turn 3' },
-    ]
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, turnTwoMessages)
     expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
     expect(calls[2].body.contents).toEqual([
       { role: 'model', parts: [{ text: 'reply 1' }] },
@@ -951,11 +849,7 @@ describe('context caching wiring', () => {
 
   test('a prefix edit invalidates: stale cache deleted, request uncached, cache recreated', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, turnOneMessages)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
     const editedMessages: AdapterChatMessage[] = [
@@ -964,11 +858,7 @@ describe('context caching wiring', () => {
       { role: 'assistant', content: 'reply 1' },
       { role: 'user', content: 'turn 2' },
     ]
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: editedMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, editedMessages)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(5)
     const remove = calls.find(c => c.method === 'DELETE')
@@ -988,19 +878,11 @@ describe('context caching wiring', () => {
       { role: 'user', content: 'turn 2', cachePoint: true },
     ]
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, messages)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
     // An end-of-prompt boundary leaves no suffix to send.
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, messages)
     expect(calls[2].body.cachedContent).toBeUndefined()
     expect(calls[2].body.contents).toHaveLength(3)
     await settleGeminiCacheTasks()
@@ -1009,16 +891,11 @@ describe('context caching wiring', () => {
 
   test('no cachePoint in the prompt → caching never engages', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, messagesWithSystem)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(1)
     expect(calls[0].body.cachedContent).toBeUndefined()
   })
-
   const systemOnlyCachePoint: AdapterChatMessage[] = [
     { role: 'system', content: 'You are factual.', cachePoint: true },
     { role: 'user', content: 'turn 1' },
@@ -1026,11 +903,7 @@ describe('context caching wiring', () => {
 
   test('a system-only cachePoint caches the systemInstruction, then applies it with full contents', async () => {
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: systemOnlyCachePoint, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, systemOnlyCachePoint)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
     expect(calls[1].body).toEqual({
@@ -1045,11 +918,7 @@ describe('context caching wiring', () => {
       { role: 'assistant', content: 'reply 1' },
       { role: 'user', content: 'turn 2' },
     ]
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages: turnTwo, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, turnTwo)
     expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
     expect(calls[2].body.systemInstruction).toBeUndefined()
     expect(calls[2].body.contents).toEqual([
@@ -1067,11 +936,7 @@ describe('context caching wiring', () => {
       { role: 'user', content: 'turn 2' },
     ]
     const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-    await sendGoogleChatRequest(
-      makePreset(),
-      { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-      { apiKey: 'k' },
-    )
+    await sendCached(fetchImpl, messages)
     await settleGeminiCacheTasks()
     expect(calls).toHaveLength(2)
     expect(calls[1].method).toBe('POST')
@@ -1128,31 +993,16 @@ describe('context caching wiring', () => {
       const createdName = 'cachedContents/evicted-1'
       const { fetchImpl, calls } = captureFetch(({ url, method, body }) => {
         if (url.includes('/cachedContents')) {
-          if (method === 'POST') {
-            return jsonResponse({ name: createdName })
-          }
+          if (method === 'POST') return jsonResponse({ name: createdName })
           return jsonResponse({})
         }
         if (body.cachedContent) return jsonResponse({ error: { message: 'cache not found' } }, { status })
         return chatJson(10_000)()
       })
-      await sendGoogleChatRequest(
-        makePreset(),
-        { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-        { apiKey: 'k' },
-      )
+      await sendCached(fetchImpl, turnOneMessages)
       await settleGeminiCacheTasks()
       expect(calls.some(c => c.method === 'POST')).toBe(true)
-      const turnTwoMessages: AdapterChatMessage[] = [
-        ...turnOneMessages,
-        { role: 'assistant', content: 'reply 2' },
-        { role: 'user', content: 'turn 3' },
-      ]
-      const result = await sendGoogleChatRequest(
-        makePreset(),
-        { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
-        { apiKey: 'k' },
-      )
+      const result = await sendCached(fetchImpl, turnTwoMessages)
       expect(result.text).toBe('ok')
       const turn2Chats = calls.filter((c, i) => i >= 2 && c.url.includes(':generateContent'))
       expect(turn2Chats).toHaveLength(2)
@@ -1173,11 +1023,7 @@ describe('context caching wiring', () => {
         },
       }),
     )
-    const result = await sendGoogleChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )
+    const result = await sendChat(fetchImpl)
     expect(result.usage).toEqual({ promptTokens: 10, completionTokens: 2, totalTokens: 12, cachedTokens: 7 })
   })
 })

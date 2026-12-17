@@ -1,3 +1,4 @@
+import { isRecord } from '../../util/isRecord.ts'
 import type {
   AdapterKind,
   AuthKind,
@@ -13,13 +14,11 @@ import { buildProtocolProfile, type ProfileProtocol } from '../profile/protocolD
 
 export const MODELS_DEV_REGISTRY_ID = 'models-dev'
 export const MODELS_DEV_API_URL = 'https://models.dev/api.json'
-
 interface WireRouteRecipe {
   protocol: ProfileProtocol
   path?: string
   baseProviderId?: string
 }
-
 interface WireRecipe {
   protocol?: ProfileProtocol
   auth?: AuthKind
@@ -37,13 +36,11 @@ interface WireRecipe {
   sourceUrls?: string[]
   authorRoutes?: Record<string, WireRouteRecipe>
 }
-
 interface RecipeFile {
   schemaVersion: number
   packages: Record<string, WireRecipe>
   providers: Record<string, WireRecipe>
 }
-
 export interface ModelsDevProvider {
   id: string
   name: string
@@ -53,7 +50,6 @@ export interface ModelsDevProvider {
   doc?: string
   models: Record<string, ModelsDevModel>
 }
-
 export interface ModelsDevBaseCost {
   input: number
   output: number
@@ -63,19 +59,13 @@ export interface ModelsDevBaseCost {
   input_audio?: number
   output_audio?: number
 }
-
 export interface ModelsDevCostTier extends ModelsDevBaseCost {
-  tier: {
-    type: 'context'
-    size: number
-  }
+  tier: { type: 'context'; size: number }
 }
-
 export interface ModelsDevCost extends ModelsDevBaseCost {
   context_over_200k?: ModelsDevBaseCost
   tiers?: ModelsDevCostTier[]
 }
-
 export interface ModelsDevModel {
   id: string
   name: string
@@ -90,15 +80,8 @@ export interface ModelsDevModel {
   last_updated?: string
   knowledge?: string
   status?: 'alpha' | 'beta' | 'deprecated'
-  modalities?: {
-    input?: string[]
-    output?: string[]
-  }
-  limit?: {
-    context?: number
-    input?: number
-    output?: number
-  }
+  modalities?: { input?: string[]; output?: string[] }
+  limit?: { context?: number; input?: number; output?: number }
   cost?: ModelsDevCost
   reasoning_options?: Array<
     { type: 'effort'; values: string[] } | { type: 'budget_tokens'; min?: number; max?: number } | { type: 'toggle' }
@@ -111,9 +94,7 @@ export interface ModelsDevModel {
     headers?: Record<string, string>
   }
 }
-
 export type ModelsDevCatalog = Record<string, ModelsDevProvider>
-
 interface EffectiveRecipe extends WireRecipe {
   protocol: ProfileProtocol
   auth: AuthKind
@@ -123,16 +104,12 @@ const recipes = recipeFile as RecipeFile
 const DEFAULT_SOURCE = 'https://github.com/anomalyco/models.dev'
 const EXCLUDED_PROVIDER_IDS = new Set(['github-copilot'])
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
 export function validateModelsDevCatalog(value: unknown): value is ModelsDevCatalog {
-  if (!isPlainObject(value) || Object.keys(value).length === 0) return false
+  if (!isRecord(value) || Object.keys(value).length === 0) return false
   for (const [providerId, raw] of Object.entries(value)) {
-    if (!isPlainObject(raw)) return false
+    if (!isRecord(raw)) return false
     if (raw.id !== providerId || typeof raw.name !== 'string' || typeof raw.npm !== 'string') return false
-    if (!isPlainObject(raw.models)) return false
+    if (!isRecord(raw.models)) return false
   }
   return true
 }
@@ -140,7 +117,6 @@ export function validateModelsDevCatalog(value: unknown): value is ModelsDevCata
 export function buildModelsDevRegistry(catalog: ModelsDevCatalog, fetchedAt = Date.now()): RegistryCache {
   const baseProviders: Record<string, BaseProviderDefinition> = {}
   const profiles: Record<string, ModelProfile> = {}
-
   for (const provider of Object.values(catalog)) {
     // Private account integrations must stay excluded even through package fallback.
     if (EXCLUDED_PROVIDER_IDS.has(provider.id)) continue
@@ -151,7 +127,6 @@ export function buildModelsDevRegistry(catalog: ModelsDevCatalog, fetchedAt = Da
       profiles[built.profile.id] = built.profile
     }
   }
-
   return {
     schemaVersion: 4,
     registries: {
@@ -170,16 +145,13 @@ function buildProfile(
   model: ModelsDevModel,
 ): { base: BaseProviderDefinition; profile: ModelProfile } | undefined {
   if (!supportsPresetModel(provider, model)) return undefined
-
   const resolvedRecipe = resolveRecipe(provider, model)
   if (!resolvedRecipe) return undefined
   const effective: EffectiveRecipe = isDirectOpenAiImageModel(provider.id, model)
     ? { ...resolvedRecipe, protocol: 'openai-chat', path: 'images/generations' }
     : resolvedRecipe
-
   const endpoint = buildEndpoint(effective, provider, model)
   if (!endpoint) return undefined
-
   const endpointKind = endpointKindFor(effective)
   const baseId = baseIdFor(provider.id, effective)
   const credentialKey =
@@ -209,7 +181,6 @@ function buildProfile(
   const capabilities = capabilitiesFor(model, provider.id, protocolProfile.adapterKind)
   const updatedAt = Math.max(parseDate(model.last_updated) ?? 0, protocolProfile.updatedAt)
   const profileId = `${provider.id}:${model.id}`
-
   return {
     base: {
       id: baseId,
@@ -290,7 +261,6 @@ function resolveRecipe(provider: ModelsDevProvider, model: ModelsDevModel): Effe
   const merged: WireRecipe = allowedModelPackage
     ? { ...fromProvider, ...fromPackage }
     : { ...fromPackage, ...fromProvider }
-
   if (!merged.lockProviderWire && model.provider?.shape === 'responses') {
     merged.protocol = 'openai-responses'
     merged.path = 'responses'
@@ -302,7 +272,6 @@ function resolveRecipe(provider: ModelsDevProvider, model: ModelsDevModel): Effe
     merged.protocol = 'openai-chat'
     merged.path = 'chat/completions'
   }
-
   if (!merged.protocol || !merged.auth) return undefined
   return merged as EffectiveRecipe
 }
@@ -313,9 +282,7 @@ function buildEndpoint(
   model: ModelsDevModel,
 ): ModelProfile['endpoint'] | undefined {
   if (recipe.protocol === 'vertex-gemini') return { kind: 'vertex-gemini' }
-  if (recipe.endpointKind === 'cloudflare-ai') {
-    return { kind: 'cloudflare-ai', path: recipe.path }
-  }
+  if (recipe.endpointKind === 'cloudflare-ai') return { kind: 'cloudflare-ai', path: recipe.path }
   if (recipe.endpointKind === 'amazon-bedrock') return { kind: 'amazon-bedrock' }
   if (recipe.endpointKind === 'amazon-bedrock-mantle') {
     return {
@@ -323,7 +290,6 @@ function buildEndpoint(
       path: bedrockMantlePath(model.provider?.api, recipe.path),
     }
   }
-
   const api = recipe.lockProviderWire
     ? (recipe.api ?? provider.api)
     : (model.provider?.api ?? provider.api ?? recipe.api)
@@ -337,13 +303,9 @@ function buildEndpoint(
 function supportsPresetModel(provider: ModelsDevProvider, model: ModelsDevModel): boolean {
   const input = model.modalities?.input
   const output = model.modalities?.output
-  if (!Array.isArray(input) || !input.includes('text') || !Array.isArray(output)) {
-    return false
-  }
+  if (!Array.isArray(input) || !input.includes('text') || !Array.isArray(output)) return false
   if (output.includes('text')) return true
-  if (provider.id === 'google' && (output.includes('image') || output.includes('audio'))) {
-    return true
-  }
+  if (provider.id === 'google' && (output.includes('image') || output.includes('audio'))) return true
   return isDirectOpenAiImageModel(provider.id, model)
 }
 

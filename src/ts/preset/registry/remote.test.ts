@@ -89,7 +89,6 @@ describe('syncRemoteRegistry', () => {
   it('downloads models.dev into the separate cache and exposes profiles', async () => {
     const deps = dependencies()
     const result = await syncRemoteRegistry(false, deps)
-
     expect(result).toMatchObject({ ok: true, changed: true, downloaded: true })
     expect(state.fetchCount).toBe(1)
     expect(state.persistent).toMatchObject({ catalog: { demo: { models: { chat: expect.any(Object) } } } })
@@ -99,7 +98,6 @@ describe('syncRemoteRegistry', () => {
       cache_read: 0.1,
     })
     expect(testDb).not.toHaveProperty('modelProfileRegistryCache')
-
     const entry = getOfficialRegistry().registries[getOfficialRegistryId()]
     expect(entry?.profiles?.['demo:chat']).toBeTruthy()
     expect(entry?.profiles?.['developer:echo']).toBeTruthy()
@@ -113,9 +111,7 @@ describe('syncRemoteRegistry', () => {
       contentHash: 'cached',
       catalog: catalog(),
     }
-
     const result = await syncRemoteRegistry(false, dependencies())
-
     expect(result).toMatchObject({ ok: true, changed: false, downloaded: false })
     expect(state.fetchCount).toBe(0)
     expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
@@ -124,7 +120,6 @@ describe('syncRemoteRegistry', () => {
   it('keeps Developer profiles visible when models.dev fails', async () => {
     state.status = 503
     const result = await syncRemoteRegistry(false, dependencies())
-
     expect(result.ok).toBe(false)
     const profiles = getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles
     expect(profiles?.['developer:echo']).toBeTruthy()
@@ -137,9 +132,7 @@ describe('syncRemoteRegistry', () => {
     const updated: ModelsDevCatalog = catalog()
     updated.demo.models.next = { ...updated.demo.models.chat, id: 'next', name: 'Next' }
     state.body = JSON.stringify(updated)
-
     await syncRemoteRegistry(true, deps)
-
     expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles).toHaveProperty('demo:next')
   })
 
@@ -149,10 +142,8 @@ describe('syncRemoteRegistry', () => {
       modelProfileProviderFilterInitialized: true,
     }
     await syncRemoteRegistry(false, dependencies())
-
     expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
     expect(testDb.modelProfileHiddenProviderIds).toBeUndefined()
-
     const updated: ModelsDevCatalog = catalog()
     updated.newcomer = {
       ...updated.demo,
@@ -161,7 +152,6 @@ describe('syncRemoteRegistry', () => {
     }
     state.body = JSON.stringify(updated)
     await syncRemoteRegistry(true, dependencies())
-
     expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
   })
 })

@@ -40,9 +40,7 @@ describe('apiKeyPool', () => {
       first: { id: 'first', name: 'first', key: 'k1', order: 0, createdAt: 1, updatedAt: 1 },
       third: { id: 'third', name: 'third', key: 'k3', order: 2, createdAt: 3, updatedAt: 3 },
     }
-
     const entry = addApiKey({ name: 'fourth', key: 'k4' })
-
     expect(entry.order).toBe(3)
     expect(listApiKeys().map(e => e.name)).toEqual(['first', 'third', 'fourth'])
   })
@@ -64,7 +62,6 @@ describe('apiKeyPool', () => {
   it('keeps similar provider ids in separate credential scopes', () => {
     const hosted = addApiKey({ name: 'hosted', key: 'hosted-key', provider: 'acme-hosted' })
     const direct = addApiKey({ name: 'direct', key: 'direct-key', provider: 'acme-direct' })
-
     expect(hosted.provider).toBe('acme-hosted')
     expect(direct.provider).toBe('acme-direct')
     expect(listApiKeys('acme-hosted').map(entry => entry.name)).toEqual(['hosted'])
@@ -78,7 +75,6 @@ describe('apiKeyPool', () => {
       key: 'cf-token',
       provider: 'cloudflare-workers-ai',
     })
-
     expect(cloudflare.provider).toBe('cloudflare')
     expect(listApiKeys('cloudflare-workers-ai').map(entry => entry.name)).toEqual(['Cloudflare'])
     expect(listApiKeys('cloudflare-ai-gateway').map(entry => entry.name)).toEqual(['Cloudflare'])
@@ -110,9 +106,7 @@ describe('apiKeyPool', () => {
         providerGroupId: 'cloudflare-ai-gateway',
       },
     } as any
-
     const options = listApiKeyProviderOptions(baseProviders, new Set(['acme-hosted', 'cloudflare-workers-ai']))
-
     expect(options.map(option => option.id)).toEqual(
       expect.arrayContaining(['acme-models', 'cloudflare', 'voyage', 'novelai']),
     )
@@ -125,7 +119,6 @@ describe('apiKeyPool', () => {
       [developerProvider.id]: developerProvider as BaseProviderDefinition,
       [developerCustomProvider.id]: developerCustomProvider as BaseProviderDefinition,
     })
-
     const ids = options.map(option => option.id)
     expect(ids).not.toContain(developerProvider.id)
     expect(ids).not.toContain(developerCustomProvider.id)
@@ -144,12 +137,10 @@ describe('apiKeyPool', () => {
         providerGroupId: 'cloudflare-ai-gateway',
       },
     } as any
-
     const options = listApiKeyProviderOptions(
       baseProviders,
       new Set(['cloudflare-workers-ai', 'cloudflare-ai-gateway']),
     )
-
     expect(options).toHaveLength(2)
     expect(options.map(option => option.id)).toEqual(expect.arrayContaining(['novelai', 'voyage']))
   })
@@ -158,7 +149,6 @@ describe('apiKeyPool', () => {
     const first = addApiKey({ name: 'first', key: 'k1', provider: 'openai' })
     addApiKey({ name: 'other provider', key: 'k2', provider: 'anthropic' })
     addApiKey({ name: 'second', key: 'k3', provider: 'openai' })
-
     expect(getDefaultApiKeyRef('openai')).toBe(first.id)
     expect(getDefaultApiKeyRef('missing')).toBeUndefined()
   })
@@ -170,9 +160,7 @@ describe('apiKeyPool', () => {
     }
     clock = 3
     updateApiKey('first', { name: 'first!' })
-
     const names = listApiKeys().map(e => e.name)
-
     expect(names[0]).toBe('first!')
     expect(names).toContain('second')
   })

@@ -53,13 +53,11 @@ describe('Developer Custom preset', () => {
       'verbosity',
       'prompt_cache_mode',
     ]
-
     for (const key of supportedControls) {
       expect(schemaKeys.has(key), `schema is missing ${key}`).toBe(true)
       expect(uiKeys.has(key), `UI schema is missing ${key}`).toBe(true)
     }
     expect(snapshot.uiSchema.fields.filter(field => field.key === 'apiKey')).toHaveLength(1)
-
     const unsupportedOverrides = [
       'customBody',
       'customHeaders',
@@ -115,12 +113,10 @@ describe('Developer Custom preset', () => {
       'header::X-Custom=yes',
       'header::X-Trace=abc',
     ].join('\n')
-
     const result = buildPreparedRequest({
       preset: value,
       credential: { apiKey: 'secret' },
     })
-
     expect(result.url).toBe('https://custom.test/v1/chat/completions')
     expect(result.body).toMatchObject({
       max_tokens: 2048,
@@ -149,7 +145,6 @@ describe('Developer Custom preset', () => {
         credential: { apiKey: 'secret' },
       })
       const runtime = resolveCustomRuntimePreset(value)
-
       expect(result.body).not.toHaveProperty('reasoning_effort')
       expect(result.body).not.toHaveProperty('reasoning')
       expect(runtime.profileSnapshot.capabilities).not.toContain('reasoning')
@@ -167,7 +162,6 @@ describe('Developer Custom preset', () => {
         preset: value,
         credential: { apiKey: 'secret' },
       })
-
       expect(result.body).not.toHaveProperty('reasoning_effort')
       expect(result.body).not.toHaveProperty('reasoning')
       expect(result.body).not.toHaveProperty('thinking')
@@ -186,7 +180,6 @@ describe('Developer Custom preset', () => {
       { messages: [{ role: 'user', content: 'Hello' }] },
       { apiKey: 'google-key' },
     )
-
     expect(result.body).not.toHaveProperty('generationConfig.thinkingConfig')
   })
 
@@ -207,10 +200,7 @@ describe('Developer Custom preset', () => {
       { apiKey: 'key' },
     )
     const responses = await previewResponsesRequest(
-      preset({
-        customFormat: 'openai-responses',
-        endpointUrl: 'https://custom.test/v1/responses',
-      }),
+      preset({ customFormat: 'openai-responses', endpointUrl: 'https://custom.test/v1/responses' }),
       { messages, structuredOutput },
       { apiKey: 'key' },
     )
@@ -228,7 +218,6 @@ describe('Developer Custom preset', () => {
       { messages, structuredOutput },
       { apiKey: 'key' },
     )
-
     expect(chat.body.response_format).toEqual({
       type: 'json_schema',
       json_schema: { name: 'format', ...structuredOutput },
@@ -260,7 +249,6 @@ describe('Developer Custom preset', () => {
       }),
       credential: { apiKey: 'google-key' },
     })
-
     expect(result.url).toContain('?key=google-key')
     expect(result.body).toEqual({
       generationConfig: {
@@ -283,7 +271,6 @@ describe('Developer Custom preset', () => {
       }),
       credential: { apiKey: 'key' },
     })
-
     expect(result.body).toMatchObject({
       thinking: { type: 'adaptive' },
       output_config: { effort: 'high' },
@@ -301,7 +288,6 @@ describe('Developer Custom preset', () => {
       { messages: [{ role: 'user', content: 'Hello' }] },
       { apiKey: 'google-key' },
     )
-
     expect(result.body).toMatchObject({
       generationConfig: {
         thinkingConfig: {
@@ -326,7 +312,6 @@ describe('Developer Custom preset', () => {
       { messages: [{ role: 'user', content: 'Hello' }] },
       { apiKey: 'google-key' },
     )
-
     expect(result.body).toMatchObject({
       generationConfig: {
         thinkingConfig: {
@@ -346,7 +331,6 @@ describe('Developer Custom preset', () => {
       preset: value,
       credential: { apiKey: 'key' },
     })
-
     expect(result.body).not.toHaveProperty('thinking')
     expect(result.body).not.toHaveProperty('output_config')
     expect(resolveCustomRuntimePreset(value).profileSnapshot.capabilities).not.toContain('reasoning')
@@ -363,7 +347,6 @@ describe('Developer Custom preset', () => {
       { messages: [{ role: 'user', content: 'Hello' }] },
       { apiKey: 'google-key' },
     )
-
     expect(result.url).toBe(
       'https://generativelanguage.googleapis.com/v1beta/models/my-model:generateContent?key=google-key',
     )
@@ -386,7 +369,6 @@ describe('Developer Custom preset', () => {
       max_tokens: 100,
       stream: false,
     })
-
     const responsesPreset = preset({
       customFormat: 'openai-responses',
       endpointUrl: 'https://custom.test/v1/responses',
@@ -403,7 +385,6 @@ describe('Developer Custom preset', () => {
       stream: false,
     })
     expect(responses.body).toHaveProperty('input')
-
     const anthropicPreset = preset({
       customFormat: 'anthropic-messages',
       customAuthKind: 'x-api-key',
@@ -442,7 +423,6 @@ describe('Developer Custom preset', () => {
       { apiKey: 'key' },
     )
     const messages = result.body.messages as Array<Record<string, unknown>>
-
     expect(messages[1]).toMatchObject({
       role: 'assistant',
       content: 'Answer: ',
@@ -462,7 +442,6 @@ describe('Developer Custom preset', () => {
       { apiKey: 'key' },
     )
     const messages = result.body.messages as Array<Record<string, unknown>>
-
     expect(messages[1]).not.toHaveProperty('prefix')
     expect(messages[1]).not.toHaveProperty('partial')
   })
@@ -485,7 +464,6 @@ describe('Developer Custom preset', () => {
     stored.alternateRole = true
     stored.startWithUserInput = true
     const runtime = resolveCustomRuntimePreset(stored)
-
     expect(runtime).not.toBe(stored)
     expect(runtime.profileSnapshot.capabilities).toEqual(['streaming', 'tools', 'json', 'vision', 'reasoning'])
     expect(runtime.imageInput).toBe(true)

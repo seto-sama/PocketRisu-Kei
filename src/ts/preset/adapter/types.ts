@@ -8,7 +8,6 @@ export interface AdapterCredential {
   apiKey?: string
   inlineCredential?: unknown
 }
-
 export interface AdapterRequestContext {
   preset: ModelPreset
   credential?: AdapterCredential
@@ -19,7 +18,6 @@ export interface AdapterRequestContext {
   /** Keep Vertex project resolution tied to the selected authentication account. */
   serviceAccountJson?: string
 }
-
 export interface AdapterResponseDecoder {
   adapterKind: 'openai-compatible' | 'openai-responses' | 'anthropic-messages' | 'google-gemini' | 'amazon-bedrock'
   stream: boolean
@@ -27,7 +25,6 @@ export interface AdapterResponseDecoder {
   imageGeneration?: boolean
   batchCustomId?: string
 }
-
 export interface AdapterPreparedRequest {
   serverProviderAuth?: ServerProviderAuth
   method: 'POST'
@@ -35,7 +32,6 @@ export interface AdapterPreparedRequest {
   headers: Record<string, string>
   body: Record<string, unknown>
 }
-
 export type AdapterErrorKind =
   | 'network'
   | 'timeout'
@@ -58,15 +54,12 @@ export interface AdapterError {
   fallbackEligible: boolean
   cause?: unknown
 }
-
 export interface AdapterStreamEvent {
   event?: string
   data: string
   id?: string
 }
-
 export type AdapterChatRole = 'system' | 'developer' | 'user' | 'assistant' | 'tool'
-
 export interface AdapterToolCall {
   id: string
   name: string
@@ -74,31 +67,26 @@ export interface AdapterToolCall {
   /** Gemini signature to echo on tool follow-ups. */
   signature?: string
 }
-
 export interface AdapterReasoningPart {
   text?: string
   signature?: string
   redactedData?: string
 }
-
 export interface AdapterImagePart {
   kind: 'image'
   base64: string
   mime?: string
 }
-
 export interface AdapterMediaPart {
   kind: 'audio' | 'video'
   base64: string
   mime?: string
 }
-
 export interface AdapterGeneratedMedia {
   kind: 'image' | 'audio'
   base64: string
   mime: string
 }
-
 export interface AdapterChatMessage {
   role: AdapterChatRole
   content: string
@@ -115,21 +103,18 @@ export interface AdapterChatMessage {
   /** Gemini uses the last marked message as its explicit cache boundary. */
   cachePoint?: boolean
 }
-
 export interface AdapterToolDef {
   name: string
   description?: string
   /** JSON Schema already simplified by the caller for the target provider. */
   parameters: unknown
 }
-
 export interface AdapterUsage {
   promptTokens?: number
   completionTokens?: number
   totalTokens?: number
   cachedTokens?: number
 }
-
 export interface AdapterChatResponse {
   text: string
   media?: AdapterGeneratedMedia[]
@@ -141,14 +126,12 @@ export interface AdapterChatResponse {
   deferredUsageJobId?: string
   providerUsage?: unknown
 }
-
 export interface AdapterChatStreamDelta {
   textDelta: string
   reasoningDelta?: string
   finishReason?: string
   usage?: AdapterUsage
 }
-
 export interface AdapterCacheContext {
   promptCaching: GeminiPromptCachingConfig
   chatKey: string
@@ -158,17 +141,13 @@ export interface AdapterCacheContext {
   /** Never the chat's job fetch: a cache call registered as a job would take over the chat's generation. */
   fetchImpl: typeof fetch
 }
-
 export interface AdapterChatOptions {
   tokenCache?: ServiceAccountTokenCache
   messages: AdapterChatMessage[]
   /** Used unless preset parameters explicitly set or remove prompt_cache_key. */
   promptCacheKey?: string
   tools?: AdapterToolDef[]
-  structuredOutput?: {
-    schema: Record<string, unknown>
-    strict: boolean
-  }
+  structuredOutput?: { schema: Record<string, unknown>; strict: boolean }
   abortSignal?: AbortSignal
   fetchImpl?: typeof fetch
   generationId?: string

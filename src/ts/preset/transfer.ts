@@ -38,7 +38,6 @@ import { normalizeTagIds } from './tags'
 import { cloneChatValue } from '../storage/chatWorkingCopy'
 
 type PresetFileData = Parameters<typeof exportPresetFile>[1]
-
 interface PresetTransfer<Snapshot, Imported> {
   // Capture before any await so later edits can't leak into the exported file; db items are $state proxies.
   snapshot(db: Database, index: number): Snapshot | undefined
@@ -62,7 +61,6 @@ function invalidPresetFile(): Error {
 
 const IMAGE_REFERENCE_FILE_TYPE = 'risu-image-reference-preset'
 const IMAGE_STYLE_FILE_TYPE = 'risu-image-style-preset'
-
 const presetTransfers = {
   theme: defineTransfer({
     snapshot(db, index) {
@@ -82,7 +80,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   prompt: defineTransfer({
     snapshot(db, index) {
       if (!db.botPresets[index]) return undefined
@@ -98,7 +95,6 @@ const presetTransfers = {
     },
     multipleFiles: true,
   }),
-
   toggle: defineTransfer({
     snapshot(db, index) {
       const preset = db.togglePresets?.[index]
@@ -130,7 +126,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   translator: defineTransfer({
     snapshot(db, index) {
       const preset = db.translatorPresets[index]
@@ -149,7 +144,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   hypaV3: defineTransfer({
     snapshot: (db, index) => db.hypaV3Presets[index] && cloneChatValue(db.hypaV3Presets[index]),
     fileName: preset => `hypaV3_export_${preset.name}.json`,
@@ -168,7 +162,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   imageGeneration: defineTransfer({
     snapshot: (db, index) => db.imageGenerationPresets[index] && cloneChatValue(db.imageGenerationPresets[index]),
     fileName: preset => `${preset.name}_image_generation.json`,
@@ -180,7 +173,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   imageReference: defineTransfer({
     snapshot(db, index) {
       const preset = db.imageReferencePresets[index]
@@ -228,7 +220,6 @@ const presetTransfers = {
       return preset
     },
   }),
-
   imageStyle: defineTransfer({
     snapshot(db, index) {
       const entry = listImageStylePresets(db)[index]
@@ -256,7 +247,6 @@ const presetTransfers = {
     },
   }),
 }
-
 export type PresetTransferKind = keyof typeof presetTransfers
 type ImportedPreset<Kind extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[Kind]['import']>>
 

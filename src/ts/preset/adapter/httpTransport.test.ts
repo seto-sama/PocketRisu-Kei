@@ -23,7 +23,6 @@ describe('adapter HTTP transport', () => {
       captured = { input, init }
       return decoded({ type: 'response', response: { text: 'reply' } })
     }
-
     await expect(
       sendPreparedChatRequest(prepared, { fetchImpl, abortSignal: controller.signal }, decoder),
     ).resolves.toEqual({ text: 'reply' })
@@ -43,7 +42,6 @@ describe('adapter HTTP transport', () => {
         status: 429,
         headers: { 'Retry-After': '3' },
       })
-
     await expect(sendPreparedChatRequest(prepared, { fetchImpl }, decoder)).rejects.toMatchObject({
       kind: 'rate-limit',
       status: 429,
@@ -63,7 +61,6 @@ describe('adapter HTTP transport', () => {
         }),
         { status: 429 },
       )
-
     await expect(sendPreparedChatRequest(prepared, { fetchImpl }, decoder)).rejects.toMatchObject({
       kind: 'rate-limit',
       status: 429,
@@ -78,7 +75,6 @@ describe('adapter HTTP transport', () => {
         type: 'error',
         error: { kind: 'server', message: 'stream failed', retryable: true, fallbackEligible: true },
       })
-
     await expect(sendPreparedChatRequest(prepared, { fetchImpl }, decoder)).rejects.toMatchObject({
       name: 'ModelPresetAdapterError',
       kind: 'server',
@@ -93,7 +89,6 @@ describe('adapter HTTP transport', () => {
       headers = init?.headers as Record<string, string>
       return new Response(stream, { status: 200 })
     }
-
     await expect(
       openPreparedChatStream(prepared, { fetchImpl }, { ...decoder, stream: true }, 'stream has no body'),
     ).resolves.toBe(stream)
@@ -106,7 +101,6 @@ describe('adapter HTTP transport', () => {
 
   test('rejects a successful SSE response without a body', async () => {
     const fetchImpl: typeof fetch = async () => new Response(null, { status: 200 })
-
     await expect(
       openPreparedChatStream(prepared, { fetchImpl }, { ...decoder, stream: true }, 'Provider stream has no body'),
     ).rejects.toMatchObject({

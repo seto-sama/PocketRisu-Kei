@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
-import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
+import { captureFetch, collectStream, jsonResponse, sseResponse } from './__testDecodingFetch'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
 import { sendAnthropicChatRequest, streamAnthropicChatRequest } from './anthropicMessages'
 import type { AdapterChatMessage } from './types'
@@ -37,6 +37,20 @@ const messagesWithSystem: AdapterChatMessage[] = [
   { role: 'user', content: 'Hi' },
 ]
 
+function sendChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+}
+
+function streamChat(fetchImpl: typeof fetch, preset = makePreset()) {
+  return streamAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+}
+
+async function captureRequest(messages: AdapterChatMessage[], overrides: Partial<ModelPreset> = {}) {
+  const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+  await sendAnthropicChatRequest(makePreset(overrides), { messages, fetchImpl }, { apiKey: 'k' })
+  return calls[0]
+}
+
 describe('sendAnthropicChatRequest (non-stream)', () => {
   test('separates system messages, wraps content as text blocks, and sets x-api-key + anthropic-version', async () => {
     const { fetchImpl, calls } = captureFetch(
@@ -66,159 +80,61 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     expect(calls[0].body.max_tokens).toBe(4096)
   })
 
-  test('keeps a thinking budget set through Additional Parameters', async () => {
-    const base = makeSnapshot()
-    const value = makePreset({
-      profileSnapshot: makeSnapshot({
-        schema: [
-          ...base.schema,
-          {
-            key: 'effort',
-            semantic: 'reasoningEffort',
-            type: 'string',
-            label: 'Reasoning Effort',
-            mapsTo: { target: 'body', path: 'output_config.effort' },
-          },
-        ],
-        capabilities: ['streaming', 'reasoning'],
-      }),
-      userValues: {
-        modelId: 'claude-sonnet-4-6',
-        effort: 'medium',
-      },
-      additionalParamsText: 'thinking=json::{"type":"enabled","budget_tokens":2048}',
+  test.each([
+    { modelId: 'claude-sonnet-4-6', budget: 2048, expected: { type: 'enabled', budget_tokens: 2048 } },
+    { modelId: 'claude-sonnet-4-6', budget: null, expected: { type: 'adaptive' } },
+    { modelId: 'claude-opus-4-5', budget: null, expected: undefined },
+  ])('sets thinking for $modelId with explicit budget $budget', async ({ modelId, budget, expected }) => {
+    const profileSnapshot = makeSnapshot({ capabilities: ['streaming', 'reasoning'] })
+    profileSnapshot.schema.push({
+      key: 'effort',
+      ...(budget ? { semantic: 'reasoningEffort' as const } : {}),
+      type: 'string',
+      label: 'Reasoning Effort',
+      mapsTo: { target: 'body', path: 'output_config.effort' },
     })
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-
-    await sendAnthropicChatRequest(
-      value,
-      { messages: [{ role: 'user', content: 'Think' }], fetchImpl },
-      { apiKey: 'key' },
-    )
-
-    expect(calls[0].body.thinking).toEqual({ type: 'enabled', budget_tokens: 2048 })
-    expect(calls[0].body.output_config).toMatchObject({ effort: 'medium' })
-  })
-
-  test('enables adaptive thinking with effort on Claude 4.6 and later', async () => {
-    const base = makeSnapshot()
-    const value = makePreset({
-      profileSnapshot: makeSnapshot({
-        schema: [
-          ...base.schema,
-          {
-            key: 'effort',
-            type: 'string',
-            label: 'Reasoning Effort',
-            mapsTo: { target: 'body', path: 'output_config.effort' },
-          },
-        ],
-        capabilities: ['streaming', 'reasoning'],
-      }),
-      userValues: {
-        modelId: 'claude-sonnet-4-6',
-        effort: 'medium',
-      },
+    const { body } = await captureRequest([{ role: 'user', content: 'Think' }], {
+      profileSnapshot,
+      userValues: { modelId, effort: 'medium' },
+      ...(budget ? { additionalParamsText: `thinking=json::{"type":"enabled","budget_tokens":${budget}}` } : {}),
     })
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-
-    await sendAnthropicChatRequest(
-      value,
-      { messages: [{ role: 'user', content: 'Think' }], fetchImpl },
-      { apiKey: 'key' },
-    )
-
-    expect(calls[0].body.thinking).toEqual({ type: 'adaptive' })
-    expect(calls[0].body.output_config).toMatchObject({ effort: 'medium' })
-  })
-
-  test('does not send adaptive thinking to Claude 4.5', async () => {
-    const base = makeSnapshot()
-    const value = makePreset({
-      profileSnapshot: makeSnapshot({
-        schema: [
-          ...base.schema,
-          {
-            key: 'effort',
-            type: 'string',
-            label: 'Reasoning Effort',
-            mapsTo: { target: 'body', path: 'output_config.effort' },
-          },
-        ],
-        capabilities: ['streaming', 'reasoning'],
-      }),
-      userValues: {
-        modelId: 'claude-opus-4-5',
-        effort: 'medium',
-      },
-    })
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-
-    await sendAnthropicChatRequest(
-      value,
-      { messages: [{ role: 'user', content: 'Think' }], fetchImpl },
-      { apiKey: 'key' },
-    )
-
-    expect(calls[0].body).not.toHaveProperty('thinking')
-    expect(calls[0].body.output_config).toMatchObject({ effort: 'medium' })
+    if (expected) expect(body.thinking).toEqual(expected)
+    else expect(body).not.toHaveProperty('thinking')
+    expect(body.output_config).toMatchObject({ effort: 'medium' })
   })
 
   test('joins multiple system messages with double newline', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(
-      makePreset(),
-      {
-        messages: [
-          { role: 'system', content: 'first system' },
-          { role: 'system', content: 'second system' },
-          { role: 'user', content: 'hi' },
-        ],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
-    )
-    expect(calls[0].body.system).toBe('first system\n\nsecond system')
+    const request = await captureRequest([
+      { role: 'system', content: 'first system' },
+      { role: 'system', content: 'second system' },
+      { role: 'user', content: 'hi' },
+    ])
+    expect(request.body.system).toBe('first system\n\nsecond system')
   })
 
   test('maps native cachePoint to a one-hour Anthropic cache boundary', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(
-      makePreset({ claude1HourCaching: true }),
-      {
-        messages: [
-          { role: 'system', content: 'system' },
-          { role: 'user', content: 'cached prefix', cachePoint: true },
-          { role: 'assistant', content: 'prior answer' },
-          { role: 'user', content: 'new prompt' },
-        ],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
+    const request = await captureRequest(
+      [
+        { role: 'system', content: 'system' },
+        { role: 'user', content: 'cached prefix', cachePoint: true },
+        { role: 'assistant', content: 'prior answer' },
+        { role: 'user', content: 'new prompt' },
+      ],
+      { claude1HourCaching: true },
     )
-    const messages = calls[0].body.messages as Array<{ content: Array<Record<string, unknown>> }>
+    const messages = request.body.messages as Array<{ content: Array<Record<string, unknown>> }>
     expect(messages[0].content.at(-1)?.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
     expect(messages[1].content.at(-1)?.cache_control).toBeUndefined()
-    expect(calls[0].headers['anthropic-beta']).toContain('extended-cache-ttl-2025-04-11')
+    expect(request.headers['anthropic-beta']).toContain('extended-cache-ttl-2025-04-11')
   })
 
   test('uses the default five-minute cache boundary when one-hour caching is off', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(
-      makePreset(),
-      {
-        messages: [
-          { role: 'system', content: 'cached system', cachePoint: true },
-          { role: 'user', content: 'hi' },
-        ],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
-    )
-    expect(calls[0].body.system).toEqual([
-      { type: 'text', text: 'cached system', cache_control: { type: 'ephemeral' } },
+    const request = await captureRequest([
+      { role: 'system', content: 'cached system', cachePoint: true },
+      { role: 'user', content: 'hi' },
     ])
-    expect(calls[0].headers['anthropic-beta']).toBeUndefined()
+    expect(request.body.system).toEqual([{ type: 'text', text: 'cached system', cache_control: { type: 'ephemeral' } }])
+    expect(request.headers['anthropic-beta']).toBeUndefined()
   })
 
   test('submits and parses an Anthropic Message Batch when enabled', async () => {
@@ -248,13 +164,11 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
         { status: 200 },
       )
     })
-
     const result = await sendAnthropicChatRequest(
       makePreset({ claudeBatching: true }),
       { messages: messagesWithSystem, fetchImpl: captured.fetchImpl },
       { apiKey: 'k' },
     )
-
     expect(result.text).toBe('batched')
     expect(result.usage).toEqual({ promptTokens: 4, completionTokens: 2, totalTokens: 6 })
     expect(result.deferredUsageJobId).toBe('usage-job-1')
@@ -277,48 +191,21 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     expect(calls[0].body.system).toBeUndefined()
   })
 
-  test('snapshot defaults.max_tokens overrides the registry-supplied default', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ defaults: { max_tokens: 200 } }),
-    })
-    await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    expect(calls[0].body.max_tokens).toBe(200)
-  })
-
-  test('stale v1 snapshots (empty defaults) get max_tokens from the adapter safety net', async () => {
-    // Old snapshots keep empty defaults until refreshed.
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ defaults: {} }),
-    })
-    await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    expect(calls[0].body.max_tokens).toBe(4096)
-  })
-
-  test('explicit zero max_tokens in defaults is preserved by the adapter (not clobbered by the safety net)', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    const preset = makePreset({
-      profileSnapshot: makeSnapshot({ defaults: { max_tokens: 0 } }),
-    })
-    await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    expect(calls[0].body.max_tokens).toBe(0)
+  test.each([
+    [{ max_tokens: 200 }, 200],
+    [{}, 4096],
+    [{ max_tokens: 0 }, 0],
+  ] as const)('uses max_tokens from %j, falling back only when missing', async (defaults, expected) => {
+    const { body } = await captureRequest(messagesWithSystem, { profileSnapshot: makeSnapshot({ defaults }) })
+    expect(body.max_tokens).toBe(expected)
   })
 
   test('maps user/assistant roles to user/assistant', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(
-      makePreset(),
-      {
-        messages: [
-          { role: 'user', content: 'q1' },
-          { role: 'assistant', content: 'a1' },
-        ],
-        fetchImpl,
-      },
-      { apiKey: 'k' },
-    )
-    expect(calls[0].body.messages).toEqual([
+    const request = await captureRequest([
+      { role: 'user', content: 'q1' },
+      { role: 'assistant', content: 'a1' },
+    ])
+    expect(request.body.messages).toEqual([
       { role: 'user', content: [{ type: 'text', text: 'q1' }] },
       { role: 'assistant', content: [{ type: 'text', text: 'a1' }] },
     ])
@@ -468,7 +355,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
       customBody: { system: 'HIJACK' },
     })
     const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].body.system).toBe('You are kind.')
   })
 
@@ -478,7 +365,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
       customBody: { model: 'HIJACK' },
     })
     const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    await sendChat(fetchImpl, preset)
     expect(calls[0].body.model).toBe('claude-real')
   })
 
@@ -491,11 +378,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
         ],
       }),
     )
-    const result = await sendAnthropicChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )
+    const result = await sendChat(fetchImpl)
     expect(result.text).toBe('first second')
   })
 
@@ -503,9 +386,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({ error: { type: 'authentication_error', message: 'bad key' } }, { status: 401 }),
     )
-    await expect(
-      sendAnthropicChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
       kind: 'auth',
       status: 401,
       retryable: false,
@@ -518,9 +399,11 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     const { fetchImpl } = captureFetch(
       jsonResponse({ error: { type: 'overloaded_error', message: 'busy' } }, { status: 529 }),
     )
-    await expect(
-      sendAnthropicChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' }),
-    ).rejects.toMatchObject({ kind: 'server', retryable: true, fallbackEligible: true })
+    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
+      kind: 'server',
+      retryable: true,
+      fallbackEligible: true,
+    })
   })
 })
 
@@ -537,19 +420,8 @@ describe('streamAnthropicChatRequest', () => {
         'event: message_stop\ndata: {"type":"message_stop"}\n\n',
       ]),
     )
-    const deltas: string[] = []
-    let finishReason: string | undefined
-    let usage: { completionTokens?: number } | undefined
-    for await (const delta of streamAnthropicChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )) {
-      if (delta.textDelta) deltas.push(delta.textDelta)
-      if (delta.finishReason) finishReason = delta.finishReason
-      if (delta.usage) usage = delta.usage
-    }
-    expect(deltas.join('')).toBe('Hello')
+    const { text, finishReason, usage } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('Hello')
     expect(finishReason).toBe('end_turn')
     expect(usage).toMatchObject({ completionTokens: 5 })
     expect(calls[0].body.stream).toBe(true)
@@ -565,18 +437,9 @@ describe('streamAnthropicChatRequest', () => {
         'event: message_stop\ndata: {"type":"message_stop"}\n\n',
       ]),
     )
-    const text: string[] = []
-    const reasoning: string[] = []
-    for await (const delta of streamAnthropicChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )) {
-      if (delta.textDelta) text.push(delta.textDelta)
-      if (delta.reasoningDelta) reasoning.push(delta.reasoningDelta)
-    }
-    expect(text.join('')).toBe('answer')
-    expect(reasoning.join('')).toBe('step one')
+    const { text, reasoning } = await collectStream(streamChat(fetchImpl))
+    expect(text).toBe('answer')
+    expect(reasoning).toBe('step one')
   })
 
   test('skips ping events and ignores message_start/content_block_start/stop noise', async () => {
@@ -589,11 +452,7 @@ describe('streamAnthropicChatRequest', () => {
       ]),
     )
     const out: string[] = []
-    for await (const delta of streamAnthropicChatRequest(
-      makePreset(),
-      { messages: messagesWithSystem, fetchImpl },
-      { apiKey: 'k' },
-    )) {
+    for await (const delta of streamChat(fetchImpl)) {
       if (delta.textDelta) out.push(delta.textDelta)
     }
     expect(out).toEqual(['x'])
@@ -603,43 +462,12 @@ describe('streamAnthropicChatRequest', () => {
     const { fetchImpl } = captureFetch(
       sseResponse(['event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"slow"}}\n\n']),
     )
-    const gen = streamAnthropicChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
+    const gen = streamChat(fetchImpl)
     await expect(gen.next()).rejects.toMatchObject({
       name: 'ModelPresetAdapterError',
       kind: 'server',
       message: 'slow',
     })
-  })
-
-  test('normalizes AbortError thrown during stream body read', async () => {
-    const abort = new Error('cancelled')
-    abort.name = 'AbortError'
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n',
-          ),
-        )
-        controller.error(abort)
-      },
-    })
-    const fetchImpl: typeof fetch = decodingFetch(
-      async () =>
-        new Response(stream, {
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
-    )
-    const gen = streamAnthropicChatRequest(makePreset(), { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
-    const collect = async () => {
-      const out: string[] = []
-      for await (const delta of gen) {
-        if (delta.textDelta) out.push(delta.textDelta)
-      }
-      return out
-    }
-    await expect(collect()).rejects.toMatchObject({ kind: 'aborted', retryable: false })
   })
 })
 

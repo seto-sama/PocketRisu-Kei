@@ -10,15 +10,11 @@ export type AdapterKind =
   | 'custom'
   | 'plugin'
   | 'echo'
-
 export type AuthKind =
   'none' | 'bearer' | 'x-api-key' | 'x-goog-api-key' | 'query' | 'google-service-account' | 'aws-bedrock'
-
 export type EndpointKind =
   'static' | 'cloudflare-ai' | 'amazon-bedrock' | 'amazon-bedrock-mantle' | 'vertex-openai' | 'vertex-gemini'
-
 export type RegistryFieldType = 'string' | 'number' | 'integer' | 'boolean' | 'json' | 'stringArray' | 'keyValue'
-
 export type RegistryWidget =
   | 'text'
   | 'secret'
@@ -34,17 +30,14 @@ export type RegistryWidget =
   | 'key-value'
 
 export type UiVisibility = 'info' | 'basic' | 'advanced' | 'hidden'
-
 export type RegistryMappingTarget = 'body' | 'header' | 'query' | 'auth' | 'custom'
 
 // Keys and wire paths vary across protocols; semantics identify settings consistently.
 export type RegistryFieldSemantic = 'modelId' | 'maxOutputTokens' | 'temperature' | 'reasoningEffort'
-
 export interface RegistryMapping {
   target: RegistryMappingTarget
   path: string
 }
-
 export interface RegistryFieldSchema {
   key: string
   semantic?: RegistryFieldSemantic
@@ -65,13 +58,11 @@ export interface RegistryFieldSchema {
   secret?: boolean
   mapsTo?: RegistryMapping
 }
-
 export interface RegistrySimpleCondition {
   key: string
   equals?: unknown
   notEquals?: unknown
 }
-
 export interface RegistryUiField {
   key: string
   widget: RegistryWidget
@@ -85,7 +76,6 @@ export interface RegistryUiField {
   help?: string
   showIf?: RegistrySimpleCondition
 }
-
 export interface RegistryUiGroup {
   id: string
   label: string
@@ -93,25 +83,20 @@ export interface RegistryUiGroup {
   labelI18n?: Record<string, string>
   order?: number
 }
-
 export interface RegistryUiSchema {
   groups: RegistryUiGroup[]
   fields: RegistryUiField[]
 }
-
 export interface RegistryEndpoint {
   kind: EndpointKind
   url?: string
   path?: string
 }
-
 export interface RegistryAuth {
   kind: AuthKind
   fields?: string[]
 }
-
 export type RegistryCapability = 'streaming' | 'vision' | 'image-output' | 'tools' | 'json' | 'reasoning' | 'cache'
-
 export interface ModelLimits {
   known?: boolean
   contextWindowTokens?: number
@@ -120,9 +105,7 @@ export interface ModelLimits {
   notes?: string
   notesI18n?: Record<string, string>
 }
-
 export type RegistryProfileStatus = 'current' | 'outdated' | 'deprecated'
-
 export interface BaseProviderDefinition {
   id: string
   displayName: string
@@ -139,10 +122,8 @@ export interface BaseProviderDefinition {
   limits?: ModelLimits
   sourceUrls: string[]
 }
-
 export type RegistryTokenizer =
   'tik' | 'mistral' | 'novelai' | 'claude' | 'llama' | 'llama3' | 'novellist' | 'gemma' | 'deepseek'
-
 export interface ModelProfile {
   id: string
   updatedAt?: number
@@ -172,14 +153,12 @@ export interface ModelProfile {
   limits?: ModelLimits
   sourceUrls: string[]
 }
-
 export interface ModelPresetSourceProfile {
   registryId: string
   profileId: string
   fetchedAt: number
   profileUpdatedAt?: number
 }
-
 export interface ResolvedModelProfileSnapshot {
   profileId: string
   providerBaseId: string
@@ -196,17 +175,12 @@ export interface ResolvedModelProfileSnapshot {
   limits?: ModelLimits
   recommendedTokenizer?: RegistryTokenizer
 }
-
 export interface ModelPreset extends PresetTagFields {
   id: string
   name: string
   notes?: string
   sourceProfile?: ModelPresetSourceProfile
-  migrationSource?: {
-    sourceKind: string
-    sourcePath: string
-    configHash: string
-  }
+  migrationSource?: { sourceKind: string; sourcePath: string; configHash: string }
   profileSnapshot: ResolvedModelProfileSnapshot
   userValues: Record<string, unknown>
   orphanValues?: Record<string, unknown>
@@ -250,18 +224,13 @@ export interface ModelBindingSet {
   main?: string
   sub?: string
   separateAux: boolean
-  aux: {
-    memory?: string
-    translate?: string
-    otherAx?: string
-  }
+  aux: { memory?: string; translate?: string; otherAx?: string }
 }
 
 // Defined primitives keep Svelte bindings from seeing undefined.
 export function emptyModelBinding(): ModelBindingSet {
   return { main: '', sub: '', separateAux: false, aux: { memory: '', translate: '', otherAx: '' } }
 }
-
 export interface ApiKeyPoolEntry {
   id: string
   name: string
@@ -271,7 +240,6 @@ export interface ApiKeyPoolEntry {
   createdAt: number
   updatedAt: number
 }
-
 export interface RegistryCache {
   schemaVersion: 4
   registries: Record<
@@ -289,9 +257,7 @@ export interface RegistryCache {
     }
   >
 }
-
 export type SnapshotChangeKind = 'added' | 'removed' | 'modified'
-
 export interface SnapshotSchemaFieldChange {
   key: string
   changeKind: SnapshotChangeKind
@@ -299,18 +265,15 @@ export interface SnapshotSchemaFieldChange {
   toType?: RegistryFieldType
   modifiedAttributes?: string[]
 }
-
 export interface SnapshotUiFieldChange {
   key: string
   changeKind: SnapshotChangeKind
   modifiedAttributes?: string[]
 }
-
 export interface SnapshotUiGroupChange {
   id: string
   changeKind: SnapshotChangeKind
 }
-
 export interface SnapshotDiff {
   profileId: string
   providerBaseChanged: boolean
@@ -326,13 +289,11 @@ export interface SnapshotDiff {
   uiSchemaFieldChanges: SnapshotUiFieldChange[]
   uiSchemaGroupChanges: SnapshotUiGroupChange[]
 }
-
 export interface OrphanedUserValue {
   key: string
   value: unknown
   reason: 'removed' | 'type-changed'
 }
-
 export interface ProfileSnapshotUpdateResult {
   preset: ModelPreset
   diff: SnapshotDiff

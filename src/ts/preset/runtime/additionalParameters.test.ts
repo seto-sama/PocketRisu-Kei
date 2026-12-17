@@ -21,7 +21,6 @@ describe('additional request parameters', () => {
       nested: { keep: true },
     }
     const headers = { Existing: 'remove-me' }
-
     applyAdditionalParameters(body, headers, [
       ['removed', '{{none}}'],
       ['header::Existing', '{{none}}'],
@@ -31,7 +30,6 @@ describe('additional request parameters', () => {
       ['quoted', '"two words"'],
       ['payload', 'json::{"ok":true}'],
     ])
-
     expect(body).toEqual({
       nested: { keep: true, count: 2 },
       enabled: true,

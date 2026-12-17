@@ -7,13 +7,8 @@ import { normalizeThemeSettings, themePresetFields, themePresetTemplate } from '
 import { importedTagFields, normalizePresetTagFields } from './tags'
 import { pickFields } from '../util/pickFields'
 
-export type PresetImportFile = {
-  name: string
-  data: Uint8Array
-}
-
+export type PresetImportFile = { name: string; data: Uint8Array }
 const importedThemeFields = [...Object.keys(themePresetTemplate), ...importedTagFields]
-
 const optionalPromptPresetFields = {
   tagIds: true,
   image: true,
@@ -65,9 +60,7 @@ export async function readThemePresetFile(file: PresetImportFile): Promise<theme
 }
 
 function isRisuPreset(value: unknown): value is Partial<botPreset> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const preset = value as Record<string, unknown>
   return (
     Object.prototype.hasOwnProperty.call(preset, 'promptTemplate') ||
@@ -103,9 +96,7 @@ export async function readPromptPresetFiles(files: PresetImportFile[]): Promise<
     return name.endsWith('.risupreset') || name.endsWith('.risup')
   })
   if (nativeFiles.length > 0) {
-    if (files.length !== 1) {
-      throw new Error('Risu preset files must be imported one at a time.')
-    }
+    if (files.length !== 1) throw new Error('Risu preset files must be imported one at a time.')
     const importedPreset = await forageStorage.decodeFile('preset', nativeFiles[0].data)
     const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
     return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
@@ -121,24 +112,17 @@ export async function readPromptPresetFiles(files: PresetImportFile[]): Promise<
       type: detectPromptJSONType(content),
     }
   })
-
   if (files.length > 1) {
     const unsupported = conversionFiles.find(file => file.type === 'NOTSUPPORTED')
-    if (unsupported) {
-      throw new Error(`Unsupported prompt preset format: ${unsupported.name}`)
-    }
+    if (unsupported) throw new Error(`Unsupported prompt preset format: ${unsupported.name}`)
     return finishImportedPreset(convertPromptFiles(conversionFiles, presetTemplate))
   }
-
   const conversionFile = conversionFiles[0]
   if (conversionFile.type !== 'NOTSUPPORTED') {
     return finishImportedPreset(convertPromptFiles(conversionFiles, presetTemplate))
   }
-
   const importedPreset = await forageStorage.decodeFile('json', files[0].data)
-  if (!isRisuPreset(importedPreset)) {
-    throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
-  }
+  if (!isRisuPreset(importedPreset)) throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
   const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
   return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
 }

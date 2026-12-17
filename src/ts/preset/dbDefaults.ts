@@ -92,7 +92,6 @@ function healDegenerateSnapshots(
     registries.push(data.modelProfileRegistryCache)
   }
   registries.push(loadSpecialRegistry())
-
   for (let i = 0; i < presets.length; i++) {
     const preset = presets[i]
     if (!preset || (!structurallyIncomplete.has(preset) && !isDegenerateSnapshot(preset.profileSnapshot))) continue
@@ -127,13 +126,9 @@ function healDegenerateSnapshots(
 }
 
 export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void {
-  if (!Array.isArray(data.modelPresets)) {
-    data.modelPresets = []
-  }
+  if (!Array.isArray(data.modelPresets)) data.modelPresets = []
   const structurallyIncompleteSnapshots = sanitizeModelPresetSnapshots(data.modelPresets)
-  if (!data.apiKeyPool || typeof data.apiKeyPool !== 'object' || Array.isArray(data.apiKeyPool)) {
-    data.apiKeyPool = {}
-  }
+  if (!data.apiKeyPool || typeof data.apiKeyPool !== 'object' || Array.isArray(data.apiKeyPool)) data.apiKeyPool = {}
   const customEntry =
     data.modelProfileRegistryCache?.schemaVersion === 4 ? data.modelProfileRegistryCache.registries?.custom : undefined
   for (const profile of Object.values(customEntry?.profiles ?? {})) {

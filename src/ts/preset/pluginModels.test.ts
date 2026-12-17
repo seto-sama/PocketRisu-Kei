@@ -38,12 +38,10 @@ describe('plugin model presets', () => {
     const entry = registry.registries[PLUGIN_REGISTRY_ID]
     const base = entry.baseProviders?.[PLUGIN_PROVIDER_BASE_ID]
     const profiles = Object.values(entry.profiles ?? {})
-
     expect(base?.adapterKind).toBe('plugin')
     expect(base?.providerGroupId).toBe('plugin')
     expect(base?.providerGroupDisplayName).toBe('Plugin')
     expect(profiles).toHaveLength(1)
-
     const managed = profiles.find(profile => profile.modelId === 'pluginmodel:::managed')!
     expect(new Set(managed.schema.map(field => field.key))).toEqual(
       new Set(['max_tokens', 'temperature', 'top_p', 'top_k']),
@@ -72,7 +70,6 @@ describe('plugin model presets', () => {
     const registry = buildPluginRegistry(listPluginModels([metadata(providerName)]), 'Plugin model')
     const profiles = registry.registries[PLUGIN_REGISTRY_ID].profiles ?? {}
     const profile = profiles[`plugin:${providerName}`]
-
     expect(profile?.id).toBe(`plugin:${providerName}`)
     expect(profile?.modelId).toBe(`pluginmodel:::${providerName}`)
     expect(profile?.endpoint).toEqual({
@@ -85,7 +82,6 @@ describe('plugin model presets', () => {
   test('resolves saved values over profile defaults and derives model abilities', () => {
     const registry = buildPluginRegistry(listPluginModels([metadata('managed')]), 'Plugin model')
     const profile = Object.values(registry.registries[PLUGIN_REGISTRY_ID].profiles ?? {})[0]
-
     expect(pluginArgumentValues(profile, { temperature: 0.25 })).toMatchObject({
       max_tokens: 4096,
       temperature: 0.25,

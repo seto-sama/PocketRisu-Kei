@@ -1,26 +1,7 @@
 import { describe, expect, test } from 'vitest'
+import { streamFromChunks } from '../../__testStream'
+import type { AdapterStreamEvent } from './types'
 import { parseSseEventBlock, parseSseStream } from './sse'
-
-function streamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  let i = 0
-  return new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (i < chunks.length) {
-        controller.enqueue(encoder.encode(chunks[i]))
-        i++
-      } else {
-        controller.close()
-      }
-    },
-  })
-}
-
-async function collect<T>(gen: AsyncGenerator<T, void, void>): Promise<T[]> {
-  const out: T[] = []
-  for await (const ev of gen) out.push(ev)
-  return out
-}
 
 describe('parseSseEventBlock', () => {
   test('parses event/data/id fields with single-space prefix trim', () => {
@@ -55,9 +36,16 @@ describe('parseSseEventBlock', () => {
 })
 
 describe('parseSseStream', () => {
+  async function parseChunks(chunks: string[]) {
+    const encoder = new TextEncoder()
+    const stream = streamFromChunks(chunks.map(chunk => encoder.encode(chunk)))
+    const events: AdapterStreamEvent[] = []
+    for await (const event of parseSseStream(stream)) events.push(event)
+    return events
+  }
+
   test('yields events delimited by blank lines (\\n\\n)', async () => {
-    const stream = streamFromChunks(['event: message\ndata: hello\n\n', 'data: world\n\n'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['event: message\ndata: hello\n\n', 'data: world\n\n'])
     expect(events).toEqual([
       { event: 'message', data: 'hello', id: undefined },
       { event: undefined, data: 'world', id: undefined },
@@ -65,38 +53,32 @@ describe('parseSseStream', () => {
   })
 
   test('handles CRLF event boundaries', async () => {
-    const stream = streamFromChunks(['data: one\r\n\r\ndata: two\r\n\r\n'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['data: one\r\n\r\ndata: two\r\n\r\n'])
     expect(events.map(e => e.data)).toEqual(['one', 'two'])
   })
 
   test('handles chunks that split an event mid-line', async () => {
-    const stream = streamFromChunks(['data: hel', 'lo\n\n'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['data: hel', 'lo\n\n'])
     expect(events).toEqual([{ event: undefined, data: 'hello', id: undefined }])
   })
 
   test('handles chunks that split the boundary across reads', async () => {
-    const stream = streamFromChunks(['data: a\n', '\ndata: b\n\n'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['data: a\n', '\ndata: b\n\n'])
     expect(events.map(e => e.data)).toEqual(['a', 'b'])
   })
 
   test('flushes trailing event without final blank line', async () => {
-    const stream = streamFromChunks(['data: trailing'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['data: trailing'])
     expect(events).toEqual([{ event: undefined, data: 'trailing', id: undefined }])
   })
 
   test('handles \\r\\r boundary', async () => {
-    const stream = streamFromChunks(['data: x\r\rdata: y\r\r'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['data: x\r\rdata: y\r\r'])
     expect(events.map(e => e.data)).toEqual(['x', 'y'])
   })
 
   test('ignores empty boundary-only fragments', async () => {
-    const stream = streamFromChunks(['\n\n', 'data: only\n\n'])
-    const events = await collect(parseSseStream(stream))
+    const events = await parseChunks(['\n\n', 'data: only\n\n'])
     expect(events.map(e => e.data)).toEqual(['only'])
   })
 })

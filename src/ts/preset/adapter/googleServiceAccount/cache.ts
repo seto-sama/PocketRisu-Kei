@@ -3,29 +3,24 @@ import { DEFAULT_SCOPE, type ParsedServiceAccount } from './serviceAccount.ts'
 import { type AccessTokenResult, type ExchangeServiceAccountInput } from './token.ts'
 
 const REFRESH_SKEW_SECONDS = 60
-
 export interface GetAccessTokenInput {
   serviceAccount: ParsedServiceAccount
   scope?: string
   abortSignal?: AbortSignal
 }
-
 export interface ResolvedAccessToken {
   accessToken: string
   tokenType: string
   expiresAtMs: number
 }
-
 export interface ServiceAccountTokenCacheOptions {
   now?: () => number
   exchange: (input: ExchangeServiceAccountInput) => Promise<AccessTokenResult>
 }
-
 export interface ServiceAccountTokenCache {
   getAccessToken(input: GetAccessTokenInput): Promise<ResolvedAccessToken>
   clear(): void
 }
-
 interface CacheEntry {
   token?: ResolvedAccessToken
   inflight?: Promise<ResolvedAccessToken>
@@ -67,9 +62,7 @@ export function createServiceAccountTokenCache(options: ServiceAccountTokenCache
       },
       err => {
         const current = entries.get(key)
-        if (current?.inflight === entry.inflight) {
-          entries.set(key, { token: current.token })
-        }
+        if (current?.inflight === entry.inflight) entries.set(key, { token: current.token })
         throw err
       },
     )
@@ -82,9 +75,7 @@ export function createServiceAccountTokenCache(options: ServiceAccountTokenCache
 
   async function getAccessToken(input: GetAccessTokenInput): Promise<ResolvedAccessToken> {
     // Reject first so a pre-aborted request never starts and abandons a token exchange.
-    if (input.abortSignal?.aborted) {
-      throw makeAbortError()
-    }
+    if (input.abortSignal?.aborted) throw makeAbortError()
     const scope = input.scope && input.scope.length > 0 ? input.scope : DEFAULT_SCOPE
     const key = cacheKey(input.serviceAccount, scope)
     const existing = entries.get(key)
@@ -95,7 +86,6 @@ export function createServiceAccountTokenCache(options: ServiceAccountTokenCache
         : fetchAndStore(key, input.serviceAccount, scope))
     return raceWithAbort(shared, input.abortSignal)
   }
-
   return {
     getAccessToken,
     clear() {
@@ -127,8 +117,5 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined):
 }
 
 function makeAbortError(): ModelPresetAdapterError {
-  return new ModelPresetAdapterError('aborted', 'Service account token request aborted', {
-    retryable: false,
-    fallbackEligible: false,
-  })
+  return new ModelPresetAdapterError('aborted', 'Service account token request aborted')
 }

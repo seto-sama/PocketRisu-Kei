@@ -279,7 +279,6 @@ describe('decideGeminiCacheAfterResponse', () => {
   test('creates at the minimum token count until the invalidation limit is reached', () => {
     const decide = (consecutiveInvalidations: number) =>
       decideGeminiCacheAfterResponse({ ...miss, promptTokens: 4096, consecutiveInvalidations })
-
     expect(decide(GEMINI_CACHE_INVALIDATION_LIMIT - 1)).toMatchObject({
       disableSession: false,
       reason: 'create',
@@ -578,10 +577,7 @@ describe('cachedContents REST client', () => {
     body: Record<string, unknown> | undefined
   }
 
-  function captureFetch(response: Response | (() => Response)): {
-    fetchImpl: typeof fetch
-    calls: CapturedCall[]
-  } {
+  function captureFetch(response: Response | (() => Response)): { fetchImpl: typeof fetch; calls: CapturedCall[] } {
     const calls: CapturedCall[] = []
     const fetchImpl: typeof fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
@@ -599,7 +595,6 @@ describe('cachedContents REST client', () => {
   function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status })
   }
-
   const clientOpts = {
     cachedContentsUrl: 'https://demo.test/v1beta/cachedContents',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'secret' },
@@ -729,7 +724,6 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
       promptTokensAtCreation: 10_000,
       credentialFp: computeGeminiCredentialFp('key1'),
     })
-
     let releaseExtend!: () => void
     const extendGate = new Promise<void>(r => {
       releaseExtend = r
@@ -738,18 +732,15 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
       if ((init?.method ?? 'GET') === 'PATCH') await extendGate
       return new Response('{}', { status: 200 })
     }) as typeof fetch
-
     const turn1 = startTurn('chat-race-1', contents1, fetchImpl)
     expect(turn1?.appliedCache).toBe(true)
     turn1!.finish(10_000)
     await Promise.resolve()
-
     const contents2 = [{ role: 'user', parts: [{ text: 'CHANGED' }] }, ...contents1.slice(1)]
     const turn2 = startTurn('chat-race-1', contents2, fetchImpl)
     expect(turn2?.appliedCache).toBe(false)
     expect(getGeminiCacheEntry(key)).toBeUndefined()
     expect(getGeminiCacheInvalidationCount(key)).toBe(1)
-
     releaseExtend()
     await settleGeminiCacheTasks()
     expect(getGeminiCacheEntry(key)).toBeUndefined()
@@ -759,7 +750,6 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
   test('a late create from a superseded turn is discarded and its orphan deleted', async () => {
     const key = buildGeminiCacheKey('chat-race-2', 'model', 'preset-1')
     const contents1 = makeContents(4)
-
     let releaseCreate!: () => void
     const createGate = new Promise<void>(r => {
       releaseCreate = r
@@ -771,14 +761,11 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
       if (method === 'POST') await createGate
       return new Response(JSON.stringify({ name: 'cachedContents/B' }), { status: 200 })
     }) as typeof fetch
-
     const turn1 = startTurn('chat-race-2', contents1, fetchImpl)
     expect(turn1?.appliedCache).toBe(false)
     turn1!.finish(10_000)
     await Promise.resolve()
-
     startTurn('chat-race-2', contents1, fetchImpl)
-
     releaseCreate()
     await settleGeminiCacheTasks()
     expect(getGeminiCacheEntry(key)).toBeUndefined()
@@ -788,7 +775,6 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
   test('a late 403 from a superseded turn does not disable the newest session', async () => {
     const key = buildGeminiCacheKey('chat-race-3', 'model', 'preset-1')
     const contents1 = makeContents(4)
-
     let release403!: () => void
     const gate = new Promise<void>(r => {
       release403 = r
@@ -800,12 +786,10 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
       }
       return new Response('{}', { status: 200 })
     }) as typeof fetch
-
     const turn1 = startTurn('chat-race-3', contents1, fetchImpl)
     turn1!.finish(10_000)
     await Promise.resolve()
     startTurn('chat-race-3', contents1, fetchImpl)
-
     release403()
     await settleGeminiCacheTasks()
     expect(isGeminiCacheSessionDisabled(key)).toBe(false)

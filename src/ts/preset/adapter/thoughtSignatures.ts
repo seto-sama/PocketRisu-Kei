@@ -3,7 +3,6 @@ import type { GeminiPart } from './googleGemini.ts'
 import type { AdapterChatMessage, AdapterToolCall } from './types.ts'
 
 type ToolSignature = Pick<AdapterToolCall, 'id' | 'name' | 'signature'>
-
 export interface ThoughtSignatureContext {
   geminiParts?: GeminiPart[]
   textPartIndex?: number
@@ -11,7 +10,6 @@ export interface ThoughtSignatureContext {
   reasoningDetails?: Record<string, unknown>[]
   toolCalls?: ToolSignature[]
 }
-
 export interface ProviderContextRecord {
   responseId: string
   adapterKind: string
@@ -42,7 +40,6 @@ export function createThoughtSignatureCollector(adapterKind: string) {
   const details: Record<string, unknown>[] = []
   let textPartIndex: number | undefined
   let extraContent: Record<string, unknown> | undefined
-
   return {
     add(raw: unknown) {
       if (!object(raw)) return

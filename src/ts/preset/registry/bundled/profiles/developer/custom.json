@@ -10,14 +10,8 @@
   "sortOrder": 9001,
   "recommendedTokenizer": "tik",
   "modelId": "custom-model",
-  "endpoint": {
-    "kind": "static",
-    "url": ""
-  },
-  "auth": {
-    "kind": "bearer",
-    "fields": ["apiKey"]
-  },
+  "endpoint": { "kind": "static", "url": "" },
+  "auth": { "kind": "bearer", "fields": ["apiKey"] },
   "defaults": {},
   "schema": [
     {
@@ -30,27 +24,12 @@
       "default": "openai-chat",
       "required": true,
       "enum": [
-        {
-          "value": "openai-chat",
-          "label": "OpenAI Chat Completions / Compatible"
-        },
-        {
-          "value": "openai-responses",
-          "label": "OpenAI Responses"
-        },
-        {
-          "value": "anthropic-messages",
-          "label": "Anthropic Messages"
-        },
-        {
-          "value": "google-gemini",
-          "label": "Google Gemini generateContent"
-        }
+        { "value": "openai-chat", "label": "OpenAI Chat Completions / Compatible" },
+        { "value": "openai-responses", "label": "OpenAI Responses" },
+        { "value": "anthropic-messages", "label": "Anthropic Messages" },
+        { "value": "google-gemini", "label": "Google Gemini generateContent" }
       ],
-      "mapsTo": {
-        "target": "custom",
-        "path": "format"
-      }
+      "mapsTo": { "target": "custom", "path": "format" }
     },
     {
       "key": "endpointUrl",
@@ -60,10 +39,7 @@
       "helpKey": "modelPresetEndpointUrlHelp",
       "description": "Enter the complete request URL, including the final API path.",
       "required": true,
-      "mapsTo": {
-        "target": "custom",
-        "path": "endpointUrl"
-      }
+      "mapsTo": { "target": "custom", "path": "endpointUrl" }
     },
     {
       "key": "modelId",
@@ -75,10 +51,7 @@
       "description": "The model identifier sent in the request body or Gemini URL semantics.",
       "default": "custom-model",
       "required": true,
-      "mapsTo": {
-        "target": "custom",
-        "path": "modelId"
-      }
+      "mapsTo": { "target": "custom", "path": "modelId" }
     },
     {
       "key": "reasoning_effort",
@@ -88,39 +61,15 @@
       "labelKey": "reasoningEffort",
       "helpKey": "reasoningEffort",
       "enum": [
-        {
-          "value": "none",
-          "label": "None"
-        },
-        {
-          "value": "minimal",
-          "label": "Minimal"
-        },
-        {
-          "value": "low",
-          "label": "Low"
-        },
-        {
-          "value": "medium",
-          "label": "Medium"
-        },
-        {
-          "value": "high",
-          "label": "High"
-        },
-        {
-          "value": "xhigh",
-          "label": "Extra high"
-        },
-        {
-          "value": "max",
-          "label": "Max"
-        }
+        { "value": "none", "label": "None" },
+        { "value": "minimal", "label": "Minimal" },
+        { "value": "low", "label": "Low" },
+        { "value": "medium", "label": "Medium" },
+        { "value": "high", "label": "High" },
+        { "value": "xhigh", "label": "Extra high" },
+        { "value": "max", "label": "Max" }
       ],
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.reasoningEffort"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.reasoningEffort" }
     },
     {
       "key": "verbosity",
@@ -129,23 +78,11 @@
       "labelKey": "verbosity",
       "helpKey": "verbosity",
       "enum": [
-        {
-          "value": "low",
-          "label": "Low"
-        },
-        {
-          "value": "medium",
-          "label": "Medium"
-        },
-        {
-          "value": "high",
-          "label": "High"
-        }
+        { "value": "low", "label": "Low" },
+        { "value": "medium", "label": "Medium" },
+        { "value": "high", "label": "High" }
       ],
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.verbosity"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.verbosity" }
     },
     {
       "key": "prompt_cache_mode",
@@ -156,19 +93,10 @@
       "description": "GPT-5.6 and later only. Implicit uses an automatic breakpoint; explicit uses only prompt cache cards/breakpoints.",
       "default": "implicit",
       "enum": [
-        {
-          "value": "implicit",
-          "label": "Implicit"
-        },
-        {
-          "value": "explicit",
-          "label": "Explicit"
-        }
+        { "value": "implicit", "label": "Implicit" },
+        { "value": "explicit", "label": "Explicit" }
       ],
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.promptCacheMode"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.promptCacheMode" }
     },
     {
       "key": "customAuthKind",
@@ -180,31 +108,13 @@
       "default": "bearer",
       "required": true,
       "enum": [
-        {
-          "value": "none",
-          "label": "None"
-        },
-        {
-          "value": "bearer",
-          "label": "Authorization: Bearer"
-        },
-        {
-          "value": "x-api-key",
-          "label": "x-api-key"
-        },
-        {
-          "value": "x-goog-api-key",
-          "label": "x-goog-api-key"
-        },
-        {
-          "value": "query",
-          "label": "Query: ?key="
-        }
+        { "value": "none", "label": "None" },
+        { "value": "bearer", "label": "Authorization: Bearer" },
+        { "value": "x-api-key", "label": "x-api-key" },
+        { "value": "x-goog-api-key", "label": "x-goog-api-key" },
+        { "value": "query", "label": "Query: ?key=" }
       ],
-      "mapsTo": {
-        "target": "custom",
-        "path": "authKind"
-      }
+      "mapsTo": { "target": "custom", "path": "authKind" }
     },
     {
       "key": "apiKey",
@@ -214,10 +124,7 @@
       "helpKey": "modelPresetKeyPasswordHelp",
       "description": "Stored directly in this preset or selected from the shared key pool.",
       "secret": true,
-      "mapsTo": {
-        "target": "auth",
-        "path": "apiKey"
-      }
+      "mapsTo": { "target": "auth", "path": "apiKey" }
     },
     {
       "key": "max_tokens",
@@ -229,10 +136,7 @@
       "min": 1,
       "max": 25600,
       "step": 1,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.maxTokens"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.maxTokens" }
     },
     {
       "key": "temperature",
@@ -245,10 +149,7 @@
       "min": 0,
       "max": 2,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.temperature"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.temperature" }
     },
     {
       "key": "top_p",
@@ -259,10 +160,7 @@
       "min": 0,
       "max": 1,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.topP"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.topP" }
     },
     {
       "key": "top_k",
@@ -271,10 +169,7 @@
       "helpKey": "topK",
       "min": 0,
       "max": 100,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.topK"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.topK" }
     },
     {
       "key": "frequency_penalty",
@@ -285,10 +180,7 @@
       "min": 0,
       "max": 2,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.frequencyPenalty"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.frequencyPenalty" }
     },
     {
       "key": "presence_penalty",
@@ -299,10 +191,7 @@
       "min": 0,
       "max": 2,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.presencePenalty"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.presencePenalty" }
     },
     {
       "key": "repetition_penalty",
@@ -313,10 +202,7 @@
       "min": 0,
       "max": 2,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.repetitionPenalty"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.repetitionPenalty" }
     },
     {
       "key": "min_p",
@@ -326,10 +212,7 @@
       "min": 0,
       "max": 1,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.minP"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.minP" }
     },
     {
       "key": "top_a",
@@ -339,10 +222,7 @@
       "min": 0,
       "max": 1,
       "step": 0.01,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.topA"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.topA" }
     },
     {
       "key": "seed",
@@ -352,10 +232,7 @@
       "helpKey": "seed",
       "min": -1,
       "max": 2147483647,
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.seed"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.seed" }
     },
     {
       "key": "stopSequences",
@@ -364,10 +241,7 @@
       "labelKey": "modelPresetStopSequences",
       "helpKey": "modelPresetStopSequencesHelp",
       "description": "Strings that stop response generation. Enter one per line.",
-      "mapsTo": {
-        "target": "custom",
-        "path": "generation.stop"
-      }
+      "mapsTo": { "target": "custom", "path": "generation.stop" }
     },
     {
       "key": "customFlag_hasImageOutput",
@@ -452,30 +326,10 @@
   ],
   "uiSchema": {
     "groups": [
-      {
-        "id": "connection",
-        "label": "Connection",
-        "labelKey": "modelPresetConnectionGroup",
-        "order": 1
-      },
-      {
-        "id": "generation",
-        "label": "Parameters",
-        "labelKey": "modelPresetParametersGroup",
-        "order": 2
-      },
-      {
-        "id": "capabilities",
-        "label": "Features",
-        "labelKey": "modelPresetFeaturesGroup",
-        "order": 3
-      },
-      {
-        "id": "flags",
-        "label": "Custom Flags",
-        "labelKey": "modelPresetCustomFlagsGroup",
-        "order": 4
-      }
+      { "id": "connection", "label": "Connection", "labelKey": "modelPresetConnectionGroup", "order": 1 },
+      { "id": "generation", "label": "Parameters", "labelKey": "modelPresetParametersGroup", "order": 2 },
+      { "id": "capabilities", "label": "Features", "labelKey": "modelPresetFeaturesGroup", "order": 3 },
+      { "id": "flags", "label": "Custom Flags", "labelKey": "modelPresetCustomFlagsGroup", "order": 4 }
     ],
     "fields": [
       {
@@ -536,13 +390,7 @@
         "group": "connection",
         "order": 8
       },
-      {
-        "key": "apiKey",
-        "widget": "secret",
-        "visibility": "info",
-        "group": "connection",
-        "order": 9
-      },
+      { "key": "apiKey", "widget": "secret", "visibility": "info", "group": "connection", "order": 9 },
       {
         "key": "max_tokens",
         "widget": "slider",
@@ -724,9 +572,6 @@
   "bodyTemplate": {},
   "headerTemplate": {},
   "capabilities": ["streaming", "tools", "json"],
-  "limits": {
-    "known": false,
-    "notes": "Configured by the user."
-  },
+  "limits": { "known": false, "notes": "Configured by the user." },
   "sourceUrls": []
 }

@@ -1,9 +1,9 @@
+import { isRecord } from '../../util/isRecord.ts'
 import type { ModelPreset } from '../types.ts'
 import { hasCustomFlag, hasCustomModelIdToken, hasPresetFlag, isCustomPreset } from './customPreset.ts'
 import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
-import { openPreparedChatStream, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
-import { readDecodedChatStream } from './decodedEvents.ts'
+import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
 import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
@@ -35,7 +35,6 @@ interface WireToolCall {
   // OpenRouter requires this Gemini signature on follow-up tool turns.
   extra_content?: { google?: { thought_signature?: string } }
 }
-
 type WireContentPart =
   | { type: 'text'; text: string; prompt_cache_breakpoint?: { mode: 'explicit' } }
   | {
@@ -45,7 +44,6 @@ type WireContentPart =
     }
 
 type OpenAiImageDetail = 'auto' | 'low' | 'high'
-
 interface WireMessage {
   role: AdapterChatMessage['role']
   content: string | WireContentPart[]
@@ -58,7 +56,6 @@ interface WireMessage {
   extra_content?: Record<string, unknown>
   reasoning_details?: Record<string, unknown>[]
 }
-
 type AssistantPrefillMode = 'kimi' | 'deepseek'
 
 export async function sendChatRequest(
@@ -76,13 +73,12 @@ export async function* streamChatRequest(
   credential?: AdapterCredential,
 ): AsyncGenerator<AdapterChatStreamDelta, void, void> {
   const prepared = await prepareOpenAiBody(preset, options, credential, true)
-  const stream = await openPreparedChatStream(
+  yield* streamPreparedChatRequest(
     prepared,
     options,
     openAiChatResponseDecoder(preset, true),
     'OpenAI-compatible stream response has no body',
   )
-  yield* readDecodedChatStream(stream)
 }
 
 export function openAiChatResponseDecoder(preset: ModelPreset, stream: boolean): AdapterResponseDecoder {
@@ -115,14 +111,7 @@ export async function* decodeChatCompletionStream(
     for await (const event of parseSseStream(stream)) {
       if (event.data === '[DONE]') break
       if (event.data.length === 0) continue
-      let raw: unknown
-      try {
-        raw = JSON.parse(event.data)
-      } catch (err) {
-        throw new ModelPresetAdapterError('parse', 'Failed to parse OpenAI-compatible stream chunk JSON', {
-          cause: err,
-        })
-      }
+      const raw = parseResponseJson(event.data, 'Failed to parse OpenAI-compatible stream chunk JSON')
       onRaw?.(raw)
       const parsed = parseChatStreamDelta(raw, reasoningOutput.includeNative)
       const delta = parsed && thinkTagParser ? applyThinkTagStreamFallback(parsed, thinkTagParser) : parsed
@@ -131,14 +120,10 @@ export async function* decodeChatCompletionStream(
     if (thinkTagParser) {
       const flushed = thinkTagParser.finish()
       if (flushed.text.length > 0 || flushed.reasoning) {
-        yield {
-          textDelta: flushed.text,
-          reasoningDelta: flushed.reasoning,
-        }
+        yield { textDelta: flushed.text, reasoningDelta: flushed.reasoning }
       }
     }
   } catch (err) {
-    if (err instanceof ModelPresetAdapterError) throw err
     throw normalizeFetchError(err)
   }
 }
@@ -199,11 +184,8 @@ async function prepareOpenAiBody(
   prepared.body.stream = stream
   // OpenAI requires include_usage for streamed usage; compatible servers may reject it.
   if (stream && preset.profileSnapshot.providerBaseId === 'openai') {
-    const streamOptions = isPlainObject(prepared.body.stream_options) ? prepared.body.stream_options : {}
-    prepared.body.stream_options = {
-      ...streamOptions,
-      include_usage: true,
-    }
+    const streamOptions = isRecord(prepared.body.stream_options) ? prepared.body.stream_options : {}
+    prepared.body.stream_options = { ...streamOptions, include_usage: true }
   }
   if (options.structuredOutput) {
     prepared.body.response_format = {
@@ -251,7 +233,7 @@ function toWireMessage(
   includeDeepSeekThinkingInput = false,
 ): WireMessage {
   // Re-send captured assistant messages verbatim; tool follow-ups may need provider-specific fields.
-  if (message.role === 'assistant' && isPlainObject(message.providerEcho)) {
+  if (message.role === 'assistant' && isRecord(message.providerEcho)) {
     const wire = { ...message.providerEcho } as unknown as WireMessage
     applyAssistantPrefill(wire, assistantPrefillMode)
     applyDeepSeekThinkingInput(wire, message.reasoning, includeDeepSeekThinkingInput)
@@ -279,9 +261,7 @@ function toWireMessage(
         type: 'function',
         function: { name: call.name, arguments: call.arguments },
       }
-      if (call.signature) {
-        wireCall.extra_content = { google: { thought_signature: call.signature } }
-      }
+      if (call.signature) wireCall.extra_content = { google: { thought_signature: call.signature } }
       return wireCall
     })
   }
@@ -309,7 +289,6 @@ function resolveAssistantPrefillMode(preset: ModelPreset): AssistantPrefillMode 
     if (hasCustomModelIdToken(preset, 'deepseek')) return 'deepseek'
     return undefined
   }
-
   if (preset.profileSnapshot.providerBaseId === 'moonshotai') return 'kimi'
   if (preset.profileSnapshot.providerBaseId === 'deepseek') return 'deepseek'
   return undefined
@@ -343,7 +322,6 @@ function applyDirectDeepSeekPrefillEndpoint(
     if (url.hostname.toLowerCase() !== 'api.deepseek.com') return
     if (/\/beta\/chat\/completions\/?$/u.test(url.pathname)) return
     if (!/\/chat\/completions\/?$/u.test(url.pathname)) return
-
     const basePath = url.pathname.replace(/\/chat\/completions\/?$/u, '').replace(/\/v1\/?$/u, '')
     url.pathname = `${basePath}/beta/chat/completions`.replace(/^\/{2,}/u, '/')
     prepared.url = url.toString()
@@ -363,15 +341,10 @@ function toContentParts(
   for (const img of images) {
     parts.push({
       type: 'image_url',
-      image_url: {
-        url: toDataUrl(img),
-        ...(imageDetail ? { detail: imageDetail } : {}),
-      },
+      image_url: { url: toDataUrl(img), ...(imageDetail ? { detail: imageDetail } : {}) },
     })
   }
-  if (cachePoint && parts.length > 0) {
-    parts[parts.length - 1].prompt_cache_breakpoint = { mode: 'explicit' }
-  }
+  if (cachePoint && parts.length > 0) parts[parts.length - 1].prompt_cache_breakpoint = { mode: 'explicit' }
   return parts
 }
 
@@ -383,9 +356,7 @@ function resolveImageDetail(preset: ModelPreset): OpenAiImageDetail | undefined 
 function toDataUrl(img: AdapterImagePart): string {
   return `data:${img.mime ?? 'image/png'};base64,${img.base64}`
 }
-
 type ReasoningOutputOptions = NonNullable<AdapterResponseDecoder['reasoning']>
-
 const DEFAULT_REASONING_OUTPUT: ReasoningOutputOptions = {
   includeNative: true,
   thinkTagFallback: false,
@@ -404,48 +375,32 @@ function imageGenerationPrompt(messages: AdapterChatMessage[]): string {
 }
 
 function parseImageGenerationResponse(raw: unknown): AdapterChatResponse {
-  if (!isPlainObject(raw) || !Array.isArray(raw['data'])) {
+  if (!isRecord(raw) || !Array.isArray(raw['data'])) {
     throw new ModelPresetAdapterError('parse', 'OpenAI image response has no data')
   }
   const media = raw['data'].flatMap(item => {
-    if (!isPlainObject(item) || typeof item['b64_json'] !== 'string') return []
-    return [
-      {
-        kind: 'image' as const,
-        mime: 'image/png',
-        base64: item['b64_json'] as string,
-      },
-    ]
+    if (!isRecord(item) || typeof item['b64_json'] !== 'string') return []
+    return [{ kind: 'image' as const, mime: 'image/png', base64: item['b64_json'] as string }]
   })
-  if (media.length === 0) {
-    throw new ModelPresetAdapterError('parse', 'OpenAI image response has no generated image')
-  }
-  return {
-    text: '',
-    media,
-    usage: parseUsage(raw['usage']),
-  }
+  if (media.length === 0) throw new ModelPresetAdapterError('parse', 'OpenAI image response has no generated image')
+  return { text: '', media, usage: parseUsage(raw['usage']) }
 }
 
 function parseChatCompletion(
   raw: unknown,
   reasoningOptions: ReasoningOutputOptions = DEFAULT_REASONING_OUTPUT,
 ): AdapterChatResponse {
-  if (!isPlainObject(raw)) {
-    throw new ModelPresetAdapterError('parse', 'OpenAI-compatible response is not an object')
-  }
+  if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'OpenAI-compatible response is not an object')
   const choices = raw['choices']
   if (!Array.isArray(choices) || choices.length === 0) {
     throw new ModelPresetAdapterError('parse', 'OpenAI-compatible response has no choices')
   }
   const first = choices[0]
-  if (!isPlainObject(first)) {
-    throw new ModelPresetAdapterError('parse', 'First choice is not an object')
-  }
+  if (!isRecord(first)) throw new ModelPresetAdapterError('parse', 'First choice is not an object')
   const message = first['message']
-  let text = isPlainObject(message) && typeof message['content'] === 'string' ? (message['content'] as string) : ''
-  const toolCalls = isPlainObject(message) ? parseToolCalls(message['tool_calls']) : undefined
-  let reasoning = reasoningOptions.includeNative && isPlainObject(message) ? parseReasoning(message) : undefined
+  let text = isRecord(message) && typeof message['content'] === 'string' ? (message['content'] as string) : ''
+  const toolCalls = isRecord(message) ? parseToolCalls(message['tool_calls']) : undefined
+  let reasoning = reasoningOptions.includeNative && isRecord(message) ? parseReasoning(message) : undefined
   if (!reasoning && reasoningOptions.thinkTagFallback) {
     const fallback = extractThinkTags(text)
     text = fallback.text
@@ -457,7 +412,7 @@ function parseChatCompletion(
     toolCalls,
     reasoning,
     // Preserve raw assistant fields that a provider may require on tool follow-up.
-    providerEcho: isPlainObject(message) ? message : undefined,
+    providerEcho: isRecord(message) ? message : undefined,
     finishReason,
     usage: parseUsage(raw['usage']),
   }
@@ -478,9 +433,9 @@ function parseToolCalls(raw: unknown): AdapterToolCall[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined
   const calls: AdapterToolCall[] = []
   for (const entry of raw) {
-    if (!isPlainObject(entry)) continue
+    if (!isRecord(entry)) continue
     const fn = entry['function']
-    if (!isPlainObject(fn) || typeof fn['name'] !== 'string') continue
+    if (!isRecord(fn) || typeof fn['name'] !== 'string') continue
     const args = typeof fn['arguments'] === 'string' ? (fn['arguments'] as string) : ''
     const id = typeof entry['id'] === 'string' ? (entry['id'] as string) : ''
     const signature = extractThoughtSignature(entry['extra_content'])
@@ -490,26 +445,24 @@ function parseToolCalls(raw: unknown): AdapterToolCall[] | undefined {
 }
 
 function extractThoughtSignature(extraContent: unknown): string | undefined {
-  if (!isPlainObject(extraContent)) return undefined
+  if (!isRecord(extraContent)) return undefined
   const google = extraContent['google']
-  if (!isPlainObject(google)) return undefined
+  if (!isRecord(google)) return undefined
   const sig = google['thought_signature']
   return typeof sig === 'string' ? sig : undefined
 }
 
 function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): AdapterChatStreamDelta | null {
-  if (!isPlainObject(raw)) return null
+  if (!isRecord(raw)) return null
   const choices = raw['choices']
   let textDelta = ''
   let reasoningDelta = ''
   let finishReason: string | undefined
-  if (Array.isArray(choices) && choices.length > 0 && isPlainObject(choices[0])) {
+  if (Array.isArray(choices) && choices.length > 0 && isRecord(choices[0])) {
     const first = choices[0] as Record<string, unknown>
     const delta = first['delta']
-    if (isPlainObject(delta)) {
-      if (typeof delta['content'] === 'string') {
-        textDelta = delta['content'] as string
-      }
+    if (isRecord(delta)) {
+      if (typeof delta['content'] === 'string') textDelta = delta['content'] as string
       // Keep provider reasoning separate from the visible answer.
       if (includeReasoningOutput && typeof delta['reasoning'] === 'string') {
         reasoningDelta = delta['reasoning'] as string
@@ -517,9 +470,7 @@ function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): Adap
         reasoningDelta = delta['reasoning_content'] as string
       }
     }
-    if (typeof first['finish_reason'] === 'string') {
-      finishReason = first['finish_reason'] as string
-    }
+    if (typeof first['finish_reason'] === 'string') finishReason = first['finish_reason'] as string
   }
   const usage = parseUsage(raw['usage'])
   if (textDelta.length === 0 && reasoningDelta.length === 0 && finishReason === undefined && usage === undefined) {
@@ -566,19 +517,13 @@ function applyThinkTagStreamFallback(
 }
 
 function parseUsage(raw: unknown): AdapterUsage | undefined {
-  if (!isPlainObject(raw)) return undefined
+  if (!isRecord(raw)) return undefined
   const usage: AdapterUsage = {}
   if (typeof raw['prompt_tokens'] === 'number') usage.promptTokens = raw['prompt_tokens'] as number
-  if (typeof raw['completion_tokens'] === 'number') {
-    usage.completionTokens = raw['completion_tokens'] as number
-  }
+  if (typeof raw['completion_tokens'] === 'number') usage.completionTokens = raw['completion_tokens'] as number
   if (typeof raw['total_tokens'] === 'number') usage.totalTokens = raw['total_tokens'] as number
   if (usage.promptTokens === undefined && usage.completionTokens === undefined && usage.totalTokens === undefined) {
     return undefined
   }
   return usage
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -7,7 +7,6 @@ export interface ExchangeServiceAccountInput {
   now?: () => number
   abortSignal?: AbortSignal
 }
-
 export interface AccessTokenResult {
   accessToken: string
   tokenType: string
@@ -17,32 +16,19 @@ export interface AccessTokenResult {
 
 export async function parseAccessTokenResponse(response: Response, issuedAtMs: number): Promise<AccessTokenResult> {
   const bodyText = await response.text().catch(() => '')
-
   const httpError = normalizeHttpStatus(response.status, extractErrorMessage(bodyText) ?? `HTTP ${response.status}`, {
     retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
   })
-  if (httpError) {
-    throw httpError
-  }
-
+  if (httpError) throw httpError
   let parsed: unknown
   try {
     parsed = JSON.parse(bodyText)
   } catch (err) {
-    throw new ModelPresetAdapterError('parse', 'OAuth token response is not valid JSON', {
-      retryable: true,
-      fallbackEligible: true,
-      cause: err,
-    })
+    throw new ModelPresetAdapterError('parse', 'OAuth token response is not valid JSON', { cause: err })
   }
-
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new ModelPresetAdapterError('parse', 'OAuth token response must be a JSON object', {
-      retryable: true,
-      fallbackEligible: true,
-    })
+    throw new ModelPresetAdapterError('parse', 'OAuth token response must be a JSON object')
   }
-
   const obj = parsed as Record<string, unknown>
   const accessToken = obj.access_token
   if (typeof accessToken !== 'string' || accessToken.length === 0) {
@@ -62,7 +48,6 @@ export async function parseAccessTokenResponse(response: Response, issuedAtMs: n
   }
   const tokenTypeRaw = obj.token_type
   const tokenType = typeof tokenTypeRaw === 'string' && tokenTypeRaw.length > 0 ? tokenTypeRaw : 'Bearer'
-
   return {
     accessToken,
     tokenType,

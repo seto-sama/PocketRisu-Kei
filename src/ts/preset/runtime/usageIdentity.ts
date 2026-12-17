@@ -7,7 +7,6 @@ export function modelsDevUsageIdentity(
 ): Pick<RevenantProviderJobSpec, 'usageProviderId' | 'usageModelId' | 'usageServiceTier'> | undefined {
   const source = preset.sourceProfile
   if (source?.registryId !== MODELS_DEV_REGISTRY_ID) return undefined
-
   const separator = source.profileId.indexOf(':')
   if (separator <= 0 || separator >= source.profileId.length - 1) return undefined
   return {

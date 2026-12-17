@@ -28,7 +28,6 @@ export function resolveProviderFilterVisibleIds(
   legacyHiddenProviderIds?: readonly string[],
 ): Set<string> {
   if (storedVisibleProviderIds) return new Set(storedVisibleProviderIds)
-
   const currentProviderIds = [...providerIds]
   if (initialized) {
     const hidden = new Set(legacyHiddenProviderIds ?? [])
@@ -79,12 +78,10 @@ export function isProfileProviderVisible(
 export function listFilterableProviderGroups(registry: RegistryCache, registryId: string): ProviderFilterOption[] {
   const entry = registry.registries[registryId]
   if (!entry) return []
-
   const groups = new Map<string, ProviderFilterOption>()
   for (const profile of Object.values(entry.profiles ?? {})) {
     const baseProvider = entry.baseProviders?.[profile.providerBaseId]
     if (isAlwaysVisibleSpecialProfile(baseProvider)) continue
-
     const group = getProfileProviderGroup(profile, baseProvider)
     const existing = groups.get(group.id)
     if (existing) {
@@ -97,6 +94,5 @@ export function listFilterableProviderGroups(registry: RegistryCache, registryId
       })
     }
   }
-
   return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
 }

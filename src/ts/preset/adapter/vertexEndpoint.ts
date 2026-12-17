@@ -1,7 +1,6 @@
 import { ModelPresetAdapterError } from './error.ts'
 
 export const VERTEX_CUSTOM_PATH_LOCATION = 'location'
-
 export interface VertexEndpointInput {
   project: string
   location: string
@@ -36,9 +35,7 @@ export function resolveVertexProject(serviceAccountJson: unknown): string {
   }
   const projectId =
     parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>).project_id : undefined
-  if (typeof projectId === 'string' && projectId.trim().length > 0) {
-    return projectId.trim()
-  }
+  if (typeof projectId === 'string' && projectId.trim().length > 0) return projectId.trim()
   throw invalid(
     'Could not determine the Vertex project — check the Service Account JSON (it must contain a "project_id")',
   )
@@ -47,13 +44,9 @@ export function resolveVertexProject(serviceAccountJson: unknown): string {
 const ALLOWED = /^[a-z0-9][a-z0-9-]*$/iu
 
 function sanitize(value: string, field: string): string {
-  if (typeof value !== 'string') {
-    throw invalid(`Vertex ${field} must be a string`)
-  }
+  if (typeof value !== 'string') throw invalid(`Vertex ${field} must be a string`)
   const trimmed = value.trim()
-  if (trimmed.length === 0) {
-    throw invalid(`Vertex ${field} is required`)
-  }
+  if (trimmed.length === 0) throw invalid(`Vertex ${field} is required`)
   if (!ALLOWED.test(trimmed)) {
     throw invalid(`Vertex ${field} '${trimmed}' contains invalid characters (allowed: alphanumerics and '-')`)
   }
@@ -61,8 +54,5 @@ function sanitize(value: string, field: string): string {
 }
 
 function invalid(message: string): ModelPresetAdapterError {
-  return new ModelPresetAdapterError('invalid-request', message, {
-    retryable: false,
-    fallbackEligible: false,
-  })
+  return new ModelPresetAdapterError('invalid-request', message)
 }

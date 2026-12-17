@@ -19,22 +19,18 @@ export function extractThinkTags(source: string, tag: 'think' | 'Thoughts' = 'th
 export class ThinkTagStreamParser {
   private buffer = ''
   private inThinking = false
-
   push(chunk: string): ExtractedThinking {
     this.buffer += chunk
     return this.drain(false)
   }
-
   finish(): ExtractedThinking {
     return this.drain(true)
   }
-
   private drain(flush: boolean): ExtractedThinking {
     let text = ''
     let reasoning = ''
     const opening = '<think>'
     const closing = '</think>'
-
     while (this.buffer.length > 0) {
       const target = this.inThinking ? closing : opening
       const index = this.buffer.toLowerCase().indexOf(target)
@@ -46,7 +42,6 @@ export class ThinkTagStreamParser {
         this.inThinking = !this.inThinking
         continue
       }
-
       const retained = flush ? 0 : partialTagSuffixLength(this.buffer, target)
       const ready = this.buffer.slice(0, this.buffer.length - retained)
       if (this.inThinking) reasoning += ready
@@ -54,7 +49,6 @@ export class ThinkTagStreamParser {
       this.buffer = this.buffer.slice(this.buffer.length - retained)
       break
     }
-
     return {
       text,
       reasoning: reasoning.length > 0 ? reasoning : undefined,

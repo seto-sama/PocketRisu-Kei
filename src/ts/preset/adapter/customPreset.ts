@@ -1,3 +1,4 @@
+import { isRecord } from '../../util/isRecord.ts'
 import type { AdapterKind, AuthKind, ModelPreset, RegistryAuth, RegistryCapability } from '../types.ts'
 import { getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
 
@@ -6,9 +7,7 @@ const CUSTOM_FORMAT_KEY = 'customFormat'
 const CUSTOM_AUTH_KIND_KEY = 'customAuthKind'
 const CUSTOM_STOP_KEY = 'stopSequences'
 const CUSTOM_FLAG_PREFIX = 'customFlag_'
-
 type CustomFormat = 'openai-chat' | 'openai-responses' | 'anthropic-messages' | 'google-gemini'
-
 const FORMAT_ADAPTERS: Record<CustomFormat, AdapterKind> = {
   'openai-chat': 'openai-compatible',
   'openai-responses': 'openai-responses',
@@ -73,11 +72,9 @@ export function resolveCustomReasoningEffort(preset: ModelPreset): string | unde
 
 export function resolveCustomRuntimePreset(preset: ModelPreset): ModelPreset {
   if (!isCustomPreset(preset)) return preset
-
   const capabilities: RegistryCapability[] = ['streaming', 'tools', 'json']
   if (preset.imageInput) capabilities.push('vision')
   if (resolveCustomReasoningEffort(preset)) capabilities.push('reasoning')
-
   return {
     ...preset,
     profileSnapshot: {
@@ -99,7 +96,6 @@ export function applyCustomRequestValues(
   headers: Record<string, string>,
 ): void {
   if (!isCustomPreset(preset)) return
-
   const values = preset.userValues ?? {}
   const format = resolveCustomFormat(preset)
   const maxTokens = finiteNumber(values.max_tokens)
@@ -119,9 +115,8 @@ export function applyCustomRequestValues(
     values.prompt_cache_mode === 'implicit' || values.prompt_cache_mode === 'explicit'
       ? values.prompt_cache_mode
       : undefined
-
   if (format === 'google-gemini') {
-    const generationConfig = isPlainObject(body.generationConfig) ? { ...body.generationConfig } : {}
+    const generationConfig = isRecord(body.generationConfig) ? { ...body.generationConfig } : {}
     assignDefined(generationConfig, 'maxOutputTokens', maxTokens)
     assignDefined(generationConfig, 'temperature', temperature)
     assignDefined(generationConfig, 'topP', topP)
@@ -130,9 +125,7 @@ export function applyCustomRequestValues(
     assignDefined(generationConfig, 'presencePenalty', presencePenalty)
     assignDefined(generationConfig, 'seed', seed)
     if (reasoningEffort && ['minimal', 'low', 'medium', 'high'].includes(reasoningEffort)) {
-      const thinkingConfig = isPlainObject(generationConfig.thinkingConfig)
-        ? { ...generationConfig.thinkingConfig }
-        : {}
+      const thinkingConfig = isRecord(generationConfig.thinkingConfig) ? { ...generationConfig.thinkingConfig } : {}
       thinkingConfig.thinkingLevel = reasoningEffort
       generationConfig.thinkingConfig = thinkingConfig
     }
@@ -158,26 +151,23 @@ export function applyCustomRequestValues(
       assignDefined(body, 'seed', seed)
     }
     if (stop) body[format === 'anthropic-messages' ? 'stop_sequences' : 'stop'] = stop
-
-    if (format === 'anthropic-messages' && reasoningEffort) {
-      body.thinking = { type: 'adaptive' }
-    }
+    if (format === 'anthropic-messages' && reasoningEffort) body.thinking = { type: 'adaptive' }
     if (
       format === 'anthropic-messages' &&
       reasoningEffort &&
       ['low', 'medium', 'high', 'max', 'xhigh'].includes(reasoningEffort)
     ) {
-      const outputConfig = isPlainObject(body.output_config) ? { ...body.output_config } : {}
+      const outputConfig = isRecord(body.output_config) ? { ...body.output_config } : {}
       outputConfig.effort = reasoningEffort
       body.output_config = outputConfig
     } else if (format === 'openai-responses') {
       if (reasoningEffort) {
-        const reasoning = isPlainObject(body.reasoning) ? { ...body.reasoning } : {}
+        const reasoning = isRecord(body.reasoning) ? { ...body.reasoning } : {}
         reasoning.effort = reasoningEffort
         body.reasoning = reasoning
       }
       if (verbosity) {
-        const text = isPlainObject(body.text) ? { ...body.text } : {}
+        const text = isRecord(body.text) ? { ...body.text } : {}
         text.verbosity = verbosity
         body.text = text
       }
@@ -185,9 +175,8 @@ export function applyCustomRequestValues(
       assignDefined(body, 'reasoning_effort', reasoningEffort)
       assignDefined(body, 'verbosity', verbosity)
     }
-
     if ((format === 'openai-chat' || format === 'openai-responses') && promptCacheMode) {
-      const options = isPlainObject(body.prompt_cache_options) ? { ...body.prompt_cache_options } : {}
+      const options = isRecord(body.prompt_cache_options) ? { ...body.prompt_cache_options } : {}
       options.mode = promptCacheMode
       body.prompt_cache_options = options
     }
@@ -204,9 +193,7 @@ export function resolveCustomGeminiEndpoint(
   modelId: string,
   stream: boolean,
 ): string | undefined {
-  if (!isCustomPreset(preset) || resolveCustomFormat(preset) !== 'google-gemini') {
-    return undefined
-  }
+  if (!isCustomPreset(preset) || resolveCustomFormat(preset) !== 'google-gemini') return undefined
   const target = stream ? 'streamGenerateContent' : 'generateContent'
   const url = new URL(preparedUrl)
   if (/:(?:streamGenerateContent|generateContent)$/.test(url.pathname)) {
@@ -241,8 +228,4 @@ function assignDefined(target: Record<string, unknown>, key: string, value: unkn
 function hasHeader(headers: Record<string, string>, name: string): boolean {
   const normalized = name.toLowerCase()
   return Object.keys(headers).some(key => key.toLowerCase() === normalized)
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
 }

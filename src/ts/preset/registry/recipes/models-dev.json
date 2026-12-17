@@ -1,16 +1,8 @@
 {
   "schemaVersion": 1,
   "packages": {
-    "@ai-sdk/openai-compatible": {
-      "protocol": "openai-chat",
-      "auth": "bearer",
-      "path": "chat/completions"
-    },
-    "@openrouter/ai-sdk-provider": {
-      "protocol": "openai-chat",
-      "auth": "bearer",
-      "path": "chat/completions"
-    },
+    "@ai-sdk/openai-compatible": { "protocol": "openai-chat", "auth": "bearer", "path": "chat/completions" },
+    "@openrouter/ai-sdk-provider": { "protocol": "openai-chat", "auth": "bearer", "path": "chat/completions" },
     "@ai-sdk/openai": {
       "protocol": "openai-chat",
       "auth": "bearer",
@@ -40,9 +32,7 @@
     }
   },
   "providers": {
-    "google": {
-      "displayName": "Google AI Studio"
-    },
+    "google": { "displayName": "Google AI Studio" },
     "amazon-bedrock": {
       "protocol": "bedrock",
       "auth": "aws-bedrock",
@@ -81,10 +71,7 @@
           "path": "messages",
           "baseProviderId": "cloudflare-ai-gateway--anthropic"
         },
-        "openai": {
-          "protocol": "openai-responses",
-          "path": "responses"
-        }
+        "openai": { "protocol": "openai-responses", "path": "responses" }
       },
       "sourceUrls": ["https://developers.cloudflare.com/ai-gateway/usage/rest-api/"]
     },
@@ -95,9 +82,7 @@
       "displayName": "Google Vertex AI",
       "sourceUrls": ["https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference"]
     },
-    "openrouter": {
-      "api": "https://openrouter.ai/api/v1"
-    },
+    "openrouter": { "api": "https://openrouter.ai/api/v1" },
     "vercel": {
       "protocol": "openai-chat",
       "auth": "bearer",

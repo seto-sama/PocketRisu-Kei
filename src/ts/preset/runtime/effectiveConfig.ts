@@ -87,10 +87,8 @@ export function getPresetMaxOutputTokens(
     semanticFields.length > 0 ? [] : OUTPUT_TOKEN_FIELD_KEYS.filter(path => !semanticallyClaimedLegacyPaths.has(path)),
   )
   const outputFields = semanticFields.length > 0 ? semanticFields : schema.filter(field => isOutputTokenField(field))
-
   for (const field of outputFields) {
     if (field.mapsTo?.path) outputPaths.add(field.mapsTo.path)
-
     const raw = Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key)
       ? preset.userValues?.[field.key]
       : isPositiveNumber(defaultValue)
@@ -98,7 +96,6 @@ export function getPresetMaxOutputTokens(
         : field.default
     if (isPositiveNumber(raw)) return raw
   }
-
   const defaults = preset.profileSnapshot.defaults
   if (defaults && typeof defaults === 'object') {
     for (const path of outputPaths) {

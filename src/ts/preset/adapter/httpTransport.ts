@@ -5,7 +5,7 @@ import {
   normalizeHttpStatus,
   parseRetryAfterMs,
 } from './error.ts'
-import { readDecodedChatResponse } from './decodedEvents.ts'
+import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents.ts'
 import type { AdapterChatResponse, AdapterPreparedRequest, AdapterResponseDecoder } from './types.ts'
 import type { LLMRequestInit } from '../../network/transportTypes.ts'
 
@@ -13,7 +13,6 @@ export interface AdapterHttpTransportOptions {
   fetchImpl?: typeof fetch
   abortSignal?: AbortSignal
 }
-
 interface SendPreparedRequestOptions {
   accept?: string
   responseDecoder?: AdapterResponseDecoder
@@ -52,7 +51,6 @@ export async function sendPreparedRequest(
   } catch (err) {
     throw normalizeFetchError(err)
   }
-
   if (!response.ok) throw await deriveAdapterHttpError(response)
   return response
 }
@@ -79,14 +77,18 @@ export async function openPreparedChatStream(
   responseDecoder: AdapterResponseDecoder,
   missingBodyMessage: string,
 ): Promise<ReadableStream<Uint8Array>> {
-  const response = await sendPreparedRequest(prepared, options, {
-    accept: 'text/event-stream',
-    responseDecoder,
-  })
-  if (!response.body) {
-    throw new ModelPresetAdapterError('parse', missingBodyMessage)
-  }
+  const response = await sendPreparedRequest(prepared, options, { accept: 'text/event-stream', responseDecoder })
+  if (!response.body) throw new ModelPresetAdapterError('parse', missingBodyMessage)
   return response.body
+}
+
+export async function* streamPreparedChatRequest(
+  prepared: AdapterPreparedRequest,
+  options: AdapterHttpTransportOptions,
+  decoder: AdapterResponseDecoder,
+  missingBodyMessage: string,
+) {
+  yield* readDecodedChatStream(await openPreparedChatStream(prepared, options, decoder, missingBodyMessage))
 }
 
 export async function deriveAdapterHttpError(response: Response): Promise<ModelPresetAdapterError> {

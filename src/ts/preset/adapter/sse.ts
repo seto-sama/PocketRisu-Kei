@@ -6,7 +6,6 @@ export async function* parseSseStream(
   const reader = input.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
-
   try {
     while (true) {
       const { value, done } = await reader.read()
@@ -29,7 +28,6 @@ export function parseSseEventBlock(raw: string): AdapterStreamEvent | null {
   let id: string | undefined
   const dataLines: string[] = []
   let sawField = false
-
   for (const line of lines) {
     if (line.length === 0) continue
     if (line.startsWith(':')) continue
@@ -60,7 +58,6 @@ export function parseSseEventBlock(raw: string): AdapterStreamEvent | null {
         break
     }
   }
-
   if (!sawField) return null
   return {
     event: eventName,
@@ -100,9 +97,7 @@ function findEventBoundary(buffer: string): { start: number; end: number } | nul
   let best: { start: number; end: number } | null = null
   for (const delim of ['\r\n\r\n', '\n\n', '\r\r']) {
     const idx = buffer.indexOf(delim)
-    if (idx !== -1 && (best === null || idx < best.start)) {
-      best = { start: idx, end: idx + delim.length }
-    }
+    if (idx !== -1 && (best === null || idx < best.start)) best = { start: idx, end: idx + delim.length }
   }
   return best
 }

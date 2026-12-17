@@ -18,11 +18,6 @@ export function buildCloudflareAiEndpointUrl(accountId: string | undefined, path
 
 function sanitizeId(value: string | undefined, label: string): string {
   const trimmed = value?.trim()
-  if (!trimmed) {
-    throw new ModelPresetAdapterError('invalid-request', `Cloudflare ${label} is required`, {
-      retryable: false,
-      fallbackEligible: false,
-    })
-  }
+  if (!trimmed) throw new ModelPresetAdapterError('invalid-request', `Cloudflare ${label} is required`)
   return trimmed
 }

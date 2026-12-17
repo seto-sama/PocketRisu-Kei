@@ -11,7 +11,6 @@ import type {
 
 export class RegistryProfileNotFoundError extends Error {
   readonly profileId: string
-
   constructor(profileId: string) {
     super(`Registry profile "${profileId}" was not found. ` + `Refresh the model registry or select another profile.`)
     this.name = 'RegistryProfileNotFoundError'
@@ -22,7 +21,6 @@ export class RegistryProfileNotFoundError extends Error {
 export class RegistryBaseProviderNotFoundError extends Error {
   readonly baseProviderId: string
   readonly profileId: string
-
   constructor(profileId: string, baseProviderId: string) {
     super(`Registry profile "${profileId}" references unknown base provider "${baseProviderId}".`)
     this.name = 'RegistryBaseProviderNotFoundError'
@@ -33,7 +31,6 @@ export class RegistryBaseProviderNotFoundError extends Error {
 
 export function resolveSnapshot(registry: RegistryCache, profileId: string): ResolvedModelProfileSnapshot {
   const { baseProvider, profile } = findProfile(registry, profileId)
-
   return {
     profileId: profile.id,
     providerBaseId: profile.providerBaseId,
@@ -64,9 +61,7 @@ function mergeLimits(
 function backfillSchemaDefaults(schema: RegistryFieldSchema[], profile: ModelProfile): RegistryFieldSchema[] {
   if (!profile.modelId) return schema
   return schema.map(field => {
-    if (field.key === 'modelId' && field.default === undefined) {
-      return { ...field, default: profile.modelId }
-    }
+    if (field.key === 'modelId' && field.default === undefined) return { ...field, default: profile.modelId }
     return field
   })
 }
@@ -79,9 +74,7 @@ function findProfile(
     const profile = entry.profiles?.[profileId]
     if (!profile) continue
     const baseProvider = entry.baseProviders?.[profile.providerBaseId]
-    if (!baseProvider) {
-      throw new RegistryBaseProviderNotFoundError(profileId, profile.providerBaseId)
-    }
+    if (!baseProvider) throw new RegistryBaseProviderNotFoundError(profileId, profile.providerBaseId)
     return { baseProvider, profile }
   }
   throw new RegistryProfileNotFoundError(profileId)
@@ -110,12 +103,9 @@ function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): Re
   if (extGroups.length === 0 && extFields.length === 0) {
     return { groups: baseGroups.slice(), fields: baseFields.slice() }
   }
-
   const groupIds = new Set(extGroups.map(g => g.id))
   const groups = baseGroups.filter(g => !groupIds.has(g.id)).concat(extGroups)
-
   const fieldKeys = new Set(extFields.map(f => f.key))
   const fields: RegistryUiField[] = baseFields.filter(f => !fieldKeys.has(f.key)).concat(extFields)
-
   return { groups, fields }
 }

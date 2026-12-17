@@ -6,13 +6,10 @@ export function setObjectValue<T>(obj: T, key: string, value: unknown): T {
     const firstKey = splitKey.shift()
     if (!firstKey) return obj
     const record = obj as Record<string, unknown>
-    if (!record[firstKey] || typeof record[firstKey] !== 'object') {
-      record[firstKey] = {}
-    }
+    if (!record[firstKey] || typeof record[firstKey] !== 'object') record[firstKey] = {}
     record[firstKey] = setObjectValue(record[firstKey], splitKey.join('.'), value)
     return obj
   }
-
   ;(obj as Record<string, unknown>)[key] = value
   return obj
 }
@@ -39,7 +36,6 @@ export function applyAdditionalParameters<T extends Record<string, unknown>>(
 ): T {
   for (const [key, value] of additionalParams) {
     if (!key || !value) continue
-
     if (value === '{{none}}') {
       if (key.startsWith('header::')) {
         delete headers[key.slice('header::'.length)]
@@ -48,34 +44,28 @@ export function applyAdditionalParameters<T extends Record<string, unknown>>(
       }
       continue
     }
-
     if (key.startsWith('header::')) {
       headers[key.slice('header::'.length)] = value
       continue
     }
-
     if (value.startsWith('json::')) {
       try {
         body = setObjectValue(body, key, JSON.parse(value.slice('json::'.length)))
       } catch {}
       continue
     }
-
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       body = setObjectValue(body, key, value.slice(1, -1))
       continue
     }
-
     if (value === 'true' || value === 'false') {
       body = setObjectValue(body, key, value === 'true')
       continue
     }
-
     if (value === 'null') {
       body = setObjectValue(body, key, null)
       continue
     }
-
     const numberValue = Number(value)
     body = setObjectValue(body, key, Number.isNaN(numberValue) ? value : numberValue)
   }

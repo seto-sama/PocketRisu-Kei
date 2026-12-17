@@ -5,7 +5,6 @@ describe('loadSpecialRegistry', () => {
   test('contains the always-available Developer recipes', () => {
     const registry = loadSpecialRegistry()
     const entry = registry.registries[getOfficialRegistryId()]
-
     expect(entry?.profiles?.['developer:echo']?.providerBaseId).toBe('developer')
     expect(entry?.profiles?.['developer:custom']?.providerBaseId).toBe('developer-custom')
     expect(entry?.profiles?.['developer:echo']?.uiSchema.fields).toEqual(

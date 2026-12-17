@@ -45,7 +45,6 @@ import type {
 
 // custom resolves to an HTTP adapter; plugin and echo use separate executors.
 export type HttpAdapterKind = Exclude<AdapterKind, 'custom' | 'plugin' | 'echo'>
-
 export interface ModelPresetAdapterSupport {
   readonly streaming: boolean
   readonly tools: boolean
@@ -54,7 +53,6 @@ export interface ModelPresetAdapterSupport {
   /** leading-only preserves just the leading system block when folding. */
   readonly systemPromptFolding: 'always' | 'custom-only' | 'never' | 'leading-only'
 }
-
 export interface ModelPresetAdapterDefinition {
   readonly kind: HttpAdapterKind
   readonly support: ModelPresetAdapterSupport
@@ -85,16 +83,11 @@ export interface ModelPresetAdapterDefinition {
   ) => AsyncGenerator<AdapterChatStreamDelta, void, void>
 }
 
+const sharedSupport = { streaming: true, tools: true, vision: true } as const
 export const MODEL_PRESET_ADAPTER_REGISTRY = {
   'openai-compatible': {
     kind: 'openai-compatible',
-    support: {
-      streaming: true,
-      tools: true,
-      vision: true,
-      jsonSchema: true,
-      systemPromptFolding: 'always',
-    },
+    support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'always' },
     send: sendChatRequest,
     stream: streamChatRequest,
     preview: previewChatRequest,
@@ -103,13 +96,7 @@ export const MODEL_PRESET_ADAPTER_REGISTRY = {
   },
   'openai-responses': {
     kind: 'openai-responses',
-    support: {
-      streaming: true,
-      tools: true,
-      vision: true,
-      jsonSchema: true,
-      systemPromptFolding: 'custom-only',
-    },
+    support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'custom-only' },
     send: sendResponsesRequest,
     stream: streamResponsesRequest,
     preview: previewResponsesRequest,
@@ -118,13 +105,7 @@ export const MODEL_PRESET_ADAPTER_REGISTRY = {
   },
   'anthropic-messages': {
     kind: 'anthropic-messages',
-    support: {
-      streaming: true,
-      tools: true,
-      vision: true,
-      jsonSchema: true,
-      systemPromptFolding: 'never',
-    },
+    support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'never' },
     send: sendAnthropicChatRequest,
     stream: streamAnthropicChatRequest,
     preview: previewAnthropicChatRequest,
@@ -133,13 +114,7 @@ export const MODEL_PRESET_ADAPTER_REGISTRY = {
   },
   'google-gemini': {
     kind: 'google-gemini',
-    support: {
-      streaming: true,
-      tools: true,
-      vision: true,
-      jsonSchema: true,
-      systemPromptFolding: 'leading-only',
-    },
+    support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'leading-only' },
     send: sendGoogleChatRequest,
     stream: streamGoogleChatRequest,
     preview: previewGoogleChatRequest,
@@ -148,13 +123,7 @@ export const MODEL_PRESET_ADAPTER_REGISTRY = {
   },
   'amazon-bedrock': {
     kind: 'amazon-bedrock',
-    support: {
-      streaming: true,
-      tools: true,
-      vision: true,
-      jsonSchema: false,
-      systemPromptFolding: 'never',
-    },
+    support: { ...sharedSupport, jsonSchema: false, systemPromptFolding: 'never' },
     send: sendAmazonBedrockChatRequest,
     stream: streamAmazonBedrockChatRequest,
     preview: previewAmazonBedrockChatRequest,

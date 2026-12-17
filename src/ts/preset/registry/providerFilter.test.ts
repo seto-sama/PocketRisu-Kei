@@ -71,7 +71,6 @@ describe('provider filter', () => {
   test('starts with only the curated provider set visible', () => {
     const all = [...DEFAULT_VISIBLE_PROVIDER_IDS, 'amazon-bedrock', 'another-provider', 'new-provider']
     const hidden = resolveProviderFilterHiddenIds(all, undefined, false)
-
     expect(hidden).toEqual(new Set(['amazon-bedrock', 'another-provider', 'new-provider']))
   })
 
@@ -107,7 +106,6 @@ describe('provider filter', () => {
 
   test('lists provider groups once and excludes the always-visible Echo provider', () => {
     const groups = listFilterableProviderGroups(registry(), 'official')
-
     expect(groups).toHaveLength(2)
     expect(groups).toEqual(
       expect.arrayContaining([
@@ -120,7 +118,6 @@ describe('provider filter', () => {
   test('hides selected provider groups but never hides Echo', () => {
     const entry = registry().registries.official!
     const hidden = new Set(['alpha', 'developer'])
-
     expect(isProfileProviderVisible(entry.profiles!['alpha:one'], entry.baseProviders!['alpha-chat'], hidden)).toBe(
       false,
     )

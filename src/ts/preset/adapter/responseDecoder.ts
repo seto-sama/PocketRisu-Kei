@@ -30,10 +30,7 @@ export function parseAdapterResponseDecoder(value: unknown): AdapterResponseDeco
     if (typeof reasoning?.includeNative !== 'boolean' || typeof reasoning.thinkTagFallback !== 'boolean') {
       return undefined
     }
-    decoder.reasoning = {
-      includeNative: reasoning.includeNative,
-      thinkTagFallback: reasoning.thinkTagFallback,
-    }
+    decoder.reasoning = { includeNative: reasoning.includeNative, thinkTagFallback: reasoning.thinkTagFallback }
   }
   if (input.imageGeneration === true) decoder.imageGeneration = true
   if (input.batchCustomId !== undefined) {

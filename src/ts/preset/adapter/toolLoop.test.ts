@@ -40,7 +40,6 @@ describe('runToolLoop', () => {
       text: `result for ${c.name}`,
     }))
     const out = await runToolLoop(messages, { send, executeTool, maxSteps: 8 })
-
     expect(out).toBe('let me check\n\nhere is the answer')
     expect(messages).toEqual(initial)
     expect(executeTool).toHaveBeenCalledExactlyOnceWith(search)
@@ -55,7 +54,6 @@ describe('runToolLoop', () => {
     const { send, seen } = scriptedSend([res('', [call('a', 'alpha'), call('b', 'beta')]), res('done')])
     const executeTool: ToolLoopDeps['executeTool'] = vi.fn(async c => ({ text: `R:${c.name}` }))
     const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
-
     expect(out).toBe('done')
     expect(executeTool).toHaveBeenCalledTimes(2)
     const convo = seen[1]
@@ -83,7 +81,6 @@ describe('runToolLoop', () => {
     const { send } = scriptedSend(['first', 'second', 'third'].map(id => res(id, [call(id, 'loop')])))
     const executeTool = vi.fn<ToolLoopDeps['executeTool']>(async () => ({ text: 'x' }))
     const out = await runToolLoop(initial, { send, executeTool, maxSteps: 2 })
-
     expect(executeTool.mock.calls.map(([tool]) => tool.id)).toEqual(['first', 'second'])
     expect(out).toContain('third')
     expect(out).toContain('[ModelPreset: maximum tool steps (2) reached]')

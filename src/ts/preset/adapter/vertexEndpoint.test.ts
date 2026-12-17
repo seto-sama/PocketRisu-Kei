@@ -15,7 +15,6 @@ describe('Vertex endpoint URLs', () => {
   ])('returns the expected URLs for location %s', (location, host) => {
     const input = { project: 'demo-proj', location }
     const base = `https://${host}/v1/projects/demo-proj/locations/${location}`
-
     expect(buildVertexOpenAIEndpointUrl(input)).toBe(`${base}/endpoints/openapi/chat/completions`)
     expect(buildVertexGeminiEndpointUrl(input)).toBe(`${base}/publishers/google/models`)
   })

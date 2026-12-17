@@ -7,7 +7,6 @@ const API_KEY_PROVIDER_ALIASES: Readonly<Record<string, string>> = {
   'cloudflare-workers-ai': 'cloudflare',
   'cloudflare-ai-gateway': 'cloudflare',
 }
-
 export interface ApiKeyProviderOption {
   id: string
   name: string
@@ -30,12 +29,10 @@ export function listApiKeyProviderOptions(
     if (isAlwaysVisibleSpecialProfile(provider)) continue
     const groupId = provider.providerGroupId ?? provider.id
     if (hiddenProviderIds.has(groupId)) continue
-
     const id = normalizeApiKeyProvider(provider.id) ?? provider.id
     const name = id === 'cloudflare' ? 'Cloudflare' : (provider.providerGroupDisplayName ?? provider.displayName)
     if (!options.has(id)) options.set(id, { id, name })
   }
-
   options.set('voyage', { id: 'voyage', name: 'Voyage' })
   options.set('novelai', { id: 'novelai', name: 'NovelAI' })
   return [...options.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -102,7 +99,6 @@ export function reorderApiKeys(ids: string[]): void {
   const db = getDatabase()
   const pool = db.apiKeyPool
   if (!pool) return
-
   const next: Record<string, ApiKeyPoolEntry> = { ...pool }
   ids.forEach((id, index) => {
     const entry = next[id]

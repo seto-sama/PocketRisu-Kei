@@ -5,7 +5,6 @@ export interface ToolStepResult {
   text: string
   encoded?: string
 }
-
 export interface ToolLoopDeps {
   send: (messages: AdapterChatMessage[]) => Promise<AdapterChatResponse>
   executeTool: (call: AdapterToolCall) => Promise<ToolStepResult>

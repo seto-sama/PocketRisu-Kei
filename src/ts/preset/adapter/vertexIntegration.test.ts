@@ -77,13 +77,11 @@ describe('Vertex Gemini models.dev recipe integration', () => {
   test('exchanges the service account and assembles the standard Vertex endpoint', async () => {
     const { cache, calls } = stubCache('ya29.gemini')
     const preset = vertexPreset({ serviceAccountJson: VALID_SA_JSON })
-
     const prepared = await prepareAdapterRequest({
       preset,
       credential: resolveModelPresetCredential(preset),
       tokenCache: cache,
     })
-
     expect(prepared.url).toBe(
       'https://aiplatform.googleapis.com/v1/projects/demo/locations/global/publishers/google/models',
     )
@@ -104,7 +102,6 @@ describe('Vertex Gemini models.dev recipe integration', () => {
         }),
       })
       preset.apiKeyRef = 'selected-account'
-
       const prepared = await prepareAdapterRequest({
         preset,
         credential: resolveModelPresetCredential(preset, {
@@ -112,7 +109,6 @@ describe('Vertex Gemini models.dev recipe integration', () => {
         }),
         tokenCache: authMode === 'server' ? cache : undefined,
       })
-
       expect(prepared.url).toBe(
         'https://aiplatform.googleapis.com/v1/projects/demo/locations/global/publishers/google/models',
       )
@@ -142,7 +138,6 @@ describe('Vertex Gemini models.dev recipe integration', () => {
       { messages: [{ role: 'user', content: 'Synthetic prompt' }] },
       resolveModelPresetCredential(preset),
     )
-
     expect(prepared.url).toBe(
       'https://us-central1-aiplatform.googleapis.com/v1/projects/demo/locations/us-central1/publishers/google/models/gemini-2.5-pro:generateContent',
     )

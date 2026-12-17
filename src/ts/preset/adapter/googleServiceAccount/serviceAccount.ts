@@ -11,7 +11,6 @@ export interface ParsedServiceAccount {
 }
 
 export const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
-
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'
 
 // Imported credentials can exfiltrate signed JWTs or trigger SSRF through token_uri.
@@ -19,9 +18,7 @@ const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'
 const ALLOWED_TOKEN_URIS = new Set<string>(['https://oauth2.googleapis.com/token'])
 
 export function parseServiceAccountJson(source: string): ParsedServiceAccount {
-  if (typeof source !== 'string' || source.trim().length === 0) {
-    throw invalid('Service account JSON is empty')
-  }
+  if (typeof source !== 'string' || source.trim().length === 0) throw invalid('Service account JSON is empty')
   let raw: unknown
   try {
     raw = JSON.parse(source)
@@ -33,9 +30,7 @@ export function parseServiceAccountJson(source: string): ParsedServiceAccount {
   }
   const obj = raw as Record<string, unknown>
   const type = obj.type
-  if (type !== 'service_account') {
-    throw invalid(`Service account JSON has unsupported type '${String(type)}'`)
-  }
+  if (type !== 'service_account') throw invalid(`Service account JSON has unsupported type '${String(type)}'`)
   const clientEmail = requireString(obj, 'client_email')
   const privateKey = requireString(obj, 'private_key')
   if (!privateKey.includes('BEGIN PRIVATE KEY') || !privateKey.includes('END PRIVATE KEY')) {
@@ -64,9 +59,7 @@ export function parseServiceAccountJson(source: string): ParsedServiceAccount {
 
 function requireString(obj: Record<string, unknown>, key: string): string {
   const value = obj[key]
-  if (typeof value !== 'string' || value.length === 0) {
-    throw invalid(`Service account JSON is missing field '${key}'`)
-  }
+  if (typeof value !== 'string' || value.length === 0) throw invalid(`Service account JSON is missing field '${key}'`)
   return value
 }
 

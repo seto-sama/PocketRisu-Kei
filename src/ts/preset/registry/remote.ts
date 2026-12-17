@@ -15,21 +15,18 @@ import {
 const MODELS_DEV_CACHE_KEY = 'model-presets/models-dev-v1.json'
 const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000
 const LEGACY_OFFICIAL_REGISTRY_ID = 'bundled'
-
 interface PersistedModelsDevCache {
   schemaVersion: 1
   fetchedAt: number
   contentHash: string
   catalog: ModelsDevCatalog
 }
-
 interface RemoteRegistryDb {
   modelProfileVisibleProviderIds?: string[]
   modelProfileProviderFilterInitialized?: boolean
   modelProfileHiddenProviderIds?: string[]
   modelProfileRegistryLastFetched?: number
 }
-
 export interface RemoteRegistryDependencies {
   fetchImpl?: typeof fetchNative
   readCache?: <T>(key: string) => Promise<T | null>
@@ -37,7 +34,6 @@ export interface RemoteRegistryDependencies {
   now?: () => number
   db?: RemoteRegistryDb
 }
-
 interface ResolvedRemoteRegistryDependencies {
   fetchImpl: typeof fetchNative
   readCache: <T>(key: string) => Promise<T | null>
@@ -45,7 +41,6 @@ interface ResolvedRemoteRegistryDependencies {
   now: () => number
   db: RemoteRegistryDb
 }
-
 export interface SyncResult {
   ok: boolean
   changed: boolean
@@ -111,7 +106,6 @@ function adoptCatalog(
   runtimeRegistry = buildModelsDevRegistry(catalog, fetchedAt)
   runtimeFetchedAt = fetchedAt
   runtimeHash = contentHash
-
   const providerIds = listFilterableProviderGroups(runtimeRegistry, getOfficialRegistryId()).map(
     provider => provider.id,
   )
@@ -167,7 +161,6 @@ export async function syncRemoteRegistry(
     if (!force && runtimeRegistry && isRefetchGuarded(runtimeFetchedAt, dependencies.now())) {
       return { ok: true, changed: false, downloaded: false }
     }
-
     const token = ++syncToken
     let response: Response
     try {
@@ -188,7 +181,6 @@ export async function syncRemoteRegistry(
         error: `models.dev fetch failed: HTTP ${response.status}`,
       }
     }
-
     const raw = await response.text()
     let catalog: unknown
     try {
@@ -204,15 +196,11 @@ export async function syncRemoteRegistry(
         error: 'models.dev returned an unsupported catalog shape',
       }
     }
-    if (token !== syncToken) {
-      return { ok: true, changed: false, downloaded: false }
-    }
-
+    if (token !== syncToken) return { ok: true, changed: false, downloaded: false }
     const fetchedAt = dependencies.now()
     const contentHash = hashText(raw)
     const changed = runtimeHash !== contentHash
     adoptCatalog(catalog, fetchedAt, contentHash, dependencies)
-
     try {
       await dependencies.writeCache<PersistedModelsDevCache>(MODELS_DEV_CACHE_KEY, {
         schemaVersion: 1,
@@ -223,7 +211,6 @@ export async function syncRemoteRegistry(
     } catch {
       // Cache write failures must not discard the usable in-memory catalog.
     }
-
     return { ok: true, changed, downloaded: true }
   } catch (error) {
     return {
@@ -252,12 +239,10 @@ export async function getModelsDevCatalog(
 export function getPresetUpdateStatus(preset: ModelPreset): ProfileUpdateStatus {
   const source = preset.sourceProfile
   if (!source?.registryId) return 'none'
-
   if (isOfficialRegistryId(source.registryId)) {
     const current = getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.[source.profileId]
     return getProfileUpdateStatus(current, source.profileUpdatedAt)
   }
-
   const current = DBState.db.modelProfileRegistryCache?.registries?.[source.registryId]?.profiles?.[source.profileId]
   return getProfileUpdateStatus(current, source.profileUpdatedAt)
 }

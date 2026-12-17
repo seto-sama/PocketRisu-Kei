@@ -49,7 +49,6 @@ export async function readDecodedChatResponse(response: Response): Promise<Adapt
       if (event.type === 'response') decoded = event.response
     }
   } catch (err) {
-    if (err instanceof ModelPresetAdapterError) throw err
     throw normalizeFetchError(err)
   }
   if (!decoded) throw new ModelPresetAdapterError('parse', 'Chat response ended before it was decoded')
@@ -65,7 +64,6 @@ export async function* readDecodedChatStream(
       if (event.type === 'delta') yield event.delta
     }
   } catch (err) {
-    if (err instanceof ModelPresetAdapterError) throw err
     throw normalizeFetchError(err)
   }
 }
@@ -114,7 +112,6 @@ export function createDecodedChatProjection() {
   let text = ''
   let usage: AdapterUsage | undefined
   let awaitingProviderResult = false
-
   return {
     apply(event: DecodedChatEvent) {
       // A decoding failure ends the events; the job's status reports it.

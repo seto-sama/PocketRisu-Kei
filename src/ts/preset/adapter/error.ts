@@ -7,7 +7,6 @@ export interface AdapterErrorOptions {
   fallbackEligible?: boolean
   cause?: unknown
 }
-
 interface HttpErrorNormalizationOptions extends Pick<AdapterErrorOptions, 'retryAfterMs'> {
   providerCode?: string
 }
@@ -37,7 +36,6 @@ export class ModelPresetAdapterError extends Error {
   readonly retryAfterMs?: number
   readonly retryable: boolean
   readonly fallbackEligible: boolean
-
   constructor(kind: AdapterErrorKind, message: string, options: AdapterErrorOptions = {}) {
     super(message)
     this.name = 'ModelPresetAdapterError'
@@ -50,7 +48,6 @@ export class ModelPresetAdapterError extends Error {
       ;(this as Error & { cause?: unknown }).cause = options.cause
     }
   }
-
   toAdapterError(): AdapterError {
     return {
       kind: this.kind,
@@ -65,29 +62,12 @@ export class ModelPresetAdapterError extends Error {
 }
 
 export function defaultRetryable(kind: AdapterErrorKind): boolean {
-  switch (kind) {
-    case 'network':
-    case 'timeout':
-    case 'rate-limit':
-    case 'server':
-    case 'parse':
-      return true
-    default:
-      return false
-  }
+  return kind === 'network' || kind === 'timeout' || kind === 'rate-limit' || kind === 'server' || kind === 'parse'
 }
 
 // Rate limits retry in place but never trigger fallback.
 export function defaultFallbackEligible(kind: AdapterErrorKind): boolean {
-  switch (kind) {
-    case 'network':
-    case 'timeout':
-    case 'server':
-    case 'parse':
-      return true
-    default:
-      return false
-  }
+  return kind !== 'rate-limit' && defaultRetryable(kind)
 }
 
 function isRetryableRateLimitError(
@@ -107,14 +87,9 @@ export function normalizeFetchError(err: unknown): ModelPresetAdapterError {
   if (err instanceof ModelPresetAdapterError) return err
   if (err instanceof Error) {
     if (err.name === 'AbortError') {
-      return new ModelPresetAdapterError('aborted', err.message || 'Request aborted', {
-        retryable: false,
-        cause: err,
-      })
+      return new ModelPresetAdapterError('aborted', err.message || 'Request aborted', { cause: err })
     }
-    return new ModelPresetAdapterError('network', err.message || 'Network error', {
-      cause: err,
-    })
+    return new ModelPresetAdapterError('network', err.message || 'Network error', { cause: err })
   }
   return new ModelPresetAdapterError('unknown', String(err))
 }
@@ -122,7 +97,6 @@ export function normalizeFetchError(err: unknown): ModelPresetAdapterError {
 export function extractErrorMessage(bodyText: string): string | null {
   return extractErrorDetails(bodyText).message
 }
-
 interface ExtractedErrorDetails {
   message: string | null
   code?: string
@@ -147,16 +121,11 @@ export function extractErrorDetails(bodyText: string): ExtractedErrorDetails {
       value => typeof value === 'string' || typeof value === 'number',
     )
     const code = rawCode === undefined ? {} : { code: String(rawCode) }
-    if (nested && typeof nested.message === 'string') {
-      return { message: nested.message, ...code }
-    }
+    if (nested && typeof nested.message === 'string') return { message: nested.message, ...code }
     if (typeof parsed?.message === 'string') return { message: parsed.message, ...code }
     if (typeof parsed?.error_description === 'string') {
       if (typeof parsed.error === 'string') {
-        return {
-          message: `${parsed.error}: ${parsed.error_description}`,
-          code: parsed.error,
-        }
+        return { message: `${parsed.error}: ${parsed.error_description}`, code: parsed.error }
       }
       return { message: parsed.error_description, ...code }
     }
@@ -174,53 +143,30 @@ export function normalizeHttpStatus(
 ): ModelPresetAdapterError | null {
   const { providerCode, ...errorOptions } = options
   if (status >= 200 && status < 300) return null
-  if (status === 401 || status === 403) {
-    return new ModelPresetAdapterError('auth', message ?? `HTTP ${status}`, {
-      status,
-      ...errorOptions,
-      retryable: false,
-    })
-  }
-  if (status === 404) {
-    return new ModelPresetAdapterError('not-found', message ?? `HTTP ${status}`, {
-      status,
-      ...errorOptions,
-      retryable: false,
-    })
-  }
-  if (status === 408) {
-    return new ModelPresetAdapterError('timeout', message ?? `HTTP ${status}`, { status, ...errorOptions })
-  }
+  const detail = message ?? `HTTP ${status}`
+  const failure = (kind: AdapterErrorKind) => new ModelPresetAdapterError(kind, detail, { status, ...errorOptions })
+  if (status === 401 || status === 403) return failure('auth')
+  if (status === 404) return failure('not-found')
+  if (status === 408) return failure('timeout')
   if (status === 429) {
-    const resolvedMessage = message ?? `HTTP ${status}`
-    return new ModelPresetAdapterError('rate-limit', resolvedMessage, {
+    return new ModelPresetAdapterError('rate-limit', detail, {
       status,
       ...errorOptions,
       retryable: isRetryableRateLimitError(message, providerCode, errorOptions.retryAfterMs),
     })
   }
-  if (status >= 400 && status < 500) {
-    return new ModelPresetAdapterError('invalid-request', message ?? `HTTP ${status}`, {
-      status,
-      ...errorOptions,
-      retryable: false,
-    })
-  }
-  if (status >= 500 && status < 600) {
-    return new ModelPresetAdapterError('server', message ?? `HTTP ${status}`, { status, ...errorOptions })
-  }
-  return new ModelPresetAdapterError('unknown', message ?? `HTTP ${status}`, { status, ...errorOptions })
+  if (status >= 400 && status < 500) return failure('invalid-request')
+  if (status >= 500 && status < 600) return failure('server')
+  return failure('unknown')
 }
 
 export function parseRetryAfterMs(value: string | null, now: number = Date.now()): number | undefined {
   const trimmed = value?.trim()
   if (!trimmed) return undefined
-
   if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
     const seconds = Number(trimmed)
     return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1_000) : undefined
   }
-
   const timestamp = Date.parse(trimmed)
   if (!Number.isFinite(timestamp)) return undefined
   return Math.max(0, timestamp - now)
@@ -245,12 +191,8 @@ export function normalizeProviderStreamError(payload: unknown, fallbackMessage: 
     const normalized = normalizeHttpStatus(status, providerMessage, { providerCode })
     if (normalized) return normalized
   }
-
   if (isRetryableRateLimitSignal(message, providerCode)) {
-    return new ModelPresetAdapterError('rate-limit', message, {
-      status,
-      retryable: true,
-    })
+    return new ModelPresetAdapterError('rate-limit', message, { status, retryable: true })
   }
   if (/(?:server|internal|service[\s_-]*unavailable)/i.test(providerCode)) {
     return new ModelPresetAdapterError('server', message, { status })

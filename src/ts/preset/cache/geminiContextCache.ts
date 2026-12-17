@@ -1,15 +1,14 @@
+import { isRecord } from '../../util/isRecord.ts'
 const STORAGE_KEY = 'pocketRisuGeminiCacheState'
 
 // API errors do not count; transient failures should not disable future cache attempts.
 export const GEMINI_CACHE_INVALIDATION_LIMIT = 3
-
 export const GEMINI_CACHE_DEFAULTS = {
   ttlSec: 600,
   extendTtlOnHit: true,
   minPromptTokens: 4096,
   growthTokens: 4096,
 } as const
-
 export interface GeminiPromptCachingConfig {
   enabled: boolean
   ttlSec?: number
@@ -17,7 +16,6 @@ export interface GeminiPromptCachingConfig {
   minPromptTokens?: number
   growthTokens?: number
 }
-
 export interface ResolvedGeminiCacheConfig {
   ttlSec: number
   extendTtlOnHit: boolean
@@ -40,7 +38,6 @@ export function resolveGeminiCacheConfig(
 function positiveOr(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
 }
-
 export interface GeminiCacheStateEntry {
   cacheName: string
   modelId: string
@@ -68,7 +65,7 @@ function loadEntries(): Map<string, GeminiCacheStateEntry> {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
     if (raw) {
       const parsed: unknown = JSON.parse(raw)
-      if (isPlainObject(parsed)) {
+      if (isRecord(parsed)) {
         for (const [key, value] of Object.entries(parsed)) {
           if (!isValidEntry(value) || value.expiresAt <= now) continue
           entries.set(key, value)
@@ -89,7 +86,7 @@ function persistEntries(): void {
 }
 
 function isValidEntry(value: unknown): value is GeminiCacheStateEntry {
-  if (!isPlainObject(value)) return false
+  if (!isRecord(value)) return false
   return (
     typeof value['cacheName'] === 'string' &&
     typeof value['modelId'] === 'string' &&
@@ -204,7 +201,6 @@ export function computeGeminiPrefixHash(
 export function computeGeminiCredentialFp(credential: string): string {
   return fnv1a32(credential)
 }
-
 export interface GeminiCachePreRequestInput {
   entry: GeminiCacheStateEntry | undefined
   now: number
@@ -215,7 +211,6 @@ export interface GeminiCachePreRequestInput {
   systemInstruction: unknown
   contents: readonly unknown[]
 }
-
 export type GeminiCachePreDecision =
   | { action: 'bypass'; reason: 'no-cache-point' }
   | { action: 'miss'; reason: 'no-state' | 'expired' | 'model-mismatch' | 'credential-mismatch' }
@@ -228,16 +223,12 @@ export type GeminiCachePreDecision =
   | { action: 'apply'; cacheName: string; boundaryIndex: number }
 
 export function evaluateGeminiCacheBeforeRequest(input: GeminiCachePreRequestInput): GeminiCachePreDecision {
-  if (input.boundaryIndex === null) {
-    return { action: 'bypass', reason: 'no-cache-point' }
-  }
+  if (input.boundaryIndex === null) return { action: 'bypass', reason: 'no-cache-point' }
   const entry = input.entry
   if (!entry) return { action: 'miss', reason: 'no-state' }
   if (entry.expiresAt <= input.now) return { action: 'miss', reason: 'expired' }
   if (entry.modelId !== input.modelId) return { action: 'miss', reason: 'model-mismatch' }
-  if (entry.credentialFp !== input.credentialFp) {
-    return { action: 'miss', reason: 'credential-mismatch' }
-  }
+  if (entry.credentialFp !== input.credentialFp) return { action: 'miss', reason: 'credential-mismatch' }
   if (entry.boundaryIndex > input.contents.length) {
     return {
       action: 'invalidate',
@@ -257,7 +248,6 @@ export function evaluateGeminiCacheBeforeRequest(input: GeminiCachePreRequestInp
   }
   return { action: 'apply', cacheName: entry.cacheName, boundaryIndex: entry.boundaryIndex }
 }
-
 export interface GeminiCachePostResponseInput {
   pre: GeminiCachePreDecision
   // Uses state after pre-request invalidation, not the original entry.
@@ -268,7 +258,6 @@ export interface GeminiCachePostResponseInput {
   consecutiveInvalidations: number
   config: ResolvedGeminiCacheConfig
 }
-
 export interface GeminiCachePostDecision {
   resetInvalidations: boolean
   disableSession: boolean
@@ -365,9 +354,7 @@ export function buildGeminiCacheCreateBody(args: {
     ttl: `${args.ttlSec}s`,
     contents: args.contents.slice(0, args.boundaryIndex),
   }
-  if (args.systemInstruction !== undefined) {
-    body['systemInstruction'] = args.systemInstruction
-  }
+  if (args.systemInstruction !== undefined) body['systemInstruction'] = args.systemInstruction
   return body
 }
 
@@ -400,12 +387,10 @@ export function deriveGeminiCacheModel(preparedUrl: string, modelId: string): st
   }
   return `models/${modelId}`
 }
-
 export interface GeminiCacheClientResult {
   ok: boolean
   status?: number
 }
-
 export interface GeminiCacheCreateResult extends GeminiCacheClientResult {
   name?: string
   expireTimeMs?: number
@@ -414,7 +399,6 @@ export interface GeminiCacheCreateResult extends GeminiCacheClientResult {
 }
 
 const UNSUPPORTED_CACHE_MODEL = /does not support explicit context caching/i
-
 export interface GeminiCachedContentsClient {
   create(body: Record<string, unknown>): Promise<GeminiCacheCreateResult>
   extend(cacheName: string, ttlSec: number): Promise<GeminiCacheClientResult>
@@ -460,9 +444,7 @@ export function createGeminiCachedContentsClient(opts: {
       } catch {
         return { ok: false, status: response.status }
       }
-      if (!isPlainObject(raw) || typeof raw['name'] !== 'string') {
-        return { ok: false, status: response.status }
-      }
+      if (!isRecord(raw) || typeof raw['name'] !== 'string') return { ok: false, status: response.status }
       const expireTime = typeof raw['expireTime'] === 'string' ? Date.parse(raw['expireTime']) : NaN
       return {
         ok: true,
@@ -484,8 +466,4 @@ export function createGeminiCachedContentsClient(opts: {
       return { ok: response.ok, status: response.status }
     },
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

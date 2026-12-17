@@ -28,7 +28,6 @@ describe('applyAuth', () => {
   ] as const)('applies %s auth without mutating input headers', (kind, apiKey, header, expected) => {
     const prepared = basePrepared()
     const result = applyAuth(prepared, { kind }, { apiKey })
-
     expect(result.headers).toEqual({ 'Content-Type': 'application/json', [header]: expected })
     expect(prepared.headers).toEqual({ 'Content-Type': 'application/json' })
   })

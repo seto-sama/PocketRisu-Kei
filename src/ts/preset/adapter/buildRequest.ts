@@ -18,7 +18,6 @@ import {
   VERTEX_CUSTOM_PATH_LOCATION,
   type VertexEndpointInput,
 } from './vertexEndpoint.ts'
-
 const VERTEX_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Request-Type'
 const VERTEX_SHARED_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Shared-Request-Type'
 
@@ -32,24 +31,19 @@ const RETIRED_BUDGET_MESSAGE =
 export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPreparedRequest {
   const snapshot = ctx.preset.profileSnapshot
   const baseUrl = resolveEndpointUrl(snapshot, ctx.preset.userValues, ctx.serviceAccountJson)
-
   const body: Record<string, unknown> = structuredClone({
     ...(snapshot.defaults ?? {}),
     ...(snapshot.bodyTemplate ?? {}),
   })
   const headers: Record<string, string> = { ...(snapshot.headerTemplate ?? {}) }
   const queryAdditions: Array<[string, string]> = []
-
   for (const field of snapshot.schema) {
     if (!field.mapsTo) continue
     const effective = getEffectivePresetValue(ctx.preset, field.key)
     // Providers may reject cleared fields sent as ''.
     if (effective === undefined || effective === '') continue
     if (field.semantic === 'reasoningEffort' && effective === 'budget') {
-      throw new ModelPresetAdapterError('invalid-request', RETIRED_BUDGET_MESSAGE, {
-        retryable: false,
-        fallbackEligible: false,
-      })
+      throw new ModelPresetAdapterError('invalid-request', RETIRED_BUDGET_MESSAGE)
     }
     switch (field.mapsTo.target) {
       case 'body':
@@ -71,28 +65,19 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
   if (snapshot.endpoint.kind === 'vertex-gemini' && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]) {
     headers[VERTEX_REQUEST_TYPE_HEADER] = 'shared'
   }
-
-  if (ctx.generatedBodyDefaults) {
-    Object.assign(body, structuredClone(ctx.generatedBodyDefaults))
-  }
-  if (ctx.preset.customBody) {
-    Object.assign(body, structuredClone(ctx.preset.customBody))
-  }
-  if (ctx.preset.customHeaders) {
-    Object.assign(headers, ctx.preset.customHeaders)
-  }
+  if (ctx.generatedBodyDefaults) Object.assign(body, structuredClone(ctx.generatedBodyDefaults))
+  if (ctx.preset.customBody) Object.assign(body, structuredClone(ctx.preset.customBody))
+  if (ctx.preset.customHeaders) Object.assign(headers, ctx.preset.customHeaders)
   applyCustomRequestValues(ctx.preset, body, headers)
   // User overrides follow customBody but cannot override auth headers.
   const additionalText = ctx.preset.additionalParamsText
   if (typeof additionalText === 'string' && additionalText.trim().length > 0) {
     applyAdditionalParameters(body, headers, parseAdditionalParametersText(additionalText))
   }
-
   let url = baseUrl
   for (const [k, v] of queryAdditions) {
     url = appendQuery(url, k, v)
   }
-
   const prepared: AdapterPreparedRequest = {
     method: 'POST',
     url,
@@ -111,16 +96,12 @@ export function resolveEndpointUrl(
   const overrideOptional = snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
   const override = pickEndpointOverride(snapshot, userValues)
   if (override !== undefined && !(overrideOptional && override.trim().length === 0)) {
-    if (override.length === 0) {
-      throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL override is empty', { retryable: false })
-    }
+    if (override.length === 0) throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL override is empty')
     return override
   }
   if (snapshot.endpoint.kind === 'static') {
     if (!snapshot.endpoint.url) {
-      throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL is missing in profile snapshot', {
-        retryable: false,
-      })
+      throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL is missing in profile snapshot')
     }
     return snapshot.endpoint.url
   }
@@ -151,7 +132,6 @@ export function resolveEndpointUrl(
   throw new ModelPresetAdapterError(
     'unsupported',
     `Endpoint kind '${snapshot.endpoint.kind}' is not supported by the shared request builder yet`,
-    { retryable: false },
   )
 }
 
@@ -190,9 +170,7 @@ function setNested(obj: Record<string, unknown>, path: string, value: unknown): 
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i]
     const next = cur[part]
-    if (typeof next !== 'object' || next === null || Array.isArray(next)) {
-      cur[part] = {}
-    }
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) cur[part] = {}
     cur = cur[part] as Record<string, unknown>
   }
   cur[parts[parts.length - 1]] = value

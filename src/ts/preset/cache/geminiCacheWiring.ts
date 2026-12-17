@@ -26,7 +26,6 @@ import {
   type GeminiCachePreDecision,
   type ResolvedGeminiCacheConfig,
 } from './geminiContextCache.ts'
-
 export interface GeminiCacheTurn {
   body: Record<string, unknown>
   appliedCache: boolean
@@ -84,7 +83,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
   if (!cachedContentsUrl) return null
   // The cache model must match the chat URL's Studio or Vertex resource shape.
   const cacheModel = deriveGeminiCacheModel(args.url, args.modelId)
-
   const client = createGeminiCachedContentsClient({
     cachedContentsUrl,
     headers: args.headers,
@@ -95,7 +93,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
   const credentialFp = computeGeminiCredentialFp(args.credentialKey ?? '')
   const contents = Array.isArray(args.body.contents) ? (args.body.contents as unknown[]) : []
   const systemInstruction = args.body.systemInstruction
-
   const pre = evaluateGeminiCacheBeforeRequest({
     entry: getGeminiCacheEntry(key, now),
     now,
@@ -108,7 +105,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
 
   // Newer turns supersede pending writes from earlier turns for this cache key.
   const generation = bumpCacheKeyGeneration(key)
-
   let body = args.body
   let appliedCache = false
   if (pre.action === 'invalidate') {
@@ -122,7 +118,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     body = applyGeminiCacheToBody(args.body, pre)
     appliedCache = true
   }
-
   return {
     body,
     appliedCache,

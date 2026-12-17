@@ -11,14 +11,12 @@ import type {
 } from '../types.ts'
 
 export type ProfileProtocol = 'openai-chat' | 'openai-responses' | 'anthropic' | 'gemini' | 'vertex-gemini' | 'bedrock'
-
 interface ProtocolConnectionFacts {
   authKind: AuthKind
   endpointKind: EndpointKind
   credentialKey: string
   credentialLabel?: string
 }
-
 interface ProtocolModelFacts {
   providerId: string
   modelId: string
@@ -30,7 +28,6 @@ interface ProtocolModelFacts {
   inputModalities: readonly string[]
   outputModalities: readonly string[]
 }
-
 interface BuiltProtocolProfile {
   adapterKind: AdapterKind
   defaultHeaders: Record<string, string>
@@ -41,7 +38,6 @@ interface BuiltProtocolProfile {
   uiSchema: RegistryUiSchema
   updatedAt: number
 }
-
 interface ProtocolDefinition {
   adapterKind: AdapterKind
   outputPath: (facts: ProtocolModelFacts) => string
@@ -55,7 +51,6 @@ interface ProtocolDefinition {
 
 // Profile fields need a revision independent of catalog model timestamps.
 const PROTOCOL_PROFILE_UPDATED_AT = 1795219200000
-
 const PROTOCOL_DEFINITIONS: Record<ProfileProtocol, ProtocolDefinition> = {
   'openai-chat': {
     adapterKind: 'openai-compatible',
@@ -116,7 +111,6 @@ export function buildProtocolProfile(
   const settingsDefinition = PROTOCOL_DEFINITIONS[settingsProtocol]
   const request = buildConnectionFields(protocol, connection)
   const profile = buildProfileFields(hasGptApiMode, protocol, settingsProtocol, settingsDefinition, facts)
-
   return {
     adapterKind: protocolDefinition.adapterKind,
     defaultHeaders: { ...protocolDefinition.defaultHeaders },
@@ -144,7 +138,6 @@ function buildConnectionFields(
 ): { fields: RegistryFieldSchema[]; uiFields: RegistryUiField[] } {
   const fields: RegistryFieldSchema[] = []
   const uiFields: RegistryUiField[] = []
-
   if (connection.authKind !== 'none') {
     fields.push({
       key: connection.credentialKey,
@@ -174,7 +167,6 @@ function buildConnectionFields(
       order: 1,
     })
   }
-
   if (protocol === 'vertex-gemini') {
     fields.push({
       key: 'location',
@@ -194,7 +186,6 @@ function buildConnectionFields(
       order: 2,
     })
   }
-
   if (connection.authKind === 'aws-bedrock') {
     fields.push({
       key: BEDROCK_REGION_KEY,
@@ -214,7 +205,6 @@ function buildConnectionFields(
       placeholder: 'us-east-1',
     })
   }
-
   if (connection.endpointKind === 'cloudflare-ai') {
     fields.push({
       key: CLOUDFLARE_ACCOUNT_ID_KEY,
@@ -234,7 +224,6 @@ function buildConnectionFields(
       order: 2,
     })
   }
-
   return { fields, uiFields }
 }
 
@@ -247,7 +236,6 @@ function buildProfileFields(
 ): { fields: RegistryFieldSchema[]; uiFields: RegistryUiField[] } {
   const fields: RegistryFieldSchema[] = []
   const uiFields: RegistryUiField[] = []
-
   if (hasGptApiMode) {
     fields.push({
       key: OPENAI_API_MODE_KEY,
@@ -272,7 +260,6 @@ function buildProfileFields(
       order: 1,
     })
   }
-
   const serviceTier = serviceTierConfig(wireProtocol, facts)
   if (serviceTier) {
     fields.push({
@@ -293,7 +280,6 @@ function buildProfileFields(
       order: 2,
     })
   }
-
   const outputPath = definition.outputPath(facts)
   const outputKey = outputPath.slice(outputPath.lastIndexOf('.') + 1)
   fields.push({
@@ -316,7 +302,6 @@ function buildProfileFields(
     layout: 'row',
     disableable: true,
   })
-
   if (facts.supportsTemperature) {
     fields.push({
       key: 'temperature',
@@ -341,7 +326,6 @@ function buildProfileFields(
       fixed: 2,
     })
   }
-
   if (definition.supportsReasoningControl !== false && facts.reasoning && facts.reasoningEfforts.length > 0) {
     fields.push({
       key: definition.reasoningKey,
@@ -362,7 +346,6 @@ function buildProfileFields(
       order: 4,
     })
   }
-
   if (hasGptApiMode) {
     fields.push({
       key: 'verbosity',
@@ -386,7 +369,6 @@ function buildProfileFields(
       order: 5,
     })
   }
-
   if (hasGptApiMode && supportsOpenAiPromptCacheControls(facts.modelId)) {
     fields.push({
       key: 'prompt_cache_mode',
@@ -412,7 +394,6 @@ function buildProfileFields(
       order: 6,
     })
   }
-
   for (const [order, flag] of profileFlagNames(settingsProtocol, facts).entries()) {
     fields.push({
       key: `customFlag_${flag}`,
@@ -430,7 +411,6 @@ function buildProfileFields(
       order: order + 1,
     })
   }
-
   return { fields, uiFields }
 }
 
@@ -470,20 +450,16 @@ function supportsGptApiMode(protocol: ProfileProtocol, facts: ProtocolModelFacts
   if (family === 'gpt-image') return false
   return family?.startsWith('gpt') === true || /gpt(?:[-._]|$)/i.test(facts.modelId)
 }
-
 type ProfileFlagName =
   'hasAudioInput' | 'hasAudioOutput' | 'hasVideoInput' | 'deepSeekThinkingInput' | 'deepSeekThinkingOutput'
 
 function profileFlagNames(settingsProtocol: ProfileProtocol, facts: ProtocolModelFacts): ProfileFlagName[] {
   const flags: ProfileFlagName[] = []
   const isGemini = settingsProtocol === 'gemini' || settingsProtocol === 'vertex-gemini'
-
   if (isGemini && facts.inputModalities.includes('audio')) flags.push('hasAudioInput')
   if (isGemini && facts.outputModalities.includes('audio')) flags.push('hasAudioOutput')
   if (isGemini && facts.inputModalities.includes('video')) flags.push('hasVideoInput')
-  if (settingsProtocol === 'openai-chat' && facts.providerId === 'deepseek') {
-    flags.push('deepSeekThinkingInput')
-  }
+  if (settingsProtocol === 'openai-chat' && facts.providerId === 'deepseek') flags.push('deepSeekThinkingInput')
   if (
     settingsProtocol === 'openai-chat' &&
     (facts.providerId === 'deepseek' || facts.family?.toLowerCase() === 'deepseek')

@@ -117,7 +117,6 @@ describe('Amazon Bedrock request wire', () => {
       },
       input.credential,
     )
-
     expect(prepared.url).toBe(
       'https://bedrock-runtime.ap-northeast-2.amazonaws.com/model/global.anthropic.claude-sonnet%3A0/converse',
     )
@@ -158,12 +157,10 @@ describe('Amazon Bedrock request wire', () => {
       { messages: [{ role: 'user', content: 'Hello' }] },
       input.credential,
     )
-
     const headers = new Headers(prepared.headers)
     expect(headers.get('x-amz-date')).toMatch(/^\d{8}T\d{6}Z$/)
     expect(headers.get('x-amz-security-token')).toBe('session')
     expect(headers.has('host')).toBe(false)
-
     const authorization = headers
       .get('authorization')
       ?.match(/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/([^,]+), SignedHeaders=([^,]+), Signature=([0-9a-f]+)$/)
@@ -215,13 +212,11 @@ describe('Amazon Bedrock request wire', () => {
           { status: 200 },
         ),
     )
-
     const result = await sendAmazonBedrockChatRequest(
       input.preset,
       { messages: [{ role: 'user', content: 'Hello' }], fetchImpl: decodingFetch(fetchImpl) },
       input.credential,
     )
-
     expect(result.text).toBe('Answer')
     expect(result.reasoning).toEqual([{ text: 'Think', signature: 'sig' }])
     expect(result.toolCalls).toEqual([
@@ -246,7 +241,10 @@ describe('Amazon Bedrock response and event stream parsing', () => {
         output: { message: { content: [{ text: 'hello' }] } },
         stopReason: 'end_turn',
       }),
-    ).toMatchObject({ text: 'hello', finishReason: 'end_turn' })
+    ).toMatchObject({
+      text: 'hello',
+      finishReason: 'end_turn',
+    })
   })
 
   test('parses text, reasoning, finish, and usage stream events', () => {
@@ -254,14 +252,15 @@ describe('Amazon Bedrock response and event stream parsing', () => {
       parseAmazonBedrockStreamEvent('contentBlockDelta', {
         delta: { text: 'hi', reasoningContent: { text: 'think' } },
       }),
-    ).toMatchObject({ textDelta: 'hi', reasoningDelta: 'think' })
+    ).toMatchObject({
+      textDelta: 'hi',
+      reasoningDelta: 'think',
+    })
     expect(parseAmazonBedrockStreamEvent('messageStop', { stopReason: 'end_turn' })).toMatchObject({
       finishReason: 'end_turn',
     })
     expect(
-      parseAmazonBedrockStreamEvent('metadata', {
-        usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
-      }),
+      parseAmazonBedrockStreamEvent('metadata', { usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } }),
     ).toMatchObject({
       usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 },
     })
@@ -285,7 +284,6 @@ describe('Amazon Bedrock response and event stream parsing', () => {
     })
     const messages = []
     for await (const message of parseAwsEventStream(stream)) messages.push(message)
-
     expect(messages).toHaveLength(1)
     expect(messages[0].headers[':event-type']).toBe('contentBlockDelta')
     expect(JSON.parse(new TextDecoder().decode(messages[0].payload))).toEqual({ delta: { text: 'hello' } })

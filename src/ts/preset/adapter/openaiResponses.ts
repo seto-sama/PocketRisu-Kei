@@ -1,7 +1,7 @@
+import { isRecord } from '../../util/isRecord.ts'
 import type { ModelPreset } from '../types.ts'
 import { ModelPresetAdapterError, normalizeFetchError, normalizeProviderStreamError } from './error.ts'
-import { openPreparedChatStream, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
-import { readDecodedChatStream } from './decodedEvents.ts'
+import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
 import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
@@ -43,13 +43,12 @@ export async function* streamResponsesRequest(
   credential?: AdapterCredential,
 ): AsyncGenerator<AdapterChatStreamDelta, void, void> {
   const prepared = await prepareResponsesBody(preset, options, credential, true)
-  const stream = await openPreparedChatStream(
+  yield* streamPreparedChatRequest(
     prepared,
     options,
     { adapterKind: 'openai-responses', stream: true },
     'OpenAI Responses stream has no body',
   )
-  yield* readDecodedChatStream(stream)
 }
 
 export function decodeResponsesResponse(body: string): AdapterChatResponse {
@@ -107,9 +106,8 @@ async function prepareResponsesBody(
   )
   prepared.body.stream = stream
   if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-
   if (options.structuredOutput) {
-    const text = isPlainObject(prepared.body.text) ? { ...prepared.body.text } : {}
+    const text = isRecord(prepared.body.text) ? { ...prepared.body.text } : {}
     text.format = {
       type: 'json_schema',
       name: 'format',
@@ -117,13 +115,12 @@ async function prepareResponsesBody(
       schema: options.structuredOutput.schema,
     }
     prepared.body.text = text
-  } else if (isPlainObject(prepared.body.text)) {
+  } else if (isRecord(prepared.body.text)) {
     const text = { ...prepared.body.text }
     delete text.format
     if (Object.keys(text).length > 0) prepared.body.text = text
     else delete prepared.body.text
   }
-
   if (options.tools?.length) {
     prepared.body.tools = options.tools.map(toWireTool)
   } else {
@@ -155,19 +152,10 @@ function toInputItems(
   supportsPromptCacheBreakpoints = false,
   imageDetail: OpenAiImageDetail = 'auto',
 ): WireInputItem[] {
-  if (message.role === 'assistant' && Array.isArray(message.providerEcho)) {
-    return message.providerEcho.filter(isPlainObject)
-  }
+  if (message.role === 'assistant' && Array.isArray(message.providerEcho)) return message.providerEcho.filter(isRecord)
   if (message.role === 'tool') {
-    return [
-      {
-        type: 'function_call_output',
-        call_id: message.toolCallId ?? '',
-        output: message.content,
-      },
-    ]
+    return [{ type: 'function_call_output', call_id: message.toolCallId ?? '', output: message.content }]
   }
-
   const items: WireInputItem[] = []
   if (message.content || !message.toolCalls?.length) {
     const content =
@@ -212,9 +200,7 @@ function toUserContent(
   for (const image of images) {
     content.push({ type: 'input_image', detail: imageDetail, image_url: toDataUrl(image) })
   }
-  if (cachePoint && content.length > 0) {
-    content[content.length - 1].prompt_cache_breakpoint = { mode: 'explicit' }
-  }
+  if (cachePoint && content.length > 0) content[content.length - 1].prompt_cache_breakpoint = { mode: 'explicit' }
   return content
 }
 
@@ -229,20 +215,19 @@ function toDataUrl(image: AdapterImagePart): string {
 }
 
 function parseResponsesResponse(raw: unknown): AdapterChatResponse {
-  if (!isPlainObject(raw)) throw new ModelPresetAdapterError('parse', 'OpenAI Responses response is not an object')
+  if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'OpenAI Responses response is not an object')
   const output = raw.output
   if (!Array.isArray(output)) {
     throw new ModelPresetAdapterError('parse', 'OpenAI Responses response has no output array')
   }
-
   let text = ''
   const toolCalls: AdapterToolCall[] = []
   const reasoning: AdapterReasoningPart[] = []
   for (const item of output) {
-    if (!isPlainObject(item)) continue
+    if (!isRecord(item)) continue
     if (item.type === 'message' && Array.isArray(item.content)) {
       for (const part of item.content) {
-        if (isPlainObject(part) && part.type === 'output_text' && typeof part.text === 'string') text += part.text
+        if (isRecord(part) && part.type === 'output_text' && typeof part.text === 'string') text += part.text
       }
     } else if (item.type === 'function_call' && typeof item.name === 'string') {
       toolCalls.push({
@@ -252,7 +237,7 @@ function parseResponsesResponse(raw: unknown): AdapterChatResponse {
       })
     } else if (item.type === 'reasoning' && Array.isArray(item.summary)) {
       const summary = item.summary
-        .filter(isPlainObject)
+        .filter(isRecord)
         .map(part => (typeof part.text === 'string' ? part.text : ''))
         .join('')
       if (summary) reasoning.push({ text: summary })
@@ -269,17 +254,15 @@ function parseResponsesResponse(raw: unknown): AdapterChatResponse {
 }
 
 export function parseResponsesStreamEvent(raw: unknown): AdapterChatStreamDelta | null {
-  if (!isPlainObject(raw) || typeof raw.type !== 'string') return null
-  if (raw.type === 'response.output_text.delta' && typeof raw.delta === 'string') {
-    return { textDelta: raw.delta }
-  }
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null
+  if (raw.type === 'response.output_text.delta' && typeof raw.delta === 'string') return { textDelta: raw.delta }
   if (raw.type === 'response.reasoning_summary_text.delta' && typeof raw.delta === 'string') {
     return { textDelta: '', reasoningDelta: raw.delta }
   }
-  if (raw.type === 'response.completed' && isPlainObject(raw.response)) {
+  if (raw.type === 'response.completed' && isRecord(raw.response)) {
     const hasToolCalls =
       Array.isArray(raw.response.output) &&
-      raw.response.output.some(item => isPlainObject(item) && item.type === 'function_call')
+      raw.response.output.some(item => isRecord(item) && item.type === 'function_call')
     return {
       textDelta: '',
       finishReason: hasToolCalls
@@ -291,23 +274,19 @@ export function parseResponsesStreamEvent(raw: unknown): AdapterChatStreamDelta 
     }
   }
   if (raw.type === 'error' || raw.type === 'response.failed') {
-    const error = raw.type === 'response.failed' && isPlainObject(raw.response) ? raw.response.error : raw.error
+    const error = raw.type === 'response.failed' && isRecord(raw.response) ? raw.response.error : raw.error
     throw normalizeProviderStreamError(error, 'OpenAI Responses stream failed')
   }
   return null
 }
 
 function parseUsage(raw: unknown): AdapterUsage | undefined {
-  if (!isPlainObject(raw)) return undefined
+  if (!isRecord(raw)) return undefined
   const usage: AdapterUsage = {}
   if (typeof raw.input_tokens === 'number') usage.promptTokens = raw.input_tokens
   if (typeof raw.output_tokens === 'number') usage.completionTokens = raw.output_tokens
   if (typeof raw.total_tokens === 'number') usage.totalTokens = raw.total_tokens
   const details = raw.input_tokens_details
-  if (isPlainObject(details) && typeof details.cached_tokens === 'number') usage.cachedTokens = details.cached_tokens
+  if (isRecord(details) && typeof details.cached_tokens === 'number') usage.cachedTokens = details.cached_tokens
   return Object.keys(usage).length ? usage : undefined
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

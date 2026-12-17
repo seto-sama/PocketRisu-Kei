@@ -1,3 +1,4 @@
+import { isRecord } from '../../util/isRecord.ts'
 import { beginGeminiCacheTurn, type GeminiCacheTurn } from '../cache/geminiCacheWiring.ts'
 import type { ModelPreset } from '../types.ts'
 import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
@@ -18,7 +19,7 @@ import type {
   AdapterToolDef,
   AdapterUsage,
 } from './types.ts'
-import { resolveWireModelId } from './wireInvariants.ts'
+import { collectSystemAndChat, resolveWireModelId } from './wireInvariants.ts'
 import { restoreGeminiParts } from './thoughtSignatures.ts'
 import {
   hasCustomFlag,
@@ -29,7 +30,6 @@ import {
   resolveCustomGeminiEndpoint,
   resolveCustomReasoningEffort,
 } from './customPreset.ts'
-
 export interface GeminiPart {
   text?: string
   thought?: boolean
@@ -38,12 +38,10 @@ export interface GeminiPart {
   functionCall?: { id?: string; name: string; args: unknown }
   functionResponse?: { id?: string; name: string; response: unknown }
 }
-
 interface GeminiContent {
   role: 'user' | 'model'
   parts: GeminiPart[]
 }
-
 interface GeminiPreparedRequest extends AdapterPreparedRequest {
   modelId: string
   cacheBoundary: number | null
@@ -88,9 +86,7 @@ export async function* streamGoogleChatRequest(
   const prepared = await prepareGeminiBody(preset, options, credential, true)
   const cacheTurn = beginCacheTurn(prepared, options, credential)
   const response = await sendGeminiRequest(prepared, options, cacheTurn, true)
-  if (!response.body) {
-    throw new ModelPresetAdapterError('parse', 'Gemini stream response has no body')
-  }
+  if (!response.body) throw new ModelPresetAdapterError('parse', 'Gemini stream response has no body')
 
   // Finish caching only after the stream completes, using its final usage.
   let lastUsage: AdapterUsage | undefined
@@ -141,18 +137,12 @@ export async function* decodeGeminiStream(
   try {
     for await (const event of parseSseStream(stream)) {
       if (event.data.length === 0) continue
-      let raw: unknown
-      try {
-        raw = JSON.parse(event.data)
-      } catch (err) {
-        throw new ModelPresetAdapterError('parse', 'Failed to parse Gemini stream chunk JSON', { cause: err })
-      }
+      const raw = parseResponseJson(event.data, 'Failed to parse Gemini stream chunk JSON')
       onRaw?.(raw)
       const delta = parseGeminiStreamDelta(raw)
       if (delta) yield delta
     }
   } catch (err) {
-    if (err instanceof ModelPresetAdapterError) throw err
     throw normalizeFetchError(err)
   }
 }
@@ -180,16 +170,13 @@ async function prepareGeminiBody(
   // Prompt structure and the URL model come from the request, overriding customBody.
   const modelId = resolveWireModelId(preset, { vendorName: 'Google Gemini' })
   delete prepared.body.model
-
   const { system, chat, systemCachePoint } = collectSystemAndChat(options.messages)
   const { contents, cacheBoundary } = toGeminiContents(chat)
   // Boundary 0 caches only systemInstruction; a chat cache point covers a larger prefix.
   const resolvedBoundary = cacheBoundary ?? (systemCachePoint ? 0 : null)
   delete prepared.body.systemInstruction
   delete prepared.body.contents
-  if (system.length > 0) {
-    prepared.body.systemInstruction = { parts: [{ text: system }] }
-  }
+  if (system.length > 0) prepared.body.systemInstruction = { parts: [{ text: system }] }
   prepared.body.contents = contents
   if (options.tools && options.tools.length > 0) {
     prepared.body.tools = [{ functionDeclarations: options.tools.map(toGeminiFunctionDeclaration) }]
@@ -198,7 +185,7 @@ async function prepareGeminiBody(
     delete prepared.body.tools
     delete prepared.body.toolConfig
   }
-  const generationConfig = isPlainObject(prepared.body.generationConfig) ? { ...prepared.body.generationConfig } : {}
+  const generationConfig = isRecord(prepared.body.generationConfig) ? { ...prepared.body.generationConfig } : {}
   applyVisionQuality(generationConfig, preset)
   if (options.structuredOutput) {
     generationConfig.responseMimeType = 'application/json'
@@ -211,7 +198,6 @@ async function prepareGeminiBody(
   applyResponseModalities(generationConfig, preset)
   if (Object.keys(generationConfig).length > 0) prepared.body.generationConfig = generationConfig
   else delete prepared.body.generationConfig
-
   const customEndpoint = resolveCustomGeminiEndpoint(preset, prepared.url, modelId, stream)
   if (customEndpoint) {
     prepared.url = customEndpoint
@@ -223,13 +209,12 @@ async function prepareGeminiBody(
 }
 
 function applyIncludeThoughts(generationConfig: Record<string, unknown>, preset: ModelPreset): void {
-  const thinkingConfig = isPlainObject(generationConfig.thinkingConfig) ? { ...generationConfig.thinkingConfig } : {}
+  const thinkingConfig = isRecord(generationConfig.thinkingConfig) ? { ...generationConfig.thinkingConfig } : {}
   const hasStandardThinking = thinkingConfig.thinkingLevel !== undefined || thinkingConfig.thinkingBudget !== undefined
   const shouldInclude = isCustomPreset(preset)
     ? resolveCustomReasoningEffort(preset) !== undefined || hasCustomFlag(preset, 'geminiIncludeThoughts')
     : hasStandardThinking
   if (!shouldInclude) return
-
   thinkingConfig.includeThoughts = true
   generationConfig.thinkingConfig = thinkingConfig
 }
@@ -238,7 +223,6 @@ function applyResponseModalities(generationConfig: Record<string, unknown>, pres
   const imageOutput = hasPresetImageOutput(preset)
   const audioOutput = hasPresetFlag(preset, 'hasAudioOutput')
   if (!imageOutput && !audioOutput) return
-
   generationConfig.responseModalities = imageOutput
     ? hasFixedImageOutput(preset)
       ? ['IMAGE']
@@ -260,35 +244,12 @@ function toGeminiFunctionDeclaration(tool: AdapterToolDef): Record<string, unkno
   return { name: tool.name, description: tool.description, parameters: tool.parameters }
 }
 
-function collectSystemAndChat(messages: AdapterChatMessage[]): {
-  system: string
-  chat: AdapterChatMessage[]
-  systemCachePoint: boolean
-} {
-  const systems: string[] = []
-  const chat: AdapterChatMessage[] = []
-  let systemCachePoint = false
-  for (const message of messages) {
-    if (message.role === 'system') {
-      systems.push(message.content)
-      if (message.cachePoint) systemCachePoint = true
-    } else {
-      chat.push(message)
-    }
-  }
-  return { system: systems.join('\n\n'), chat, systemCachePoint }
-}
-
 // Track boundaries after grouping tool results so caching preserves the marked message.
-function toGeminiContents(chat: AdapterChatMessage[]): {
-  contents: GeminiContent[]
-  cacheBoundary: number | null
-} {
+function toGeminiContents(chat: AdapterChatMessage[]): { contents: GeminiContent[]; cacheBoundary: number | null } {
   const out: GeminiContent[] = []
   let pendingFnResponses: GeminiPart[] = []
   let cacheBoundary: number | null = null
   let pendingCachePoint = false
-
   const flush = () => {
     if (pendingFnResponses.length > 0) {
       out.push({ role: 'user', parts: pendingFnResponses })
@@ -299,7 +260,6 @@ function toGeminiContents(chat: AdapterChatMessage[]): {
       }
     }
   }
-
   for (const message of chat) {
     if (message.role === 'tool') {
       const functionResponse: NonNullable<GeminiPart['functionResponse']> = {
@@ -348,13 +308,9 @@ function toUserParts(message: AdapterChatMessage): GeminiPart[] {
 function toModelParts(message: AdapterChatMessage): GeminiPart[] {
   const parts: GeminiPart[] = []
   for (const part of message.reasoning ?? []) {
-    if (part.text !== undefined) {
-      parts.push({ text: part.text, thought: true, thoughtSignature: part.signature })
-    }
+    if (part.text !== undefined) parts.push({ text: part.text, thought: true, thoughtSignature: part.signature })
   }
-  if (message.content.length > 0) {
-    parts.push({ text: message.content })
-  }
+  if (message.content.length > 0) parts.push({ text: message.content })
   for (const call of message.toolCalls ?? []) {
     const functionCall: NonNullable<GeminiPart['functionCall']> = {
       name: call.name,
@@ -379,9 +335,7 @@ function parseToolArgs(args: string): unknown {
 }
 
 export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
-  if (!isPlainObject(raw)) {
-    throw new ModelPresetAdapterError('parse', 'Gemini response is not an object')
-  }
+  if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'Gemini response is not an object')
   const candidates = raw['candidates']
   if (!Array.isArray(candidates) || candidates.length === 0) {
     // Prompt blocks must not be retried as malformed responses.
@@ -389,13 +343,11 @@ export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
     throw new ModelPresetAdapterError('parse', 'Gemini response has no candidates')
   }
   const first = candidates[0]
-  if (!isPlainObject(first)) {
-    throw new ModelPresetAdapterError('parse', 'First Gemini candidate is not an object')
-  }
+  if (!isRecord(first)) throw new ModelPresetAdapterError('parse', 'First Gemini candidate is not an object')
   const parsed = parseGeminiParts(first['content'])
   const finishReason = typeof first['finishReason'] === 'string' ? (first['finishReason'] as string) : undefined
   const echoParts =
-    isPlainObject(first['content']) && Array.isArray((first['content'] as Record<string, unknown>)['parts'])
+    isRecord(first['content']) && Array.isArray((first['content'] as Record<string, unknown>)['parts'])
       ? (first['content'] as Record<string, unknown>)['parts']
       : undefined
   return {
@@ -420,12 +372,12 @@ function parseGeminiParts(content: unknown): {
   const toolCalls: AdapterToolCall[] = []
   const reasoning: AdapterReasoningPart[] = []
   const media: AdapterGeneratedMedia[] = []
-  if (isPlainObject(content) && Array.isArray(content['parts'])) {
+  if (isRecord(content) && Array.isArray(content['parts'])) {
     for (const part of content['parts']) {
-      if (!isPlainObject(part)) continue
+      if (!isRecord(part)) continue
       const signature = typeof part['thoughtSignature'] === 'string' ? (part['thoughtSignature'] as string) : undefined
       const fn = part['functionCall']
-      if (isPlainObject(fn) && typeof fn['name'] === 'string') {
+      if (isRecord(fn) && typeof fn['name'] === 'string') {
         toolCalls.push({
           // Missing provider IDs use name matching; storage assigns its own ID.
           id: typeof fn['id'] === 'string' ? (fn['id'] as string) : '',
@@ -435,7 +387,7 @@ function parseGeminiParts(content: unknown): {
         })
       } else if (part['thought'] === true && typeof part['text'] === 'string') {
         reasoning.push({ text: part['text'] as string, signature })
-      } else if (isPlainObject(part['inlineData'])) {
+      } else if (isRecord(part['inlineData'])) {
         const inlineData = part['inlineData'] as Record<string, unknown>
         const mime = inlineData['mimeType']
         const data = inlineData['data']
@@ -450,29 +402,25 @@ function parseGeminiParts(content: unknown): {
             base64: data,
           })
         }
-      } else if (typeof part['text'] === 'string') {
-        text.push(part['text'] as string)
-      }
+      } else if (typeof part['text'] === 'string') text.push(part['text'] as string)
     }
   }
   return { text: text.join(''), toolCalls, reasoning, media }
 }
 
 export function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | null {
-  if (!isPlainObject(raw)) return null
+  if (!isRecord(raw)) return null
   throwIfPromptBlocked(raw['promptFeedback'])
   const candidates = raw['candidates']
   let textDelta = ''
   let reasoningDelta = ''
   let finishReason: string | undefined
-  if (Array.isArray(candidates) && candidates.length > 0 && isPlainObject(candidates[0])) {
+  if (Array.isArray(candidates) && candidates.length > 0 && isRecord(candidates[0])) {
     const first = candidates[0] as Record<string, unknown>
     const split = splitStreamParts(first['content'])
     textDelta = split.text
     reasoningDelta = split.reasoning
-    if (typeof first['finishReason'] === 'string') {
-      finishReason = first['finishReason'] as string
-    }
+    if (typeof first['finishReason'] === 'string') finishReason = first['finishReason'] as string
   }
   const usage = parseGeminiUsage(raw['usageMetadata'])
   if (textDelta.length === 0 && reasoningDelta.length === 0 && finishReason === undefined && usage === undefined) {
@@ -482,27 +430,24 @@ export function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | n
 }
 
 function throwIfPromptBlocked(feedback: unknown): void {
-  if (!isPlainObject(feedback)) return
+  if (!isRecord(feedback)) return
   const reason = feedback['blockReason']
   if (typeof reason !== 'string' || reason.length === 0) return
   const message =
     typeof feedback['blockReasonMessage'] === 'string' && (feedback['blockReasonMessage'] as string).length > 0
       ? (feedback['blockReasonMessage'] as string)
       : reason
-  throw new ModelPresetAdapterError('invalid-request', `Gemini blocked the prompt: ${message}`, {
-    retryable: false,
-    fallbackEligible: false,
-  })
+  throw new ModelPresetAdapterError('invalid-request', `Gemini blocked the prompt: ${message}`)
 }
 
 function splitStreamParts(content: unknown): { text: string; reasoning: string } {
-  if (!isPlainObject(content)) return { text: '', reasoning: '' }
+  if (!isRecord(content)) return { text: '', reasoning: '' }
   const parts = content['parts']
   if (!Array.isArray(parts)) return { text: '', reasoning: '' }
   let text = ''
   let reasoning = ''
   for (const part of parts) {
-    if (!isPlainObject(part) || typeof part['text'] !== 'string') continue
+    if (!isRecord(part) || typeof part['text'] !== 'string') continue
     if (part['thought'] === true) reasoning += part['text'] as string
     else text += part['text'] as string
   }
@@ -510,20 +455,12 @@ function splitStreamParts(content: unknown): { text: string; reasoning: string }
 }
 
 function parseGeminiUsage(raw: unknown): AdapterUsage | undefined {
-  if (!isPlainObject(raw)) return undefined
+  if (!isRecord(raw)) return undefined
   const usage: AdapterUsage = {}
-  if (typeof raw['promptTokenCount'] === 'number') {
-    usage.promptTokens = raw['promptTokenCount'] as number
-  }
-  if (typeof raw['candidatesTokenCount'] === 'number') {
-    usage.completionTokens = raw['candidatesTokenCount'] as number
-  }
-  if (typeof raw['totalTokenCount'] === 'number') {
-    usage.totalTokens = raw['totalTokenCount'] as number
-  }
-  if (typeof raw['cachedContentTokenCount'] === 'number') {
-    usage.cachedTokens = raw['cachedContentTokenCount'] as number
-  }
+  if (typeof raw['promptTokenCount'] === 'number') usage.promptTokens = raw['promptTokenCount'] as number
+  if (typeof raw['candidatesTokenCount'] === 'number') usage.completionTokens = raw['candidatesTokenCount'] as number
+  if (typeof raw['totalTokenCount'] === 'number') usage.totalTokens = raw['totalTokenCount'] as number
+  if (typeof raw['cachedContentTokenCount'] === 'number') usage.cachedTokens = raw['cachedContentTokenCount'] as number
   if (
     usage.promptTokens === undefined &&
     usage.completionTokens === undefined &&
@@ -533,8 +470,4 @@ function parseGeminiUsage(raw: unknown): AdapterUsage | undefined {
     return undefined
   }
   return usage
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

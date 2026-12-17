@@ -36,7 +36,6 @@ describe('OpenAI Responses Vision Quality', () => {
       },
       { apiKey: 'sk-test' },
     )
-
     const input = prepared.body.input as Array<Record<string, unknown>>
     expect(input[0].content).toEqual([
       { type: 'input_text', text: 'inspect' },
@@ -84,13 +83,11 @@ describe('OpenAI Responses Vision Quality', () => {
       max_completion_tokens: 2048,
       reasoning_effort: 'high',
     }
-
     const prepared = await previewResponsesRequest(
       dynamic,
       { messages: [{ role: 'user', content: 'hello' }] },
       { apiKey: 'sk-test' },
     )
-
     expect(prepared.url).toBe('https://gateway.test/v1/responses')
     expect(prepared.body.max_output_tokens).toBe(2048)
     expect(prepared.body.reasoning).toEqual({ effort: 'high' })
@@ -128,13 +125,11 @@ describe('OpenAI Responses Vision Quality', () => {
       ],
     }
     dynamic.userValues = { bedrockRegion: 'ap-northeast-2' }
-
     const prepared = await previewResponsesRequest(
       dynamic,
       { messages: [{ role: 'user', content: 'hello' }] },
       { apiKey: 'bedrock-api-key' },
     )
-
     expect(prepared.url).toBe('https://bedrock-mantle.ap-northeast-2.api.aws/openai/v1/responses')
     expect(prepared.headers.Authorization).toBe('Bearer bedrock-api-key')
     expect(prepared.body.model).toBe('xai.grok-4.3')

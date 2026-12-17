@@ -55,7 +55,6 @@ const { createTranslatorPreset } = await import('../translator/presets')
 const { createHypaV3Preset } = await import('../process/memory/hypav3Preset')
 const { IMAGE_STYLE_PRESET_MODULE_NAMESPACE, listImageStylePresets } = await import('../imageGeneration/stylePresets')
 type Kind = Parameters<typeof exportPreset>[0]
-
 const imageSettings = {
   sdProvider: 'novelai',
   NAIApiKey: 'secret-key',
@@ -69,7 +68,6 @@ const imageSettings = {
   comfyConfig: { workflow: '{}', timeout: 30 },
 }
 const styleContent = 'Lead in\n\n[Binding]\ngen-1\n\n[Positive]\nsoft light\n\n[Negative]\nblurry'
-
 interface Case {
   seed: () => Record<string, unknown>
   list: (db: any) => any[]
@@ -270,11 +268,9 @@ describe('preset transfer', () => {
         type: 'light',
       },
     }
-
     await importPresets('theme', [
       { name: 'pocket_theme.json', data: new TextEncoder().encode(JSON.stringify(pocketRisuTheme)) },
     ])
-
     expect(DBState.db.themePresets[0]).toMatchObject({
       standardChatWidth: 'full',
       colorScheme: {
@@ -298,11 +294,9 @@ describe('preset transfer', () => {
       const { seed, list, expected, extra } = cases[kind]
       DBState.db = reactive(seed()) as any
       const before = $state.snapshot(list(DBState.db))
-
       await exportPreset(kind, 0)
       expect(list(DBState.db)).toEqual(before)
       const file = fileOf(vi.mocked(downloadFile).mock.calls[0])
-
       const imported = await importPresets(kind, [file])
       const items = list(DBState.db)
       expect(items).toHaveLength(before.length + 1)
@@ -317,12 +311,10 @@ describe('preset transfer', () => {
     const { seed, list } = cases[kind]
     DBState.db = reactive(seed()) as any
     const before = $state.snapshot(list(DBState.db))
-
     await exportPreset(kind, 0)
     const { name } = fileOf(vi.mocked(downloadFile).mock.calls[0])
     vi.mocked(notifySuccess).mockClear()
     expect(await importPresets(kind, [{ name, data: new TextEncoder().encode('{}') }])).toBeUndefined()
-
     expect(alertError).toHaveBeenCalledWith(expect.any(Error))
     expect(notifySuccess).not.toHaveBeenCalled()
     expect(list(DBState.db)).toEqual(before)
@@ -333,9 +325,7 @@ describe('preset transfer', () => {
     const error = new Error(`${stage} failed`)
     if (stage === 'encoding') forageStorage.encodeFile.mockRejectedValueOnce(error)
     else vi.mocked(downloadFile).mockRejectedValueOnce(error)
-
     await exportPreset('prompt', 0)
-
     expect(alertError).toHaveBeenCalledWith(error)
     expect(notifySuccess).not.toHaveBeenCalled()
   })

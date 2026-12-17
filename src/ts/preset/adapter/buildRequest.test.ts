@@ -180,14 +180,12 @@ describe('buildPreparedRequest', () => {
     const generatedBodyDefaults = { prompt_cache_key: 'automatic-key' }
     const preset = makePreset()
     const request = () => buildPreparedRequest({ preset, credential, generatedBodyDefaults })
-
     expect(request().body.prompt_cache_key).toBe('automatic-key')
     preset.customBody = { prompt_cache_key: 'custom-key' }
     expect(request().body.prompt_cache_key).toBe('custom-key')
     preset.additionalParamsText = 'prompt_cache_key={{none}}'
     expect(request().body).not.toHaveProperty('prompt_cache_key')
   })
-
   const budgetField: RegistryFieldSchema = {
     key: 'thinkingBudget',
     type: 'integer',
@@ -291,16 +289,10 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
       'X-Vertex-AI-LLM-Shared-Request-Type': 'flex',
     })
   })
-
   const globalGemini =
     'https://aiplatform.googleapis.com/v1/projects/sa-project/locations/global/publishers/google/models'
   const customUrl = 'https://custom.example/v1/projects/over/locations/global/publishers/google/models'
-  test.each<{
-    kind: VertexKind
-    values: Record<string, unknown>
-    location?: string
-    url: string
-  }>([
+  test.each<{ kind: VertexKind; values: Record<string, unknown>; location?: string; url: string }>([
     {
       kind: 'vertex-openai',
       values: {},

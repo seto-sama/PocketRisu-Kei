@@ -50,7 +50,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('routes an OpenAI-compatible model with bearer authentication', () => {
     const { registry, snapshot } = buildDemoSnapshot()
-
     expect(registry.registries).toHaveProperty(MODELS_DEV_REGISTRY_ID)
     expect(snapshot).toMatchObject({
       adapterKind: 'openai-compatible',
@@ -64,7 +63,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('maps model capabilities and published token limits', () => {
     const { snapshot } = buildDemoSnapshot()
-
     expect(snapshot.capabilities).toEqual(expect.arrayContaining(['streaming', 'vision', 'tools', 'json', 'reasoning']))
     expect(snapshot.limits).toMatchObject({
       known: true,
@@ -80,7 +78,6 @@ describe('buildModelsDevRegistry', () => {
   test('exposes supported generation controls once', () => {
     const { snapshot } = buildDemoSnapshot()
     const uiByKey = new Map(snapshot.uiSchema.fields.map(field => [field.key, field]))
-
     expect(uiByKey.get('apiKey')).toMatchObject({
       widget: 'secret',
       visibility: 'info',
@@ -108,7 +105,6 @@ describe('buildModelsDevRegistry', () => {
   test('keeps release metadata out of the human description', () => {
     const { registry } = buildDemoSnapshot()
     const profile = registry.registries[MODELS_DEV_REGISTRY_ID]?.profiles?.['demo:chat']
-
     expect(profile).toMatchObject({ modelReleaseDate: '2026-01-01' })
     expect(profile?.description).not.toContain('Released:')
     expect(profile?.description).not.toContain('Knowledge cutoff:')
@@ -151,7 +147,6 @@ describe('buildModelsDevRegistry', () => {
       `${fixture.providerId}:${fixture.modelId}`,
     )
     const reasoning = snapshot.schema.find(field => field.key === fixture.reasoningKey)
-
     expect(reasoning?.enum?.map(option => option.value)).toEqual(['low', 'high'])
     expect(reasoning?.mapsTo).toEqual({ target: 'body', path: fixture.reasoningPath })
     expect(snapshot.schema.some(field => field.key === 'thinking_tokens')).toBe(false)
@@ -164,7 +159,6 @@ describe('buildModelsDevRegistry', () => {
       models: { 'gemini-pro': model({ id: 'gemini-pro', family: 'gemini' }) },
     })
     const snapshot = resolveSnapshot(buildModelsDevRegistry({ google }), 'google:gemini-pro')
-
     expect(snapshot.schema.find(field => field.key === 'maxOutputTokens')?.mapsTo).toEqual({
       target: 'body',
       path: 'generationConfig.maxOutputTokens',
@@ -189,7 +183,6 @@ describe('buildModelsDevRegistry', () => {
       }),
     })
     const proxied = resolveSnapshot(registry, 'proxy:gemini')
-
     expect(resolveSnapshot(registry, 'google:cached').capabilities).toContain('cache')
     expect(resolveSnapshot(registry, 'google:uncached').capabilities).not.toContain('cache')
     expect(proxied.adapterKind).toBe('google-gemini')
@@ -238,13 +231,11 @@ describe('buildModelsDevRegistry', () => {
       `${fixture.providerId}:${fixture.modelId}`,
     )
     const serviceTier = snapshot.schema.find(field => field.key === 'service_tier')
-
     expect(serviceTier?.enum?.map(option => option.value)).toEqual(fixture.tiers)
     expect(snapshot.uiSchema.fields.find(field => field.key === 'service_tier')).toMatchObject({
       widget: 'select',
       visibility: 'basic',
     })
-
     const prepared = buildPreparedRequest({
       preset: {
         id: 'preset',
@@ -276,7 +267,6 @@ describe('buildModelsDevRegistry', () => {
       buildModelsDevRegistry({ 'google-vertex': vertex }),
       'google-vertex:google/gemini-3.6-flash',
     )
-
     expect(compatible.schema.some(field => field.key === 'service_tier')).toBe(false)
     expect(vertexSnapshot.schema.find(field => field.key === 'service_tier')).toMatchObject({
       enum: [
@@ -302,7 +292,6 @@ describe('buildModelsDevRegistry', () => {
       },
     })
     const snapshot = resolveSnapshot(buildModelsDevRegistry({ deepseek }), 'deepseek:opaque-reasoner')
-
     expect(
       ['customFlag_deepSeekThinkingInput', 'customFlag_deepSeekThinkingOutput'].map(
         key => snapshot.schema.find(field => field.key === key)?.default,
@@ -334,7 +323,6 @@ describe('buildModelsDevRegistry', () => {
       buildModelsDevRegistry({ 'reasoning-provider': reasoningProvider }),
       'reasoning-provider:reasoner',
     )
-
     expect(
       snapshot.schema.some(
         field => field.key === 'customFlag_deepSeekThinkingInput' || field.key === 'customFlag_deepSeekThinkingOutput',
@@ -359,7 +347,6 @@ describe('buildModelsDevRegistry', () => {
       },
     })
     const snapshot = resolveSnapshot(buildModelsDevRegistry({ google }), 'google:gemini-media')
-
     expect(
       ['customFlag_hasAudioInput', 'customFlag_hasAudioOutput', 'customFlag_hasVideoInput'].map(
         key => snapshot.schema.find(field => field.key === key)?.default,
@@ -384,7 +371,6 @@ describe('buildModelsDevRegistry', () => {
       },
     })
     const snapshot = resolveSnapshot(buildModelsDevRegistry({ openai }), 'openai:gpt-image-2')
-
     expect(snapshot.endpoint.url).toBe('https://api.openai.com/v1/images/generations')
     expect(snapshot.schema.some(field => field.key === 'customFlag_hasImageOutput')).toBe(false)
     expect(snapshot.capabilities).toContain('image-output')
@@ -407,7 +393,6 @@ describe('buildModelsDevRegistry', () => {
       buildModelsDevRegistry({ 'hosted-models': hosted }),
       'hosted-models:opaque-reasoner',
     )
-
     expect(snapshot.schema.some(field => field.key === 'customFlag_deepSeekThinkingInput')).toBe(false)
     expect(snapshot.schema.find(field => field.key === 'customFlag_deepSeekThinkingOutput')).toMatchObject({
       type: 'boolean',
@@ -430,7 +415,6 @@ describe('buildModelsDevRegistry', () => {
       }),
     }
     const profile = buildModelsDevRegistry(catalog).registries[MODELS_DEV_REGISTRY_ID]?.profiles?.['demo:chat']
-
     expect(profile).toMatchObject({
       modelReleaseDate: '2026-01-01',
       knowledgeCutoff: '2025-12',
@@ -465,7 +449,6 @@ describe('buildModelsDevRegistry', () => {
   test('adds a Completions/Responses selector only to GPT-family models', () => {
     const { gpt, claude } = buildGatewayFamilySnapshots()
     const mode = gpt.schema.find(field => field.key === 'openaiApiMode')
-
     expect(mode).toMatchObject({
       default: 'completions',
       labelKey: 'modelPresetRequestFormat',
@@ -481,7 +464,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('adds supported verbosity controls to GPT-family models', () => {
     const { gpt } = buildGatewayFamilySnapshots()
-
     expect(gpt.schema.find(field => field.key === 'verbosity')?.enum?.map(option => option.value)).toEqual([
       'low',
       'medium',
@@ -510,7 +492,6 @@ describe('buildModelsDevRegistry', () => {
       }),
     }
     const snapshot = resolveSnapshot(buildModelsDevRegistry(catalog), 'demo:chat')
-
     expect(snapshot.adapterKind).toBe('openai-responses')
     expect(snapshot.endpoint.url).toBe('https://api.demo.test/v1/responses')
     expect(snapshot.schema.find(field => field.key === 'max_output_tokens')?.mapsTo).toEqual({
@@ -531,7 +512,6 @@ describe('buildModelsDevRegistry', () => {
       models: { 'gpt-6': model({ id: 'gpt-6', family: 'gpt' }) },
     })
     const snapshot = resolveSnapshot(buildModelsDevRegistry({ openai }), 'openai:gpt-6')
-
     expect(snapshot.schema.find(field => field.key === 'prompt_cache_mode')).toMatchObject({
       default: 'implicit',
       enum: [{ value: 'implicit' }, { value: 'explicit' }],
@@ -551,7 +531,6 @@ describe('buildModelsDevRegistry', () => {
       models: { 'gpt-5-mini': model({ id: 'gpt-5-mini', name: 'GPT-5 Mini' }) },
     })
     const entry = buildModelsDevRegistry({ 'github-copilot': privateProvider }).registries[MODELS_DEV_REGISTRY_ID]
-
     expect(entry?.baseProviders).toEqual({})
     expect(entry?.profiles).toEqual({})
   })
@@ -573,7 +552,6 @@ describe('buildModelsDevRegistry', () => {
       buildModelsDevRegistry({ 'google-vertex': vertex }),
       'google-vertex:google/gemini-2.5-pro',
     )
-
     expect(snapshot.adapterKind).toBe('google-gemini')
     expect(snapshot.endpoint.kind).toBe('vertex-gemini')
     expect(snapshot.auth.kind).toBe('google-service-account')
@@ -603,7 +581,6 @@ describe('buildModelsDevRegistry', () => {
       models: { 'google/gemini': model({ id: 'google/gemini', name: 'Gemini' }) },
     })
     const entry = buildModelsDevRegistry({ google, 'google-vertex': vertex }).registries[MODELS_DEV_REGISTRY_ID]
-
     expect(entry?.baseProviders?.google?.displayName).toBe('Google AI Studio')
     expect(entry?.baseProviders?.['google-vertex']?.displayName).toBe('Google Vertex AI')
   })
@@ -647,7 +624,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('builds native Amazon Bedrock Converse models with regional auth', () => {
     const { native, profileCount, expectedProfileCount } = buildBedrockSnapshots()
-
     expect(profileCount).toBe(expectedProfileCount)
     expect(native.adapterKind).toBe('amazon-bedrock')
     expect(native.endpoint).toEqual({ kind: 'amazon-bedrock' })
@@ -668,7 +644,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('builds Amazon Bedrock Mantle models on the Responses wire format', () => {
     const { mantle } = buildBedrockSnapshots()
-
     expect(mantle.adapterKind).toBe('openai-responses')
     expect(mantle.endpoint).toEqual({
       kind: 'amazon-bedrock-mantle',
@@ -697,7 +672,6 @@ describe('buildModelsDevRegistry', () => {
     const registry = buildModelsDevRegistry({ 'cloudflare-workers-ai': workers })
     const profiles = registry.registries[MODELS_DEV_REGISTRY_ID]?.profiles ?? {}
     const snapshot = resolveSnapshot(registry, 'cloudflare-workers-ai:@cf/meta/llama')
-
     expect(Object.keys(profiles)).toHaveLength(2)
     expect(snapshot.adapterKind).toBe('openai-compatible')
     expect(snapshot.endpoint).toEqual({
@@ -752,7 +726,6 @@ describe('buildModelsDevRegistry', () => {
 
   test('routes Anthropic AI Gateway models through the Messages format', () => {
     const claude = buildCloudflareGatewaySnapshot('anthropic/claude-opus-4-8')
-
     expect(claude.adapterKind).toBe('anthropic-messages')
     expect(claude.endpoint).toEqual({ kind: 'cloudflare-ai', path: 'messages' })
     expect(claude.auth).toEqual({ kind: 'bearer', fields: ['cloudflareApiToken'] })
@@ -767,7 +740,6 @@ describe('buildModelsDevRegistry', () => {
     'routes %s AI Gateway models through the Responses format',
     modelId => {
       const snapshot = buildCloudflareGatewaySnapshot(modelId)
-
       expect(snapshot.endpoint).toEqual({ kind: 'cloudflare-ai', path: 'responses' })
       expect(snapshot.adapterKind).toBe('openai-responses')
       expect(snapshot.schema.find(field => field.key === 'openaiApiMode')).toMatchObject({
@@ -815,23 +787,11 @@ describe('buildModelsDevRegistry', () => {
         models: { speech: model({ id: 'speech', modalities: { input: ['text'], output: ['audio'] } }) },
       }),
     ],
-    [
-      'local endpoint',
-      'local',
-      provider({
-        id: 'local',
-        api: 'http://localhost:11434/v1',
-        models: { chat: model() },
-      }),
-    ],
+    ['local endpoint', 'local', provider({ id: 'local', api: 'http://localhost:11434/v1', models: { chat: model() } })],
     [
       'unresolved endpoint template',
       'templated',
-      provider({
-        id: 'templated',
-        api: 'https://${REGION}.example.test/v1',
-        models: { chat: model() },
-      }),
+      provider({ id: 'templated', api: 'https://${REGION}.example.test/v1', models: { chat: model() } }),
     ],
   ] as const)('filters a provider with %s', (_reason, id, entry) => {
     const profiles = buildModelsDevRegistry({ [id]: entry } as ModelsDevCatalog).registries[MODELS_DEV_REGISTRY_ID]
