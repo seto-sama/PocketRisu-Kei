@@ -40,31 +40,32 @@
   import SortableList from '../UI/components/SortableList.svelte'
   import SettingsSearch from './SettingsSearch.svelte'
   import { normalizeSettingsMenuOrder, settingsMenuKey, SETTINGS_MENU_SEARCH } from 'src/ts/settingsMenuOrder'
-  import { SettingsRoute, type SettingsRouteValue } from 'src/ts/routing'
+  import { SettingsRoute } from 'src/ts/routing'
+  import { settingsPages, type SettingsPage } from 'src/ts/setting/settingsMap'
   import { mdViewport } from 'src/ts/gui/breakpoints'
 
   let searchOpen = $state(false)
   let suppressMenuClick = $state(false)
 
-  function menuItem(index: SettingsRouteValue, icon: typeof SearchIcon, label: string, page: Component) {
-    return { key: settingsMenuKey(index), index, icon, label, page }
+  function menuItem({ route, label }: SettingsPage, icon: typeof SearchIcon, page: Component) {
+    return { key: settingsMenuKey(route), index: route, icon, label: label(), page }
   }
   const settingsMenuItems = $derived([
     { key: SETTINGS_MENU_SEARCH, index: null, icon: SearchIcon, label: language.searchSettingsButton, page: null },
-    menuItem(SettingsRoute.ModelPreset, FileBoxIcon, language.modelPresetMenu, ModelPresetSettings),
-    menuItem(SettingsRoute.PromptPreset, ScrollTextIcon, language.promptPresetMenu, PromptPresetSettings),
-    menuItem(SettingsRoute.Persona, ContactIcon, language.persona, PersonaSettings),
-    menuItem(SettingsRoute.OtherBots, SailboatIcon, language.otherBots, OtherBotSettings),
-    menuItem(SettingsRoute.Language, LanguagesIcon, language.language, LanguageSettings),
-    menuItem(SettingsRoute.Addons, PackageIcon, language.addons, AddonSettings),
-    menuItem(SettingsRoute.Display, MonitorIcon, language.soundAndDisplay, DisplaySettings),
-    menuItem(SettingsRoute.Accessibility, AccessibilityIcon, language.accessibility, AccessibilitySettings),
-    menuItem(SettingsRoute.Hotkeys, KeyboardIcon, language.hotkey, HotkeySettings),
-    menuItem(SettingsRoute.Advanced, ActivityIcon, language.advancedSettings, AdvancedSettings),
-    menuItem(SettingsRoute.InlayImageGallery, ImageIcon, language.inlayGallery.inlayImageGallery, InlayImageGallery),
-    menuItem(SettingsRoute.RemoteAccess, MonitorSmartphoneIcon, language.connectionManagement, RemoteAccessSettings),
-    menuItem(SettingsRoute.System, ArchiveIcon, language.storageManagement, StorageManagementSettings),
-    menuItem(SettingsRoute.AdminAndStats, CogIcon, language.adminAndStats, AdminStatsSettings),
+    menuItem(settingsPages.modelPreset, FileBoxIcon, ModelPresetSettings),
+    menuItem(settingsPages.promptPreset, ScrollTextIcon, PromptPresetSettings),
+    menuItem(settingsPages.persona, ContactIcon, PersonaSettings),
+    menuItem(settingsPages.otherBots, SailboatIcon, OtherBotSettings),
+    menuItem(settingsPages.language, LanguagesIcon, LanguageSettings),
+    menuItem(settingsPages.addon, PackageIcon, AddonSettings),
+    menuItem(settingsPages.display, MonitorIcon, DisplaySettings),
+    menuItem(settingsPages.accessibility, AccessibilityIcon, AccessibilitySettings),
+    menuItem(settingsPages.hotkey, KeyboardIcon, HotkeySettings),
+    menuItem(settingsPages.advanced, ActivityIcon, AdvancedSettings),
+    menuItem(settingsPages.inlayGallery, ImageIcon, InlayImageGallery),
+    menuItem(settingsPages.remoteAccess, MonitorSmartphoneIcon, RemoteAccessSettings),
+    menuItem(settingsPages.system, ArchiveIcon, StorageManagementSettings),
+    menuItem(settingsPages.adminStats, CogIcon, AdminStatsSettings),
   ])
   const ActivePage = $derived(settingsMenuItems.find(item => item.index === settingsMenu.index)?.page)
   const settingsMenuItemsByKey = $derived(new Map(settingsMenuItems.map(item => [item.key, item])))

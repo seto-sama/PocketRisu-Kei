@@ -25,6 +25,7 @@
   import ApiKeyPoolManager from './ApiKeyPoolManager.svelte'
   import ModelPresetOptions from './ModelPresetOptions.svelte'
   import { language } from 'src/lang'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, settingsMenu, overlayState } from 'src/ts/stores.svelte'
   import { alertConfirm, notifySuccess, notifyWarning } from 'src/ts/alert.svelte'
   import { testModelPreset, type ModelPresetTestResult } from 'src/ts/process/request/request'
@@ -600,11 +601,10 @@
     {/if}
   {:else}
     <SettingTabs
-      tabs={[
-        { label: language.modelPresetTabPresets, value: 0, description: language.help.modelPresetManagerDesc },
-        { label: language.apiKeyManagerMenu, value: 1, description: language.help.apiKeyManagerDesc },
-        { label: language.modelPresetTabOptions, value: 2 },
-      ]}
+      tabs={settingTabs(settingsPages.modelPreset).map((tab, index) => ({
+        ...tab,
+        description: [language.help.modelPresetManagerDesc, language.help.apiKeyManagerDesc][index],
+      }))}
       bind:selected={settingsMenu.modelPresetTab}
     />
 

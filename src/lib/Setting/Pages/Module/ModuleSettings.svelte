@@ -302,6 +302,7 @@
               icon={UploadIcon}
             />
             <IconButton
+              data-setting-id="module.modelBinding"
               className={modelBindingMode ? 'text-primary' : 'text-subtext'}
               title={language.moduleModelBindingEnable}
               onclick={() => {

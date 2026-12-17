@@ -7,7 +7,11 @@
   import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { requestImmediateSave } from 'src/ts/globalApi.svelte'
-  import { modelPresetOtherOptionsItems, modelPresetRegistryOptionsItems } from 'src/ts/setting/modelPresetOptionsData'
+  import {
+    modelPresetBindingItems,
+    modelPresetOtherOptionsItems,
+    modelPresetRegistryOptionsItems,
+  } from 'src/ts/setting/modelPresetOptionsData'
   import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
 
   function ensureDefaultBinding(): ModelBindingSet {
@@ -23,15 +27,6 @@
     return binding
   }
   const defaultBinding = ensureDefaultBinding()
-  const separateAuxItems = [
-    {
-      id: 'modelPreset.defaultBinding.separateAux',
-      type: 'check' as const,
-      labelKey: 'seperateModelsForAxModels',
-      helpKey: 'modelPresetGlobalAuxBindingHelp' as const,
-      bindPath: 'separateAux',
-    },
-  ]
 
   async function overwriteChatBindings(scope: 'main' | 'sub') {
     if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return
@@ -74,7 +69,7 @@
     </div>
     <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.sub} />
   </div>
-  <SettingRenderer items={separateAuxItems} target={defaultBinding} layout="row" hideFirstDivider={false} />
+  <SettingRenderer items={modelPresetBindingItems} target={defaultBinding} layout="row" hideFirstDivider={false} />
   {#if defaultBinding.separateAux}
     {#each [{ label: language.axModelMemory, key: 'memory' as const }, { label: language.axModelTranslate, key: 'translate' as const }, { label: language.axModelOther, key: 'otherAx' as const }] as aux (aux.key)}
       <div class="flex items-center justify-between gap-3 py-3 pl-4 border-t border-darkborderc">

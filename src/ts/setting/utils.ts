@@ -1,10 +1,10 @@
 import { untrack } from 'svelte'
-import type { SettingItem, SettingContext } from './types'
+import type { SettingItem, SettingContext, SettingMeta } from './types'
 import { DBState } from '../stores.svelte'
 import { language } from 'src/lang'
 
-export function getLabel(item: SettingItem): string {
-  const label: unknown = item.labelKey && language[item.labelKey]
+export function getLabel(item: SettingMeta, texts: object = language): string {
+  const label: unknown = item.labelKey?.split('.').reduce((value, key) => value?.[key], texts)
   return typeof label === 'string' && label ? label : (item.fallbackLabel ?? '')
 }
 
@@ -44,7 +44,7 @@ export function setSettingValue(item: SettingItem, newValue: unknown, ctx: Setti
   if (item.onChange) item.onChange(newValue, ctx)
 }
 
-export function checkCondition(item: SettingItem, ctx: SettingContext): boolean {
+export function checkCondition(item: SettingMeta, ctx: SettingContext): boolean {
   if (!item.condition) return true
   return item.condition(ctx)
 }

@@ -137,7 +137,8 @@ export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
     id: 'display.customTextTheme',
     type: 'custom',
     componentId: 'CustomTextThemeEditor',
-    keywords: ['custom', 'text', 'color', 'theme'],
+    labelKey: 'normalText',
+    keywords: ['custom', 'text', 'color', 'theme', 'bold', 'italic', 'quote'],
   },
 ]
 
@@ -366,5 +367,29 @@ export const displayOtherQuoteItems: SettingItem[] = [
     },
     onChange: invalidateDisplay,
     keywords: ['quote', 'single', 'trailing'],
+  },
+]
+
+export const soundVolumeItems: SettingItem[] = [
+  {
+    id: 'sound.messageVolume',
+    type: 'slider',
+    labelKey: 'groupMessageNotification',
+    bindKey: 'messageSoundVolume',
+    options: { min: 0, max: 100, step: 1 },
+  },
+  {
+    id: 'sound.translateVolume',
+    type: 'slider',
+    labelKey: 'groupTranslateNotification',
+    bindKey: 'translateSoundVolume',
+    options: { min: 0, max: 100, step: 1 },
+  },
+  {
+    id: 'sound.ttsVolume',
+    type: 'slider',
+    labelKey: 'ttsVoiceVolume',
+    bindKey: 'ttsVolume',
+    options: { min: 0, max: 100, step: 1 },
   },
 ]

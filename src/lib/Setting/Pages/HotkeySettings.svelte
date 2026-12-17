@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CommandIcon, Grid2x2Icon } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, settingsMenu } from 'src/ts/stores.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import SettingRow from 'src/lib/Setting/Wrappers/SettingRow.svelte'
@@ -142,14 +143,7 @@
 {/snippet}
 
 <SettingPage title={language.hotkey}>
-  <SettingTabs
-    tabs={[
-      { label: language.sectionChatView, value: 0 },
-      { label: language.hotkeyGlobal, value: 1 },
-      { label: language.hotkeyMobile, value: 2 },
-    ]}
-    bind:selected={settingsMenu.hotkey}
-  />
+  <SettingTabs tabs={settingTabs(settingsPages.hotkey)} bind:selected={settingsMenu.hotkey} />
 
   {#if settingsMenu.hotkey === 0}
     <SettingLayout variant="section" title={language.hotkeyChatInput} first>

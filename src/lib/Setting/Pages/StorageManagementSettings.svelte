@@ -4,19 +4,13 @@
   import SystemDashboard from './SystemDashboard.svelte'
   import SystemBackup from './SystemBackup.svelte'
   import PluginStorageViewer from './PluginStorageViewer.svelte'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { settingsMenu } from 'src/ts/stores.svelte'
   import { language } from 'src/lang'
 </script>
 
 <SettingPage title={language.storageManagement}>
-  <SettingTabs
-    tabs={[
-      { label: language.systemDashboard, value: 0 },
-      { label: language.systemBackups, value: 1 },
-      { label: language.pluginStorageTab, value: 2 },
-    ]}
-    bind:selected={settingsMenu.system}
-  />
+  <SettingTabs tabs={settingTabs(settingsPages.system)} bind:selected={settingsMenu.system} />
 
   {#if settingsMenu.system === 0}
     <SystemDashboard />

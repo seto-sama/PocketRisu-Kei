@@ -1,13 +1,5 @@
+import { applyHypaPresetIntegration } from '../storage/database.svelte'
 import type { SettingItem } from './types'
-
-export const promptPresetPromptItems: SettingItem[] = [
-  {
-    id: 'promptPreset.editor',
-    type: 'custom',
-    componentId: 'PromptEditorSection',
-    keywords: ['mainPrompt', 'jailbreak', 'globalNote', 'formatingOrder', 'promptTemplate'],
-  },
-]
 
 /** Parameters stored by a prompt preset and optionally applied to a ModelPreset. */
 export const promptPresetParameterItems: SettingItem[] = [
@@ -101,5 +93,104 @@ export const promptPresetParameterItems: SettingItem[] = [
     bindKey: 'PresensePenalty',
     options: { min: 0, max: 200, multiple: 0.01, fixed: 2, disableable: true, defaultValue: 70 },
     keywords: ['presence', 'penalty'],
+  },
+]
+
+export const promptPresetProcessingItems: SettingItem[] = [
+  {
+    id: 'prompt.systemContentReplacement',
+    type: 'text',
+    labelKey: 'systemContentReplacement',
+    helpKey: 'systemContentReplacement',
+    bindKey: 'systemContentReplacement',
+  },
+  {
+    id: 'prompt.systemRoleReplacement',
+    type: 'select',
+    labelKey: 'systemRoleReplacement',
+    helpKey: 'systemRoleReplacement',
+    bindKey: 'systemRoleReplacement',
+    options: {
+      selectOptions: [
+        { value: 'user', label: 'User' },
+        { value: 'assistant', label: 'Assistant' },
+      ],
+    },
+  },
+  {
+    id: 'prompt.sendChatAsSystem',
+    type: 'check',
+    labelKey: 'presetSendPastChatsAsSystem',
+    helpKey: 'presetSendPastChatsAsSystem',
+    bindPath: 'promptSettings.sendChatAsSystem',
+  },
+]
+
+export const promptPresetCustomItems: SettingItem[] = [
+  {
+    id: 'prompt.moduleIntegration',
+    type: 'text',
+    labelKey: 'moduleIntergration',
+    helpKey: 'moduleIntergration',
+    bindKey: 'moduleIntergration',
+  },
+  {
+    id: 'prompt.hypaIntegration',
+    type: 'text',
+    labelKey: 'hypaPresetIntegration',
+    helpKey: 'hypaPresetIntegration',
+    getValue: db => db.hypaPresetIntegration ?? '',
+    setValue: (db, value: string) => {
+      db.hypaPresetIntegration = value
+      applyHypaPresetIntegration(db)
+    },
+  },
+  {
+    id: 'prompt.customToggle',
+    type: 'textarea',
+    labelKey: 'customPromptTemplateToggle',
+    helpKey: 'customPromptTemplateToggle',
+    bindKey: 'customPromptTemplateToggle',
+  },
+  {
+    id: 'prompt.defaultVariables',
+    type: 'textarea',
+    labelKey: 'defaultVariables',
+    helpKey: 'defaultVariables',
+    bindKey: 'templateDefaultVariables',
+  },
+]
+
+export const promptPresetJsonSchemaItems: SettingItem[] = [
+  {
+    id: 'prompt.jsonEnabled',
+    type: 'check',
+    labelKey: 'presetEnableJsonSchema',
+    helpKey: 'presetEnableJsonSchema',
+    bindKey: 'jsonSchemaEnabled',
+  },
+  {
+    id: 'prompt.jsonStrict',
+    type: 'check',
+    labelKey: 'strictJsonSchema',
+    helpKey: 'strictJsonSchema',
+    bindKey: 'strictJsonSchema',
+    condition: ctx => ctx.db.jsonSchemaEnabled,
+  },
+  {
+    id: 'prompt.jsonSchema',
+    type: 'textarea',
+    labelKey: 'jsonSchema',
+    helpKey: 'jsonSchema',
+    bindKey: 'jsonSchema',
+    condition: ctx => ctx.db.jsonSchemaEnabled,
+  },
+  {
+    id: 'prompt.extractJson',
+    type: 'textarea',
+    labelKey: 'extractJson',
+    helpKey: 'extractJson',
+    bindKey: 'extractJson',
+    condition: ctx => ctx.db.jsonSchemaEnabled,
   },
 ]

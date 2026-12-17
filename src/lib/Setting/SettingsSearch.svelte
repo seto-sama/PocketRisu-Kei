@@ -4,7 +4,7 @@
   import { language } from 'src/lang'
   import Dialog from '../UI/components/Dialog.svelte'
   import { DBState } from 'src/ts/stores.svelte'
-  import { navigateToSearchResult, searchSettings, type SettingSearchResult } from 'src/ts/setting/searchIndex'
+  import { openSetting, searchSettings, type SettingSearchResult } from 'src/ts/setting/searchIndex'
   import type { SettingContext } from 'src/ts/setting/types'
 
   interface Props {
@@ -20,7 +20,7 @@
 
   function select(result: SettingSearchResult) {
     open = false
-    navigateToSearchResult(result)
+    openSetting(result)
   }
 
   function handleKeydown(event: KeyboardEvent) {

@@ -4,6 +4,7 @@
   import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
   import SettingTabs from '../../UI/components/SettingTabs.svelte'
   import { language } from 'src/lang'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, settingsMenu, selIdState } from 'src/ts/stores.svelte'
   import { untrack } from 'svelte'
   import { tokenizePreset } from 'src/ts/process/prompt'
@@ -90,15 +91,7 @@
 </script>
 
 <SettingPage title={embedded ? undefined : language.otherBots}>
-  <SettingTabs
-    tabs={[
-      { label: language.longTermMemory, value: 0 },
-      { label: 'TTS', value: 1 },
-      { label: language.imageGeneration, value: 2 },
-      { label: language.imageSettings.imageReference, value: 3 },
-    ]}
-    bind:selected={settingsMenu.otherBots}
-  />
+  <SettingTabs tabs={settingTabs(settingsPages.otherBots)} bind:selected={settingsMenu.otherBots} />
 
   {#if settingsMenu.otherBots === 0}
     <HypaMemorySettings {maxMemoryRatio} />

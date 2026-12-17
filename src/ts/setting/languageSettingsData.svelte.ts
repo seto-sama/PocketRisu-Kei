@@ -5,7 +5,7 @@ import { sleep } from '../util'
 import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types'
 
 const setting = settingGroup('lang')
-export const languageSettingsItems: SettingItem[] = [
+export const languageAndDisplaySettingsItems: SettingItem[] = [
   {
     id: 'lang.uiLanguage',
     type: 'select',
@@ -64,6 +64,9 @@ export const languageSettingsItems: SettingItem[] = [
     keywords: ['translation', 'source', 'original', 'bilingual'],
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.translateBeforeHTMLFormatting,
   }),
+]
+
+export const translatorConfigurationItems: SettingItem[] = [
   setting('select', 'translatorType', {
     condition: ctx => !!ctx.db.translator,
     options: {
@@ -99,6 +102,9 @@ export const languageSettingsItems: SettingItem[] = [
       ],
     },
   },
+]
+
+export const translationBehaviorItems: SettingItem[] = [
   {
     id: 'lang.autoTranslate',
     type: 'check',
@@ -143,18 +149,3 @@ export const languageSettingsItems: SettingItem[] = [
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'google',
   },
 ]
-
-const languageAndDisplayIds = new Set([
-  'lang.uiLanguage',
-  'lang.translatorLang',
-  'lang.showTranslationLoading',
-  'lang.showTranslationWithSource',
-])
-const translatorConfigurationIds = new Set(['lang.translatorType', 'lang.llmPresets', 'lang.googleSourceLang'])
-export const languageAndDisplaySettingsItems = languageSettingsItems.filter(item => languageAndDisplayIds.has(item.id))
-export const translatorConfigurationItems = languageSettingsItems.filter(item =>
-  translatorConfigurationIds.has(item.id),
-)
-export const translationBehaviorItems = languageSettingsItems.filter(
-  item => !languageAndDisplayIds.has(item.id) && !translatorConfigurationIds.has(item.id),
-)

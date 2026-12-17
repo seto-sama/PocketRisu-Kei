@@ -4,11 +4,13 @@
   import PresetHeader from '../../UI/components/PresetHeader.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import SettingRenderer from '../SettingRenderer.svelte'
+  import SettingSections from '../SettingSections.svelte'
   import PromptSettings from './PromptSettings.svelte'
   import PromptRegexBlock from './PromptPreset/PromptRegexBlock.svelte'
   import { language } from 'src/lang'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, overlayState, settingsMenu } from 'src/ts/stores.svelte'
-  import { promptPresetPromptItems, promptPresetParameterItems } from 'src/ts/setting/promptPresetSettingsData.svelte'
+  import { promptPresetParameterItems } from 'src/ts/setting/promptPresetSettingsData.svelte'
   import type { SettingItem } from 'src/ts/setting/types'
   import { notifyError } from 'src/ts/alert.svelte'
   import { selectSingleImageFile } from 'src/ts/util'
@@ -58,15 +60,7 @@
     activeName={activePreset?.name ?? '—'}
     onManage={() => (overlayState.presetListOpen = true)}
   />
-  <SettingTabs
-    tabs={[
-      { label: language.presetGeneral, value: 0 },
-      { label: language.prompt, value: 1 },
-      { label: language.advancedSettings, value: 2 },
-      { label: language.regexScript, value: 3 },
-    ]}
-    bind:selected={settingsMenu.promptPreset}
-  />
+  <SettingTabs tabs={settingTabs(settingsPages.promptPreset)} bind:selected={settingsMenu.promptPreset} />
 
   {#if settingsMenu.promptPreset === 0}
     <SettingLayout variant="section" title={language.basicInfo} first>
@@ -110,11 +104,9 @@
       <SettingRenderer items={promptPresetParameterItems} layout="row" />
     </SettingLayout>
   {:else if settingsMenu.promptPreset === 1}
-    <SettingRenderer items={promptPresetPromptItems} />
+    <PromptSettings />
   {:else if settingsMenu.promptPreset === 2}
-    <SettingLayout variant="section" title={language.presetPromptProcessing} first>
-      <PromptSettings subMenu={1} />
-    </SettingLayout>
+    <SettingSections tab={settingsPages.promptPreset.tabs[2]} />
   {:else if settingsMenu.promptPreset === 3}
     <PromptRegexBlock />
   {/if}

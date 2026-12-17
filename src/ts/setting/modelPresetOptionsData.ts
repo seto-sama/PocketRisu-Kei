@@ -61,3 +61,14 @@ export const modelPresetRegistryOptionsItems: SettingItem[] = [
     },
   },
 ]
+
+// Bound to the default model binding rather than the database root.
+export const modelPresetBindingItems: SettingItem[] = [
+  {
+    id: 'modelPreset.defaultBinding.separateAux',
+    type: 'check',
+    labelKey: 'seperateModelsForAxModels',
+    helpKey: 'modelPresetGlobalAuxBindingHelp',
+    bindPath: 'separateAux',
+  },
+]

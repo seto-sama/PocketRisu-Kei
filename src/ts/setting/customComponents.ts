@@ -9,7 +9,6 @@ import TextThemeSelect from 'src/lib/Setting/Pages/Display/TextThemeSelect.svelt
 import CustomBackgroundToggle from 'src/lib/Setting/Pages/Display/CustomBackgroundToggle.svelte'
 import NullableTextColorToggle from 'src/lib/Setting/Pages/Display/NullableTextColorToggle.svelte'
 import NotificationToggle from 'src/lib/Setting/Pages/Display/NotificationToggle.svelte'
-import PromptEditorSection from 'src/lib/Setting/Pages/PromptPreset/PromptEditorSection.svelte'
 import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefresh.svelte'
 import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte'
 
@@ -25,7 +24,6 @@ export const customComponents = {
   CustomBackgroundToggle,
   NullableTextColorToggle,
   NotificationToggle,
-  PromptEditorSection,
   ModelRegistryRefresh,
   ModelProviderFilter,
 } as const

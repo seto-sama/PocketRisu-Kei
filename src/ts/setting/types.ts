@@ -75,24 +75,28 @@ export interface SettingOptions {
   styled?: boolean
   children?: SettingItem[]
 }
-export interface SettingItem {
+// What search and a row need to know about a setting, whoever renders its control.
+export interface SettingMeta {
   id: string
-  type: SettingType
+  // Key in the language file, dotted for nested groups.
   labelKey?: string
   fallbackLabel?: string
+  helpKey?: keyof typeof language.help
+  keywords?: string[]
+  condition?: (ctx: SettingContext) => boolean
+}
+export interface SettingItem extends SettingMeta {
+  type: SettingType
 
   // Already-localized description for settings assembled inside a component.
   description?: string
-  helpKey?: keyof typeof language.help
   helpUnrecommended?: boolean
   showExperimental?: boolean
   bindKey?: keyof Database
 
   // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
   bindPath?: string
-  condition?: (ctx: SettingContext) => boolean
   options?: SettingOptions
-  keywords?: string[]
 
   // Custom CSS classes for the main container or label
   classes?: string
