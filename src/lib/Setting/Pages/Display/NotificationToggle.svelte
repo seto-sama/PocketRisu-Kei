@@ -3,9 +3,8 @@
   import { notifyError } from 'src/ts/alert.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
-  import SettingRow from '../../Wrappers/SettingRow.svelte'
 
-  async function onToggle(check: boolean) {
+  async function onCheckedChange(check: boolean) {
     DBState.db.notification = check
     if (!check) return
     let hasPermission = { state: 'denied' }
@@ -22,8 +21,4 @@
   }
 </script>
 
-<SettingRow title={language.browserNotification} description={language.help.descBrowserNotification}>
-  {#snippet control()}
-    <Switch checked={DBState.db.notification} onCheckedChange={onToggle} />
-  {/snippet}
-</SettingRow>
+<Switch checked={DBState.db.notification} {onCheckedChange} ariaLabel={language.browserNotification} />

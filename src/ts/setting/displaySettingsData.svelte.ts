@@ -1,5 +1,5 @@
 import { settingGroup } from './boundSetting'
-import type { SettingContext, SettingItem } from './types'
+import type { SettingContext, SettingItem, SettingMeta } from './types'
 import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation'
 import { updateGuisize } from '../gui/guisize'
 import { updateTextThemeAndCSS } from '../gui/colorscheme'
@@ -365,6 +365,12 @@ export const displayOtherQuoteItems: SettingItem[] = [
     onChange: invalidateDisplay,
     keywords: ['quote', 'single', 'trailing'],
   },
+]
+
+export const notificationItems: SettingMeta[] = [
+  { id: 'sound.notification', labelKey: 'browserNotification', helpKey: 'descBrowserNotification' },
+  { id: 'sound.message', labelKey: 'groupMessageNotification', helpKey: 'descMessageSound' },
+  { id: 'sound.translate', labelKey: 'groupTranslateNotification', helpKey: 'descTranslateSound' },
 ]
 
 export const soundVolumeItems: SettingItem[] = [

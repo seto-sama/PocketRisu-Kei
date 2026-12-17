@@ -4,7 +4,8 @@
   import SettingTabs from '../../UI/components/SettingTabs.svelte'
   import PresetHeader from '../../UI/components/PresetHeader.svelte'
   import SettingSections from '../SettingSections.svelte'
-  import NotificationSoundSettings from './NotificationSoundSettings.svelte'
+  import NotificationToggle from './Display/NotificationToggle.svelte'
+  import SoundSetting from './Sound/SoundSetting.svelte'
   import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, settingsMenu, overlayState } from 'src/ts/stores.svelte'
 </script>
@@ -16,9 +17,15 @@
     onManage={() => (overlayState.themePresetListOpen = true)}
   />
   <SettingTabs tabs={settingTabs(settingsPages.display)} bind:selected={settingsMenu.display} />
-  {#if settingsMenu.display === 3}
-    <NotificationSoundSettings />
-  {:else}
-    <SettingSections tab={settingsPages.display.tabs[settingsMenu.display]} />
-  {/if}
+  <SettingSections tab={settingsPages.display.tabs[settingsMenu.display]}>
+    {#snippet control(id)}
+      {#if id === 'sound.notification'}
+        <NotificationToggle />
+      {:else if id === 'sound.message'}
+        <SoundSetting bind:sound={DBState.db.messageSound} volume={DBState.db.messageSoundVolume} />
+      {:else}
+        <SoundSetting bind:sound={DBState.db.translateSound} volume={DBState.db.translateSoundVolume} />
+      {/if}
+    {/snippet}
+  </SettingSections>
 </SettingPage>

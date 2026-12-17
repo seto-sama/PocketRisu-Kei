@@ -26,9 +26,19 @@ import {
   displayThemeGeneralSettingsItems,
   displayThemePaletteSettingsItems,
   displayThemeTextPaletteSettingsItems,
+  notificationItems,
   soundVolumeItems,
 } from './displaySettingsData.svelte'
-import { hotkeyChatScreenItems } from './hotkeySettingsData'
+import { hotkeyChatInputItems, hotkeyItems, shakeGestureItems, tapGestureItems } from './hotkeySettingsData'
+import {
+  embeddingItems,
+  hypaGeneralItems,
+  hypaMemoryItems,
+  hypaPresetSettings,
+  hypaSearchItems,
+  hypaSummaryItems,
+} from './hypaMemorySettingsData'
+import { imageItems, imagePresetSettings, imageReferenceItems } from './imageSettingsData'
 import { inlayImageSettingsItems } from './inlayImageSettingsData'
 import {
   languageAndDisplaySettingsItems,
@@ -88,7 +98,11 @@ export const settingsPages = {
         keywords: ['model options', 'registry', '모델 설정', '레지스트리'],
         sections: [
           { title: () => language.modelPresetGroupRegistry, items: modelPresetRegistryOptionsItems },
-          { title: () => language.modelPresetBindingGroup, items: modelPresetBindingItems },
+          {
+            title: () => language.modelPresetBindingGroup,
+            target: db => db.defaultModelBinding,
+            items: modelPresetBindingItems,
+          },
           { title: () => language.modelPresetGroupOther, items: modelPresetOtherOptionsItems },
         ],
       },
@@ -130,7 +144,29 @@ export const settingsPages = {
     label: () => language.otherBots,
     menuKey: 'otherBots',
     tabs: [
-      { label: () => language.longTermMemory, keywords: ['memory', 'hypa', 'embedding', '장기 기억', '메모리'] },
+      {
+        label: () => language.longTermMemory,
+        keywords: ['memory', 'hypa', 'embedding', '장기 기억', '메모리'],
+        sections: [
+          { title: () => language.HypaMemory, target: hypaPresetSettings, items: hypaGeneralItems },
+          {
+            title: () => language.hypaV3Settings.memoryConfigurationLabel,
+            target: hypaPresetSettings,
+            items: hypaMemoryItems,
+          },
+          {
+            title: () => language.hypaV3Settings.summaryCreationLabel,
+            target: hypaPresetSettings,
+            items: hypaSummaryItems,
+          },
+          {
+            title: () => language.hypaV3Settings.similaritySearchLabel,
+            target: hypaPresetSettings,
+            items: hypaSearchItems,
+          },
+          { title: () => language.embedding, items: embeddingItems },
+        ],
+      },
       {
         label: () => 'TTS',
         keywords: ['tts', 'voice', 'speech', '음성', '보이스', 'fish audio', 'elevenlabs', 'gpt-sovits', 'voicevox'],
@@ -139,10 +175,15 @@ export const settingsPages = {
           { title: () => language.ttsSettings, target: ttsPresetSettings, items: ttsPresetItems },
         ],
       },
-      { label: () => language.imageGeneration, keywords: ['image generation', 'stable diffusion', '이미지 생성'] },
+      {
+        label: () => language.imageGeneration,
+        keywords: ['image generation', 'stable diffusion', 'novelai', 'comfyui', '이미지 생성'],
+        sections: [{ target: imagePresetSettings, items: imageItems }],
+      },
       {
         label: () => language.imageSettings.imageReference,
         keywords: ['image reference', 'vibe transfer', 'precise reference', '이미지 참조', '바이브', '레퍼런스'],
+        sections: [{ target: db => db.imageReferencePresets?.[0], items: imageReferenceItems }],
       },
     ],
   },
@@ -208,7 +249,10 @@ export const settingsPages = {
       {
         label: () => language.soundAndNotification,
         keywords: ['sound', 'notification', 'volume', '소리', '알림'],
-        sections: [{ title: () => language.groupVolume, items: soundVolumeItems }],
+        sections: [
+          { title: () => language.groupNotification, items: notificationItems },
+          { title: () => language.groupVolume, items: soundVolumeItems },
+        ],
       },
     ],
   },
@@ -238,12 +282,26 @@ export const settingsPages = {
     tabs: [
       {
         label: () => language.sectionChatView,
-        sections: [{ title: () => language.hotkeyChatInput, items: hotkeyChatScreenItems }],
+        sections: [
+          { title: () => language.hotkeyChatInput, items: hotkeyChatInputItems },
+          { title: () => language.hotkeyToolbar, items: hotkeyItems('toolbar') },
+          { title: () => language.accTabSidebar, items: hotkeyItems('sidebar') },
+        ],
       },
-      { label: () => language.hotkeyGlobal },
+      {
+        label: () => language.hotkeyGlobal,
+        sections: [
+          { title: () => language.menu, items: hotkeyItems('menu') },
+          { title: () => language.hotkeyFeatures, items: hotkeyItems('features') },
+        ],
+      },
       {
         label: () => language.hotkeyMobile,
         keywords: ['gesture', 'shake', 'finger tap', '제스처', '흔들기', '손가락'],
+        sections: [
+          { title: () => language.hotkeyTap, items: tapGestureItems },
+          { title: () => language.shakeGesture, items: shakeGestureItems },
+        ],
       },
     ],
   },

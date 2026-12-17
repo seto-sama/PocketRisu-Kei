@@ -1,5 +1,6 @@
 import { getApiKey } from '../preset/apiKeyPool'
 import { getActiveTTSPreset } from '../tts/presets'
+import { wideNumber } from './boundSetting'
 import type { Database } from '../storage/database.svelte'
 import type { SettingContext, SettingItem, SettingMeta, SettingOptions } from './types'
 
@@ -25,7 +26,6 @@ const voicevoxReady = when('VOICEVOX', settings => settings.voicevoxUrl.trim())
 const gptSoVits = when('gptsovits')
 const referenceAudio = when('gptsovits', settings => settings.gptSoVits.useReferenceAudio)
 
-const wideNumber: SettingOptions = { inputClassName: 'w-(--risu-control-width)' }
 const speechLanguages: SettingOptions = {
   selectOptions: [
     { value: 'auto', labelKey: 'ttsLanguageMultiMixed' },

@@ -1,4 +1,4 @@
-import type { SettingItem, SettingType } from './types'
+import type { SettingItem, SettingOptions, SettingType } from './types'
 
 type SettingKey = string & SettingItem['bindKey'] & SettingItem['helpKey']
 
@@ -12,3 +12,5 @@ export function settingGroup(prefix: string) {
     ...options,
   })
 }
+
+export const wideNumber: SettingOptions = { inputClassName: 'w-(--risu-control-width)' }

@@ -11,7 +11,9 @@
   import Button from './components/Button.svelte'
   import Dialog from './components/Dialog.svelte'
   import Input from './components/Input.svelte'
-  import NovelAIImageCoreSettings from './NovelAIImageCoreSettings.svelte'
+  import NovelAIImageControl from './NovelAIImageControl.svelte'
+  import SettingRenderer from '../Setting/SettingRenderer.svelte'
+  import { naiImageCoreItems } from 'src/ts/setting/imageSettingsData'
   import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
   import PresetBindingTrigger from './PresetBindingTrigger.svelte'
 
@@ -114,8 +116,10 @@
       <span>{language.imageGenerationPresetName}</span>
       <Input bind:value={editorName} commitMode="input" className="w-(--risu-control-width) text-sm" size="sm" />
     </label>
-    <div class="[&>*:first-child]:border-t-0 border-t border-darkborderc">
-      <NovelAIImageCoreSettings settings={editorSettings} />
+    <div class="border-t border-darkborderc">
+      <SettingRenderer items={naiImageCoreItems} target={editorSettings}>
+        {#snippet control(id)}<NovelAIImageControl {id} settings={editorSettings!} />{/snippet}
+      </SettingRenderer>
     </div>
   {/if}
   {#snippet footer()}

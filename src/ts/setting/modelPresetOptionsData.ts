@@ -1,4 +1,5 @@
-import type { SettingItem } from './types'
+import type { ModelBindingSet } from '../preset/types'
+import type { SettingContext, SettingItem, SettingMeta } from './types'
 
 export const modelPresetOtherOptionsItems: SettingItem[] = [
   {
@@ -62,13 +63,25 @@ export const modelPresetRegistryOptionsItems: SettingItem[] = [
   },
 ]
 
-// Bound to the default model binding rather than the database root.
-export const modelPresetBindingItems: SettingItem[] = [
+const separateAux = ({ target }: SettingContext) => !!(target as Partial<ModelBindingSet> | undefined)?.separateAux
+
+// Bound to the default model binding.
+export const modelPresetBindingItems: (SettingItem | SettingMeta)[] = [
+  { id: 'modelPreset.binding.main', labelKey: 'modelPresetGlobalBinding', helpKey: 'modelPresetGlobalBindingHelp' },
   {
-    id: 'modelPreset.defaultBinding.separateAux',
+    id: 'modelPreset.binding.sub',
+    labelKey: 'modelPresetGlobalSubBinding',
+    helpKey: 'modelPresetGlobalSubBindingHelp',
+  },
+  {
+    id: 'modelPreset.binding.separateAux',
     type: 'check',
     labelKey: 'seperateModelsForAxModels',
     helpKey: 'modelPresetGlobalAuxBindingHelp',
     bindPath: 'separateAux',
   },
+  { id: 'modelPreset.binding.memory', labelKey: 'axModelMemory', condition: separateAux },
+  { id: 'modelPreset.binding.translate', labelKey: 'axModelTranslate', condition: separateAux },
+  { id: 'modelPreset.binding.otherAx', labelKey: 'axModelOther', condition: separateAux },
+  { id: 'modelPreset.binding.overwrite', labelKey: 'modelPresetOverwriteTitle', helpKey: 'modelPresetOverwriteDesc' },
 ]
