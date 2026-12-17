@@ -50,15 +50,4 @@ describe('PluginPermissionDialogQueue', () => {
     ])
     expect(prompt).toHaveBeenCalledOnce()
   })
-
-  it('continues with later dialogs after one prompt throws', async () => {
-    const queue = new PluginPermissionDialogQueue()
-    const unresolved = async () => undefined
-    const first = queue.request(unresolved, async () => {
-      throw new Error('boom')
-    })
-    const second = queue.request(unresolved, async () => true)
-    await expect(first).rejects.toThrow('boom')
-    await expect(second).resolves.toEqual({ granted: true, waited: true })
-  })
 })

@@ -265,7 +265,7 @@ function focusQuery(selector: string): boolean {
   return true
 }
 
-export function getSidebarCharacterOrder(database: {
+function getSidebarCharacterOrder(database: {
   characters: { chaId: string; trashTime?: number }[]
   characterOrder: (string | { data: string[] })[]
 }): string[] {

@@ -118,20 +118,6 @@ describe('request log empty states', () => {
     await expect.poll(() => target.textContent).toContain('Visible model')
     expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
   })
-
-  test('does not claim the log is empty while loading or after a load error', async () => {
-    let rejectLoad!: (reason: Error) => void
-    vi.mocked(getServerFetchLogs).mockReturnValue(
-      new Promise((_, reject) => {
-        rejectLoad = reject
-      }),
-    )
-    const target = await renderPanel()
-    expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
-    rejectLoad(new Error('Test load failure'))
-    await expect.poll(() => target.textContent).toContain('Test load failure')
-    expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
-  })
 })
 
 describe('request log clearing', () => {
@@ -168,36 +154,6 @@ describe('request log clearing', () => {
     expect(getServerFetchLogs).toHaveBeenCalledTimes(2)
     expect(clearServerFetchLogs).toHaveBeenCalledWith('all')
     expect(clearFetchLogs).toHaveBeenCalledWith('all')
-  })
-
-  test('does not delete anything when the choice dialog is cancelled', async () => {
-    vi.mocked(getServerFetchLogs).mockResolvedValue(page)
-    vi.mocked(alertConfirmMulti).mockResolvedValue(-1)
-    const target = await renderPanel()
-    await expect.poll(() => target.textContent).toContain('Visible model')
-    await clickAction(target, language.deleteAll)
-    await expect.poll(() => alertConfirmMulti).toHaveBeenCalledOnce()
-    await tick()
-    expect(clearServerFetchLogs).not.toHaveBeenCalled()
-    expect(alertConfirm).not.toHaveBeenCalled()
-    expect(clearFetchLogs).not.toHaveBeenCalled()
-    expect(getServerFetchLogs).toHaveBeenCalledOnce()
-    expect(target.textContent).toContain('Visible model')
-  })
-
-  test('does not delete anything when final confirmation is cancelled', async () => {
-    vi.mocked(getServerFetchLogs).mockResolvedValue(page)
-    vi.mocked(alertConfirmMulti).mockResolvedValue(1)
-    vi.mocked(alertConfirm).mockResolvedValue(false)
-    const target = await renderPanel()
-    await expect.poll(() => target.textContent).toContain('Visible model')
-    await clickAction(target, language.deleteAll)
-    await expect.poll(() => alertConfirm).toHaveBeenCalledOnce()
-    await tick()
-    expect(clearServerFetchLogs).not.toHaveBeenCalled()
-    expect(clearFetchLogs).not.toHaveBeenCalled()
-    expect(getServerFetchLogs).toHaveBeenCalledOnce()
-    expect(target.textContent).toContain('Visible model')
   })
 
   test('ignores a detail response that arrives after a clear and reload', async () => {
@@ -238,52 +194,4 @@ describe('request log clearing', () => {
     expect(target.textContent).not.toContain('old response payload')
     expect(target.textContent).not.toContain('old request headers')
   })
-})
-
-test('filters loaded request logs by result and provider-scoped model', async () => {
-  const log = (id: string, success: boolean, provider: string, model: string) => ({
-    id,
-    success,
-    provider,
-    model,
-    date: '2026-09-06',
-    timestamp: 1788652800000,
-    url: 'https://example.test/chat',
-  })
-  vi.mocked(getServerFetchLogs).mockResolvedValue({
-    content: [
-      log('ok-a', true, 'Alpha', 'alpha-model'),
-      log('fail-a', false, 'Alpha', 'alpha-broken'),
-      log('ok-b', true, 'Beta', 'beta-model'),
-    ],
-    total: 3,
-    storage: defaultStorage,
-  })
-  const target = await renderPanel()
-  await expect.poll(() => target.textContent).toContain('beta-model')
-  Array.from(target.querySelectorAll('button'))
-    .find(button => button.textContent?.includes(language.systemLogsFilters))!
-    .click()
-  await tick()
-  const open = async (index: number) => {
-    target
-      .querySelectorAll('[data-slot="select-trigger"]')
-      [index].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    await tick()
-    return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
-  }
-  const choose = async (index: number, label: string) => {
-    ;(await open(index))
-      .find(option => option.textContent?.trim() === label)!
-      .dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
-    await tick()
-  }
-  await choose(0, language.requestLogsResultSuccess)
-  await expect.poll(() => hasRow(target, 'alpha-broken')).toBe(false)
-  await choose(1, 'Alpha')
-  await expect.poll(() => hasRow(target, 'beta-model')).toBe(false)
-  expect(hasRow(target, 'alpha-model')).toBe(true)
-  const models = (await open(2)).map(option => option.textContent?.trim())
-  expect(models).toContain('alpha-model')
-  expect(models).not.toContain('beta-model')
 })

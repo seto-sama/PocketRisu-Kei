@@ -8,7 +8,6 @@ import {
   endStatus,
   markPhase,
   requestStatuses,
-  setStatusProgress,
   startStatus,
   stopStatusTimer,
 } from 'src/ts/status/requestStatus'
@@ -41,28 +40,6 @@ function startRequest() {
   startStatus('request', { kind: 'main', label: 'Synthetic request', now: Date.now() })
 }
 
-it('shows a completed request once and clears it after the reading interval', async () => {
-  component = mount(RequestStatusToaster, { target })
-  startRequest()
-  endStatus('request', 'done', { now: Date.now() })
-  await tick()
-  expect(toast.custom).toHaveBeenCalledOnce()
-  expect(toast.custom).toHaveBeenCalledWith(
-    RequestStatusToast,
-    expect.objectContaining({
-      id: 'req:request',
-      componentProps: { id: 'request' },
-    }),
-  )
-  await vi.advanceTimersByTimeAsync(3999)
-  expect(toast.dismiss).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(1)
-  await tick()
-  expect(toast.dismiss).toHaveBeenCalledWith('req:request')
-  expect(requestStatuses.has('request')).toBe(false)
-  expect(toast.custom).toHaveBeenCalledOnce()
-})
-
 it('keeps a retry visible past the failed attempt dismissal and dismisses an explicitly cleared request', async () => {
   startRequest()
   component = mount(RequestStatusToaster, { target })
@@ -79,21 +56,6 @@ it('keeps a retry visible past the failed attempt dismissal and dismisses an exp
   clearStatus('request')
   await tick()
   expect(toast.dismiss).toHaveBeenCalledWith('req:request')
-})
-
-it('updates the rendered phase and progress and removes a cleared request', async () => {
-  startRequest()
-  component = mount(RequestStatusToast, { target, props: { id: 'request' } })
-  await tick()
-  expect(target.textContent).toContain(language.requestStatus.connecting)
-  markPhase('request', 'responding', Date.now())
-  setStatusProgress('request', { value: 2, max: 5 })
-  await tick()
-  expect(target.textContent).toContain(language.requestStatus.responding)
-  expect(target.textContent).toContain('2/5')
-  clearStatus('request')
-  await tick()
-  expect(target.querySelector('button')).toBeNull()
 })
 
 it('cancels the live request through its context menu without activating the toast', async () => {

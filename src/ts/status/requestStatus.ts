@@ -75,9 +75,9 @@ export const STALL_THRESHOLD_MS = 3000
 export const TOK_PER_SEC_WINDOW_MS = 3000
 export const STATUS_TICK_MS = 400
 // Keep this above the transport's 600s fetch timeout.
-export const STATUS_ABANDON_MS = 20 * 60 * 1000
+const STATUS_ABANDON_MS = 20 * 60 * 1000
 
-export function computeTokPerSec(
+function computeTokPerSec(
   samples: { at: number; tokens: number }[],
   now: number,
   windowMs: number = TOK_PER_SEC_WINDOW_MS,
@@ -94,7 +94,7 @@ export function computeTokPerSec(
   return delta / elapsedSec
 }
 
-export function trimSamples(
+function trimSamples(
   samples: { at: number; tokens: number }[],
   now: number,
   windowMs: number = TOK_PER_SEC_WINDOW_MS,
@@ -347,7 +347,7 @@ function hasLiveEntries(m: Map<string, RequestStatusEntry>): boolean {
 // Tokenizing can outlast a tick, so skip entries already in flight.
 const tokenizing = new Set<string>()
 
-export async function refreshRequestStatusTokenCounts(): Promise<void> {
+async function refreshRequestStatusTokenCounts(): Promise<void> {
   const snapshot = [...requestStatuses]
   for (const [id, e] of snapshot) {
     if (!e.textDirty || tokenizing.has(id) || isTerminalPhase(e.phase)) continue

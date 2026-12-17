@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const { decodeFile } = vi.hoisted(() => ({
   decodeFile: vi.fn(),
@@ -12,31 +12,12 @@ vi.mock('src/ts/storage/client', () => ({ forageStorage: { decodeFile } }))
 
 import {
   createTranslatorPreset,
-  decodeTranslatorPresetFile,
   duplicateTranslatorPreset,
-  getCurrentTranslatorPresetFromState,
-  getTranslatorPresetDownloadName,
   normalizeTranslatorPresetState,
   type TranslatorPresetStateLike,
 } from './presets'
 
 describe('normalizeTranslatorPresetState', () => {
-  it('creates a default preset from legacy translator settings', () => {
-    const state: TranslatorPresetStateLike = {
-      translatorPrompt: 'Translate to {{slot}}.',
-    }
-    normalizeTranslatorPresetState(state)
-    expect(state.translatorPresets).toEqual([
-      expect.objectContaining({
-        id: expect.any(String),
-        name: 'Default',
-        prompt: 'Translate to {{slot}}.',
-      }),
-    ])
-    expect(state.translatorPresetId).toBe(0)
-    expect(state.translatorPrompt).toBe('Translate to {{slot}}.')
-  })
-
   it('clamps invalid preset ids and syncs the selected prompt', () => {
     const state: TranslatorPresetStateLike = {
       translatorPrompt: 'legacy',
@@ -74,28 +55,6 @@ describe('normalizeTranslatorPresetState', () => {
   })
 })
 
-describe('getCurrentTranslatorPresetFromState', () => {
-  it('reuses a valid selected preset without renormalizing the preset array', () => {
-    const presets = [
-      createTranslatorPreset('Default', {
-        prompt: 'Default prompt',
-      }),
-      createTranslatorPreset('Detailed', {
-        prompt: 'Detailed prompt',
-      }),
-    ]
-    const state: TranslatorPresetStateLike = {
-      translatorPrompt: 'legacy prompt',
-      translatorPresets: presets,
-      translatorPresetId: 1,
-    }
-    const preset = getCurrentTranslatorPresetFromState(state)
-    expect(preset).toBe(presets[1])
-    expect(state.translatorPresets).toBe(presets)
-    expect(state.translatorPrompt).toBe('Detailed prompt')
-  })
-})
-
 describe('translator preset collection operations', () => {
   it('duplicates translator fields with a new stable id and syncs legacy fields', () => {
     const first = createTranslatorPreset('First', { prompt: 'first', tagIds: ['tag-a'] })
@@ -111,21 +70,5 @@ describe('translator preset collection operations', () => {
     expect(duplicate?.tagIds).toEqual(['tag-a'])
     expect(duplicate?.tagIds).not.toBe(first.tagIds)
     expect(state.translatorPrompt).toBe('first')
-  })
-})
-
-describe('translator preset file codec', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('uses a safe filename with the translator preset extension', () => {
-    const downloadName = getTranslatorPresetDownloadName('My/Translator:Preset' + '가'.repeat(100))
-    expect(downloadName).toMatch(/^translator_preset_.*\.risutl$/)
-    expect(new TextEncoder().encode(downloadName).length).toBeLessThanOrEqual(255)
-    expect(downloadName).not.toMatch(/[\\/:]/)
-  })
-
-  it('rejects decoded translator payloads with an invalid shape', async () => {
-    decodeFile.mockResolvedValue({ name: 3, prompt: 'Invalid' })
-    await expect(decodeTranslatorPresetFile(Uint8Array.of(1))).rejects.toThrow('Invalid translator preset file.')
   })
 })

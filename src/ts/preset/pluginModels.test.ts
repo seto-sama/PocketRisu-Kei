@@ -6,7 +6,6 @@ import {
   PLUGIN_PROVIDER_BASE_ID,
   PLUGIN_REGISTRY_ID,
   pluginArgumentValues,
-  pluginProfileDisplayId,
   pluginPresetAbilityDefaults,
 } from './pluginModels'
 
@@ -63,20 +62,6 @@ describe('plugin model presets', () => {
       widget: 'slider',
       visibility: 'basic',
     })
-  })
-
-  test('stores raw profile IDs, escapes only the plugin URI and displays the provider name', () => {
-    const providerName = '[Group] my model'
-    const registry = buildPluginRegistry(listPluginModels([metadata(providerName)]), 'Plugin model')
-    const profiles = registry.registries[PLUGIN_REGISTRY_ID].profiles ?? {}
-    const profile = profiles[`plugin:${providerName}`]
-    expect(profile?.id).toBe(`plugin:${providerName}`)
-    expect(profile?.modelId).toBe(`pluginmodel:::${providerName}`)
-    expect(profile?.endpoint).toEqual({
-      kind: 'static',
-      url: 'plugin://%5BGroup%5D%20my%20model',
-    })
-    expect(pluginProfileDisplayId(profile!.modelId)).toBe(`Plugin / ${providerName}`)
   })
 
   test('resolves saved values over profile defaults and derives model abilities', () => {

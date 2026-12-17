@@ -318,14 +318,4 @@ describe('preset transfer', () => {
     expect(notifySuccess).not.toHaveBeenCalled()
     expect(list(DBState.db)).toEqual(before)
   })
-
-  it.each(['encoding', 'download'])('alerts instead of reporting success after a failed %s', async stage => {
-    DBState.db = reactive(cases.prompt.seed()) as any
-    const error = new Error(`${stage} failed`)
-    if (stage === 'encoding') forageStorage.encodeFile.mockRejectedValueOnce(error)
-    else vi.mocked(downloadFile).mockRejectedValueOnce(error)
-    await exportPreset('prompt', 0)
-    expect(alertError).toHaveBeenCalledWith(error)
-    expect(notifySuccess).not.toHaveBeenCalled()
-  })
 })

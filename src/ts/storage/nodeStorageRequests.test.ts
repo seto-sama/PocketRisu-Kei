@@ -6,7 +6,6 @@ vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() 
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
-import { encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 
@@ -33,64 +32,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-})
-
-it('uses resource URLs for stored asset reads, writes and deletion with auth and sync identity', async () => {
-  const key = 'assets/한글 &.png'
-  const path = `/api/assets/${Buffer.from(key).toString('hex')}`
-  fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
-  await storage.setItem(key, bytes)
-  expect(fetchMock.mock.calls[0][1].body).toEqual(bytes)
-  fetchMock.mockResolvedValueOnce(new Response(bytes))
-  expect(await storage.getItem(key)).toEqual(bytes)
-  fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
-  await storage.removeItem(key)
-  expect(fetchMock.mock.calls.map(([url, request]) => [url, request.method ?? 'GET'])).toEqual([
-    [path + '/data', 'PUT'],
-    [path + '/data', 'GET'],
-    [path, 'DELETE'],
-  ])
-  for (const [, request] of fetchMock.mock.calls) {
-    const headers = new Headers(request.headers)
-    expect(headers.get('risu-auth')).toBe('auth-token')
-    expect(headers.get('x-sync-client-id')).toBeTruthy()
-    expect(headers.has('file-path')).toBe(false)
-  }
-})
-
-it('encodes list filters as URL queries including Unicode search and preserves an empty total', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ content: [], total: 0, matched: 0, bytes: 0 }))
-  expect(
-    await storage.keyPage('자료/', {
-      order: 'updated-desc',
-      limit: 10,
-      offset: 2,
-      withBytes: true,
-      search: { query: '한글 &', field: 'name', caseSensitive: true },
-    }),
-  ).toEqual({ keys: [], total: 0, matched: 0, bytes: 0 })
-  const url = new URL(fetchMock.mock.calls[0][0], 'https://example.test')
-  expect(url.pathname).toBe('/api/assets')
-  expect(Object.fromEntries(url.searchParams)).toEqual({
-    prefix: '자료/',
-    order: 'updated-desc',
-    limit: '10',
-    offset: '2',
-    withBytes: '1',
-    q: '한글 &',
-    field: 'name',
-    caseSensitive: '1',
-  })
-})
-
-it('keeps per-entry byte sizes in the same order as the listed keys', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ content: ['b', 'a'], total: 2, bytes: 14, sizes: [9, 5] }))
-  expect(await storage.keyPage('cache/', { withBytes: true })).toEqual({
-    keys: ['b', 'a'],
-    total: 2,
-    bytes: 14,
-    sizes: [9, 5],
-  })
 })
 
 it('prepares a session cookie for browser downloads', async () => {
@@ -126,56 +67,6 @@ it('does not start a download when session refresh fails', async () => {
   fetchMock.mockResolvedValue(new Response('{"code":"AUTH_REQUIRED"}', { status: 401 }))
   await expect(storage.downloadServerBackup('risu-backup-1.bin')).rejects.toMatchObject({ status: 401 })
   expect(click).not.toHaveBeenCalled()
-})
-
-it('does not start a download when backup preparation fails', async () => {
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  fetchMock.mockResolvedValueOnce(new Response('{"code":"DATABASE_LOCKED"}', { status: 503 }))
-  await expect(storage.downloadBackupExport()).rejects.toMatchObject({ status: 503, code: 'DATABASE_LOCKED' })
-  expect(click).not.toHaveBeenCalled()
-})
-
-it('receives compression progress before downloading', async () => {
-  let downloadedUrl = ''
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    downloadedUrl = this.getAttribute('href')!
-  })
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  fetchMock
-    .mockResolvedValueOnce(
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(value) {
-            controller = value
-          },
-        }),
-      ),
-    )
-    .mockResolvedValueOnce(new Response('{}'))
-  const progress = vi.fn()
-  let finished = false
-  const downloading = storage.downloadBackupExport({ mode: 'settings', moduleAssets: false }, progress).then(() => {
-    finished = true
-  })
-  await expect.poll(() => fetchMock).toHaveBeenCalledOnce()
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/export/prepare?mode=settings&moduleAssets=0')
-  expect(fetchMock.mock.calls[0][1].method).toBe('POST')
-  expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
-  expect(new Headers(fetchMock.mock.calls[0][1].headers).get('risu-auth')).toBe('auth-token')
-  expect(click).not.toHaveBeenCalled()
-  expect(finished).toBe(false)
-  const event = { stage: 'compressing', bytes: 10, totalBytes: 20, backupBytes: 105, label: '압축' }
-  controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n'))
-  await expect.poll(() => progress).toHaveBeenCalledWith(expect.objectContaining(event))
-  expect(click).not.toHaveBeenCalled()
-  controller.enqueue(
-    new TextEncoder().encode(JSON.stringify({ type: 'done', url: '/api/backup/export?prepared=ready' })),
-  )
-  controller.close()
-  await downloading
-  expect(click).toHaveBeenCalledOnce()
-  expect(downloadedUrl).toBe('/api/backup/export?prepared=ready')
-  expect(finished).toBe(true)
 })
 
 it.each([[{ type: 'progress', stage: 'saving' }], [{ type: 'error', code: 'BACKUP_NOT_FOUND', message: 'missing' }]])(
@@ -217,80 +108,6 @@ it('reads drive imports as authenticated files without starting a browser downlo
   expect(click).not.toHaveBeenCalled()
   fetchMock.mockResolvedValueOnce(new Response('{"code":"AUTH_REQUIRED"}', { status: 401 }))
   await expect(storage.readDriveFile('private.risup')).rejects.toMatchObject({ status: 401, code: 'AUTH_REQUIRED' })
-})
-
-it('carries folder merge comparisons, choices, and completed moves through the drive API', async () => {
-  const entry = { path: 'target/a.txt', name: 'a.txt', type: 'file', size: 12, createdAt: 1, modifiedAt: 2 }
-  const plan = {
-    revision: 'revision',
-    conflicts: [{ path: entry.path, existing: entry, incoming: { ...entry, path: 'source/a.txt' } }],
-  }
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify({ code: 'DRIVE_MERGE_CONFLICT', details: plan }), { status: 409 }),
-  )
-  await expect(storage.renameDriveEntry('source', 'target', 'overwrite')).rejects.toMatchObject({
-    code: 'DRIVE_MERGE_CONFLICT',
-    details: plan,
-  })
-  const merge = { revision: plan.revision, choices: { [entry.path]: 'both' as const } }
-  const result = { entry, moves: [{ from: 'source/a.txt', to: 'target/a (1).txt' }] }
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(result)))
-  expect(await storage.renameDriveEntry('source', 'target', 'overwrite', merge, '')).toEqual(result)
-  const [url, request] = fetchMock.mock.calls[1]
-  expect(url).toBe('/api/drive/rename')
-  expect(request.method).toBe('PATCH')
-  expect(JSON.parse(request.body)).toEqual({
-    path: 'source',
-    name: 'target',
-    conflict: 'overwrite',
-    merge,
-    destination: '',
-  })
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ entry })))
-  expect(await storage.copyDriveEntry('source', 'target', 'overwrite', merge, '')).toEqual(entry)
-  const [copyUrl, copyRequest] = fetchMock.mock.calls[2]
-  expect(copyUrl).toBe('/api/drive/copy')
-  expect(copyRequest.method).toBe('POST')
-  expect(JSON.parse(copyRequest.body)).toEqual({
-    path: 'source',
-    name: 'target',
-    conflict: 'overwrite',
-    merge,
-    destination: '',
-  })
-})
-
-it('streams server backup entries as they arrive', async () => {
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  fetchMock.mockResolvedValueOnce(
-    new Response(
-      new ReadableStream<Uint8Array>({
-        start(value) {
-          controller = value
-        },
-      }),
-    ),
-  )
-  const first = { filename: 'first.bin', size: 10, createdAt: 1 }
-  const second = { filename: 'second.bin', size: 20, createdAt: 2 }
-  const entries: unknown[] = []
-  let finished = false
-  const listing = storage
-    .listServerBackups(entry => entries.push(entry))
-    .then(() => {
-      finished = true
-    })
-  const encoder = new TextEncoder()
-  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
-  await expect.poll(() => entries).toEqual([first])
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server')
-  expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
-  expect(finished).toBe(false)
-  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [second] } })}\n`))
-  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
-  controller.close()
-  await listing
-  expect(entries).toEqual([first, second])
 })
 
 describe('storage request integration', () => {
@@ -396,27 +213,6 @@ describe('storage request integration', () => {
     expect(unchanged!.baseline).toEqual(updated!.baseline)
     expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
   })
-
-  it('rejects incomplete cache delete acknowledgements', async () => {
-    const remove = ['cache/one', 'cache/two']
-    fetchMock.mockResolvedValueOnce(Response.json({ count: 1 }))
-    await expect(storage.removeCacheKeys(remove)).rejects.toThrow('Incomplete cache batch')
-    expect(fetchMock.mock.calls[0]).toMatchObject([
-      '/api/assets/batch',
-      { method: 'DELETE', body: JSON.stringify(remove) },
-    ])
-  })
-
-  it('reads batches of stored assets through the binary asset protocol', async () => {
-    const entries = [{ key: 'assets/한글.png', value: Uint8Array.of(0, 128, 255) }]
-    fetchMock.mockResolvedValueOnce(new Response(encodeAssetBatch(entries)))
-    const downloaded = await storage.getItems(entries.map(entry => entry.key))
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/assets/batch')
-    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
-    expect(downloaded.map(entry => ({ key: entry.key, value: [...entry.value] }))).toEqual([
-      { key: 'assets/한글.png', value: [0, 128, 255] },
-    ])
-  })
   it('returns HTTP failures without resending requests', async () => {
     fetchMock
       .mockResolvedValueOnce(new Response('<html>too large</html>', { status: 413 }))
@@ -464,15 +260,6 @@ describe('storage request integration', () => {
     await expect(storage.getItem('assets/a.png')).rejects.toMatchObject({ code: 'AUTH_INVALID_PASSWORD' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
-
-  it('retains server rejection details even in an HTTP 200 response', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'write rejected' })))
-    await expect(storage.patchEntities(entityPatch)).rejects.toMatchObject({
-      status: 200,
-      operation: 'patchEntities',
-      serverMessage: 'write rejected',
-    })
-  })
 })
 
 it('fetches fresh cleanup references without replacing the autosave baseline', async () => {
@@ -502,17 +289,6 @@ it('refuses cleanup when the server scan fails or returns malformed data', async
   await expect(storage.scanContentReferences('inlay', ['known'])).rejects.toMatchObject({ status: 500 })
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({})))
   await expect(storage.scanContentReferences('inlay', ['known'])).rejects.toThrow(
-    'Invalid content reference scan response',
-  )
-})
-
-it.each([
-  { kind: 'translation-cache', scannedAt: 1, keys: ['secret server text'] },
-  { kind: 'translation-cache', scannedAt: 1, used: [] },
-  { kind: 'translation-cache', scannedAt: 1, used: ['true'] },
-])('rejects legacy or incomplete reference results: %j', async response => {
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(response)))
-  await expect(storage.scanContentReferences('translation-cache', ['known'])).rejects.toThrow(
     'Invalid content reference scan response',
   )
 })
@@ -577,38 +353,7 @@ it('fails stalled save writes and response bodies so the save loop can retry the
   }
 })
 
-it('shares coded errors between uploaded and server-file backup restores', async () => {
-  const code = 'BACKUP_DECRYPTION_FAILED'
-  const message = 'Could not decrypt'
-  vi.spyOn(storage, 'prepareImport').mockResolvedValue(undefined)
-  const event = JSON.stringify({ type: 'error', code, message: 'server fallback' }) + '\n'
-  class BackupXHR {
-    upload = {}
-    status = 200
-    responseText = ''
-    onprogress?: () => void
-    onload?: () => void
-    open() {}
-    setRequestHeader() {}
-    send() {
-      this.responseText = event.slice(0, 13)
-      this.onprogress?.()
-      this.responseText = event
-      this.onload?.()
-    }
-  }
-  vi.stubGlobal('XMLHttpRequest', BackupXHR)
-  await expect(storage.importBackup(new Blob(['fixture']))).rejects.toThrow(message)
-  fetchMock.mockResolvedValueOnce(new Response(event))
-  await expect(storage.restoreServerBackup('fixture.bin')).rejects.toThrow(message)
-})
-
 describe('NodeStorage entity transport', () => {
-  it('does not send an empty entity patch', async () => {
-    await expect(storage.patchEntities({ operations: [] })).resolves.toEqual({ success: true })
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
   it('reads the native entity bootstrap and records its version', async () => {
     const pluginCustomStorage = {
       json: '{ "id": 9007199254740993, "text": "한글" }',

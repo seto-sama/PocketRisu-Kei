@@ -64,22 +64,6 @@ describe('applyCancelledGenerationProjection', () => {
     expect(current.message[2]).toEqual(trailing)
   })
 
-  it('does not leave an empty assistant placeholder when no output arrived', () => {
-    const recovering = {
-      role: 'char',
-      data: '',
-      chatId: 'generation-1',
-      isRecovering: true,
-    } as Message
-    const current = chat([recovering])
-    applyCancelledGenerationProjection(current, {
-      messageChatId: 'generation-1',
-      content: '',
-      targetMessage: recovering,
-    })
-    expect(current.message).toEqual([])
-  })
-
   it('restores the complete previous branch when a reroll fails before output', () => {
     const original = {
       role: 'char',

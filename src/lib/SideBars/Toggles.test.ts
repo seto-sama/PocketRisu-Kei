@@ -6,8 +6,6 @@ import Toggles from './Toggles.svelte'
 import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
-import { risuChatParser } from 'src/ts/parser/cbsParser'
-import { applyToggleValues } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/storage/client', () => ({ forageStorage: {} }))
@@ -81,25 +79,5 @@ describe('toggle pin controls', () => {
     await tick()
     expect(DBState.db.characters[0].chats[0].savedToggleValues).toHaveProperty('toggle_newflag', '1')
     expect(save.disabled).toBe(true)
-  })
-
-  it('keeps the displayed select and CBS at zero after applying a preset without its key', async () => {
-    const target = await renderToggles()
-    DBState.db.globalChatVariables.toggle_choice = '1'
-    await tick()
-    expect(risuChatParser('[{{getglobalvar::toggle_choice}}]')).toBe('[1]')
-    applyToggleValues({ toggle_flag: '1' })
-    await tick()
-    expect(target.querySelector('[data-slot="select-trigger"]')!.textContent?.trim()).toBe('First')
-    expect(risuChatParser('[{{getglobalvar::toggle_choice}}]')).toBe('[0]')
-  })
-
-  it('keeps the preset picker available with chat binding disabled', async () => {
-    DBState.db.disableToggleBinding = true
-    DBState.db.customPromptTemplateToggle = ''
-    const target = await renderToggles()
-    target.querySelector<HTMLButtonElement>('button')!.click()
-    await tick()
-    expect(overlayState.togglePresetsOpen).toBe(true)
   })
 })

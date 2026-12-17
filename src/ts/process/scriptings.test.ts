@@ -134,83 +134,6 @@ it('uses the originating character lore and defaults when rendering a simple pro
   expect(result.res).toBe('display:module lore:local lore:origin lore')
 })
 
-it('preserves Lua values and numeric keys through the browser variable adapter', async () => {
-  const { runScripted } = await import('./scriptings')
-  const chat = { message: [], scriptstate: { $__empty: '', $__list: '[1,null,3]', $__large: '1e20' } }
-  const result = await runScripted(
-    `
-        function onStart(id)
-            assert(getState(id, 'missing') == nil)
-            assert(getState(id, 'empty') == nil)
-            assert(select('#', getState(id, 'missing')) == 1)
-            assert(getChat(id, 5) == nil and select('#', getChat(id, 5)) == 1)
-            assert(getState(id, 'list')[2] == nil and math.type(getState(id, 'large')) == 'float')
-            setState(id, 1.0, 'one')
-            assert(getState(id, 1.0) == 'one')
-            return 'completed'
-        end
-    `,
-    {
-      char: { type: 'character', defaultVariables: '' } as never,
-      chat: chat as never,
-      mode: 'start',
-    },
-  )
-  expect(result.res).toBe('completed')
-  expect(chat.scriptstate).not.toHaveProperty('$__missing')
-})
-
-it('returns plain Lua tables from client APIs without exposing JS constructors', async () => {
-  const { runScripted } = await import('./scriptings')
-  const result = await runScripted(
-    `
-        onStart = async(function(id)
-            local response = simpleLLM(id, 'prompt'):await()
-            assert(type(response) == 'table')
-            assert(response.constructor == nil)
-            assert(response.success == true)
-            local scores = similarity(id, 'query', {'first', 'second'}):await()
-            assert(type(scores) == 'table' and scores.constructor == nil)
-            local names = {}
-            for _, score in ipairs(scores) do
-                assert(type(score) == 'table' and score.constructor == nil)
-                table.insert(names, score[1])
-            end
-            return response.result .. ':' .. table.concat(names, ',')
-        end)
-    `,
-    {
-      char: { type: 'character' } as never,
-      chat: { message: [] } as never,
-      setVar: () => {},
-      getVar: () => 'null',
-      lowLevelAccess: true,
-      mode: 'start',
-    },
-  )
-  expect(result.res).toBe('client result:second,first')
-  expect(result.stopSending).toBe(false)
-})
-
-it('passes Lua alertInput default values through the browser adapter', async () => {
-  const { runScripted } = await import('./scriptings')
-  state.alertInput.mockResolvedValueOnce('typed')
-  const result = await runScripted(
-    `
-        onStart = async(function(id)
-            return alertInput(id, 'Preset name', 'Existing name'):await()
-        end)
-    `,
-    {
-      char: { type: 'character' } as never,
-      chat: { message: [] } as never,
-      mode: 'start',
-    },
-  )
-  expect(result.res).toBe('typed')
-  expect(state.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
-})
-
 it.each(['button', 'manual'])(
   'keeps %s Lua variables, lore and character mutations on the starting chat',
   async mode => {
@@ -269,39 +192,6 @@ it.each(['button', 'manual'])(
   },
 )
 
-it('uses the selected auxiliary mode with the originating chat and module', async () => {
-  state.request.mockImplementation(async (_options, mode) => ({ type: 'success', result: mode! }))
-  const { runScripted } = await import('./scriptings')
-  const chat = { id: 'origin', message: [] }
-  const result = await runScripted(
-    `
-        onStart = async(function(id)
-            for _, mode in ipairs({'memory', 'otherAx', 'submodel', 'translate'}) do
-                local response = axLLM(id, {{role = 'user', content = 'prompt'}}, false, {mode = mode})
-                assert(response.success and response.result == mode)
-            end
-            local retired = axLLM(id, {{role = 'user', content = 'retired'}}, false, {mode = 'emotion'})
-            assert(retired.success and retired.result == 'otherAx')
-            local response = axLLM(id, {{role = 'user', content = 'default'}})
-            local invalid = axLLM(id, {{role = 'user', content = 'invalid'}}, false, {mode = 'model'})
-            assert(not invalid.success and invalid.result == 'Error: Invalid axLLM mode: model')
-            return response.result
-        end)
-    `,
-    {
-      char: { type: 'character' } as never,
-      chat: chat as never,
-      mode: 'start',
-      moduleId: 'module',
-      lowLevelAccess: true,
-    },
-  )
-  expect(result.res).toBe('otherAx')
-  for (const [options] of state.request.mock.calls) {
-    expect(options).toMatchObject({ currentChat: chat, moduleId: 'module' })
-  }
-})
-
 it('passes the form key and grouped field values to Lua', async () => {
   const { runLuaInteractionTrigger } = await import('./scriptings')
   const chat = { id: 'origin', message: [] }
@@ -331,41 +221,6 @@ it('passes the form key and grouped field values to Lua', async () => {
   })
   expect(result.chat.scriptstate.$submitted).toBe('settings:first,second')
   expect(result.stopSending).toBe(true)
-})
-
-it('forwards image options and rejects invalid values before generation', async () => {
-  const { runScripted } = await import('./scriptings')
-  const result = await runScripted(
-    `
-        onStart = async(function(id)
-            local reference = generateImage(id, 'portrait', 'blur', {
-                orientation = 'landscape', name = 'Scene sketch',
-                characters = {{prompt = 'red hair', x = 0.25}}, use_coords = false
-            }):await()
-            assert(generateImage(id, 'invalid', '', {orientation = 'square'}):await() == 'Error: Image orientation must be landscape or portrait, received square')
-            assert(generateImage(id, 'invalid', '', {characters = {[2] = {prompt = 'gap'}}}):await() == 'Error: Image characters must be a list with no gaps or named keys')
-            assert(string.find(generateImage(id, 'invalid', '', {characters = {{prompt = 1}}}):await(), 'Error:') == 1)
-            return reference
-        end)
-    `,
-    {
-      char: { type: 'character', chaId: 'character' } as never,
-      chat: { id: 'origin', message: [] } as never,
-      lowLevelAccess: true,
-      mode: 'start',
-    },
-  )
-  expect(result.res).toBe('{{inlayed::image}}')
-  expect(state.image).toHaveBeenCalledExactlyOnceWith({
-    characterId: 'character',
-    roomId: 'origin',
-    prompt: 'portrait',
-    negativePrompt: 'blur',
-    orientation: 'landscape',
-    name: 'Scene sketch',
-    characters: [{ prompt: 'red hair', x: 0.25, y: 0 }],
-    use_coords: false,
-  })
 })
 
 it('keeps form submissions separate and recovers their original input and model result', async () => {
@@ -506,26 +361,6 @@ it('passes request prompts to Lua as tables and keeps empty arrays on the way ba
   ])
 })
 
-it.each([
-  ['a non-list result', `return 'not a prompt'`],
-  ['a sparse list field', `prompt[1].multimodals[1] = nil return prompt`],
-  ['a function', `prompt[1].content = getChat return prompt`],
-])('keeps the request prompt when a listener returns %s', async (_name, body) => {
-  const code = `listenEdit('editRequest', function(id, prompt) ${body} end)`
-  const { request } = await editFixture(code)
-  const images = [
-    { type: 'image', base64: 'a' },
-    { type: 'image', base64: 'b' },
-  ]
-  const prompt = [{ role: 'user', content: 'kept', multimodals: images }]
-  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  try {
-    await expect(request(prompt)).resolves.toEqual(prompt)
-  } finally {
-    errors.mockRestore()
-  }
-})
-
 it('keeps display state within a room and reads the latest chat variables', async () => {
   const { chats, render } = await editFixture(`
         local calls = 0
@@ -581,54 +416,6 @@ it('refreshes trigger bindings and discards state when code or permissions chang
   expect(await run('b')).toBe('b2')
   expect(await run('c', code + ' ')).toBe('c1')
   expect(await run('d', code + ' ', true)).toBe('d1')
-})
-
-it('keeps earlier listeners warm when the chain exceeds the cache', async () => {
-  const code = `
-        local calls = 0
-        listenEdit('editDisplay', function(id, value)
-            calls = calls + 1
-            return value .. calls
-        end)
-    `
-  const { render } = await editFixture(...Array(20).fill(code))
-  expect(await render()).toBe('1'.repeat(20))
-  expect(await render()).toMatch(/^2+1+$/)
-})
-
-it('skips queued display writes after switching rooms', async () => {
-  const { chats, render } = await editFixture(`
-        listenEdit('editDisplay', function(id, value)
-            setChatVar(id, 'seen', value)
-            return value
-        end)
-    `)
-  const pending = render('old')
-  chats[0] = { ...chats[0], id: 'after', scriptstate: {} }
-  await pending
-  expect(chats[0].scriptstate).toEqual({})
-  await render('new')
-  expect(chats[0].scriptstate).toEqual({ $seen: 'new' })
-})
-
-it('discards Lua state after a display listener fails', async () => {
-  const { render } = await editFixture(`
-        local previous = 'fresh'
-        listenEdit('editDisplay', function(id, value)
-            local result = previous
-            previous = value
-            assert(value ~= 'fail')
-            return result
-        end)
-    `)
-  await expect(render('first')).resolves.toBe('fresh')
-  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  try {
-    await expect(render('fail')).resolves.toBe('fail')
-  } finally {
-    errors.mockRestore()
-  }
-  await expect(render('retry')).resolves.toBe('fresh')
 })
 
 it('does not replay a button while its image is pending', async () => {

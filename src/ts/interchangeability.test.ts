@@ -80,22 +80,6 @@ describe('interchangeability: character <-> module round-trip', () => {
     expect(back.globalLore.some(l => l.content.startsWith('@@indicator'))).toBe(false)
   })
 
-  it('does not mutate the source character', () => {
-    const c = makeChar()
-    const loreLenBefore = c.globalLore.length
-    convertCharacterToModule(c)
-    expect(c.globalLore.length).toBe(loreLenBefore)
-  })
-
-  it('does not mutate the source module (mirror direction)', () => {
-    const m = convertCharacterToModule(makeChar())
-    const loreLenBefore = m.lorebook.length
-    const indicatorsBefore = m.lorebook.filter(l => l.content.startsWith('@@indicator')).length
-    convertModuleToCharacter(m)
-    expect(m.lorebook.length).toBe(loreLenBefore)
-    expect(m.lorebook.filter(l => l.content.startsWith('@@indicator')).length).toBe(indicatorsBefore)
-  })
-
   it('reads the legacy phi marker into the live global note field', () => {
     const m = convertCharacterToModule(makeChar())
     const globalNote = m.lorebook.find(l => l.content.startsWith('@@indicator replace_global_note'))

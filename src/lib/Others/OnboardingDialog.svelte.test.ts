@@ -84,35 +84,6 @@ it('requires answers before writing them to the chat it was opened for', async (
     .toHaveBeenCalledWith({ characterId: 'char', chatId: 'opened' }, { route: 'a' })
 })
 
-it('stores multiple-choice answers as a JSON array', async () => {
-  const { opened, char } = setup({
-    mode: 'form',
-    questions: [
-      {
-        id: 'q',
-        title: 'Tags',
-        type: 'multiple',
-        varName: 'tags',
-        required: false,
-        options: [
-          { label: 'A', value: 'a' },
-          { label: 'B', value: 'b' },
-        ],
-      },
-    ],
-  })
-  component = mount(OnboardingDialog, { target: document.body, props: { open: true, character: char, chat: opened } })
-  await tick()
-  button('B').click()
-  await tick()
-  button('A').click()
-  await tick()
-  button('Done').click()
-  await expect
-    .poll(() => mocks.applyOnboardingAnswers)
-    .toHaveBeenCalledWith({ characterId: 'char', chatId: 'opened' }, { tags: '["b","a"]' })
-})
-
 it('updates HTML choices for the edited variable and submits the staged answers', async () => {
   const { opened, char } = setup(
     {

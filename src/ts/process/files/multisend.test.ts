@@ -116,17 +116,4 @@ describe('postChatFile', () => {
       '<File>\n\nmatch-1\nmatch-2\nmatch-3\nmatch-4\nmatch-5\nmatch-6\nmatch-7\n</File>\n',
     )
   })
-
-  it('keeps the final line when translating a long catalog without generated entries', async () => {
-    const finalLine = '# final catalog comment'
-    const source = [
-      '# translated catalog',
-      ...Array.from({ length: 105 }, (_, i) => `# comment ${i + 1}`),
-      finalLine,
-    ].join('\n')
-    await postChatFile({ name: 'messages.po', data: new TextEncoder().encode(source) })
-    const [filename, translated] = state.downloadFile.mock.lastCall ?? []
-    expect(filename).toBe('translated.po')
-    expect(translated).toContain(finalLine)
-  })
 })

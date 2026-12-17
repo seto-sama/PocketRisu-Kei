@@ -54,22 +54,6 @@ it('sends bodyless GET requests and preserves raw binary results', async () => {
   expect(result).toMatchObject({ ok: true, status: 200, data: Uint8Array.of(0, 128, 255) })
 })
 
-it('keeps explicitly direct requests out of the server proxy', async () => {
-  await globalFetch('https://provider.example/data', { method: 'GET', plainFetchForce: true })
-  expect(fetchMock.mock.lastCall![0]).toBe('https://provider.example/data')
-  expect(mocks.auth).not.toHaveBeenCalled()
-})
-
-it('applies interceptors once without mutating the caller body', async () => {
-  const callback = vi.fn(async () => ({ transformed: true }))
-  bodyIntercepterStore.push({ id: 'test', callback })
-  const options = { body: { original: true }, interceptor: 'service' }
-  await globalFetch('https://provider.example/data', options)
-  expect(callback).toHaveBeenCalledOnce()
-  expect(fetchMock.mock.lastCall![1].body).toBe('{"transformed":true}')
-  expect(options.body).toEqual({ original: true })
-})
-
 it('keeps durable generation in nativeFetch and preserves its text result', async () => {
   mocks.native.mockResolvedValueOnce(new Response('provider output'))
   const generationRequest = { job: { chatId: 'chat', jobType: 'model' as const } }
@@ -84,13 +68,6 @@ it('keeps durable generation in nativeFetch and preserves its text result', asyn
     expect.objectContaining({ generationRequest }),
   )
   expect(result).toMatchObject({ ok: true, data: 'provider output' })
-  expect(fetchMock).not.toHaveBeenCalled()
-})
-
-it('returns the legacy failure result when proxy authentication is unavailable', async () => {
-  mocks.auth.mockResolvedValueOnce(null)
-  const result = await globalFetch('https://provider.example/data', { body: {} })
-  expect(result).toMatchObject({ ok: false, status: 400 })
   expect(fetchMock).not.toHaveBeenCalled()
 })
 

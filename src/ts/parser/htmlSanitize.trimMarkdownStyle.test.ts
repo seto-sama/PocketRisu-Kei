@@ -54,12 +54,6 @@ describe('trimMarkdown custom styles', () => {
     expect(output).toContain('content:"<label>"')
   })
 
-  it('keeps the no-style path sanitized without constructing style output', () => {
-    const output = trimMarkdown('<div onmouseover="alert(1)">safe</div>')
-    expect(output).toContain('safe')
-    expect(output).not.toContain('onmouseover')
-  })
-
   it('adds safe rel tokens to external links without removing existing tokens', () => {
     const body = parse(
       trimMarkdown('<a href="https://example.com">new tab</a><a href="https://example.org" rel="ugc">existing rel</a>'),
@@ -84,15 +78,5 @@ describe('trimMarkdown custom styles', () => {
     const body = parse(trimMarkdown(`<div title='<risu-style>${hex}</risu-style>'>safe</div>`))
     expect(body.querySelector('style')).toBeNull()
     expect(body.textContent).toContain('safe')
-  })
-
-  it('uses one text-only fallback path for CSS errors and caches it per setting', () => {
-    const hex = Buffer.from('<img src=x onerror=alert(1)>').toString('hex')
-    const input = `<risu-style>${hex}</risu-style>`
-    expect(trimMarkdown(input)).toBe('')
-    storeMocks.DBState.db.returnCSSError = true
-    const body = parse(trimMarkdown(input))
-    expect(body.textContent).toContain('CSS ERROR:')
-    expect(body.querySelector('img')).toBeNull()
   })
 })

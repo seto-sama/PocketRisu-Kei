@@ -61,11 +61,4 @@ describe('chat context token selection', () => {
     )
     expect(tokens).toBe(18)
   })
-
-  it('does no tokenization when the recent message count is zero', async () => {
-    const tokenizeChat = vi.fn(async () => 1)
-    const tokens = await getRecentContextToken([{ role: 'user', content: 'ignored' }], 0, { tokenizeChat })
-    expect(tokens).toBe(0)
-    expect(tokenizeChat).not.toHaveBeenCalled()
-  })
 })

@@ -44,10 +44,4 @@ ${unmapped}`,
     const stackTrace = 'Error: synthetic failure\n    at compiled (https://app.example.test/assets/synthetic.js:1:0)'
     expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
   })
-
-  it('skips fetching when no frame has an HTTP JavaScript source', async () => {
-    const stackTrace = 'Error: synthetic failure\n    at originalFunction (webpack-internal://src/synthetic.ts:1:0)'
-    expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
 })

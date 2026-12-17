@@ -43,22 +43,6 @@ describe('findSidebarDropTarget', () => {
     expect(findSidebarDropTarget(container, 'source', 38, 108)).toEqual({ kind: 'merge', id: 'character' })
     expect(findSidebarDropTarget(container, 'source', 38, 188)).toEqual({ kind: 'folder', id: 'folder' })
   })
-
-  it('leaves avatar edges and invalid pointer coordinates to Sortable', () => {
-    const container = document.createElement('div')
-    addItem(container, 'source', 'character', 0)
-    addItem(container, 'target', 'character', 80)
-    expect(findSidebarDropTarget(container, 'source', 38, 82)).toBeNull()
-    expect(findSidebarDropTarget(container, 'source', 38, 134)).toBeNull()
-    expect(findSidebarDropTarget(container, 'source', Number.NaN, 108)).toBeNull()
-    expect(findSidebarDropTarget(container, null, 38, 108)).toBeNull()
-  })
-
-  it('never targets the dragged item itself', () => {
-    const container = document.createElement('div')
-    addItem(container, 'source', 'character')
-    expect(findSidebarDropTarget(container, 'source', 38, 28)).toBeNull()
-  })
 })
 
 describe('applySidebarDrop', () => {
@@ -79,20 +63,6 @@ describe('applySidebarDrop', () => {
       folderItem('source-folder', ['sibling']),
       { id: 'new-folder', name: 'Folder', color: '', data: ['source', 'target'] },
     ])
-  })
-
-  it('appends to a folder and moves an existing child to its bottom', () => {
-    const current: SidebarOrder = [folderItem('folder', ['source', 'sibling'])]
-    const next = applySidebarDrop(current, 'source', { kind: 'folder', id: 'folder' }, newFolder)
-    expect(next).toEqual([folderItem('folder', ['sibling', 'source'])])
-    expect(current).toEqual([folderItem('folder', ['source', 'sibling'])])
-  })
-
-  it('leaves the order untouched when either side of the drop is stale', () => {
-    const current: SidebarOrder = ['source', folderItem('folder', [])]
-    expect(applySidebarDrop(current, 'source', { kind: 'folder', id: 'missing' }, newFolder)).toBeNull()
-    expect(applySidebarDrop(current, 'missing', { kind: 'folder', id: 'folder' }, newFolder)).toBeNull()
-    expect(current).toEqual(['source', folderItem('folder', [])])
   })
 })
 

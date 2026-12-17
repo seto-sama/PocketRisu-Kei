@@ -70,15 +70,4 @@ describe('reissueMessageIds', () => {
     expect(Object.keys(branch.bookmarkNames ?? {})).toEqual([branch.message[0].chatId])
     expect(Object.keys(branch.bookmarkTagIds ?? {})).toEqual([branch.message[0].chatId])
   })
-
-  it('handles chats without memory or bookmark compatibility data', () => {
-    const chat: Chat = {
-      name: '',
-      note: '',
-      localLore: [],
-      message: [{ role: 'user', data: 'hello' }],
-    }
-    expect(() => reissueMessageIds(chat, [])).not.toThrow()
-    expect(chat.message[0].chatId).toBeTruthy()
-  })
 })

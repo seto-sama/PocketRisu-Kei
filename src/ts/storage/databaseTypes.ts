@@ -378,7 +378,6 @@ export interface botPreset extends PresetTagFields {
 }
 
 /** @deprecated Use PresetTag. */
-export type PromptPresetFolder = PresetTag
 export type { PresetTag }
 export interface themePreset extends PresetTagFields {
   id: string

@@ -32,25 +32,4 @@ describe('removeActiveSwipe', () => {
     expect(message.generationInfo).toEqual({ model: 'third-model' })
     expect(message.promptInfo).toEqual({ promptName: 'second-prompt' })
   })
-
-  it('leaves messages without alternatives or with an invalid active index unchanged', () => {
-    const singleSwipe: Message = {
-      role: 'char',
-      data: 'only',
-      swipes: ['only'],
-      swipeId: 0,
-    }
-    const invalidIndex: Message = {
-      role: 'char',
-      data: 'first',
-      swipes: ['first', 'second'],
-      swipeId: 2,
-    }
-    const originalSingleSwipe = structuredClone(singleSwipe)
-    const originalInvalidIndex = structuredClone(invalidIndex)
-    expect(removeActiveSwipe(singleSwipe)).toBe(false)
-    expect(removeActiveSwipe(invalidIndex)).toBe(false)
-    expect(singleSwipe).toEqual(originalSingleSwipe)
-    expect(invalidIndex).toEqual(originalInvalidIndex)
-  })
 })

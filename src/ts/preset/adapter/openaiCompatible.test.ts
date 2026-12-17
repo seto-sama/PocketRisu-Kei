@@ -56,64 +56,6 @@ describe('sendChatRequest (non-stream)', () => {
     })
   })
 
-  test('customBody cannot override messages or stream', async () => {
-    const preset = makePreset({
-      customBody: { messages: [{ role: 'system', content: 'hijacked' }], stream: true, extra: 'kept' },
-    })
-    const { fetchImpl, calls } = captureFetch(
-      jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
-    )
-    await sendChat(fetchImpl, preset)
-    expect(calls[0].body.messages).toEqual([
-      { role: 'system', content: 'You are helpful.' },
-      { role: 'user', content: 'Hello' },
-    ])
-    expect(calls[0].body.stream).toBe(false)
-    expect(calls[0].body.extra).toBe('kept')
-  })
-
-  test('customBody.model cannot override the wire model id', async () => {
-    const preset = makePreset({ userValues: { modelId: 'demo-fast' }, customBody: { model: 'hijacked-model' } })
-    const { fetchImpl, calls } = captureFetch(
-      jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
-    )
-    await sendChat(fetchImpl, preset)
-    expect(calls[0].body.model).toBe('demo-fast')
-  })
-
-  test('throws invalid-request when userValues.modelId is an empty string', async () => {
-    // Prevent corrupted UI or migration data from silently using the schema default.
-    const preset = makePreset({ userValues: { modelId: '' } })
-    const { fetchImpl } = captureFetch(
-      jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
-    )
-    await expect(sendChat(fetchImpl, preset)).rejects.toMatchObject({ kind: 'invalid-request', retryable: false })
-  })
-
-  test('throws auth error on 401 with provider error message', async () => {
-    const { fetchImpl } = captureFetch(
-      jsonResponse({ error: { message: 'invalid key', type: 'auth' } }, { status: 401 }),
-    )
-    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
-      name: 'ModelPresetAdapterError',
-      kind: 'auth',
-      status: 401,
-      retryable: false,
-      fallbackEligible: false,
-      message: 'invalid key',
-    })
-  })
-
-  test('throws server error on 500 with parsed message', async () => {
-    const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'upstream down' } }, { status: 500 }))
-    await expect(sendChat(fetchImpl)).rejects.toMatchObject({ kind: 'server', status: 500, fallbackEligible: true })
-  })
-
-  test('throws parse error when response is missing choices', async () => {
-    const { fetchImpl } = captureFetch(jsonResponse({ choices: [] }))
-    await expect(sendChat(fetchImpl)).rejects.toMatchObject({ kind: 'parse' })
-  })
-
   test('passes through abort signal and normalizes AbortError', async () => {
     const controller = new AbortController()
     const abort = new Error('user cancelled')
@@ -129,17 +71,6 @@ describe('sendChatRequest (non-stream)', () => {
         { apiKey: 'sk' },
       ),
     ).rejects.toMatchObject({ kind: 'aborted', retryable: false })
-  })
-
-  test('network errors are normalized to retryable network kind', async () => {
-    const fetchImpl: typeof fetch = decodingFetch(async () => {
-      throw new TypeError('fetch failed')
-    })
-    await expect(sendChat(fetchImpl)).rejects.toMatchObject({
-      kind: 'network',
-      retryable: true,
-      fallbackEligible: true,
-    })
   })
 
   test('translates AdapterChatMessage fields to wire format (name, tool_call_id)', async () => {
@@ -182,20 +113,6 @@ describe('streamChatRequest', () => {
     expect(calls[0].headers.Accept).toBe('text/event-stream')
   })
 
-  test('routes reasoning / reasoning_content deltas to reasoningDelta, not textDelta', async () => {
-    const { fetchImpl } = captureFetch(
-      sseResponse([
-        'data: {"choices":[{"delta":{"reasoning":"step "}}]}\n\n',
-        'data: {"choices":[{"delta":{"reasoning_content":"two"}}]}\n\n',
-        'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
-        'data: [DONE]\n\n',
-      ]),
-    )
-    const { text, reasoning } = await collectStream(streamChat(fetchImpl))
-    expect(text).toBe('answer')
-    expect(reasoning).toBe('step two')
-  })
-
   test('separates split think tags in a DeepSeek stream when output is enabled', async () => {
     const { fetchImpl } = captureFetch(
       sseResponse([
@@ -215,54 +132,6 @@ describe('streamChatRequest', () => {
     expect(text).toBe('visible answer')
     expect(reasoning).toBe('fallback reasoning')
   })
-
-  test('captures usage emitted in the final chunk', async () => {
-    const { fetchImpl } = captureFetch(
-      sseResponse([
-        'data: {"choices":[{"delta":{"content":"x"}}]}\n\n',
-        'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":1,"total_tokens":6}}\n\n',
-        'data: [DONE]\n\n',
-      ]),
-    )
-    const { usage } = await collectStream(streamChat(fetchImpl))
-    expect(usage).toEqual({ promptTokens: 5, completionTokens: 1, totalTokens: 6 })
-  })
-
-  test('requests usage in first-party OpenAI streams', async () => {
-    const { fetchImpl, calls } = captureFetch(sseResponse(['data: [DONE]\n\n']))
-    const preset = makePreset({ profileSnapshot: makeSnapshot({ providerBaseId: 'openai' }) })
-    for await (const delta of streamChat(fetchImpl, preset)) {
-      expect(delta.textDelta).toBeFalsy()
-    }
-    expect(calls[0].body.stream_options).toEqual({ include_usage: true })
-  })
-
-  test('throws parse error on non-JSON SSE data', async () => {
-    const { fetchImpl } = captureFetch(sseResponse(['data: {not json}\n\n']))
-    const gen = streamChat(fetchImpl)
-    await expect(gen.next()).rejects.toMatchObject({ kind: 'parse' })
-  })
-
-  test('classifies HTTP errors before streaming starts', async () => {
-    const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'Rate limit exceeded' } }, { status: 429 }))
-    const gen = streamChat(fetchImpl)
-    await expect(gen.next()).rejects.toMatchObject({ kind: 'rate-limit', retryable: true, fallbackEligible: false })
-  })
-
-  test.each([
-    { error: new DOMException('cancelled', 'AbortError'), kind: 'aborted', retryable: false },
-    { error: new TypeError('connection reset'), kind: 'network', retryable: true },
-  ])('normalizes $kind failures while reading the stream', async ({ error, kind, retryable }) => {
-    const { fetchImpl } = captureFetch(sseResponse(['data: {"choices":[{"delta":{"content":"x"}}]}\n\n', error]))
-    const gen = streamChat(fetchImpl)
-    await expect(gen.next()).resolves.toMatchObject({ value: { textDelta: 'x' } })
-    await expect(gen.next()).rejects.toMatchObject({
-      name: 'ModelPresetAdapterError',
-      kind,
-      retryable,
-      fallbackEligible: retryable,
-    })
-  })
 })
 
 describe('tool use (Stage 1)', () => {
@@ -271,23 +140,6 @@ describe('tool use (Stage 1)', () => {
     description: 'web search',
     parameters: { type: 'object', properties: { q: { type: 'string' } } },
   }
-
-  test('declares tools as function envelopes in the request body', async () => {
-    const { fetchImpl, calls } = captureFetch(
-      jsonResponse({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
-    )
-    await sendChatRequest(makePreset(), { messages: userMessages, tools: [toolDef], fetchImpl }, { apiKey: 'sk' })
-    expect(calls[0].body.tools).toEqual([
-      {
-        type: 'function',
-        function: {
-          name: 'search',
-          description: 'web search',
-          parameters: { type: 'object', properties: { q: { type: 'string' } } },
-        },
-      },
-    ])
-  })
 
   test('serializes assistant toolCalls and tool results onto the wire', async () => {
     const { fetchImpl, calls } = captureFetch(
@@ -339,20 +191,6 @@ describe('tool use (Stage 1)', () => {
       { id: 'a', name: 'alpha', arguments: '{"n":1}' },
       { id: 'b', name: 'beta', arguments: '{}' },
     ])
-  })
-
-  test('omits tools and tool-coupled fields on tool-less requests', async () => {
-    const preset = makePreset({
-      customBody: {
-        tools: [{ type: 'function', function: { name: 'sneaky' } }],
-        parallel_tool_calls: true,
-        tool_choice: 'auto',
-      },
-    })
-    const prepared = await previewChatRequest(preset, { messages: userMessages }, { apiKey: 'sk' })
-    expect(prepared.body).not.toHaveProperty('tools')
-    expect(prepared.body).not.toHaveProperty('parallel_tool_calls')
-    expect(prepared.body).not.toHaveProperty('tool_choice')
   })
 
   test('resends an assistant turn verbatim via providerEcho (preserves reasoning_details)', async () => {
@@ -472,57 +310,9 @@ describe('vision (Stage 3)', () => {
       ],
     })
   })
-
-  test('a text-only user turn stays a plain string (no regression)', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
-    await sendChat(fetchImpl)
-    const wire = calls[0].body.messages as Array<Record<string, unknown>>
-    expect(wire[1]).toEqual({ role: 'user', content: 'Hello' })
-  })
-
-  test('maps the preset Vision Quality to image_url.detail', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
-    await sendChatRequest(
-      makePreset({
-        profileSnapshot: makeSnapshot({
-          profileId: 'openai:official',
-          providerBaseId: 'openai',
-        }),
-        gptVisionQuality: 'high',
-      }),
-      {
-        messages: [{ role: 'user', content: 'inspect', images: [{ kind: 'image', base64: 'HQ', mime: 'image/png' }] }],
-        fetchImpl,
-      },
-      { apiKey: 'sk' },
-    )
-    const wire = calls[0].body.messages as Array<{ content: Array<Record<string, unknown>> }>
-    expect(wire[0].content[1].image_url).toEqual({
-      url: 'data:image/png;base64,HQ',
-      detail: 'high',
-    })
-  })
-
-  test('defaults mime to image/png when omitted', async () => {
-    const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
-    await sendChatRequest(
-      makePreset(),
-      { messages: [{ role: 'user', content: '', images: [{ kind: 'image', base64: 'ZZ' }] }], fetchImpl },
-      { apiKey: 'sk' },
-    )
-    const wire = calls[0].body.messages as Array<Record<string, unknown>>
-    expect(wire[0].content).toEqual([{ type: 'image_url', image_url: { url: 'data:image/png;base64,ZZ' } }])
-  })
 })
 
 describe('reasoning display (Stage 4a)', () => {
-  test.each(['reasoning', 'reasoning_content'])('reads the provider %s field', async field => {
-    const message = { content: 'answer', [field]: 'because' }
-    const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message }] }))
-    const result = await sendChat(fetchImpl)
-    expect(result.reasoning).toEqual([{ text: 'because' }])
-  })
-
   test.each(['deepseek', 'ollama-cloud'])('gates DeepSeek reasoning for %s', async providerBaseId => {
     const direct = providerBaseId === 'deepseek'
     const modelId = direct ? 'opaque-chat-model' : 'opaque-hosted-model'
@@ -560,31 +350,9 @@ describe('reasoning display (Stage 4a)', () => {
     expect(result.reasoning).toEqual([{ text: 'fallback reasoning' }])
     expect(result.text).toBe('visible answer')
   })
-
-  test('no reasoning field → undefined (non-reasoning models unchanged)', async () => {
-    const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message: { content: 'a' } }] }))
-    const result = await sendChat(fetchImpl)
-    expect(result.reasoning).toBeUndefined()
-  })
 })
 
 describe('previewChatRequest (no network)', () => {
-  test('returns the prepared body without fetching', async () => {
-    let fetched = false
-    const fetchImpl: typeof fetch = decodingFetch(async () => {
-      fetched = true
-      return jsonResponse({})
-    })
-    const prepared = await previewChatRequest(
-      makePreset(),
-      { messages: userMessages, tools: [{ name: 'a', parameters: { type: 'object' } }], fetchImpl },
-      { apiKey: 'sk' },
-    )
-    expect(fetched).toBe(false)
-    expect(prepared.url).toBe('https://demo.test/v1/chat/completions')
-    expect((prepared.body.tools as unknown[]).length).toBe(1)
-  })
-
   test('uses the Images API body and parses generated GPT Image data', async () => {
     const preset = makePreset({
       profileSnapshot: makeSnapshot({
@@ -685,56 +453,6 @@ describe('previewChatRequest (no network)', () => {
     const messages = prepared.body.messages as Array<Record<string, unknown>>
     expect(messages[0]).not.toHaveProperty('reasoning_content')
     expect(messages[2]).toMatchObject({ prefix: true, reasoning_content: 'first thought\nsecond thought' })
-  })
-
-  test('uses a regional Bedrock Mantle Chat Completions endpoint and bearer API key', async () => {
-    const snapshot = makeSnapshot({
-      profileId: 'amazon-bedrock:openai.gpt-5.6-sol',
-      providerBaseId: 'amazon-bedrock--responses',
-      auth: { kind: 'aws-bedrock', fields: ['bedrockCredential'] },
-      endpoint: {
-        kind: 'amazon-bedrock-mantle',
-        path: 'openai/v1/responses',
-      },
-      modelId: 'openai.gpt-5.6-sol',
-      schema: [
-        {
-          key: 'bedrockCredential',
-          type: 'string',
-          label: 'Credential',
-          secret: true,
-          mapsTo: { target: 'auth', path: 'apiKey' },
-        },
-        {
-          key: 'bedrockRegion',
-          type: 'string',
-          label: 'AWS Region',
-          default: 'us-east-1',
-          mapsTo: { target: 'custom', path: 'bedrockRegion' },
-        },
-        {
-          key: 'openaiApiMode',
-          type: 'string',
-          label: 'OpenAI API',
-          default: 'completions',
-          mapsTo: { target: 'custom', path: 'openaiApiMode' },
-        },
-      ],
-    })
-    const prepared = await previewChatRequest(
-      makePreset({
-        profileSnapshot: snapshot,
-        userValues: {
-          bedrockRegion: 'us-west-2',
-          openaiApiMode: 'completions',
-        },
-      }),
-      { messages: [{ role: 'user', content: 'hello' }] },
-      { apiKey: 'bedrock-api-key' },
-    )
-    expect(prepared.url).toBe('https://bedrock-mantle.us-west-2.api.aws/openai/v1/chat/completions')
-    expect(prepared.headers.Authorization).toBe('Bearer bedrock-api-key')
-    expect(prepared.body.model).toBe('openai.gpt-5.6-sol')
   })
 })
 

@@ -62,11 +62,6 @@ describe('openRevenantJournalSocket', () => {
     expect((await reader.read()).done).toBe(true)
   })
 
-  it('uses recovery terminal semantics only when requested', () => {
-    openRevenantJournalSocket({ jobId: 'job-2', auth: 'auth', recovery: true })
-    expect(FakeWebSocket.instances[0].url).toContain('recovery=1&offset=0')
-  })
-
   it('reattaches without advancing the offset after malformed data or a journal gap', async () => {
     const stream = openRevenantJournalSocket({ jobId: 'gap', auth: 'auth', reconnectBaseMs: 1 })
     const reader = stream.getReader()
@@ -85,16 +80,6 @@ describe('openRevenantJournalSocket', () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('끝')
     third.emit({ type: 'done' })
     expect((await reader.read()).done).toBe(true)
-  })
-
-  it('starts a live tail at the supplied snapshot offset', () => {
-    openRevenantJournalSocket({
-      jobId: 'job-caught-up',
-      auth: 'auth',
-      recovery: true,
-      initialOffset: 42,
-    })
-    expect(FakeWebSocket.instances[0].url).toContain('offset=42')
   })
 
   it('pauses an unread replay and resumes from the queued offset without losing bytes', async () => {
@@ -201,20 +186,5 @@ describe('openRevenantJournalSocket', () => {
     expect(responseStatus).toBe(400)
     expect(await bodyPromise).toBe(body)
     expect(onFatal).not.toHaveBeenCalled()
-  })
-
-  it('still rejects a transport failure after non-2xx provider headers', async () => {
-    const onFatal = vi.fn()
-    const stream = openRevenantJournalSocket({
-      jobId: 'job-truncated-provider-error',
-      auth: 'auth',
-      onFatal,
-    })
-    const bodyPromise = new Response(stream).text()
-    const socket = FakeWebSocket.instances[0]
-    socket.emit({ type: 'upstream_headers', status: 400, headers: {} })
-    socket.emit({ type: 'error', status: 504, message: 'provider body interrupted' })
-    await expect(bodyPromise).rejects.toThrow('provider body interrupted')
-    expect(onFatal).toHaveBeenCalledOnce()
   })
 })

@@ -71,7 +71,7 @@ export async function sendPreparedChatRequest(
   return readDecodedChatResponse(await sendPreparedRequest(prepared, options, { responseDecoder }))
 }
 
-export async function openPreparedChatStream(
+async function openPreparedChatStream(
   prepared: AdapterPreparedRequest,
   options: AdapterHttpTransportOptions,
   responseDecoder: AdapterResponseDecoder,

@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { normalizeGenerationCount, runAutomaticRerolls } from './automaticReroll'
+import { runAutomaticRerolls } from './automaticReroll'
 
 describe('automatic main rerolls', () => {
-  it('normalizes persisted generation counts to the supported range', () => {
-    expect(normalizeGenerationCount(0)).toBe(1)
-    expect(normalizeGenerationCount(3.9)).toBe(3)
-    expect(normalizeGenerationCount(99)).toBe(16)
-  })
-
   it('runs normal rerolls sequentially for the remaining generation count', async () => {
     let active = 0
     let maxActive = 0

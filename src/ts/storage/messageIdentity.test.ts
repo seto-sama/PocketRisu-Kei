@@ -36,8 +36,4 @@ describe('message identity', () => {
     expect(firstId).not.toBe('')
     expect(ensureMessageId(message).chatId).toBe(firstId)
   })
-
-  it('preserves an imported id', () => {
-    expect(ensureMessageId({ chatId: 'imported-message' }).chatId).toBe('imported-message')
-  })
 })

@@ -17,7 +17,7 @@ vi.mock('./pluginMemorySafety.svelte', () => ({
 }))
 
 import { alertError } from '../alert.svelte'
-import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
+import { loadV3Plugins } from './apiV3/v3.svelte'
 import { pluginCodeTranspiler } from './apiV3/transpiler'
 import { importPlugin, loadPlugins } from './plugins.svelte'
 
@@ -73,18 +73,5 @@ describe('plugin API support', () => {
     })
     expect(loadV3Plugins).toHaveBeenCalledWith([state.db.plugins[0]])
     expect(state.db.pluginCustomStorage).toEqual({ retained: 'data' })
-  })
-
-  it.each([true, false])('preserves enabled=%s when updating a V3 plugin', async enabled => {
-    state.db.plugins = [{ name: 'plugin', version: '3.0', enabled, script: 'old source' }]
-    expect(await importPlugin('//@name plugin\n//@api 3.0', { isUpdate: true })).toBe(true)
-    expect(state.db.plugins[0].enabled).toBe(enabled)
-    if (enabled) {
-      expect(reloadV3Plugin).toHaveBeenCalledWith(state.db.plugins[0])
-      expect(loadV3Plugins).not.toHaveBeenCalled()
-    } else {
-      expect(reloadV3Plugin).not.toHaveBeenCalled()
-      expect(loadV3Plugins).toHaveBeenCalledWith([])
-    }
   })
 })

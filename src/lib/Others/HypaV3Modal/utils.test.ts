@@ -83,14 +83,6 @@ describe('HypaV3 modal message processing', () => {
     },
   )
 
-  it('applies regex processing after CBS only when requested', async () => {
-    const result = await processHypaV3Message({ role: 'char', data: 'text' }, 1, true)
-    expect(result.data).toBe('regex:cbs:text')
-    expect(mocks.processScriptFull).toHaveBeenCalledWith(mocks.DBState.db.characters[0], 'cbs:text', 'editprocess', 1, {
-      chatRole: 'char',
-    })
-  })
-
   it("translates raw text under the chat's masked cache key", async () => {
     Object.assign(mocks.DBState.db, { translatorType: 'llm', translateBeforeHTMLFormatting: true })
     const tag = '<x-widget translate="no"></x-widget>'

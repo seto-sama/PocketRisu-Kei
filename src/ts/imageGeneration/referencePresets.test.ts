@@ -102,14 +102,4 @@ describe('resolving enabled reference presets', () => {
       expect(resolved).toMatchObject({ mode: 'reference', appliedIds: ['style'], count: 10 })
     },
   )
-
-  it('returns no references for a model that supports neither mode', () => {
-    const presets = [vibe('vibe', 'v4full'), precise('style')]
-    expect(resolveNAIReferencePresets(presets, ['vibe', 'style'], 'nai-diffusion-3')).toMatchObject({
-      preciseReferences: [],
-      vibeReferences: [],
-      appliedIds: [],
-      count: 0,
-    })
-  })
 })

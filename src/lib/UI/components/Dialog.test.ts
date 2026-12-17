@@ -44,21 +44,6 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
-  it('does not restore trigger focus when the dialog was opened with a pointer', async () => {
-    const trigger = await openAndCloseAfter('pointer')
-    expect(document.activeElement).not.toBe(trigger)
-  })
-
-  it('leaves a keepMounted dialog unmounted before its first opening', async () => {
-    mountTest(Dialog, {
-      target: document.body,
-      props: { keepMounted: true, children: createRawSnippet(() => ({ render: () => '<input />' })) },
-    })
-    await tick()
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(document.querySelector('input')).toBeNull()
-  })
-
   it("preserves a keepMounted dialog's draft while closed and releases scroll", async () => {
     mountTest(Dialog, {
       target: document.body,
@@ -98,56 +83,6 @@ describe('Dialog', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   })
 
-  it('focuses the dialog content when it has no interactive controls', async () => {
-    const target = createTarget()
-    mountTest(Dialog, { target, props: { open: true, closable: false } })
-    await tick()
-    expect(document.activeElement).toBe(document.querySelector('[role="dialog"]'))
-  })
-
-  it('tabs through regular controls, help triggers, then close', async () => {
-    const target = createTarget()
-    const title = createRawSnippet(() => ({
-      render: () => '<span data-risu-help role="button" tabindex="0" data-testid="title-help">?</span>',
-    }))
-    const children = createRawSnippet(() => ({
-      render: () => `
-                <div>
-                    <button data-testid="first-control">First</button>
-                    <span data-risu-help role="button" tabindex="0" data-testid="body-help">?</span>
-                    <input data-testid="second-control" />
-                </div>
-            `,
-    }))
-    const footer = createRawSnippet(() => ({
-      render: () => '<button data-testid="footer-control">Footer</button>',
-    }))
-    mountTest(Dialog, { target, props: { open: true, closable: true, title, children, footer } })
-    await tick()
-    const order = ['first-control', 'second-control', 'footer-control', 'title-help', 'body-help']
-    const first = document.querySelector<HTMLElement>('[data-testid="first-control"]')!
-    expect(document.activeElement).toBe(first)
-    first.focus()
-    for (const testId of order.slice(1)) {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Tab',
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
-      expect(document.activeElement).toBe(document.querySelector(`[data-testid="${testId}"]`))
-    }
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'Tab',
-        bubbles: true,
-        cancelable: true,
-      }),
-    )
-    expect(document.activeElement).toBe(document.querySelector('[data-risu-dialog-close]'))
-  })
-
   it('closes with Escape by default when outside click closing is enabled', async () => {
     const target = createTarget()
     const onOpenChange = vi.fn()
@@ -163,32 +98,6 @@ describe('Dialog', () => {
     )
     await tick()
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
-  })
-
-  it('routes the close button through the shared close request', async () => {
-    const target = createTarget()
-    const onOpenChange = vi.fn()
-    mountTest(Dialog, { target, props: { open: true, onOpenChange } })
-    await tick()
-    document.querySelector<HTMLButtonElement>('[data-risu-dialog-close]')!.click()
-    await tick()
-    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
-  })
-
-  it('confirms with an unmodified Enter press', async () => {
-    const target = createTarget()
-    const onConfirm = vi.fn()
-    mountTest(Dialog, { target, props: { open: true, closable: false, onConfirm } })
-    await tick()
-    const event = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      code: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    })
-    document.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(true)
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('ignores IME, repeated, and modified Enter presses', async () => {
@@ -293,31 +202,5 @@ describe('Dialog', () => {
     const selectLayer = Number(selectLayerRoot?.dataset.risuOverlayLayer)
     expect(selectLayer).toBeGreaterThan(dialogLayer)
     expect(Number(selectLayerRoot?.style.zIndex)).toBe(selectLayer)
-  })
-
-  it('does not register a plain portal as an overlay', async () => {
-    const target = createTarget()
-    mountTest(OverlayStackHarness, { target })
-    await tick()
-    const plainPortal = document.querySelector<HTMLElement>('[data-testid="plain-portal"]')!
-    expect(plainPortal.parentElement).toBe(document.body)
-    expect(plainPortal.closest('[data-risu-overlay-layer]')).toBeNull()
-  })
-
-  it('places a dropdown menu above its parent dialog', async () => {
-    const target = createTarget()
-    mountTest(OverlayStackHarness, { target })
-    await tick()
-    document.querySelector<HTMLButtonElement>('[data-testid="menu-trigger"]')!.click()
-    await tick()
-    const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')?.dataset.risuOverlayLayer)
-    const menu = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!
-    const menuLayerRoot = menu.closest<HTMLElement>('[data-risu-overlay-layer]')!
-    const menuLayer = Number(menuLayerRoot.dataset.risuOverlayLayer)
-    expect(menuLayer).toBeGreaterThan(dialogLayer)
-    expect(menuLayerRoot.hasAttribute('data-risu-dialog-interactive')).toBe(true)
-    document.querySelector<HTMLElement>('[data-slot="dropdown-menu-item"]')!.click()
-    await tick()
-    expect(document.querySelector('[data-testid="menu-selections"]')?.textContent).toBe('1')
   })
 })

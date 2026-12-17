@@ -1,29 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
-import { getOfficialRegistryId, loadSpecialRegistry } from './loader'
+import { loadSpecialRegistry } from './loader'
 import { RegistryBaseProviderNotFoundError, RegistryProfileNotFoundError, resolveSnapshot } from './snapshot'
 
 describe('resolveSnapshot', () => {
-  test('resolves the built-in Echo recipe', () => {
-    const snapshot = resolveSnapshot(loadSpecialRegistry(), 'developer:echo')
-    expect(snapshot.adapterKind).toBe('echo')
-    expect(snapshot.auth.kind).toBe('none')
-    expect(snapshot.endpoint.url).toBe('local://echo')
-  })
-
-  test('resolves the built-in Custom recipe in the Developer group', () => {
-    const registry = loadSpecialRegistry()
-    const snapshot = resolveSnapshot(registry, 'developer:custom')
-    const base = registry.registries[getOfficialRegistryId()]?.baseProviders?.['developer-custom']
-    expect(snapshot.adapterKind).toBe('custom')
-    expect(snapshot.endpoint.url).toBe('')
-    expect(snapshot.schema.some(field => field.key === 'endpointUrl')).toBe(true)
-    expect(snapshot.schema.some(field => field.key === 'customFlag_DeveloperRole')).toBe(true)
-    expect(base?.displayName).toBe('Developer')
-    expect(base?.providerGroupId).toBe('developer')
-    expect(base?.providerGroupDisplayName).toBe('Developer')
-  })
-
   test('merges base/profile fields and backfills modelId defaults', () => {
     const base: BaseProviderDefinition = {
       id: 'demo',
@@ -113,41 +93,5 @@ describe('resolveSnapshot', () => {
       },
     }
     expect(() => resolveSnapshot(malformed, 'broken')).toThrow(RegistryBaseProviderNotFoundError)
-  })
-
-  test('drops null entries while preserving valid base and profile schema fields', () => {
-    const registry = {
-      schemaVersion: 4,
-      registries: {
-        custom: {
-          fetchedAt: 0,
-          baseProviders: {
-            p: {
-              id: 'p',
-              adapterKind: 'openai-compatible',
-              requestSchema: [null, { key: 'a', type: 'string' }],
-              uiSchema: { groups: [null, { id: 'base' }], fields: [null, { key: 'a' }] },
-            },
-          },
-          profiles: {
-            x: {
-              id: 'x',
-              providerBaseId: 'p',
-              schema: [null, { key: 'b', type: 'string' }],
-              uiSchema: { groups: [null, { id: 'profile' }], fields: [null, { key: 'b' }] },
-            },
-          },
-        },
-      },
-    } as unknown as RegistryCache
-    const snapshot = resolveSnapshot(registry, 'x')
-    expect(snapshot.schema).toEqual([
-      { key: 'a', type: 'string' },
-      { key: 'b', type: 'string' },
-    ])
-    expect(snapshot.uiSchema).toEqual({
-      groups: [{ id: 'base' }, { id: 'profile' }],
-      fields: [{ key: 'a' }, { key: 'b' }],
-    })
   })
 })

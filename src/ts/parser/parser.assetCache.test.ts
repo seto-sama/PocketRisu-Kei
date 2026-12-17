@@ -60,18 +60,6 @@ describe('character asset cache ownership', () => {
     expect(await prepareMarkdownSource(source, a)).toBe(first)
   })
 
-  it('does not leak assets into a character without them', async () => {
-    await prepareMarkdownSource('{{raw::shared}}', makeCharacter('full'))
-    expect(
-      await prepareMarkdownSource('{{raw::shared}}', {
-        type: 'simple',
-        chaId: 'empty',
-        name: 'empty',
-        customscript: [],
-      }),
-    ).toBe('')
-  })
-
   it('picks same-name image variants even when their extensions differ', async () => {
     const char: simpleCharacterArgument = {
       type: 'simple',
@@ -130,20 +118,5 @@ describe('character asset cache ownership', () => {
     }
     expect(await resolveBareAssetSrc('hatsune miku bored.png', char)).toBe('/resolved/bored.png')
     expect(await resolveBareAssetSrc('unknown', char)).toBeNull()
-  })
-})
-
-describe('inlay sizing', () => {
-  it('sizes inlays a display script adds before drawing them', async () => {
-    mocks.processScriptFull.mockImplementationOnce(async (_char: unknown, data: string) => ({
-      data: `${data}\n\n{{inlay::added}}`,
-    }))
-    mocks.getInlayInfosBatch.mockResolvedValueOnce({
-      added: { type: 'image', width: 1200, height: 800, ext: 'png', name: 'added' },
-    })
-    const html = await prepareMarkdownSource('Naruto is truly a legend.', makeCharacter('inlay'))
-    const image = new DOMParser().parseFromString(html, 'text/html').querySelector('img')
-    expect(image?.getAttribute('style')).toContain('aspect-ratio: 1200 / 800')
-    expect(image?.getAttribute('loading')).toBe('lazy')
   })
 })

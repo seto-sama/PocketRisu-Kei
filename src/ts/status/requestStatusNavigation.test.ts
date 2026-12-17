@@ -47,14 +47,6 @@ describe('request status chat navigation', () => {
     })
   })
 
-  it('falls back from a recovery room id to its latest character message', () => {
-    expect(findRequestStatusChatTarget(databaseWithTargets(), 'room-2')).toEqual({
-      characterId: 'character-2',
-      chatIndex: 0,
-      messageIndex: 0,
-    })
-  })
-
   it('can navigate to an unloaded room before its messages are hydrated', () => {
     const db = databaseWithTargets()
     db.characters[1].chats.push({

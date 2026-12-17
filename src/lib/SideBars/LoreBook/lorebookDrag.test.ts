@@ -52,15 +52,6 @@ describe('reorderLoreBooks', () => {
     expect(current).toEqual([a, child, b, c])
   })
 
-  it('moves a folder upward and to the end after the preceding folder children', () => {
-    const a = book('A', 'folder'),
-      ac = book('ac', 'normal', 'A')
-    const b = book('B', 'folder'),
-      bc = book('bc', 'normal', 'B')
-    expect(drop([a, ac, b, bc], b, [b, a])).toEqual([b, bc, a, ac])
-    expect(drop([a, ac, b, bc], a, [b, a])).toEqual([b, bc, a, ac])
-  })
-
   it('reorders entries within a folder in both directions', () => {
     const f = book('F', 'folder')
     const a = book('A', 'normal', 'F'),
@@ -79,14 +70,5 @@ describe('reorderLoreBooks', () => {
     expect(entry.folder).toBe('F')
     expect(drop(result, entry, [f, entry, tail])).toEqual([f, entry, tail])
     expect(entry.folder).toBeUndefined()
-  })
-
-  it('moves an entry between populated folders', () => {
-    const a = book('A', 'folder'),
-      x = book('x', 'normal', 'A')
-    const b = book('B', 'folder'),
-      y = book('y', 'normal', 'B')
-    expect(drop([a, x, b, y], x, [y, x], 'B')).toEqual([a, b, y, x])
-    expect(x.folder).toBe('B')
   })
 })

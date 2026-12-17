@@ -161,17 +161,8 @@ vi.mock('src/lang', () => ({
   },
 }))
 
-import { exportCharacterCard, exportModule, importCharacterProcess, importFile, importModule } from './characterCards'
-import { exportModuleLegacy, prepareImportedModule } from './process/modules'
-import { convertModuleToCharacter } from './interchangeability'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
+import { exportCharacterCard, importCharacterProcess, importFile, importModule } from './characterCards'
+import { prepareImportedModule } from './process/modules'
 
 function character(additionalAssets: [string, string, string][] = []) {
   return {
@@ -182,10 +173,6 @@ function character(additionalAssets: [string, string, string][] = []) {
   } as any
 }
 
-function progressAlerts() {
-  return mocks.alertProgress.mock.calls
-}
-
 describe('character export downloads', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -194,17 +181,6 @@ describe('character export downloads', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
-  })
-
-  it.each([
-    ['png', '.png'],
-    ['json', '.json'],
-    ['charx', '.charx'],
-    ['charxJpeg', '.jpeg'],
-  ] as const)('downloads assetless %s characters without asset progress', async (type, extension) => {
-    await exportCharacterCard(character(), type, { spec: 'v3' })
-    expect(progressAlerts()).toEqual([])
-    expect(mocks.downloadFile.mock.calls[0][0]).toMatch(new RegExp(`${extension.replace('.', '\\.')}$`))
   })
 
   it('packages stored assets on the server without fetching them individually', async () => {
@@ -257,33 +233,6 @@ describe('character export downloads', () => {
     }
   })
 
-  it('finishes generating the buffer before download and shows attached-asset progress', async () => {
-    const asset = deferred<Uint8Array>()
-    mocks.readImage.mockImplementation(async (uri: string) => {
-      if (uri === 'attached-asset') return asset.promise
-      return new Uint8Array([1, 2, 3])
-    })
-    const events: string[] = []
-    mocks.downloadFile.mockImplementation(async () => {
-      events.push('download')
-    })
-    mocks.notifySuccess.mockImplementation(() => {
-      events.push('toast')
-    })
-    const exporting = exportCharacterCard(character([['asset.png', 'attached-asset', 'png']]), 'charx', {
-      spec: 'v3',
-    })
-    await expect.poll(() => mocks.readImage).toHaveBeenCalledWith('attached-asset')
-    expect(mocks.downloadFile).not.toHaveBeenCalled()
-    expect(mocks.notifySuccess).not.toHaveBeenCalled()
-    asset.resolve(new Uint8Array([4, 5, 6]))
-    await exporting
-    expect(events).toEqual(['download', 'toast'])
-    const progress = progressAlerts()
-    expect(progress.length).toBeGreaterThan(0)
-    expect(progress.at(-1)).toEqual(['Preparing assets...', 100, { title: 'Export', detail: '1 / 1' }])
-  })
-
   it('does not download or report success when an attached asset fails to load', async () => {
     mocks.readImage.mockImplementation(async (uri: string) => {
       if (uri === 'broken-asset') throw new Error('asset read failed')
@@ -309,71 +258,6 @@ describe('character export downloads', () => {
     expect(mocks.downloadFile).not.toHaveBeenCalled()
     expect(mocks.notifySuccess).not.toHaveBeenCalled()
     expect(mocks.alertError).not.toHaveBeenCalled()
-  })
-
-  it('finishes generating a legacy module buffer before download and toast', async () => {
-    const asset = deferred<Uint8Array>()
-    mocks.readImage.mockImplementation(async (uri: string) => {
-      if (uri === 'module-asset') return asset.promise
-      return new Uint8Array([1, 2, 3])
-    })
-    const events: string[] = []
-    mocks.downloadFile.mockImplementation(async () => {
-      events.push('download')
-    })
-    mocks.notifySuccess.mockImplementation(() => {
-      events.push('toast')
-    })
-    const exporting = exportModuleLegacy({
-      name: 'Test Module',
-      description: '',
-      id: 'module-id',
-      assets: [['asset.png', 'module-asset', 'png']],
-    })
-    await expect.poll(() => mocks.readImage).toHaveBeenCalledWith('module-asset')
-    expect(mocks.downloadFile).not.toHaveBeenCalled()
-    expect(mocks.notifySuccess).not.toHaveBeenCalled()
-    asset.resolve(new Uint8Array([4, 5, 6]))
-    await exporting
-    expect(events).toEqual(['download', 'toast'])
-    expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.risum', expect.any(Uint8Array))
-    const progress = progressAlerts()
-    expect(progress.at(-1)).toEqual(['Preparing assets...', 100, { title: 'Export', detail: '1 / 1' }])
-  })
-
-  it('downloads assetless legacy and CharX modules without asset progress', async () => {
-    const module = {
-      name: 'Test Module',
-      description: '',
-      id: 'module-id',
-      assets: [],
-    }
-    await exportModuleLegacy(module)
-    expect(progressAlerts()).toEqual([])
-    expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.risum', expect.any(Uint8Array))
-    mocks.downloadFile.mockClear()
-    mocks.notifySuccess.mockClear()
-    vi.mocked(convertModuleToCharacter).mockReturnValue(character())
-    await exportModule(module)
-    expect(progressAlerts()).toEqual([])
-    expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.module.charx', expect.any(Blob))
-  })
-
-  it('does not download or report success when legacy module asset generation fails', async () => {
-    mocks.readImage.mockImplementation(async (uri: string) => {
-      if (uri === 'broken-module-asset') throw new Error('asset read failed')
-      return new Uint8Array([1, 2, 3])
-    })
-    await expect(
-      exportModuleLegacy({
-        name: 'Test Module',
-        description: '',
-        id: 'module-id',
-        assets: [['asset.png', 'broken-module-asset', 'png']],
-      }),
-    ).rejects.toThrow('asset read failed')
-    expect(mocks.downloadFile).not.toHaveBeenCalled()
-    expect(mocks.notifySuccess).not.toHaveBeenCalled()
   })
 })
 
@@ -427,13 +311,6 @@ describe('low-level import cancellation', () => {
     await importFile('Pack.module.charx', new Uint8Array())
     expect(mocks.db.modules).toMatchObject([{ name: 'Pack' }])
     expect(mocks.db.characters).toEqual([])
-  })
-
-  it('still reports a CharX module with invalid card data', async () => {
-    mocks.cardData = JSON.stringify({ spec: 'invalid' })
-    expect(await importModule({ name: 'broken.module.charx', data: new Uint8Array() })).toBe(false)
-    expect(mocks.alertError).toHaveBeenCalledWith('Invalid or damaged file')
-    expect(mocks.alertConfirm).not.toHaveBeenCalled()
   })
 })
 

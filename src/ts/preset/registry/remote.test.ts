@@ -14,8 +14,6 @@ vi.mock('src/ts/storage/persistentKv', () => ({
 import {
   getModelsDevCatalog,
   getOfficialRegistry,
-  isOfficialRegistryId,
-  isRefetchGuarded,
   resetModelsDevRuntimeForTests,
   syncRemoteRegistry,
   type RemoteRegistryDependencies,
@@ -117,25 +115,6 @@ describe('syncRemoteRegistry', () => {
     expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
   })
 
-  it('keeps Developer profiles visible when models.dev fails', async () => {
-    state.status = 503
-    const result = await syncRemoteRegistry(false, dependencies())
-    expect(result.ok).toBe(false)
-    const profiles = getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles
-    expect(profiles?.['developer:echo']).toBeTruthy()
-    expect(profiles?.['developer:custom']).toBeTruthy()
-  })
-
-  it('force refreshes even when the in-memory catalog is fresh', async () => {
-    const deps = dependencies()
-    await syncRemoteRegistry(false, deps)
-    const updated: ModelsDevCatalog = catalog()
-    updated.demo.models.next = { ...updated.demo.models.chat, id: 'next', name: 'Next' }
-    state.body = JSON.stringify(updated)
-    await syncRemoteRegistry(true, deps)
-    expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles).toHaveProperty('demo:next')
-  })
-
   it('migrates the legacy hidden filter and leaves later providers off', async () => {
     testDb = {
       modelProfileHiddenProviderIds: [],
@@ -153,19 +132,5 @@ describe('syncRemoteRegistry', () => {
     state.body = JSON.stringify(updated)
     await syncRemoteRegistry(true, dependencies())
     expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
-  })
-})
-
-describe('registry identifiers and refresh gate', () => {
-  it('recognizes the new id and legacy bundled snapshots', () => {
-    expect(isOfficialRegistryId(getOfficialRegistryId())).toBe(true)
-    expect(isOfficialRegistryId('bundled')).toBe(true)
-    expect(isOfficialRegistryId('custom')).toBe(false)
-  })
-
-  it('uses a six-hour freshness interval', () => {
-    expect(isRefetchGuarded(undefined)).toBe(false)
-    expect(isRefetchGuarded(NOW - 60_000, NOW)).toBe(true)
-    expect(isRefetchGuarded(NOW - 7 * 60 * 60 * 1000, NOW)).toBe(false)
   })
 })

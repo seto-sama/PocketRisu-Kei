@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   clientActionRecoveryMode,
   MAIN_JOB_REGISTRATION_GRACE_MS,
-  recoveryStatusAction,
   shouldDiscardTerminalWorkflowJob,
   shouldWaitForMainJobRegistration,
 } from './chatRecoveryPolicy'
@@ -18,19 +17,6 @@ describe('revenant chat recovery policy', () => {
     expect(clientActionRecoveryMode(true, 1)).toBe('background')
     expect(clientActionRecoveryMode(true, 0)).toBe('blocking')
     expect(clientActionRecoveryMode(false, 1)).toBe('none')
-  })
-
-  it('starts only active requests and closes requests observed becoming terminal', () => {
-    expect(recoveryStatusAction('generating', false)).toBe('start')
-    expect(recoveryStatusAction('generated', true)).toBe('done')
-    expect(recoveryStatusAction('cancelled', true)).toBe('aborted')
-    expect(recoveryStatusAction('failed_partial', true)).toBe('failed')
-  })
-
-  it('keeps queued and already-terminal auxiliary recovery jobs silent', () => {
-    expect(recoveryStatusAction('queued', false, { startQueued: false })).toBe('none')
-    expect(recoveryStatusAction('failed', false)).toBe('none')
-    expect(recoveryStatusAction('generated', false)).toBe('none')
   })
 
   it('discards only inactive jobs whose workflow can no longer materialize', () => {

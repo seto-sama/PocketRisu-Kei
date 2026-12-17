@@ -19,7 +19,7 @@ export const hiddenImageIcon =
   '<path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59"/>' +
   '<path d="M21 15V5a2 2 0 0 0-2-2H9"/>'
 
-export function renderHiddenImageSvg(colors?: HiddenImageColors) {
+function renderHiddenImageSvg(colors?: HiddenImageColors) {
   const bg = pickColor(colors?.darkbg, fallbackColors.darkbg)
   const border = pickColor(colors?.darkborderc, fallbackColors.darkborderc)
   const icon = pickColor(colors?.subtext, fallbackColors.subtext)

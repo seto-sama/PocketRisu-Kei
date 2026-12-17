@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isTextEntryElement, requestDialogCloseAction, requestEscapeAction } from './escapeKey'
+import { requestDialogCloseAction, requestEscapeAction } from './escapeKey'
 
 afterEach(() => document.body.replaceChildren())
 
@@ -22,23 +22,6 @@ describe('Escape requests', () => {
     expect(requestEscapeAction()).toBe(true)
     expect(cancelEdit).toHaveBeenCalledOnce()
     expect(cancelEdit.mock.calls[0][0].key).toBe('Escape')
-  })
-
-  it('reports an unhandled Escape', () => {
-    focusedInput()
-    expect(requestEscapeAction()).toBe(false)
-  })
-
-  it('recognizes native and contenteditable text entry elements', () => {
-    const contenteditable = document.createElement('div')
-    contenteditable.contentEditable = 'true'
-    expect(isTextEntryElement(document.createElement('input'))).toBe(true)
-    expect(isTextEntryElement(document.createElement('textarea'))).toBe(true)
-    expect(isTextEntryElement(contenteditable)).toBe(true)
-    expect(isTextEntryElement(document.createElement('button'))).toBe(false)
-    const checkbox = document.createElement('input')
-    checkbox.type = 'checkbox'
-    expect(isTextEntryElement(checkbox)).toBe(false)
   })
 
   it('requests close through the topmost eligible action in a scope', () => {

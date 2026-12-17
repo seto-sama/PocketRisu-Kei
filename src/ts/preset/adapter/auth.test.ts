@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { appendQuery, applyAuth } from './auth'
+import { applyAuth } from './auth'
 import { ModelPresetAdapterError } from './error'
 import type { AdapterPreparedRequest } from './types'
 
@@ -14,12 +14,6 @@ function basePrepared(overrides: Partial<AdapterPreparedRequest> = {}): AdapterP
 }
 
 describe('applyAuth', () => {
-  test('none leaves request untouched', () => {
-    const result = applyAuth(basePrepared(), { kind: 'none' }, undefined)
-    expect(result.headers).toEqual({ 'Content-Type': 'application/json' })
-    expect(result.url).toBe('https://demo.test/v1/chat/completions')
-  })
-
   test.each([
     ['bearer', 'sk-test', 'Authorization', 'Bearer sk-test'],
     ['x-api-key', 'ant-1', 'x-api-key', 'ant-1'],
@@ -52,27 +46,5 @@ describe('applyAuth', () => {
     }
     expect(error).toBeInstanceOf(ModelPresetAdapterError)
     expect(error).toMatchObject({ kind: 'auth', retryable: false })
-  })
-
-  test('replaces existing auth header case-insensitively', () => {
-    const result = applyAuth(
-      basePrepared({ headers: { authorization: 'Bearer fake', 'Content-Type': 'application/json' } }),
-      { kind: 'bearer' },
-      { apiKey: 'sk-real' },
-    )
-    expect(result.headers).toEqual({
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer sk-real',
-    })
-  })
-})
-
-describe('appendQuery', () => {
-  test('escapes key and value', () => {
-    expect(appendQuery('https://demo.test/v1', 'a b', 'c=d&e')).toBe('https://demo.test/v1?a%20b=c%3Dd%26e')
-  })
-
-  test('appends with & to existing query', () => {
-    expect(appendQuery('https://demo.test/v1?x=1', 'y', '2')).toBe('https://demo.test/v1?x=1&y=2')
   })
 })

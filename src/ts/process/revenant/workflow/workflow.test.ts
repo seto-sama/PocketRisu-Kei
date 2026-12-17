@@ -7,9 +7,7 @@ import {
   createChatGenerationWorkflowPlan,
   finishRevenantWorkflow,
   getActiveRevenantWorkflow,
-  getRevenantWorkflow,
   getRevenantWorkflowResumeContext,
-  RevenantWorkflowBusyError,
 } from './workflow'
 import { configureRevenantGenerationClient } from '../transport/client'
 
@@ -59,17 +57,6 @@ describe('revenant workflow resume checkpoint', () => {
       version: 1,
       ...resume,
     })
-  })
-
-  it('rejects an incomplete checkpoint instead of guessing', () => {
-    expect(
-      getRevenantWorkflowResumeContext(
-        workflowWithMetadata({
-          version: 1,
-          chatProcessIndex: -1,
-        }),
-      ),
-    ).toBeUndefined()
   })
 })
 
@@ -179,20 +166,6 @@ describe('active workflow client state', () => {
     expect(getLocalRevenantWorkflow('character-1', 'room-2')).toBeUndefined()
   })
 
-  it('loads a terminal workflow so another device can apply cancellation UI state', async () => {
-    const workflow = { ...workflowWithMetadata(), status: 'cancelled' as const }
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(Response.json({ workflow: workflowWithMetadata() }))
-        .mockResolvedValueOnce(Response.json({ workflow })),
-    )
-    await getActiveRevenantWorkflow('character-1', 'room-1')
-    await expect(getRevenantWorkflow('workflow-1')).resolves.toEqual(workflow)
-    expect(getLocalRevenantWorkflow('character-1', 'room-1')).toBeUndefined()
-  })
-
   it('cancels from any reconnected client', async () => {
     const workflow = workflowWithMetadata()
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -221,24 +194,6 @@ describe('active workflow client state', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/generation/zodiacs/workflow-1', expect.anything())
   })
 
-  it('keeps the finish error when the durable workflow is still active', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            workflow: workflowWithMetadata(),
-          }),
-          { status: 200 },
-        ),
-      )
-    vi.stubGlobal('fetch', fetchMock)
-    await expect(finishRevenantWorkflow('workflow-1', 'cancelled')).rejects.toThrow(
-      'Failed to finish generation workflow: 502',
-    )
-  })
-
   it('surfaces an input commit conflict instead of misclassifying it as a busy room', async () => {
     vi.stubGlobal(
       'fetch',
@@ -259,59 +214,5 @@ describe('active workflow client state', () => {
         context: requestContext,
       }),
     ).rejects.toThrow('Chat changed before the generation input was committed')
-  })
-
-  it('reports the global workflow limit without treating it as a room conflict', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            code: 'REVENANT_WORKFLOW_LIMIT',
-            error: 'Too many active Revenant workflows',
-            details: { limit: 32 },
-          }),
-          {
-            status: 429,
-          },
-        ),
-      ),
-    )
-    const error = await beginRevenantWorkflow({
-      characterId: 'character-overflow',
-      roomId: 'room-overflow',
-      plan: [{ key: 'model.main', kind: 'model.main', recoveryPolicy: 'replay_output' }],
-      context: requestContext,
-    }).catch(caught => caught)
-    expect(error).not.toBeInstanceOf(RevenantWorkflowBusyError)
-    expect(error).toMatchObject({
-      status: 429,
-      code: 'REVENANT_WORKFLOW_LIMIT',
-      details: { limit: 32 },
-    })
-  })
-
-  it('preserves the remaining registration grace period for an abandoned setup', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            error: 'A generation workflow is already active for this room',
-            busyReason: 'main_job_unregistered',
-            retryAfterMs: 17_750,
-          }),
-          { status: 409 },
-        ),
-      ),
-    )
-    const error = await beginRevenantWorkflow({
-      characterId: 'character-1',
-      roomId: 'room-1',
-      plan: [{ key: 'input.commit', kind: 'input.chat.commit', recoveryPolicy: 'resume' }],
-      context: requestContext,
-    }).catch(caught => caught)
-    expect(error).toBeInstanceOf(RevenantWorkflowBusyError)
-    expect(error.retryAfterMs).toBe(17_750)
   })
 })

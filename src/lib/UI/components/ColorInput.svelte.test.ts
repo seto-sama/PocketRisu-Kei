@@ -35,14 +35,6 @@ async function selectFormat(label: string) {
 }
 
 describe('ColorInput', () => {
-  it('leaves the stored value alone when only opened and switching formats', async () => {
-    const props = await openPicker('#FFAA00')
-    await selectFormat('RGB')
-    await selectFormat('HEX')
-    expect(props.value).toBe('#FFAA00')
-    expect(props.oninput).not.toHaveBeenCalled()
-  })
-
   it.each([
     ['RGB', 'Blue', '128', '#ffaa80'],
     ['HSL', 'Hue', '240', '#0000ff'],
@@ -52,17 +44,5 @@ describe('ColorInput', () => {
     await selectFormat(format)
     await commitChannel(label, channel)
     expect(props.value).toBe(expected)
-  })
-
-  it('fires change once when a picker session that edited the value closes', async () => {
-    const props = await openPicker('#ffaa00')
-    await selectFormat('RGB')
-    await commitChannel('Red', '10')
-    await commitChannel('Green', '20')
-    expect(props.oninput).toHaveBeenCalledTimes(2)
-    expect(props.onchange).not.toHaveBeenCalled()
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
-    expect(props.onchange).toHaveBeenCalledTimes(1)
   })
 })

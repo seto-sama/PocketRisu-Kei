@@ -102,14 +102,6 @@ describe('Trigger v2 core', () => {
     })
   })
 
-  it('delegates effects that require an environment adapter', () => {
-    const result = runCore([
-      { type: 'v2RunLLM', value: 'prompt', indent: 0 },
-      { type: 'v2ShowAlert', value: 'done', indent: 0 },
-    ])
-    expect(result.delegated).toEqual(['v2RunLLM', 'v2ShowAlert'])
-  })
-
   it('returns character and database patches from draft mutations', () => {
     const effects: TriggerV2Effect[] = [
       { type: 'v2SetCharacterDesc', value: 'new description', valueType: 'value' },

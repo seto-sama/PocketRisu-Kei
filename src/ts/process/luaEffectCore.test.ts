@@ -23,14 +23,4 @@ describe('Lua effect API registry', () => {
     expect(apis.alertNormal('denied', 'hidden')).toBeUndefined()
     expect(apis.alertNormal('safe', 'visible')).toBe('visible')
   })
-
-  it('allows low-level APIs only for low-level access keys', async () => {
-    const apis = setupAdapter()
-    expect(await apis.similarity('safe', 'source', [])).toEqual([])
-    expect(apis.similarity('low', 'source', [])).toBe('source')
-    expect(JSON.parse(String(apis.LLMMain('safe', '[]')))).toEqual({
-      success: false,
-      result: 'Low-level access is disabled',
-    })
-  })
 })

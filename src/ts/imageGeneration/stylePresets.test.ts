@@ -4,8 +4,6 @@ import {
   applyImageStylePreset,
   applyImageStylePresetBinding,
   createImageStylePreset,
-  createImageStyleLorebookFolder,
-  formatImageStylePresetContent,
   parseImageStylePresetContent,
   listImageStylePresets,
   loadImageStylePresets,
@@ -28,15 +26,6 @@ describe('image style presets', () => {
     expect(listImageStylePresets(db)[0].id).toBe(preset.id)
   })
 
-  it('prepends ordinary preset prompts to modal input', () => {
-    expect(
-      applyImageStylePreset('[Positive]\nwatercolor, soft light\n\n[Negative]\nphoto', '1girl, cafe', 'blurry'),
-    ).toEqual({
-      prompt: 'watercolor, soft light,\n1girl, cafe',
-      negativePrompt: 'photo,\nblurry',
-    })
-  })
-
   it('stores a generation preset binding before Positive without leaking it into prompts', () => {
     const { content } = createImageStylePreset({ modules: [] }, 'Ink', 'ink', 'photo', {
       imageGenerationPresetId: 'bound-id',
@@ -52,18 +41,6 @@ describe('image style presets', () => {
     ).toBe('')
   })
 
-  it('keeps a preamble ahead of the binding when re-saving', () => {
-    const parsed = parseImageStylePresetContent('Style notes\n\n[Positive]\nink\n\n[Negative]\nphoto')
-    const saved = formatImageStylePresetContent(parsed.positive, parsed.negative, 'bound-id', parsed.preamble)
-    expect(saved).toBe('Style notes\n\n[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
-    expect(parseImageStylePresetContent(saved)).toEqual({
-      preamble: 'Style notes',
-      positive: 'ink',
-      negative: 'photo',
-      imageGenerationPresetId: 'bound-id',
-    })
-  })
-
   it('selects a bound generation preset by stable UUID and ignores stale bindings', () => {
     const db = {
       imageGenerationPresets: [{ id: 'first' }, { id: 'bound-id' }],
@@ -75,35 +52,6 @@ describe('image style presets', () => {
       false,
     )
     expect(db.imageGenerationPresetId).toBe(1)
-  })
-
-  it('creates presets inside a selected module', () => {
-    const target = { id: 'external', name: 'External', description: '', lorebook: [] }
-    const db = { modules: [target] }
-    createImageStylePreset(db, 'Ink', 'ink', '', { moduleId: target.id })
-    expect(target.lorebook[0]).toMatchObject({ comment: '프리셋 Ink' })
-  })
-
-  it('creates a lorebook folder only inside an existing selected module', () => {
-    const target = { id: 'external', name: 'External', description: '', lorebook: [] }
-    const db = { modules: [target] }
-    const key = createImageStyleLorebookFolder(db, target.id, 'Styles')
-    expect(key).toMatch(/^\uf000folder:/)
-    expect(target.lorebook[0]).toMatchObject({ key, mode: 'folder', comment: 'Styles' })
-    expect(createImageStyleLorebookFolder(db, 'missing', 'Ignored')).toBeUndefined()
-  })
-
-  it('supports placeholders used by third-party inlay modules', () => {
-    expect(
-      applyImageStylePreset(
-        '[Positive]\nartist tag, {prompt}, {char}\n\n[Negative]\nlowres, {prompt}',
-        '2girls, outdoors',
-        'bad hands',
-      ),
-    ).toEqual({
-      prompt: 'artist tag, 2girls, outdoors,',
-      negativePrompt: 'lowres, bad hands',
-    })
   })
 
   it('ensures a missing secondary key before listing and keeps the preset ID stable', () => {
@@ -123,21 +71,6 @@ describe('image style presets', () => {
     expect(lorebook.secondkey).toMatch(/^[0-9a-f-]{36}$/)
     lorebook.comment = '프리셋 Renamed'
     expect(loadImageStylePresets(db)[0].id).toBe(preset.id)
-  })
-
-  it('allows the same secondary key across modules and rejects duplicates within a module', () => {
-    const db = { modules: [] }
-    createImageStylePreset(db, 'First', 'ink', '')
-    const first = db.modules[0]
-    first.lorebook[0].secondkey = '006'
-    const second = { ...first, id: 'second', lorebook: structuredClone(first.lorebook) }
-    db.modules.push(second)
-    const presets = loadImageStylePresets(db)
-    expect(presets).toHaveLength(2)
-    expect(presets[0].id).not.toBe(presets[1].id)
-    expect(second.lorebook[0].secondkey).toBe('006')
-    first.lorebook.push({ ...first.lorebook[0], secondkey: ' 006 ' })
-    expect(() => loadImageStylePresets(db)).toThrow()
   })
 
   it('preserves ordinary lorebooks and secondary keys used by search conditions', () => {

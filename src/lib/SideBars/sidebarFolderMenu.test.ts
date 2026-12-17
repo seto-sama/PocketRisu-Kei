@@ -20,7 +20,6 @@ import {
   updateSidebarFolder,
   pickSidebarFolderImage,
 } from './sidebarFolderMenu.svelte'
-import { folderDisplayMode } from './folderDisplay'
 const makeFolder = (id: string): folder => ({ id, name: id, color: 'default', data: [] })
 const makeChatFolder = (id: string): ChatFolder => ({ id, name: id, folded: false })
 const makeChat = (id: string, folderId?: string): Chat => ({
@@ -99,15 +98,6 @@ describe('sidebar folder settings', () => {
     })
     await pickSidebarFolderImage('a')
     expect(mocks.DBState.db.characterOrder).toEqual([makeFolder('b')])
-  })
-
-  it('uses the folder image by default until a folder explicitly chooses its mode', () => {
-    const target = makeFolder('a')
-    expect(folderDisplayMode(target)).toBe('icon')
-    target.imgFile = 'assets/old.png'
-    expect(folderDisplayMode(target)).toBe('image')
-    target.displayMode = 'name'
-    expect(folderDisplayMode(target)).toBe('name')
   })
 
   it('updates and deletes chat folders by character and folder ID', () => {

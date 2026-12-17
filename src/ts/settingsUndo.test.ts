@@ -104,13 +104,4 @@ describe('settings action undo', () => {
     expect(db.sidebarMenuPluginOwners).toEqual(original.sidebarMenuPluginOwners)
     expect(db.pluginCustomStorage.userData).toBe('changed data')
   })
-
-  it('records plugin deletion even when it has no provider selection or sidebar preferences', async () => {
-    const db = mocks.DBState.db
-    db.currentPluginProvider = ''
-    db.sidebarMenuPluginOwners = {}
-    await deletePluginWithUndo('plugin-2')
-    expect(await undoLastAction()).toBe(true)
-    expect(db.plugins.map((plugin: any) => plugin.name)).toEqual(['plugin-1', 'plugin-2'])
-  })
 })

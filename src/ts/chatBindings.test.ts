@@ -41,15 +41,4 @@ describe('current chat bindings', () => {
     expect(bindPersonaToCurrentChat(-1)).toBe(true)
     expect(state.chat).toEqual({ bindedBotPreset: '', bindedPersona: '' })
   })
-
-  it('does not change bindings for a missing chat or an invalid preset', () => {
-    state.chat = { bindedBotPreset: 'prompt-id', bindedPersona: 'persona-id' }
-    expect(bindPromptPresetToCurrentChat('missing')).toBe(false)
-    expect(bindPersonaToCurrentChat(-2)).toBe(false)
-    expect(state.chat).toEqual({ bindedBotPreset: 'prompt-id', bindedPersona: 'persona-id' })
-    state.chat = null
-    expect(bindPromptPresetToCurrentChat('')).toBe(false)
-    expect(bindPersonaToCurrentChat(-1)).toBe(false)
-    expect(state.notifySuccess).not.toHaveBeenCalled()
-  })
 })

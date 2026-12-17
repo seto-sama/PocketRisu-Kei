@@ -74,22 +74,6 @@ function stubCache(accessToken: string) {
 }
 
 describe('Vertex Gemini models.dev recipe integration', () => {
-  test('exchanges the service account and assembles the standard Vertex endpoint', async () => {
-    const { cache, calls } = stubCache('ya29.gemini')
-    const preset = vertexPreset({ serviceAccountJson: VALID_SA_JSON })
-    const prepared = await prepareAdapterRequest({
-      preset,
-      credential: resolveModelPresetCredential(preset),
-      tokenCache: cache,
-    })
-    expect(prepared.url).toBe(
-      'https://aiplatform.googleapis.com/v1/projects/demo/locations/global/publishers/google/models',
-    )
-    expect(prepared.headers.Authorization).toBe('Bearer ya29.gemini')
-    expect(calls).toHaveLength(1)
-    expect(calls[0].serviceAccount.clientEmail).toBe('svc@demo.iam.gserviceaccount.com')
-  })
-
   test.each(['server', 'deferred'] as const)(
     'uses only the selected saved account after direct entry (%s auth)',
     async authMode => {

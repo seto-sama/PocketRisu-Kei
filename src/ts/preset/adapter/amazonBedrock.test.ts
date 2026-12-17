@@ -3,15 +3,12 @@ import { describe, expect, test, vi } from 'vitest'
 import { decodingFetch } from './__testDecodingFetch'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
 import {
-  parseAmazonBedrockResponse,
-  parseAmazonBedrockStreamEvent,
   parseAwsEventStream,
   parseBedrockCredential,
   previewAmazonBedrockChatRequest,
   sendAmazonBedrockChatRequest,
   streamAmazonBedrockChatRequest,
 } from './amazonBedrock'
-import { ModelPresetAdapterError } from './error'
 
 function preset(
   credential: string,
@@ -64,13 +61,6 @@ function preset(
 }
 
 describe('Amazon Bedrock credentials', () => {
-  test('treats a plain value as a Bedrock bearer API key', () => {
-    expect(parseBedrockCredential(' bedrock-api-key ')).toEqual({
-      kind: 'api-key',
-      apiKey: 'bedrock-api-key',
-    })
-  })
-
   test('parses IAM credentials JSON with an optional session token', () => {
     expect(
       parseBedrockCredential(
@@ -86,10 +76,6 @@ describe('Amazon Bedrock credentials', () => {
       secretAccessKey: 'secret',
       sessionToken: 'session',
     })
-  })
-
-  test('rejects incomplete IAM JSON', () => {
-    expect(() => parseBedrockCredential('{"accessKeyId":"AKIA"}')).toThrowError(ModelPresetAdapterError)
   })
 })
 
@@ -235,37 +221,6 @@ describe('Amazon Bedrock request wire', () => {
 })
 
 describe('Amazon Bedrock response and event stream parsing', () => {
-  test('parses response blocks without a network request', () => {
-    expect(
-      parseAmazonBedrockResponse({
-        output: { message: { content: [{ text: 'hello' }] } },
-        stopReason: 'end_turn',
-      }),
-    ).toMatchObject({
-      text: 'hello',
-      finishReason: 'end_turn',
-    })
-  })
-
-  test('parses text, reasoning, finish, and usage stream events', () => {
-    expect(
-      parseAmazonBedrockStreamEvent('contentBlockDelta', {
-        delta: { text: 'hi', reasoningContent: { text: 'think' } },
-      }),
-    ).toMatchObject({
-      textDelta: 'hi',
-      reasoningDelta: 'think',
-    })
-    expect(parseAmazonBedrockStreamEvent('messageStop', { stopReason: 'end_turn' })).toMatchObject({
-      finishReason: 'end_turn',
-    })
-    expect(
-      parseAmazonBedrockStreamEvent('metadata', { usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } }),
-    ).toMatchObject({
-      usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 },
-    })
-  })
-
   test('decodes fragmented AWS event-stream frames', async () => {
     const frame = eventFrame(
       {

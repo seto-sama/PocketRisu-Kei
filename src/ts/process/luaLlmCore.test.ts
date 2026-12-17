@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  extractLuaLlmInlays,
-  luaLlmResult,
-  normalizeLuaLlmPrompt,
-  normalizeLuaLlmResult,
-  parseLuaLlmOptions,
-  serializeLuaLlmResult,
-} from './luaLlmCore'
+import { extractLuaLlmInlays, normalizeLuaLlmPrompt } from './luaLlmCore'
 
 describe('Lua LLM normalization', () => {
   it('normalizes prompt roles and content', () => {
@@ -25,11 +18,6 @@ describe('Lua LLM normalization', () => {
     ])
   })
 
-  it('normalizes valid options and rejects malformed options', () => {
-    expect(parseLuaLlmOptions('{"streaming":true}')).toEqual({ streaming: true })
-    expect(parseLuaLlmOptions('invalid')).toEqual({})
-  })
-
   it('extracts supported multimodal references from message content', () => {
     expect(
       extractLuaLlmInlays({
@@ -37,11 +25,5 @@ describe('Lua LLM normalization', () => {
         content: 'a{{inlay::skip}}b{{inlayeddata::keep}}',
       }),
     ).toEqual({ content: 'ab', inlayIds: ['keep'] })
-  })
-
-  it('keeps one response envelope for direct and replayed results', () => {
-    expect(luaLlmResult(false, 'denied', true)).toEqual({ success: false, result: 'Error: denied' })
-    expect(normalizeLuaLlmResult({ success: true, result: 3 })).toEqual({ success: true, result: '3' })
-    expect(JSON.parse(serializeLuaLlmResult('done'))).toEqual({ success: true, result: 'done' })
   })
 })

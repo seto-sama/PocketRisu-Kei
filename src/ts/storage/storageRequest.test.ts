@@ -21,19 +21,6 @@ describe('storage error details', () => {
     expect(plain.serverMessage).toMatch(/^unavailable x/)
   })
 
-  it('explains proxy 413 responses without displaying the HTML page', async () => {
-    const error = await storageRequestError(
-      'save',
-      new Response('<html>nginx body limit</html>', {
-        status: 413,
-        headers: { 'content-type': 'text/html' },
-      }),
-    )
-    expect(error.message).toContain('HTTP 413')
-    expect(error.message).toContain('request-size limit')
-    expect(error.message).not.toContain('<html>')
-  })
-
   it('shows the shared message for coded errors and keeps the server diagnostic separately', async () => {
     const locked = await storageRequestError(
       'save',

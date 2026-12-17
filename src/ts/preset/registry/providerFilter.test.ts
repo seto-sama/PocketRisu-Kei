@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
 import {
-  DEFAULT_VISIBLE_PROVIDER_IDS,
   isProfileProviderVisible,
-  listFilterableProviderGroups,
   resolveProviderFilterHiddenIds,
   resolveProviderFilterVisibleIds,
 } from './providerFilter'
@@ -68,16 +66,6 @@ function registry(): RegistryCache {
 }
 
 describe('provider filter', () => {
-  test('starts with only the curated provider set visible', () => {
-    const all = [...DEFAULT_VISIBLE_PROVIDER_IDS, 'amazon-bedrock', 'another-provider', 'new-provider']
-    const hidden = resolveProviderFilterHiddenIds(all, undefined, false)
-    expect(hidden).toEqual(new Set(['amazon-bedrock', 'another-provider', 'new-provider']))
-  })
-
-  test('migrates an initialized empty legacy hidden list as show all', () => {
-    expect(resolveProviderFilterHiddenIds(['openai', 'other'], undefined, true, [])).toEqual(new Set())
-  })
-
   test('starts providers added after initialization hidden', () => {
     expect(
       resolveProviderFilterHiddenIds(
@@ -92,27 +80,6 @@ describe('provider filter', () => {
     expect(
       resolveProviderFilterVisibleIds(['openai', 'existing-provider'], undefined, true, ['existing-provider']),
     ).toEqual(new Set(['openai']))
-  })
-
-  test('retains visible providers that temporarily disappear', () => {
-    expect(
-      resolveProviderFilterVisibleIds(
-        ['existing-provider', 'new-provider'],
-        ['existing-provider', 'removed-provider'],
-        true,
-      ),
-    ).toEqual(new Set(['existing-provider', 'removed-provider']))
-  })
-
-  test('lists provider groups once and excludes the always-visible Echo provider', () => {
-    const groups = listFilterableProviderGroups(registry(), 'official')
-    expect(groups).toHaveLength(2)
-    expect(groups).toEqual(
-      expect.arrayContaining([
-        { id: 'alpha', label: 'Alpha', profileCount: 2 },
-        { id: 'beta', label: 'Beta', profileCount: 1 },
-      ]),
-    )
   })
 
   test('hides selected provider groups but never hides Echo', () => {

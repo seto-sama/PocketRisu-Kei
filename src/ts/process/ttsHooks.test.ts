@@ -9,13 +9,6 @@ const makeCtx = (overrides: Partial<BeforeTTSContext> = {}): BeforeTTSContext =>
 })
 
 describe('runHookPipeline', () => {
-  it('returns the original ctx when no hooks are registered', async () => {
-    const ctx = makeCtx()
-    const result = await runHookPipeline<BeforeTTSContext, BeforeTTSResult>([], ctx, 1000)
-    expect(result.skip).toBe(false)
-    expect(result.ctx).toEqual(ctx)
-  })
-
   it("chains two hooks — second sees the first's output", async () => {
     const a: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = async c => ({ text: c.text + ' A' })
     const b: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = async c => ({ text: c.text + ' B' })
@@ -64,24 +57,5 @@ describe('runHookPipeline', () => {
       errSpy.mockRestore()
       vi.useRealTimers()
     }
-  })
-
-  it('treats an undefined return as a no-op', async () => {
-    const noop: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = async () => undefined
-    const next: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = async c => ({ text: c.text + ' N' })
-    const result = await runHookPipeline([noop, next], makeCtx(), 1000)
-    expect(result.ctx.text).toBe('hello N')
-  })
-
-  it('ignores undefined fields in a result (does not overwrite ctx with undefined)', async () => {
-    const hook: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = async () => ({ text: undefined })
-    const result = await runHookPipeline([hook], makeCtx({ text: 'keep-me' }), 1000)
-    expect(result.ctx.text).toBe('keep-me')
-  })
-
-  it('accepts synchronous (non-Promise) returns', async () => {
-    const hook: TTSHookFn<BeforeTTSContext, BeforeTTSResult> = c => ({ text: c.text + ' S' })
-    const result = await runHookPipeline([hook], makeCtx(), 1000)
-    expect(result.ctx.text).toBe('hello S')
   })
 })

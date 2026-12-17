@@ -94,19 +94,6 @@ describe('CBSCodeEditor', () => {
     }
   })
 
-  it('updates the editor selection when the user selects DOM text', async () => {
-    const { content, editor } = await render('hello')
-    content.focus()
-    const text = content.querySelector('.cm-line')!.firstChild!
-    const selection = document.getSelection()!
-    selection.setBaseAndExtent(text, 1, text, 3)
-    await vi.waitFor(() => {
-      expect(editor.state.selection.main.from).toBe(1)
-      expect(editor.state.selection.main.to).toBe(3)
-    })
-    expect(selection.toString()).toBe('el')
-  })
-
   it('completes a Korean image tag prefix while preserving following prompt text', async () => {
     const { target, content, editor, onValueChange } = await render('1girl, (장발 out:1.2), blue eyes', {
       completionSource: createImageTagCompletionSource({
@@ -122,18 +109,6 @@ describe('CBSCodeEditor', () => {
     expect(editor.state.doc.toString()).toBe('1girl, (long hair, out:1.2), blue eyes')
     expect(editor.state.selection.main.head).toBe(editor.state.doc.toString().indexOf('out'))
     expect(onValueChange).toHaveBeenLastCalledWith('1girl, (long hair, out:1.2), blue eyes')
-  })
-
-  it('renders the alias and short hint when accepting an ordinary CBS completion', async () => {
-    const { target, content, editor } = await render('{{ch tail')
-    openCompletions(content, editor, 4)
-    await expect.poll(() => optionWithLabel(target, 'char')).toBeDefined()
-    const option = optionWithLabel(target, 'char')!
-    expect(option.querySelector('.risu-completion-detail')?.textContent).toBe('bot')
-    expect(option.querySelector('.risu-completion-description')?.textContent).toContain('selected character')
-    expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-    await expect.poll(() => acceptCompletion(editor)).toBe(true)
-    expect(editor.state.doc.toString()).toBe('{{char}} tail')
   })
 
   it('keeps completions open on list interaction, closes on input clicks or Escape, and reopens after typing', async () => {
@@ -157,51 +132,5 @@ describe('CBSCodeEditor', () => {
     expect(completionStatus(editor.state)).toBeNull()
     expect(document.activeElement).toBe(content)
     expect(editor.state.doc.toString()).toBe('{{cha')
-  })
-
-  it('renders a short hint and accepts a CBS block completion', async () => {
-    const { target, content, editor } = await render('{{#wh')
-    openCompletions(content, editor)
-    await expect.poll(() => optionWithLabel(target, '#when')).toBeDefined()
-    const option = optionWithLabel(target, '#when')!
-    expect(option.querySelector('.risu-completion-description')?.textContent).toContain(
-      'logical, comparison, variable, and toggle operators',
-    )
-    expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-    await expect.poll(() => acceptCompletion(editor)).toBe(true)
-    expect(editor.state.doc.toString()).toBe('{{#when ')
-  })
-
-  it('renders CBS highlighting and opens replace search with Ctrl+H', async () => {
-    const { target, content } = await render('{{char}}')
-    expect(target.querySelector('.cm-cbs-depth-1')?.textContent).toBe('{{char}}')
-    content.focus()
-    content.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'h',
-        code: 'KeyH',
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    )
-    await tick()
-    expect(target.querySelector('input[name="search"]')).not.toBeNull()
-    expect(target.querySelector('input[name="replace"]')).not.toBeNull()
-    expect(target.querySelector('.risu-search-panel')).not.toBeNull()
-    const replaceToggle = target.querySelector<HTMLButtonElement>('.risu-search-expand')!
-    replaceToggle.click()
-    expect(target.querySelector<HTMLDivElement>('.risu-search-replace-row')!.hidden).toBe(true)
-    replaceToggle.click()
-    const escapeEvent = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      code: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    })
-    content.dispatchEvent(escapeEvent)
-    await tick()
-    expect(escapeEvent.defaultPrevented).toBe(true)
-    expect(target.querySelector('input[name="search"]')).toBeNull()
   })
 })

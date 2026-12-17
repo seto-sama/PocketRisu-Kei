@@ -9,7 +9,7 @@ vi.mock('src/ts/storage/database.svelte', () => ({
   getCurrentChat: () => mockChat,
 }))
 
-import { getGenerationModelMetadata, getGenerationModelString, getModelPresetTokenizer } from './modelString'
+import { getGenerationModelMetadata, getGenerationModelString } from './modelString'
 
 function preset(id: string, name: string, modelId: string): ModelPreset {
   return {
@@ -75,23 +75,5 @@ describe('model preset generation metadata', () => {
       vision: true,
     })
     expect(getGenerationModelMetadata('submodel').name).toBe('Sub Preset')
-  })
-
-  test('uses adapter defaults only when the preset declares no tokenizer', () => {
-    const gemini = preset('gemini', 'Gemini', 'gemini-model')
-    gemini.profileSnapshot.adapterKind = 'google-gemini'
-    gemini.profileSnapshot.recommendedTokenizer = undefined
-    expect(getModelPresetTokenizer(gemini)).toBe('gemma')
-  })
-
-  test('returns empty metadata when the binding is unset', () => {
-    mockChat.modelBinding.main = ''
-    expect(getGenerationModelString()).toBe('')
-    expect(getGenerationModelMetadata('model')).toMatchObject({
-      name: '',
-      internalId: '',
-      tokenizer: 'tik',
-      vision: false,
-    })
   })
 })

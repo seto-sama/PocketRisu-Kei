@@ -38,7 +38,7 @@ function providerByApiHost(catalog: ModelsDevCatalog, provider: string): ModelsD
   })
 }
 
-export function findModelsDevCost(
+function findModelsDevCost(
   catalog: ModelsDevCatalog | undefined,
   providerId: string | undefined,
   modelId: string | undefined,

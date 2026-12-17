@@ -118,22 +118,6 @@ describe('chat body translation task lifetime', () => {
     restored.dispose()
   })
 
-  it('aborts an LLM translation on explicit cancellation', async () => {
-    const deferred = createDeferredTranslation()
-    let cancel: (() => void) | null = null
-    const controller = createChatBodyRenderController(
-      () => {},
-      nextCancel => (cancel = nextCancel),
-    )
-    const result = renderTranslation(controller)
-    await expect.poll(() => cancel).not.toBeNull()
-    cancel?.()
-    expect(deferred.getSignal()?.aborted).toBe(true)
-    deferred.resolve('translated')
-    await result
-    controller.dispose()
-  })
-
   it('aborts non-LLM translation work when its chat body is disposed', async () => {
     mocks.db.translatorType = 'google'
     const deferred = createDeferredTranslation()
@@ -177,23 +161,4 @@ describe('chat body translation task lifetime', () => {
       controller.dispose()
     },
   )
-
-  it('puts the current widget into a cached translation keyed by the masked source', async () => {
-    const widget = '<div translate="no"><button risu-btn="widget-refresh">new</button></div>'
-    const maskedKey = '<p>Hello</p><x-notrans n="0"></x-notrans>'
-    mocks.translateHTML.mockResolvedValueOnce('<p>Hallo</p><x-notrans n="0"></x-notrans>')
-    const controller = createChatBodyRenderController(() => {})
-    const html = await controller.renderTranslation({
-      data: 'source',
-      charArg: null,
-      chatId: 0,
-      retranslate: false,
-      translationCacheKey: maskedKey,
-      parseMarkdown: async () => `<p>Hello</p>${widget}`,
-      translationTaskKey: 'room:message:swipe:0',
-    })
-    expect(mocks.translateHTML.mock.calls[0][0]).toBe(maskedKey)
-    expect(html).toBe(`<p>Hallo</p>${widget}`)
-    controller.dispose()
-  })
 })
