@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('server-owned cancellation materialization', () => {
-    it('keeps the input chat until the cancelled model job is materialized', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-cancel-materialize-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it('keeps the input chat until the cancelled model job is materialized', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-cancel-materialize-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1',
@@ -37,20 +37,20 @@ describe('server-owned cancellation materialization', () => {
                 auxiliary: db.getGenerationJob('aux-job', false),
             }));
         `
-        try {
-            const result = JSON.parse(execFileSync(
-                process.execPath,
-                [...workingSaveDirArgs, '-e', script, databaseModule],
-                { cwd: workingDirectory, encoding: 'utf8' },
-            ))
-            expect(result.input?.id).toBe('room-1')
-            expect(result.released).toBe(true)
-            expect(result.model.status).toBe('cancelled')
-            expect(result.model.materializedAt).toBeNull()
-            expect(result.auxiliary.materializedAt).toBeTypeOf('number')
-        }
-        finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const result = JSON.parse(
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
+          cwd: workingDirectory,
+          encoding: 'utf8',
+        }),
+      )
+      expect(result.input?.id).toBe('room-1')
+      expect(result.released).toBe(true)
+      expect(result.model.status).toBe('cancelled')
+      expect(result.model.materializedAt).toBeNull()
+      expect(result.auxiliary.materializedAt).toBeTypeOf('number')
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 })

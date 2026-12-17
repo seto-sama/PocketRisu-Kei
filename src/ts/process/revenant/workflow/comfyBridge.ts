@@ -8,237 +8,223 @@ import { createComfyUrl } from '../../../network/comfyUrl'
 import { sleep } from '../../../sleep'
 
 interface ComfyHistoryItem {
-    status?: { status_str?: string; messages?: [string, unknown][] }
-    outputs?: Record<string, { images?: { filename: string; subfolder?: string; type?: string }[] }>
+  status?: { status_str?: string; messages?: [string, unknown][] }
+  outputs?: Record<string, { images?: { filename: string; subfolder?: string; type?: string }[] }>
 }
 
 const HANDLE_KEY = 'risu-comfy-bridge-handles'
 const MAX_STORED_HANDLES = 32
-
 export interface ComfyBridgeJobStatus {
-    provider?: string
-    status?: 'queued' | 'waiting_client' | 'generating' | 'completed' | 'failed' | 'interrupted'
-    bridgeRequest?: { prompt: string; negativePrompt: string; seed: number }
-    bridgeId?: string
-    providerHandle?: { promptId: string; clientId: string }
+  provider?: string
+  status?: 'queued' | 'waiting_client' | 'generating' | 'completed' | 'failed' | 'interrupted'
+  bridgeRequest?: { prompt: string; negativePrompt: string; seed: number }
+  bridgeId?: string
+  providerHandle?: { promptId: string; clientId: string }
 }
-
 type StoredHandle = { promptId: string; clientId: string }
 const running = new Map<string, Promise<void>>()
 function readHandles(): Record<string, StoredHandle> {
-    try {
-        const value = JSON.parse(globalThis.localStorage?.getItem(HANDLE_KEY) ?? '{}')
-        return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    } catch {
-        return {}
-    }
+  try {
+    const value = JSON.parse(globalThis.localStorage?.getItem(HANDLE_KEY) ?? '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
 }
 
 function writeHandle(jobId: string, handle?: StoredHandle): void {
-    try {
-        const handles = readHandles()
-        if (handle) handles[jobId] = handle
-        else delete handles[jobId]
-        while (Object.keys(handles).length > MAX_STORED_HANDLES) {
-            delete handles[Object.keys(handles)[0]]
-        }
-        globalThis.localStorage?.setItem(HANDLE_KEY, JSON.stringify(handles))
-    } catch {}
+  try {
+    const handles = readHandles()
+    if (handle) handles[jobId] = handle
+    else delete handles[jobId]
+    while (Object.keys(handles).length > MAX_STORED_HANDLES) {
+      delete handles[Object.keys(handles)[0]]
+    }
+    globalThis.localStorage?.setItem(HANDLE_KEY, JSON.stringify(handles))
+  } catch {}
 }
 
 async function directFetch(
-    url: URL,
-    init: {
-        method: 'GET' | 'POST'
-        body?: string
-        headers?: Record<string, string>
-        requestTimeoutMs?: number
-    },
+  url: URL,
+  init: { method: 'GET' | 'POST'; body?: string; headers?: Record<string, string>; requestTimeoutMs?: number },
 ): Promise<Response> {
-    const controller = new AbortController()
-    const timer = init.requestTimeoutMs ? setTimeout(() => controller.abort(), init.requestTimeoutMs) : undefined
-    try {
-        return await fetch(url, {
-            method: init.method,
-            body: init.body,
-            headers: init.headers,
-            signal: controller.signal,
-            redirect: 'error',
-        })
-    } finally {
-        if (timer) clearTimeout(timer)
-    }
+  const controller = new AbortController()
+  const timer = init.requestTimeoutMs ? setTimeout(() => controller.abort(), init.requestTimeoutMs) : undefined
+  try {
+    return await fetch(url, {
+      method: init.method,
+      body: init.body,
+      headers: init.headers,
+      signal: controller.signal,
+      redirect: 'error',
+    })
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 function buildWorkflow(raw: string, request: NonNullable<ComfyBridgeJobStatus['bridgeRequest']>) {
-    const workflow = JSON.parse(raw) as Record<string, { inputs?: Record<string, unknown> }>
-    if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) {
-        throw new Error('Invalid local ComfyUI workflow')
+  const workflow = JSON.parse(raw) as Record<string, { inputs?: Record<string, unknown> }>
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) {
+    throw new Error('Invalid local ComfyUI workflow')
+  }
+  for (const node of Object.values(workflow)) {
+    if (!node?.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) continue
+    for (const key of Object.keys(node.inputs)) {
+      let input = node.inputs[key]
+      if (typeof input === 'string') {
+        input = input.replaceAll('{{risu_prompt}}', request.prompt).replaceAll('{{risu_neg}}', request.negativePrompt)
+      }
+      if (key === 'seed' && typeof input === 'number') input = request.seed
+      node.inputs[key] = input
     }
-    for (const node of Object.values(workflow)) {
-        if (!node?.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) continue
-        for (const key of Object.keys(node.inputs)) {
-            let input = node.inputs[key]
-            if (typeof input === 'string') {
-                input = input
-                    .replaceAll('{{risu_prompt}}', request.prompt)
-                    .replaceAll('{{risu_neg}}', request.negativePrompt)
-            }
-            if (key === 'seed' && typeof input === 'number') input = request.seed
-            node.inputs[key] = input
-        }
-    }
-    return workflow
+  }
+  return workflow
 }
 
 async function nodeMutation(
-    jobId: string,
-    operation: 'submitted' | 'progress' | 'complete' | 'fail',
-    body: Record<string, unknown>,
-    bytes?: Uint8Array,
+  jobId: string,
+  operation: 'submitted' | 'progress' | 'complete' | 'fail',
+  body: Record<string, unknown>,
+  bytes?: Uint8Array,
 ) {
-    const response = await fetch(`/api/generation/images/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`, {
-        method: 'POST',
-        headers: {
-            'content-type': bytes ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json',
-            'risu-auth': await createRevenantGenerationAuth(),
-            'x-sync-client-id': getRevenantGenerationSyncClientId(),
-        },
-        body: bytes
-            ? encodeBinaryMessage({ bridgeId: getComfyBridgeId(), ...body }, bytes)
-            : JSON.stringify({ bridgeId: getComfyBridgeId(), ...body }),
-    })
-    const result = (await response.json().catch(() => ({}))) as { error?: string }
-    if (!response.ok) throw new Error(result.error || `ComfyUI bridge update failed: ${response.status}`)
+  const response = await fetch(`/api/generation/images/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`, {
+    method: 'POST',
+    headers: {
+      'content-type': bytes ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json',
+      'risu-auth': await createRevenantGenerationAuth(),
+      'x-sync-client-id': getRevenantGenerationSyncClientId(),
+    },
+    body: bytes
+      ? encodeBinaryMessage({ bridgeId: getComfyBridgeId(), ...body }, bytes)
+      : JSON.stringify({ bridgeId: getComfyBridgeId(), ...body }),
+  })
+  const result = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) throw new Error(result.error || `ComfyUI bridge update failed: ${response.status}`)
 }
 
 function openProgressSocket(baseUrl: string, handle: StoredHandle, jobId: string): WebSocket | undefined {
-    try {
-        const url = createComfyUrl(baseUrl, '/ws', { clientId: handle.clientId })
-        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-        const socket = new WebSocket(url)
-        let lastReport = 0
-        socket.onmessage = event => {
-            try {
-                const message = JSON.parse(String(event.data))
-                const data = message?.data
-                if (message?.type !== 'progress' || data?.prompt_id !== handle.promptId) return
-                const now = Date.now()
-                if (now - lastReport < 250) return
-                lastReport = now
-                void nodeMutation(jobId, 'progress', {
-                    promptId: handle.promptId,
-                    value: Number(data.value),
-                    max: Number(data.max),
-                    node: data.node,
-                }).catch(() => {})
-            } catch {}
-        }
-        socket.onerror = () => socket.close()
-        return socket
-    } catch {
-        return undefined
+  try {
+    const url = createComfyUrl(baseUrl, '/ws', { clientId: handle.clientId })
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const socket = new WebSocket(url)
+    let lastReport = 0
+    socket.onmessage = event => {
+      try {
+        const message = JSON.parse(String(event.data))
+        const data = message?.data
+        if (message?.type !== 'progress' || data?.prompt_id !== handle.promptId) return
+        const now = Date.now()
+        if (now - lastReport < 250) return
+        lastReport = now
+        void nodeMutation(jobId, 'progress', {
+          promptId: handle.promptId,
+          value: Number(data.value),
+          max: Number(data.max),
+          node: data.node,
+        }).catch(() => {})
+      } catch {}
     }
+    socket.onerror = () => socket.close()
+    return socket
+  } catch {
+    return undefined
+  }
 }
 
 async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<void> {
-    if (initial.provider !== 'comfyui' || !initial.bridgeRequest) return
-    if (initial.bridgeId !== getComfyBridgeId()) return
-    const preset = getCurrentImageGenerationPreset(getDatabase()).settings
-    if (preset.sdProvider !== 'comfyui') throw new Error('The local image preset is not ComfyUI')
-    const baseUrl = preset.comfyUiUrl
-    const timeoutMs = Math.max(1, Math.min(600, Number(preset.comfyConfig?.timeout) || 120)) * 1000
-    let handle = initial.providerHandle ?? readHandles()[jobId]
-    if (!handle) {
-        const workflow = buildWorkflow(preset.comfyConfig?.workflow || '', initial.bridgeRequest)
-        const clientId = `risu-${createEntityId()}`
-        const response = await directFetch(createComfyUrl(baseUrl, '/prompt'), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ prompt: workflow, client_id: clientId }),
-            requestTimeoutMs: timeoutMs,
-        })
-        const body = (await response.json().catch(() => ({}))) as { prompt_id?: string; error?: unknown }
-        if (!response.ok || !body.prompt_id) {
-            throw new Error(typeof body.error === 'string' ? body.error : `ComfyUI prompt failed: ${response.status}`)
-        }
-        handle = { promptId: body.prompt_id, clientId }
-        // Persist before notifying Node so a reload recovers the Comfy prompt instead of resubmitting.
-        writeHandle(jobId, handle)
+  if (initial.provider !== 'comfyui' || !initial.bridgeRequest) return
+  if (initial.bridgeId !== getComfyBridgeId()) return
+  const preset = getCurrentImageGenerationPreset(getDatabase()).settings
+  if (preset.sdProvider !== 'comfyui') throw new Error('The local image preset is not ComfyUI')
+  const baseUrl = preset.comfyUiUrl
+  const timeoutMs = Math.max(1, Math.min(600, Number(preset.comfyConfig?.timeout) || 120)) * 1000
+  let handle = initial.providerHandle ?? readHandles()[jobId]
+  if (!handle) {
+    const workflow = buildWorkflow(preset.comfyConfig?.workflow || '', initial.bridgeRequest)
+    const clientId = `risu-${createEntityId()}`
+    const response = await directFetch(createComfyUrl(baseUrl, '/prompt'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: workflow, client_id: clientId }),
+      requestTimeoutMs: timeoutMs,
+    })
+    const body = (await response.json().catch(() => ({}))) as { prompt_id?: string; error?: unknown }
+    if (!response.ok || !body.prompt_id) {
+      throw new Error(typeof body.error === 'string' ? body.error : `ComfyUI prompt failed: ${response.status}`)
     }
-    await nodeMutation(jobId, 'submitted', handle)
-    const socket = openProgressSocket(baseUrl, handle, jobId)
-    try {
-        const deadline = Date.now() + timeoutMs
-        let item: ComfyHistoryItem
-        while (!item) {
-            if (Date.now() >= deadline) throw new Error('ComfyUI image generation timed out')
-            const response = await directFetch(createComfyUrl(baseUrl, '/history'), {
-                method: 'GET',
-                headers: { 'content-type': 'application/json' },
-                requestTimeoutMs: Math.min(timeoutMs, 30_000),
-            })
-            if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
-            const history = (await response.json()) as Record<string, ComfyHistoryItem>
-            item = history[handle.promptId]
-            if (!item) await sleep(1000)
-        }
-        const failure = [...(item?.status?.messages || [])]
-            .reverse()
-            .find(
-                (entry: unknown) =>
-                    Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]),
-            )
-        if (failure || ['error', 'failed'].includes(item?.status?.status_str)) {
-            throw new Error(JSON.stringify(failure?.[1] || item?.status || 'ComfyUI generation failed'))
-        }
-        const output = Object.values(item.outputs || {})
-            .flatMap(value => (Array.isArray(value?.images) ? value.images : []))
-            .find(image => image && typeof image.filename === 'string')
-        if (!output) throw new Error('ComfyUI completed without an image output')
-        const response = await directFetch(
-            createComfyUrl(baseUrl, '/view', {
-                filename: output.filename,
-                subfolder: output.subfolder || '',
-                type: output.type || 'output',
-            }),
-            { method: 'GET', requestTimeoutMs: Math.min(timeoutMs, 30_000) },
-        )
-        if (!response.ok) throw new Error(`ComfyUI image download failed: ${response.status}`)
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        if (!bytes.length || bytes.length > MAX_IMAGE_RESULT_BYTES) {
-            throw new Error('ComfyUI image result is too large')
-        }
-        const contentType = response.headers.get('content-type') || ''
-        const resultFormat = contentType.includes('webp') ? 'webp' : contentType.includes('jpeg') ? 'jpeg' : 'png'
-        await nodeMutation(
-            jobId,
-            'complete',
-            {
-                promptId: handle.promptId,
-                resultFormat,
-            },
-            bytes,
-        )
-        writeHandle(jobId)
-    } finally {
-        socket?.close()
+    handle = { promptId: body.prompt_id, clientId }
+    // Persist before notifying Node so a reload recovers the Comfy prompt instead of resubmitting.
+    writeHandle(jobId, handle)
+  }
+  await nodeMutation(jobId, 'submitted', handle)
+  const socket = openProgressSocket(baseUrl, handle, jobId)
+  try {
+    const deadline = Date.now() + timeoutMs
+    let item: ComfyHistoryItem
+    while (!item) {
+      if (Date.now() >= deadline) throw new Error('ComfyUI image generation timed out')
+      const response = await directFetch(createComfyUrl(baseUrl, '/history'), {
+        method: 'GET',
+        headers: { 'content-type': 'application/json' },
+        requestTimeoutMs: Math.min(timeoutMs, 30_000),
+      })
+      if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
+      const history = (await response.json()) as Record<string, ComfyHistoryItem>
+      item = history[handle.promptId]
+      if (!item) await sleep(1000)
     }
+    const failure = [...(item?.status?.messages || [])]
+      .reverse()
+      .find((entry: unknown) => Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]))
+    if (failure || ['error', 'failed'].includes(item?.status?.status_str)) {
+      throw new Error(JSON.stringify(failure?.[1] || item?.status || 'ComfyUI generation failed'))
+    }
+    const output = Object.values(item.outputs || {})
+      .flatMap(value => (Array.isArray(value?.images) ? value.images : []))
+      .find(image => image && typeof image.filename === 'string')
+    if (!output) throw new Error('ComfyUI completed without an image output')
+    const response = await directFetch(
+      createComfyUrl(baseUrl, '/view', {
+        filename: output.filename,
+        subfolder: output.subfolder || '',
+        type: output.type || 'output',
+      }),
+      { method: 'GET', requestTimeoutMs: Math.min(timeoutMs, 30_000) },
+    )
+    if (!response.ok) throw new Error(`ComfyUI image download failed: ${response.status}`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (!bytes.length || bytes.length > MAX_IMAGE_RESULT_BYTES) throw new Error('ComfyUI image result is too large')
+    const contentType = response.headers.get('content-type') || ''
+    const resultFormat = contentType.includes('webp') ? 'webp' : contentType.includes('jpeg') ? 'jpeg' : 'png'
+    await nodeMutation(
+      jobId,
+      'complete',
+      {
+        promptId: handle.promptId,
+        resultFormat,
+      },
+      bytes,
+    )
+    writeHandle(jobId)
+  } finally {
+    socket?.close()
+  }
 }
 
 export function serviceComfyBridgeJob(jobId: string, job: ComfyBridgeJobStatus): Promise<void> {
-    const active = running.get(jobId)
-    if (active) return active
-    const task = execute(jobId, job)
-        .catch(async error => {
-            try {
-                await nodeMutation(jobId, 'fail', {
-                    error: error instanceof Error ? error.message : String(error),
-                })
-            } catch {}
-            throw error
+  const active = running.get(jobId)
+  if (active) return active
+  const task = execute(jobId, job)
+    .catch(async error => {
+      try {
+        await nodeMutation(jobId, 'fail', {
+          error: error instanceof Error ? error.message : String(error),
         })
-        .finally(() => running.delete(jobId))
-    running.set(jobId, task)
-    return task
+      } catch {}
+      throw error
+    })
+    .finally(() => running.delete(jobId))
+  running.set(jobId, task)
+  return task
 }

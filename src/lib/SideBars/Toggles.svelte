@@ -1,260 +1,242 @@
 <script lang="ts">
-    import { DBState, overlayState, selIdState } from 'src/ts/stores.svelte'
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { DBState, overlayState, selIdState } from 'src/ts/stores.svelte'
+  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from 'src/ts/util'
+  import { language } from 'src/lang'
+  import type { PromptItem } from 'src/ts/process/prompt'
+  import {
+    getToggleTemplate,
+    initializeToggleValues,
+    saveTogglesToChat,
+    snapshotCurrentToggleValues,
+  } from 'src/ts/storage/database.svelte'
+  import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
+  import { PinIcon, SaveIcon, FolderHeartIcon } from '@lucide/svelte'
+  import Accordion from '../UI/components/Accordion.svelte'
+  import Button from '../UI/components/Button.svelte'
+  import SettingsList from '../UI/components/SettingsList.svelte'
+  import Switch from '../UI/components/Switch.svelte'
+  import Help from '../Others/Help.svelte'
+  import Select from '../UI/components/Select.svelte'
+  import SelectOption from '../UI/components/SelectOption.svelte'
+  import Textarea from '../UI/components/Textarea.svelte'
+  import Input from '../UI/components/Input.svelte'
+  import Tooltip from '../UI/components/Tooltip.svelte'
+  let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
+  let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
+  let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
+  let parsedToggles = $derived(parseToggleSyntax(getToggleTemplate(DBState.db, currentCharacter, currentChat)))
+  $effect(() => {
+    initializeToggleValues(DBState.db, currentCharacter, currentChat)
+  })
+  let dirtyToggleKeys = $derived.by(() => {
+    const saved = isPinned ? currentChat?.savedToggleValues : undefined
+    return new Set(saved ? Object.keys(saved).filter(key => DBState.db.globalChatVariables[key] !== saved[key]) : [])
+  })
+  let dirtyCount = $derived(dirtyToggleKeys.size)
+  let isDirty = $derived(dirtyCount > 0)
+  let canUpdatePin = $derived.by(() => {
+    const saved = isPinned ? currentChat?.savedToggleValues : undefined
+    return !!saved && (isDirty || Object.keys(snapshotCurrentToggleValues()).some(key => !Object.hasOwn(saved, key)))
+  })
 
-    import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from 'src/ts/util'
-    import { language } from 'src/lang'
-    import type { PromptItem } from 'src/ts/process/prompt'
-    import {
-        getToggleTemplate,
-        initializeToggleValues,
-        saveTogglesToChat,
-        snapshotCurrentToggleValues,
-    } from 'src/ts/storage/database.svelte'
-    import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
-    import { PinIcon, SaveIcon, FolderHeartIcon } from '@lucide/svelte'
-    import Accordion from '../UI/components/Accordion.svelte'
-    import Button from '../UI/components/Button.svelte'
-    import SettingsList from '../UI/components/SettingsList.svelte'
-    import Switch from '../UI/components/Switch.svelte'
-    import Help from '../Others/Help.svelte'
-    import Select from '../UI/components/Select.svelte'
-    import SelectOption from '../UI/components/SelectOption.svelte'
-    import Textarea from '../UI/components/Textarea.svelte'
-    import Input from '../UI/components/Input.svelte'
-    import Tooltip from '../UI/components/Tooltip.svelte'
-
-    let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
-    let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
-    let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
-    let parsedToggles = $derived(parseToggleSyntax(getToggleTemplate(DBState.db, currentCharacter, currentChat)))
-    $effect(() => {
-        initializeToggleValues(DBState.db, currentCharacter, currentChat)
-    })
-    let dirtyToggleKeys = $derived.by(() => {
-        const saved = isPinned ? currentChat?.savedToggleValues : undefined
-        return new Set(
-            saved ? Object.keys(saved).filter(key => DBState.db.globalChatVariables[key] !== saved[key]) : [],
-        )
-    })
-    let dirtyCount = $derived(dirtyToggleKeys.size)
-    let isDirty = $derived(dirtyCount > 0)
-    let canUpdatePin = $derived.by(() => {
-        const saved = isPinned ? currentChat?.savedToggleValues : undefined
-        return (
-            !!saved && (isDirty || Object.keys(snapshotCurrentToggleValues()).some(key => !Object.hasOwn(saved, key)))
-        )
-    })
-
-    async function pinToChat() {
-        const chat = currentChat
-        if (!chat) return
-        if (chat.savedToggleValues) {
-            const confirmed = await alertConfirm(language.togglePinRemove)
-            if (confirmed) {
-                chat.savedToggleValues = undefined
-                notifySuccess(language.togglePinUnbound)
-            }
-        } else {
-            updatePin()
-        }
+  async function pinToChat() {
+    const chat = currentChat
+    if (!chat) return
+    if (chat.savedToggleValues) {
+      const confirmed = await alertConfirm(language.togglePinRemove)
+      if (confirmed) {
+        chat.savedToggleValues = undefined
+        notifySuccess(language.togglePinUnbound)
+      }
+    } else {
+      updatePin()
     }
+  }
 
-    function updatePin() {
-        saveTogglesToChat()
-        notifySuccess(language.togglePinSaved)
-    }
-
-    const jailbreakToggleToken = '{{jbtoggled}}'
-    const usesJailbreakToggle = (value?: string) => typeof value === 'string' && value.includes(jailbreakToggleToken)
-    const templateUsesJailbreakToggle = (template: PromptItem[]) =>
-        template.some(item => {
-            if (item.type === 'jailbreak') {
-                return true
-            }
-            if ('text' in item && usesJailbreakToggle(item.text)) {
-                return true
-            }
-            if ('innerFormat' in item && usesJailbreakToggle(item.innerFormat)) {
-                return true
-            }
-            if ('defaultText' in item && usesJailbreakToggle(item.defaultText)) {
-                return true
-            }
-            return false
-        })
-
-    let hasJailbreakPrompt = $derived.by(() => {
-        return templateUsesJailbreakToggle(DBState.db.promptTemplate)
+  function updatePin() {
+    saveTogglesToChat()
+    notifySuccess(language.togglePinSaved)
+  }
+  const jailbreakToggleToken = '{{jbtoggled}}'
+  const usesJailbreakToggle = (value?: string) => typeof value === 'string' && value.includes(jailbreakToggleToken)
+  const templateUsesJailbreakToggle = (template: PromptItem[]) =>
+    template.some(item => {
+      if (item.type === 'jailbreak') return true
+      if ('text' in item && usesJailbreakToggle(item.text)) return true
+      if ('innerFormat' in item && usesJailbreakToggle(item.innerFormat)) return true
+      if ('defaultText' in item && usesJailbreakToggle(item.defaultText)) return true
+      return false
     })
+  let hasJailbreakPrompt = $derived.by(() => {
+    return templateUsesJailbreakToggle(DBState.db.promptTemplate)
+  })
+  const toggleRowClass = 'rounded-md gap-0 px-0'
+  const dirtyToggleControlClass =
+    '!border-danger/40 !bg-danger/20 hover:!bg-danger/30 [&_[data-icon-button]]:!text-danger [&_svg]:!text-danger'
 
-    const toggleRowClass = 'rounded-md gap-0 px-0'
-    const dirtyToggleControlClass =
-        '!border-danger/40 !bg-danger/20 hover:!bg-danger/30 [&_[data-icon-button]]:!text-danger [&_svg]:!text-danger'
-
-    function toggleControlClass(key: string, baseClass = 'flex-1 min-w-32'): string {
-        return dirtyToggleKeys.has(`toggle_${key}`) ? `${baseClass} ${dirtyToggleControlClass}` : baseClass
-    }
-
-    let groupedToggles = $derived.by(() => {
-        let groupOpen = false
-        return parsedToggles.reduce<sidebarToggle[]>((acc, toggle) => {
-            if (toggle.type === 'group') {
-                groupOpen = true
-                acc.push({ ...toggle, children: [] })
-            } else if (toggle.type === 'groupEnd') {
-                groupOpen = false
-            } else if (groupOpen) {
-                ;(acc.at(-1) as sidebarToggleGroup).children.push(toggle)
-            } else {
-                acc.push(toggle)
-            }
-            return acc
-        }, [])
-    })
+  function toggleControlClass(key: string, baseClass = 'flex-1 min-w-32'): string {
+    return dirtyToggleKeys.has(`toggle_${key}`) ? `${baseClass} ${dirtyToggleControlClass}` : baseClass
+  }
+  let groupedToggles = $derived.by(() => {
+    let groupOpen = false
+    return parsedToggles.reduce<sidebarToggle[]>((acc, toggle) => {
+      if (toggle.type === 'group') {
+        groupOpen = true
+        acc.push({ ...toggle, children: [] })
+      } else if (toggle.type === 'groupEnd') {
+        groupOpen = false
+      } else if (groupOpen) {
+        ;(acc.at(-1) as sidebarToggleGroup).children.push(toggle)
+      } else {
+        acc.push(toggle)
+      }
+      return acc
+    }, [])
+  })
 </script>
 
 {#snippet toggleLabel(text: string, className = '')}
-    {#if text?.trim()}
-        <Tooltip overflowOnly className="break-normal wrap-anywhere">
-            {#snippet trigger(props)}
-                <span {...props} class={`min-w-0 truncate pl-1 pr-2 ${className}`}>{text}</span>
-            {/snippet}
-            {text}
-        </Tooltip>
-    {/if}
+  {#if text?.trim()}
+    <Tooltip overflowOnly className="break-normal wrap-anywhere">
+      {#snippet trigger(props)}
+        <span {...props} class={`min-w-0 truncate pl-1 pr-2 ${className}`}>{text}</span>
+      {/snippet}
+      {text}
+    </Tooltip>
+  {/if}
 {/snippet}
 
 {#snippet toggles(items: sidebarToggle[])}
-    {#each items as toggle, index}
-        {#if toggle.type === 'group' && toggle.children.length > 0}
-            <div class="w-full">
-                <Accordion name={toggle.value} variant="card">
-                    <SettingsList spacing="spaced">
-                        {@render toggles((toggle as sidebarToggleGroup).children)}
-                    </SettingsList>
-                </Accordion>
-            </div>
-        {:else if toggle.type === 'select'}
-            <SettingsList variant="row" className={toggleRowClass}>
-                {@render toggleLabel(toggle.value)}
-                <Select
-                    className={toggleControlClass(toggle.key)}
-                    bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
-                >
-                    {#each toggle.options as option, i}
-                        <SelectOption value={i.toString()}>{option}</SelectOption>
-                    {/each}
-                </Select>
-            </SettingsList>
-        {:else if toggle.type === 'text'}
-            <SettingsList variant="row" className={toggleRowClass}>
-                {@render toggleLabel(toggle.value)}
-                <Input
-                    className={toggleControlClass(toggle.key)}
-                    bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
-                />
-            </SettingsList>
-        {:else if toggle.type === 'textarea'}
-            <SettingsList variant="row" align="start" className={toggleRowClass}>
-                {@render toggleLabel(toggle.value, 'mt-1.5')}
-                <Textarea
-                    className={toggleControlClass(toggle.key)}
-                    height="20"
-                    bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
-                />
-            </SettingsList>
-        {:else if toggle.type === 'caption'}
-            <div class="w-full mt-1 pl-1 text-xs text-subtext">
-                {toggle.value}
-            </div>
-        {:else if toggle.type === 'divider'}
-            {#if index === 0 || items[index - 1]?.type !== 'divider' || items[index - 1]?.value !== toggle.value}
-                <div class="w-full min-h-5 flex gap-2 mt-2 items-center justify-end">
-                    {#if toggle.value?.trim()}
-                        <span class="shrink-0">{toggle.value}</span>
-                    {/if}
-                    <hr class="border-t border-darkborderc m-0 grow" />
-                </div>
-            {/if}
-        {:else}
-            <SettingsList variant="row" className={toggleRowClass}>
-                {@render toggleLabel(toggle.value)}
-                <Switch
-                    className={toggleControlClass(toggle.key, 'shrink-0')}
-                    checked={DBState.db.globalChatVariables[`toggle_${toggle.key}`] === '1'}
-                    onCheckedChange={checked => {
-                        DBState.db.globalChatVariables[`toggle_${toggle.key}`] = checked ? '1' : '0'
-                    }}
-                />
-            </SettingsList>
-        {/if}
-    {/each}
+  {#each items as toggle, index}
+    {#if toggle.type === 'group' && toggle.children.length > 0}
+      <div class="w-full">
+        <Accordion name={toggle.value} variant="card">
+          <SettingsList spacing="spaced">
+            {@render toggles((toggle as sidebarToggleGroup).children)}
+          </SettingsList>
+        </Accordion>
+      </div>
+    {:else if toggle.type === 'select'}
+      <SettingsList variant="row" className={toggleRowClass}>
+        {@render toggleLabel(toggle.value)}
+        <Select
+          className={toggleControlClass(toggle.key)}
+          bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
+        >
+          {#each toggle.options as option, i}
+            <SelectOption value={i.toString()}>{option}</SelectOption>
+          {/each}
+        </Select>
+      </SettingsList>
+    {:else if toggle.type === 'text'}
+      <SettingsList variant="row" className={toggleRowClass}>
+        {@render toggleLabel(toggle.value)}
+        <Input
+          className={toggleControlClass(toggle.key)}
+          bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
+        />
+      </SettingsList>
+    {:else if toggle.type === 'textarea'}
+      <SettingsList variant="row" align="start" className={toggleRowClass}>
+        {@render toggleLabel(toggle.value, 'mt-1.5')}
+        <Textarea
+          className={toggleControlClass(toggle.key)}
+          height="20"
+          bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
+        />
+      </SettingsList>
+    {:else if toggle.type === 'caption'}
+      <div class="w-full mt-1 pl-1 text-xs text-subtext">
+        {toggle.value}
+      </div>
+    {:else if toggle.type === 'divider'}
+      {#if index === 0 || items[index - 1]?.type !== 'divider' || items[index - 1]?.value !== toggle.value}
+        <div class="w-full min-h-5 flex gap-2 mt-2 items-center justify-end">
+          {#if toggle.value?.trim()}
+            <span class="shrink-0">{toggle.value}</span>
+          {/if}
+          <hr class="border-t border-darkborderc m-0 grow" />
+        </div>
+      {/if}
+    {:else}
+      <SettingsList variant="row" className={toggleRowClass}>
+        {@render toggleLabel(toggle.value)}
+        <Switch
+          className={toggleControlClass(toggle.key, 'shrink-0')}
+          checked={DBState.db.globalChatVariables[`toggle_${toggle.key}`] === '1'}
+          onCheckedChange={checked => {
+            DBState.db.globalChatVariables[`toggle_${toggle.key}`] = checked ? '1' : '0'
+          }}
+        />
+      </SettingsList>
+    {/if}
+  {/each}
 {/snippet}
 
 {#if !DBState.db.disableToggleBinding}
-    <div class="text-[11px] text-subtext mt-4 px-1">{language.toggleBindingLabel}</div>
+  <div class="text-[11px] text-subtext mt-4 px-1">{language.toggleBindingLabel}</div>
 {/if}
 <div class="flex gap-1 mt-1 items-stretch" class:justify-end={DBState.db.disableToggleBinding}>
-    {#if isPinned}
-        <Button variant="primary" size="icon" title={language.togglePinUnbind} onclick={pinToChat}>
-            <PinIcon />
-        </Button>
-        <!-- span wrapper keeps the tooltip reachable while the save button is disabled -->
-        <Tooltip size="compact">
-            {#snippet trigger(props)}
-                <span {...props} class="flex-1 min-w-0 flex">
-                    <Button
-                        variant={isDirty ? 'destructive' : 'default'}
-                        disabled={!canUpdatePin}
-                        className="w-full"
-                        onclick={updatePin}
-                    >
-                        <SaveIcon class="shrink-0" />
-                        <span class="truncate">{isDirty ? dirtyCount : language.save}</span>
-                    </Button>
-                </span>
-            {/snippet}
-            {language.togglePinUpdate}
-        </Tooltip>
-    {:else if !DBState.db.disableToggleBinding}
-        <Button className="flex-1 min-w-0" title={language.togglePinToChat} onclick={pinToChat}>
-            <PinIcon class="shrink-0" />
-            <span class="truncate">{language.togglePinLabel}</span>
-        </Button>
-    {/if}
-    <Button
-        size="icon"
-        title={language.togglePresetList}
-        onclick={() => {
-            overlayState.togglePresetsOpen = true
-        }}
-    >
-        <FolderHeartIcon />
+  {#if isPinned}
+    <Button variant="primary" size="icon" title={language.togglePinUnbind} onclick={pinToChat}>
+      <PinIcon />
     </Button>
+    <!-- span wrapper keeps the tooltip reachable while the save button is disabled -->
+    <Tooltip size="compact">
+      {#snippet trigger(props)}
+        <span {...props} class="flex-1 min-w-0 flex">
+          <Button
+            variant={isDirty ? 'destructive' : 'default'}
+            disabled={!canUpdatePin}
+            className="w-full"
+            onclick={updatePin}
+          >
+            <SaveIcon class="shrink-0" />
+            <span class="truncate">{isDirty ? dirtyCount : language.save}</span>
+          </Button>
+        </span>
+      {/snippet}
+      {language.togglePinUpdate}
+    </Tooltip>
+  {:else if !DBState.db.disableToggleBinding}
+    <Button className="flex-1 min-w-0" title={language.togglePinToChat} onclick={pinToChat}>
+      <PinIcon class="shrink-0" />
+      <span class="truncate">{language.togglePinLabel}</span>
+    </Button>
+  {/if}
+  <Button
+    size="icon"
+    title={language.togglePresetList}
+    onclick={() => {
+      overlayState.togglePresetsOpen = true
+    }}
+  >
+    <FolderHeartIcon />
+  </Button>
 </div>
 
 <SettingsList spacing="spaced" className="mt-2">
-    {#if hasJailbreakPrompt}
-        <SettingsList variant="row" className="gap-0 px-0">
-            {@render toggleLabel(language.jailbreakToggle)}
-            <Switch className="shrink-0" bind:checked={DBState.db.jailbreakToggle} />
-        </SettingsList>
-    {/if}
-    {@render toggles(groupedToggles)}
-    {#if currentCharacter && DBState.db.hypaV3}
-        <SettingsList variant="row" className="gap-0 px-0">
-            <span class="flex items-center gap-1 pl-1 pr-2">
-                <span>{language.ToggleHypaMemory}</span>
-                <Help key="toggleHypaMemory" />
-            </span>
-            <Switch
-                checked={currentChat?.supaMemory ?? currentCharacter.supaMemory ?? false}
-                onCheckedChange={() => {
-                    if (!currentChat) return
-                    currentChat.supaMemory = !(currentChat.supaMemory ?? currentCharacter.supaMemory ?? false)
-                }}
-            />
-        </SettingsList>
-    {/if}
+  {#if hasJailbreakPrompt}
+    <SettingsList variant="row" className="gap-0 px-0">
+      {@render toggleLabel(language.jailbreakToggle)}
+      <Switch className="shrink-0" bind:checked={DBState.db.jailbreakToggle} />
+    </SettingsList>
+  {/if}
+  {@render toggles(groupedToggles)}
+  {#if currentCharacter && DBState.db.hypaV3}
+    <SettingsList variant="row" className="gap-0 px-0">
+      <span class="flex items-center gap-1 pl-1 pr-2">
+        <span>{language.ToggleHypaMemory}</span>
+        <Help key="toggleHypaMemory" />
+      </span>
+      <Switch
+        checked={currentChat?.supaMemory ?? currentCharacter.supaMemory ?? false}
+        onCheckedChange={() => {
+          if (!currentChat) return
+          currentChat.supaMemory = !(currentChat.supaMemory ?? currentCharacter.supaMemory ?? false)
+        }}
+      />
+    </SettingsList>
+  {/if}
 </SettingsList>

@@ -14,24 +14,22 @@ import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefre
 import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte'
 
 export const customComponents = {
-    TranslatorPresetSettings,
-    BanCharacterSetSettings,
-    InlayCompressButton,
-    PrivacyGuardToggle,
-    ColorSchemeSelect,
-    CustomColorSchemeEditor,
-    CustomTextThemeEditor,
-    TextThemeSelect,
-    CustomBackgroundToggle,
-    NullableTextColorToggle,
-    NotificationToggle,
-    PromptEditorSection,
-    ModelRegistryRefresh,
-    ModelProviderFilter,
+  TranslatorPresetSettings,
+  BanCharacterSetSettings,
+  InlayCompressButton,
+  PrivacyGuardToggle,
+  ColorSchemeSelect,
+  CustomColorSchemeEditor,
+  CustomTextThemeEditor,
+  TextThemeSelect,
+  CustomBackgroundToggle,
+  NullableTextColorToggle,
+  NotificationToggle,
+  PromptEditorSection,
+  ModelRegistryRefresh,
+  ModelProviderFilter,
 } as const
-
 export type CustomComponentId = keyof typeof customComponents
-
 export interface CustomComponentProps {
-    [key: string]: unknown
+  [key: string]: unknown
 }

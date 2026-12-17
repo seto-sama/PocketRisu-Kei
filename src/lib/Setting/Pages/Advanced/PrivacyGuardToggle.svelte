@@ -1,45 +1,43 @@
 <script lang="ts">
-    import { language } from 'src/lang'
-    import { alertConfirm, alertError, alertPassword } from 'src/ts/alert.svelte'
-    import { requestImmediateSave } from 'src/ts/globalApi.svelte'
-    import { isPrivacyGuardActive } from 'src/ts/platform'
-    import {
-        enableKeiClipboardForPrivacyGuard,
-        restoreKeiClipboardAfterPrivacyGuard,
-    } from 'src/ts/clipboard/keiClipboard.svelte'
-    import { forageStorage } from 'src/ts/storage/autoStorage'
-    import Switch from '../../../UI/components/Switch.svelte'
-    import SettingRow from '../../Wrappers/SettingRow.svelte'
+  import { language } from 'src/lang'
+  import { alertConfirm, alertError, alertPassword } from 'src/ts/alert.svelte'
+  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { isPrivacyGuardActive } from 'src/ts/platform'
+  import {
+    enableKeiClipboardForPrivacyGuard,
+    restoreKeiClipboardAfterPrivacyGuard,
+  } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
+  import Switch from '../../../UI/components/Switch.svelte'
+  import SettingRow from '../../Wrappers/SettingRow.svelte'
+  let checked = $state(isPrivacyGuardActive)
+  let busy = $state(false)
 
-    let checked = $state(isPrivacyGuardActive)
-    let busy = $state(false)
-
-    async function onToggle(enable: boolean) {
-        busy = true
-        let switched = false
-        try {
-            if (enable && !(await alertConfirm(language.privacyGuard.enableConfirm))) return
-            const password = enable ? '' : await alertPassword(language.privacyGuard.disablePasswordPrompt)
-            if (!enable && !password) return
-            if (enable) enableKeiClipboardForPrivacyGuard()
-            // Save under the current projection before the server switches what this client may see.
-            await requestImmediateSave({ requireSuccess: true })
-            await forageStorage.Init()
-            await forageStorage.realStorage.setPrivacyGuard(enable, enable ? undefined : password)
-            switched = true
-            location.reload()
-        } catch (error) {
-            if (enable) restoreKeiClipboardAfterPrivacyGuard()
-            alertError(error)
-        } finally {
-            busy = false
-            if (!switched) checked = isPrivacyGuardActive
-        }
+  async function onToggle(enable: boolean) {
+    busy = true
+    let switched = false
+    try {
+      if (enable && !(await alertConfirm(language.privacyGuard.enableConfirm))) return
+      const password = enable ? '' : await alertPassword(language.privacyGuard.disablePasswordPrompt)
+      if (!enable && !password) return
+      if (enable) enableKeiClipboardForPrivacyGuard()
+      // Save under the current projection before the server switches what this client may see.
+      await requestImmediateSave({ requireSuccess: true })
+      await forageStorage.setPrivacyGuard(enable, enable ? undefined : password)
+      switched = true
+      location.reload()
+    } catch (error) {
+      if (enable) restoreKeiClipboardAfterPrivacyGuard()
+      alertError(error)
+    } finally {
+      busy = false
+      if (!switched) checked = isPrivacyGuardActive
     }
+  }
 </script>
 
 <SettingRow title={language.privacyGuardMode} description={language.help.privacyGuardMode}>
-    {#snippet control()}
-        <Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />
-    {/snippet}
+  {#snippet control()}
+    <Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />
+  {/snippet}
 </SettingRow>

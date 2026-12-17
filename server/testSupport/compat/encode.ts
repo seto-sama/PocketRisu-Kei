@@ -25,9 +25,14 @@ export function encodeBackup(entries: Array<{ name: string; data: Buffer }>): Bu
   return Buffer.concat(entries.map(e => encodeBackupEntry(e.name, e.data)))
 }
 
-export function encodeRisuSaveBlocks(blocks: Array<{
-  type: number; name: string; data: Buffer; compressed?: boolean
-}>): Buffer {
+export function encodeRisuSaveBlocks(
+  blocks: Array<{
+    type: number
+    name: string
+    data: Buffer
+    compressed?: boolean
+  }>,
+): Buffer {
   return Buffer.concat([
     Buffer.from('RISUSAVE\0'),
     ...blocks.map(({ type, name, data, compressed = false }) => {

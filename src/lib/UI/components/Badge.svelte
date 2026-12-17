@@ -1,54 +1,50 @@
 <script lang="ts" module>
-    export type BadgeVariant =
-        | 'default'
-        | 'secondary'
-        | 'destructive'
-        | 'outline'
-        | 'ghost'
-        | 'link'
-        | 'attention'
-        | 'warning'
-        | 'info'
-        | 'success'
-    export type BadgeSize = 'xs' | 'sm' | 'md'
+  export type BadgeVariant =
+    | 'default'
+    | 'secondary'
+    | 'destructive'
+    | 'outline'
+    | 'ghost'
+    | 'link'
+    | 'attention'
+    | 'warning'
+    | 'info'
+    | 'success'
+  export type BadgeSize = 'xs' | 'sm' | 'md'
 </script>
 
 <script lang="ts">
-    import type { Snippet } from 'svelte'
-    import type { HTMLAttributes } from 'svelte/elements'
-    import { cn } from 'src/lib/utils'
+  import type { Snippet } from 'svelte'
+  import type { HTMLAttributes } from 'svelte/elements'
+  import { cn } from 'src/lib/utils'
 
-    interface Props extends HTMLAttributes<HTMLSpanElement> {
-        variant?: BadgeVariant
-        size?: BadgeSize
-        className?: string
-        children?: Snippet
-    }
-
-    let { variant = 'default', size = 'sm', className = '', children, ...rest }: Props = $props()
-
-    const base = 'inline-flex items-center border font-medium whitespace-nowrap shrink-0 transition-colors'
-
-    const sizeClasses: Record<BadgeSize, string> = {
-        xs: 'gap-0.5 rounded-sm px-1.5 py-0.5 text-[10px] leading-none',
-        sm: 'gap-1 rounded-md px-1.5 py-0.5 text-xs',
-        md: 'gap-1.5 rounded-md px-2.5 py-1 text-sm',
-    }
-
-    const variantClasses: Record<BadgeVariant, string> = {
-        default: 'bg-selected/60 text-maintext border-darkborderc',
-        secondary: 'bg-darkbg text-subtext border-darkborderc',
-        destructive: 'risu-status-danger',
-        outline: 'bg-transparent text-subtext border-darkborderc',
-        ghost: 'bg-transparent text-subtext border-transparent risu-interactive-surface',
-        link: 'bg-transparent text-lightborderc border-transparent underline-offset-4 hover:underline',
-        attention: 'bg-highlight/20 text-highlight border-highlight/40',
-        warning: 'risu-status-warning',
-        info: 'risu-status-info',
-        success: 'risu-status-success',
-    }
+  interface Props extends HTMLAttributes<HTMLSpanElement> {
+    variant?: BadgeVariant
+    size?: BadgeSize
+    className?: string
+    children?: Snippet
+  }
+  let { variant = 'default', size = 'sm', className = '', children, ...rest }: Props = $props()
+  const base = 'inline-flex items-center border font-medium whitespace-nowrap shrink-0 transition-colors'
+  const sizeClasses: Record<BadgeSize, string> = {
+    xs: 'gap-0.5 rounded-sm px-1.5 py-0.5 text-[10px] leading-none',
+    sm: 'gap-1 rounded-md px-1.5 py-0.5 text-xs',
+    md: 'gap-1.5 rounded-md px-2.5 py-1 text-sm',
+  }
+  const variantClasses: Record<BadgeVariant, string> = {
+    default: 'bg-selected/60 text-maintext border-darkborderc',
+    secondary: 'bg-darkbg text-subtext border-darkborderc',
+    destructive: 'risu-status-danger',
+    outline: 'bg-transparent text-subtext border-darkborderc',
+    ghost: 'bg-transparent text-subtext border-transparent risu-interactive-surface',
+    link: 'bg-transparent text-lightborderc border-transparent underline-offset-4 hover:underline',
+    attention: 'bg-highlight/20 text-highlight border-highlight/40',
+    warning: 'risu-status-warning',
+    info: 'risu-status-info',
+    success: 'risu-status-success',
+  }
 </script>
 
 <span class={cn(base, sizeClasses[size], variantClasses[variant], className)} {...rest}>
-    {@render children?.()}
+  {@render children?.()}
 </span>

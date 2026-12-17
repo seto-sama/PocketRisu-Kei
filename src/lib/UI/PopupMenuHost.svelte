@@ -1,61 +1,57 @@
 <script lang="ts" module>
-    import type { Snippet } from 'svelte'
-
-    const menu = $state({
-        open: false,
-        anchor: null as HTMLElement | null,
-        content: null as Snippet | null,
-        restoreFocus: true,
-    })
-
-    export function isPopupMenuOpenFor(anchor: HTMLElement | undefined) {
-        return menu.open && menu.anchor === anchor
+  import type { Snippet } from 'svelte'
+  const menu = $state({
+    open: false,
+    anchor: null as HTMLElement | null,
+    content: null as Snippet | null,
+    restoreFocus: true,
+  })
+  export function isPopupMenuOpenFor(anchor: HTMLElement | undefined) {
+    return menu.open && menu.anchor === anchor
+  }
+  export function togglePopupMenu(anchor: HTMLElement, content: Snippet) {
+    if (isPopupMenuOpenFor(anchor)) {
+      menu.open = false
+      return
     }
+    Object.assign(menu, { open: true, anchor, content, restoreFocus: true })
+  }
+  export function closePopupMenu() {
+    menu.open = false
+  }
 
-    export function togglePopupMenu(anchor: HTMLElement, content: Snippet) {
-        if (isPopupMenuOpenFor(anchor)) {
-            menu.open = false
-            return
-        }
-        Object.assign(menu, { open: true, anchor, content, restoreFocus: true })
-    }
-
-    export function closePopupMenu() {
-        menu.open = false
-    }
-
-    // The owner unmounted: don't render its snippet during the exit animation.
-    export function releasePopupMenu(anchor: HTMLElement | undefined) {
-        if (anchor && menu.anchor === anchor) Object.assign(menu, { open: false, anchor: null, content: null })
-    }
+  // The owner unmounted: don't render its snippet during the exit animation.
+  export function releasePopupMenu(anchor: HTMLElement | undefined) {
+    if (anchor && menu.anchor === anchor) Object.assign(menu, { open: false, anchor: null, content: null })
+  }
 </script>
 
 <script lang="ts">
-    import * as DropdownMenu from './components/dropdown-menu'
+  import * as DropdownMenu from './components/dropdown-menu'
 </script>
 
 <DropdownMenu.Root bind:open={menu.open}>
-    <DropdownMenu.Content
-        side="top"
-        align="end"
-        class="min-w-48"
-        customAnchor={menu.anchor}
-        onInteractOutside={event => {
-            // The anchor toggles the menu itself; other targets keep their focus.
-            if (menu.anchor?.contains(event.target as Node)) event.preventDefault()
-            else menu.restoreFocus = false
-        }}
-        onCloseAutoFocus={event => {
-            event.preventDefault()
-            if (menu.restoreFocus) menu.anchor?.focus()
-        }}
-        onkeydown={event => {
-            // bits-ui handles Tab only for a registered trigger.
-            if (event.key !== 'Tab') return
-            event.preventDefault()
-            menu.open = false
-        }}
-    >
-        {@render menu.content?.()}
-    </DropdownMenu.Content>
+  <DropdownMenu.Content
+    side="top"
+    align="end"
+    class="min-w-48"
+    customAnchor={menu.anchor}
+    onInteractOutside={event => {
+      // The anchor toggles the menu itself; other targets keep their focus.
+      if (menu.anchor?.contains(event.target as Node)) event.preventDefault()
+      else menu.restoreFocus = false
+    }}
+    onCloseAutoFocus={event => {
+      event.preventDefault()
+      if (menu.restoreFocus) menu.anchor?.focus()
+    }}
+    onkeydown={event => {
+      // bits-ui handles Tab only for a registered trigger.
+      if (event.key !== 'Tab') return
+      event.preventDefault()
+      menu.open = false
+    }}
+  >
+    {@render menu.content?.()}
+  </DropdownMenu.Content>
 </DropdownMenu.Root>

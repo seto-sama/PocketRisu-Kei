@@ -11,116 +11,111 @@ import { getUserName } from 'src/ts/util'
 import { language } from 'src/lang'
 import type { Category } from './types'
 import {
-    getCurrentHypaV3Preset,
-    type SerializableHypaV3Data,
-    type SerializableSummary,
+  getCurrentHypaV3Preset,
+  type SerializableHypaV3Data,
+  type SerializableSummary,
 } from 'src/ts/process/memory/hypav3'
 
 export async function alertConfirmTwice(firstMessage: string, secondMessage: string): Promise<boolean> {
-    return (await alertConfirm(firstMessage)) && (await alertConfirm(secondMessage))
+  return (await alertConfirm(firstMessage)) && (await alertConfirm(secondMessage))
 }
 
 export function getFirstMessage(): string | null {
-    const char = DBState.db.characters[selIdState.selId]
-    return selectedFirstMessage(char, char.chats[getChatPage(char)].fmIndex) || null
+  const char = DBState.db.characters[selIdState.selId]
+  return selectedFirstMessage(char, char.chats[getChatPage(char)].fmIndex) || null
 }
 
 // Messages are addressed by chat index; -1 is the greeting.
 export function processMessageCBS(msg: Message, msgIndex: number): Message {
-    return {
-        ...msg,
-        data: risuChatParser(msg.data, {
-            chara: DBState.db.characters[selIdState.selId],
-            chatID: msgIndex,
-            role: msg.role,
-            rmVar: true,
-            cbsConditions: { chatRole: msg.role, firstmsg: msgIndex === -1 },
-        }),
-    }
+  return {
+    ...msg,
+    data: risuChatParser(msg.data, {
+      chara: DBState.db.characters[selIdState.selId],
+      chatID: msgIndex,
+      role: msg.role,
+      rmVar: true,
+      cbsConditions: { chatRole: msg.role, firstmsg: msgIndex === -1 },
+    }),
+  }
 }
 
 // Raw-text LLM translation keys on the display text with translate="no" masking, sharing the chat's cache.
 export async function translateChatMessage(
-    msg: Message,
-    msgIndex: number,
-    fallbackText: string,
-    regenerate: boolean,
+  msg: Message,
+  msgIndex: number,
+  fallbackText: string,
+  regenerate: boolean,
 ): Promise<string> {
-    if (DBState.db.translatorType !== 'llm' || !DBState.db.translateBeforeHTMLFormatting) {
-        return await translateHTML(fallbackText, false, '', -1, regenerate)
-    }
-    const char = DBState.db.characters[selIdState.selId]
-    const masked = maskUntranslatable(
-        parseChatDisplayMessage(msg.data, {
-            name: msg.role === 'user' ? getUserName() : char.name,
-            chatID: msgIndex,
-            cbsConditions: { firstmsg: msgIndex === -1, chatRole: msg.role },
-        }),
-    )
-    return masked.restore(await translateHTML(masked.source, false, '', -1, regenerate))
+  if (DBState.db.translatorType !== 'llm' || !DBState.db.translateBeforeHTMLFormatting) {
+    return await translateHTML(fallbackText, false, '', -1, regenerate)
+  }
+  const char = DBState.db.characters[selIdState.selId]
+  const masked = maskUntranslatable(
+    parseChatDisplayMessage(msg.data, {
+      name: msg.role === 'user' ? getUserName() : char.name,
+      chatID: msgIndex,
+      cbsConditions: { firstmsg: msgIndex === -1, chatRole: msg.role },
+    }),
+  )
+  return masked.restore(await translateHTML(masked.source, false, '', -1, regenerate))
 }
 
 export async function processHypaV3Message(
-    msg: Message,
-    msgIndex: number,
-    applyRegexScript: boolean,
+  msg: Message,
+  msgIndex: number,
+  applyRegexScript: boolean,
 ): Promise<Message> {
-    const processed = processMessageCBS(msg, msgIndex)
-    if (!applyRegexScript) return processed
-
-    const char = DBState.db.characters[selIdState.selId]
-    const { data } = await processScriptFull(char, processed.data, 'editprocess', msgIndex, {
-        chatRole: msg.role,
-    })
-    return { ...msg, data }
+  const processed = processMessageCBS(msg, msgIndex)
+  if (!applyRegexScript) return processed
+  const char = DBState.db.characters[selIdState.selId]
+  const { data } = await processScriptFull(char, processed.data, 'editprocess', msgIndex, {
+    chatRole: msg.role,
+  })
+  return { ...msg, data }
 }
 
 export async function getNextSummarizationTarget(hypaV3Data: SerializableHypaV3Data): Promise<Message | null> {
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char.chats[getChatPage(char)]
-    const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript
-
-    const lastChatMemo = hypaV3Data.summaries.at(-1)?.chatMemos.at(-1)
-    const lastIndex = lastChatMemo == null ? -1 : chat.message.findIndex(message => message.chatId === lastChatMemo)
-    if (lastIndex !== -1) {
-        const next = chat.message[lastIndex + 1]
-        return next ? await processHypaV3Message(next, lastIndex + 1, shouldProcess) : null
-    }
-
-    const firstMessage = getFirstMessage()
-    if (firstMessage) {
-        return await processHypaV3Message({ role: 'char', chatId: 'first', data: firstMessage }, -1, shouldProcess)
-    }
-
-    return chat.message[0] ? await processHypaV3Message(chat.message[0], 0, shouldProcess) : null
+  const char = DBState.db.characters[selIdState.selId]
+  const chat = char.chats[getChatPage(char)]
+  const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript
+  const lastChatMemo = hypaV3Data.summaries.at(-1)?.chatMemos.at(-1)
+  const lastIndex = lastChatMemo == null ? -1 : chat.message.findIndex(message => message.chatId === lastChatMemo)
+  if (lastIndex !== -1) {
+    const next = chat.message[lastIndex + 1]
+    return next ? await processHypaV3Message(next, lastIndex + 1, shouldProcess) : null
+  }
+  const firstMessage = getFirstMessage()
+  if (firstMessage) {
+    return await processHypaV3Message({ role: 'char', chatId: 'first', data: firstMessage }, -1, shouldProcess)
+  }
+  return chat.message[0] ? await processHypaV3Message(chat.message[0], 0, shouldProcess) : null
 }
 
 export function getCategoryName(categoryId: string | undefined, categories: Category[]): string {
-    const category = categories.find(c => c.id === (categoryId || ''))
-    return category?.name || language.hypaV3Modal.unclassified
+  const category = categories.find(c => c.id === (categoryId || ''))
+  return category?.name || language.hypaV3Modal.unclassified
 }
 
 export function getCategoriesWithUnclassified(categories: Category[] | undefined): Category[] {
-    const unclassified = { id: '', name: language.hypaV3Modal.unclassified }
-
-    return [unclassified, ...(categories ?? []).filter(category => category.id !== '')]
+  const unclassified = { id: '', name: language.hypaV3Modal.unclassified }
+  return [unclassified, ...(categories ?? []).filter(category => category.id !== '')]
 }
 
 export function createCategoryId(): string {
-    return `cat_${Date.now()}`
+  return `cat_${Date.now()}`
 }
 
 export function shouldShowSummary(
-    summary: SerializableSummary,
-    showImportantOnly: boolean,
-    selectedCategoryFilter: string,
+  summary: SerializableSummary,
+  showImportantOnly: boolean,
+  selectedCategoryFilter: string,
 ): boolean {
-    return (
-        (!showImportantOnly || summary.isImportant === true) &&
-        (selectedCategoryFilter === 'all' || (summary.categoryId || '') === selectedCategoryFilter)
-    )
+  return (
+    (!showImportantOnly || summary.isImportant === true) &&
+    (selectedCategoryFilter === 'all' || (summary.categoryId || '') === selectedCategoryFilter)
+  )
 }
 
 export function isGuidLike(str: string): boolean {
-    return /^[0-9a-f]{4,12}(-[0-9a-f]{4,12}){0,4}-?$/i.test(str.trim())
+  return /^[0-9a-f]{4,12}(-[0-9a-f]{4,12}){0,4}-?$/i.test(str.trim())
 }

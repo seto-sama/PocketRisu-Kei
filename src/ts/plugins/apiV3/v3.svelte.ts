@@ -2,10 +2,10 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
 import { createPluginApis } from '../pluginApi.svelte'
 import {
-    pluginProviderRequestContextKey,
-    pluginRuntime,
-    type PluginProviderRequestContext,
-    type PluginProviderFunction,
+  pluginProviderRequestContextKey,
+  pluginRuntime,
+  type PluginProviderRequestContext,
+  type PluginProviderFunction,
 } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from './factory'
 import { getCurrentCharacter, getDatabase, type character } from 'src/ts/storage/database.svelte'
@@ -19,29 +19,29 @@ import { SafeLocalPluginStorage, tagWhitelist } from '../pluginSafeClass'
 import { recordOwner, removeOwner, clearOwners } from '../pluginStorageMeta'
 import DOMPurify from 'dompurify'
 import {
-    additionalChatMenu,
-    additionalFloatingActionButtons,
-    additionalHamburgerMenu,
-    additionalSettingsMenu,
-    bodyIntercepterStore,
-    chatPanelStore,
-    DBState,
-    type MenuDef,
-    selIdState,
+  additionalChatMenu,
+  additionalFloatingActionButtons,
+  additionalHamburgerMenu,
+  additionalSettingsMenu,
+  bodyIntercepterStore,
+  chatPanelStore,
+  DBState,
+  type MenuDef,
+  selIdState,
 } from 'src/ts/stores.svelte'
 import {
-    keiClipboard,
-    keiClipboardEnabled,
-    openKeiClipboardPickerFor,
-    resolveKeiClipboardPaste,
+  keiClipboard,
+  keiClipboardEnabled,
+  openKeiClipboardPickerFor,
+  resolveKeiClipboardPaste,
 } from 'src/ts/clipboard/keiClipboard.svelte'
 import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes'
 import { defaultHotkeys } from 'src/ts/defaulthotkeys'
 import {
-    automaticPluginSidebarMenuKey,
-    pluginSidebarMenuKey,
-    rememberPluginSidebarMenuItem,
-    removeSidebarMenuKeys,
+  automaticPluginSidebarMenuKey,
+  pluginSidebarMenuKey,
+  rememberPluginSidebarMenuItem,
+  removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
 import { asBuffer, sleep } from 'src/ts/util'
@@ -49,13 +49,13 @@ import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } fr
 import { language } from 'src/lang'
 import { checkCharOrder, getFetchLogs } from 'src/ts/globalApi.svelte'
 import {
-    changeColorScheme,
-    normalizeColorScheme,
-    updateColorScheme,
-    updateTextThemeAndCSS,
-    withLegacyColorSchemeAliases,
-    type ColorScheme,
-    type LegacyColorScheme,
+  changeColorScheme,
+  normalizeColorScheme,
+  updateColorScheme,
+  updateTextThemeAndCSS,
+  withLegacyColorSchemeAliases,
+  type ColorScheme,
+  type LegacyColorScheme,
 } from 'src/ts/gui/colorscheme'
 import type { TextThemeColors } from 'src/ts/gui/textTheme'
 import { layerZIndexes } from 'src/ts/gui/layers'
@@ -75,10 +75,10 @@ import { retireEmotionMode } from 'src/ts/process/luaLlmCore'
 import { resolveChatModelBinding } from 'src/ts/process/request/modelPresetBinding'
 import { getModuleLorebooks } from 'src/ts/process/modules'
 import {
-    registerTTSPreprocessor,
-    unregisterTTSPreprocessor,
-    registerTTSPostprocessor,
-    unregisterTTSPostprocessor,
+  registerTTSPreprocessor,
+  unregisterTTSPreprocessor,
+  registerTTSPostprocessor,
+  unregisterTTSPostprocessor,
 } from 'src/ts/process/ttsHooks'
 import { classifyPluginProviderFetch } from './providerFetchClassification'
 import { authorizePluginRequest, redactFetchLogUrl } from './pluginNetworkPolicy'
@@ -98,520 +98,450 @@ type ChannelListener = (message: unknown, metadata: { sender: string; channel: s
 const pluginChannels = new Map<string, Map<string, ChannelListener>>()
 
 function debugPlugin(name: string, message: string) {
-    if (isDebugEnabled()) console.debug(`[RisuAI Plugin: ${name}] ${message}`)
+  if (isDebugEnabled()) console.debug(`[RisuAI Plugin: ${name}] ${message}`)
 }
 
 function prepareDatabaseWrite(db: Record<string, unknown>): Record<string, unknown> {
-    const prepared = { ...db }
-    for (const field of ['modules', 'personas']) {
-        if (!Object.hasOwn(db, field)) continue
-        const items = $state.snapshot(db[field])
-        ensureUniqueEntityIds(items)
-        prepared[field] = items
-    }
-    return prepared
+  const prepared = { ...db }
+  for (const field of ['modules', 'personas']) {
+    if (!Object.hasOwn(db, field)) continue
+    const items = $state.snapshot(db[field])
+    ensureUniqueEntityIds(items)
+    prepared[field] = items
+  }
+  return prepared
 }
 
 const pluginEventListeners = new Map<
-    string,
-    {
-        owner: SafeElement
-        eventTarget: EventTarget
-        type: string
-        listener: EventListener
-        options: AddEventListenerOptions
-    }
+  string,
+  {
+    owner: SafeElement
+    eventTarget: EventTarget
+    type: string
+    listener: EventListener
+    options: AddEventListenerOptions
+  }
 >()
 
 function removePluginEventListener(id: string, owner?: SafeElement) {
-    const entry = pluginEventListeners.get(id)
-    if (!entry || (owner && entry.owner !== owner)) return
-    entry.eventTarget.removeEventListener(entry.type, entry.listener, entry.options)
-    pluginEventListeners.delete(id)
+  const entry = pluginEventListeners.get(id)
+  if (!entry || (owner && entry.owner !== owner)) return
+  entry.eventTarget.removeEventListener(entry.type, entry.listener, entry.options)
+  pluginEventListeners.delete(id)
 }
 
 // Keyboard events are delayed below to reduce their fingerprinting value.
 const immediateEventTypes = new Set([
-    'click',
-    'dblclick',
-    'contextmenu',
-    'mousedown',
-    'mouseup',
-    'mousemove',
-    'mouseover',
-    'mouseleave',
-    'pointercancel',
-    'pointerdown',
-    'pointerenter',
-    'pointerleave',
-    'pointermove',
-    'pointerout',
-    'pointerover',
-    'pointerup',
-    'scroll',
-    'scrollend',
+  'click',
+  'dblclick',
+  'contextmenu',
+  'mousedown',
+  'mouseup',
+  'mousemove',
+  'mouseover',
+  'mouseleave',
+  'pointercancel',
+  'pointerdown',
+  'pointerenter',
+  'pointerleave',
+  'pointermove',
+  'pointerout',
+  'pointerover',
+  'pointerup',
+  'scroll',
+  'scrollend',
 ])
 const delayedEventTypes = new Set(['keydown', 'keyup', 'keypress'])
 
 function trimEvent(event: Event) {
-    const { type } = event
-    if (event instanceof MouseEvent) {
-        const { clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey } = event
-        return { type, clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey }
-    }
-    if (event instanceof KeyboardEvent) {
-        const { key, code, repeat, altKey, ctrlKey, shiftKey, metaKey } = event
-        return { type, key, code, repeat, altKey, ctrlKey, shiftKey, metaKey }
-    }
-    return { type }
+  const { type } = event
+  if (event instanceof MouseEvent) {
+    const { clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey } = event
+    return { type, clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey }
+  }
+  if (event instanceof KeyboardEvent) {
+    const { key, code, repeat, altKey, ctrlKey, shiftKey, metaKey } = event
+    return { type, key, code, repeat, altKey, ctrlKey, shiftKey, metaKey }
+  }
+  return { type }
 }
 
 function safeElements(nodes: NodeList, pluginName: string) {
-    const elements = new SafeClassArray<SafeElement>()
-    for (const node of nodes) {
-        if (node instanceof HTMLElement) elements.push(new SafeElement(node, pluginName))
-    }
-    return elements
+  const elements = new SafeClassArray<SafeElement>()
+  for (const node of nodes) {
+    if (node instanceof HTMLElement) elements.push(new SafeElement(node, pluginName))
+  }
+  return elements
 }
 
 class SafeElement {
-    #element: HTMLElement
-    #eventTarget: EventTarget
-    readonly pluginName: string
-    readonly __classType = 'REMOTE_REQUIRED' as const
-
-    constructor(element: HTMLElement, pluginName: string, eventTarget: EventTarget = element) {
-        if (element.getAttribute('freezed')) {
-            throw new Error('This element cannot be accessed by SafeELement')
-        }
-        this.#element = element
-        this.#eventTarget = eventTarget
-        this.pluginName = pluginName
+  #element: HTMLElement
+  #eventTarget: EventTarget
+  readonly pluginName: string
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  constructor(element: HTMLElement, pluginName: string, eventTarget: EventTarget = element) {
+    if (element.getAttribute('freezed')) throw new Error('This element cannot be accessed by SafeELement')
+    this.#element = element
+    this.#eventTarget = eventTarget
+    this.pluginName = pluginName
+  }
+  appendChild(child: SafeElement) {
+    this.#element.appendChild(child.#element)
+  }
+  removeChild(child: SafeElement) {
+    this.#element.removeChild(child.#element)
+  }
+  replaceChild(newChild: SafeElement, oldChild: SafeElement) {
+    this.#element.replaceChild(newChild.#element, oldChild.#element)
+  }
+  replaceWith(newElement: SafeElement) {
+    this.#element.replaceWith(newElement.#element)
+  }
+  cloneNode(deep = false): SafeElement {
+    return new SafeElement(this.#element.cloneNode(deep) as HTMLElement, this.pluginName)
+  }
+  prepend(child: SafeElement) {
+    this.#element.prepend(child.#element)
+  }
+  remove() {
+    this.#element.remove()
+  }
+  innerText() {
+    return this.#element.innerText
+  }
+  textContent() {
+    return this.#element.textContent
+  }
+  setTextContent(value: string) {
+    this.#element.textContent = value
+  }
+  setInnerText(value: string) {
+    this.#element.innerText = value
+  }
+  setAttribute(name: string, value: string) {
+    if (!name.startsWith('x-')) {
+      throw new Error(
+        "Can only set attributes starting with 'x-' for security reasons." +
+          ' for other attributes, use dedicated methods.',
+      )
     }
-
-    appendChild(child: SafeElement) {
-        this.#element.appendChild(child.#element)
+    this.#element.setAttribute(name, value)
+  }
+  getAttribute(name: string) {
+    if (!name.startsWith('x-')) {
+      throw new Error(
+        "Can only get attributes starting with 'x-' for security reasons." +
+          ' for other attributes, use dedicated methods.',
+      )
     }
-
-    removeChild(child: SafeElement) {
-        this.#element.removeChild(child.#element)
+    return this.#element.getAttribute(name)
+  }
+  setStyle(property: string, value: string) {
+    this.#element.style[property] = value
+  }
+  getStyle(property: string): string {
+    return this.#element.style[property]
+  }
+  getStyleAttribute() {
+    return this.#element.getAttribute('style') || ''
+  }
+  setStyleAttribute(value: string) {
+    this.#element.setAttribute('style', value)
+  }
+  addClass(className: string) {
+    this.#element.classList.add(className)
+  }
+  removeClass(className: string) {
+    this.#element.classList.remove(className)
+  }
+  setClassName(className: string) {
+    this.#element.className = className
+  }
+  getClassName() {
+    return this.#element.className
+  }
+  hasClass(className: string) {
+    return this.#element.classList.contains(className)
+  }
+  focus() {
+    this.#element.focus()
+  }
+  getChildren() {
+    return safeElements(this.#element.childNodes, this.pluginName)
+  }
+  getParent(): SafeElement | null {
+    const parent = this.#element.parentElement
+    return parent ? new SafeElement(parent, this.pluginName) : null
+  }
+  getInnerHTML() {
+    return this.#element.innerHTML
+  }
+  getOuterHTML() {
+    return this.#element.outerHTML
+  }
+  clientHeight() {
+    return this.#element.clientHeight
+  }
+  clientWidth() {
+    return this.#element.clientWidth
+  }
+  clientTop() {
+    return this.#element.clientTop
+  }
+  clientLeft() {
+    return this.#element.clientLeft
+  }
+  nodeName() {
+    return this.#element.nodeName
+  }
+  nodeType() {
+    return this.#element.nodeType
+  }
+  querySelectorAll(selector: string) {
+    return safeElements(this.#element.querySelectorAll(selector), this.pluginName)
+  }
+  querySelector(selector: string): SafeElement | null {
+    const element = this.#element.querySelector(selector)
+    return element instanceof HTMLElement ? new SafeElement(element, this.pluginName) : null
+  }
+  getElementById(id: string) {
+    return this.querySelector('#' + id)
+  }
+  getElementsByClassName(className: string) {
+    return this.querySelectorAll('.' + className)
+  }
+  getClientRects() {
+    return this.#element.getClientRects()
+  }
+  getBoundingClientRect() {
+    return this.#element.getBoundingClientRect()
+  }
+  setInnerHTML(value: string) {
+    this.#element.innerHTML = DOMPurify.sanitize(value)
+  }
+  setOuterHTML(value: string) {
+    this.#element.outerHTML = DOMPurify.sanitize(value)
+  }
+  scrollIntoView(options?: boolean | ScrollIntoViewOptions) {
+    this.#element.scrollIntoView(options)
+  }
+  async addEventListener(
+    type: string,
+    listener: (event: ReturnType<typeof trimEvent>) => void,
+    options?: boolean | AddEventListenerOptions,
+  ) {
+    const delayed = delayedEventTypes.has(type)
+    if (!delayed && !immediateEventTypes.has(type)) {
+      throw new Error(`Event listener of type '${type}' is not allowed for security reasons.`)
     }
-
-    replaceChild(newChild: SafeElement, oldChild: SafeElement) {
-        this.#element.replaceChild(newChild.#element, oldChild.#element)
+    const realOptions = typeof options === 'boolean' ? { capture: options } : options || {}
+    const id = createEntityId()
+    const modifiedListener = (event: Event) => {
+      if (!delayed) {
+        listener(trimEvent(event))
+        return
+      }
+      let delay = 0
+      try {
+        delay = (crypto.getRandomValues(new Uint32Array(1))[0] / 100) % 100
+      } catch {}
+      setTimeout(() => {
+        if (pluginEventListeners.has(id)) listener(trimEvent(event))
+      }, delay)
     }
-
-    replaceWith(newElement: SafeElement) {
-        this.#element.replaceWith(newElement.#element)
-    }
-
-    cloneNode(deep = false): SafeElement {
-        return new SafeElement(this.#element.cloneNode(deep) as HTMLElement, this.pluginName)
-    }
-
-    prepend(child: SafeElement) {
-        this.#element.prepend(child.#element)
-    }
-
-    remove() {
-        this.#element.remove()
-    }
-
-    innerText() {
-        return this.#element.innerText
-    }
-
-    textContent() {
-        return this.#element.textContent
-    }
-
-    setTextContent(value: string) {
-        this.#element.textContent = value
-    }
-
-    setInnerText(value: string) {
-        this.#element.innerText = value
-    }
-
-    setAttribute(name: string, value: string) {
-        if (!name.startsWith('x-')) {
-            throw new Error(
-                "Can only set attributes starting with 'x-' for security reasons." +
-                    ' for other attributes, use dedicated methods.',
-            )
-        }
-        this.#element.setAttribute(name, value)
-    }
-
-    getAttribute(name: string) {
-        if (!name.startsWith('x-')) {
-            throw new Error(
-                "Can only get attributes starting with 'x-' for security reasons." +
-                    ' for other attributes, use dedicated methods.',
-            )
-        }
-        return this.#element.getAttribute(name)
-    }
-
-    setStyle(property: string, value: string) {
-        this.#element.style[property] = value
-    }
-
-    getStyle(property: string): string {
-        return this.#element.style[property]
-    }
-
-    getStyleAttribute() {
-        return this.#element.getAttribute('style') || ''
-    }
-
-    setStyleAttribute(value: string) {
-        this.#element.setAttribute('style', value)
-    }
-
-    addClass(className: string) {
-        this.#element.classList.add(className)
-    }
-
-    removeClass(className: string) {
-        this.#element.classList.remove(className)
-    }
-
-    setClassName(className: string) {
-        this.#element.className = className
-    }
-
-    getClassName() {
-        return this.#element.className
-    }
-
-    hasClass(className: string) {
-        return this.#element.classList.contains(className)
-    }
-
-    focus() {
-        this.#element.focus()
-    }
-
-    getChildren() {
-        return safeElements(this.#element.childNodes, this.pluginName)
-    }
-
-    getParent(): SafeElement | null {
-        const parent = this.#element.parentElement
-        return parent ? new SafeElement(parent, this.pluginName) : null
-    }
-
-    getInnerHTML() {
-        return this.#element.innerHTML
-    }
-
-    getOuterHTML() {
-        return this.#element.outerHTML
-    }
-
-    clientHeight() {
-        return this.#element.clientHeight
-    }
-
-    clientWidth() {
-        return this.#element.clientWidth
-    }
-
-    clientTop() {
-        return this.#element.clientTop
-    }
-
-    clientLeft() {
-        return this.#element.clientLeft
-    }
-
-    nodeName() {
-        return this.#element.nodeName
-    }
-
-    nodeType() {
-        return this.#element.nodeType
-    }
-
-    querySelectorAll(selector: string) {
-        return safeElements(this.#element.querySelectorAll(selector), this.pluginName)
-    }
-
-    querySelector(selector: string): SafeElement | null {
-        const element = this.#element.querySelector(selector)
-        return element instanceof HTMLElement ? new SafeElement(element, this.pluginName) : null
-    }
-
-    getElementById(id: string) {
-        return this.querySelector('#' + id)
-    }
-
-    getElementsByClassName(className: string) {
-        return this.querySelectorAll('.' + className)
-    }
-
-    getClientRects() {
-        return this.#element.getClientRects()
-    }
-
-    getBoundingClientRect() {
-        return this.#element.getBoundingClientRect()
-    }
-
-    setInnerHTML(value: string) {
-        this.#element.innerHTML = DOMPurify.sanitize(value)
-    }
-
-    setOuterHTML(value: string) {
-        this.#element.outerHTML = DOMPurify.sanitize(value)
-    }
-
-    scrollIntoView(options?: boolean | ScrollIntoViewOptions) {
-        this.#element.scrollIntoView(options)
-    }
-
-    async addEventListener(
-        type: string,
-        listener: (event: ReturnType<typeof trimEvent>) => void,
-        options?: boolean | AddEventListenerOptions,
-    ) {
-        const delayed = delayedEventTypes.has(type)
-        if (!delayed && !immediateEventTypes.has(type)) {
-            throw new Error(`Event listener of type '${type}' is not allowed for security reasons.`)
-        }
-        const realOptions = typeof options === 'boolean' ? { capture: options } : options || {}
-        const id = createEntityId()
-        const modifiedListener = (event: Event) => {
-            if (!delayed) {
-                listener(trimEvent(event))
-                return
-            }
-            let delay = 0
-            try {
-                delay = (crypto.getRandomValues(new Uint32Array(1))[0] / 100) % 100
-            } catch {}
-            setTimeout(() => {
-                if (pluginEventListeners.has(id)) listener(trimEvent(event))
-            }, delay)
-        }
-        pluginEventListeners.set(id, {
-            owner: this,
-            eventTarget: this.#eventTarget,
-            type,
-            listener: modifiedListener,
-            options: realOptions,
-        })
-        this.#eventTarget.addEventListener(type, modifiedListener, realOptions)
-        return id
-    }
-
-    removeEventListener(_type: string, id: string, _options?: boolean | EventListenerOptions) {
-        // Listener IDs determine removal; type/options remain for API compatibility.
-        removePluginEventListener(id, this)
-    }
-
-    matches(selector: string) {
-        return this.#element.matches(selector)
-    }
+    pluginEventListeners.set(id, {
+      owner: this,
+      eventTarget: this.#eventTarget,
+      type,
+      listener: modifiedListener,
+      options: realOptions,
+    })
+    this.#eventTarget.addEventListener(type, modifiedListener, realOptions)
+    return id
+  }
+  removeEventListener(_type: string, id: string, _options?: boolean | EventListenerOptions) {
+    // Listener IDs determine removal; type/options remain for API compatibility.
+    removePluginEventListener(id, this)
+  }
+  matches(selector: string) {
+    return this.#element.matches(selector)
+  }
 }
 
 class SafeDocument extends SafeElement {
-    constructor(document: Document, pluginName: string) {
-        super(document.documentElement, pluginName, document)
+  constructor(document: Document, pluginName: string) {
+    super(document.documentElement, pluginName, document)
+  }
+  createElement(tagName: string): SafeElement {
+    const tag = tagName.toLowerCase()
+    if (!tagWhitelist.includes(tag)) {
+      console.warn(`Creation of <${tagName}> elements is restricted. Creating a <div> instead.`)
+      tagName = 'div'
+    } else if (tag === 'a') {
+      console.warn(
+        '<a> can be created but href attribute cannot be set directly for security reasons.' +
+          ' Use .createAnchorElement(href: string) to create safe anchor elements.',
+      )
     }
-
-    createElement(tagName: string): SafeElement {
-        const tag = tagName.toLowerCase()
-        if (!tagWhitelist.includes(tag)) {
-            console.warn(`Creation of <${tagName}> elements is restricted. Creating a <div> instead.`)
-            tagName = 'div'
-        } else if (tag === 'a') {
-            console.warn(
-                '<a> can be created but href attribute cannot be set directly for security reasons.' +
-                    ' Use .createAnchorElement(href: string) to create safe anchor elements.',
-            )
-        }
-        return new SafeElement(document.createElement(tagName), this.pluginName)
+    return new SafeElement(document.createElement(tagName), this.pluginName)
+  }
+  createAnchorElement(href: string): SafeElement {
+    const anchor = document.createElement('a')
+    try {
+      const url = new URL(href)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Invalid protocol')
+      anchor.setAttribute('href', url.toString())
+    } catch {
+      console.warn(`Invalid URL provided for anchor element: ${href}. Setting href to '#' instead.`)
+      anchor.setAttribute('href', '#')
     }
-
-    createAnchorElement(href: string): SafeElement {
-        const anchor = document.createElement('a')
-        try {
-            const url = new URL(href)
-            if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-                throw new Error('Invalid protocol')
-            }
-            anchor.setAttribute('href', url.toString())
-        } catch {
-            console.warn(`Invalid URL provided for anchor element: ${href}. Setting href to '#' instead.`)
-            anchor.setAttribute('href', '#')
-        }
-        return new SafeElement(anchor, this.pluginName)
-    }
+    return new SafeElement(anchor, this.pluginName)
+  }
 }
 
 class SafeClassArray<T> {
-    #items: T[]
-    readonly __classType = 'REMOTE_REQUIRED' as const
-
-    constructor(items: T[] = []) {
-        this.#items = items
-    }
-
-    at(index: number) {
-        return this.#items.at(index)
-    }
-
-    length() {
-        return this.#items.length
-    }
-
-    push(item: T) {
-        this.#items.push(item)
-    }
+  #items: T[]
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  constructor(items: T[] = []) {
+    this.#items = items
+  }
+  at(index: number) {
+    return this.#items.at(index)
+  }
+  length() {
+    return this.#items.length
+  }
+  push(item: T) {
+    this.#items.push(item)
+  }
 }
 
 class SafeMutationRecord {
-    readonly __classType = 'REMOTE_REQUIRED' as const
-    #type: string
-    #target: SafeElement
-    #addedNodes: SafeClassArray<SafeElement>
-    #removedNodes: SafeClassArray<SafeElement>
-
-    constructor(mutation: MutationRecord, pluginName: string) {
-        this.#type = mutation.type
-        this.#target = new SafeElement(mutation.target as HTMLElement, pluginName)
-        this.#addedNodes = safeElements(mutation.addedNodes, pluginName)
-        this.#removedNodes = safeElements(mutation.removedNodes, pluginName)
-    }
-
-    getType() {
-        return this.#type
-    }
-
-    getTarget() {
-        return this.#target
-    }
-
-    getAddedNodes() {
-        return this.#addedNodes
-    }
-
-    getRemovedNodes() {
-        return this.#removedNodes
-    }
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  #type: string
+  #target: SafeElement
+  #addedNodes: SafeClassArray<SafeElement>
+  #removedNodes: SafeClassArray<SafeElement>
+  constructor(mutation: MutationRecord, pluginName: string) {
+    this.#type = mutation.type
+    this.#target = new SafeElement(mutation.target as HTMLElement, pluginName)
+    this.#addedNodes = safeElements(mutation.addedNodes, pluginName)
+    this.#removedNodes = safeElements(mutation.removedNodes, pluginName)
+  }
+  getType() {
+    return this.#type
+  }
+  getTarget() {
+    return this.#target
+  }
+  getAddedNodes() {
+    return this.#addedNodes
+  }
+  getRemovedNodes() {
+    return this.#removedNodes
+  }
 }
-
 type SafeMutationCallback = (mutations: SafeClassArray<SafeMutationRecord>) => void
 
 class SafeMutationObserver {
-    #observer: MutationObserver
-    readonly __classType = 'REMOTE_REQUIRED' as const
-
-    constructor(callback: SafeMutationCallback, pluginName: string) {
-        this.#observer = new MutationObserver(mutations => {
-            callback(new SafeClassArray(mutations.map(mutation => new SafeMutationRecord(mutation, pluginName))))
-        })
+  #observer: MutationObserver
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  constructor(callback: SafeMutationCallback, pluginName: string) {
+    this.#observer = new MutationObserver(mutations => {
+      callback(new SafeClassArray(mutations.map(mutation => new SafeMutationRecord(mutation, pluginName))))
+    })
+  }
+  observe(element: SafeElement, options: MutationObserverInit) {
+    const identifier = createEntityId()
+    element.setAttribute('x-identifier', identifier)
+    const rawElement = document.querySelector<HTMLElement>(`[x-identifier="${identifier}"]`)
+    if (rawElement) {
+      this.#observer.observe(rawElement, options)
+      element.setAttribute('x-identifier', '')
     }
-
-    observe(element: SafeElement, options: MutationObserverInit) {
-        const identifier = createEntityId()
-        element.setAttribute('x-identifier', identifier)
-        const rawElement = document.querySelector<HTMLElement>(`[x-identifier="${identifier}"]`)
-        if (rawElement) {
-            this.#observer.observe(rawElement, options)
-            element.setAttribute('x-identifier', '')
-        }
-    }
-
-    disconnect() {
-        this.#observer.disconnect()
-    }
+  }
+  disconnect() {
+    this.#observer.disconnect()
+  }
 }
 
 function removeById<T extends { id: string }>(store: T[], id: string): T | undefined {
-    const index = store.findIndex(item => item.id === id)
-    if (index !== -1) return store.splice(index, 1)[0]
+  const index = store.findIndex(item => item.id === id)
+  if (index !== -1) return store.splice(index, 1)[0]
 }
 
 function upsertById<T extends { id: string }>(store: T[], item: T) {
-    const index = store.findIndex(entry => entry.id === item.id)
-    if (index === -1) store.push(item)
-    else store[index] = item
+  const index = store.findIndex(entry => entry.id === item.id)
+  if (index === -1) store.push(item)
+  else store[index] = item
 }
 
 function validateMenu(name: string, iconType: MenuDef['iconType']) {
-    if (iconType !== 'html' && iconType !== 'img' && iconType !== 'none') {
-        throw new Error("iconType must be 'html', 'img' or 'none'")
-    }
-    if (typeof name !== 'string' || name.trim() === '') {
-        throw new Error('name must be a non-empty string')
-    }
+  if (iconType !== 'html' && iconType !== 'img' && iconType !== 'none') {
+    throw new Error("iconType must be 'html', 'img' or 'none'")
+  }
+  if (typeof name !== 'string' || name.trim() === '') throw new Error('name must be a non-empty string')
 }
-
 type ButtonLocation = 'action' | 'hamburger' | 'chat'
 
 function storeButton(button: MenuDef, location: ButtonLocation) {
-    // Re-registering an ID keeps the original menu even if the new location differs.
-    for (const store of [additionalFloatingActionButtons, additionalHamburgerMenu, additionalChatMenu]) {
-        const index = store.findIndex(item => item.id === button.id)
-        if (index !== -1) {
-            store[index] = button
-            return store
-        }
+  // Re-registering an ID keeps the original menu even if the new location differs.
+  for (const store of [additionalFloatingActionButtons, additionalHamburgerMenu, additionalChatMenu]) {
+    const index = store.findIndex(item => item.id === button.id)
+    if (index !== -1) {
+      store[index] = button
+      return store
     }
-    let target: MenuDef[]
-    switch (location) {
-        case 'action':
-            target = additionalFloatingActionButtons
-            break
-        case 'hamburger':
-            target = additionalHamburgerMenu
-            break
-        case 'chat':
-            target = additionalChatMenu
-            break
-        default:
-            throw new Error('Invalid location for button')
-    }
-    target.push(button)
-    return target
+  }
+  let target: MenuDef[]
+  switch (location) {
+    case 'action':
+      target = additionalFloatingActionButtons
+      break
+    case 'hamburger':
+      target = additionalHamburgerMenu
+      break
+    case 'chat':
+      target = additionalChatMenu
+      break
+    default:
+      throw new Error('Invalid location for button')
+  }
+  target.push(button)
+  return target
 }
 
 const removePluginChatPanels = (pluginName: string) => {
-    for (let i = chatPanelStore.length - 1; i >= 0; i--) {
-        if (chatPanelStore[i].pluginName === pluginName) chatPanelStore.splice(i, 1)
-    }
+  for (let i = chatPanelStore.length - 1; i >= 0; i--) {
+    if (chatPanelStore[i].pluginName === pluginName) chatPanelStore.splice(i, 1)
+  }
 }
-
 type UnloadCallback = () => unknown
 const v3PluginInstances = new Map<string, { host: SandboxHost; callbacks: UnloadCallback[] }>()
 
 async function unloadV3Plugin(pluginName: string) {
-    const instance = v3PluginInstances.get(pluginName)
-    v3PluginInstances.delete(pluginName)
-    const callbacks = instance?.callbacks
-    if (callbacks?.length) {
-        const promises = callbacks.map(async callback => {
-            try {
-                await callback()
-            } catch (error) {
-                console.error(`Error unloading plugin ${pluginName}:`, error)
-            }
-        })
-
-        await Promise.race([Promise.all(promises), sleep(1000)])
-    }
-    for (const [id, entry] of pluginEventListeners) {
-        if (entry.owner.pluginName === pluginName) removePluginEventListener(id)
-    }
-    pluginChannels.delete(pluginName)
-    try {
-        instance?.host.terminate()
-    } catch (error) {
-        console.error(`Error terminating plugin ${pluginName}:`, error)
-    }
+  const instance = v3PluginInstances.get(pluginName)
+  v3PluginInstances.delete(pluginName)
+  const callbacks = instance?.callbacks
+  if (callbacks?.length) {
+    const promises = callbacks.map(async callback => {
+      try {
+        await callback()
+      } catch (error) {
+        console.error(`Error unloading plugin ${pluginName}:`, error)
+      }
+    })
+    await Promise.race([Promise.all(promises), sleep(1000)])
+  }
+  for (const [id, entry] of pluginEventListeners) {
+    if (entry.owner.pluginName === pluginName) removePluginEventListener(id)
+  }
+  pluginChannels.delete(pluginName)
+  try {
+    instance?.host.terminate()
+  } catch (error) {
+    console.error(`Error terminating plugin ${pluginName}:`, error)
+  }
 }
 
 const pluginPermissions = new Map<string, boolean>()
@@ -619,749 +549,700 @@ const pluginPermissionStateKey = 'cache/plugin-permissions/state.json'
 let pluginPermissionLoadPromise: Promise<void> | null = null
 
 async function ensurePluginPermissionStateLoaded() {
-    pluginPermissionLoadPromise ??= (async () => {
-        const payload = await readPersistentJson<{ decisions?: [string, boolean][] }>(pluginPermissionStateKey)
-        for (const [key, granted] of payload?.decisions ?? []) {
-            pluginPermissions.set(key, granted)
-        }
-    })()
-    await pluginPermissionLoadPromise
+  pluginPermissionLoadPromise ??= (async () => {
+    const payload = await readPersistentJson<{ decisions?: [string, boolean][] }>(pluginPermissionStateKey)
+    for (const [key, granted] of payload?.decisions ?? []) {
+      pluginPermissions.set(key, granted)
+    }
+  })()
+  await pluginPermissionLoadPromise
 }
 
 export async function resetAllPluginPermissions() {
-    await ensurePluginPermissionStateLoaded()
-    pluginPermissions.clear()
-    await removePersistentKey(pluginPermissionStateKey)
+  await ensurePluginPermissionStateLoaded()
+  pluginPermissions.clear()
+  await removePersistentKey(pluginPermissionStateKey)
 }
 
 export async function resetPluginPermission(pluginName: string) {
-    const plugin = DBState.db.plugins?.find(plugin => plugin.name === pluginName)
-    if (!plugin?.script) return
-    const prefix = `${await sha256Hex(plugin.script)}_`
-    await ensurePluginPermissionStateLoaded()
-    for (const key of pluginPermissions.keys()) {
-        if (key.startsWith(prefix)) pluginPermissions.delete(key)
-    }
-    await persistPluginPermissionState()
+  const plugin = DBState.db.plugins?.find(plugin => plugin.name === pluginName)
+  if (!plugin?.script) return
+  const prefix = `${await sha256Hex(plugin.script)}_`
+  await ensurePluginPermissionStateLoaded()
+  for (const key of pluginPermissions.keys()) {
+    if (key.startsWith(prefix)) pluginPermissions.delete(key)
+  }
+  await persistPluginPermissionState()
 }
 
 async function persistPluginPermissionState() {
-    await writePersistentJson(pluginPermissionStateKey, { decisions: [...pluginPermissions] })
+  await writePersistentJson(pluginPermissionStateKey, { decisions: [...pluginPermissions] })
 }
 
 // Read at prompt time so the current UI language is used.
 const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) => string> = {
-    fetchLogs: pluginName => language.fetchLogConsent(pluginName),
-    db: pluginName => language.getFullDatabaseConsent(pluginName),
-    dbWrite: pluginName => language.dbWriteConsent(pluginName),
-    mainDom: pluginName => language.mainDomAccessConsent(pluginName),
-    replacer: pluginName => language.replacerPermissionConsent(pluginName),
-    provider: pluginName => language.providerPermissionConsent(pluginName),
-    sendChat: pluginName => language.sendChatConsent(pluginName),
-    inlay: pluginName => language.inlayPermissionConsent(pluginName),
+  fetchLogs: pluginName => language.fetchLogConsent(pluginName),
+  db: pluginName => language.getFullDatabaseConsent(pluginName),
+  dbWrite: pluginName => language.dbWriteConsent(pluginName),
+  mainDom: pluginName => language.mainDomAccessConsent(pluginName),
+  replacer: pluginName => language.replacerPermissionConsent(pluginName),
+  provider: pluginName => language.providerPermissionConsent(pluginName),
+  sendChat: pluginName => language.sendChatConsent(pluginName),
+  inlay: pluginName => language.inlayPermissionConsent(pluginName),
 }
 
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
-
 const getPluginPermission = async (pluginName: string, scriptHash: string, permissionDesc: PluginPermissionDesc) => {
-    await ensurePluginPermissionStateLoaded()
-    const permissionKey = `${scriptHash}_${permissionDesc}`
-    return pluginPermissionDialogQueue.request(
-        async () => pluginPermissions.get(permissionKey),
-        async (): Promise<boolean> => {
-            if (!Object.hasOwn(permissionConsentTexts, permissionDesc)) return false
-            const conf = await alertConfirm(permissionConsentTexts[permissionDesc](pluginName))
-            pluginPermissions.set(permissionKey, conf)
-            await persistPluginPermissionState()
-            if (!conf) await alertNormalWait(language.pluginPermissionDenyGuide.replace('{}', pluginName))
-            return conf
-        },
-    )
+  await ensurePluginPermissionStateLoaded()
+  const permissionKey = `${scriptHash}_${permissionDesc}`
+  return pluginPermissionDialogQueue.request(
+    async () => pluginPermissions.get(permissionKey),
+    async (): Promise<boolean> => {
+      if (!Object.hasOwn(permissionConsentTexts, permissionDesc)) return false
+      const conf = await alertConfirm(permissionConsentTexts[permissionDesc](pluginName))
+      pluginPermissions.set(permissionKey, conf)
+      await persistPluginPermissionState()
+      if (!conf) await alertNormalWait(language.pluginPermissionDenyGuide.replace('{}', pluginName))
+      return conf
+    },
+  )
 }
 
 const providerRequestContextMetadataKey = 'risuai.pluginProviderRequestContext'
-
 const pluginDirectRequestPolicy = {
-    kind: 'ephemeral',
-    durability: 'off',
-    providerRoute: 'direct',
+  kind: 'ephemeral',
+  durability: 'off',
+  providerRoute: 'direct',
 } as const satisfies LLMExecutionPolicy
 
 function sanitizePluginFetchOptions(options?: FetchNativeArgs): FetchNativeArgs {
-    return {
-        method: (options?.method?.toUpperCase() ?? 'POST') as FetchNativeArgs['method'],
-        body: options?.body,
-        headers: Object.fromEntries(new Headers(options?.headers).entries()),
-        signal: options?.signal,
-        requestTimeoutMs: options?.requestTimeoutMs,
-    }
+  return {
+    method: (options?.method?.toUpperCase() ?? 'POST') as FetchNativeArgs['method'],
+    body: options?.body,
+    headers: Object.fromEntries(new Headers(options?.headers).entries()),
+    signal: options?.signal,
+    requestTimeoutMs: options?.requestTimeoutMs,
+  }
 }
 
 function providerFetchContext(url: string, options: FetchNativeArgs, context?: PluginProviderRequestContext) {
-    if (!context) return
-    const request = context.generationRequest
-    const { generation, responseDecoder } = classifyPluginProviderFetch(
-        url,
-        options,
-        request?.workflow?.dependency?.placeholder,
-    )
-    if (!generation) return
-    if (!request) return context
-    // The server decodes a copy for recovery while the plugin parses the raw response.
-    const job = {
-        ...request.job,
-        adapterKind: request.job.adapterKind ?? responseDecoder?.adapterKind,
-        responseDecoder,
-    }
-    return { ...context, generationRequest: { ...request, job } }
+  if (!context) return
+  const request = context.generationRequest
+  const { generation, responseDecoder } = classifyPluginProviderFetch(
+    url,
+    options,
+    request?.workflow?.dependency?.placeholder,
+  )
+  if (!generation) return
+  if (!request) return context
+  // The server decodes a copy for recovery while the plugin parses the raw response.
+  const job = {
+    ...request.job,
+    adapterKind: request.job.adapterKind ?? responseDecoder?.adapterKind,
+    responseDecoder,
+  }
+  return { ...context, generationRequest: { ...request, job } }
 }
 
 function getConfiguredComfyUrls() {
-    try {
-        const settings = getCurrentImageGenerationPreset(getDatabase()).settings
-        const url = settings.sdProvider === 'comfyui' ? settings.comfyUiUrl : ''
-        return typeof url === 'string' && url.trim() ? [url] : []
-    } catch {
-        return []
-    }
+  try {
+    const settings = getCurrentImageGenerationPreset(getDatabase()).settings
+    const url = settings.sdProvider === 'comfyui' ? settings.comfyUiUrl : ''
+    return typeof url === 'string' && url.trim() ? [url] : []
+  } catch {
+    return []
+  }
 }
 
 function storageAliases(name: 'PluginStorage' | 'SafeLocalStorage') {
-    return {
-        getItem: `_get${name}`,
-        setItem: `_set${name}`,
-        removeItem: `_remove${name}`,
-        clear: `_clear${name}`,
-        key: `_key${name}`,
-        keys: `_keys${name}`,
-        length: `_length${name}`,
-    }
+  return {
+    getItem: `_get${name}`,
+    setItem: `_set${name}`,
+    removeItem: `_remove${name}`,
+    clear: `_clear${name}`,
+    key: `_key${name}`,
+    keys: `_keys${name}`,
+    length: `_length${name}`,
+  }
 }
 
 function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload: (callback: UnloadCallback) => void) {
-    const { name: pluginName, script: pluginScript } = plugin
-    const apis = createPluginApis(pluginName)
-    let hasPanelCleanup = false
-    let scriptHash: Promise<string> | undefined
-
-    const getPermissionDecision = async (permission: PluginPermissionDesc) => {
-        scriptHash ??= sha256Hex(pluginScript)
-        return getPluginPermission(pluginName, await scriptHash, permission)
+  const { name: pluginName, script: pluginScript } = plugin
+  const apis = createPluginApis(pluginName)
+  let hasPanelCleanup = false
+  let scriptHash: Promise<string> | undefined
+  const getPermissionDecision = async (permission: PluginPermissionDesc) => {
+    scriptHash ??= sha256Hex(pluginScript)
+    return getPluginPermission(pluginName, await scriptHash, permission)
+  }
+  const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
+  const withDbWrite =
+    <A extends unknown[]>(write: (...args: A) => unknown) =>
+    async (...args: A): Promise<void> => {
+      const { granted, waited } = await getPermissionDecision('dbWrite')
+      if (!granted) return
+      // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
+      if (waited) {
+        notifyInfo(language.dbWriteAllowedNextWrite(pluginName), { id: `plugin-db-write:${pluginName}` })
+        throw new Error(
+          'dbWrite was granted while this write waited, so it was not applied.' +
+            ' Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.',
+        )
+      }
+      await write(...args)
     }
-
-    const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
-
-    const withDbWrite =
-        <A extends unknown[]>(write: (...args: A) => unknown) =>
-        async (...args: A): Promise<void> => {
-            const { granted, waited } = await getPermissionDecision('dbWrite')
-            if (!granted) return
-            // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
-            if (waited) {
-                notifyInfo(language.dbWriteAllowedNextWrite(pluginName), { id: `plugin-db-write:${pluginName}` })
-                throw new Error(
-                    'dbWrite was granted while this write waited, so it was not applied.' +
-                        ' Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.',
-                )
-            }
-            await write(...args)
+  const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
+  const fetchPluginNetwork = (url: string, options: FetchNativeArgs, legacyStringBody?: string) => {
+    const token = getRpcAbortSignalMetadata(options.signal, providerRequestContextMetadataKey)
+    const provider = resolveProviderRequestContext(pluginRequestContexts, token)
+    const { url: authorizedUrl, useServer } = authorizePluginRequest(url, {
+      keiUrl: window.location.href,
+      comfyUrls: getConfiguredComfyUrls(),
+      providerActive: !!provider,
+      method: options.method,
+    })
+    if (!useServer) {
+      options.llmExecutionPolicy = pluginDirectRequestPolicy
+      options.redirect = 'error'
+    } else {
+      const context = providerFetchContext(
+        authorizedUrl,
+        legacyStringBody === undefined ? options : { ...options, body: legacyStringBody },
+        provider,
+      )
+      options.llmExecutionPolicy = context?.llmExecutionPolicy
+        ? { ...context.llmExecutionPolicy, providerRoute: 'server' }
+        : EPHEMERAL_SERVER_LLM_EXECUTION
+      if (context) {
+        options.chatId = context.chatId
+        options.generationRequest = context.generationRequest
+        options.interceptor = context.interceptor
+        // Legacy generation calls forward pre-encoded strings verbatim.
+        if (legacyStringBody !== undefined && context.generationRequest && context.interceptor) {
+          options.body = legacyStringBody
         }
-
-    const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
-
-    const fetchPluginNetwork = (url: string, options: FetchNativeArgs, legacyStringBody?: string) => {
-        const token = getRpcAbortSignalMetadata(options.signal, providerRequestContextMetadataKey)
-        const provider = resolveProviderRequestContext(pluginRequestContexts, token)
-        const { url: authorizedUrl, useServer } = authorizePluginRequest(url, {
-            keiUrl: window.location.href,
-            comfyUrls: getConfiguredComfyUrls(),
-            providerActive: !!provider,
-            method: options.method,
+      }
+    }
+    return apis.nativeFetch(authorizedUrl, options)
+  }
+  const setChar = withDbWrite(apis.setChar)
+  const registerHook =
+    <A extends unknown[]>(add: (...args: A) => void, remove: (...args: A) => void, permission?: 'replacer') =>
+    async (...args: A) => {
+      if (permission && !(await getPermission(permission))) return
+      add(...args)
+      onUnload(() => remove(...args))
+    }
+  return {
+    risuFetch: async (url: string, options?: Parameters<typeof apis.risuFetch>[1] & { signal?: AbortSignal }) => {
+      console.error(
+        '[DEPRECATION WARNING] risuFetch is deprecated and will be removed in future versions.' +
+          ' Please use nativeFetch instead.',
+      )
+      try {
+        const form = options?.body instanceof URLSearchParams
+        const safeOptions = sanitizePluginFetchOptions({
+          ...options,
+          body: form ? options.body.toString() : (JSON.stringify(options?.body) ?? ''),
+          signal: options?.abortSignal ?? options?.signal,
         })
-        if (!useServer) {
-            options.llmExecutionPolicy = pluginDirectRequestPolicy
-            options.redirect = 'error'
+        safeOptions.headers['content-type'] ??= form ? 'application/x-www-form-urlencoded' : 'application/json'
+        const rawResponse = options?.rawResponse
+        const response = await fetchPluginNetwork(
+          url,
+          safeOptions,
+          typeof options?.body === 'string' ? options.body : undefined,
+        )
+        return await readGlobalFetchResponse(response, rawResponse)
+      } catch (error) {
+        return { ok: false, data: `${error}`, headers: {}, status: 400 }
+      }
+    },
+    nativeFetch: async (url: string, options?: FetchNativeArgs) =>
+      fetchPluginNetwork(url, sanitizePluginFetchOptions(options)),
+    getChar: apis.getChar,
+    setChar,
+    addProvider: (name: string, func: PluginProviderFunction, options?: { model?: Partial<LLMModel> }) => {
+      console.warn(
+        '[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly.' +
+          " addProvider's functionality might be limited or changed in future updates to ensure security." +
+          ' please use other APIs if possible.',
+      )
+      const provider: PluginProviderFunction = async (arg, abortSignal) => {
+        if (!(await getPermission('provider'))) {
+          return { success: false, content: `Provider permission denied for plugin '${plugin.name}'` }
+        }
+        arg.mode = 'v3'
+        const context = arg[pluginProviderRequestContextKey]
+        if (!context) return func(arg, abortSignal)
+        const token = createEntityId()
+        if (abortSignal) setRpcAbortSignalMetadata(abortSignal, providerRequestContextMetadataKey, token)
+        return withProviderRequestContext(
+          pluginRequestContexts,
+          token,
+          context,
+          abortSignal ?? new AbortController().signal,
+          () => func(arg, abortSignal),
+        )
+      }
+      pluginRuntime.providers.set(name, provider)
+      const id = `${PLUGIN_MODEL_ID_PREFIX}${name}`
+      const model = options?.model
+      const modelData: LLMModel = $state({
+        id,
+        name: model?.name ?? name,
+        shortName: model?.shortName ?? name,
+        fullName: model?.fullName ?? name,
+        internalID: model?.internalID ?? id,
+        provider: LLMProvider.AsIs,
+        format: LLMFormat.Plugin,
+        flags: model?.flags ?? [LLMFlags.hasFullSystemPrompt],
+        parameters: model?.parameters ?? [...DEFAULT_PLUGIN_PARAMETERS],
+        tokenizer: model?.tokenizer ?? LLMTokenizer.Unknown,
+      })
+      upsertById(v3ProviderModels, modelData)
+      onUnload(() => {
+        if (pluginRuntime.providers.get(name) === provider) pluginRuntime.providers.delete(name)
+        const metaIndex = v3ProviderModels.indexOf(modelData)
+        if (metaIndex !== -1) v3ProviderModels.splice(metaIndex, 1)
+      })
+    },
+    addTTSPreprocessor: registerHook(registerTTSPreprocessor, unregisterTTSPreprocessor),
+    addTTSPostprocessor: registerHook(registerTTSPostprocessor, unregisterTTSPostprocessor),
+    addRisuScriptHandler: (...args: Parameters<typeof apis.addRisuScriptHandler>) => {
+      apis.addRisuScriptHandler(...args)
+      onUnload(() => apis.removeRisuScriptHandler(...args))
+    },
+    removeRisuScriptHandler: apis.removeRisuScriptHandler,
+    addRisuReplacer: registerHook(apis.addRisuReplacer, apis.removeRisuReplacer, 'replacer'),
+    removeRisuReplacer: apis.removeRisuReplacer,
+    addRisuChatListener: registerHook(apis.addRisuChatListener, apis.removeRisuChatListener, 'replacer'),
+    removeRisuChatListener: apis.removeRisuChatListener,
+    setDatabaseLite: withDbWrite((db: Record<string, unknown>) => {
+      const prepared = prepareDatabaseWrite(db)
+      delete prepared.plugins
+      return apis.setDatabaseLite(prepared)
+    }),
+    setDatabase: withDbWrite((db: Record<string, unknown>) => apis.setDatabase(prepareDatabaseWrite(db))),
+    loadPlugins: apis.loadPlugins,
+    readImage: apis.readImage,
+    readInlay: async (id: string) => {
+      if (!(await getPermission('inlay'))) return null
+      const asset = await getInlayAsset(id)
+      return asset && { ...asset, created: (await getInlayMeta(id))?.createdAt }
+    },
+    createInlay: async (data: Uint8Array | string, options?: { name?: string }) => {
+      // Remote URLs would bypass the plugin network policy.
+      if (!(data instanceof Uint8Array) && !(typeof data === 'string' && /^data:image\//i.test(data))) {
+        throw new Error('createInlay expects image bytes or an image data URI')
+      }
+      if (!(await getPermission('inlay'))) return null
+      const name = typeof options?.name === 'string' && options.name ? options.name : undefined
+      return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name })
+    },
+    saveAsset: apis.saveAsset,
+    getDatabase: async (includeOnly: string[] | 'all' = 'all') => {
+      if (!(await getPermission('db'))) return null
+      return apis.getDatabaseSnapshot(includeOnly)
+    },
+    installPlugin: handlePluginInstallViaPlugin,
+    changeColorScheme,
+    setColorScheme: (scheme: ColorScheme | LegacyColorScheme) => {
+      const normalizedScheme = normalizeColorScheme(scheme)
+      if (normalizedScheme == null) throw new Error('Invalid color scheme')
+      const db = DBState.db
+      db.colorSchemeName = 'custom'
+      db.colorScheme = normalizedScheme
+      updateColorScheme()
+    },
+    getColorScheme: () => ({
+      name: DBState.db.colorSchemeName,
+      scheme: withLegacyColorSchemeAliases($state.snapshot(DBState.db.colorScheme)),
+    }),
+    changeTextTheme: (name: string) => {
+      if (name !== 'standard' && name !== 'highcontrast') throw new Error(`Invalid text theme: ${name}`)
+      DBState.db.textTheme = name
+      updateTextThemeAndCSS()
+    },
+    setCustomTextTheme: (theme: TextThemeColors) => {
+      // The first missing key determines the plugin-facing error.
+      const requiredKeys = [
+        'FontColorStandard',
+        'FontColorBold',
+        'FontColorItalic',
+        'FontColorItalicBold',
+        'FontColorQuote1',
+        'FontColorQuote2',
+      ] as const
+      for (const key of requiredKeys) {
+        if (typeof theme[key] !== 'string') throw new Error(`Invalid text theme: missing or invalid '${key}'`)
+      }
+      DBState.db.textTheme = 'custom'
+      DBState.db.customTextTheme = theme
+      updateTextThemeAndCSS()
+    },
+    getTextTheme: () => ({
+      name: DBState.db.textTheme,
+      customTheme: $state.snapshot(DBState.db.customTextTheme),
+    }),
+    getArg: apis.getArg,
+    setArg: apis.setArg,
+    getArgument: async (key: string) => getDatabase().plugins.find(p => p.name === plugin.name)?.realArg[key],
+    setArgument: async (key: string, value: string) => {
+      for (const p of getDatabase().plugins) {
+        if (p.name === plugin.name) p.realArg[key] = value
+      }
+    },
+    getCharacterFromIndex: (index: number) => {
+      const id = Object.keys(DBState.db.characters)[index]
+      return id ? withChatSelection($state.snapshot(DBState.db.characters[id])) : null
+    },
+    setCharacterToIndex: withDbWrite((index: number, char: character) => {
+      const id = Object.keys(DBState.db.characters)[index]
+      if (!id) return
+      initializeChatSelection(char, true)
+      logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
+      DBState.db.characters[id] = char
+    }),
+    getChatFromIndex,
+    parseRisuChat: async (
+      text: string,
+      options?: {
+        messageIndex?: number
+        role?: string
+        processRegex?: boolean
+        runVar?: boolean
+        rmVar?: boolean
+        tokenizeAccurate?: boolean
+        cbsConditions?: CbsConditions
+      },
+    ) => {
+      const char = getCurrentCharacter()
+      if (!char) throw new Error('No character selected')
+      const chat = char.chats?.[getChatPage(char)]
+      if (!chat) throw new Error('No active chat found')
+      const chatID = options?.messageIndex ?? -1
+      if (!Number.isInteger(chatID) || chatID < -1 || chatID >= chat.message.length) {
+        throw new Error(`Invalid messageIndex: ${chatID}`)
+      }
+      const { role, runVar, rmVar, tokenizeAccurate, processRegex } = options ?? {}
+      const cbsConditions: CbsConditions = {
+        ...(role ? { chatRole: role } : {}),
+        ...options?.cbsConditions,
+      }
+      const parsed = risuChatParser(text ?? '', {
+        chara: char,
+        chatID,
+        role,
+        runVar,
+        rmVar,
+        tokenizeAccurate,
+        cbsConditions,
+      })
+      return processRegex ? (await processScriptFull(char, parsed, 'editprocess', chatID, cbsConditions)).data : parsed
+    },
+    setChatToIndex: withDbWrite(setChatToIndex),
+    getCurrentCharacterIndex: () => selIdState.selId,
+    getCurrentChatIndex: () => getChatPage(getCurrentCharacter()),
+    getCurrentLorebookEntries: () => {
+      const char = getCurrentCharacter()
+      if (!char) return []
+      const chatLore = char.chats?.[getChatPage(char)]?.localLore ?? []
+      return $state.snapshot((char.globalLore ?? []).concat(chatLore, getModuleLorebooks()))
+    },
+    getCharacter: apis.getChar,
+    setCharacter: setChar,
+    showContainer: (type: 'fullscreen' = 'fullscreen') => {
+      iframe.style.display = 'block'
+      if (type !== 'fullscreen') return
+      if (iframe.parentElement !== document.body) document.body.appendChild(iframe)
+      Object.assign(iframe.style, {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        width: '100%',
+        height: '100%',
+        border: 'none',
+        zIndex: layerZIndexes.overlay,
+      })
+    },
+    hideContainer: () => {
+      iframe.style.display = 'none'
+    },
+    getRootDocument: async () => ((await getPermission('mainDom')) ? new SafeDocument(document, plugin.name) : null),
+    registerSetting: (
+      name: string,
+      callback: () => void,
+      icon = '',
+      iconType: MenuDef['iconType'] = 'none',
+      providedId?: string,
+    ) => {
+      validateMenu(name, iconType)
+      const id = providedId || createEntityId()
+      upsertById(additionalSettingsMenu, { id, name, icon, iconType, callback })
+      onUnload(() => removeById(additionalSettingsMenu, id))
+      return { id }
+    },
+    registerBodyIntercepter: async (callback: (typeof bodyIntercepterStore)[number]['callback']) => {
+      if (!(await getPermission('replacer'))) return null
+      const id = createEntityId()
+      bodyIntercepterStore.push({ id, callback })
+      onUnload(() => removeById(bodyIntercepterStore, id))
+      return { id }
+    },
+    unregisterBodyIntercepter: (id: string) => {
+      removeById(bodyIntercepterStore, id)
+    },
+    registerButton: (
+      arg: Pick<MenuDef, 'name' | 'icon' | 'iconType'> & { location?: ButtonLocation; id?: string },
+      callback: () => void,
+    ) => {
+      const { name, icon, iconType, id: providedId } = arg
+      const location = arg.location || 'action'
+      validateMenu(name, iconType)
+      if (typeof icon !== 'string') throw new Error('icon must be a string')
+      const id = providedId || createEntityId()
+      let sidebarKey: string | undefined
+      if (location === 'hamburger') {
+        if (providedId) {
+          sidebarKey = pluginSidebarMenuKey(providedId)
         } else {
-            const context = providerFetchContext(
-                authorizedUrl,
-                legacyStringBody === undefined ? options : { ...options, body: legacyStringBody },
-                provider,
-            )
-            options.llmExecutionPolicy = context?.llmExecutionPolicy
-                ? { ...context.llmExecutionPolicy, providerRoute: 'server' }
-                : EPHEMERAL_SERVER_LLM_EXECUTION
-            if (context) {
-                options.chatId = context.chatId
-                options.generationRequest = context.generationRequest
-                options.interceptor = context.interceptor
-                // Legacy generation calls forward pre-encoded strings verbatim.
-                if (legacyStringBody !== undefined && context.generationRequest && context.interceptor) {
-                    options.body = legacyStringBody
-                }
-            }
+          const count = additionalHamburgerMenu.filter(
+            item => item.pluginName === plugin.name && item.name === name,
+          ).length
+          sidebarKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
         }
-        return apis.nativeFetch(authorizedUrl, options)
-    }
+      }
+      const store = storeButton({ name, pluginName: plugin.name, sidebarKey, icon, iconType, callback, id }, location)
+      if (store === additionalHamburgerMenu && sidebarKey) {
+        rememberPluginSidebarMenuItem(DBState.db, sidebarKey, plugin.name)
+      }
+      onUnload(() => removeById(store, id))
+      return { id }
+    },
+    setChatPanel: (content: string | null, options: { id?: string; className?: string } = {}) => {
+      const id = options.id || `${plugin.name}:default`
+      if (content === null || content === '') {
+        removeById(chatPanelStore, id)
+        return { id }
+      }
+      if (typeof content !== 'string') throw new Error('content must be a string or null')
+      upsertById(chatPanelStore, {
+        id,
+        pluginName: plugin.name,
+        html: DOMPurify.sanitize(content),
+        className:
+          typeof options.className === 'string'
+            ? DOMPurify.sanitize(options.className, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
+            : undefined,
+      })
+      if (!hasPanelCleanup) {
+        onUnload(() => removePluginChatPanels(pluginName))
+        hasPanelCleanup = true
+      }
+      return { id }
+    },
+    registerMCP: registerMCPModule,
+    unregisterMCP: unregisterMCPModule,
+    unregisterUIPart: (id: string) => {
+      removeById(additionalSettingsMenu, id)
+      removeById(additionalFloatingActionButtons, id)
+      const hamburger = removeById(additionalHamburgerMenu, id)
+      if (hamburger) removeSidebarMenuKeys(DBState.db, [hamburger.sidebarKey ?? pluginSidebarMenuKey(id)])
+      removeById(additionalChatMenu, id)
+      removeById(chatPanelStore, id)
+    },
+    log: (message: string) => debugPlugin(plugin.name, message),
+    createMutationObserver(callback: SafeMutationCallback): SafeMutationObserver {
+      const observer = new SafeMutationObserver(callback, plugin.name)
+      onUnload(() => observer.disconnect())
+      return observer
+    },
+    onUnload,
+    getFetchLogs: async () => {
+      const unsafeFetchLog = getFetchLogs()
+      if (!(await getPermission('fetchLogs'))) return null
+      return unsafeFetchLog.map(log => ({
+        url: redactFetchLogUrl(log.url),
+        body: log.body,
+        status: log.status,
+        response: log.response,
+      }))
+    },
+    alert: alertNormal,
+    alertConfirm: (msg: string) => alertConfirm(msg),
+    alertError,
+    getRuntimeInfo: () => ({ apiVersion: '3.0', platform: 'node', saveMethod: 'local' }),
+    getLocalPluginStorage: () => new SafeLocalPluginStorage(plugin.name),
+    checkCharOrder,
+    requestPluginPermission: getPermission,
+    _subscribeKeiClipboard: (callback: (state: PluginClipboardState) => Promise<unknown>) => {
+      const dispose = $effect.root(() => {
+        $effect(() => {
+          void callback({
+            enabled: keiClipboardEnabled(),
+            hasText: keiClipboard.entries.length > 0,
+            hotkey: $state.snapshot((DBState.db.hotkeys ?? defaultHotkeys).find(key => key.action === 'keiClipboard')),
+          }).catch(() => {})
+        })
+      })
+      onUnload(dispose)
+    },
+    _resolveKeiClipboardPaste: (osText: string) =>
+      document.activeElement === iframe ? resolveKeiClipboardPaste(osText) : null,
+    _openKeiClipboardPicker: () =>
+      new Promise<string | null>(resolve => {
+        if (document.activeElement !== iframe || !openKeiClipboardPickerFor(resolve)) resolve(null)
+      }),
+    _getPropertiesForInitialization: () => {
+      const props = { apiVersion: '3.0', apiVersionCompatibleWith: ['3.0'], _supportsKeiClipboard: true }
+      return { ...props, list: Object.keys(props) }
+    },
+    _getPluginStorage: apis.pluginStorage.getItem,
+    _setPluginStorage: (key: string, value: string) => {
+      apis.pluginStorage.setItem(key, value)
+      recordOwner(key, plugin.name)
+    },
+    _removePluginStorage: (key: string) => {
+      apis.pluginStorage.removeItem(key)
+      removeOwner(key)
+    },
+    _clearPluginStorage: () => {
+      apis.pluginStorage.clear()
+      clearOwners()
+    },
+    _keyPluginStorage: apis.pluginStorage.key,
+    _keysPluginStorage: apis.pluginStorage.keys,
+    _lengthPluginStorage: apis.pluginStorage.length,
+    _getSafeLocalStorage: apis.safeLocalStorage.getItem,
+    _setSafeLocalStorage: (key: string, value: string) => apis.safeLocalStorage.setItem(key, value),
+    _removeSafeLocalStorage: (key: string) => apis.safeLocalStorage.removeItem(key),
+    _clearSafeLocalStorage: () => apis.safeLocalStorage.clear(),
+    _keySafeLocalStorage: (index: number) => apis.safeLocalStorage.key(index),
+    _keysSafeLocalStorage: apis.safeLocalStorage.keys,
+    _lengthSafeLocalStorage: () => apis.safeLocalStorage.length,
+    searchTranslationCache: searchLLMCache,
+    getTranslationCache: getLLMCache,
+    _getAliases: () => ({
+      pluginStorage: storageAliases('PluginStorage'),
+      safeLocalStorage: storageAliases('SafeLocalStorage'),
+    }),
+    runLLMModel: async (options: { mode: ModelModeExtended; messages: OpenAIChat[]; allowPlugins?: boolean }) => {
+      return requestChatDataMain(
+        {
+          formated: options.messages,
+          bias: {},
 
-    const setChar = withDbWrite(apis.setChar)
-
-    const registerHook =
-        <A extends unknown[]>(add: (...args: A) => void, remove: (...args: A) => void, permission?: 'replacer') =>
-        async (...args: A) => {
-            if (permission && !(await getPermission(permission))) return
-            add(...args)
-            onUnload(() => remove(...args))
-        }
-
-    return {
-        risuFetch: async (url: string, options?: Parameters<typeof apis.risuFetch>[1] & { signal?: AbortSignal }) => {
-            console.error(
-                '[DEPRECATION WARNING] risuFetch is deprecated and will be removed in future versions.' +
-                    ' Please use nativeFetch instead.',
-            )
-            try {
-                const form = options?.body instanceof URLSearchParams
-                const safeOptions = sanitizePluginFetchOptions({
-                    ...options,
-                    body: form ? options.body.toString() : (JSON.stringify(options?.body) ?? ''),
-                    signal: options?.abortSignal ?? options?.signal,
-                })
-                safeOptions.headers['content-type'] ??= form ? 'application/x-www-form-urlencoded' : 'application/json'
-                const rawResponse = options?.rawResponse
-                const response = await fetchPluginNetwork(
-                    url,
-                    safeOptions,
-                    typeof options?.body === 'string' ? options.body : undefined,
-                )
-                return await readGlobalFetchResponse(response, rawResponse)
-            } catch (error) {
-                return { ok: false, data: `${error}`, headers: {}, status: 400 }
-            }
+          // Require explicit opt-in to avoid recursive calls between provider plugins.
+          blockPlugins: !options.allowPlugins,
         },
-        nativeFetch: async (url: string, options?: FetchNativeArgs) =>
-            fetchPluginNetwork(url, sanitizePluginFetchOptions(options)),
-        getChar: apis.getChar,
-        setChar,
-        addProvider: (name: string, func: PluginProviderFunction, options?: { model?: Partial<LLMModel> }) => {
-            console.warn(
-                '[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly.' +
-                    " addProvider's functionality might be limited or changed in future updates to ensure security." +
-                    ' please use other APIs if possible.',
-            )
-            const provider: PluginProviderFunction = async (arg, abortSignal) => {
-                if (!(await getPermission('provider'))) {
-                    return { success: false, content: `Provider permission denied for plugin '${plugin.name}'` }
-                }
-                arg.mode = 'v3'
-                const context = arg[pluginProviderRequestContextKey]
-                if (!context) return func(arg, abortSignal)
-                const token = createEntityId()
-                if (abortSignal) setRpcAbortSignalMetadata(abortSignal, providerRequestContextMetadataKey, token)
-                return withProviderRequestContext(
-                    pluginRequestContexts,
-                    token,
-                    context,
-                    abortSignal ?? new AbortController().signal,
-                    () => func(arg, abortSignal),
-                )
-            }
-            pluginRuntime.providers.set(name, provider)
-
-            const id = `${PLUGIN_MODEL_ID_PREFIX}${name}`
-            const model = options?.model
-            const modelData: LLMModel = $state({
-                id,
-                name: model?.name ?? name,
-                shortName: model?.shortName ?? name,
-                fullName: model?.fullName ?? name,
-                internalID: model?.internalID ?? id,
-                provider: LLMProvider.AsIs,
-                format: LLMFormat.Plugin,
-                flags: model?.flags ?? [LLMFlags.hasFullSystemPrompt],
-                parameters: model?.parameters ?? [...DEFAULT_PLUGIN_PARAMETERS],
-                tokenizer: model?.tokenizer ?? LLMTokenizer.Unknown,
-            })
-            upsertById(v3ProviderModels, modelData)
-            onUnload(() => {
-                if (pluginRuntime.providers.get(name) === provider) pluginRuntime.providers.delete(name)
-                const metaIndex = v3ProviderModels.indexOf(modelData)
-                if (metaIndex !== -1) v3ProviderModels.splice(metaIndex, 1)
-            })
-        },
-        addTTSPreprocessor: registerHook(registerTTSPreprocessor, unregisterTTSPreprocessor),
-        addTTSPostprocessor: registerHook(registerTTSPostprocessor, unregisterTTSPostprocessor),
-        addRisuScriptHandler: (...args: Parameters<typeof apis.addRisuScriptHandler>) => {
-            apis.addRisuScriptHandler(...args)
-            onUnload(() => apis.removeRisuScriptHandler(...args))
-        },
-        removeRisuScriptHandler: apis.removeRisuScriptHandler,
-        addRisuReplacer: registerHook(apis.addRisuReplacer, apis.removeRisuReplacer, 'replacer'),
-        removeRisuReplacer: apis.removeRisuReplacer,
-        addRisuChatListener: registerHook(apis.addRisuChatListener, apis.removeRisuChatListener, 'replacer'),
-        removeRisuChatListener: apis.removeRisuChatListener,
-        setDatabaseLite: withDbWrite((db: Record<string, unknown>) => {
-            const prepared = prepareDatabaseWrite(db)
-            delete prepared.plugins
-            return apis.setDatabaseLite(prepared)
-        }),
-        setDatabase: withDbWrite((db: Record<string, unknown>) => apis.setDatabase(prepareDatabaseWrite(db))),
-        loadPlugins: apis.loadPlugins,
-        readImage: apis.readImage,
-        readInlay: async (id: string) => {
-            if (!(await getPermission('inlay'))) return null
-            const asset = await getInlayAsset(id)
-            return asset && { ...asset, created: (await getInlayMeta(id))?.createdAt }
-        },
-        createInlay: async (data: Uint8Array | string, options?: { name?: string }) => {
-            // Remote URLs would bypass the plugin network policy.
-            if (!(data instanceof Uint8Array) && !(typeof data === 'string' && /^data:image\//i.test(data))) {
-                throw new Error('createInlay expects image bytes or an image data URI')
-            }
-            if (!(await getPermission('inlay'))) return null
-            const name = typeof options?.name === 'string' && options.name ? options.name : undefined
-            return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name })
-        },
-        saveAsset: apis.saveAsset,
-        getDatabase: async (includeOnly: string[] | 'all' = 'all') => {
-            if (!(await getPermission('db'))) return null
-            return apis.getDatabaseSnapshot(includeOnly)
-        },
-
-        installPlugin: handlePluginInstallViaPlugin,
-
-        changeColorScheme,
-        setColorScheme: (scheme: ColorScheme | LegacyColorScheme) => {
-            const normalizedScheme = normalizeColorScheme(scheme)
-            if (normalizedScheme == null) throw new Error('Invalid color scheme')
-            const db = DBState.db
-            db.colorSchemeName = 'custom'
-            db.colorScheme = normalizedScheme
-            updateColorScheme()
-        },
-        getColorScheme: () => ({
-            name: DBState.db.colorSchemeName,
-            scheme: withLegacyColorSchemeAliases($state.snapshot(DBState.db.colorScheme)),
-        }),
-        changeTextTheme: (name: string) => {
-            if (name !== 'standard' && name !== 'highcontrast') throw new Error(`Invalid text theme: ${name}`)
-            DBState.db.textTheme = name
-            updateTextThemeAndCSS()
-        },
-        setCustomTextTheme: (theme: TextThemeColors) => {
-            // The first missing key determines the plugin-facing error.
-            const requiredKeys = [
-                'FontColorStandard',
-                'FontColorBold',
-                'FontColorItalic',
-                'FontColorItalicBold',
-                'FontColorQuote1',
-                'FontColorQuote2',
-            ] as const
-            for (const key of requiredKeys) {
-                if (typeof theme[key] !== 'string') {
-                    throw new Error(`Invalid text theme: missing or invalid '${key}'`)
-                }
-            }
-            DBState.db.textTheme = 'custom'
-            DBState.db.customTextTheme = theme
-            updateTextThemeAndCSS()
-        },
-        getTextTheme: () => ({
-            name: DBState.db.textTheme,
-            customTheme: $state.snapshot(DBState.db.customTextTheme),
-        }),
-
-        getArg: apis.getArg,
-        setArg: apis.setArg,
-        getArgument: async (key: string) => getDatabase().plugins.find(p => p.name === plugin.name)?.realArg[key],
-        setArgument: async (key: string, value: string) => {
-            for (const p of getDatabase().plugins) {
-                if (p.name === plugin.name) p.realArg[key] = value
-            }
-        },
-        getCharacterFromIndex: (index: number) => {
-            const id = Object.keys(DBState.db.characters)[index]
-            return id ? withChatSelection($state.snapshot(DBState.db.characters[id])) : null
-        },
-        setCharacterToIndex: withDbWrite((index: number, char: character) => {
-            const id = Object.keys(DBState.db.characters)[index]
-            if (!id) return
-            initializeChatSelection(char, true)
-            logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
-            DBState.db.characters[id] = char
-        }),
-        getChatFromIndex,
-        parseRisuChat: async (
-            text: string,
-            options?: {
-                messageIndex?: number
-                role?: string
-                processRegex?: boolean
-                runVar?: boolean
-                rmVar?: boolean
-                tokenizeAccurate?: boolean
-                cbsConditions?: CbsConditions
-            },
-        ) => {
-            const char = getCurrentCharacter()
-            if (!char) throw new Error('No character selected')
-            const chat = char.chats?.[getChatPage(char)]
-            if (!chat) throw new Error('No active chat found')
-            const chatID = options?.messageIndex ?? -1
-            if (!Number.isInteger(chatID) || chatID < -1 || chatID >= chat.message.length) {
-                throw new Error(`Invalid messageIndex: ${chatID}`)
-            }
-            const { role, runVar, rmVar, tokenizeAccurate, processRegex } = options ?? {}
-            const cbsConditions: CbsConditions = {
-                ...(role ? { chatRole: role } : {}),
-                ...options?.cbsConditions,
-            }
-            const parsed = risuChatParser(text ?? '', {
-                chara: char,
-                chatID,
-                role,
-                runVar,
-                rmVar,
-                tokenizeAccurate,
-                cbsConditions,
-            })
-            return processRegex
-                ? (await processScriptFull(char, parsed, 'editprocess', chatID, cbsConditions)).data
-                : parsed
-        },
-        setChatToIndex: withDbWrite(setChatToIndex),
-        getCurrentCharacterIndex: () => selIdState.selId,
-        getCurrentChatIndex: () => getChatPage(getCurrentCharacter()),
-        getCurrentLorebookEntries: () => {
-            const char = getCurrentCharacter()
-            if (!char) return []
-            const chatLore = char.chats?.[getChatPage(char)]?.localLore ?? []
-            return $state.snapshot((char.globalLore ?? []).concat(chatLore, getModuleLorebooks()))
-        },
-        getCharacter: apis.getChar,
-        setCharacter: setChar,
-
-        showContainer: (type: 'fullscreen' = 'fullscreen') => {
-            iframe.style.display = 'block'
-            if (type !== 'fullscreen') return
-            if (iframe.parentElement !== document.body) document.body.appendChild(iframe)
-            Object.assign(iframe.style, {
-                position: 'fixed',
-                top: '0',
-                left: '0',
-                width: '100%',
-                height: '100%',
-                border: 'none',
-                zIndex: layerZIndexes.overlay,
-            })
-        },
-        hideContainer: () => {
-            iframe.style.display = 'none'
-        },
-        getRootDocument: async () =>
-            (await getPermission('mainDom')) ? new SafeDocument(document, plugin.name) : null,
-        registerSetting: (
-            name: string,
-            callback: () => void,
-            icon = '',
-            iconType: MenuDef['iconType'] = 'none',
-            providedId?: string,
-        ) => {
-            validateMenu(name, iconType)
-            const id = providedId || createEntityId()
-            upsertById(additionalSettingsMenu, { id, name, icon, iconType, callback })
-            onUnload(() => removeById(additionalSettingsMenu, id))
-            return { id }
-        },
-        registerBodyIntercepter: async (callback: (typeof bodyIntercepterStore)[number]['callback']) => {
-            if (!(await getPermission('replacer'))) return null
-            const id = createEntityId()
-            bodyIntercepterStore.push({ id, callback })
-            onUnload(() => removeById(bodyIntercepterStore, id))
-            return { id }
-        },
-        unregisterBodyIntercepter: (id: string) => {
-            removeById(bodyIntercepterStore, id)
-        },
-        registerButton: (
-            arg: Pick<MenuDef, 'name' | 'icon' | 'iconType'> & { location?: ButtonLocation; id?: string },
-            callback: () => void,
-        ) => {
-            const { name, icon, iconType, id: providedId } = arg
-            const location = arg.location || 'action'
-            validateMenu(name, iconType)
-            if (typeof icon !== 'string') throw new Error('icon must be a string')
-            const id = providedId || createEntityId()
-            let sidebarKey: string | undefined
-            if (location === 'hamburger') {
-                if (providedId) {
-                    sidebarKey = pluginSidebarMenuKey(providedId)
-                } else {
-                    const count = additionalHamburgerMenu.filter(
-                        item => item.pluginName === plugin.name && item.name === name,
-                    ).length
-                    sidebarKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
-                }
-            }
-            const store = storeButton(
-                {
-                    name,
-                    pluginName: plugin.name,
-                    sidebarKey,
-                    icon,
-                    iconType,
-                    callback,
-                    id,
-                },
-                location,
-            )
-            if (store === additionalHamburgerMenu && sidebarKey) {
-                rememberPluginSidebarMenuItem(DBState.db, sidebarKey, plugin.name)
-            }
-            onUnload(() => removeById(store, id))
-            return { id }
-        },
-        setChatPanel: (content: string | null, options: { id?: string; className?: string } = {}) => {
-            const id = options.id || `${plugin.name}:default`
-            if (content === null || content === '') {
-                removeById(chatPanelStore, id)
-                return { id }
-            }
-            if (typeof content !== 'string') throw new Error('content must be a string or null')
-            upsertById(chatPanelStore, {
-                id,
-                pluginName: plugin.name,
-                html: DOMPurify.sanitize(content),
-                className:
-                    typeof options.className === 'string'
-                        ? DOMPurify.sanitize(options.className, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
-                        : undefined,
-            })
-            if (!hasPanelCleanup) {
-                onUnload(() => removePluginChatPanels(pluginName))
-                hasPanelCleanup = true
-            }
-            return { id }
-        },
-        registerMCP: registerMCPModule,
-        unregisterMCP: unregisterMCPModule,
-        unregisterUIPart: (id: string) => {
-            removeById(additionalSettingsMenu, id)
-            removeById(additionalFloatingActionButtons, id)
-            const hamburger = removeById(additionalHamburgerMenu, id)
-            if (hamburger) {
-                removeSidebarMenuKeys(DBState.db, [hamburger.sidebarKey ?? pluginSidebarMenuKey(id)])
-            }
-            removeById(additionalChatMenu, id)
-            removeById(chatPanelStore, id)
-        },
-        log: (message: string) => debugPlugin(plugin.name, message),
-        createMutationObserver(callback: SafeMutationCallback): SafeMutationObserver {
-            const observer = new SafeMutationObserver(callback, plugin.name)
-            onUnload(() => observer.disconnect())
-            return observer
-        },
-        onUnload,
-        getFetchLogs: async () => {
-            const unsafeFetchLog = getFetchLogs()
-            if (!(await getPermission('fetchLogs'))) return null
-            return unsafeFetchLog.map(log => ({
-                url: redactFetchLogUrl(log.url),
-                body: log.body,
-                status: log.status,
-                response: log.response,
-            }))
-        },
-
-        alert: alertNormal,
-        alertConfirm: (msg: string) => alertConfirm(msg),
-        alertError,
-        getRuntimeInfo: () => ({ apiVersion: '3.0', platform: 'node', saveMethod: 'local' }),
-        getLocalPluginStorage: () => new SafeLocalPluginStorage(plugin.name),
-        checkCharOrder,
-        requestPluginPermission: getPermission,
-        _subscribeKeiClipboard: (callback: (state: PluginClipboardState) => Promise<unknown>) => {
-            const dispose = $effect.root(() => {
-                $effect(() => {
-                    void callback({
-                        enabled: keiClipboardEnabled(),
-                        hasText: keiClipboard.entries.length > 0,
-                        hotkey: $state.snapshot(
-                            (DBState.db.hotkeys ?? defaultHotkeys).find(key => key.action === 'keiClipboard'),
-                        ),
-                    }).catch(() => {})
-                })
-            })
-            onUnload(dispose)
-        },
-        _resolveKeiClipboardPaste: (osText: string) =>
-            document.activeElement === iframe ? resolveKeiClipboardPaste(osText) : null,
-        _openKeiClipboardPicker: () =>
-            new Promise<string | null>(resolve => {
-                if (document.activeElement !== iframe || !openKeiClipboardPickerFor(resolve)) resolve(null)
-            }),
-        _getPropertiesForInitialization: () => {
-            const props = { apiVersion: '3.0', apiVersionCompatibleWith: ['3.0'], _supportsKeiClipboard: true }
-            return { ...props, list: Object.keys(props) }
-        },
-        _getPluginStorage: apis.pluginStorage.getItem,
-        _setPluginStorage: (key: string, value: string) => {
-            apis.pluginStorage.setItem(key, value)
-            recordOwner(key, plugin.name)
-        },
-        _removePluginStorage: (key: string) => {
-            apis.pluginStorage.removeItem(key)
-            removeOwner(key)
-        },
-        _clearPluginStorage: () => {
-            apis.pluginStorage.clear()
-            clearOwners()
-        },
-        _keyPluginStorage: apis.pluginStorage.key,
-        _keysPluginStorage: apis.pluginStorage.keys,
-        _lengthPluginStorage: apis.pluginStorage.length,
-        _getSafeLocalStorage: apis.safeLocalStorage.getItem,
-        _setSafeLocalStorage: (key: string, value: string) => apis.safeLocalStorage.setItem(key, value),
-        _removeSafeLocalStorage: (key: string) => apis.safeLocalStorage.removeItem(key),
-        _clearSafeLocalStorage: () => apis.safeLocalStorage.clear(),
-        _keySafeLocalStorage: (index: number) => apis.safeLocalStorage.key(index),
-        _keysSafeLocalStorage: apis.safeLocalStorage.keys,
-        _lengthSafeLocalStorage: () => apis.safeLocalStorage.length,
-        searchTranslationCache: searchLLMCache,
-        getTranslationCache: getLLMCache,
-        _getAliases: () => ({
-            pluginStorage: storageAliases('PluginStorage'),
-            safeLocalStorage: storageAliases('SafeLocalStorage'),
-        }),
-        runLLMModel: async (options: { mode: ModelModeExtended; messages: OpenAIChat[]; allowPlugins?: boolean }) => {
-            return requestChatDataMain(
-                {
-                    formated: options.messages,
-                    bias: {},
-
-                    // Require explicit opt-in to avoid recursive calls between provider plugins.
-                    blockPlugins: !options.allowPlugins,
-                },
-                retireEmotionMode(options.mode),
-            )
-        },
-        sendChat: async (message: string) => {
-            if (!(await getPermission('sendChat'))) return false
-
-            if (typeof message !== 'string') throw new Error('Message must be a string')
-            if (chatProcessState.busy) throw new Error('A chat is already in progress')
-            const char = getCurrentCharacter()
-            if (!char) throw new Error('No character selected')
-            const chat = char.chats[getChatPage(char)]
-            if (!chat) throw new Error('No active chat found')
-            const binding = resolveChatModelBinding(chat, 'model')
-            if (binding.kind === 'modelPreset' && binding.preset.profileSnapshot.adapterKind === 'plugin') {
-                // Prevent a provider plugin from recursively triggering itself through sendChat.
-                throw new Error('Sending chat with plugin-based model is currently blocked')
-            }
-
-            if (message) {
-                chat.message.push(ensureMessageId({ role: 'user', data: message, time: Date.now() }))
-            }
-
-            try {
-                await processSendChat(-1, {})
-            } finally {
-                // Plugin calls must also clear the UI's busy state.
-                chatProcessState.busy = false
-            }
-
-            return true
-        },
-        addPluginChannelListener: (channelName: string, callback: ChannelListener) => {
-            let channels = pluginChannels.get(plugin.name)
-            if (!channels) {
-                channels = new Map()
-                pluginChannels.set(plugin.name, channels)
-            }
-            if (!channels.has(channelName)) onUnload(() => channels.delete(channelName))
-            channels.set(channelName, callback)
-        },
-        postPluginChannelMessage: (pluginName: string, channelName: string, message: unknown) => {
-            const currentPluginName = plugin.name
-            const receiverPlugin = DBState.db.plugins.find(p => p.name === pluginName)
-
-            if (!receiverPlugin) {
-                console.warn(
-                    `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to non-existent plugin` +
-                        ` '${pluginName}' on channel '${channelName}'.`,
-                )
-                return
-            }
-
-            if (!receiverPlugin.allowedIPC?.includes(currentPluginName)) {
-                console.warn(
-                    `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}'` +
-                        ' but receiver plugin does not allow IPC communication from this plugin.' +
-                        ` declare //@allowed-ipc ${currentPluginName} in the reciver plugin script` +
-                        ' to allow IPC communication.',
-                )
-                return
-            }
-
-            if (!plugin.allowedIPC?.includes(receiverPlugin.name)) {
-                console.warn(
-                    `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}'` +
-                        ' but the sender plugin does not allow IPC communication to this plugin.' +
-                        ` declare //@allowed-ipc ${receiverPlugin.name} in the sender plugin script` +
-                        ' to allow IPC communication.',
-                )
-                return
-            }
-
-            const callback = pluginChannels.get(pluginName)?.get(channelName)
-            if (callback) callback(message, { sender: currentPluginName, channel: channelName })
-        },
-        saveSecretHeader: async (_key: string, _value: string | string[]) => {
-            console.warn(
-                `[RisuAI Plugin: ${plugin.name}] saveServerSecret is not implemented yet. This API is intended` +
-                    ' for securely storing sensitive information like API keys with write-only access for plugins.' +
-                    ' Please avoid using this API until it is implemented.',
-            )
-        },
-    }
+        retireEmotionMode(options.mode),
+      )
+    },
+    sendChat: async (message: string) => {
+      if (!(await getPermission('sendChat'))) return false
+      if (typeof message !== 'string') throw new Error('Message must be a string')
+      if (chatProcessState.busy) throw new Error('A chat is already in progress')
+      const char = getCurrentCharacter()
+      if (!char) throw new Error('No character selected')
+      const chat = char.chats[getChatPage(char)]
+      if (!chat) throw new Error('No active chat found')
+      const binding = resolveChatModelBinding(chat, 'model')
+      if (binding.kind === 'modelPreset' && binding.preset.profileSnapshot.adapterKind === 'plugin') {
+        // Prevent a provider plugin from recursively triggering itself through sendChat.
+        throw new Error('Sending chat with plugin-based model is currently blocked')
+      }
+      if (message) chat.message.push(ensureMessageId({ role: 'user', data: message, time: Date.now() }))
+      try {
+        await processSendChat(-1, {})
+      } finally {
+        // Plugin calls must also clear the UI's busy state.
+        chatProcessState.busy = false
+      }
+      return true
+    },
+    addPluginChannelListener: (channelName: string, callback: ChannelListener) => {
+      let channels = pluginChannels.get(plugin.name)
+      if (!channels) {
+        channels = new Map()
+        pluginChannels.set(plugin.name, channels)
+      }
+      if (!channels.has(channelName)) onUnload(() => channels.delete(channelName))
+      channels.set(channelName, callback)
+    },
+    postPluginChannelMessage: (pluginName: string, channelName: string, message: unknown) => {
+      const currentPluginName = plugin.name
+      const receiverPlugin = DBState.db.plugins.find(p => p.name === pluginName)
+      if (!receiverPlugin) {
+        console.warn(
+          `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to non-existent plugin` +
+            ` '${pluginName}' on channel '${channelName}'.`,
+        )
+        return
+      }
+      if (!receiverPlugin.allowedIPC?.includes(currentPluginName)) {
+        console.warn(
+          `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}'` +
+            ' but receiver plugin does not allow IPC communication from this plugin.' +
+            ` declare //@allowed-ipc ${currentPluginName} in the reciver plugin script` +
+            ' to allow IPC communication.',
+        )
+        return
+      }
+      if (!plugin.allowedIPC?.includes(receiverPlugin.name)) {
+        console.warn(
+          `[RisuAI Plugin: ${currentPluginName}] Attempted to send message to plugin '${pluginName}'` +
+            ' but the sender plugin does not allow IPC communication to this plugin.' +
+            ` declare //@allowed-ipc ${receiverPlugin.name} in the sender plugin script` +
+            ' to allow IPC communication.',
+        )
+        return
+      }
+      const callback = pluginChannels.get(pluginName)?.get(channelName)
+      if (callback) callback(message, { sender: currentPluginName, channel: channelName })
+    },
+    saveSecretHeader: async (_key: string, _value: string | string[]) => {
+      console.warn(
+        `[RisuAI Plugin: ${plugin.name}] saveServerSecret is not implemented yet. This API is intended` +
+          ' for securely storing sensitive information like API keys with write-only access for plugins.' +
+          ' Please avoid using this API until it is implemented.',
+      )
+    },
+  }
 }
 
 export async function loadV3Plugins(plugins: RisuPlugin[]) {
-    await Promise.all([...v3PluginInstances.keys()].map(unloadV3Plugin))
-    for (const id of pluginEventListeners.keys()) removePluginEventListener(id)
-    pluginChannels.clear()
-    for (const registrations of Object.values(pluginRuntime)) registrations.clear()
-    v3ProviderModels.length = 0
-    await Promise.all(plugins.map(executePluginV3))
+  await Promise.all([...v3PluginInstances.keys()].map(unloadV3Plugin))
+  for (const id of pluginEventListeners.keys()) removePluginEventListener(id)
+  pluginChannels.clear()
+  for (const registrations of Object.values(pluginRuntime)) registrations.clear()
+  v3ProviderModels.length = 0
+  await Promise.all(plugins.map(executePluginV3))
 }
 
 export async function reloadV3Plugin(plugin: RisuPlugin) {
-    await unloadV3Plugin(plugin.name)
-    await executePluginV3(plugin)
+  await unloadV3Plugin(plugin.name)
+  await executePluginV3(plugin)
 }
 
 async function executePluginV3(plugin: RisuPlugin) {
-    if (v3PluginInstances.has(plugin.name)) {
-        return debugPlugin(plugin.name, 'Plugin is already running. Skipping load.')
-    }
-
-    const iframe = document.createElement('iframe')
-    iframe.style.display = 'none'
-    document.body.appendChild(iframe)
-    const callbacks: UnloadCallback[] = []
-    const onUnload = (callback: UnloadCallback) => {
-        callbacks.push(callback)
-    }
-    const host = new SandboxHost(makeRisuaiAPIV3(iframe, plugin, onUnload))
-    v3PluginInstances.set(plugin.name, { host, callbacks })
-    host.run(iframe, plugin.script)
-    debugPlugin(plugin.name, 'Loaded API V3 plugin.')
+  if (v3PluginInstances.has(plugin.name)) return debugPlugin(plugin.name, 'Plugin is already running. Skipping load.')
+  const iframe = document.createElement('iframe')
+  iframe.style.display = 'none'
+  document.body.appendChild(iframe)
+  const callbacks: UnloadCallback[] = []
+  const onUnload = (callback: UnloadCallback) => {
+    callbacks.push(callback)
+  }
+  const host = new SandboxHost(makeRisuaiAPIV3(iframe, plugin, onUnload))
+  v3PluginInstances.set(plugin.name, { host, callbacks })
+  host.run(iframe, plugin.script)
+  debugPlugin(plugin.name, 'Loaded API V3 plugin.')
 }
 
 globalThis.__debugV3Plugin = (code: string | (() => unknown), pluginName = '') => {
-    if (code instanceof Function) code = `(${code.toString()})()`
-    const instance = pluginName === '' ? v3PluginInstances.values().next().value : v3PluginInstances.get(pluginName)
-    if (!instance) throw new Error(`Plugin ${pluginName} not found.`)
-    return instance.host.executeInIframe(code)
+  if (code instanceof Function) code = `(${code.toString()})()`
+  const instance = pluginName === '' ? v3PluginInstances.values().next().value : v3PluginInstances.get(pluginName)
+  if (!instance) throw new Error(`Plugin ${pluginName} not found.`)
+  return instance.host.executeInIframe(code)
 }

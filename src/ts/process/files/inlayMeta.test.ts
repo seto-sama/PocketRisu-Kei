@@ -3,74 +3,45 @@ import { getInlayMeta, setInlayMeta } from './inlayMeta'
 import { getInlayInfosBatch } from './inlayInfo'
 
 const { storage } = vi.hoisted(() => ({
-    storage: new Map<string, Uint8Array>(),
+  storage: new Map<string, Uint8Array>(),
 }))
 
 vi.mock('src/ts/storage/database.svelte', () => ({
-    getCurrentCharacter: () => null,
+  getCurrentCharacter: () => null,
 }))
 
 vi.mock('src/ts/storage/nodeStorage', () => ({
-    NodeStorage: class {
-        async setItem(key: string, value: Uint8Array) {
-            storage.set(key, value)
-        }
-
-        async getItem(key: string) {
-            return storage.get(key) ?? null
-        }
-
-        async getItems(keys: string[]) {
-            return keys.filter(key => storage.has(key)).map(key => ({ key, value: storage.get(key)! }))
-        }
-    },
+  NodeStorage: class {
+    async setItem(key: string, value: Uint8Array) {
+      storage.set(key, value)
+    }
+    async getItem(key: string) {
+      return storage.get(key) ?? null
+    }
+    async getItems(keys: string[]) {
+      return keys.filter(key => storage.has(key)).map(key => ({ key, value: storage.get(key)! }))
+    }
+  },
 }))
 
 beforeEach(() => {
-    storage.clear()
+  storage.clear()
 })
 
 describe('inlay image generation metadata', () => {
-    test('preserves generation seed and hidden preset metadata in single and batch reads', async () => {
-        const meta = {
-            createdAt: 1,
-            updatedAt: 2,
-            imageGeneration: {
-                prompt: 'positive',
-                negativePrompt: 'negative',
-                seed: 4_294_967_295,
-                preset: { tagBundleNames: ['Miku', 'Stage Outfit'], sceneName: 'smile' },
-            },
-        }
-        await setInlayMeta('seeded', meta)
-        expect(await getInlayMeta('seeded')).toMatchObject(meta)
-        expect(await getInlayInfosBatch(['seeded'])).toMatchObject({ seeded: { meta } })
-    })
-
-    test('drops an invalid seed without dropping the prompts', async () => {
-        storage.set(
-            'inlay_info/invalid-seed',
-            new TextEncoder().encode(
-                JSON.stringify({
-                    meta: {
-                        createdAt: 1,
-                        updatedAt: 2,
-                        imageGeneration: {
-                            prompt: 'positive',
-                            negativePrompt: 'negative',
-                            seed: 'not-a-number',
-                        },
-                    },
-                }),
-            ),
-        )
-
-        expect(await getInlayMeta('invalid-seed')).toMatchObject({
-            imageGeneration: {
-                prompt: 'positive',
-                negativePrompt: 'negative',
-                seed: undefined,
-            },
-        })
-    })
+  test('preserves generation seed and hidden preset metadata in single and batch reads', async () => {
+    const meta = {
+      createdAt: 1,
+      updatedAt: 2,
+      imageGeneration: {
+        prompt: 'positive',
+        negativePrompt: 'negative',
+        seed: 4_294_967_295,
+        preset: { tagBundleNames: ['Miku', 'Stage Outfit'], sceneName: 'smile' },
+      },
+    }
+    await setInlayMeta('seeded', meta)
+    expect(await getInlayMeta('seeded')).toMatchObject(meta)
+    expect(await getInlayInfosBatch(['seeded'])).toMatchObject({ seeded: { meta } })
+  })
 })

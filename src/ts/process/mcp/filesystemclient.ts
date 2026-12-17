@@ -1,917 +1,420 @@
+import { bytesToBase64 } from '../../util/bytes'
+import { sha256Hex } from '../../hash'
 import { isDebugEnabled } from 'src/ts/debug'
-import { MCPClientLike } from './internalmcp'
+import { MCPClientLike, textResult, tool } from './internalmcp'
 import type { MCPTool, RPCToolCallContent } from './mcplib'
 
+const directoryUnavailable = () =>
+  textResult('No directory available. Directory selection may have been cancelled or failed.')
+const directoryNotSelected = () => textResult('No directory selected. Use fs_select_directory first.')
+
 export class FileSystemClient extends MCPClientLike {
-    private directoryHandle: FileSystemDirectoryHandle | null = null
-    private initialized: boolean = false
-
-    constructor() {
-        super('internal:fs')
-        this.serverInfo.serverInfo.name = 'File System Access MCP'
-        this.serverInfo.serverInfo.version = '1.0.0'
-        this.serverInfo.instructions = 'FProvides file system access using the File System Access API'
+  private directoryHandle: FileSystemDirectoryHandle | null = null
+  constructor() {
+    super('File System Access MCP', 'Provides file system access using the File System Access API')
+  }
+  async checkHandshake() {
+    if (this.directoryHandle) return this.serverInfo
+    if (!('showDirectoryPicker' in window)) {
+      throw new Error(
+        'File System Access API is not supported in this browser. Please use a compatible browser like Chrome or Edge.',
+      )
     }
-
-    async checkHandshake() {
-        if (!this.initialized) {
-            await this.initializeDirectory()
-            this.initialized = true
-        }
-        return this.serverInfo
+    try {
+      this.directoryHandle = await window.showDirectoryPicker()
+      if (!this.directoryHandle) throw new Error('Directory selection was cancelled or failed.')
+      if (isDebugEnabled()) console.debug(`FileSystemClient: Selected directory: ${this.directoryHandle.name}`)
+    } catch (error) {
+      throw new Error('Directory selection cancelled or failed. Please try again.', { cause: error })
     }
-
-    private async initializeDirectory(): Promise<void> {
-        if (!('showDirectoryPicker' in window)) {
-            throw new Error(
-                'File System Access API is not supported in this browser. Please use a compatible browser like Chrome or Edge.',
-            )
-        }
-
-        try {
-            this.directoryHandle = await window.showDirectoryPicker()
-            if (!this.directoryHandle) {
-                throw new Error('Directory selection was cancelled or failed.')
-            }
-            if (isDebugEnabled()) {
-                console.debug(`FileSystemClient: Selected directory: ${this.directoryHandle.name}`)
-            }
-        } catch (error) {
-            throw new Error('Directory selection cancelled or failed. Please try again.', { cause: error })
-        }
+    return this.serverInfo
+  }
+  async getToolList(): Promise<MCPTool[]> {
+    const filePath = { type: 'string', description: 'Path to the file relative to selected directory' }
+    const transferPaths = {
+      source: { type: 'string', description: 'Source file path' },
+      destination: { type: 'string', description: 'Destination file path' },
     }
-
-    async getToolList(): Promise<MCPTool[]> {
-        return [
-            {
-                name: 'fs_read_file',
-                description: 'Read contents of a file (supports text files and images)',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the file relative to selected directory',
-                        },
-                    },
-                    required: ['path'],
-                },
-            },
-            {
-                name: 'fs_write_file',
-                description: 'Write contents to a file',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the file relative to selected directory',
-                        },
-                        content: {
-                            type: 'string',
-                            description: 'Content to write to the file',
-                        },
-                    },
-                    required: ['path', 'content'],
-                },
-            },
-            {
-                name: 'fs_list_directory',
-                description: 'List contents of a directory',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the directory relative to selected directory (empty for root)',
-                        },
-                    },
-                    required: [],
-                },
-            },
-            {
-                name: 'fs_create_directory',
-                description: 'Create a new directory',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the directory to create relative to selected directory',
-                        },
-                    },
-                    required: ['path'],
-                },
-            },
-            {
-                name: 'fs_delete_file',
-                description: 'Delete a file',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the file to delete relative to selected directory',
-                        },
-                    },
-                    required: ['path'],
-                },
-            },
-            {
-                name: 'fs_search_files',
-                description: 'Search for files by name pattern or content',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        pattern: {
-                            type: 'string',
-                            description: 'Search pattern (supports glob patterns like *.js, test*)',
-                        },
-                        content: {
-                            type: 'string',
-                            description: 'Search for files containing this text',
-                        },
-                        path: {
-                            type: 'string',
-                            description: 'Directory to search in (default: root)',
-                        },
-                        maxDepth: {
-                            type: 'number',
-                            description: 'Maximum depth to search (default: 10)',
-                        },
-                        caseSensitive: {
-                            type: 'boolean',
-                            description: 'Case sensitive search (default: false)',
-                        },
-                    },
-                    required: [],
-                },
-            },
-            {
-                name: 'fs_copy_file',
-                description: 'Copy a file to another location',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        source: {
-                            type: 'string',
-                            description: 'Source file path',
-                        },
-                        destination: {
-                            type: 'string',
-                            description: 'Destination file path',
-                        },
-                    },
-                    required: ['source', 'destination'],
-                },
-            },
-            {
-                name: 'fs_move_file',
-                description: 'Move/rename a file',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        source: {
-                            type: 'string',
-                            description: 'Source file path',
-                        },
-                        destination: {
-                            type: 'string',
-                            description: 'Destination file path',
-                        },
-                    },
-                    required: ['source', 'destination'],
-                },
-            },
-            {
-                name: 'fs_get_file_info',
-                description: 'Get detailed information about a file',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Path to the file',
-                        },
-                    },
-                    required: ['path'],
-                },
-            },
-            {
-                name: 'fs_watch_directory',
-                description: 'Watch a directory for changes',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Directory to watch (default: root)',
-                        },
-                    },
-                    required: [],
-                },
-            },
-            {
-                name: 'fs_find_duplicates',
-                description: 'Find duplicate files by content or name',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Directory to search in (default: root)',
-                        },
-                        byContent: {
-                            type: 'boolean',
-                            description: 'Compare by content hash (default: false, compares by name)',
-                        },
-                    },
-                    required: [],
-                },
-            },
-            {
-                name: 'fs_tree_view',
-                description: 'Get a tree view of the directory structure',
-                inputSchema: {
-                    type: 'object',
-                    properties: {
-                        path: {
-                            type: 'string',
-                            description: 'Root path for tree view (default: root)',
-                        },
-                        maxDepth: {
-                            type: 'number',
-                            description: 'Maximum depth to display (default: 5)',
-                        },
-                        showHidden: {
-                            type: 'boolean',
-                            description: 'Show hidden files (default: false)',
-                        },
-                    },
-                    required: [],
-                },
-            },
-        ]
-    }
-
-    async callTool(
-        toolName: string,
-        args: {
-            path?: string
-            content?: string
-            source?: string
-            destination?: string
-            pattern?: string
-            byContent?: boolean
-            maxDepth?: number
-            showHidden?: boolean
-            caseSensitive?: boolean
+    return [
+      tool('fs_read_file', 'Read contents of a file (supports text files and images)', { path: filePath }, ['path']),
+      tool(
+        'fs_write_file',
+        'Write contents to a file',
+        { path: filePath, content: { type: 'string', description: 'Content to write to the file' } },
+        ['path', 'content'],
+      ),
+      tool(
+        'fs_list_directory',
+        'List contents of a directory',
+        {
+          path: {
+            type: 'string',
+            description: 'Path to the directory relative to selected directory (empty for root)',
+          },
         },
-    ): Promise<RPCToolCallContent[]> {
-        try {
-            switch (toolName) {
-                case 'fs_read_file':
-                    return await this.readFile(args.path)
-                case 'fs_write_file':
-                    return await this.writeFile(args.path, args.content)
-                case 'fs_list_directory':
-                    return await this.listDirectory(args.path || '')
-                case 'fs_create_directory':
-                    return await this.createDirectory(args.path)
-                case 'fs_delete_file':
-                    return await this.deleteFile(args.path)
-                case 'fs_search_files':
-                    return await this.searchFiles(args)
-                case 'fs_copy_file':
-                    return await this.copyFile(args.source, args.destination)
-                case 'fs_move_file':
-                    return await this.moveFile(args.source, args.destination)
-                case 'fs_get_file_info':
-                    return await this.getFileInfo(args.path)
-                case 'fs_find_duplicates':
-                    return await this.findDuplicates(args.path || '', args.byContent || false)
-                case 'fs_tree_view':
-                    return await this.getTreeView(args.path || '', args.maxDepth || 5, args.showHidden || false)
-                default:
-                    return [
-                        {
-                            type: 'text',
-                            text: `Unknown tool: ${toolName}`,
-                        },
-                    ]
-            }
-        } catch (error) {
-            return [
-                {
-                    type: 'text',
-                    text: `Error: ${error.message}`,
-                },
-            ]
-        }
+        [],
+      ),
+      tool(
+        'fs_create_directory',
+        'Create a new directory',
+        {
+          path: {
+            type: 'string',
+            description: 'Path to the directory to create relative to selected directory',
+          },
+        },
+        ['path'],
+      ),
+      tool(
+        'fs_delete_file',
+        'Delete a file',
+        { path: { type: 'string', description: 'Path to the file to delete relative to selected directory' } },
+        ['path'],
+      ),
+      tool(
+        'fs_search_files',
+        'Search for files by name pattern or content',
+        {
+          pattern: {
+            type: 'string',
+            description: 'Search pattern (supports glob patterns like *.js, test*)',
+          },
+          content: { type: 'string', description: 'Search for files containing this text' },
+          path: { type: 'string', description: 'Directory to search in (default: root)' },
+          maxDepth: { type: 'number', description: 'Maximum depth to search (default: 10)' },
+          caseSensitive: { type: 'boolean', description: 'Case sensitive search (default: false)' },
+        },
+        [],
+      ),
+      tool('fs_copy_file', 'Copy a file to another location', transferPaths, ['source', 'destination']),
+      tool('fs_move_file', 'Move/rename a file', transferPaths, ['source', 'destination']),
+      tool(
+        'fs_get_file_info',
+        'Get detailed information about a file',
+        { path: { type: 'string', description: 'Path to the file' } },
+        ['path'],
+      ),
+      tool(
+        'fs_watch_directory',
+        'Watch a directory for changes',
+        { path: { type: 'string', description: 'Directory to watch (default: root)' } },
+        [],
+      ),
+      tool(
+        'fs_find_duplicates',
+        'Find duplicate files by content or name',
+        {
+          path: { type: 'string', description: 'Directory to search in (default: root)' },
+          byContent: {
+            type: 'boolean',
+            description: 'Compare by content hash (default: false, compares by name)',
+          },
+        },
+        [],
+      ),
+      tool(
+        'fs_tree_view',
+        'Get a tree view of the directory structure',
+        {
+          path: { type: 'string', description: 'Root path for tree view (default: root)' },
+          maxDepth: { type: 'number', description: 'Maximum depth to display (default: 5)' },
+          showHidden: { type: 'boolean', description: 'Show hidden files (default: false)' },
+        },
+        [],
+      ),
+    ]
+  }
+  async callTool(
+    toolName: string,
+    args: {
+      path?: string
+      content?: string
+      source?: string
+      destination?: string
+      pattern?: string
+      byContent?: boolean
+      maxDepth?: number
+      showHidden?: boolean
+      caseSensitive?: boolean
+    },
+  ): Promise<RPCToolCallContent[]> {
+    try {
+      switch (toolName) {
+        case 'fs_read_file':
+          return await this.readFile(args.path)
+        case 'fs_write_file':
+          return await this.writeFile(args.path, args.content)
+        case 'fs_list_directory':
+          return await this.listDirectory(args.path || '')
+        case 'fs_create_directory':
+          return await this.createDirectory(args.path)
+        case 'fs_delete_file':
+          return await this.deleteFile(args.path)
+        case 'fs_search_files':
+          return await this.searchFiles(args)
+        case 'fs_copy_file':
+          return await this.copyFile(args.source, args.destination)
+        case 'fs_move_file':
+          return await this.moveFile(args.source, args.destination)
+        case 'fs_get_file_info':
+          return await this.getFileInfo(args.path)
+        case 'fs_find_duplicates':
+          return await this.findDuplicates(args.path || '', args.byContent || false)
+        case 'fs_tree_view':
+          return await this.getTreeView(args.path || '', args.maxDepth || 5, args.showHidden || false)
+        default:
+          return textResult(`Unknown tool: ${toolName}`)
+      }
+    } catch (error) {
+      return textResult(`Error: ${error.message}`)
     }
-
-    private async readFile(path: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        const fileHandle = await this.getFileHandle(path)
-        const file = await fileHandle.getFile()
-
-        if (file.size === 0) {
-            return [
-                {
-                    type: 'text',
-                    text: 'File is empty',
-                },
-            ]
-        }
-
-        const maxTextLimit = 100000
-        const maxImageLimit = 5 * 1024 * 1024
-
-        const encoding = this.detectFileEncoding(file)
-
-        try {
-            if (encoding === 'base64') {
-                return await this.readFileAsBase64(file, 0, maxImageLimit)
-            } else {
-                return await this.readFileAsText(file, 0, maxTextLimit)
-            }
-        } catch (error) {
-            return [
-                {
-                    type: 'text',
-                    text: `Error reading file: ${error.message}. Only text/code files and images are supported.`,
-                },
-            ]
-        }
+  }
+  private async readFile(path: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    const fileHandle = await this.getFileHandle(path)
+    const file = await fileHandle.getFile()
+    if (file.size === 0) return textResult('File is empty')
+    try {
+      if (file.type.toLowerCase().startsWith('image/') || /\.(jpe?g|png|gif|bmp|webp|svg|ico)$/i.test(file.name)) {
+        const bytes = new Uint8Array(await file.slice(0, 5 * 1024 * 1024).arrayBuffer())
+        return [{ type: 'image', data: bytesToBase64(bytes), mimeType: file.type || 'application/octet-stream' }]
+      }
+      const slice = file.slice(0, 100000)
+      const prefix =
+        slice.size < file.size ? `Content truncated (showing ${slice.size} of ${file.size} remaining bytes)\n\n` : ''
+      return textResult(prefix + (await slice.text()))
+    } catch (error) {
+      return textResult(`Error reading file: ${error.message}. Only text/code files and images are supported.`)
     }
-
-    private detectFileEncoding(file: File): string {
-        const mimeType = file.type.toLowerCase()
-        const fileName = file.name.toLowerCase()
-
-        const imageTypes = ['image/']
-        const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico']
-
-        if (imageTypes.some(type => mimeType.startsWith(type)) || imageExtensions.some(ext => fileName.endsWith(ext))) {
-            return 'base64'
-        }
-
-        return 'text'
+  }
+  private async writeFile(path: string, content: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryNotSelected()
+    const fileHandle = await this.getFileHandle(path, true)
+    const writable = await fileHandle.createWritable()
+    await writable.write(content)
+    await writable.close()
+    return textResult(`Successfully wrote ${content.length} characters to ${path}`)
+  }
+  private async listDirectory(path: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryNotSelected()
+    const dirHandle = path ? await this.getDirectoryHandle(path) : this.directoryHandle
+    const entries: string[] = []
+    for await (const [name, handle] of dirHandle.entries()) {
+      const type = handle.kind === 'directory' ? '[DIR]' : '[FILE]'
+      entries.push(`${type} ${name}`)
     }
-
-    private async readFileAsText(file: File, offset: number, limit: number): Promise<RPCToolCallContent[]> {
-        let content: string
-
-        if (offset === 0 && file.size <= limit) {
-            content = await file.text()
-        } else {
-            const endOffset = Math.min(offset + limit, file.size)
-            const slice = file.slice(offset, endOffset)
-            content = await slice.text()
-        }
-
-        const wasTruncated = offset + content.length < file.size
-        const info: string[] = []
-
-        if (offset > 0) {
-            info.push(`Reading from byte ${offset}`)
-        }
-
-        if (wasTruncated) {
-            info.push(`Content truncated (showing ${content.length} of ${file.size - offset} remaining bytes)`)
-        }
-
-        const result = info.length > 0 ? `${info.join(', ')}\n\n${content}` : content
-
-        return [
-            {
-                type: 'text',
-                text: result,
-            },
-        ]
+    return textResult(entries.length > 0 ? entries.join('\n') : 'Directory is empty')
+  }
+  private async createDirectory(path: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryNotSelected()
+    await this.getDirectoryHandle(path, true)
+    return textResult(`Successfully created directory: ${path}`)
+  }
+  private async deleteFile(path: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryNotSelected()
+    const { directory, name } = await this.fileLocation(path)
+    await directory.removeEntry(name)
+    return textResult(`Successfully deleted: ${path}`)
+  }
+  private async getFileHandle(path: string, create = false): Promise<FileSystemFileHandle> {
+    const { directory, name } = await this.fileLocation(path, create)
+    return directory.getFileHandle(name, { create })
+  }
+  private async fileLocation(path: string, create = false) {
+    const parts = path.split('/').filter(Boolean)
+    const name = parts.pop()!
+    return { directory: await this.getDirectoryHandle(parts.join('/'), create), name }
+  }
+  private async getDirectoryHandle(path: string, create = false): Promise<FileSystemDirectoryHandle> {
+    const pathParts = path.split('/').filter(part => part.length > 0)
+    let currentDir = this.directoryHandle!
+    for (const part of pathParts) {
+      currentDir = await currentDir.getDirectoryHandle(part, { create })
     }
-
-    private async readFileAsBase64(file: File, offset: number, limit: number): Promise<RPCToolCallContent[]> {
-        let arrayBuffer: ArrayBuffer
-
-        if (offset === 0 && file.size <= limit) {
-            arrayBuffer = await file.arrayBuffer()
-        } else {
-            const endOffset = Math.min(offset + limit, file.size)
-            const slice = file.slice(offset, endOffset)
-            arrayBuffer = await slice.arrayBuffer()
+    return currentDir
+  }
+  private async searchFiles(args: {
+    pattern?: string
+    content?: string
+    path?: string
+    maxDepth?: number
+    caseSensitive?: boolean
+  }): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    const searchPath = args.path || ''
+    const maxDepth = args.maxDepth || 10
+    const caseSensitive = args.caseSensitive || false
+    const results: string[] = []
+    const searchDir = searchPath ? await this.getDirectoryHandle(searchPath) : this.directoryHandle
+    await this.searchInDirectory(searchDir, args.pattern, args.content, '', maxDepth, caseSensitive, results)
+    return textResult(
+      results.length > 0 ? `Found ${results.length} matches:\n${results.join('\n')}` : 'No matches found',
+    )
+  }
+  private async searchInDirectory(
+    dirHandle: FileSystemDirectoryHandle,
+    pattern?: string,
+    content?: string,
+    currentPath: string = '',
+    maxDepth: number = 10,
+    caseSensitive: boolean = false,
+    results: string[] = [],
+  ): Promise<void> {
+    if (maxDepth <= 0) return
+    for await (const [name, handle] of dirHandle.entries()) {
+      const fullPath = currentPath ? `${currentPath}/${name}` : name
+      if (handle.kind === 'file') {
+        let matches = false
+        if (pattern) {
+          const regex = this.globToRegex(pattern, caseSensitive)
+          matches = regex.test(name)
         }
-
-        const uint8Array = new Uint8Array(arrayBuffer)
-        const base64 = btoa(String.fromCharCode(...uint8Array))
-
-        const wasTruncated = offset + arrayBuffer.byteLength < file.size
-        const info: string[] = [`File type: ${file.type || 'unknown'}`, `Size: ${this.formatBytes(file.size)}`]
-
-        if (offset > 0) {
-            info.push(`Reading from byte ${offset}`)
+        if (!matches && content) {
+          try {
+            const file = await handle.getFile()
+            const text = await file.text()
+            const searchText = caseSensitive ? text : text.toLowerCase()
+            const searchContent = caseSensitive ? content : content.toLowerCase()
+            matches = searchText.includes(searchContent)
+          } catch {
+            // Unreadable files don't abort the search.
+          }
         }
-
-        if (wasTruncated) {
-            info.push(`Content truncated (showing ${arrayBuffer.byteLength} of ${file.size - offset} remaining bytes)`)
-        }
-
-        return [
-            {
-                type: 'image',
-                data: base64,
-                mimeType: file.type || 'application/octet-stream',
-            },
-        ]
+        if (matches || (!pattern && !content)) results.push(fullPath)
+      } else if (handle.kind === 'directory') {
+        await this.searchInDirectory(handle, pattern, content, fullPath, maxDepth - 1, caseSensitive, results)
+      }
     }
-
-    private async writeFile(path: string, content: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory selected. Use fs_select_directory first.',
-                },
-            ]
+  }
+  private globToRegex(pattern: string, caseSensitive: boolean): RegExp {
+    const escaped = pattern
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.')
+    const flags = caseSensitive ? '' : 'i'
+    return new RegExp(`^${escaped}$`, flags)
+  }
+  private async copyFile(source: string, destination: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    const sourceHandle = await this.getFileHandle(source)
+    const file = await sourceHandle.getFile()
+    const content = await file.arrayBuffer()
+    const destHandle = await this.getFileHandle(destination, true)
+    const writable = await destHandle.createWritable()
+    await writable.write(content)
+    await writable.close()
+    return textResult(`Successfully copied ${source} to ${destination}`)
+  }
+  private async moveFile(source: string, destination: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    await this.copyFile(source, destination)
+    await this.deleteFile(source)
+    return textResult(`Successfully moved ${source} to ${destination}`)
+  }
+  private async getFileInfo(path: string): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    try {
+      const fileHandle = await this.getFileHandle(path)
+      const file = await fileHandle.getFile()
+      const info = [
+        `File: ${path}`,
+        `Name: ${file.name}`,
+        `Size: ${this.formatBytes(file.size)}`,
+        `Type: ${file.type || 'Unknown'}`,
+        `Last Modified: ${new Date(file.lastModified).toLocaleString()}`,
+      ]
+      return textResult(info.join('\n'))
+    } catch {
+      try {
+        const dirHandle = await this.getDirectoryHandle(path)
+        let fileCount = 0
+        let dirCount = 0
+        for await (const [, handle] of dirHandle.entries()) {
+          if (handle.kind === 'file') fileCount++
+          else dirCount++
         }
-
-        const fileHandle = await this.getFileHandle(path, true)
-        const writable = await fileHandle.createWritable()
-        await writable.write(content)
-        await writable.close()
-
-        return [
-            {
-                type: 'text',
-                text: `Successfully wrote ${content.length} characters to ${path}`,
-            },
-        ]
+        const info = [`Directory: ${path}`, `Files: ${fileCount}`, `Subdirectories: ${dirCount}`]
+        return textResult(info.join('\n'))
+      } catch {
+        return textResult(`Path not found: ${path}`)
+      }
     }
-
-    private async listDirectory(path: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory selected. Use fs_select_directory first.',
-                },
-            ]
+  }
+  private formatBytes(bytes: number): string {
+    if (bytes === 0) return '0 Bytes'
+    const k = 1024
+    const sizes = ['Bytes', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+  private async findDuplicates(path: string, byContent: boolean): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    const searchDir = path ? await this.getDirectoryHandle(path) : this.directoryHandle
+    const groups = new Map<string, string[]>()
+    async function collect(dir: FileSystemDirectoryHandle, prefix: string) {
+      for await (const [name, handle] of dir.entries()) {
+        const path = prefix + name
+        if (handle.kind === 'directory') {
+          await collect(handle, path + '/')
+          continue
         }
-
-        const dirHandle = path ? await this.getDirectoryHandle(path) : this.directoryHandle
-        const entries: string[] = []
-
-        for await (const [name, handle] of dirHandle.entries()) {
-            const type = handle.kind === 'directory' ? '[DIR]' : '[FILE]'
-            entries.push(`${type} ${name}`)
-        }
-
-        return [
-            {
-                type: 'text',
-                text: entries.length > 0 ? entries.join('\n') : 'Directory is empty',
-            },
-        ]
-    }
-
-    private async createDirectory(path: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory selected. Use fs_select_directory first.',
-                },
-            ]
-        }
-
-        await this.getDirectoryHandle(path, true)
-
-        return [
-            {
-                type: 'text',
-                text: `Successfully created directory: ${path}`,
-            },
-        ]
-    }
-
-    private async deleteFile(path: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory selected. Use fs_select_directory first.',
-                },
-            ]
-        }
-
-        const pathParts = path.split('/').filter(part => part.length > 0)
-        const fileName = pathParts.pop()!
-
-        let currentDir = this.directoryHandle
-        for (const part of pathParts) {
-            currentDir = await currentDir.getDirectoryHandle(part)
-        }
-
-        await currentDir.removeEntry(fileName)
-
-        return [
-            {
-                type: 'text',
-                text: `Successfully deleted: ${path}`,
-            },
-        ]
-    }
-
-    private async getFileHandle(path: string, create = false): Promise<FileSystemFileHandle> {
-        const pathParts = path.split('/').filter(part => part.length > 0)
-        const fileName = pathParts.pop()!
-
-        let currentDir = this.directoryHandle!
-        for (const part of pathParts) {
-            currentDir = await currentDir.getDirectoryHandle(part, { create })
-        }
-
-        return await currentDir.getFileHandle(fileName, { create })
-    }
-
-    private async getDirectoryHandle(path: string, create = false): Promise<FileSystemDirectoryHandle> {
-        const pathParts = path.split('/').filter(part => part.length > 0)
-
-        let currentDir = this.directoryHandle!
-        for (const part of pathParts) {
-            currentDir = await currentDir.getDirectoryHandle(part, { create })
-        }
-
-        return currentDir
-    }
-
-    private async searchFiles(args: {
-        pattern?: string
-        content?: string
-        path?: string
-        maxDepth?: number
-        caseSensitive?: boolean
-    }): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        const searchPath = args.path || ''
-        const maxDepth = args.maxDepth || 10
-        const caseSensitive = args.caseSensitive || false
-        const results: string[] = []
-
-        const searchDir = searchPath ? await this.getDirectoryHandle(searchPath) : this.directoryHandle
-
-        await this.searchInDirectory(searchDir, args.pattern, args.content, '', maxDepth, caseSensitive, results)
-
-        return [
-            {
-                type: 'text',
-                text:
-                    results.length > 0 ? `Found ${results.length} matches:\n${results.join('\n')}` : 'No matches found',
-            },
-        ]
-    }
-
-    private async searchInDirectory(
-        dirHandle: FileSystemDirectoryHandle,
-        pattern?: string,
-        content?: string,
-        currentPath: string = '',
-        maxDepth: number = 10,
-        caseSensitive: boolean = false,
-        results: string[] = [],
-    ): Promise<void> {
-        if (maxDepth <= 0) return
-
-        for await (const [name, handle] of dirHandle.entries()) {
-            const fullPath = currentPath ? `${currentPath}/${name}` : name
-
-            if (handle.kind === 'file') {
-                let matches = false
-
-                if (pattern) {
-                    const regex = this.globToRegex(pattern, caseSensitive)
-                    matches = regex.test(name)
-                }
-
-                if (!matches && content) {
-                    try {
-                        const file = await handle.getFile()
-                        const text = await file.text()
-                        const searchText = caseSensitive ? text : text.toLowerCase()
-                        const searchContent = caseSensitive ? content : content.toLowerCase()
-                        matches = searchText.includes(searchContent)
-                    } catch {
-                        // Unreadable files don't abort the search.
-                    }
-                }
-
-                if (matches || (!pattern && !content)) {
-                    results.push(fullPath)
-                }
-            } else if (handle.kind === 'directory') {
-                await this.searchInDirectory(handle, pattern, content, fullPath, maxDepth - 1, caseSensitive, results)
-            }
-        }
-    }
-
-    private globToRegex(pattern: string, caseSensitive: boolean): RegExp {
-        const escaped = pattern
-            .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-            .replace(/\*/g, '.*')
-            .replace(/\?/g, '.')
-
-        const flags = caseSensitive ? '' : 'i'
-        return new RegExp(`^${escaped}$`, flags)
-    }
-
-    private async copyFile(source: string, destination: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        const sourceHandle = await this.getFileHandle(source)
-        const file = await sourceHandle.getFile()
-        const content = await file.arrayBuffer()
-
-        const destHandle = await this.getFileHandle(destination, true)
-        const writable = await destHandle.createWritable()
-        await writable.write(content)
-        await writable.close()
-
-        return [
-            {
-                type: 'text',
-                text: `Successfully copied ${source} to ${destination}`,
-            },
-        ]
-    }
-
-    private async moveFile(source: string, destination: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        await this.copyFile(source, destination)
-
-        await this.deleteFile(source)
-
-        return [
-            {
-                type: 'text',
-                text: `Successfully moved ${source} to ${destination}`,
-            },
-        ]
-    }
-
-    private async getFileInfo(path: string): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        try {
-            const fileHandle = await this.getFileHandle(path)
-            const file = await fileHandle.getFile()
-
-            const info = [
-                `File: ${path}`,
-                `Name: ${file.name}`,
-                `Size: ${this.formatBytes(file.size)}`,
-                `Type: ${file.type || 'Unknown'}`,
-                `Last Modified: ${new Date(file.lastModified).toLocaleString()}`,
-            ]
-
-            return [
-                {
-                    type: 'text',
-                    text: info.join('\n'),
-                },
-            ]
-        } catch {
-            try {
-                const dirHandle = await this.getDirectoryHandle(path)
-                let fileCount = 0
-                let dirCount = 0
-
-                for await (const [, handle] of dirHandle.entries()) {
-                    if (handle.kind === 'file') fileCount++
-                    else dirCount++
-                }
-
-                const info = [`Directory: ${path}`, `Files: ${fileCount}`, `Subdirectories: ${dirCount}`]
-
-                return [
-                    {
-                        type: 'text',
-                        text: info.join('\n'),
-                    },
-                ]
-            } catch {
-                return [
-                    {
-                        type: 'text',
-                        text: `Path not found: ${path}`,
-                    },
-                ]
-            }
-        }
-    }
-
-    private formatBytes(bytes: number): string {
-        if (bytes === 0) return '0 Bytes'
-        const k = 1024
-        const sizes = ['Bytes', 'KB', 'MB', 'GB']
-        const i = Math.floor(Math.log(bytes) / Math.log(k))
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-    }
-
-    private async findDuplicates(path: string, byContent: boolean): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        const searchDir = path ? await this.getDirectoryHandle(path) : this.directoryHandle
-        const files: { path: string; name: string; content?: string; hash?: string }[] = []
-
-        await this.collectFiles(searchDir, '', files)
-
+        let key = name
         if (byContent) {
-            const hashMap = new Map<string, string[]>()
-
-            for (const file of files) {
-                try {
-                    const fileHandle = await this.getFileHandle(file.path)
-                    const fileObj = await fileHandle.getFile()
-                    const arrayBuffer = await fileObj.arrayBuffer()
-                    const hash = await this.generateHash(arrayBuffer)
-
-                    if (!hashMap.has(hash)) {
-                        hashMap.set(hash, [])
-                    }
-                    hashMap.get(hash)!.push(file.path)
-                } catch {
-                    // Unreadable files don't abort the duplicate scan.
-                }
-            }
-
-            const duplicates: string[] = []
-            for (const paths of hashMap.values()) {
-                if (paths.length > 1) {
-                    duplicates.push(`Duplicate content (${paths.length} files):`)
-                    paths.forEach(p => duplicates.push(`  ${p}`))
-                    duplicates.push('')
-                }
-            }
-
-            return [
-                {
-                    type: 'text',
-                    text: duplicates.length > 0 ? duplicates.join('\n') : 'No duplicate files found by content',
-                },
-            ]
-        } else {
-            const nameMap = new Map<string, string[]>()
-
-            for (const file of files) {
-                if (!nameMap.has(file.name)) {
-                    nameMap.set(file.name, [])
-                }
-                nameMap.get(file.name)!.push(file.path)
-            }
-
-            const duplicates: string[] = []
-            for (const [name, paths] of nameMap) {
-                if (paths.length > 1) {
-                    duplicates.push(`Duplicate name "${name}" (${paths.length} files):`)
-                    paths.forEach(p => duplicates.push(`  ${p}`))
-                    duplicates.push('')
-                }
-            }
-
-            return [
-                {
-                    type: 'text',
-                    text: duplicates.length > 0 ? duplicates.join('\n') : 'No duplicate files found by name',
-                },
-            ]
+          try {
+            key = await sha256Hex(new Uint8Array(await (await handle.getFile()).arrayBuffer()))
+          } catch {
+            continue
+          }
         }
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key)!.push(path)
+      }
     }
-
-    private async collectFiles(
-        dirHandle: FileSystemDirectoryHandle,
-        currentPath: string,
-        files: { path: string; name: string }[],
-    ): Promise<void> {
-        for await (const [name, handle] of dirHandle.entries()) {
-            const fullPath = currentPath ? `${currentPath}/${name}` : name
-
-            if (handle.kind === 'file') {
-                files.push({ path: fullPath, name })
-            } else if (handle.kind === 'directory') {
-                await this.collectFiles(handle, fullPath, files)
-            }
-        }
+    await collect(searchDir, '')
+    const duplicates: string[] = []
+    for (const [key, paths] of groups) {
+      if (paths.length < 2) continue
+      const label = byContent ? 'content' : `name "${key}"`
+      duplicates.push(`Duplicate ${label} (${paths.length} files):`)
+      for (const path of paths) duplicates.push(`  ${path}`)
+      duplicates.push('')
     }
-
-    private async generateHash(buffer: ArrayBuffer): Promise<string> {
-        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer)
-        const hashArray = Array.from(new Uint8Array(hashBuffer))
-        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+    return textResult(duplicates.join('\n') || `No duplicate files found by ${byContent ? 'content' : 'name'}`)
+  }
+  private async getTreeView(path: string, maxDepth: number, showHidden: boolean): Promise<RPCToolCallContent[]> {
+    if (!this.directoryHandle) return directoryUnavailable()
+    const searchDir = path ? await this.getDirectoryHandle(path) : this.directoryHandle
+    const tree: string[] = []
+    await this.buildTree(searchDir, '', maxDepth, showHidden, tree)
+    return textResult(tree.length > 0 ? tree.join('\n') : 'Empty directory')
+  }
+  private async buildTree(
+    dirHandle: FileSystemDirectoryHandle,
+    prefix: string,
+    maxDepth: number,
+    showHidden: boolean,
+    tree: string[],
+  ): Promise<void> {
+    if (maxDepth <= 0) return
+    const entries: [string, FileSystemHandle][] = []
+    for await (const entry of dirHandle.entries()) {
+      entries.push(entry)
     }
-
-    private async getTreeView(path: string, maxDepth: number, showHidden: boolean): Promise<RPCToolCallContent[]> {
-        if (!this.directoryHandle) {
-            return [
-                {
-                    type: 'text',
-                    text: 'No directory available. Directory selection may have been cancelled or failed.',
-                },
-            ]
-        }
-
-        const searchDir = path ? await this.getDirectoryHandle(path) : this.directoryHandle
-        const tree: string[] = []
-
-        await this.buildTree(searchDir, '', maxDepth, showHidden, tree)
-
-        return [
-            {
-                type: 'text',
-                text: tree.length > 0 ? tree.join('\n') : 'Empty directory',
-            },
-        ]
+    const filteredEntries = showHidden ? entries : entries.filter(([name]) => !name.startsWith('.'))
+    filteredEntries.sort(([nameA, handleA], [nameB, handleB]) => {
+      if (handleA.kind !== handleB.kind) return handleA.kind === 'directory' ? -1 : 1
+      return nameA.localeCompare(nameB)
+    })
+    for (let i = 0; i < filteredEntries.length; i++) {
+      const [name, handle] = filteredEntries[i]
+      const isLast = i === filteredEntries.length - 1
+      const connector = isLast ? '└── ' : '├── '
+      const icon = handle.kind === 'directory' ? '📁 ' : '📄 '
+      tree.push(`${prefix}${connector}${icon}${name}`)
+      if (handle.kind === 'directory') {
+        const newPrefix = prefix + (isLast ? '    ' : '│   ')
+        await this.buildTree(handle as FileSystemDirectoryHandle, newPrefix, maxDepth - 1, showHidden, tree)
+      }
     }
-
-    private async buildTree(
-        dirHandle: FileSystemDirectoryHandle,
-        prefix: string,
-        maxDepth: number,
-        showHidden: boolean,
-        tree: string[],
-    ): Promise<void> {
-        if (maxDepth <= 0) return
-
-        const entries: [string, FileSystemHandle][] = []
-        for await (const entry of dirHandle.entries()) {
-            entries.push(entry)
-        }
-
-        const filteredEntries = showHidden ? entries : entries.filter(([name]) => !name.startsWith('.'))
-
-        filteredEntries.sort(([nameA, handleA], [nameB, handleB]) => {
-            if (handleA.kind !== handleB.kind) {
-                return handleA.kind === 'directory' ? -1 : 1
-            }
-            return nameA.localeCompare(nameB)
-        })
-
-        for (let i = 0; i < filteredEntries.length; i++) {
-            const [name, handle] = filteredEntries[i]
-            const isLast = i === filteredEntries.length - 1
-            const connector = isLast ? '└── ' : '├── '
-            const icon = handle.kind === 'directory' ? '📁 ' : '📄 '
-
-            tree.push(`${prefix}${connector}${icon}${name}`)
-
-            if (handle.kind === 'directory') {
-                const newPrefix = prefix + (isLast ? '    ' : '│   ')
-                await this.buildTree(handle as FileSystemDirectoryHandle, newPrefix, maxDepth - 1, showHidden, tree)
-            }
-        }
-    }
+  }
 }

@@ -105,13 +105,6 @@ pnpm runserver
 
 這些偵錯指令會設定 Node 的 `NODE_DEBUG=pocketrisu`。也可不重新建置，直接使用 `NODE_DEBUG=pocketrisu pnpm runserver` 為已建置的應用程式啟用日誌。
 
-開發面板需另外啟用。在瀏覽器 console 執行：
-
-```js
-localStorage.setItem('risu-dev-panel', '1')
-location.reload()
-```
-
 ### 本機字型
 
 儲存庫不包含字型檔案。若要加入有使用權的字型：

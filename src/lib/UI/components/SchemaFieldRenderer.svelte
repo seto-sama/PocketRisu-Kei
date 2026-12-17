@@ -1,423 +1,398 @@
 <script lang="ts">
-    import type { ModelPreset, RegistryFieldSchema, RegistryUiField } from 'src/ts/preset/types'
-    import { language } from 'src/lang'
-    import { localizeDescription, localizeRegistryText } from 'src/ts/preset/registry/i18n'
-    import { XIcon } from '@lucide/svelte'
-    import Input from './Input.svelte'
-    import SecretInput from './SecretInput.svelte'
-    import CredentialField from 'src/lib/Setting/Pages/Model/CredentialField.svelte'
-    import Textarea from './Textarea.svelte'
-    import NumberInput from './NumberInput.svelte'
-    import Slider from './Slider.svelte'
-    import Select from './Select.svelte'
-    import SelectOption from './SelectOption.svelte'
-    import Switch from './Switch.svelte'
+  import type { ModelPreset, RegistryFieldSchema, RegistryUiField } from 'src/ts/preset/types'
+  import { language } from 'src/lang'
+  import { localizeDescription, localizeRegistryText } from 'src/ts/preset/registry/i18n'
+  import { XIcon } from '@lucide/svelte'
+  import Input from './Input.svelte'
+  import SecretInput from './SecretInput.svelte'
+  import CredentialField from 'src/lib/Setting/Pages/Model/CredentialField.svelte'
+  import Textarea from './Textarea.svelte'
+  import NumberInput from './NumberInput.svelte'
+  import Slider from './Slider.svelte'
+  import Select from './Select.svelte'
+  import SelectOption from './SelectOption.svelte'
+  import Switch from './Switch.svelte'
 
-    interface Props {
-        schemaField: RegistryFieldSchema
-        uiField: RegistryUiField
-        userValues: Record<string, unknown>
-        preset?: ModelPreset
+  interface Props {
+    schemaField: RegistryFieldSchema
+    uiField: RegistryUiField
+    userValues: Record<string, unknown>
+    preset?: ModelPreset
+  }
+  let { schemaField, uiField, userValues = $bindable(), preset }: Props = $props()
+  const fieldKey = $derived(schemaField.key)
+  const isAuthField = $derived(schemaField.mapsTo?.target === 'auth')
+  const resetableWidgets = new Set(['text', 'secret', 'number-input', 'slider', 'select', 'segmented', 'combobox'])
+  const compactRowWidgets = new Set(['text', 'secret', 'number-input', 'select', 'segmented', 'combobox'])
+  // Textarea widgets clear directly; reserve reset buttons for optional scalar values.
+  const showReset = $derived(
+    !schemaField.required && userValues[fieldKey] !== undefined && resetableWidgets.has(uiField.widget),
+  )
+
+  function resetField() {
+    userValues[fieldKey] = undefined
+  }
+
+  function languageString(source: object, key?: string): string | undefined {
+    if (!key) return undefined
+    const value = (source as Record<string, unknown>)[key]
+    return typeof value === 'string' ? value : undefined
+  }
+
+  // Literal registry text supports remote and user profiles without app language keys.
+  const localizedLabel = $derived(
+    languageString(language, schemaField.labelKey) ?? localizeRegistryText(schemaField.label, schemaField.labelI18n),
+  )
+  const localizedDescription = $derived(
+    languageString(language.help, schemaField.helpKey) ?? localizeDescription(schemaField),
+  )
+  const sliderMin = $derived(schemaField.min ?? 0)
+  const sliderStep = $derived(schemaField.step ?? 1)
+  const sliderEnabled = $derived(
+    typeof userValues[fieldKey] === 'number' && Number.isFinite(userValues[fieldKey] as number),
+  )
+
+  function readDisableableSlider(): number {
+    const value = userValues[fieldKey]
+    return typeof value === 'number' && Number.isFinite(value) ? value : sliderMin
+  }
+
+  function writeDisableableSlider(value: number) {
+    userValues[fieldKey] = value < sliderMin ? undefined : value
+  }
+
+  function setSliderEnabled(enabled: boolean) {
+    const defaultValue = schemaField.default
+    const enabledValue = typeof defaultValue === 'number' && Number.isFinite(defaultValue) ? defaultValue : sliderMin
+    userValues[fieldKey] = enabled ? enabledValue : undefined
+  }
+  let stringArrayText = $state('')
+  let stringArrayInitialized = $state(false)
+  $effect(() => {
+    if (uiField.widget !== 'string-array') return
+    if (stringArrayInitialized) return
+    const v = userValues[fieldKey]
+    stringArrayText = Array.isArray(v) ? v.join('\n') : ''
+    stringArrayInitialized = true
+  })
+  $effect(() => {
+    if (uiField.widget !== 'string-array') return
+    if (!stringArrayInitialized) return
+    const lines = stringArrayText
+      .split('\n')
+      .map(s => s.trim())
+      .filter(Boolean)
+    userValues[fieldKey] = lines.length === 0 ? undefined : lines
+  })
+
+  // Native datalist taps fail on mobile and can crash Samsung Internet.
+  // Raw model IDs keep preview and date suffixes visible.
+  const comboOptions = $derived(
+    uiField.widget === 'combobox' ? (schemaField.enum ?? []).filter(Boolean).map(o => String(o.value)) : [],
+  )
+  // Derive the dropdown from the text value to avoid a second source of truth.
+  let comboPick = $derived.by(() => {
+    if (uiField.widget !== 'combobox') return ''
+    const current = String(userValues[fieldKey] ?? '')
+    return comboOptions.includes(current) ? current : ''
+  })
+  function comboSelect(picked: string) {
+    // Empty means placeholder; clear through the text field or reset button.
+    if (picked) userValues[fieldKey] = picked
+  }
+  let jsonText = $state('')
+  let jsonError = $state<string | null>(null)
+  let jsonInitialized = $state(false)
+  $effect(() => {
+    if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
+    if (jsonInitialized) return
+    const v = userValues[fieldKey]
+    try {
+      jsonText = v === undefined || v === null ? '' : JSON.stringify(v, null, 2)
+    } catch {
+      jsonText = ''
     }
-
-    let { schemaField, uiField, userValues = $bindable(), preset }: Props = $props()
-
-    const fieldKey = $derived(schemaField.key)
-    const isAuthField = $derived(schemaField.mapsTo?.target === 'auth')
-
-    const resetableWidgets = new Set(['text', 'secret', 'number-input', 'slider', 'select', 'segmented', 'combobox'])
-    const compactRowWidgets = new Set(['text', 'secret', 'number-input', 'select', 'segmented', 'combobox'])
-    // Textarea widgets clear directly; reserve reset buttons for optional scalar values.
-    const showReset = $derived(
-        !schemaField.required && userValues[fieldKey] !== undefined && resetableWidgets.has(uiField.widget),
-    )
-
-    function resetField() {
-        userValues[fieldKey] = undefined
+    jsonInitialized = true
+  })
+  $effect(() => {
+    if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
+    if (!jsonInitialized) return
+    if (jsonText.trim() === '') {
+      userValues[fieldKey] = undefined
+      jsonError = null
+      return
     }
-
-    function languageString(source: object, key?: string): string | undefined {
-        if (!key) return undefined
-        const value = (source as Record<string, unknown>)[key]
-        return typeof value === 'string' ? value : undefined
+    try {
+      userValues[fieldKey] = JSON.parse(jsonText)
+      jsonError = null
+    } catch (e) {
+      jsonError = e instanceof Error ? e.message : String(e)
     }
-
-    // Literal registry text supports remote and user profiles without app language keys.
-    const localizedLabel = $derived(
-        languageString(language, schemaField.labelKey) ??
-            localizeRegistryText(schemaField.label, schemaField.labelI18n),
-    )
-    const localizedDescription = $derived(
-        languageString(language.help, schemaField.helpKey) ?? localizeDescription(schemaField),
-    )
-    const sliderMin = $derived(schemaField.min ?? 0)
-    const sliderStep = $derived(schemaField.step ?? 1)
-    const sliderEnabled = $derived(
-        typeof userValues[fieldKey] === 'number' && Number.isFinite(userValues[fieldKey] as number),
-    )
-
-    function readDisableableSlider(): number {
-        const value = userValues[fieldKey]
-        return typeof value === 'number' && Number.isFinite(value) ? value : sliderMin
-    }
-
-    function writeDisableableSlider(value: number) {
-        userValues[fieldKey] = value < sliderMin ? undefined : value
-    }
-
-    function setSliderEnabled(enabled: boolean) {
-        const defaultValue = schemaField.default
-        const enabledValue =
-            typeof defaultValue === 'number' && Number.isFinite(defaultValue) ? defaultValue : sliderMin
-        userValues[fieldKey] = enabled ? enabledValue : undefined
-    }
-
-    let stringArrayText = $state('')
-    let stringArrayInitialized = $state(false)
-
-    $effect(() => {
-        if (uiField.widget !== 'string-array') return
-        if (stringArrayInitialized) return
-        const v = userValues[fieldKey]
-        stringArrayText = Array.isArray(v) ? v.join('\n') : ''
-        stringArrayInitialized = true
-    })
-
-    $effect(() => {
-        if (uiField.widget !== 'string-array') return
-        if (!stringArrayInitialized) return
-        const lines = stringArrayText
-            .split('\n')
-            .map(s => s.trim())
-            .filter(Boolean)
-        userValues[fieldKey] = lines.length === 0 ? undefined : lines
-    })
-
-    // Native datalist taps fail on mobile and can crash Samsung Internet.
-    // Raw model IDs keep preview and date suffixes visible.
-    const comboOptions = $derived(
-        uiField.widget === 'combobox' ? (schemaField.enum ?? []).filter(Boolean).map(o => String(o.value)) : [],
-    )
-    // Derive the dropdown from the text value to avoid a second source of truth.
-    let comboPick = $derived.by(() => {
-        if (uiField.widget !== 'combobox') return ''
-        const current = String(userValues[fieldKey] ?? '')
-        return comboOptions.includes(current) ? current : ''
-    })
-    function comboSelect(picked: string) {
-        // Empty means placeholder; clear through the text field or reset button.
-        if (picked) userValues[fieldKey] = picked
-    }
-
-    let jsonText = $state('')
-    let jsonError = $state<string | null>(null)
-    let jsonInitialized = $state(false)
-
-    $effect(() => {
-        if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
-        if (jsonInitialized) return
-        const v = userValues[fieldKey]
-        try {
-            jsonText = v === undefined || v === null ? '' : JSON.stringify(v, null, 2)
-        } catch {
-            jsonText = ''
-        }
-        jsonInitialized = true
-    })
-
-    $effect(() => {
-        if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
-        if (!jsonInitialized) return
-        if (jsonText.trim() === '') {
-            userValues[fieldKey] = undefined
-            jsonError = null
-            return
-        }
-        try {
-            userValues[fieldKey] = JSON.parse(jsonText)
-            jsonError = null
-        } catch (e) {
-            jsonError = e instanceof Error ? e.message : String(e)
-        }
-    })
+  })
 </script>
 
 {#if isAuthField && preset}
-    <CredentialField {preset} {schemaField} {uiField} bind:userValues />
+  <CredentialField {preset} {schemaField} {uiField} bind:userValues />
 {:else if uiField.widget === 'toggle'}
-    <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-        <div class="flex flex-col min-w-0">
-            <span class="text-sm text-maintext">
-                {localizedLabel}
-                {#if schemaField.required}<span class="text-danger">*</span>{/if}
-            </span>
-            {#if localizedDescription}
-                <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-            {/if}
-        </div>
-        <Switch
-            checked={userValues[fieldKey] === true}
-            ariaLabel={localizedLabel}
-            onCheckedChange={checked => {
-                userValues[fieldKey] = checked
-            }}
-        />
+  <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
+    <div class="flex flex-col min-w-0">
+      <span class="text-sm text-maintext">
+        {localizedLabel}
+        {#if schemaField.required}<span class="text-danger">*</span>{/if}
+      </span>
+      {#if localizedDescription}
+        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
+      {/if}
     </div>
+    <Switch
+      checked={userValues[fieldKey] === true}
+      ariaLabel={localizedLabel}
+      onCheckedChange={checked => {
+        userValues[fieldKey] = checked
+      }}
+    />
+  </div>
 {:else if uiField.widget === 'slider' && uiField.layout === 'row'}
-    <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-        <div class="flex flex-col min-w-0">
-            <span class="text-sm text-maintext">
-                {localizedLabel}
-                {#if schemaField.required}<span class="text-danger">*</span>{/if}
-            </span>
-            {#if localizedDescription}
-                <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-            {/if}
-        </div>
-        <div class="flex shrink-0 items-center">
-            {#if !uiField.disableable || sliderEnabled}
-                <div class="w-(--risu-control-width)">
-                    {#if uiField.disableable}
-                        <Slider
-                            bind:value={readDisableableSlider, writeDisableableSlider}
-                            min={sliderMin - sliderStep}
-                            max={schemaField.max ?? 100}
-                            step={sliderStep}
-                            fixed={uiField.fixed}
-                            inputWidth="w-16"
-                            placeholder={uiField.placeholder}
-                        />
-                    {:else}
-                        <Slider
-                            bind:value={userValues[fieldKey] as number}
-                            min={sliderMin}
-                            max={schemaField.max ?? 100}
-                            step={sliderStep}
-                            fixed={uiField.fixed}
-                            inputWidth="w-16"
-                            placeholder={uiField.placeholder}
-                        />
-                    {/if}
-                </div>
-            {:else}
-                <Switch checked={false} ariaLabel={localizedLabel} onCheckedChange={setSliderEnabled} />
-            {/if}
-        </div>
+  <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
+    <div class="flex flex-col min-w-0">
+      <span class="text-sm text-maintext">
+        {localizedLabel}
+        {#if schemaField.required}<span class="text-danger">*</span>{/if}
+      </span>
+      {#if localizedDescription}
+        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
+      {/if}
     </div>
-{:else if uiField.layout === 'row' && (uiField.widget === 'textarea' || uiField.widget === 'string-array')}
-    <div class="py-3 border-t border-darkborderc">
-        <span class="text-sm text-maintext">
-            {localizedLabel}
-            {#if schemaField.required}<span class="text-danger">*</span>{/if}
-        </span>
-        {#if localizedDescription}
-            <p class="text-xs text-subtext mt-0.5">{localizedDescription}</p>
-        {/if}
-        {#if uiField.widget === 'textarea'}
-            <Textarea
-                commitMode="debounce"
-                className="mt-2"
-                bind:value={userValues[fieldKey] as string}
-                placeholder={uiField.placeholder ?? ''}
-                popupTitle={localizedLabel}
-                fullwidth
-                autocomplete="off"
-                height="default"
-            />
-        {:else}
-            <Textarea
-                commitMode="debounce"
-                className="mt-2"
-                bind:value={stringArrayText}
-                placeholder={uiField.placeholder ?? ''}
-                popupTitle={localizedLabel}
-                fullwidth
-                autocomplete="off"
-                height="default"
-            />
-        {/if}
-    </div>
-{:else if uiField.layout === 'row' && compactRowWidgets.has(uiField.widget)}
-    <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-        <div class="flex flex-col min-w-0">
-            <span class="text-sm text-maintext">
-                {localizedLabel}
-                {#if schemaField.required}<span class="text-danger">*</span>{/if}
-            </span>
-            {#if localizedDescription}
-                <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-            {/if}
-        </div>
-        <div class="w-(--risu-control-width) shrink-0">
-            {#if uiField.widget === 'text'}
-                <Input
-                    commitMode="blur"
-                    className="h-8 w-(--risu-control-width) text-sm"
-                    size="sm"
-                    bind:value={userValues[fieldKey] as string}
-                    placeholder={uiField.placeholder ?? ''}
-                />
-            {:else if uiField.widget === 'secret'}
-                <SecretInput
-                    size="sm"
-                    className="py-0"
-                    bind:value={userValues[fieldKey] as string}
-                    placeholder={uiField.placeholder ?? ''}
-                    fullwidth
-                />
-            {:else if uiField.widget === 'number-input'}
-                <NumberInput
-                    className="w-(--risu-control-width) text-sm"
-                    size="sm"
-                    bind:value={userValues[fieldKey] as number}
-                    min={schemaField.min}
-                    max={schemaField.max}
-                />
-            {:else if uiField.widget === 'select' || uiField.widget === 'segmented'}
-                <Select className="w-(--risu-control-width)" size="sm" bind:value={userValues[fieldKey] as string}>
-                    {#if !schemaField.required}
-                        <SelectOption value="">{language.disabled}</SelectOption>
-                    {/if}
-                    {#each (schemaField.enum ?? []).filter(Boolean) as opt}
-                        <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
-                    {/each}
-                </Select>
-            {:else if uiField.widget === 'combobox'}
-                <Input
-                    commitMode="blur"
-                    className="h-8 w-(--risu-control-width) text-sm"
-                    size="sm"
-                    bind:value={userValues[fieldKey] as string}
-                    placeholder={uiField.placeholder ?? ''}
-                />
-                {#if comboOptions.length > 0}
-                    <Select
-                        className="w-(--risu-control-width) mt-1"
-                        size="sm"
-                        bind:value={comboPick}
-                        onchange={e => comboSelect(String(e.currentTarget.value))}
-                    >
-                        <SelectOption value="">{language.modelPresetPickSuggestion}</SelectOption>
-                        {#each comboOptions as opt}
-                            <SelectOption value={opt}>{opt}</SelectOption>
-                        {/each}
-                    </Select>
-                {/if}
-            {/if}
-        </div>
-    </div>
-{:else}
-    <div class="flex flex-col gap-1">
-        <div class="flex items-center justify-between gap-2">
-            <span class="text-sm text-maintext flex items-center gap-1">
-                {localizedLabel}
-                {#if schemaField.required}<span class="text-danger">*</span>{/if}
-            </span>
-            {#if showReset}
-                <button
-                    type="button"
-                    class="text-subtext risu-interactive-danger transition-colors flex items-center gap-1 text-xs"
-                    title={language.reset}
-                    onclick={resetField}
-                >
-                    <XIcon size={12} />
-                    <span>{language.reset}</span>
-                </button>
-            {/if}
-        </div>
-        {#if localizedDescription}
-            <span class="text-xs text-subtext">{localizedDescription}</span>
-        {/if}
-
-        {#if uiField.widget === 'text'}
-            <Input
-                commitMode="blur"
-                bind:value={userValues[fieldKey] as string}
-                placeholder={uiField.placeholder ?? ''}
-                fullwidth
-            />
-        {:else if uiField.widget === 'secret'}
-            <SecretInput
-                bind:value={userValues[fieldKey] as string}
-                placeholder={uiField.placeholder ?? ''}
-                fullwidth
-            />
-        {:else if uiField.widget === 'textarea'}
-            <Textarea
-                commitMode="debounce"
-                bind:value={userValues[fieldKey] as string}
-                placeholder={uiField.placeholder ?? ''}
-                popupTitle={localizedLabel}
-                fullwidth
-                autocomplete="off"
-                height="24"
-            />
-        {:else if uiField.widget === 'number-input'}
-            <NumberInput
-                bind:value={userValues[fieldKey] as number}
-                min={schemaField.min}
-                max={schemaField.max}
-                fullwidth
-            />
-        {:else if uiField.widget === 'slider'}
+    <div class="flex shrink-0 items-center">
+      {#if !uiField.disableable || sliderEnabled}
+        <div class="w-(--risu-control-width)">
+          {#if uiField.disableable}
             <Slider
-                bind:value={userValues[fieldKey] as number}
-                min={schemaField.min ?? 0}
-                max={schemaField.max ?? 100}
-                step={schemaField.step ?? 1}
-                fixed={uiField.fixed}
-                placeholder={uiField.placeholder}
+              bind:value={readDisableableSlider, writeDisableableSlider}
+              min={sliderMin - sliderStep}
+              max={schemaField.max ?? 100}
+              step={sliderStep}
+              fixed={uiField.fixed}
+              inputWidth="w-16"
+              placeholder={uiField.placeholder}
             />
-        {:else if uiField.widget === 'select'}
-            <Select bind:value={userValues[fieldKey] as string}>
-                {#each (schemaField.enum ?? []).filter(Boolean) as opt}
-                    <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
-                {/each}
-            </Select>
-        {:else if uiField.widget === 'segmented'}
-            <Select bind:value={userValues[fieldKey] as string}>
-                {#each (schemaField.enum ?? []).filter(Boolean) as opt}
-                    <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
-                {/each}
-            </Select>
-        {:else if uiField.widget === 'combobox'}
-            <input
-                type="text"
-                class="risu-field-border bg-darkbg rounded-md px-2.5 py-2 text-maintext"
-                bind:value={userValues[fieldKey] as string}
-                placeholder={uiField.placeholder ?? ''}
+          {:else}
+            <Slider
+              bind:value={userValues[fieldKey] as number}
+              min={sliderMin}
+              max={schemaField.max ?? 100}
+              step={sliderStep}
+              fixed={uiField.fixed}
+              inputWidth="w-16"
+              placeholder={uiField.placeholder}
             />
-            {#if comboOptions.length > 0}
-                <Select bind:value={comboPick} onchange={e => comboSelect(e.currentTarget.value)}>
-                    <SelectOption value="">{language.modelPresetPickSuggestion}</SelectOption>
-                    {#each comboOptions as opt}
-                        <SelectOption value={opt}>{opt}</SelectOption>
-                    {/each}
-                </Select>
-            {/if}
-        {:else if uiField.widget === 'string-array'}
-            <Textarea
-                commitMode="debounce"
-                bind:value={stringArrayText}
-                placeholder={uiField.placeholder ?? ''}
-                popupTitle={localizedLabel}
-                fullwidth
-                autocomplete="off"
-                height="default"
-            />
-        {:else if uiField.widget === 'json' || uiField.widget === 'key-value'}
-            <Textarea
-                commitMode="debounce"
-                bind:value={jsonText}
-                placeholder={uiField.placeholder ?? '{}'}
-                popupTitle={localizedLabel}
-                fullwidth
-                autocomplete="off"
-                height="32"
-            />
-            {#if jsonError}
-                <span class="text-xs text-danger">{jsonError}</span>
-            {/if}
-        {/if}
+          {/if}
+        </div>
+      {:else}
+        <Switch checked={false} ariaLabel={localizedLabel} onCheckedChange={setSliderEnabled} />
+      {/if}
     </div>
+  </div>
+{:else if uiField.layout === 'row' && (uiField.widget === 'textarea' || uiField.widget === 'string-array')}
+  <div class="py-3 border-t border-darkborderc">
+    <span class="text-sm text-maintext">
+      {localizedLabel}
+      {#if schemaField.required}<span class="text-danger">*</span>{/if}
+    </span>
+    {#if localizedDescription}
+      <p class="text-xs text-subtext mt-0.5">{localizedDescription}</p>
+    {/if}
+    {#if uiField.widget === 'textarea'}
+      <Textarea
+        commitMode="debounce"
+        className="mt-2"
+        bind:value={userValues[fieldKey] as string}
+        placeholder={uiField.placeholder ?? ''}
+        popupTitle={localizedLabel}
+        fullwidth
+        height="default"
+      />
+    {:else}
+      <Textarea
+        commitMode="debounce"
+        className="mt-2"
+        bind:value={stringArrayText}
+        placeholder={uiField.placeholder ?? ''}
+        popupTitle={localizedLabel}
+        fullwidth
+        height="default"
+      />
+    {/if}
+  </div>
+{:else if uiField.layout === 'row' && compactRowWidgets.has(uiField.widget)}
+  <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
+    <div class="flex flex-col min-w-0">
+      <span class="text-sm text-maintext">
+        {localizedLabel}
+        {#if schemaField.required}<span class="text-danger">*</span>{/if}
+      </span>
+      {#if localizedDescription}
+        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
+      {/if}
+    </div>
+    <div class="w-(--risu-control-width) shrink-0">
+      {#if uiField.widget === 'text'}
+        <Input
+          commitMode="blur"
+          className="h-8 w-(--risu-control-width) text-sm"
+          size="sm"
+          bind:value={userValues[fieldKey] as string}
+          placeholder={uiField.placeholder ?? ''}
+        />
+      {:else if uiField.widget === 'secret'}
+        <SecretInput
+          size="sm"
+          className="py-0"
+          bind:value={userValues[fieldKey] as string}
+          placeholder={uiField.placeholder ?? ''}
+          fullwidth
+        />
+      {:else if uiField.widget === 'number-input'}
+        <NumberInput
+          className="w-(--risu-control-width) text-sm"
+          size="sm"
+          bind:value={userValues[fieldKey] as number}
+          min={schemaField.min}
+          max={schemaField.max}
+        />
+      {:else if uiField.widget === 'select' || uiField.widget === 'segmented'}
+        <Select className="w-(--risu-control-width)" size="sm" bind:value={userValues[fieldKey] as string}>
+          {#if !schemaField.required}
+            <SelectOption value="">{language.disabled}</SelectOption>
+          {/if}
+          {#each (schemaField.enum ?? []).filter(Boolean) as opt}
+            <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
+          {/each}
+        </Select>
+      {:else if uiField.widget === 'combobox'}
+        <Input
+          commitMode="blur"
+          className="h-8 w-(--risu-control-width) text-sm"
+          size="sm"
+          bind:value={userValues[fieldKey] as string}
+          placeholder={uiField.placeholder ?? ''}
+        />
+        {#if comboOptions.length > 0}
+          <Select
+            className="w-(--risu-control-width) mt-1"
+            size="sm"
+            bind:value={comboPick}
+            onchange={e => comboSelect(String(e.currentTarget.value))}
+          >
+            <SelectOption value="">{language.modelPresetPickSuggestion}</SelectOption>
+            {#each comboOptions as opt}
+              <SelectOption value={opt}>{opt}</SelectOption>
+            {/each}
+          </Select>
+        {/if}
+      {/if}
+    </div>
+  </div>
+{:else}
+  <div class="flex flex-col gap-1">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-sm text-maintext flex items-center gap-1">
+        {localizedLabel}
+        {#if schemaField.required}<span class="text-danger">*</span>{/if}
+      </span>
+      {#if showReset}
+        <button
+          type="button"
+          class="text-subtext risu-interactive-danger transition-colors flex items-center gap-1 text-xs"
+          title={language.reset}
+          onclick={resetField}
+        >
+          <XIcon size={12} />
+          <span>{language.reset}</span>
+        </button>
+      {/if}
+    </div>
+    {#if localizedDescription}
+      <span class="text-xs text-subtext">{localizedDescription}</span>
+    {/if}
+
+    {#if uiField.widget === 'text'}
+      <Input
+        commitMode="blur"
+        bind:value={userValues[fieldKey] as string}
+        placeholder={uiField.placeholder ?? ''}
+        fullwidth
+      />
+    {:else if uiField.widget === 'secret'}
+      <SecretInput bind:value={userValues[fieldKey] as string} placeholder={uiField.placeholder ?? ''} fullwidth />
+    {:else if uiField.widget === 'textarea'}
+      <Textarea
+        commitMode="debounce"
+        bind:value={userValues[fieldKey] as string}
+        placeholder={uiField.placeholder ?? ''}
+        popupTitle={localizedLabel}
+        fullwidth
+        height="24"
+      />
+    {:else if uiField.widget === 'number-input'}
+      <NumberInput bind:value={userValues[fieldKey] as number} min={schemaField.min} max={schemaField.max} fullwidth />
+    {:else if uiField.widget === 'slider'}
+      <Slider
+        bind:value={userValues[fieldKey] as number}
+        min={schemaField.min ?? 0}
+        max={schemaField.max ?? 100}
+        step={schemaField.step ?? 1}
+        fixed={uiField.fixed}
+        placeholder={uiField.placeholder}
+      />
+    {:else if uiField.widget === 'select'}
+      <Select bind:value={userValues[fieldKey] as string}>
+        {#each (schemaField.enum ?? []).filter(Boolean) as opt}
+          <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
+        {/each}
+      </Select>
+    {:else if uiField.widget === 'segmented'}
+      <Select bind:value={userValues[fieldKey] as string}>
+        {#each (schemaField.enum ?? []).filter(Boolean) as opt}
+          <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
+        {/each}
+      </Select>
+    {:else if uiField.widget === 'combobox'}
+      <input
+        type="text"
+        class="risu-field-border bg-darkbg rounded-md px-2.5 py-2 text-maintext"
+        bind:value={userValues[fieldKey] as string}
+        placeholder={uiField.placeholder ?? ''}
+      />
+      {#if comboOptions.length > 0}
+        <Select bind:value={comboPick} onchange={e => comboSelect(e.currentTarget.value)}>
+          <SelectOption value="">{language.modelPresetPickSuggestion}</SelectOption>
+          {#each comboOptions as opt}
+            <SelectOption value={opt}>{opt}</SelectOption>
+          {/each}
+        </Select>
+      {/if}
+    {:else if uiField.widget === 'string-array'}
+      <Textarea
+        commitMode="debounce"
+        bind:value={stringArrayText}
+        placeholder={uiField.placeholder ?? ''}
+        popupTitle={localizedLabel}
+        fullwidth
+        height="default"
+      />
+    {:else if uiField.widget === 'json' || uiField.widget === 'key-value'}
+      <Textarea
+        commitMode="debounce"
+        bind:value={jsonText}
+        placeholder={uiField.placeholder ?? '{}'}
+        popupTitle={localizedLabel}
+        fullwidth
+        height="32"
+      />
+      {#if jsonError}
+        <span class="text-xs text-danger">{jsonError}</span>
+      {/if}
+    {/if}
+  </div>
 {/if}

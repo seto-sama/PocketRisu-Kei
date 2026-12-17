@@ -8,9 +8,15 @@ import { workingSaveDirArgs } from '../childScripts'
 const revenantDirectory = import.meta.dirname
 
 it('persists projected provider contexts through queue claim, request-log clearing, and restart', () => {
-    const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-contexts-'))
-    try {
-        const initial = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
+  const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-contexts-'))
+  try {
+    const initial = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          ...workingSaveDirArgs,
+          '-e',
+          `
             const path = require('node:path');
             const base = process.argv[1];
             (async () => {
@@ -119,9 +125,19 @@ it('persists projected provider contexts through queue claim, request-log cleari
                 logDatabases.systemDb.close();
                 process.stdout.write(JSON.stringify(result));
             })().catch(error => { console.error(error); process.exitCode = 1; });
-        `, revenantDirectory], { cwd: directory, encoding: 'utf8' }))
-
-        const restarted = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
+        `,
+          revenantDirectory,
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      ),
+    )
+    const restarted = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          ...workingSaveDirArgs,
+          '-e',
+          `
             const path = require('node:path');
             const base = process.argv[1];
             const contexts = require(path.join(base, '../logs/providerContexts.js'));
@@ -136,34 +152,44 @@ it('persists projected provider contexts through queue claim, request-log cleari
             const logDatabases = require(path.join(base, '../logs/logDatabases.js'));
             logDatabases.requestDb.close();
             logDatabases.systemDb.close();
-        `, revenantDirectory], { cwd: directory, encoding: 'utf8' }))
-
-        expect(initial.metadataModels).toEqual([
-            'gemini-2.5-pro', 'google/gemini-2.5-flash', 'direct/model',
-        ])
-        expect(initial.payloadAvailability).toEqual([false, false, false])
-        expect(initial.remainingRequestLogs).toBe(3)
-        expect(initial.contentWithoutMetadata).toBe('answer retained')
-        expect(initial.untrackedContexts).toEqual([])
-        expect(initial.records).toEqual([
-            {
-                responseId: 'native-response', adapterKind: 'google-gemini', model: 'gemini-2.5-pro',
-                turns: [{ geminiParts: [{ text: '', thoughtSignature: 'native-opaque-signature' }] }],
-            },
-            {
-                responseId: 'compatible-response', adapterKind: 'openai-compatible', model: 'google/gemini-2.5-flash',
-                turns: [{
-                    extraContent: { google: { thought_signature: 'compatible-opaque-signature' } },
-                    reasoningDetails: [{ type: 'reasoning.encrypted', data: 'opaque-reasoning', format: 'google-gemini-v1' }],
-                }],
-            },
-            {
-                responseId: 'direct-response', adapterKind: 'openai-compatible', model: 'direct/model',
-                turns: [{ extraContent: { google: { thought_signature: 'direct-opaque-signature' } } }],
-            },
-        ])
-        expect(restarted).toEqual(initial.records)
-    } finally {
-        rmSync(directory, { recursive: true, force: true })
-    }
+        `,
+          revenantDirectory,
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      ),
+    )
+    expect(initial.metadataModels).toEqual(['gemini-2.5-pro', 'google/gemini-2.5-flash', 'direct/model'])
+    expect(initial.payloadAvailability).toEqual([false, false, false])
+    expect(initial.remainingRequestLogs).toBe(3)
+    expect(initial.contentWithoutMetadata).toBe('answer retained')
+    expect(initial.untrackedContexts).toEqual([])
+    expect(initial.records).toEqual([
+      {
+        responseId: 'native-response',
+        adapterKind: 'google-gemini',
+        model: 'gemini-2.5-pro',
+        turns: [{ geminiParts: [{ text: '', thoughtSignature: 'native-opaque-signature' }] }],
+      },
+      {
+        responseId: 'compatible-response',
+        adapterKind: 'openai-compatible',
+        model: 'google/gemini-2.5-flash',
+        turns: [
+          {
+            extraContent: { google: { thought_signature: 'compatible-opaque-signature' } },
+            reasoningDetails: [{ type: 'reasoning.encrypted', data: 'opaque-reasoning', format: 'google-gemini-v1' }],
+          },
+        ],
+      },
+      {
+        responseId: 'direct-response',
+        adapterKind: 'openai-compatible',
+        model: 'direct/model',
+        turns: [{ extraContent: { google: { thought_signature: 'direct-opaque-signature' } } }],
+      },
+    ])
+    expect(restarted).toEqual(initial.records)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

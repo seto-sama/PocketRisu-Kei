@@ -1,1 +1,1 @@
-export * from './persistence/repository.js';
+export * from './persistence/repository.js'

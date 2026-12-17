@@ -1,15 +1,12 @@
 {
-    "id": "developer",
-    "displayName": "Developer",
-    "adapterKind": "echo",
-    "authKinds": ["none"],
-    "endpointKinds": ["static"],
-    "defaultBody": {},
-    "requestSchema": [],
-    "uiSchema": {
-        "groups": [],
-        "fields": []
-    },
-    "capabilities": [],
-    "sourceUrls": []
+  "id": "developer",
+  "displayName": "Developer",
+  "adapterKind": "echo",
+  "authKinds": ["none"],
+  "endpointKinds": ["static"],
+  "defaultBody": {},
+  "requestSchema": [],
+  "uiSchema": { "groups": [], "fields": [] },
+  "capabilities": [],
+  "sourceUrls": []
 }

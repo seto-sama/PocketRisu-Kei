@@ -1,32 +1,28 @@
 export interface RequestRetryFailure {
-    failByServerError?: boolean
-    retryAfterMs?: number
+  failByServerError?: boolean
+  retryAfterMs?: number
 }
 
 const OVERLOAD_JITTER_RATIO = 0.2
 
 export function overloadRetryBaseDelayMs(retryAttempt: number): number {
-    if (retryAttempt <= 3) return 1_000
-    if (retryAttempt <= 5) return 5_000
-    return 10_000
+  if (retryAttempt <= 3) return 1_000
+  if (retryAttempt <= 5) return 5_000
+  return 10_000
 }
 
 /** Overload jitter keeps each configured tier as a minimum delay. */
 export function requestRetryDelayMs(
-    failure: RequestRetryFailure,
-    retryAttempt: number,
-    maxRetries: number,
-    random: () => number = Math.random,
+  failure: RequestRetryFailure,
+  retryAttempt: number,
+  maxRetries: number,
+  random: () => number = Math.random,
 ): number | null {
-    const retryBudget = Number.isFinite(maxRetries) ? Math.max(0, Math.floor(maxRetries)) : 0
-    if (retryAttempt < 1 || retryAttempt > retryBudget) return null
-    if (!failure.failByServerError) return 0
-
-    if (Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs! >= 0) {
-        return Math.ceil(failure.retryAfterMs!)
-    }
-
-    const baseDelayMs = overloadRetryBaseDelayMs(retryAttempt)
-    const jitter = Math.floor(baseDelayMs * OVERLOAD_JITTER_RATIO * Math.max(0, Math.min(1, random())))
-    return baseDelayMs + jitter
+  const retryBudget = Number.isFinite(maxRetries) ? Math.max(0, Math.floor(maxRetries)) : 0
+  if (retryAttempt < 1 || retryAttempt > retryBudget) return null
+  if (!failure.failByServerError) return 0
+  if (Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs! >= 0) return Math.ceil(failure.retryAfterMs!)
+  const baseDelayMs = overloadRetryBaseDelayMs(retryAttempt)
+  const jitter = Math.floor(baseDelayMs * OVERLOAD_JITTER_RATIO * Math.max(0, Math.min(1, random())))
+  return baseDelayMs + jitter
 }

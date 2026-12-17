@@ -5,12 +5,12 @@ import { getChatPage, setChatPage, initializeChatSelection } from './storage/cha
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
 import {
-    type character,
-    getDatabase,
-    getCharacterByIndex,
-    setCharacterByIndex,
-    getCurrentChat,
-    loadTogglesFromChat,
+  type character,
+  getDatabase,
+  getCharacterByIndex,
+  setCharacterByIndex,
+  getCurrentChat,
+  loadTogglesFromChat,
 } from './storage/database.svelte'
 import { ensureChatHydrated } from './storage/chatStorage'
 import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from './alert.svelte'
@@ -20,17 +20,16 @@ import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImpo
 import { createEntityId } from 'src/ts/id'
 import { getImageType } from './media'
 import {
-    AppendableBuffer,
-    checkCharOrder,
-    hydrateSelectedChat,
-    downloadFile,
-    getFileSrc,
-    requestImmediateSave,
-    saveAsset,
+  checkCharOrder,
+  hydrateSelectedChat,
+  downloadFile,
+  getFileSrc,
+  requestImmediateSave,
+  saveAsset,
 } from './globalApi.svelte'
 import { parseMarkdownSafe } from './parser/htmlSanitize'
 import { translateHTML } from './translator/translator'
-import { PngChunk } from './pngChunk'
+import { pngTextEntries } from './media/pngText'
 import { PRODUCT_NAME } from './branding'
 import { prepareBookmarkCompatibleChats } from './bookmarks/bookmarkService.svelte'
 import { archiveCurrentCharacterIcon, emotionImageToAsset } from './characterAssets'
@@ -42,223 +41,172 @@ import { ensureCharacterDefaults } from './blankCharacter'
 const BOOKMARK_TAG_DATA_CLASS = 'bookmark-tag-data'
 
 export async function getCharImage(loc: string, type: 'plain' | 'css' | 'contain' | 'lgcss') {
-    const db = getDatabase()
-
-    if (db.hideAllImages) {
-        return '' // Callers show the same fallback as a character without an image
-    }
-
-    if (!loc || loc === '') {
-        if (type === 'css') {
-            return ''
-        }
-        return null
-    }
-    const filesrc = await getFileSrc(loc)
-    if (type === 'plain') {
-        return filesrc
-    }
-    const coverBackground = `background: url("${filesrc}");background-size: cover;background-repeat: no-repeat;`
-    if (type === 'css') {
-        return coverBackground
-    } else if (type === 'lgcss') {
-        return `${coverBackground}height: 10.66rem;`
-    } else {
-        return `background: url("${filesrc}");background-size: contain;background-repeat: no-repeat;background-position: center;`
-    }
+  const db = getDatabase()
+  if (db.hideAllImages) {
+    return '' // Callers show the same fallback as a character without an image
+  }
+  if (!loc || loc === '') {
+    if (type === 'css') return ''
+    return null
+  }
+  const filesrc = await getFileSrc(loc)
+  if (type === 'plain') return filesrc
+  const coverBackground = `background: url("${filesrc}");background-size: cover;background-repeat: no-repeat;`
+  if (type === 'css') {
+    return coverBackground
+  } else if (type === 'lgcss') {
+    return `${coverBackground}height: 10.66rem;`
+  } else {
+    return `background: url("${filesrc}");background-size: contain;background-repeat: no-repeat;background-position: center;`
+  }
 }
 
 export async function getCustomBackground(db: string) {
-    if (db.length < 2) {
-        return ''
-    } else {
-        const filesrc = await getCharImage(db, 'plain')
-        if (!filesrc) {
-            return ''
-        }
-        return `background: url("${filesrc}"); background-size: cover;`
-    }
+  if (db.length < 2) {
+    return ''
+  } else {
+    const filesrc = await getCharImage(db, 'plain')
+    if (!filesrc) return ''
+    return `background: url("${filesrc}"); background-size: cover;`
+  }
 }
 
 export async function selectCharImg(charIndex: number) {
-    const selected = await selectSingleImageFile()
-    if (!selected) {
-        return
+  const selected = await selectSingleImageFile()
+  if (!selected) return
+  const img = selected.data
+  const db = getDatabase()
+  const type = getImageType(img)
+  try {
+    if (type === 'PNG') {
+      const allowedChunk = [
+        'parameters',
+        'Comment',
+        'Title',
+        'Description',
+        'Author',
+        'Software',
+        'Source',
+        'Disclaimer',
+        'Warning',
+        'Copyright',
+      ]
+      for (const chunk of pngTextEntries(img, allowedChunk)) {
+        if (chunk.value.length > 20_000) continue
+        if (isDebugEnabled()) console.debug(chunk.key, chunk.value)
+        db.characters[charIndex].extentions ??= {}
+        db.characters[charIndex].extentions.pngExif ??= {}
+        db.characters[charIndex].extentions.pngExif[chunk.key] = chunk.value
+      }
+      if (isDebugEnabled()) console.debug(db.characters[charIndex].extentions)
     }
-    const img = selected.data
-    const db = getDatabase()
-
-    const type = getImageType(img)
-
-    try {
-        if (type === 'PNG') {
-            const gen = PngChunk.readGenerator(img)
-            const allowedChunk = [
-                'parameters',
-                'Comment',
-                'Title',
-                'Description',
-                'Author',
-                'Software',
-                'Source',
-                'Disclaimer',
-                'Warning',
-                'Copyright',
-            ]
-            for await (const chunk of gen) {
-                if (chunk instanceof AppendableBuffer) {
-                    continue
-                }
-                if (!chunk) {
-                    continue
-                }
-                if (chunk.value.length > 20_000) {
-                    continue
-                }
-                if (allowedChunk.includes(chunk.key)) {
-                    if (isDebugEnabled()) {
-                        console.debug(chunk.key, chunk.value)
-                    }
-                    db.characters[charIndex].extentions ??= {}
-                    db.characters[charIndex].extentions.pngExif ??= {}
-                    db.characters[charIndex].extentions.pngExif[chunk.key] = chunk.value
-                }
-            }
-            if (isDebugEnabled()) {
-                console.debug(db.characters[charIndex].extentions)
-            }
-        }
-    } catch (error) {
-        console.error(error)
-    }
-
-    const imgp = await saveAsset(img)
-    dumpCharImage(charIndex)
-    db.characters[charIndex].image = imgp
+  } catch (error) {
+    console.error(error)
+  }
+  const imgp = await saveAsset(img)
+  dumpCharImage(charIndex)
+  db.characters[charIndex].image = imgp
 }
 
 export function dumpCharImage(charIndex: number) {
-    const db = getDatabase()
-    const char = db.characters[charIndex] as character
-    archiveCurrentCharacterIcon(char)
-    db.characters[charIndex] = char
+  const db = getDatabase()
+  const char = db.characters[charIndex] as character
+  archiveCurrentCharacterIcon(char)
+  db.characters[charIndex] = char
 }
 
 export function changeCharImage(charIndex: number, changeIndex: number) {
-    const db = getDatabase()
-    const char = db.characters[charIndex] as character
-    const image = char.ccAssets[changeIndex].uri
-    char.ccAssets.splice(changeIndex, 1)
-    dumpCharImage(charIndex)
-    char.image = image
-    db.characters[charIndex] = char
+  const db = getDatabase()
+  const char = db.characters[charIndex] as character
+  const image = char.ccAssets[changeIndex].uri
+  char.ccAssets.splice(changeIndex, 1)
+  dumpCharImage(charIndex)
+  char.image = image
+  db.characters[charIndex] = char
 }
 
 function getCurrentExportTheme() {
-    const styles = getComputedStyle(document.documentElement)
-    const read = (token: string) => styles.getPropertyValue(token).trim()
-
-    return {
-        background: read('--risu-theme-lightbg'),
-        surface: read('--risu-theme-darkbg'),
-        text: read('--risu-theme-maintext'),
-        mutedText: read('--risu-theme-subtext'),
-        border: read('--risu-theme-darkborderc'),
-        accentBorder: read('--risu-theme-lightborderc'),
-        primary: read('--risu-theme-primary'),
-    }
+  const styles = getComputedStyle(document.documentElement)
+  const read = (token: string) => styles.getPropertyValue(token).trim()
+  return {
+    background: read('--risu-theme-lightbg'),
+    surface: read('--risu-theme-darkbg'),
+    text: read('--risu-theme-maintext'),
+    mutedText: read('--risu-theme-subtext'),
+    border: read('--risu-theme-darkborderc'),
+    accentBorder: read('--risu-theme-lightborderc'),
+    primary: read('--risu-theme-primary'),
+  }
 }
 
 export async function exportChat(page: number) {
-    try {
-        const mode = await alertSelect([
-            'Export as JSON',
-            'Export as TXT',
-            'Export as HTML File',
-            'Export as HTML Embed',
-        ])
-        if (mode === '-1') return
-
-        let doTranslate = false
-        let anonymous = false
-        if (mode === '2' || mode === '3') {
-            const translationMode = await alertSelect([language.translateContent, language.doNotTranslate])
-            if (translationMode === '-1') return
-            doTranslate = translationMode === '0'
-
-            const personaNameMode = await alertSelect([language.includePersonaName, language.hidePersonaName])
-            if (personaNameMode === '-1') return
-            anonymous = personaNameMode === '1'
-        }
-        const selectedID = selIdState.selId
-        const db = getDatabase()
-        const char = db.characters[selectedID]
-        if (char.chats[page]?._placeholder) {
-            await ensureChatHydrated(char, page)
-        }
-        if (char.chats[page]?._placeholder) {
-            alertError('Failed to load chat data. Export aborted.')
-            return
-        }
-        const chat = char.chats[page]
-        const date = new Date().toJSON()
-        const bookmarkExport =
-            mode === '0' || mode === '2'
-                ? await prepareBookmarkCompatibleChats(char.chaId, [chat])
-                : { chats: [chat], tags: [] }
-        const compatibleChat = bookmarkExport.chats[0]
-        const htmlChatParse = async (v: string) => {
-            v = parseMarkdownSafe(v)
-
-            if (doTranslate) {
-                v = await translateHTML(v, false, '', -1)
-            }
-
-            if (anonymous) {
-                const excapedName = char.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
-
-                v = v.replace(new RegExp(`${excapedName}`, 'gi'), '×××')
-            }
-
-            return v
-        }
-
-        if (mode === '0') {
-            let folders = []
-            if (chat.folderId) {
-                folders = db.characters[selectedID].chatFolders?.filter(f => f.id === chat.folderId)
-            }
-            const blob = jsonObjectBlob({
-                type: 'risuChat',
-                ver: 2,
-                data: new JsonRecord(compatibleChat),
-                folders: folders,
-                bookmarkTags: bookmarkExport.tags,
-            })
-
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
-        } else if (mode === '2') {
-            const theme = getCurrentExportTheme()
-
-            let chatContentHTML = ''
-
-            let i = 0
-            for (const v of chat.message) {
-                alertWait(`Translating... ${i++}/${chat.message.length}`)
-                const name = v.saying
-                    ? findCharacterbyId(v.saying).name
-                    : v.role === 'char'
-                      ? char.name
-                      : anonymous
-                        ? '×××'
-                        : getUserName()
-                chatContentHTML += `<div class="chat">
+  try {
+    const mode = await alertSelect(['Export as JSON', 'Export as TXT', 'Export as HTML File', 'Export as HTML Embed'])
+    if (mode === '-1') return
+    let doTranslate = false
+    let anonymous = false
+    if (mode === '2' || mode === '3') {
+      const translationMode = await alertSelect([language.translateContent, language.doNotTranslate])
+      if (translationMode === '-1') return
+      doTranslate = translationMode === '0'
+      const personaNameMode = await alertSelect([language.includePersonaName, language.hidePersonaName])
+      if (personaNameMode === '-1') return
+      anonymous = personaNameMode === '1'
+    }
+    const selectedID = selIdState.selId
+    const db = getDatabase()
+    const char = db.characters[selectedID]
+    if (char.chats[page]?._placeholder) await ensureChatHydrated(char, page)
+    if (char.chats[page]?._placeholder) {
+      alertError('Failed to load chat data. Export aborted.')
+      return
+    }
+    const chat = char.chats[page]
+    const date = new Date().toJSON()
+    const bookmarkExport =
+      mode === '0' || mode === '2'
+        ? await prepareBookmarkCompatibleChats(char.chaId, [chat])
+        : { chats: [chat], tags: [] }
+    const compatibleChat = bookmarkExport.chats[0]
+    const htmlChatParse = async (v: string) => {
+      v = parseMarkdownSafe(v)
+      if (doTranslate) v = await translateHTML(v, false, '', -1)
+      if (anonymous) {
+        const excapedName = char.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
+        v = v.replace(new RegExp(`${excapedName}`, 'gi'), '×××')
+      }
+      return v
+    }
+    if (mode === '0') {
+      let folders = []
+      if (chat.folderId) folders = db.characters[selectedID].chatFolders?.filter(f => f.id === chat.folderId)
+      const blob = jsonObjectBlob({
+        type: 'risuChat',
+        ver: 2,
+        data: new JsonRecord(compatibleChat),
+        folders: folders,
+        bookmarkTags: bookmarkExport.tags,
+      })
+      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
+    } else if (mode === '2') {
+      const theme = getCurrentExportTheme()
+      let chatContentHTML = ''
+      let i = 0
+      for (const v of chat.message) {
+        alertWait(`Translating... ${i++}/${chat.message.length}`)
+        const name = v.saying
+          ? findCharacterbyId(v.saying).name
+          : v.role === 'char'
+            ? char.name
+            : anonymous
+              ? '×××'
+              : getUserName()
+        chatContentHTML += `<div class="chat">
                     <h2>${name}</h2>
                     <div>${await htmlChatParse(v.data)}</div>
                 </div>`
-            }
-
-            const doc = `
+      }
+      const doc = `
                 <!DOCTYPE html>
                 <html>
                     <head>
@@ -341,39 +289,32 @@ export async function exportChat(page: number) {
                             </div>
                             ${chatContentHTML}
                         </div>
-                        <div class="idat">${JSON.stringify(compatibleChat)
-                            .replace(/</g, '&lt;')
-                            .replace(/>/g, '&gt;')}</div>
-                        <div class="idat ${BOOKMARK_TAG_DATA_CLASS}">${JSON.stringify(bookmarkExport.tags)
-                            .replace(/</g, '&lt;')
-                            .replace(/>/g, '&gt;')}</div>
+                        <div class="idat">${JSON.stringify(compatibleChat).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+                        <div class="idat ${BOOKMARK_TAG_DATA_CLASS}">${JSON.stringify(bookmarkExport.tags).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
                     </body>
                 </html>
             `
-
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.html', doc)
-        } else if (mode === '3') {
-            const theme = getCurrentExportTheme()
-            const cellStyle = `padding: 0.75rem; border: 1px solid ${theme.border}; vertical-align: top; text-align: left;`
-            let chatContentHTML = ''
-
-            let i = 0
-            for (const v of chat.message) {
-                alertWait(`Translating... ${i++}/${chat.message.length}`)
-                const name = v.saying
-                    ? findCharacterbyId(v.saying).name
-                    : v.role === 'char'
-                      ? char.name
-                      : anonymous
-                        ? '×××'
-                        : getUserName()
-                chatContentHTML += `<tr>
+      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.html', doc)
+    } else if (mode === '3') {
+      const theme = getCurrentExportTheme()
+      const cellStyle = `padding: 0.75rem; border: 1px solid ${theme.border}; vertical-align: top; text-align: left;`
+      let chatContentHTML = ''
+      let i = 0
+      for (const v of chat.message) {
+        alertWait(`Translating... ${i++}/${chat.message.length}`)
+        const name = v.saying
+          ? findCharacterbyId(v.saying).name
+          : v.role === 'char'
+            ? char.name
+            : anonymous
+              ? '×××'
+              : getUserName()
+        chatContentHTML += `<tr>
                     <td style="${cellStyle}">${name}</td>
                     <td style="${cellStyle}">${await htmlChatParse(v.data)}</td>
                 </tr>`
-            }
-
-            const template = `
+      }
+      const template = `
                 <div style="font-family: Arial, sans-serif; max-width: 800px; padding: 1rem; background: ${theme.background}; color: ${theme.text};">
                 <table style="width: 100%; border-collapse: collapse; background: ${theme.surface}; color: ${theme.text}; border: 1px solid ${theme.border};">
                     <tr>
@@ -389,142 +330,118 @@ export async function exportChat(page: number) {
                 <p style="color: ${theme.mutedText};">Chat from ${PRODUCT_NAME}</p>
                 </div>
             `
-
-            const item = new ClipboardItem({
-                'text/html': new Blob([template], { type: 'text/html' }),
-                'text/plain': new Blob([template], { type: 'text/plain' }),
-            })
-            await navigator.clipboard.write([item])
-
-            notifyInfo(language.clipboardSuccess)
-            return
-        } else {
-            let stringl = chat.message
-                .map(v => {
-                    if (v.saying) {
-                        return `--${findCharacterbyId(v.saying).name}\n${v.data}`
-                    } else {
-                        return `--${v.role === 'char' ? char.name : getUserName()}\n${v.data}`
-                    }
-                })
-                .join('\n\n')
-
-            stringl = `--${char.name}\n${char.firstMessage}\n\n` + stringl
-
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.txt', stringl)
-        }
-        notifySuccess(language.browserDownloadStarted)
-    } catch (error) {
-        alertError(error)
+      const item = new ClipboardItem({
+        'text/html': new Blob([template], { type: 'text/html' }),
+        'text/plain': new Blob([template], { type: 'text/plain' }),
+      })
+      await navigator.clipboard.write([item])
+      notifyInfo(language.clipboardSuccess)
+      return
+    } else {
+      let stringl = chat.message
+        .map(v => {
+          if (v.saying) {
+            return `--${findCharacterbyId(v.saying).name}\n${v.data}`
+          } else {
+            return `--${v.role === 'char' ? char.name : getUserName()}\n${v.data}`
+          }
+        })
+        .join('\n\n')
+      stringl = `--${char.name}\n${char.firstMessage}\n\n` + stringl
+      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.txt', stringl)
     }
+    notifySuccess(language.browserDownloadStarted)
+  } catch (error) {
+    alertError(error)
+  }
 }
 
 export async function importChat() {
-    const dat = await selectSingleImportFile()
-    if (!dat) {
-        return
+  const dat = await selectSingleImportFile()
+  if (!dat) return
+  let json: unknown
+  try {
+    if (dat.name.endsWith('.json')) {
+      json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
+    } else if (dat.name.endsWith('.html')) {
+      const doc = new DOMParser().parseFromString(Buffer.from(dat.data).toString('utf-8'), 'text/html')
+      const chat = doc.querySelector('.idat')?.textContent
+      const bookmarkTagData = doc.querySelector(`.${BOOKMARK_TAG_DATA_CLASS}`)?.textContent
+      json = chat && {
+        type: 'risuChat',
+        ver: 2,
+        data: JSON.parse(chat),
+        bookmarkTags: bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
+      }
     }
-    let json: unknown
-    try {
-        if (dat.name.endsWith('.json')) {
-            json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
-        } else if (dat.name.endsWith('.html')) {
-            const doc = new DOMParser().parseFromString(Buffer.from(dat.data).toString('utf-8'), 'text/html')
-            const chat = doc.querySelector('.idat')?.textContent
-            const bookmarkTagData = doc.querySelector(`.${BOOKMARK_TAG_DATA_CLASS}`)?.textContent
-            json = chat && {
-                type: 'risuChat',
-                ver: 2,
-                data: JSON.parse(chat),
-                bookmarkTags: bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
-            }
-        }
-    } catch (error) {
-        console.error(error)
-        alertError(language.errors.noData)
-        return
-    }
-    try {
-        if (await importRisuChats(json, getDatabase().characters[selIdState.selId]))
-            notifySuccess(language.successImport)
-        else alertError(language.unsupportedFileType)
-    } catch (error) {
-        alertError(error)
-    }
+  } catch (error) {
+    console.error(error)
+    alertError(language.errors.noData)
+    return
+  }
+  try {
+    if (await importRisuChats(json, getDatabase().characters[selIdState.selId])) notifySuccess(language.successImport)
+    else alertError(language.unsupportedFileType)
+  } catch (error) {
+    alertError(error)
+  }
 }
 
 export async function exportAllChats() {
-    try {
-        const selectedID = selIdState.selId
-        const db = getDatabase()
-        const char = db.characters[selectedID]
-        const date = new Date().toISOString().replace(/[:.]/g, '-')
-
-        const blob = await allChatsBlob(char, done => alertWait(`${language.loading} (${done}/${char.chats.length})`))
-        await downloadFile(`${char.name}_all_chats_${date}`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
-        notifySuccess(language.browserDownloadStarted)
-    } catch (error) {
-        alertError(error)
-    }
+  try {
+    const selectedID = selIdState.selId
+    const db = getDatabase()
+    const char = db.characters[selectedID]
+    const date = new Date().toISOString().replace(/[:.]/g, '-')
+    const blob = await allChatsBlob(char, done => alertWait(`${language.loading} (${done}/${char.chats.length})`))
+    await downloadFile(`${char.name}_all_chats_${date}`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
+    notifySuccess(language.browserDownloadStarted)
+  } catch (error) {
+    alertError(error)
+  }
 }
 
 export function characterFormatUpdate(indexOrCharacter: number | character) {
-    const cha = ensureCharacterDefaults(
-        typeof indexOrCharacter === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter,
-    )
-    initializeChatSelection(cha)
-    if (!cha.chats[getChatPage(cha)]) {
-        setChatPage(cha, 0)
-    }
-    if (!cha.chats[getChatPage(cha)].message) {
-        cha.chats[getChatPage(cha)].message = []
-    }
-    if (cha.postHistoryInstructions) {
-        cha.chats[getChatPage(cha)].note += '\n' + cha.postHistoryInstructions
-        cha.chats[getChatPage(cha)].note = cha.chats[getChatPage(cha)].note.trim()
-        cha.postHistoryInstructions = null
-    }
-    cha.globalLore = updateLorebooks(cha.globalLore)
-    migrateEmotionImagesToAssets(cha)
-    if (typeof indexOrCharacter === 'number') {
-        setCharacterByIndex(indexOrCharacter, cha)
-    }
-    for (let i = 0; i < cha.chats.length; i++) {
-        const chat = cha.chats[i]
-        chat.fmIndex ??= cha.firstMsgIndex ?? -1
-        if (!chat.id) {
-            chat.id = createEntityId()
-        }
-        if (!chat.localLore) {
-            chat.localLore = []
-        }
-    }
-    return cha
+  const cha = ensureCharacterDefaults(
+    typeof indexOrCharacter === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter,
+  )
+  initializeChatSelection(cha)
+  if (!cha.chats[getChatPage(cha)]) setChatPage(cha, 0)
+  if (!cha.chats[getChatPage(cha)].message) cha.chats[getChatPage(cha)].message = []
+  if (cha.postHistoryInstructions) {
+    cha.chats[getChatPage(cha)].note += '\n' + cha.postHistoryInstructions
+    cha.chats[getChatPage(cha)].note = cha.chats[getChatPage(cha)].note.trim()
+    cha.postHistoryInstructions = null
+  }
+  cha.globalLore = updateLorebooks(cha.globalLore)
+  migrateEmotionImagesToAssets(cha)
+  if (typeof indexOrCharacter === 'number') setCharacterByIndex(indexOrCharacter, cha)
+  for (let i = 0; i < cha.chats.length; i++) {
+    const chat = cha.chats[i]
+    chat.fmIndex ??= cha.firstMsgIndex ?? -1
+    if (!chat.id) chat.id = createEntityId()
+    if (!chat.localLore) chat.localLore = []
+  }
+  return cha
 }
-
-type LegacyEmotionCharacter = character & {
-    viewScreen?: string
-    inlayViewScreen?: boolean
-    newGenData?: unknown
-}
+type LegacyEmotionCharacter = character & { viewScreen?: string; inlayViewScreen?: boolean; newGenData?: unknown }
 
 export function migrateEmotionImagesToAssets(cha: character): void {
-    const legacy = cha as LegacyEmotionCharacter
-    const emotions = (cha.emotionImages ?? []).filter(emotion => emotion?.[0] && emotion?.[1])
-    if (emotions.length > 0) {
-        cha.additionalAssets ??= []
-        for (const [name, path] of emotions) {
-            // Same-name images stay as separate entries so the parser picks between them randomly.
-            if (cha.additionalAssets.some(([assetName, assetPath]) => assetName === name && assetPath === path))
-                continue
-            cha.additionalAssets.push(emotionImageToAsset([name, path]))
-        }
-        cha.prebuiltAssetCommand = true
+  const legacy = cha as LegacyEmotionCharacter
+  const emotions = (cha.emotionImages ?? []).filter(emotion => emotion?.[0] && emotion?.[1])
+  if (emotions.length > 0) {
+    cha.additionalAssets ??= []
+    for (const [name, path] of emotions) {
+      // Same-name images stay as separate entries so the parser picks between them randomly.
+      if (cha.additionalAssets.some(([assetName, assetPath]) => assetName === name && assetPath === path)) continue
+      cha.additionalAssets.push(emotionImageToAsset([name, path]))
     }
-    if (legacy.emotionImages !== undefined) delete legacy.emotionImages
-    if (legacy.viewScreen !== undefined) delete legacy.viewScreen
-    if (legacy.inlayViewScreen !== undefined) delete legacy.inlayViewScreen
-    if (legacy.newGenData !== undefined) delete legacy.newGenData
+    cha.prebuiltAssetCommand = true
+  }
+  if (legacy.emotionImages !== undefined) delete legacy.emotionImages
+  if (legacy.viewScreen !== undefined) delete legacy.viewScreen
+  if (legacy.inlayViewScreen !== undefined) delete legacy.inlayViewScreen
+  if (legacy.newGenData !== undefined) delete legacy.newGenData
 }
 
 const charactersBeingRemoved = new WeakSet<object>()
@@ -532,119 +449,97 @@ let activeCharacterRemovalCount = 0
 let emptyingCharacterTrash = false
 
 export async function removeChar(
-    index: number,
-    name: string,
-    type: 'normal' | 'permanent' | 'permanentForce' = 'normal',
+  index: number,
+  name: string,
+  type: 'normal' | 'permanent' | 'permanentForce' = 'normal',
 ) {
-    const db = getDatabase()
-    const targetCharacter = db.characters[index]
-    if (!targetCharacter || emptyingCharacterTrash || charactersBeingRemoved.has(targetCharacter)) {
-        return
+  const db = getDatabase()
+  const targetCharacter = db.characters[index]
+  if (!targetCharacter || emptyingCharacterTrash || charactersBeingRemoved.has(targetCharacter)) return
+  charactersBeingRemoved.add(targetCharacter)
+  activeCharacterRemovalCount++
+  try {
+    if (type !== 'permanentForce') {
+      const conf = await alertConfirm(language.deleteConfirm(name))
+      if (!conf) return
+      if (type === 'permanent') {
+        const conf2 = await alertConfirm(language.confirmPermanentDeletionAgain(name))
+        if (!conf2) return
+      }
     }
-
-    charactersBeingRemoved.add(targetCharacter)
-    activeCharacterRemovalCount++
-    try {
-        if (type !== 'permanentForce') {
-            const conf = await alertConfirm(language.deleteConfirm(name))
-            if (!conf) {
-                return
-            }
-            if (type === 'permanent') {
-                const conf2 = await alertConfirm(language.confirmPermanentDeletionAgain(name))
-                if (!conf2) {
-                    return
-                }
-            }
-        }
-        let currentIndex = db.characters.findIndex(character => character === targetCharacter)
-        if (currentIndex === -1 && targetCharacter.chaId) {
-            currentIndex = db.characters.findIndex(character => character.chaId === targetCharacter.chaId)
-        }
-        if (currentIndex === -1) {
-            return
-        }
-
-        const chars = db.characters
-        if (type === 'normal') {
-            moveToTrash(db.characterOrder, chars[currentIndex])
-        } else {
-            chars.splice(currentIndex, 1)
-        }
-        checkCharOrder()
-        db.characters = chars
-        selectCharacter(-1)
-        await requestImmediateSave({ characterIds: [targetCharacter.chaId] })
-    } finally {
-        charactersBeingRemoved.delete(targetCharacter)
-        activeCharacterRemovalCount--
+    let currentIndex = db.characters.findIndex(character => character === targetCharacter)
+    if (currentIndex === -1 && targetCharacter.chaId) {
+      currentIndex = db.characters.findIndex(character => character.chaId === targetCharacter.chaId)
     }
+    if (currentIndex === -1) return
+    const chars = db.characters
+    if (type === 'normal') {
+      moveToTrash(db.characterOrder, chars[currentIndex])
+    } else {
+      chars.splice(currentIndex, 1)
+    }
+    checkCharOrder()
+    db.characters = chars
+    selectCharacter(-1)
+    await requestImmediateSave({ characterIds: [targetCharacter.chaId] })
+  } finally {
+    charactersBeingRemoved.delete(targetCharacter)
+    activeCharacterRemovalCount--
+  }
 }
 
 export function restoreCharacterFromTrash(character: character) {
-    restoreFromTrash(getDatabase().characterOrder, character)
-    checkCharOrder()
+  restoreFromTrash(getDatabase().characterOrder, character)
+  checkCharOrder()
 }
 
 export async function emptyCharacterTrash() {
-    if (emptyingCharacterTrash || activeCharacterRemovalCount > 0) {
-        return false
-    }
-
-    emptyingCharacterTrash = true
-    try {
-        const db = getDatabase()
-        const trashedCharacterIds = db.characters
-            .filter(character => !!character.trashTime)
-            .map(character => character.chaId)
-        const trashedCount = trashedCharacterIds.length
-        if (trashedCount === 0) {
-            return false
-        }
-
-        const confirmed = await alertConfirm(language.emptyTrashConfirm(trashedCount))
-        if (!confirmed) {
-            return false
-        }
-
-        const confirmedAgain = await alertConfirm(language.emptyTrashConfirm2)
-        if (!confirmedAgain) {
-            return false
-        }
-
-        db.characters = db.characters.filter(character => !character.trashTime)
-        checkCharOrder()
-        selectCharacter(-1)
-        await requestImmediateSave({ characterIds: trashedCharacterIds })
-        notifySuccess(language.trashEmptied.replace('{count}', trashedCount.toString()))
-        return true
-    } finally {
-        emptyingCharacterTrash = false
-    }
+  if (emptyingCharacterTrash || activeCharacterRemovalCount > 0) return false
+  emptyingCharacterTrash = true
+  try {
+    const db = getDatabase()
+    const trashedCharacterIds = db.characters
+      .filter(character => !!character.trashTime)
+      .map(character => character.chaId)
+    const trashedCount = trashedCharacterIds.length
+    if (trashedCount === 0) return false
+    const confirmed = await alertConfirm(language.emptyTrashConfirm(trashedCount))
+    if (!confirmed) return false
+    const confirmedAgain = await alertConfirm(language.emptyTrashConfirm2)
+    if (!confirmedAgain) return false
+    db.characters = db.characters.filter(character => !character.trashTime)
+    checkCharOrder()
+    selectCharacter(-1)
+    await requestImmediateSave({ characterIds: trashedCharacterIds })
+    notifySuccess(language.trashEmptied.replace('{count}', trashedCount.toString()))
+    return true
+  } finally {
+    emptyingCharacterTrash = false
+  }
 }
 
 export function changeChar(
-    characterId: string,
-    arg: {
-        reseter?: () => void
-    } = {},
+  characterId: string,
+  arg: {
+    reseter?: () => void
+  } = {},
 ): boolean {
-    const characters = getDatabase().characters
-    const index = characters.findIndex(character => character.chaId === characterId && !character.trashTime)
-    if (index === -1) return false
-    const char = characters[index]
-    dismissClaimedLoadingOverlay()
-    arg.reseter?.()
-    uiState.chatDeselected = false
-    characterFormatUpdate(index)
-    selectCharacter(index)
-    const chat = getCurrentChat()
-    if (chat) {
-        if (chat._placeholder) {
-            hydrateSelectedChat(char, getChatPage(char), 'selectCharacter')
-        } else {
-            loadTogglesFromChat(chat)
-        }
+  const characters = getDatabase().characters
+  const index = characters.findIndex(character => character.chaId === characterId && !character.trashTime)
+  if (index === -1) return false
+  const char = characters[index]
+  dismissClaimedLoadingOverlay()
+  arg.reseter?.()
+  uiState.chatDeselected = false
+  characterFormatUpdate(index)
+  selectCharacter(index)
+  const chat = getCurrentChat()
+  if (chat) {
+    if (chat._placeholder) {
+      hydrateSelectedChat(char, getChatPage(char), 'selectCharacter')
+    } else {
+      loadTogglesFromChat(chat)
     }
-    return true
+  }
+  return true
 }

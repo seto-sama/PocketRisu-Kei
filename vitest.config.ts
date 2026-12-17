@@ -1,14 +1,10 @@
-import { svelte } from "@sveltejs/vite-plugin-svelte"
+import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vitest/config'
 import { localFontsPlugin } from './vite.localFonts.ts'
 import { lucideIconImportsPlugin } from './vitest.lucideIcons.ts'
 
 export default defineConfig({
-  plugins: [
-    lucideIconImportsPlugin(),
-    localFontsPlugin(),
-    svelte(),
-  ],
+  plugins: [lucideIconImportsPlugin(), localFontsPlugin(), svelte()],
   resolve: {
     alias: {
       src: '/src',

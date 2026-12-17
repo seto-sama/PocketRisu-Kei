@@ -4,5 +4,5 @@ import { escapeHtml } from '../util/html.ts'
 export const codePlaceholderPattern = /<pre-hljs-placeholder lang="([^"]*)" code="([^"]*)"><\/pre-hljs-placeholder>/g
 
 export function codePlaceholder(lang: string, code: string) {
-    return `<pre-hljs-placeholder lang="${escapeHtml(lang)}" code="${encodeURIComponent(code)}"></pre-hljs-placeholder>`
+  return `<pre-hljs-placeholder lang="${escapeHtml(lang)}" code="${encodeURIComponent(code)}"></pre-hljs-placeholder>`
 }

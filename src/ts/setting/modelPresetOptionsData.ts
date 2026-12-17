@@ -1,61 +1,61 @@
 import type { SettingItem } from './types'
 
 export const modelPresetOtherOptionsItems: SettingItem[] = [
-    {
-        id: 'modelPreset.defaultMaxContext',
-        type: 'number',
-        labelKey: 'modelPresetDefaultMaxContext',
-        helpKey: 'modelPresetDefaultMaxContext',
-        bindKey: 'modelPresetDefaultMaxContext',
-        options: { min: 1 },
-    },
-    {
-        id: 'modelPreset.defaultMaxResponse',
-        type: 'number',
-        labelKey: 'modelPresetDefaultMaxResponse',
-        helpKey: 'modelPresetDefaultMaxResponse',
-        bindKey: 'modelPresetDefaultMaxResponse',
-        options: { min: 1 },
-    },
-    {
-        id: 'modelPreset.promptPresetFirst',
-        type: 'check',
-        labelKey: 'modelPresetPromptPresetFirst',
-        helpKey: 'modelPresetPromptPresetFirst',
-        bindKey: 'modelPresetPromptPresetFirst',
-    },
-    {
-        id: 'modelPreset.promptParamsFirst',
-        type: 'check',
-        labelKey: 'modelPresetPromptParamsFirst',
-        helpKey: 'modelPresetPromptParamsFirst',
-        bindKey: 'modelPresetPromptParamsFirst',
-    },
+  {
+    id: 'modelPreset.defaultMaxContext',
+    type: 'number',
+    labelKey: 'modelPresetDefaultMaxContext',
+    helpKey: 'modelPresetDefaultMaxContext',
+    bindKey: 'modelPresetDefaultMaxContext',
+    options: { min: 1 },
+  },
+  {
+    id: 'modelPreset.defaultMaxResponse',
+    type: 'number',
+    labelKey: 'modelPresetDefaultMaxResponse',
+    helpKey: 'modelPresetDefaultMaxResponse',
+    bindKey: 'modelPresetDefaultMaxResponse',
+    options: { min: 1 },
+  },
+  {
+    id: 'modelPreset.promptPresetFirst',
+    type: 'check',
+    labelKey: 'modelPresetPromptPresetFirst',
+    helpKey: 'modelPresetPromptPresetFirst',
+    bindKey: 'modelPresetPromptPresetFirst',
+  },
+  {
+    id: 'modelPreset.promptParamsFirst',
+    type: 'check',
+    labelKey: 'modelPresetPromptParamsFirst',
+    helpKey: 'modelPresetPromptParamsFirst',
+    bindKey: 'modelPresetPromptParamsFirst',
+  },
 ]
 
 export const modelPresetRegistryOptionsItems: SettingItem[] = [
-    {
-        id: 'modelPreset.registryRefresh',
-        type: 'custom',
-        componentId: 'ModelRegistryRefresh',
+  {
+    id: 'modelPreset.registryRefresh',
+    type: 'custom',
+    componentId: 'ModelRegistryRefresh',
+  },
+  {
+    id: 'modelPreset.providerFilter',
+    type: 'custom',
+    componentId: 'ModelProviderFilter',
+  },
+  {
+    id: 'modelPreset.visibilityLevel',
+    type: 'select',
+    labelKey: 'profileVisibilityLevel',
+    helpKey: 'profileVisibilityLevel',
+    bindKey: 'modelProfileVisibilityLevel',
+    options: {
+      // First option is the reset fallback; keep it aligned with dbDefaults.
+      selectOptions: [
+        { value: 'hideDeprecated', labelKey: 'profileVisibilityHideDeprecated' },
+        { value: 'all', labelKey: 'profileVisibilityAll' },
+      ],
     },
-    {
-        id: 'modelPreset.providerFilter',
-        type: 'custom',
-        componentId: 'ModelProviderFilter',
-    },
-    {
-        id: 'modelPreset.visibilityLevel',
-        type: 'select',
-        labelKey: 'profileVisibilityLevel',
-        helpKey: 'profileVisibilityLevel',
-        bindKey: 'modelProfileVisibilityLevel',
-        options: {
-            // First option is the reset fallback; keep it aligned with dbDefaults.
-            selectOptions: [
-                { value: 'hideDeprecated', labelKey: 'profileVisibilityHideDeprecated' },
-                { value: 'all', labelKey: 'profileVisibilityAll' },
-            ],
-        },
-    },
+  },
 ]

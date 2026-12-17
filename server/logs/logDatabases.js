@@ -1,36 +1,35 @@
-import { openDatabase, walPragmas } from '../sqlite.js';
-import { migrateLogDatabases, migrateSystemLogSchema, migrateRequestLogSchemas } from '../migrations/logDatabases.js';
-import fs from 'node:fs';
-import path from 'node:path';
-import { createScriptStore } from './requestScripts.js';
-import { scheduleMigrationCleanup } from '../migrations/fileMigration.js';
-import { getSaveDir } from '../saveDir.js';
+import { openDatabase, walPragmas } from '../sqlite.js'
+import { migrateLogDatabases, migrateSystemLogSchema, migrateRequestLogSchemas } from '../migrations/logDatabases.js'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createScriptStore } from './requestScripts.js'
+import { getSaveDir } from '../saveDir.js'
 
-const saveDir = getSaveDir();
-fs.mkdirSync(saveDir, { recursive: true });
+const saveDir = getSaveDir()
+fs.mkdirSync(saveDir, { recursive: true })
 
 function journalPragmas(journalMode, schema = 'main') {
-    return journalMode === 'WAL'
-        ? walPragmas(schema)
-        : `PRAGMA ${schema}.journal_mode = ${journalMode}; PRAGMA ${schema}.synchronous = FULL;`;
+  return journalMode === 'WAL'
+    ? walPragmas(schema)
+    : `PRAGMA ${schema}.journal_mode = ${journalMode}; PRAGMA ${schema}.synchronous = FULL;`
 }
 
 function openLogDatabase(directory, filename, journalMode, initialize) {
-    const db = openDatabase(path.join(directory, filename));
-    try {
-        db.exec(journalPragmas(journalMode));
-        initialize(db);
-        return db;
-    } catch (error) {
-        db.close();
-        throw error;
-    }
+  const db = openDatabase(path.join(directory, filename))
+  try {
+    db.exec(journalPragmas(journalMode))
+    initialize(db)
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }
 
 function openSystemDatabase(directory, journalMode = 'WAL') {
-    return openLogDatabase(directory, 'system-logs.db', journalMode, db => {
-        migrateSystemLogSchema(db);
-        db.exec(`
+  return openLogDatabase(directory, 'system-logs.db', journalMode, db => {
+    migrateSystemLogSchema(db)
+    db.exec(`
             CREATE TABLE IF NOT EXISTS logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 timestamp INTEGER NOT NULL, level TEXT NOT NULL, origin TEXT NOT NULL,
@@ -39,18 +38,18 @@ function openSystemDatabase(directory, journalMode = 'WAL') {
             );
             CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs(timestamp DESC);
             CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level);
-        `);
-    });
+        `)
+  })
 }
 
 function openRequestDatabase(directory, journalMode = 'WAL') {
-    return openLogDatabase(directory, 'request-metadata.db', journalMode, db => {
-        db.prepare('ATTACH DATABASE ? AS request_script').run(path.join(directory, 'request-script.db'));
-        db.exec(`PRAGMA request_script.auto_vacuum = FULL; ${journalPragmas(journalMode, 'request_script')}`);
-        // The view is rebuilt below so it never blocks a schema change.
-        db.exec('DROP VIEW IF EXISTS reported_usage');
-        migrateRequestLogSchemas(db);
-        db.exec(`
+  return openLogDatabase(directory, 'request-metadata.db', journalMode, db => {
+    db.prepare('ATTACH DATABASE ? AS request_script').run(path.join(directory, 'request-script.db'))
+    db.exec(`PRAGMA request_script.auto_vacuum = FULL; ${journalPragmas(journalMode, 'request_script')}`)
+    // The view is rebuilt below so it never blocks a schema change.
+    db.exec('DROP VIEW IF EXISTS reported_usage')
+    migrateRequestLogSchemas(db)
+    db.exec(`
             CREATE TABLE IF NOT EXISTS requests (
                 id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL, url TEXT NOT NULL,
                 success INTEGER NOT NULL, response_type TEXT, chat_id TEXT, status INTEGER,
@@ -80,15 +79,14 @@ function openRequestDatabase(directory, journalMode = 'WAL') {
                 body TEXT NOT NULL, header TEXT NOT NULL, response TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS request_script.idx_request_payloads_timestamp ON request_payloads(timestamp);
-        `);
-    });
+        `)
+  })
 }
 
-migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDatabase });
+migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDatabase })
 
-const systemDb = openSystemDatabase(saveDir);
-const requestDb = openRequestDatabase(saveDir);
-const scriptStore = createScriptStore(requestDb);
-scheduleMigrationCleanup(saveDir);
+const systemDb = openSystemDatabase(saveDir)
+const requestDb = openRequestDatabase(saveDir)
+const scriptStore = createScriptStore(requestDb)
 
-export { systemDb, requestDb, scriptStore };
+export { systemDb, requestDb, scriptStore }

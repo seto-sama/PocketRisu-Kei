@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow client actions', () => {
-    it('leases one waiting action without relying on workflow ownership', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-client-action-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const script = String.raw`
+  it('leases one waiting action without relying on workflow ownership', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-client-action-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1',
@@ -52,32 +52,32 @@ describe('generation workflow client actions', () => {
                 child: db.getGenerationJob('child-job-1', false),
             }));
         `
-        try {
-            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
-                cwd: workingDirectory,
-                encoding: 'utf8',
-            })
-            const result = JSON.parse(output)
-            expect(result.first).toMatchObject({ busy: false, claim: { clientId: 'new-client' } })
-            expect(result.busy).toMatchObject({ busy: true, claim: { clientId: 'new-client' } })
-            expect(result.takeover).toMatchObject({ busy: false, claim: { clientId: 'other-client' } })
-            expect(result.stale).toMatchObject({ staleClaim: true })
-            expect(result.resolved).toEqual({ alreadyResolved: false })
-            expect(result.duplicate).toEqual({ alreadyResolved: true })
-            expect(result.consumed).toBe(1)
-            expect(result.child.materializedAt).toBeTypeOf('number')
-            expect(result.workflow).not.toHaveProperty('ownerEpoch')
-            expect(result.workflow).not.toHaveProperty('ownerClientId')
-            expect(result.workflow.steps[0]).toMatchObject({
-                status: 'pending',
-                metadata: { responses: { 'trigger.0.provider': { result: 'ok' } } },
-            })
-            expect(result.workflow.steps[1]).toMatchObject({
-                key: 'client-action:trigger.0.provider',
-                status: 'completed',
-            })
-        } finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
+        cwd: workingDirectory,
+        encoding: 'utf8',
+      })
+      const result = JSON.parse(output)
+      expect(result.first).toMatchObject({ busy: false, claim: { clientId: 'new-client' } })
+      expect(result.busy).toMatchObject({ busy: true, claim: { clientId: 'new-client' } })
+      expect(result.takeover).toMatchObject({ busy: false, claim: { clientId: 'other-client' } })
+      expect(result.stale).toMatchObject({ staleClaim: true })
+      expect(result.resolved).toEqual({ alreadyResolved: false })
+      expect(result.duplicate).toEqual({ alreadyResolved: true })
+      expect(result.consumed).toBe(1)
+      expect(result.child.materializedAt).toBeTypeOf('number')
+      expect(result.workflow).not.toHaveProperty('ownerEpoch')
+      expect(result.workflow).not.toHaveProperty('ownerClientId')
+      expect(result.workflow.steps[0]).toMatchObject({
+        status: 'pending',
+        metadata: { responses: { 'trigger.0.provider': { result: 'ok' } } },
+      })
+      expect(result.workflow.steps[1]).toMatchObject({
+        key: 'client-action:trigger.0.provider',
+        status: 'completed',
+      })
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 })

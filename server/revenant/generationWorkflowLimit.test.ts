@@ -6,11 +6,11 @@ import { describe, expect, it } from 'vitest'
 import { workingSaveDirArgs } from '../childScripts'
 
 describe('global Revenant workflow limit', () => {
-    it('limits all active workflow kinds while preserving per-room busy behavior', () => {
-        const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-workflow-limit-'))
-        const databaseModule = resolve('server/revenant/generationDb.js')
-        const capacityModule = resolve('server/revenant/capacity.js')
-        const script = String.raw`
+  it('limits all active workflow kinds while preserving per-room busy behavior', () => {
+    const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-workflow-limit-'))
+    const databaseModule = resolve('server/revenant/generationDb.js')
+    const capacityModule = resolve('server/revenant/capacity.js')
+    const script = String.raw`
             const db = require(process.argv[1]);
             const { REVENANT_CAPACITY } = require(process.argv[2]);
             const create = (index, kind = 'chat-generation') => db.createGenerationWorkflow({
@@ -42,26 +42,27 @@ describe('global Revenant workflow limit', () => {
                 afterRelease: { busy: afterRelease.busy, workflowId: afterRelease.workflow.workflowId },
             }));
         `
-        try {
-            const result = JSON.parse(execFileSync(
-                process.execPath,
-                [...workingSaveDirArgs, '-e', script, databaseModule, capacityModule],
-                { cwd: workingDirectory, encoding: 'utf8' },
-            ))
-            expect(result.capacity.maxActiveWorkflows).toBeGreaterThan(0)
-            expect(result.capacity.maxActiveProviderJobs).toBeGreaterThan(0)
-            expect(result.sameRoom).toEqual({ busy: true, workflowId: 'workflow-0' })
-            expect(result.overflow).toEqual({
-                code: 'REVENANT_WORKFLOW_LIMIT',
-                status: 429,
-                details: { limit: result.capacity.maxActiveWorkflows },
-            })
-            expect(result.afterRelease).toEqual({
-                busy: false,
-                workflowId: 'workflow-after-release',
-            })
-        } finally {
-            rmSync(workingDirectory, { recursive: true, force: true })
-        }
-    })
+    try {
+      const result = JSON.parse(
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule, capacityModule], {
+          cwd: workingDirectory,
+          encoding: 'utf8',
+        }),
+      )
+      expect(result.capacity.maxActiveWorkflows).toBeGreaterThan(0)
+      expect(result.capacity.maxActiveProviderJobs).toBeGreaterThan(0)
+      expect(result.sameRoom).toEqual({ busy: true, workflowId: 'workflow-0' })
+      expect(result.overflow).toEqual({
+        code: 'REVENANT_WORKFLOW_LIMIT',
+        status: 429,
+        details: { limit: result.capacity.maxActiveWorkflows },
+      })
+      expect(result.afterRelease).toEqual({
+        busy: false,
+        workflowId: 'workflow-after-release',
+      })
+    } finally {
+      rmSync(workingDirectory, { recursive: true, force: true })
+    }
+  })
 })

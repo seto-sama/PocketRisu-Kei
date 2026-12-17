@@ -1,4 +1,4 @@
-import type { SettingType, SettingItem, SettingContext } from './types'
+import type { SettingType, SettingProps } from './types'
 import type { Component } from 'svelte'
 import SettingCheck from 'src/lib/Setting/Wrappers/SettingCheck.svelte'
 import SettingText from 'src/lib/Setting/Wrappers/SettingText.svelte'
@@ -13,19 +13,18 @@ import SettingButton from 'src/lib/Setting/Wrappers/SettingButton.svelte'
 import SettingAccordion from 'src/lib/Setting/Wrappers/SettingAccordion.svelte'
 import SettingCustom from 'src/lib/Setting/Wrappers/SettingCustom.svelte'
 
-type WrapperComponent = Component<{ item: SettingItem; ctx: SettingContext }>
-
+type WrapperComponent = Component<SettingProps>
 export const settingRegistry: Record<SettingType, WrapperComponent> = {
-    check: SettingCheck,
-    text: SettingText,
-    number: SettingNumber,
-    textarea: SettingTextarea,
-    slider: SettingSlider,
-    select: SettingSelect,
-    radio: SettingRadio,
-    segmented: SettingSegmented,
-    header: SettingHeader,
-    button: SettingButton,
-    accordion: SettingAccordion,
-    custom: SettingCustom,
+  check: SettingCheck,
+  text: SettingText,
+  number: SettingNumber,
+  textarea: SettingTextarea,
+  slider: SettingSlider,
+  select: SettingSelect,
+  radio: SettingRadio,
+  segmented: SettingSegmented,
+  header: SettingHeader,
+  button: SettingButton,
+  accordion: SettingAccordion,
+  custom: SettingCustom,
 }

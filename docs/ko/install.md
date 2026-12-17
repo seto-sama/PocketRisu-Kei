@@ -135,13 +135,6 @@ pnpm runserver
 
 디버그 명령들은 Node의 `NODE_DEBUG=pocketrisu` 설정을 켭니다. 빌드된 앱도 재빌드 없이 `NODE_DEBUG=pocketrisu pnpm runserver`로 로그를 켤 수 있습니다.
 
-개발 패널은 별도로 유지됩니다. 브라우저 콘솔에서 다음을 실행하면 켜집니다.
-
-```js
-localStorage.setItem('risu-dev-panel', '1')
-location.reload()
-```
-
 ### 로컬 폰트
 
 폰트 파일은 저장소에 포함하지 않습니다. 사용 권한이 있는 폰트를 직접 포함하려면:
