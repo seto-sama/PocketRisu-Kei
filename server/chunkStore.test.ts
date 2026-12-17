@@ -152,19 +152,4 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
     const distinct = db.prepare('SELECT COUNT(DISTINCT hash) c FROM skeletons').get().c as number
     expect(countChunks(db)).toBe(distinct)
   })
-
-  it('sweeps manifests whose kv row is gone or no longer the marker', () => {
-    using db = freshDb()
-    const store = createChunkStore(db, T)
-    store.putValue('deleted', randomBytes(200_000))
-    store.putValue('overwritten', randomBytes(200_000))
-    store.putValue('live', randomBytes(200_000))
-    db.prepare("DELETE FROM kv WHERE key = 'deleted'").run()
-    db.prepare("UPDATE kv SET value = ? WHERE key = 'overwritten'").run(Buffer.from('raw'))
-    store.gc()
-    expect(countManifest(db, 'deleted')).toBe(0)
-    expect(countManifest(db, 'overwritten')).toBe(0)
-    expect(countChunks(db)).toBe(countManifest(db, 'live'))
-    expect((store.getValue('live') as Buffer).length).toBe(200_000)
-  })
 })

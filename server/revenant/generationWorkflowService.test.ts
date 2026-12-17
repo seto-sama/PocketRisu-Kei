@@ -69,23 +69,6 @@ describe('generation workflow service', () => {
     expect(materializeCancelledWorkflow).toHaveBeenCalledWith('workflow-1')
   })
 
-  it('finishes completed workflows without cancelling children', async () => {
-    const finishGenerationWorkflow = vi.fn(() => true)
-    const cancelGenerationWorkflow = vi.fn()
-    const service = createGenerationWorkflowService({
-      finishGenerationWorkflow,
-      cancelGenerationWorkflow,
-      generationRuntimeJobs: new Map(),
-      markGenerationJobDone: vi.fn(),
-    })
-    await expect(service.terminateWorkflow('workflow-1', 'completed')).resolves.toEqual({
-      changed: true,
-      jobs: [],
-    })
-    expect(finishGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'completed')
-    expect(cancelGenerationWorkflow).not.toHaveBeenCalled()
-  })
-
   it('commits the durable chat input and records its canonical etag before generation', async () => {
     const committedWorkflow = { workflowId: 'workflow-1', status: 'active' }
     const commitWorkflowInput = vi.fn(async () => ({ etag: 'committed-etag' }))

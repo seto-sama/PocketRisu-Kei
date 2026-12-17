@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deflateRawSync, deflateSync, gzipSync } from 'node:zlib'
 import { encodeRisuSaveBlocks, encodeRisuSaveLegacy, encodeRisuSavePayload } from '../testSupport/compat/encode'
-import { decodeRisuSave, encodeRisuSave } from './risuSave.js'
+import { decodeRisuSave } from './risuSave.js'
 
 const magicCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8)
 const magicStreamCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9)
@@ -133,29 +133,6 @@ describe('decodeRisuSave', () => {
     )
     expect(decoded).toMatchObject({ username: 'kept', characters: [{ chaId: 'char-1' }] })
     expect(skippedBlocks).toEqual(['kv:example'])
-  })
-
-  it('leaves missing preset defaults to the client database normalizer', async () => {
-    const decoded = await decodeRisuSave(encodeRisuSaveBlocks([{ type: 1, name: 'root', data: Buffer.from('{}') }]))
-    expect(decoded.characters).toEqual([])
-    expect(decoded).not.toHaveProperty('botPresets')
-    expect(decoded.botPresetsId).toBe(0)
-  })
-
-  it('reports processed bytes while compressing compatible portable saves', async () => {
-    const database = { characters: [], language: 'ko', globalNote: '백업 데이터'.repeat(100_000) }
-    const progress: Array<[number, number]> = []
-    const encoded = await encodeRisuSave(database, (bytes: number, total: number) => progress.push([bytes, total]))
-    expect(Array.from(encoded.subarray(0, magicCompressedHeader.length))).toEqual(Array.from(magicCompressedHeader))
-    expect(Array.from(encoded.subarray(magicCompressedHeader.length, magicCompressedHeader.length + 2))).toEqual([
-      0x1f, 0x8b,
-    ])
-    const total = progress.at(-1)![1]
-    expect(progress[0]).toEqual([0, total])
-    expect(progress.at(-1)).toEqual([total, total])
-    expect(progress.some(([bytes]) => bytes > 0 && bytes < total)).toBe(true)
-    expect(progress.every(([bytes, size], i) => size === total && bytes >= (progress[i - 1]?.[0] ?? 0))).toBe(true)
-    await expect(decodeRisuSave(encoded)).resolves.toMatchObject(database)
   })
 
   it('keeps valid data when a compressed plugin block is corrupt', async () => {

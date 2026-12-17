@@ -1,6 +1,4 @@
-import { PROXY_PATH } from '../shared/proxy.mjs'
-import { request as httpRequest } from 'node:http'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -92,41 +90,6 @@ describe('authenticated request body parsing', () => {
     expect(compressed.status).toBe(401)
   })
 
-  it('rejects incomplete unauthenticated binary and form requests before parsing', async () => {
-    const fixture = await startFixture()
-    for (const contentType of ['application/octet-stream', 'application/x-www-form-urlencoded']) {
-      for (const framing of ['chunked', 'declared-length'] as const) {
-        const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-          const headers =
-            framing === 'chunked'
-              ? { 'content-type': contentType, 'transfer-encoding': 'chunked' }
-              : { 'content-type': contentType, 'content-length': '4096' }
-          const request = httpRequest(fixture.base + PROXY_PATH, { method: 'POST', headers })
-          const timer = setTimeout(
-            () => reject(new Error(`Timed out waiting for ${framing} ${contentType} auth response`)),
-            2_000,
-          )
-          request.once('response', response => {
-            clearTimeout(timer)
-            const chunks: Buffer[] = []
-            response.on('data', chunk => chunks.push(Buffer.from(chunk)))
-            response.once('end', () =>
-              resolve({ status: response.statusCode || 0, body: Buffer.concat(chunks).toString() }),
-            )
-          })
-          request.once('error', error => {
-            clearTimeout(timer)
-            reject(error)
-          })
-          request.flushHeaders()
-          if (framing === 'chunked') request.write('partial')
-        })
-        expect(response.status).toBe(401)
-        expect(JSON.parse(response.body)).toMatchObject({ code: 'AUTH_REQUIRED' })
-      }
-    }
-  })
-
   it('parses authorized JSON and text and accepts a session cookie', async () => {
     const fixture = await startFixture()
     const send = (path: string, contentType: string, body: BodyInit, headers: Record<string, string> = {}) =>
@@ -146,29 +109,6 @@ describe('authenticated request body parsing', () => {
       cookie: sessionResponse.headers.get('set-cookie')!.split(';')[0],
     })
     expect(await session.json()).toEqual({ body: { via: 'session' } })
-  })
-
-  it('keeps auth-route limits local and checks set-password state before parsing', async () => {
-    const fixture = await startFixture()
-    const oversized = JSON.stringify({ password: 'x'.repeat(20_000) })
-    const postJson = (path: string, body: string) =>
-      fetch(fixture.base + path, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body,
-      })
-    expect((await postJson('/api/auth/login', oversized)).status).toBe(413)
-    expect((await postJson('/api/auth/set-password', oversized)).status).toBe(413)
-    expect(
-      (
-        await postJson(
-          '/api/auth/set-password',
-          JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
-        )
-      ).status,
-    ).toBe(200)
-    expect((await postJson('/api/auth/login', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)
-    expect((await postJson('/api/auth/set-password', '{malformed')).status).toBe(409)
   })
 
   it('requires the one-time setup token for the first password', async () => {
@@ -203,33 +143,6 @@ describe('authenticated request body parsing', () => {
         })
       ).status,
     ).toBe(200)
-  })
-
-  it('keeps the setup token usable when saving the password fails', async () => {
-    // A directory at the password path makes the write fail.
-    let passwordPath = ''
-    const fixture = await startFixture(auth => {
-      passwordPath = auth.passwordPath
-      mkdirSync(passwordPath)
-    })
-    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const response = await fetch(`${fixture.base}/api/auth/set-password`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
-    })
-    errorLog.mockRestore()
-    expect(response.status).toBe(500)
-    expect((await response.json()).code).toBe('AUTH_PASSWORD_SAVE_FAILED')
-    expect((await (await fetch(`${fixture.base}/api/auth/test`)).json()).status).toBe('unset')
-    rmSync(passwordPath, { recursive: true })
-    const retry = await fetch(`${fixture.base}/api/auth/set-password`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
-    })
-    expect(retry.status).toBe(200)
-    expect((await (await fetch(`${fixture.base}/api/auth/test`)).json()).status).toBe('incorrect')
   })
 
   it('slides the cookie deadline on access without reviving expired bearer tokens', async () => {

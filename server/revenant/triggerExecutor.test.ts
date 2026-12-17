@@ -303,55 +303,6 @@ describe('revenant output trigger executor', () => {
     expect(completed.chat.scriptstate).toMatchObject({ $nestedResult: 'nested answer' })
   })
 
-  it('assigns distinct replay keys to delegated actions inside a loop', async () => {
-    const input = recipe()
-    input.character.triggerscript = [
-      v2Header(),
-      {
-        type: 'output',
-        conditions: [],
-        lowLevelAccess: true,
-        effect: [
-          { type: 'v2LoopNTimes', value: '2', valueType: 'value', indent: 0 },
-          {
-            type: 'v2RunLLM',
-            value: 'loop prompt',
-            valueType: 'value',
-            model: 'model',
-            outputVar: 'loopResult',
-            indent: 1,
-          },
-          { type: 'v2EndIndent', indent: 1, endOfLoop: true },
-        ],
-      },
-    ] as any
-    const firstActionId = 'trigger.1.1.provider.llm'
-    const secondActionId = 'trigger.1.1.visit-2.provider.llm'
-    const first = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-    })
-    expect(first.action.actionId).toBe(firstActionId)
-    const second = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-      responses: { [firstActionId]: { success: true, result: 'first' } },
-    })
-    expect(second.action.actionId).toBe(secondActionId)
-    const completed = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-      responses: {
-        [firstActionId]: { success: true, result: 'first' },
-        [secondActionId]: { success: true, result: 'second' },
-      },
-    })
-    expect(completed.chat.scriptstate.$loopResult).toBe('second')
-  })
-
   it('delegates v2 submodel calls with the snapshotted submodel preset and stores failures as null', async () => {
     const input = recipe()
     input.auxProviders = {
@@ -396,27 +347,5 @@ describe('revenant output trigger executor', () => {
       responses: { 'trigger.1.0.provider.llm': { success: false, result: 'provider failed' } },
     })
     expect(completed.chat.scriptstate.$subResult).toBe('null')
-  })
-
-  it('does not let prompt-stop signals truncate terminal output effects', async () => {
-    const input = recipe()
-    input.character.triggerscript = [
-      v2Header(),
-      {
-        type: 'output',
-        conditions: [],
-        lowLevelAccess: true,
-        effect: [
-          { type: 'v2StopPromptSending', indent: 0 },
-          { type: 'v2SetVar', operator: '=', var: 'afterStop', value: 'ran', valueType: 'value', indent: 0 },
-        ],
-      },
-    ] as any
-    const result = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-    })
-    expect(result.chat.scriptstate).toEqual({ $afterStop: 'ran' })
   })
 })

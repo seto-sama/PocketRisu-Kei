@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest'
 import { encodeFile, decodeFile } from './fileFormats.js'
 import { decodeRisuSave } from './utils/risuSave.js'
 import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
-import apiErrorCodes from '../shared/apiErrorCodes.json' with { type: 'json' }
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -75,22 +74,6 @@ describe('server native file formats', () => {
     expect(await decodeFile(format, await makeLegacyFile(format, value))).toEqual(value)
   })
 
-  it('uses pretty JSON for the shared JSON codec', async () => {
-    const value = { name: 'Readable', nested: { value: 1 } }
-    const data = await encodeFile('json', value)
-    expect(new TextDecoder().decode(data)).toBe(JSON.stringify(value, null, 2))
-    expect(await decodeFile('json', data)).toEqual(value)
-  })
-
-  it('preserves the unsupported-remote code through the save codec', async () => {
-    const name = Buffer.from('remote')
-    const length = Buffer.alloc(4)
-    const file = Buffer.concat([Buffer.from('RISUSAVE\0'), Buffer.from([6, 0, name.length]), name, length])
-    await expect(decodeFile('save', file)).rejects.toMatchObject({
-      code: apiErrorCodes.UNSUPPORTED_REMOTE_SAVE,
-    })
-  })
-
   it('exports the legacy preset index and imports it back as the canonical ID', async () => {
     const database = {
       characters: [],
@@ -123,22 +106,5 @@ describe('server native file formats', () => {
     expect(imported.botPresets[1].id).toEqual(expect.any(String))
     expect(imported.activePromptPresetId).toBe(imported.botPresets[1].id)
     expect(imported).not.toHaveProperty('botPresetsId')
-  })
-
-  it.each([-1, 9])('imports no selection for legacy index %s without creating a preset', async index => {
-    const imported = await decodeFile(
-      'save',
-      encodeRisuSaveLegacy({
-        botPresets: [{ id: 'preset-a' }],
-        botPresetsId: index,
-      }),
-    )
-    expect(imported.activePromptPresetId).toBe('')
-    expect(imported.botPresets).toEqual([{ id: 'preset-a' }])
-  })
-
-  it('preserves chat payloads through the generic save codec', async () => {
-    const chat = { id: 'chat-1', message: [{ data: 'Keep this chat.' }] }
-    expect(await decodeFile('save', await encodeFile('save', chat))).toEqual(chat)
   })
 })

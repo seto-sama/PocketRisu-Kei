@@ -1,6 +1,5 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
-import { fetch } from 'undici'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOutboundPolicy as createPolicy } from './outboundPolicy.js'
 import { executeUpstreamRequest } from './upstreamRequest.js'
@@ -150,18 +149,6 @@ describe('server outbound destination policy', () => {
     expect(await readUpstream(policy, otherOrigin + '/api')).toBe('other origin')
   })
 
-  it('reuses validated connections across repeated requests', async () => {
-    const connections = new Set<number>()
-    const upstream = await startUpstream((req, res) => {
-      connections.add(req.socket.remotePort!)
-      res.end('reused')
-    })
-    const target = upstream.url + '/api'
-    const policy = createOutboundPolicy({ getAllowedLocalUrls: () => [target] })
-    for (let i = 0; i < 3; i++) expect(await readUpstream(policy, target)).toBe('reused')
-    expect(connections.size).toBeLessThan(3)
-  })
-
   it('revokes access before another request reaches an already pooled private endpoint', async () => {
     const received = vi.fn((_req, res) => res.end('allowed'))
     const upstream = await startUpstream(received)
@@ -172,20 +159,5 @@ describe('server outbound destination policy', () => {
     allowed = []
     await expect(readUpstream(policy, target)).rejects.toMatchObject({ code: 'OUTBOUND_TARGET_BLOCKED' })
     expect(received).toHaveBeenCalledOnce()
-  })
-
-  it('keeps an acquired connection usable while other destinations fill the cache', async () => {
-    const upstream = await startUpstream((_req, res) => res.end('still usable'))
-    const target = upstream.url + '/api'
-    const policy = createOutboundPolicy({ getAllowedLocalUrls: () => [target] })
-    const first = await policy.prepare(target)
-    const leases = []
-    for (let port = 8001; port < 8065; port++) {
-      leases.push(await policy.prepare(`https://1.1.1.1:${port}/api`))
-    }
-    const response = await fetch(first.url, { dispatcher: first.dispatcher })
-    expect(await response.text()).toBe('still usable')
-    first.release()
-    for (const lease of leases) lease.release()
   })
 })

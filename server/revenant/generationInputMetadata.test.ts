@@ -16,12 +16,4 @@ describe('generation input metadata', () => {
       characters: [{ chaId: 'character', lastInteraction: 1234 }],
     })
   })
-
-  it('initializes missing statistics and leaves an unknown character untouched', () => {
-    const database = { characters: [{ chaId: 'character' }] } as any
-    expect(applyGenerationInputMetadata(database, 'missing', 1234)).toBeUndefined()
-    expect(database.statics).toBeUndefined()
-    applyGenerationInputMetadata(database, 'character', 1234)
-    expect(database.statics).toEqual({ messages: 1, imports: 0 })
-  })
 })

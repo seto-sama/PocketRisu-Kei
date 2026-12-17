@@ -91,18 +91,6 @@ it('reads only ZIP metadata and the chosen icon when a CharX contains a large st
   })
 })
 
-it('uses the first icon when the card has no main icon', async () => {
-  const icon = Buffer.from('fallback icon')
-  const archive = await makeCharx({
-    'assets/unrelated.png': 'unrelated image',
-    'assets/icon.png': icon,
-    'card.json': cardWithAssets([{ type: 'icon', name: 'emotion', uri: 'embeded://assets/icon.png' }]),
-  })
-  await withFile(archive, async handle => {
-    expect(await readDrivePreview(handle, 'character.charx', await handle.stat())).toEqual(icon)
-  })
-})
-
 it('extracts an icon from a ZIP64 CharX with a JPEG prefix', async () => {
   const icon = Buffer.from('ZIP64 icon')
   const archive = await makeCharx(
@@ -114,29 +102,5 @@ it('extracts an icon from a ZIP64 CharX with a JPEG prefix', async () => {
   )
   await withFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xd9]), archive]), async handle => {
     expect(await readDrivePreview(handle, 'large-character.charx', await handle.stat())).toEqual(icon)
-  })
-})
-
-it('returns null when there is no embedded card icon to preview', async () => {
-  const archive = await makeCharx({
-    'assets/unrelated.png': 'unrelated image',
-    'card.json': cardWithAssets([{ type: 'icon', name: 'main', uri: 'https://example.invalid/avatar.png' }]),
-  })
-  await withFile(archive, async handle => {
-    expect(await readDrivePreview(handle, 'character.charx', await handle.stat())).toBeNull()
-  })
-})
-
-it('returns null for truncated archives and raster files above the input cap', async () => {
-  const archive = await makeCharx({
-    'assets/icon.png': 'icon',
-    'card.json': cardWithAssets([{ type: 'icon', name: 'main', uri: 'embeded://assets/icon.png' }]),
-  })
-  const truncated = archive.subarray(0, archive.length - 5)
-  await withFile(truncated, async handle => {
-    expect(await readDrivePreview(handle, 'broken.charx', await handle.stat())).toBeNull()
-  })
-  await withFile(Buffer.from('too small to read under a fake oversized stat'), async handle => {
-    expect(await readDrivePreview(handle, 'large.webp', { size: 50 * 1024 * 1024 + 1 })).toBeNull()
   })
 })

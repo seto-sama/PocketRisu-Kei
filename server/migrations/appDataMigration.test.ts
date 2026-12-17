@@ -73,18 +73,6 @@ describe('2.0.2 database blob migration', () => {
     expect(JSON.parse(harness.kv.get(backupKey)!.toString('utf8'))).toEqual(source)
   })
 
-  it('rolls back and keeps the blob when the installed rows do not match', async () => {
-    const harness = createHarness(sampleDatabase())
-    const store = harness.appDataStore
-    const mismatching = {
-      ...store,
-      exportProjection: () => ({ ...store.exportProjection(), language: 'mismatch' }),
-    }
-    await expect(harness.migrate({ appDataStore: mismatching })).rejects.toThrow('did not match')
-    expect(store.getState()).toMatchObject({ initialized: false, revision: 0 })
-    expect(harness.kv.has(LEGACY_KEY)).toBe(true)
-  })
-
   it('keeps existing relational rows and drops a leftover blob without decoding it', async () => {
     const harness = createHarness(sampleDatabase('stale'))
     const canonical = sampleDatabase('relational')

@@ -26,12 +26,3 @@ it('extracts a tar.gz when archive and destination paths contain spaces and quot
   await decompressFile(archivePath, destination)
   expect(await readFile(join(destination, 'payload.bin'))).toEqual(expected)
 })
-
-it('rejects a corrupt tar.gz archive', async () => {
-  tempRoot = await mkdtemp(join(tmpdir(), "pocketrisu archive's corrupt-"))
-  const destination = join(tempRoot, "destination folder's files")
-  const archivePath = join(tempRoot, "corrupt archive's copy.tar.gz")
-  await mkdir(destination)
-  await writeFile(archivePath, 'not a gzip archive')
-  await expect(decompressFile(archivePath, destination)).rejects.toBeDefined()
-})

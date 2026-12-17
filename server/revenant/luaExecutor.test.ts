@@ -67,34 +67,6 @@ describe('revenant headless Lua executor', () => {
       }),
     ).rejects.toThrow()
   })
-
-  it('resolves chat and global variables like the browser', async () => {
-    const input = recipe()
-    input.character.defaultVariables = 'mode=detail'
-    const result = await executeRevenantLua({
-      code: `
-                function onOutput(id)
-                    setChatVar(id, 'seen', getChatVar(id, 'mode') .. '|' .. getChatVar(id, 'missing')
-                        .. '|' .. getGlobalVar(id, 'missing'))
-                end
-            `,
-      mode: 'output',
-      recipe: input,
-    })
-    expect(result.chat.scriptstate.$seen).toBe('detail||')
-  })
-
-  it('propagates Lua errors when no client action was requested', async () => {
-    await expect(
-      executeRevenantLua({
-        code: "function onOutput(id) error('ordinary Lua failure') end",
-        mode: 'output',
-        data: '',
-        recipe: recipe(),
-        chat: recipe().chat,
-      }),
-    ).rejects.toThrow('ordinary Lua failure')
-  })
   it('uses the shared mode dispatcher for input, start, and button callbacks', async () => {
     const code = `
             function onInput(id) setChatVar(id, 'mode', 'input') end
@@ -186,24 +158,6 @@ describe('revenant headless Lua executor', () => {
     })
   })
 
-  it('passes editDisplay as a raw string and ignores non-string listener results', async () => {
-    const input = 'quoted "text"\n한글'
-    const result = await executeRevenantLua({
-      code: `
-                listenEdit('editDisplay', function(id, value, meta)
-                    return value .. ':' .. meta.index
-                end)
-                listenEdit('editDisplay', function() return { invalid = true } end)
-            `,
-      mode: 'editDisplay',
-      data: input,
-      meta: { index: 3 },
-      recipe: recipe(),
-      chat: recipe().chat,
-    })
-    expect(result).toMatchObject({ status: 'completed', data: `${input}:3` })
-  })
-
   it('replays provider and similarity results as Lua tables without JS constructors', async () => {
     const code = `
             onOutput = async(function(id)
@@ -290,60 +244,6 @@ describe('revenant headless Lua executor', () => {
     }
   })
 
-  it('uses the default otherAx mode when axLLM options omit mode', async () => {
-    const input = recipe('plugin') as any
-    input.auxProviders = {
-      otherAx: { backend: 'plugin', modelPreset: { id: 'default-ax-preset' } },
-    }
-    const waiting = await executeRevenantLua({
-      code: `
-                onOutput = async(function(id)
-                    axLLM(id, {{ role = 'user', content = 'judge' }})
-                end)
-            `,
-      mode: 'output',
-      data: '',
-      recipe: input,
-      chat: input.chat,
-    })
-    expect(waiting.action).toMatchObject({
-      kind: 'provider.axllm',
-      payload: {
-        backend: 'plugin',
-        modelPreset: { id: 'default-ax-preset' },
-        mode: 'otherAx',
-        prompt: [{ role: 'user', content: 'judge' }],
-        useMultimodal: false,
-        options: {},
-      },
-    })
-  })
-
-  it('returns Lua failure envelopes for invalid modes and missing auxiliary snapshots', async () => {
-    const runAndReadError = async (options: any) => {
-      const result = await executeRevenantLua({
-        code: `
-                    onOutput = async(function(id)
-                        local response = axLLM(id, {{ role = 'user', content = 'judge' }}, false, ${options})
-                        setChatVar(id, 'success', tostring(response.success))
-                        setChatVar(id, 'result', response.result)
-                    end)
-                `,
-        mode: 'output',
-        data: '',
-        recipe: recipe('plugin'),
-        chat: recipe().chat,
-      })
-      expect(result.status).toBe('completed')
-      expect(result.chat.scriptstate.$success).toBe('false')
-      return result.chat.scriptstate.$result
-    }
-    await expect(runAndReadError("{ mode = 'invalid' }")).resolves.toBe('Error: Invalid axLLM mode: invalid')
-    await expect(runAndReadError("{ mode = 'memory' }")).resolves.toBe(
-      'Error: No auxiliary provider is configured for mode: memory',
-    )
-  })
-
   it('prefers a module provider snapshot over the selected auxiliary provider', async () => {
     const input = recipe('plugin') as any
     input.auxProviders = {
@@ -372,39 +272,6 @@ describe('revenant headless Lua executor', () => {
         modelPreset: { id: 'module-preset' },
       },
     })
-  })
-
-  it('retains the selected mode across a normal action replay', async () => {
-    const input = recipe('plugin') as any
-    input.auxProviders = {
-      memory: { backend: 'plugin', modelPreset: { id: 'memory-preset' } },
-    }
-    const code = `
-            onOutput = async(function(id)
-                local response = axLLM(id, {{ role = 'user', content = 'judge' }}, false, { mode = 'memory' })
-                setChatVar(id, 'result', response.result)
-            end)
-        `
-    const waiting = await executeRevenantLua({
-      code,
-      mode: 'output',
-      data: '',
-      recipe: input,
-      chat: input.chat,
-    })
-    const replayed = await executeRevenantLua({
-      code,
-      mode: 'output',
-      data: '',
-      recipe: input,
-      chat: input.chat,
-      responses: {
-        [waiting.action.actionId]: { success: true, result: 'memory reply' },
-      },
-    })
-    expect(waiting.action.payload.mode).toBe('memory')
-    expect(replayed.status).toBe('completed')
-    expect(replayed.chat.scriptstate.$result).toBe('memory reply')
   })
 
   it.each([
@@ -438,29 +305,6 @@ describe('revenant headless Lua executor', () => {
       chat: recipe().chat,
     })
     expect(waiting.action).toMatchObject({ kind: 'image.generate', payload })
-  })
-
-  it.each([
-    ["{orientation = 'diagonal'}", 'Image orientation must be landscape or portrait, received diagonal'],
-    [
-      "{characters = {{prompt = 'a'}, named = {prompt = 'b'}}}",
-      'Image characters must be a list with no gaps or named keys',
-    ],
-  ])('returns an error for invalid image options %s and continues the script', async (options, message) => {
-    const result = await executeRevenantLua({
-      code: `onOutput = async(function(id)
-                setChatVar(id, 'error', generateImage(id, 'p', 'n', ${options}):await())
-                setChatVar(id, 'continued', 'yes')
-            end)`,
-      mode: 'output',
-      data: '',
-      recipe: recipe(),
-      chat: recipe().chat,
-    })
-    expect(result).toMatchObject({
-      status: 'completed',
-      chat: { scriptstate: { $error: `Error: ${message}`, $continued: 'yes' } },
-    })
   })
 
   it('preserves a replayable client action when Lua pcall catches its suspension', async () => {

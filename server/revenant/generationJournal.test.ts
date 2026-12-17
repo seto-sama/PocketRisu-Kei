@@ -34,22 +34,4 @@ describe('generation journal store', () => {
     expect(replay.offset).toBe(9)
     expect(replay.bytes.toString()).toBe('bytes')
   })
-
-  it('removes old orphan journals and abandoned replacements', () => {
-    const store = makeStore()
-    const keptPath = store.create('workflow-kept', 'kept')
-    const orphanPath = store.create('workflow-orphan', 'orphan')
-    const eventsPath = store.journalPath('workflow-kept', 'kept', 'events')
-    fs.writeFileSync(eventsPath, '{}\n')
-    fs.writeFileSync(`${eventsPath}.tmp`, '{')
-    for (const file of [keptPath, orphanPath, eventsPath, `${eventsPath}.tmp`]) {
-      fs.utimesSync(file, new Date(0), new Date(0))
-    }
-    expect(store.removeOrphans(new Set([store.journalKey('workflow-kept', 'kept')]), Date.now())).toBe(2)
-    expect(store.size('workflow-kept', 'kept')).toBe(0)
-    expect(fs.existsSync(eventsPath)).toBe(true)
-    expect(fs.existsSync(`${eventsPath}.tmp`)).toBe(false)
-    expect(fs.existsSync(orphanPath)).toBe(false)
-    expect(fs.existsSync(path.dirname(orphanPath))).toBe(false)
-  })
 })

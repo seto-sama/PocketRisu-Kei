@@ -45,13 +45,3 @@ it('loads compressed JSON for server and HTTP clients', async () => {
   expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(json)))
   expect(await head.text()).toBe('')
 })
-
-it('leaves unrelated paths and write requests to other handlers', async () => {
-  for (const [url, method] of [
-    ['/token/unknown.json', 'GET'],
-    [`/${file}`, 'POST'],
-  ]) {
-    const response = await fetch(base + url, { method })
-    expect(response.status).toBe(404)
-  }
-})

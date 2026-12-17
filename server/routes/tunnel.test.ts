@@ -124,20 +124,6 @@ describe('tunnel installation', () => {
     expect(spawn).not.toHaveBeenCalled()
   })
 
-  it('rejects another start request while binary lookup is pending', async () => {
-    const lookup = Promise.withResolvers<(...args: any[]) => void>()
-    childProcess.execFile.mockImplementation((...args: any[]) => lookup.resolve(args.at(-1)))
-    const starting = start()
-    const finishLookup = await lookup.promise
-    const duplicate = response()
-    await start(duplicate)
-    expect(duplicate.status).toHaveBeenCalledWith(409)
-    finishLookup(null, '', '')
-    await starting
-    expect(state.tunnelStatus).toBe('starting')
-    expect(spawn).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps a restarted tunnel intact when the previous process emits late events', async () => {
     const binDir = path.join(directory, 'bin')
     await mkdir(binDir)

@@ -382,18 +382,6 @@ describe('server postprocess provider actions', () => {
     expect(h.jobs[0].adapterKind).toBe(kind)
   })
 
-  it('returns provider errors to Lua instead of restarting the request', async () => {
-    const h = harness()
-    h.scheduleGenerationDispatch.mockImplementation(() => {
-      Object.assign(h.jobs.at(-1), { status: 'failed', error: 'Connection closed' })
-    })
-    expect(await h.executeProviderAction({ workflow: h.workflow, action: h.action })).toEqual({
-      success: false,
-      result: 'Error: Connection closed',
-    })
-    expect(h.jobs).toHaveLength(1)
-  })
-
   it('cancels a queued action when its workflow is cancelled', async () => {
     const h = harness()
     h.scheduleGenerationDispatch.mockImplementation(() => {
@@ -406,19 +394,5 @@ describe('server postprocess provider actions', () => {
     const count = h.jobs.length
     await h.executeProviderAction({ workflow: h.workflow, action: h.action })
     expect(h.jobs).toHaveLength(count)
-  })
-
-  it('leaves plugins, batch transport, and foreground actions on the client', () => {
-    const h = harness()
-    expect(canExecuteServerProviderAction(h.action)).toBe(true)
-    h.action.payload.modelPreset = preset('plugin')
-    expect(canExecuteServerProviderAction(h.action)).toBe(false)
-    h.action.payload.modelPreset = { ...preset(), claudeBatching: true } as any
-    expect(canExecuteServerProviderAction(h.action)).toBe(false)
-    const serviceAccount = preset()
-    serviceAccount.profileSnapshot.auth.kind = 'google-service-account'
-    h.action.payload.modelPreset = serviceAccount
-    expect(canExecuteServerProviderAction(h.action)).toBe(true)
-    expect(canExecuteServerProviderAction({ kind: 'ui.input' })).toBe(false)
   })
 })

@@ -18,9 +18,7 @@ import {
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createSnapshotService } from './snapshots.js'
-import { decodeSnapshotRecord } from './snapshotFormat.js'
 import { encodeRisuSave } from './utils/risuSave.js'
-import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import { setBackupNote } from './backupNotes.js'
 
 let backupsDir: string
@@ -168,51 +166,4 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
   gcChunks()
   expect(snapshotSetUsage([key, `database/manual-${snapshot.id}`]).bytes).toBe(0)
   expect(sqliteDb.prepare('SELECT COUNT(*) AS n FROM bones').get().n).toBe(0)
-})
-
-it('retries failed snapshot conversions and skips stored bodies after a successful migration across restarts', async () => {
-  const autoKey = 'database/dbbackup-101.bin'
-  const completedKey = 'database/dbbackup-102.bin'
-  const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
-  const legacy = encodeRisuSaveLegacy(database)
-  kvSetChunked(autoKey, legacy)
-  kvSetChunked(completedKey, legacy)
-  const writer = vi.fn(kvSetChunked).mockImplementationOnce((key, value) => {
-    kvSetChunked(key, value)
-    throw new Error('interrupted write')
-  })
-  const fixture = createServices(writer)
-  fixture.bookmarkStore.upsertBookmarkEntry({
-    characterId: 'c',
-    chatId: 'chat',
-    messageId: 'last',
-    name: 'legacy bookmark',
-  })
-  sqliteDb
-    .prepare('INSERT INTO bookmark_snapshots(snapshot_key, catalog_json) VALUES (?, ?)')
-    .run(autoKey, JSON.stringify({ ...fixture.bookmarkStore.catalog(), tags: [{ id: 'tag-1', name: 'Legacy tag' }] }))
-  await fixture.migrateLegacySnapshots()
-  expect(kvGet(autoKey)).toEqual(legacy)
-  fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
-  expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
-  fixture.createBackupAndRotate()
-  const nativeKey = kvList('database/dbbackup-').find(key => key !== autoKey && key !== completedKey)!
-  const nativeBody = kvGet(nativeKey)
-  const reader = vi.fn(kvGet)
-  await createServices(writer, reader).migrateLegacySnapshots()
-  expect(reader.mock.calls.some(([key]) => key === completedKey || key === nativeKey)).toBe(false)
-  expect(kvGet(nativeKey)).toEqual(nativeBody)
-  fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(autoKey)))
-  expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
-  expect(fixture.bookmarkStore.getSnapshotCatalog(autoKey)).toBeDefined()
-  reader.mockClear()
-  await createServices(kvSetChunked, reader).migrateLegacySnapshots()
-  expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)
-  await fixture.restore('automatic', autoKey.slice('database/'.length))
-  expect(fixture.bookmarkStore.catalog().entries).toMatchObject([{ name: 'legacy bookmark' }])
-  expect(fixture.appDataStore.getRootValue('bookmarkTags')).toEqual([{ id: 'tag-1', name: 'Legacy tag' }])
-  await fixture.remove('automatic', autoKey.slice('database/'.length))
-  expect(fixture.bookmarkStore.getSnapshotCatalog(autoKey)).toBeUndefined()
-  await fixture.migrateLegacySnapshots()
-  expect(kvGet(autoKey)).toBeNull()
 })

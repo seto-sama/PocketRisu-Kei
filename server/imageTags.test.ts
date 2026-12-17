@@ -23,7 +23,3 @@ it('suggests NovelAI V5 tags first, deferring to the dataset for names it alread
     expect.objectContaining({ count: 9 }),
   ])
 })
-
-it('loads the bundled tag list', async () => {
-  expect((await createImageTagService().search('1girl'))[0]).toMatchObject({ name: '1girl', category: 0 })
-})

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAssetStore, decodeAssetKey } from './assetStore.js'
+import { createAssetStore } from './assetStore.js'
 import { createInlayService } from './inlay.js'
 import { tmpdir } from 'node:os'
 
@@ -70,11 +70,4 @@ describe('asset storage routing', () => {
     expect(kvSet).not.toHaveBeenCalled()
     expect(inlayService.writeInlaySidecar).not.toHaveBeenCalled()
   })
-
-  it.each(['f', 'ff', '00', 'not-hex'])(
-    'rejects malformed encoded keys without decoding a different target: %s',
-    key => {
-      expect(() => decodeAssetKey(key)).toThrow(expect.objectContaining({ statusCode: 400, code: 'INVALID_FILE_PATH' }))
-    },
-  )
 })

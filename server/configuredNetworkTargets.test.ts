@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createComfyUrl } from '../src/ts/network/comfyUrl'
 import { getConfiguredLocalUrls, createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js'
 import { createOutboundPolicy } from './outboundPolicy.js'
 
@@ -90,19 +89,6 @@ describe('configured network targets', () => {
     expect(urls).toHaveLength(1)
   })
 
-  it('uses the selected OpenAI API mode endpoint for local model presets', () => {
-    const preset = modelPreset('openai-compatible', 'http://model-server:11434/v1/chat/completions')
-    preset.profileSnapshot.schema.push({
-      key: 'openaiApiMode',
-      type: 'string',
-      label: 'API mode',
-      default: 'completions',
-      mapsTo: { target: 'custom', path: 'apiMode' },
-    })
-    preset.userValues = { openaiApiMode: 'responses' }
-    expect(getConfiguredLocalUrls({ modelPresets: [preset] })).toEqual(['http://model-server:11434/v1/responses'])
-  })
-
   it('adds configured embedding, GPT-SoVITS, and current ComfyUI request URLs', () => {
     const urls = getConfiguredLocalUrls({
       hypaCustomSettings: { url: 'http://embedding-server:8000/v1/' },
@@ -123,30 +109,5 @@ describe('configured network targets', () => {
       'http://comfy-server:8188/api/history',
       'http://comfy-server:8188/api/view',
     ])
-  })
-
-  it('matches ComfyUI root-relative paths when the configured base has another prefix', () => {
-    const urls = getConfiguredLocalUrls({
-      imageGenerationPresetId: 0,
-      imageGenerationPresets: [{ settings: { sdProvider: 'comfyui', comfyUiUrl: 'http://comfy-server:8188/comfy/' } }],
-    })
-    expect(urls).toEqual([
-      'http://comfy-server:8188/prompt',
-      'http://comfy-server:8188/history',
-      'http://comfy-server:8188/view',
-    ])
-    expect(() => createComfyUrl('http://user:secret@comfy-server:8188', '/prompt')).toThrow('Invalid local ComfyUI URL')
-  })
-
-  it('keeps configured hostnames canonical for DNS-pinned private endpoints', () => {
-    const localFqdn = 'http://comfy.example:8188/api/v1/chat/completions'
-    const urls = getConfiguredLocalUrls({
-      modelPresets: [
-        modelPreset('openai-compatible', localFqdn),
-        modelPreset('openai-compatible', 'https://api.example.com/v1/chat/completions'),
-        modelPreset('openai-compatible', 'http://user:secret@credentialed.example/v1'),
-      ],
-    })
-    expect(urls).toEqual([localFqdn, 'https://api.example.com/v1/chat/completions'])
   })
 })

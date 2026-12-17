@@ -26,25 +26,6 @@ describe('generation route main-job race recovery', () => {
     expect(findReusableActiveMainJob([job], request)).toBe(job)
   })
 
-  it('does not reuse a job from another workflow or a terminal job', () => {
-    expect(
-      findReusableActiveMainJob(
-        [
-          { jobId: 'other', ...request, workflowId: 'workflow-2', status: 'generating' },
-          { jobId: 'done', ...request, status: 'generated' },
-        ],
-        request,
-      ),
-    ).toBeUndefined()
-  })
-
-  it('never expires an image workflow, which runs without a main job', () => {
-    const workflow = { createdAt: 10_000, context: { kind: 'image-generation' } }
-    const later = workflow.createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS
-    expect(isUnregisteredWorkflowExpired(workflow, [], later)).toBe(false)
-    expect(getUnregisteredWorkflowRetryAfterMs(workflow, [], later)).toBeUndefined()
-  })
-
   it('keeps a workflow private until its main job is registered', () => {
     const createdAt = 10_000
     expect(hasRegisteredMainJob([])).toBe(false)

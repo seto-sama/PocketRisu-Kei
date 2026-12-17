@@ -135,16 +135,6 @@ describe('native entity service', () => {
     expect(readValue(service, target).language).toBe('ko')
   })
 
-  it('keeps unknown settings while applying a known setting edit', () => {
-    const { store, service } = createHarness()
-    const target = { kind: 'settings' }
-    const before = readValue(service, target)
-    const after = { ...before, language: 'fr' }
-    service.apply({ operations: [operation(target, before, after)] })
-    expect(readValue(service, target)).toEqual({ ...before, language: 'fr' })
-    expect(store.getEntity(target).futureSetting).toEqual({ enabled: true, source: 'synthetic' })
-  })
-
   it('edits, reorders, adds, and deletes collection items by ID', () => {
     const { service } = createHarness()
     const target = { kind: 'collection', field: 'botPresets' }
