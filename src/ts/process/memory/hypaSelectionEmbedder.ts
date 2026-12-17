@@ -98,9 +98,7 @@ export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter): HypaS
         const group = toEmbed[groupIndex]
         for (let position = 0; position < group.indexes.length; position++) {
           const embedding = embedded[groupIndex]?.[position]
-          if (!embedding) {
-            throw new Error(`Failed to create vector for summary chunk:\n${group.texts[position]}`)
-          }
+          if (!embedding) throw new Error(`Failed to create vector for summary chunk:\n${group.texts[position]}`)
           vectors[group.indexes[position]] = embedding
           await setPersistedHypaVector(group.keys[position], {
             content: group.texts[position],
@@ -119,7 +117,6 @@ export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter): HypaS
     pending = result.catch(() => undefined)
     return result
   }
-
   return {
     documents: chunks => serialized(() => (contextual ? contextualDocuments(chunks) : standardDocuments(chunks))),
     queries: contents => serialized(() => embedBatches(contents, 'query')),

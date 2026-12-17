@@ -6,7 +6,6 @@ import type { ModelPreset, RegistryTokenizer } from 'src/ts/preset/types'
 import { resolveChatModelBinding } from '../request/modelPresetBinding'
 
 export type GenerationModelMode = 'model' | 'submodel'
-
 export interface GenerationModelMetadata {
   presetId: string
   name: string

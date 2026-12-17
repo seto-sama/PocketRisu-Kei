@@ -56,7 +56,6 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
       mockDb.showModelInSidebar = false
       expect(resolveChatModelBinding(chat, mode)).toEqual({ kind: 'modelPreset', preset: globalPreset })
       expect(chat.modelBinding).toEqual(savedBinding)
-
       mockDb.showModelInSidebar = true
       expect(resolveChatModelBinding(chat, mode)).toEqual({ kind: 'modelPreset', preset: PRESET })
     },
@@ -189,118 +188,59 @@ describe('resolveChatMaxContextTokens — input budget comes from the bound pres
 })
 
 describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not db.maxResponse', () => {
-  test('reads the userValue of the field that maps to body.max_tokens', () => {
-    const preset = presetWith({
-      schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
-      userValues: { max_tokens: 8192 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(8192)
+  const maxTokens = { key: 'max_tokens', mapsTo: { target: 'body', path: 'max_tokens' } }
+  const gemini = { key: 'maxOutputTokens', mapsTo: { target: 'body', path: 'generationConfig.maxOutputTokens' } }
+  const bedrock = { key: 'maxTokens', mapsTo: { target: 'body', path: 'inferenceConfig.maxTokens' } }
+
+  test.each([
+    { userValues: { max_tokens: 16000 }, expected: 16000 },
+    { userValues: {}, expected: 4096 },
+    { userValues: { max_tokens: 0 }, expected: undefined },
+  ])('resolves user value $userValues against the schema default', ({ userValues, expected }) => {
+    const preset = presetWith({ schema: [{ ...maxTokens, default: 4096 }], userValues })
+    expect(resolvePresetMaxOutputTokens(preset)).toBe(expected)
   })
 
-  test('falls back to the schema default when the user left the field unset', () => {
-    const preset = presetWith({
-      schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(4096)
+  test('reads nested provider fields including legacy Bedrock without semantics', () => {
+    const google = presetWith({ schema: [gemini], userValues: { maxOutputTokens: 2048 } })
+    const legacy = presetWith({ schema: [bedrock], userValues: { maxTokens: 6144 } })
+    expect(resolvePresetMaxOutputTokens(google)).toBe(2048)
+    expect(resolvePresetMaxOutputTokens(legacy)).toBe(6144)
   })
 
-  test('matches Gemini-native maxOutputTokens via its nested body path', () => {
-    const preset = presetWith({
-      schema: [{ key: 'maxOutputTokens', mapsTo: { target: 'body', path: 'generationConfig.maxOutputTokens' } }],
-      userValues: { maxOutputTokens: 2048 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(2048)
-  })
-
-  test('uses semantic metadata for Bedrock inferenceConfig.maxTokens', () => {
-    const preset = presetWith({
-      schema: [
-        {
-          key: 'outputCap',
-          semantic: 'maxOutputTokens',
-          mapsTo: { target: 'body', path: 'inferenceConfig.maxTokens' },
-        },
-      ],
+  test('resolves nested defaults by schema path or explicit semantic', () => {
+    const google = presetWith({ schema: [gemini], defaults: { generationConfig: { maxOutputTokens: 2048 } } })
+    const aws = presetWith({
+      schema: [{ ...bedrock, key: 'outputCap', semantic: 'maxOutputTokens' }],
       defaults: { inferenceConfig: { maxTokens: 3072 } },
     })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(3072)
+    expect(resolvePresetMaxOutputTokens(google)).toBe(2048)
+    expect(resolvePresetMaxOutputTokens(aws)).toBe(3072)
   })
 
-  test('keeps legacy Bedrock maxTokens snapshots working without semantic metadata', () => {
+  test('ignores unrelated fields even with a legacy-looking key', () => {
+    const temperature = { key: 'temperature', mapsTo: { target: 'body', path: 'temperature' } }
     const preset = presetWith({
-      schema: [
-        {
-          key: 'maxTokens',
-          mapsTo: { target: 'body', path: 'inferenceConfig.maxTokens' },
-        },
-      ],
-      userValues: { maxTokens: 6144 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(6144)
-  })
-
-  test('treats declared semantic metadata as authoritative over a legacy-looking key', () => {
-    const preset = presetWith({
-      schema: [
-        {
-          key: 'max_tokens',
-          semantic: 'temperature',
-          mapsTo: { target: 'body', path: 'temperature' },
-        },
-      ],
+      schema: [{ ...temperature, key: 'max_tokens', semantic: 'temperature' }],
       userValues: { max_tokens: 4096 },
       defaults: { max_tokens: 2048 },
     })
     expect(resolvePresetMaxOutputTokens(preset)).toBeUndefined()
+    expect(resolvePresetMaxOutputTokens(presetWith({ schema: [temperature] }))).toBeUndefined()
   })
 
-  test('returns undefined when no output-token field is declared', () => {
-    const preset = presetWith({
-      schema: [{ key: 'temperature', mapsTo: { target: 'body', path: 'temperature' } }],
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBeUndefined()
-  })
-
-  test('ignores a non-positive or non-numeric value (falls through to undefined)', () => {
-    const preset = presetWith({
-      schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
-      userValues: { max_tokens: 0 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBeUndefined()
-  })
-
-  test('legacy snapshot: schema has no output field but defaults carries it (Anthropic 4096)', () => {
-    // Snapshotted before the schema gained max_tokens; the cap lives only in profileSnapshot.defaults.
-    const preset = presetWith({
-      schema: [{ key: 'apiKey', mapsTo: { target: 'auth', path: 'apiKey' } }],
-      defaults: { max_tokens: 4096 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(4096)
-  })
-
-  test('schema output field with no default/userValue falls through to defaults', () => {
-    const preset = presetWith({
-      schema: [{ key: 'max_tokens', mapsTo: { target: 'body', path: 'max_tokens' } }],
-      defaults: { max_tokens: 8192 },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(8192)
-  })
-
-  test('defaults fallback resolves a nested Gemini path declared by the schema', () => {
-    const preset = presetWith({
-      schema: [{ key: 'maxOutputTokens', mapsTo: { target: 'body', path: 'generationConfig.maxOutputTokens' } }],
-      defaults: { generationConfig: { maxOutputTokens: 2048 } },
-    })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(2048)
-  })
-
-  test('user-set value still wins over defaults', () => {
-    const preset = presetWith({
-      schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
+  test('uses snapshot defaults only in the absence of an override, including pre-schema presets', () => {
+    const defaults = { max_tokens: 8192 }
+    const legacy = presetWith({ schema: [{ key: 'apiKey', mapsTo: { target: 'auth', path: 'apiKey' } }], defaults })
+    const current = presetWith({ schema: [maxTokens], defaults })
+    const overridden = presetWith({
+      schema: [{ ...maxTokens, default: 4096 }],
+      defaults,
       userValues: { max_tokens: 16000 },
-      defaults: { max_tokens: 4096 },
     })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(16000)
+    expect(resolvePresetMaxOutputTokens(legacy)).toBe(8192)
+    expect(resolvePresetMaxOutputTokens(current)).toBe(8192)
+    expect(resolvePresetMaxOutputTokens(overridden)).toBe(16000)
   })
 })
 
@@ -362,7 +302,6 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
     mockDb.PresensePenalty = -1000 // slider disabled
     mockDb.maxResponse = 65535
   })
-
   const onChat = { usePromptPresetParams: true }
 
   test('identity when the chat did not opt in', () => {

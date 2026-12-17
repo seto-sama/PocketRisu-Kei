@@ -28,13 +28,11 @@ export function consumeOnStreamCompletion<T>(
   let reader: ReadableStreamDefaultReader<T> | undefined
   let consumed = false
   let last: T | undefined
-
   const consumeOnce = async () => {
     if (consumed) return
     consumed = true
     await consume(last)
   }
-
   return new ReadableStream<T>({
     start() {
       reader = source.getReader()

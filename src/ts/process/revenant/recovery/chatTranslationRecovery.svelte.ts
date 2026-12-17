@@ -13,19 +13,16 @@ import type { MarkdownRenderMode } from '../../../parser/types'
 import { recoverRevenantTranslationJobs, type RevenantTranslationCache } from './translationRecovery'
 
 type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
-
 export interface RevenantChatTranslationRecoveryScope {
   characterId: string
   roomId: string
 }
-
 export interface RevenantChatTranslationRecoverySnapshot {
   pending: boolean
   cacheKey: string | null
   scope: RevenantChatTranslationRecoveryScope | null
   target: RevenantChatMessageTranslationTarget | null
 }
-
 export interface RevenantChatTranslationRecovery {
   readonly pending: boolean
   readonly inspectionReady: boolean
@@ -48,7 +45,6 @@ export interface RevenantChatTranslationRecovery {
   ) => Promise<boolean>
   acknowledgeResolved: (snapshot: RevenantChatTranslationRecoverySnapshot) => Promise<void>
 }
-
 export interface RevenantChatTranslationRecoveryContext {
   trackSnapshot: () => void
 }
@@ -137,15 +133,12 @@ export function createRevenantChatTranslationRecovery(options: {
     }
     if (renderOptions.autoTranslationSuppressed) return false
     if (!DBState.db.autoTranslate) return false
-
     const lastOutputOnly = DBState.db.autoTranslateLastOutputOnly === true
     const cachedOnly = DBState.db.autoTranslateCachedOnly === true && DBState.db.translatorType === 'llm'
     const lastOutputEligible = lastOutputOnly && renderOptions.lastOutputAutoTranslationEligible === true
 
     // Recoverable translations satisfy cached-only; either filter is enough.
-    if (snapshot.pending) {
-      return (!lastOutputOnly && !cachedOnly) || lastOutputEligible || cachedOnly
-    }
+    if (snapshot.pending) return (!lastOutputOnly && !cachedOnly) || lastOutputEligible || cachedOnly
     if (!lastOutputOnly && !cachedOnly) return true
     if (lastOutputEligible) return true
     if (!cachedOnly) return false
@@ -193,7 +186,6 @@ export function createRevenantChatTranslationRecovery(options: {
       ...snapshot.scope,
     })
   }
-
   return {
     get pending() {
       return capture().pending

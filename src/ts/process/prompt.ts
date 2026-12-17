@@ -6,13 +6,8 @@ import type { botPreset } from '../storage/database.svelte'
 export type PromptItem =
   PromptItemPlain | PromptItemTyped | PromptItemChat | PromptItemAuthorNote | PromptItemChatML | PromptItemCache
 export type PromptType = PromptItem['type']
-export type PromptSettings = {
-  assistantPrefill: string
-  sendChatAsSystem: boolean
-}
-
+export type PromptSettings = { assistantPrefill: string; sendChatAsSystem: boolean }
 export type PromptRole = 'user' | 'bot' | 'system'
-
 export interface PromptItemPlain {
   type: 'plain' | 'jailbreak'
   type2: 'normal' | 'globalNote' | 'main'
@@ -20,20 +15,17 @@ export interface PromptItemPlain {
   role: PromptRole
   name?: string
 }
-
 export interface PromptItemChatML {
   type: 'chatML'
   text: string
   name?: string
 }
-
 export interface PromptItemTyped {
   type: 'persona' | 'description' | 'lorebook' | 'postEverything' | 'memory'
   innerFormat?: string
   role?: PromptRole
   name?: string
 }
-
 export interface PromptItemAuthorNote {
   type: 'authornote'
   innerFormat?: string
@@ -41,7 +33,6 @@ export interface PromptItemAuthorNote {
   role?: PromptRole
   name?: string
 }
-
 export interface PromptItemChat {
   type: 'chat'
   rangeStart: number
@@ -49,7 +40,6 @@ export interface PromptItemChat {
   chatAsOriginalOnSystem?: boolean
   name?: string
 }
-
 export interface PromptItemCache {
   type: 'cache'
   name: string
@@ -74,9 +64,7 @@ export async function tokenizePreset(prompts: PromptItem[], mode: 'parsed' | 'ra
       case 'postEverything':
       case 'authornote':
       case 'memory': {
-        if (prompt.innerFormat) {
-          total += await count(prompt.innerFormat)
-        }
+        if (prompt.innerFormat) total += await count(prompt.innerFormat)
         break
       }
       case 'chatML': {
@@ -92,12 +80,8 @@ export async function tokenizePreset(prompts: PromptItem[], mode: 'parsed' | 'ra
 }
 
 function normalizeImportedPromptRole(role: unknown): PromptRole {
-  if (role === 'user' || role === 'bot' || role === 'system') {
-    return role
-  }
-  if (role === 'assistant' || role === 'char') {
-    return 'bot'
-  }
+  if (role === 'user' || role === 'bot' || role === 'system') return role
+  if (role === 'assistant' || role === 'char') return 'bot'
   return 'system'
 }
 
@@ -105,14 +89,11 @@ export function detectPromptJSONType(text: string) {
   function notNull<T>(x: T | null): x is T {
     return x !== null && x !== undefined
   }
-
   try {
     const parsed = JSON.parse(text)
     if (notNull(parsed.chat_completion_source) && Array.isArray(parsed.prompts) && Array.isArray(parsed.prompt_order)) {
       return 'STCHAT'
-    } else if (notNull(parsed.temp) && notNull(parsed.rep_pen) && notNull(parsed.min_length)) {
-      return 'PARAMETERS'
-    }
+    } else if (notNull(parsed.temp) && notNull(parsed.rep_pen) && notNull(parsed.min_length)) return 'PARAMETERS'
   } catch {}
   return 'NOTSUPPORTED'
 }
@@ -129,11 +110,8 @@ export function stChatConvert(pre: {
   function findPrompt(identifier: string) {
     return pre.prompts.find(p => p.identifier === identifier)
   }
-
   for (const prompt of pre?.prompt_order?.[0]?.order ?? []) {
-    if (!prompt?.enabled) {
-      continue
-    }
+    if (!prompt?.enabled) continue
     const p = findPrompt(prompt?.identifier ?? '')
     if (p) {
       switch (p.identifier) {
@@ -191,9 +169,7 @@ export function stChatConvert(pre: {
           break
         }
         default: {
-          if (isDebugEnabled()) {
-            console.debug(p)
-          }
+          if (isDebugEnabled()) console.debug(p)
           promptTemplate.push({
             type: 'plain',
             type2: 'normal',
@@ -203,9 +179,7 @@ export function stChatConvert(pre: {
         }
       }
     } else {
-      if (isDebugEnabled()) {
-        console.debug('Prompt not found', prompt)
-      }
+      if (isDebugEnabled()) console.debug('Prompt not found', prompt)
     }
   }
   if (pre?.assistant_prefill) {
@@ -219,52 +193,27 @@ export function stChatConvert(pre: {
       role: 'bot',
     })
   }
-
   return promptTemplate
 }
-
-export type PromptConversionFile = {
-  name: string
-  content: string
-  type: string
-}
+export type PromptConversionFile = { name: string; content: string; type: string }
 
 export function convertPromptFiles(files: PromptConversionFile[], presetTemplate: botPreset): botPreset {
   const preset = structuredClone(presetTemplate)
   preset.name = ''
-
   let type = ''
-
   files = files
     .filter(x => x.type !== 'NOTSUPPORTED')
     .sort((a, b) => {
       return typePriority.indexOf(a.type) - typePriority.indexOf(b.type)
     })
-
-  if (files.length === 0) {
-    throw new Error('Unsupported prompt preset format.')
-  }
-
-  if (files.findIndex(x => x.type === 'STCHAT') !== -1) {
-    type = 'STCHAT'
-  }
-
+  if (files.length === 0) throw new Error('Unsupported prompt preset format.')
+  if (files.findIndex(x => x.type === 'STCHAT') !== -1) type = 'STCHAT'
   let samplers: string[] = []
-
   for (let i = 0; i < files.length; i++) {
     const file = files[i]
     const data = JSON.parse(file.content)
-
-    const getParam = (
-      setname: keyof typeof preset,
-      getname: string = '',
-      arg: {
-        multiplier?: number
-      } = {},
-    ) => {
-      if (getname === '') {
-        getname = setname
-      }
+    const getParam = (setname: keyof typeof preset, getname: string = '', arg: { multiplier?: number } = {}) => {
+      if (getname === '') getname = setname
       const multiplier = arg.multiplier ?? 1
       if (samplers.includes(getname)) {
         //@ts-expect-error dynamic key access on preset with value from parsed JSON
@@ -274,7 +223,6 @@ export function convertPromptFiles(files: PromptConversionFile[], presetTemplate
         preset[setname] = -1000
       }
     }
-
     switch (file.type) {
       case 'PARAMETERS': {
         samplers = Array.isArray(data.samplers) ? data.samplers : []
@@ -304,11 +252,7 @@ export function convertPromptFiles(files: PromptConversionFile[], presetTemplate
       }
     }
   }
-
-  if (type === 'STCHAT') {
-    return preset
-  }
-
+  if (type === 'STCHAT') return preset
   preset.promptTemplate = [
     {
       type: 'plain',
@@ -341,7 +285,6 @@ export function convertPromptFiles(files: PromptConversionFile[], presetTemplate
       role: 'system',
     },
   ]
-
   preset.name ||= 'Converted from JSON'
   return preset
 }

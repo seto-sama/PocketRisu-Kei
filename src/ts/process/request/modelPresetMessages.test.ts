@@ -80,7 +80,6 @@ describe('expandAdapterMessages', () => {
       ],
       makeDecoder({ x: { name: 'ignored', arg: {}, text: 'ignored' } }),
     )
-
     expect(out).toEqual([
       { role: 'user', content: 'has <tool_call>x</tool_call> but is user' },
       { role: 'assistant', content: 'no marker here' },
@@ -187,7 +186,6 @@ describe('toAdapterMessage / toolResponseText', () => {
       content: '<think>tagged thought</think>Answer: ',
       thoughts: ['saved thought'],
     }
-
     expect(toAdapterMessage(source)).toEqual({
       role: 'assistant',
       content: '<think>tagged thought</think>Answer: ',
@@ -217,7 +215,6 @@ describe('toAdapterMessage / toolResponseText', () => {
       false,
       true,
     )
-
     expect(out[0]).toEqual({
       role: 'assistant',
       content: '<think>old thought</think>Old answer',

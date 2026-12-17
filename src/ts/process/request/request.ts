@@ -158,7 +158,6 @@ export interface requestDataArgument {
     jobStepKey?: string
   }
 }
-
 export interface RequestDataArgumentExtended extends requestDataArgument {
   abortSignal?: AbortSignal
   mode?: ModelModeExtended
@@ -166,7 +165,6 @@ export interface RequestDataArgumentExtended extends requestDataArgument {
   /** Keep one workflow execution id across provider rounds. */
   revenantStepExecutionId?: string
 }
-
 export type requestDataResponse =
   | {
       type: 'success' | 'fail'
@@ -178,16 +176,8 @@ export type requestDataResponse =
       retryAfterMs?: number
       model?: string
     }
-  | {
-      type: 'streaming'
-      result: ReadableStream<StreamResponseChunk>
-      model?: string
-    }
-  | {
-      type: 'multiline'
-      result: ['user' | 'char', string][]
-      model?: string
-    }
+  | { type: 'streaming'; result: ReadableStream<StreamResponseChunk>; model?: string }
+  | { type: 'multiline'; result: ['user' | 'char', string][]; model?: string }
 
 export interface StreamResponseChunk {
   [key: string]: string
@@ -219,28 +209,18 @@ export async function requestChatData(
   const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
   abortSignal = request.signal
   const tools = arg.tools ?? (await getTools())
-
   if (arg.escape) {
     arg.useStreaming = false
     console.warn('Escape is enabled, disabling streaming')
   }
-
   const original = arg.formated.map(m => ({ ...m, content: risuUnescape(m.content) }))
-
   let trys = 0
   while (true) {
-    if (abortSignal?.aborted) {
-      return {
-        type: 'fail',
-        result: 'Aborted',
-      }
-    }
-
+    if (abortSignal?.aborted) return { type: 'fail', result: 'Aborted' }
     let formated = structuredClone(original)
     for (const replacer of pluginRuntime.replacerbeforeRequest) {
       formated = await replacer(formated, model)
     }
-
     try {
       const currentChar = arg.currentChar ?? getCurrentCharacter()
       if (currentChar) {
@@ -250,20 +230,16 @@ export async function requestChatData(
           displayMode: true,
           displayData: JSON.stringify(formated),
         })
-
         if (d) {
           const got = JSON.parse(d.displayData)
           if (!Array.isArray(got)) throw new Error('Invalid return')
           formated = got
         }
-        if (isDebugEnabled()) {
-          console.debug('Trigger time', performance.now() - perf)
-        }
+        if (isDebugEnabled()) console.debug('Trigger time', performance.now() - perf)
       }
     } catch (e) {
       console.error(e)
     }
-
     const da = await requestChatDataMain(
       {
         ...arg,
@@ -274,7 +250,6 @@ export async function requestChatData(
       model,
       abortSignal,
     )
-
     if (da.type === 'streaming') {
       // Detect repetitions before pacing coalesces snapshots.
       da.result = paceSnapshotStream(applyOutputRepetitionDetection(da.result, arg.onOutputRepetitionDetected))
@@ -293,48 +268,27 @@ export async function requestChatData(
       }
       return da
     }
-
-    if (abortSignal?.aborted) {
-      return {
-        type: 'fail',
-        result: 'Aborted',
-      }
-    }
-
-    if (da.type === 'success' && arg.escape) {
-      da.result = risuEscape(da.result)
-    }
-
+    if (abortSignal?.aborted) return { type: 'fail', result: 'Aborted' }
+    if (da.type === 'success' && arg.escape) da.result = risuEscape(da.result)
     if (da.type === 'success') {
       for (const replacer of pluginRuntime.replacerafterRequest) {
         da.result = await replacer(da.result, model)
       }
     }
-
     if (da.type === 'success' && db.banCharacterset?.length > 0) {
       let failed = false
       for (const set of db.banCharacterset) {
-        if (isDebugEnabled()) {
-          console.debug(set)
-        }
+        if (isDebugEnabled()) console.debug(set)
         const checkRegex = new RegExp(`\\p{Script=${set}}`, 'gu')
-
         if (checkRegex.test(da.result)) {
           trys += 1
           failed = true
           break
         }
       }
-
-      if (failed) {
-        continue
-      }
+      if (failed) continue
     }
-
-    if (da.type !== 'fail' || da.noRetry) {
-      return da
-    }
-
+    if (da.type !== 'fail' || da.noRetry) return da
     trys += 1
     const retryDelayMs = requestRetryDelayMs(da, trys, db.requestRetrys)
     if (retryDelayMs === null) return da
@@ -349,7 +303,6 @@ export async function requestChatDataMain(
 ): Promise<requestDataResponse> {
   // Normalize initial messages for every caller; adapter follow-up turns stay intact.
   arg.formated = removeEmptyChatMessages(arg.formated)
-
   const currentChat = arg.currentChat ?? getCurrentChat()
   const binding = resolveChatModelBinding(currentChat, model, arg.moduleId, arg.modelPresetOverrideId)
   if (binding.kind === 'modelPreset') {
@@ -386,7 +339,6 @@ async function executeModelPresetRequest(
     },
   }
   targ.mode = model
-
   const generationRequest = buildGenerationRequest(targ)
   const isAuxiliary = generationRequest !== undefined && generationRequest.job.jobType !== 'model'
   const resultPolicy: RevenantAuxiliaryResultPolicy = !isAuxiliary
@@ -403,7 +355,6 @@ async function executeModelPresetRequest(
       console.error('[GenerationJob] Failed to consume auxiliary result:', error)
     }
   }
-
   const response = await requestModelPreset(targ, preset, request.signal, model)
   const completesMainResult =
     !targ.previewBody &&
@@ -455,7 +406,6 @@ async function requestEchoPreset(
   supportsStreaming: boolean,
 ): Promise<requestDataResponse> {
   const request = buildEchoRequest(preset, resolvePresetStreaming(preset, arg, supportsStreaming), arg.formated)
-
   arg.revenantAdapterKind = 'echo'
   const init: LLMRequestInit = {
     method: 'POST',
@@ -505,14 +455,7 @@ async function requestPluginPreset(
   mode: ModelModeExtended,
 ): Promise<requestDataResponse> {
   const preset = compiled.preset
-  if (arg.blockPlugins) {
-    return {
-      type: 'fail',
-      result: 'Plugin calls are blocked by the caller.',
-      model: preset.name,
-    }
-  }
-
+  if (arg.blockPlugins) return { type: 'fail', result: 'Plugin calls are blocked by the caller.', model: preset.name }
   const modelId = preset.profileSnapshot.modelId
   const providerName = pluginProviderName(modelId)
   if (!providerName || !v3ProviderModels.some(model => model.id === modelId)) {
@@ -522,7 +465,6 @@ async function requestPluginPreset(
       model: preset.name,
     }
   }
-
   try {
     arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, getDatabase())
   } catch (err) {
@@ -532,14 +474,12 @@ async function requestPluginPreset(
       model: preset.name,
     }
   }
-
   const values = pluginArgumentValues(preset.profileSnapshot, preset.userValues ?? {})
   arg.abortSignal = abortSignal ?? new AbortController().signal
   arg.mode = mode
   arg.maxTokens ??=
     compiled.generation.maxOutputTokens ?? getDatabase().modelPresetDefaultMaxResponse ?? getDatabase().maxResponse
   const exposeStreaming = resolvePresetStreaming(preset, arg, compiled.features.streaming)
-
   const genId = ensureRequestGenerationId(arg)
   const reportStatus = !arg.previewBody && getDatabase().showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
@@ -558,7 +498,6 @@ async function requestPluginPreset(
       }),
     )
   }
-
   const result = await requestPluginPresetProvider(arg, modelId, providerName, values)
   if (result.type === 'streaming') {
     const source = result.result
@@ -595,9 +534,7 @@ async function requestPluginPreset(
             const fullText = value?.['0'] ?? ''
             const delta = fullText.startsWith(previousText) ? fullText.slice(previousText.length) : fullText
             previousText = fullText
-            if (delta) {
-              safeStatus(() => appendText(genId, { response: delta }, Date.now()))
-            }
+            if (delta) safeStatus(() => appendText(genId, { response: delta }, Date.now()))
             controller.enqueue(value)
           } catch (error) {
             finish(abortSignal?.aborted ? 'aborted' : 'failed', error)
@@ -627,12 +564,9 @@ async function requestPluginPreset(
     }
     return { ...result, result: responseStream, model: preset.name }
   }
-
   if (reportStatus && result.type === 'success') {
     const responseText = result.result
-    if (responseText) {
-      safeStatus(() => appendText(genId, { response: responseText }, Date.now()))
-    }
+    if (responseText) safeStatus(() => appendText(genId, { response: responseText }, Date.now()))
     safeStatus(() => endStatus(genId, terminalOutcome.resolve('done'), { now: Date.now() }))
   } else if (reportStatus) {
     const outcome = terminalOutcome.resolve(abortSignal?.aborted ? 'aborted' : 'failed')
@@ -653,21 +587,10 @@ async function requestPluginPresetProvider(
   parameterValues: Record<string, unknown>,
 ): Promise<requestDataResponse> {
   if (arg.previewBody) {
-    return {
-      type: 'success',
-      result: JSON.stringify({ error: 'Plugin is not supported in preview mode' }),
-    }
+    return { type: 'success', result: JSON.stringify({ error: 'Plugin is not supported in preview mode' }) }
   }
-
   const provider = pluginRuntime.providers.get(providerName)
-  if (!provider) {
-    return {
-      type: 'fail',
-      result: language.pluginModelUnavailable,
-      model: modelId,
-    }
-  }
-
+  if (!provider) return { type: 'fail', result: language.pluginModelUnavailable, model: modelId }
   const providerArgs: Record<string, unknown> = {
     prompt_chat: arg.formated,
     mode: arg.mode,
@@ -676,7 +599,6 @@ async function requestPluginPresetProvider(
   }
   // The compiled request budget wins over a duplicated preset field.
   providerArgs.max_tokens = arg.maxTokens
-
   Object.defineProperty(providerArgs, pluginProviderRequestContextKey, {
     value: {
       chatId: arg.chatId,
@@ -686,16 +608,9 @@ async function requestPluginPresetProvider(
     },
     enumerable: false,
   })
-
   try {
     const response = await provider(providerArgs as PluginProviderArgument, arg.abortSignal)
-    if (!response) {
-      return {
-        type: 'fail',
-        result: language.errors.unknownModel,
-        model: modelId,
-      }
-    }
+    if (!response) return { type: 'fail', result: language.errors.unknownModel, model: modelId }
     if (!response.success) {
       return {
         type: 'fail',
@@ -712,17 +627,9 @@ async function requestPluginPresetProvider(
           controller.enqueue({ '0': fullText })
         },
       })
-      return {
-        type: 'streaming',
-        result: response.content.pipeThrough(accumulator),
-        model: modelId,
-      }
+      return { type: 'streaming', result: response.content.pipeThrough(accumulator), model: modelId }
     }
-    return {
-      type: 'success',
-      result: response.content ?? '',
-      model: modelId,
-    }
+    return { type: 'success', result: response.content ?? '', model: modelId }
   } catch (error) {
     console.error(error)
     return {
@@ -876,9 +783,7 @@ async function requestModelPreset(
     }
   }
   preset = compiled.preset
-  if (compiled.backend === 'plugin') {
-    return requestPluginPreset(arg, compiled, abortSignal, mode)
-  }
+  if (compiled.backend === 'plugin') return requestPluginPreset(arg, compiled, abortSignal, mode)
   if (compiled.backend === 'echo') {
     if (arg.previewBody) {
       return {
@@ -911,7 +816,6 @@ async function requestModelPreset(
   const kind = compiled.adapterKind
   const adapter = compiled.adapter
   arg.revenantAdapterKind = kind
-
   const credential = buildModelPresetCredential(preset)
   const usageIdentity = modelsDevUsageIdentity(preset)
   const fetchImpl = makeModelTransportFetch(arg, preset)
@@ -920,10 +824,8 @@ async function requestModelPreset(
   const statusKind = toRequestKind(mode)
   const reportStatus = database.showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
-
   const tools =
     compiled.features.tools && arg.tools && arg.tools.length > 0 ? arg.tools.map(toAdapterToolDef) : undefined
-
   const supportsVision = compiled.features.vision
   const supportsAudioInput = compiled.features.audioInput
   const supportsVideoInput = compiled.features.videoInput
@@ -955,7 +857,6 @@ async function requestModelPreset(
       }
     }
   }
-
   let contexts: ProviderContextRecord[] = []
   if (supportsThoughtSignatures(kind)) {
     try {
@@ -980,7 +881,6 @@ async function requestModelPreset(
   } catch (err) {
     return { type: 'fail', result: err instanceof Error ? err.message : String(err), model: preset.name }
   }
-
   const includeDeepSeekThinkingInput = compiled.behavior.deepSeekThinkingInput
   let messages = tools
     ? await expandAdapterMessages(
@@ -1036,7 +936,6 @@ async function requestModelPreset(
       return { type: 'fail', result: err instanceof Error ? err.message : String(err), model: preset.name }
     }
   }
-
   try {
     // Tool rounds need complete structured responses, so they cannot stream.
     if (tools) {
@@ -1054,7 +953,6 @@ async function requestModelPreset(
       )
       return { type: 'success', result, model: preset.name, toolExecuted: toolsExecuted }
     }
-
     const useStreaming = producesMedia
       ? false
       : adapter.support.streaming &&
@@ -1120,9 +1018,7 @@ async function requestModelPreset(
             console.error('[ModelPreset] stream error', describeModelPresetError(err))
           },
           onDelta: (delta, detachedText) => {
-            if (delta.textDelta || delta.reasoningDelta) {
-              presetStreamResponseStarted = true
-            }
+            if (delta.textDelta || delta.reasoningDelta) presetStreamResponseStarted = true
             if (!reportStatus || (!delta.textDelta && !delta.reasoningDelta)) return
             safeStatus(() => {
               const now = Date.now()
@@ -1133,9 +1029,7 @@ async function requestModelPreset(
                 return
               }
               const text = { thinking: delta.reasoningDelta, response: delta.textDelta }
-              if (!statusJobId || !appendRevenantJobRequestText(statusJobId, text, now)) {
-                appendText(genId, text, now)
-              }
+              if (!statusJobId || !appendRevenantJobRequestText(statusJobId, text, now)) appendText(genId, text, now)
             })
           },
           onFinish: (outcome, lastUsage) => {
@@ -1273,7 +1167,6 @@ async function requestModelPreset(
     }
   }
 }
-
 export interface ModelPresetTestResult {
   ok: boolean
   message: string
@@ -1293,12 +1186,8 @@ export async function testModelPreset(
   const start = performance.now()
   const res = await executeModelPresetRequest(arg, preset, abortSignal, 'otherAx')
   const latencyMs = Math.round(performance.now() - start)
-  if (res.type === 'success') {
-    return { ok: true, message: res.result, latencyMs }
-  }
-  if (res.type === 'fail') {
-    return { ok: false, message: res.result, latencyMs }
-  }
+  if (res.type === 'success') return { ok: true, message: res.result, latencyMs }
+  if (res.type === 'fail') return { ok: false, message: res.result, latencyMs }
   return { ok: false, message: 'Unexpected response type', latencyMs }
 }
 
@@ -1359,9 +1248,7 @@ async function executeModelPresetTool(
   call: AdapterToolCall,
 ): Promise<{ text: string; response: RPCToolCallContent[] }> {
   const tool = (arg.tools ?? []).find(t => t.name === call.name)
-  if (!tool) {
-    return { text: 'No tool found with name: ' + call.name, response: [] }
-  }
+  if (!tool) return { text: 'No tool found with name: ' + call.name, response: [] }
   let parsedArgs: unknown
   try {
     parsedArgs = call.arguments ? JSON.parse(call.arguments) : {}

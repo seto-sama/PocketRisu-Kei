@@ -20,17 +20,11 @@ describe('ensureGenerationMessageTarget', () => {
       swipeId: 0,
     } as Message
     const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
-
     const target = beginGenerationMessageProjection(current, {
       messageChatId: 'generation-1',
       characterId: 'character-1',
-      rerollSnapshot: {
-        targetMessage: original,
-        targetIndex: 1,
-        trailingMessages: [],
-      },
+      rerollSnapshot: { targetMessage: original, targetIndex: 1, trailingMessages: [] },
     })
-
     expect(target.message).toMatchObject({
       data: '',
       chatId: 'generation-1',
@@ -38,7 +32,6 @@ describe('ensureGenerationMessageTarget', () => {
       swipeId: 1,
       isRecovering: true,
     })
-
     setGenerationMessageContent(target.message, 'first token')
     expect(target.message).toMatchObject({
       data: 'first token',
@@ -49,12 +42,10 @@ describe('ensureGenerationMessageTarget', () => {
 
   it('recreates a placeholder removed by a remote chat refresh', () => {
     const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }])
-
     const target = ensureGenerationMessageTarget(current, {
       messageChatId: 'generation-1',
       characterId: 'character-1',
     })
-
     target.message.data = 'streamed answer'
     expect(current.message[1]).toMatchObject({
       role: 'char',
@@ -74,7 +65,6 @@ describe('ensureGenerationMessageTarget', () => {
       original,
       { role: 'user', data: 'trailing comment', chatId: 'comment-1' },
     ])
-
     const target = ensureGenerationMessageTarget(current, {
       messageChatId: 'generation-1',
       characterId: 'character-1',
@@ -84,7 +74,6 @@ describe('ensureGenerationMessageTarget', () => {
         trailingMessages: [current.message[2]],
       },
     })
-
     expect(target.index).toBe(1)
     expect(current.message).toHaveLength(2)
     expect(current.message[1]).toMatchObject({
@@ -116,9 +105,7 @@ describe('ensureGenerationMessageTarget', () => {
         trailingMessages: [],
       },
     })
-
     setGenerationMessageContent(target.message, 'new answer')
-
     expect(current.message).toHaveLength(1)
     expect(current.message[0]).toMatchObject({
       data: 'new answer',
@@ -155,7 +142,6 @@ describe('ensureGenerationMessageTarget', () => {
       ],
     } as Message
     const current = chat([original])
-
     ensureGenerationMessageTarget(current, {
       messageChatId: 'generation-3',
       characterId: 'character-1',
@@ -166,7 +152,6 @@ describe('ensureGenerationMessageTarget', () => {
         trailingMessages: [],
       },
     })
-
     expect(current.message[0].swipeMetadata?.map(metadata => metadata.chatId)).toEqual([
       'generation-1',
       'generation-2',
@@ -184,7 +169,6 @@ describe('ensureGenerationMessageTarget', () => {
       swipeId: 0,
     } as Message
     const current = chat([original])
-
     ensureGenerationMessageTarget(current, {
       messageChatId: 'generation-3',
       characterId: 'character-1',
@@ -195,7 +179,6 @@ describe('ensureGenerationMessageTarget', () => {
         trailingMessages: [],
       },
     })
-
     expect(current.message[0].swipeMetadata).toMatchObject([
       {},
       { generationInfo: { generationId: 'generation-2', inputTokens: 200 } },

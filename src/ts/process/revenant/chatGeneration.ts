@@ -6,14 +6,10 @@ import { awaitChatGenerationCanonical, endChatGenerationProjection } from '../..
 import type { RevenantRerollSnapshot, RevenantWorkflowStepStatus } from './types'
 import { finishRevenantWorkflow, updateRevenantWorkflowStep } from './workflow'
 
-export type ChatGenerationTarget = {
-  characterId: string
-  roomId: string
-}
+export type ChatGenerationTarget = { characterId: string; roomId: string }
 
 export function createChatGenerationSession(target: ChatGenerationTarget) {
   let workflowId: string | undefined
-
   return {
     get workflowId() {
       return workflowId
@@ -35,15 +31,11 @@ export function createChatGenerationSession(target: ChatGenerationTarget) {
     async finish(status: 'completed' | 'cancelled' | 'failed') {
       if (!workflowId) return
       const terminalWorkflowId = workflowId
-      if (status !== 'completed') {
-        awaitChatGenerationCanonical(target.characterId, target.roomId)
-      }
+      if (status !== 'completed') awaitChatGenerationCanonical(target.characterId, target.roomId)
       try {
         await finishRevenantWorkflow(terminalWorkflowId, status)
         workflowId = undefined
-        if (status === 'completed') {
-          endChatGenerationProjection(target.characterId, target.roomId)
-        }
+        if (status === 'completed') endChatGenerationProjection(target.characterId, target.roomId)
       } catch (error) {
         console.error(`[GenerationWorkflow] Failed to finish ${terminalWorkflowId}:`, error)
       }
@@ -54,9 +46,7 @@ export function createChatGenerationSession(target: ChatGenerationTarget) {
 export function findGenerationTargetMessageIndex(messages: Message[]) {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]
-    if (!message.isComment && !message.disabled) {
-      return message.role === 'char' ? index : -1
-    }
+    if (!message.isComment && !message.disabled) return message.role === 'char' ? index : -1
   }
   return -1
 }
@@ -68,12 +58,9 @@ export function isGenerationOwnedMessage(input: {
   roomIsResponding: boolean
 }) {
   if (input.message.role !== 'char') return false
-  if (input.roomIsResponding) {
-    return input.messageIndex === input.generationTargetIndex
-  }
+  if (input.roomIsResponding) return input.messageIndex === input.generationTargetIndex
   return input.message.isRecovering === true
 }
-
 export interface PreparedChatReroll {
   messageChatId: string
   originalChat: Chat
@@ -93,7 +80,6 @@ export function prepareChatReroll(chat: Chat): PreparedChatReroll | null {
     targetIndex--
   }
   if (targetIndex === 0) return null
-
   const originalChat = cloneStoredValue(chat)
   return {
     messageChatId: createEntityId(),

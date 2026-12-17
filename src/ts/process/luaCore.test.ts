@@ -69,7 +69,6 @@ describe('Lua core', () => {
     harness.functions.insertChat('allowed', 1, 'char', 'inserted')
     harness.functions.setName('allowed', 'Updated')
     harness.functions.stopChat('allowed')
-
     expect(harness.variables).toEqual({ mood: 'happy' })
     expect(harness.chat.message).toMatchObject([
       { role: 'char', data: 'hello', chatId: 'existing-message' },
@@ -94,7 +93,6 @@ describe('Lua core', () => {
         generationInfo: { model: 'model-a' },
       },
     ]
-
     harness.functions.setFullChatMain(
       'allowed',
       JSON.stringify([
@@ -102,7 +100,6 @@ describe('Lua core', () => {
         { role: 'user', data: 'added' },
       ]),
     )
-
     expect(harness.chat.message[0]).toEqual({
       role: 'char',
       data: 'after',
@@ -211,9 +208,7 @@ describe('Lua core', () => {
       { role: 'user', data: 'question', chatId: 'user-1' },
       { role: 'char', data: 'selected', swipes: ['previous', 'selected'], swipeId: 1 },
     ]
-
     harness.functions.setFullChatMain('allowed', JSON.stringify([{ role: 'user', data: 'question' }]))
-
     expect(harness.chat.message).toMatchObject([{ role: 'user', data: 'question', chatId: 'user-1' }])
     expect(harness.chat.message).toHaveLength(1)
   })
@@ -228,11 +223,9 @@ describe('Lua core', () => {
       swipeId: 1,
       swipeMetadata: [{ chatId: 'response-1' }, { chatId: 'response-2' }],
     }
-
     harness.functions.setChat('denied', 0, 'denied')
     expect(harness.chat.message[0].data).toBe('selected')
     harness.functions.setChat('allowed', 0, content)
-
     expect(harness.chat.message[0]).toMatchObject({
       data: content,
       swipes: ['other', content],
@@ -264,7 +257,6 @@ describe('Lua core', () => {
         render: String,
       }),
     )
-
     functions.setChatVar('allowed', 'value', 'first')
     active = second
     functions.setChatVar('allowed', 'value', 'second')
@@ -285,7 +277,6 @@ describe('Lua core', () => {
             ? (_mode: string, _id: string, value: string) => `${value}-edited`
             : undefined,
     }
-
     const output = await invokeLuaMode(global, 'output', 'key', '', {})
     const edited = await invokeLuaMode(global, 'editOutput', 'key', 'answer', {})
     expect(output.result).toBe(false)
@@ -306,7 +297,6 @@ describe('Lua core', () => {
               }
             : undefined,
     }
-
     const data = { nested: ['large', 'message'] }
     const skipped = await invokeLuaMode(global, 'editDisplay', 'key', data, {})
     expect(skipped).toEqual({ result: undefined, data })

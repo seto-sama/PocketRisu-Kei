@@ -28,9 +28,7 @@ function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
     activeWorkflows.set(key, workflow)
   }
   // A late terminal response must not evict the room's newer workflow.
-  else if (activeWorkflows.get(key)?.workflowId === workflow.workflowId) {
-    activeWorkflows.delete(key)
-  }
+  else if (activeWorkflows.get(key)?.workflowId === workflow.workflowId) activeWorkflows.delete(key)
   return workflow
 }
 
@@ -41,9 +39,7 @@ function forgetWorkflow(workflowId: string | undefined, characterId?: string, ro
   }
   if (workflowId) {
     for (const [key, workflow] of activeWorkflows) {
-      if (workflow.workflowId === workflowId) {
-        activeWorkflows.delete(key)
-      }
+      if (workflow.workflowId === workflowId) activeWorkflows.delete(key)
     }
   }
 }
@@ -51,7 +47,6 @@ function forgetWorkflow(workflowId: string | undefined, characterId?: string, ro
 export class RevenantWorkflowBusyError extends Error {
   readonly workflow?: RevenantWorkflow
   readonly retryAfterMs?: number
-
   constructor(workflow?: RevenantWorkflow, retryAfterMs?: number) {
     super('A generation workflow is already active for this room')
     this.name = 'RevenantWorkflowBusyError'
@@ -59,7 +54,6 @@ export class RevenantWorkflowBusyError extends Error {
     this.retryAfterMs = retryAfterMs
   }
 }
-
 export interface RevenantWorkflowResumeContext {
   version: 1
   chatProcessIndex: number
@@ -259,9 +253,7 @@ export async function getActiveRevenantWorkflow(
   const response = await fetch(`/api/generation/zodiacs/active?${query}`, {
     headers: await createRevenantGenerationHeaders(),
   })
-  if (!response.ok) {
-    throw new Error(`Failed to load active generation workflow: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to load active generation workflow: ${response.status}`)
   const body = (await response.json()) as { workflow?: RevenantWorkflow | null }
   if (body.workflow) return rememberWorkflow(body.workflow)
   forgetWorkflow(undefined, characterId, roomId)
@@ -284,9 +276,7 @@ export async function getRevenantWorkflow(workflowId: string): Promise<RevenantW
   const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}`, {
     headers: await createRevenantGenerationHeaders(),
   })
-  if (!response.ok) {
-    throw new Error(`Failed to load generation workflow: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to load generation workflow: ${response.status}`)
   const body = (await response.json()) as { workflow?: RevenantWorkflow }
   if (!body.workflow) throw new Error('Invalid generation workflow response')
   return rememberWorkflow(body.workflow)
@@ -305,9 +295,7 @@ export async function updateRevenantWorkflowStep(
       ...(await generationJsonRequest({ status, metadata })),
     },
   )
-  if (!response.ok) {
-    throw new Error(`Failed to update generation workflow step: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to update generation workflow step: ${response.status}`)
 }
 
 export async function claimRevenantWorkflowClientAction(
@@ -347,13 +335,8 @@ export async function resolveRevenantWorkflowClientAction(
       ...(await generationJsonRequest({ actionId, response: actionResponse })),
     },
   )
-  const body = (await response.json().catch(() => ({}))) as {
-    error?: string
-    workflow?: RevenantWorkflow
-  }
-  if (!response.ok) {
-    throw new Error(body.error || `Failed to resolve workflow client action: ${response.status}`)
-  }
+  const body = (await response.json().catch(() => ({}))) as { error?: string; workflow?: RevenantWorkflow }
+  if (!response.ok) throw new Error(body.error || `Failed to resolve workflow client action: ${response.status}`)
   if (body.workflow) rememberWorkflow(body.workflow)
 }
 
@@ -397,10 +380,7 @@ export async function prepareRevenantHypaExecution<TRecipe>(
     method: 'PUT',
     ...(await generationJsonRequest(recipe)),
   })
-  const body = (await response.json().catch(() => ({}))) as {
-    execution?: RevenantWorkflowExecution
-    error?: string
-  }
+  const body = (await response.json().catch(() => ({}))) as { execution?: RevenantWorkflowExecution; error?: string }
   if (!response.ok || !body.execution) {
     throw new Error(body.error || `Failed to prepare HypaV3 execution: ${response.status}`)
   }
@@ -434,12 +414,8 @@ export async function waitForRevenantHypaExecution<TResult>(
     signal?.throwIfAborted()
     const execution = await getRevenantHypaExecution<TResult>(workflowId, signal)
     if (!execution) throw new Error('HypaV3 execution disappeared')
-    if (execution.status === 'completed' && execution.result !== undefined) {
-      return execution.result
-    }
-    if (execution.status === 'failed') {
-      throw new Error(execution.error || 'Server HypaV3 execution failed')
-    }
+    if (execution.status === 'completed' && execution.result !== undefined) return execution.result
+    if (execution.status === 'failed') throw new Error(execution.error || 'Server HypaV3 execution failed')
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(done, 500)
       const abort = () => {
@@ -474,11 +450,7 @@ export function getRevenantWorkflowStepKey(
   if (operation?.kind === 'lua-llm') {
     return `lua.llm:${safeStepPart(operation.executionKey)}:${operation.callIndex}`.slice(0, 128)
   }
-  if (operation?.kind === 'hypav3-summary') {
-    return `memory.hypav3:${safeStepPart(operation.operationId)}`.slice(0, 128)
-  }
-  if (operation?.kind === 'translation') {
-    return `translation:${safeStepPart(operation.operationId)}`.slice(0, 128)
-  }
+  if (operation?.kind === 'hypav3-summary') return `memory.hypav3:${safeStepPart(operation.operationId)}`.slice(0, 128)
+  if (operation?.kind === 'translation') return `translation:${safeStepPart(operation.operationId)}`.slice(0, 128)
   return `${safeStepPart(jobType)}:${safeStepPart(chatId)}`.slice(0, 128)
 }

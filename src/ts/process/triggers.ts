@@ -67,7 +67,6 @@ const requestStateEffects = [
 ]
 // The runtime needs prompt or display data that only display and request runs provide.
 const displayOnlyEffects = new Set([...displayStateEffects, ...requestStateEffects])
-
 export const displayAllowList = [...displayStateEffects, ...safeSubset]
 export const requestAllowList = [...requestStateEffects, ...safeSubset]
 
@@ -98,7 +97,6 @@ export async function runTrigger(
     ...getModuleTriggers(char, arg.chat),
   ]
   if (triggers.length === 0) return null
-
   let varChanged = false
   let stopSending = arg.stopSending ?? false
   let sendAIprompt = false
@@ -112,18 +110,12 @@ export async function runTrigger(
   const defaultVariables = parseKeyValue(char.defaultVariables).concat(parseKeyValue(db.templateDefaultVariables))
   let chat = arg.displayMode ? arg.chat : structuredClone(arg.chat)
   const tempVars: Record<string, string> = arg.tempVars ?? {}
-
   const previousTriggerId = triggerRuntime.currentTriggerId
   const shouldSetTriggerId = !arg.displayMode && mode !== 'display'
-  if (shouldSetTriggerId) {
-    triggerRuntime.currentTriggerId = arg.triggerId || null
-  }
+  if (shouldSetTriggerId) triggerRuntime.currentTriggerId = arg.triggerId || null
   const restoreTriggerId = () => {
-    if (shouldSetTriggerId && mode !== 'manual') {
-      triggerRuntime.currentTriggerId = previousTriggerId
-    }
+    if (shouldSetTriggerId && mode !== 'manual') triggerRuntime.currentTriggerId = previousTriggerId
   }
-
   const render = (value: unknown) => risuChatParser(String(value ?? ''), { chara: char })
   const read = (value: string, type: string) => (type === 'value' ? render(value) : getVar(render(value)))
 
@@ -141,7 +133,6 @@ export async function runTrigger(
   function getVar(key: string) {
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) return localVars[localIndent][key]
-
     const state = chat.scriptstate?.['$' + key]
     if (state !== undefined && state !== null) return state.toString()
     const fallback = defaultVariables.find(([name]) => name === key)
@@ -154,13 +145,11 @@ export async function runTrigger(
       tempVars[key] = value
       return
     }
-
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) {
       localVars[localIndent][key] = value ?? 'null'
       return
     }
-
     varChanged = true
     chat.scriptstate ??= {}
     chat.scriptstate['$' + key] = value
@@ -195,35 +184,24 @@ export async function runTrigger(
         const value = read(effect.value, effect.valueType)
         if (effect.type === 'v2SetRequestState') {
           message.content = value
-        } else if (value === 'user' || value === 'assistant' || value === 'system') {
-          message.role = value
-        }
+        } else if (value === 'user' || value === 'assistant' || value === 'system') message.role = value
         arg.displayData = JSON.stringify(messages)
       }
     }
   }
-
   for (const trigger of triggers) {
     if (trigger.effect[0]?.type === 'triggerlua') {
       // Code triggers can run in any mode.
     } else if (arg.manualName) {
-      if (trigger.comment !== arg.manualName) {
-        continue
-      }
-    } else if (mode !== trigger.type) {
-      continue
-    }
-
+      if (trigger.comment !== arg.manualName) continue
+    } else if (mode !== trigger.type) continue
     const pass = evaluateTriggerConditions({
       conditions: trigger.conditions as unknown as TriggerConditionLike[],
       getVar,
       render,
       messages: chat.message,
     })
-    if (!pass) {
-      continue
-    }
-
+    if (!pass) continue
     const coreChat = {
       get id() {
         return chat.id
@@ -287,9 +265,7 @@ export async function runTrigger(
         if (mutations.character && currentCharacter) {
           Object.assign(currentCharacter, structuredClone(mutations.character))
         }
-        if (mutations.database) {
-          Object.assign(db, structuredClone(mutations.database))
-        }
+        if (mutations.database) Object.assign(db, structuredClone(mutations.database))
       },
       onLoopYield: async () => {
         await sleep(1)
@@ -298,9 +274,7 @@ export async function runTrigger(
         const payload = triggerAction.payload
         switch (triggerAction.kind) {
           case 'log':
-            if (isDebugEnabled()) {
-              console.debug(payload.value)
-            }
+            if (isDebugEnabled()) console.debug(payload.value)
             break
           case 'prompt.append':
             additonalSysPrompt[payload.location as keyof additonalSysPrompt] += `${payload.value}\n\n`
@@ -407,9 +381,7 @@ export async function runTrigger(
             chat,
             moduleId: trigger.moduleId,
           })
-          if (triggerCodeResult.stopSending) {
-            stopSending = true
-          }
+          if (triggerCodeResult.stopSending) stopSending = true
           return
         }
         if (!displayOnlyEffects.has(browserEffect.type)) return
@@ -425,16 +397,12 @@ export async function runTrigger(
       return
     }
   }
-
   let tokens = 0
   for (const text of Object.values(additonalSysPrompt)) {
     if (text) tokens += await tokenize(text)
   }
-  if (varChanged) {
-    invalidateDisplay()
-  }
+  if (varChanged) invalidateDisplay()
   restoreTriggerId()
-
   return {
     additonalSysPrompt,
     chat,

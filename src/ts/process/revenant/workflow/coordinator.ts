@@ -1,11 +1,9 @@
 import type { RevenantGenerationLifecycle } from '../types'
 
 export type { RevenantGenerationLifecycle } from '../types'
-
 export interface RevenantGenerationCoordinatorOptions<T> extends RevenantGenerationLifecycle {
   resultKeepsRegistrationOpen?: (result: T) => boolean
 }
-
 export interface CoordinatedRevenantGeneration<T> {
   // Registration transfers dispatch to the server; undefined means the request ended before registration.
   registered: Promise<string | undefined>
@@ -36,7 +34,6 @@ export function coordinateRevenantGeneration<T>(
     registrationSettled = true
     settleRegistration(jobId)
   }
-
   const result = Promise.resolve().then(() =>
     start({
       onJobCreated(jobId, createdAt) {
@@ -63,6 +60,5 @@ export function coordinateRevenantGeneration<T>(
     },
     () => settleOnce(undefined),
   )
-
   return { registered, result }
 }

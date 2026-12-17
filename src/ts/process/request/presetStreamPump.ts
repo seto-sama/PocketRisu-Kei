@@ -7,13 +7,11 @@ const SNAPSHOT_INTERVAL_MS = 50
 
 // A room switch releases the local reader while the server job continues.
 export const DETACH_STREAM = 'detach-chat-observer'
-
 interface PresetSnapshotStreamHooks {
   onError?: (err: unknown) => void
   onDelta?: (delta: AdapterChatStreamDelta, detachedText?: { thinking: string; response: string }) => void
   onFinish?: (outcome: 'done' | 'failed' | 'cancelled', lastUsage?: AdapterChatStreamDelta['usage']) => void
 }
-
 export interface RetryingSnapshotStreamOptions<T> {
   createAttempt: () => ReadableStream<T>
   startsResponse?: (chunk: T) => boolean
@@ -28,7 +26,6 @@ export function createRetryingSnapshotStream<T>(options: RetryingSnapshotStreamO
   let cancelled = false
   let responseStarted = false
   let activeReader: ReadableStreamDefaultReader<T> | undefined
-
   return new ReadableStream<T>({
     async start(controller) {
       while (!cancelled) {
@@ -41,9 +38,7 @@ export function createRetryingSnapshotStream<T>(options: RetryingSnapshotStreamO
               controller.close()
               return
             }
-            if (options.startsResponse?.(next.value) ?? true) {
-              responseStarted = true
-            }
+            if (options.startsResponse?.(next.value) ?? true) responseStarted = true
             controller.enqueue(next.value)
           }
         } catch (error) {
@@ -55,9 +50,7 @@ export function createRetryingSnapshotStream<T>(options: RetryingSnapshotStreamO
             return
           }
           options.onRetry?.(error)
-          if (delayMs > 0) {
-            await sleep(delayMs)
-          }
+          if (delayMs > 0) await sleep(delayMs)
         } finally {
           activeReader?.releaseLock()
           activeReader = undefined
@@ -139,7 +132,6 @@ export function presetSnapshotStream(
 const MIN_YIELD_MS = 4
 const MAX_YIELD_MS = 1000
 const LATE_TIMER_MS = 16
-
 type SourceEnd = { failed: false } | { failed: true; error: unknown }
 
 export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream<T> {
@@ -149,7 +141,6 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
   let onChunk: (() => void) | undefined
   let onEnd: (() => void) | undefined
   let deliveredAt: number | undefined
-
   void (async () => {
     try {
       while (true) {
@@ -165,7 +156,6 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
     onChunk?.()
     onEnd?.()
   })()
-
   const sleep = (ms: number) =>
     new Promise<void>(resolve => {
       const finish = () => {
@@ -176,7 +166,6 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
       const timer = setTimeout(finish, ms)
       onEnd = finish
     })
-
   const yieldMainThread = async (consumerBusyMs: number) => {
     const deadline = Date.now() + MAX_YIELD_MS
     let wait = Math.min(Math.max(consumerBusyMs, MIN_YIELD_MS), MAX_YIELD_MS)
@@ -187,7 +176,6 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
       wait = late > LATE_TIMER_MS ? Math.min(late, deadline - Date.now()) : 0
     }
   }
-
   return new ReadableStream<T>(
     {
       async pull(controller) {

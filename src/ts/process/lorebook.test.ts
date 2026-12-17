@@ -36,7 +36,7 @@ vi.mock('src/ts/id', () => ({ createEntityId: () => 'entity-id' }))
 vi.mock(import('../parser/cbsParser'), () => ({ risuChatParser: mocks.cbsParser }))
 vi.mock(import('../tokenizer'), () => ({ tokenize: mocks.tokenize }))
 
-import { loadLoreBookV3Prompt } from './lorebook.svelte'
+import { addLorebook, loadLoreBookV3Prompt } from './lorebook.svelte'
 
 const lore = (overrides: Partial<loreBook>): loreBook => ({
   key: '',
@@ -59,6 +59,18 @@ const makeCharacter = (globalLore: loreBook[], tokenBudget = 100): character =>
 
 const makeChat = (message: Message[] = [], localLore: loreBook[] = []): Chat => ({ message, localLore }) as Chat
 
+it('adds a keyed folder and keeps entry labels specific to the destination', () => {
+  const entries: loreBook[] = []
+  addLorebook(entries, 'folder')
+  addLorebook(entries)
+  addLorebook(entries, 'normal', 'New Lore')
+  expect(entries).toMatchObject([
+    { mode: 'folder', key: '\uf000folder:entity-id', comment: 'New Folder' },
+    { mode: 'normal', key: '', comment: 'New Lore 2' },
+    { mode: 'normal', key: '', comment: 'New Lore' },
+  ])
+})
+
 describe('lorebook prompt regressions', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -78,14 +90,12 @@ describe('lorebook prompt regressions', () => {
       { role: 'user', data: 'needle', kind: 'imageGeneration' },
       { role: 'user', data: 'needle' },
     ])
-
     const result = await loadLoreBookV3Prompt({
       character,
       chat,
       includeModuleLorebooks: false,
       updateActivationState: false,
     })
-
     expect(result.actives.map(({ source }) => source).sort()).toEqual(['forced', 'literal', 'matched'])
     expect(result.actives).toEqual(
       expect.arrayContaining([

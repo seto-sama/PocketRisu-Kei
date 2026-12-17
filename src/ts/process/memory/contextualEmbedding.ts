@@ -12,7 +12,6 @@ function contextHash(texts: string[]): string {
   }
   return (h >>> 0).toString(36)
 }
-
 export interface ContextualEmbeddingProvider {
   readonly modelId: string
   embedDocumentGroups(groups: string[][]): Promise<VectorArray[][]>
@@ -47,25 +46,19 @@ function embeddingGroups({ ok, data }: Awaited<ReturnType<typeof globalFetch>>) 
 
 class VoyageContextProvider implements ContextualEmbeddingProvider {
   readonly modelId: 'voyage-context-3' | 'voyage-context-4'
-
   constructor(modelId: 'voyage-context-3' | 'voyage-context-4') {
     this.modelId = modelId
   }
-
   private getApiKey(): string {
     const db = getDatabase()
     const apiKey = db.voyageApiKey?.trim()
-    if (!apiKey) {
-      throw new Error('Voyage Context 3 requires a Voyage API Key')
-    }
+    if (!apiKey) throw new Error('Voyage Context 3 requires a Voyage API Key')
     return apiKey
   }
-
   async embedDocumentGroups(groups: string[][]): Promise<VectorArray[][]> {
     const apiKey = this.getApiKey()
     const batches = this.batchGroups(groups)
     const allResults: VectorArray[][] = new Array(groups.length)
-
     let groupOffset = 0
     for (const batch of batches) {
       const response = await globalFetch(VOYAGE_API_URL, {
@@ -79,20 +72,15 @@ class VoyageContextProvider implements ContextualEmbeddingProvider {
           input_type: 'document',
         },
       })
-
       const embeddings = embeddingGroups(response)
-
       for (let i = 0; i < batch.length; i++) {
         const groupEmbeddings: VectorArray[] = embeddings[i].data.map(item => item.embedding)
         allResults[groupOffset + i] = groupEmbeddings
       }
-
       groupOffset += batch.length
     }
-
     return allResults
   }
-
   async embedQueries(queries: string[]): Promise<VectorArray[]> {
     const apiKey = this.getApiKey()
     const response = await globalFetch(VOYAGE_API_URL, {
@@ -106,22 +94,17 @@ class VoyageContextProvider implements ContextualEmbeddingProvider {
         input_type: 'query',
       },
     })
-
     const embeddings = embeddingGroups(response)
-
     return embeddings.map(group => group.data[0].embedding)
   }
-
   getCacheKeySuffix(contextTexts?: string[]): string {
     const ctxPart = contextTexts && contextTexts.length > 1 ? `|ctx:${contextHash(contextTexts)}` : ''
     return `|${this.modelId}${ctxPart}`
   }
-
   private batchGroups(groups: string[][]): string[][][] {
     const batches: string[][][] = []
     let currentBatch: string[][] = []
     let currentChunkCount = 0
-
     for (const group of groups) {
       if (
         currentBatch.length > 0 &&
@@ -134,11 +117,7 @@ class VoyageContextProvider implements ContextualEmbeddingProvider {
       currentBatch.push(group)
       currentChunkCount += group.length
     }
-
-    if (currentBatch.length > 0) {
-      batches.push(currentBatch)
-    }
-
+    if (currentBatch.length > 0) batches.push(currentBatch)
     return batches
   }
 }

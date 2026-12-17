@@ -68,9 +68,7 @@ function extractMedia(m: OpenAIChat, includeAudio: boolean, includeVideo: boolea
     ) {
       continue
     }
-    if (mm.type === 'audio' || mm.type === 'video') {
-      media.push(parseMediaData(mm.base64, mm.type))
-    }
+    if (mm.type === 'audio' || mm.type === 'video') media.push(parseMediaData(mm.base64, mm.type))
   }
   return media.length > 0 ? media : undefined
 }
@@ -115,9 +113,7 @@ async function expandToolCallMessage(m: OpenAIChat, decode: DecodeToolCall): Pro
     out.push({ role: 'assistant', content: pending, ...(responseId ? { responseId } : {}) })
   }
   // The cache boundary follows the last message produced from this turn.
-  if (m.cachePoint && out.length > 0) {
-    out[out.length - 1].cachePoint = true
-  }
+  if (m.cachePoint && out.length > 0) out[out.length - 1].cachePoint = true
   return out
 }
 

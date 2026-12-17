@@ -11,11 +11,7 @@ import { HypaProcesser } from '../memory/hypamemory'
 import { BufferToText as BufferToText, selectMultipleFile } from 'src/ts/util'
 import { postInlayAsset } from './inlays'
 
-type sendFileArg = {
-  file: string
-  query: string
-}
-
+type sendFileArg = { file: string; query: string }
 const FILE_CONTEXT_CHUNKS = 7
 
 async function sendPofile(arg: sendFileArg) {
@@ -29,9 +25,7 @@ async function sendPofile(arg: sendFileArg) {
   let currentChat = currentChar.chats[getChatPage(currentChar)]
   const lines = arg.file.split('\n')
   for (let i = 0; i < lines.length; i++) {
-    if (isDebugEnabled()) {
-      console.debug(i)
-    }
+    if (isDebugEnabled()) console.debug(i)
     const line = lines[i]
     if (line === '') {
       if (msgId === '') {
@@ -39,18 +33,9 @@ async function sendPofile(arg: sendFileArg) {
         continue
       }
       let text = msgId
-      if (speaker !== '') {
-        text = `Speaker: ${speaker}\n${text}`
-      }
-      if (note !== '') {
-        text = `Note: ${note}\n${text}`
-      }
-      currentChat.message.push(
-        ensureMessageId({
-          role: 'user',
-          data: text,
-        }),
-      )
+      if (speaker !== '') text = `Speaker: ${speaker}\n${text}`
+      if (note !== '') text = `Note: ${note}\n${text}`
+      currentChat.message.push(ensureMessageId({ role: 'user', data: text }))
       currentChar.chats[getChatPage(currentChar)] = currentChat
       db.characters[selIdState.selId] = currentChar
       chatProcessState.busy = false
@@ -85,9 +70,7 @@ async function sendPofile(arg: sendFileArg) {
     if (line.startsWith('msgid')) {
       parseMode = 0
       msgId = line.replace('msgid ', '').trim().replaceAll('\\"', '♠#').replaceAll('"', '').replaceAll('♠#', '\\"')
-      if (msgId === '') {
-        parseMode = 1
-      }
+      if (msgId === '') parseMode = 1
       result += line + '\n'
       continue
     }
@@ -105,9 +88,7 @@ async function sendPofile(arg: sendFileArg) {
       }
       continue
     }
-    if (parseMode === 2 && line.startsWith('"') && line.endsWith('"')) {
-      continue
-    }
+    if (parseMode === 2 && line.startsWith('"') && line.endsWith('"')) continue
     result += line + '\n'
   }
   await downloadFile('translated.po', result)
@@ -121,9 +102,7 @@ async function buildFileContext(texts: string[], query: string): Promise<string>
     .slice(0, FILE_CONTEXT_CHUNKS)
     .map(text => `\n${text}`)
     .join('')
-  if (isDebugEnabled()) {
-    console.debug(message)
-  }
+  if (isDebugEnabled()) console.debug(message)
   return Buffer.from(`<File>\n${message}\n</File>\n`).toString('base64')
 }
 
@@ -142,31 +121,11 @@ function sendXMLFile(arg: sendFileArg): Promise<string> {
   }
   return buildFileContext(nodeTexts, arg.query)
 }
-
 type postFileResult = postFileResultAsset | postFileResultVoid | postFileResultText
-
-type postFileResultAsset = {
-  data: string
-  type: 'asset'
-}
-
-type postFileResultVoid = {
-  type: 'void'
-}
-
-type postFileResultText = {
-  data: string
-  type: 'text'
-  name: string
-}
-export async function postChatFile(
-  query:
-    | string
-    | {
-        name: string
-        data: Uint8Array
-      },
-): Promise<postFileResult[]> {
+type postFileResultAsset = { data: string; type: 'asset' }
+type postFileResultVoid = { type: 'void' }
+type postFileResultText = { data: string; type: 'text'; name: string }
+export async function postChatFile(query: string | { name: string; data: Uint8Array }): Promise<postFileResult[]> {
   const files =
     typeof query === 'string'
       ? await selectMultipleFile([
@@ -176,35 +135,24 @@ export async function postChatFile(
           'webp',
           'gif',
           'avif',
-
           'wav',
           'mp3',
           'ogg',
           'flac',
-
           'mp4',
           'webm',
           'mpeg',
           'avi',
-
           'po',
           'txt',
         ])
       : [query]
-
-  if (!files) {
-    return null
-  }
-
+  if (!files) return null
   const xquery = typeof query === 'string' ? query : ''
   const results: postFileResult[] = []
-
   for (const file of files) {
     const extention = file.name.split('.').at(-1)
-    if (isDebugEnabled()) {
-      console.debug(extention)
-    }
-
+    if (isDebugEnabled()) console.debug(extention)
     switch (extention) {
       case 'po': {
         await sendPofile({
@@ -227,7 +175,6 @@ export async function postChatFile(
         })
         break
       }
-
       case 'jpg':
       case 'jpeg':
       case 'png':
@@ -263,6 +210,5 @@ export async function postChatFile(
       }
     }
   }
-
   return results
 }

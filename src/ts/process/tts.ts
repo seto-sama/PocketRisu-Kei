@@ -45,10 +45,8 @@ async function runPostprocessorPipeline(
 ): Promise<{ audio: ArrayBuffer; mimeType: string; skip: boolean }> {
   const hooks = getTTSPostprocessors()
   if (hooks.length === 0) return { audio, mimeType, skip: false }
-
   let currentAudio = audio
   let currentMime = mimeType
-
   for (const hook of hooks) {
     const disposable = currentAudio.slice(0)
     let result: AfterTTSResult | void
@@ -65,13 +63,11 @@ async function runPostprocessorPipeline(
       console.error('[TTS postprocessor] threw, continuing with next hook:', err)
       continue
     }
-
     if (!result) continue
     if (result.skip) return { audio: currentAudio, mimeType: currentMime, skip: true }
     if (result.audio && result.audio.byteLength > 0) currentAudio = result.audio
     if (typeof result.mimeType === 'string' && result.mimeType) currentMime = result.mimeType
   }
-
   return { audio: currentAudio, mimeType: currentMime, skip: false }
 }
 
@@ -82,7 +78,6 @@ async function playAudio(
 ): Promise<void> {
   const processed = await runPostprocessorPipeline(audio, mimeType, ctx)
   if (processed.skip) return
-
   stopBufferedTTS()
   const audioContext = new AudioContext()
   let decoded: AudioBuffer
@@ -137,17 +132,12 @@ export async function sayTTS(character: character, text: string) {
       const v = getCurrentCharacter()
       character = v
     }
-
-    if (!text) {
-      return
-    }
-
+    if (!text) return
     const db = getDatabase()
     const preset = getBoundTTSPreset(db, character.ttsPresetId)
     if (!preset) return
     const settings = preset.settings
     text = text.replace(/\*/g, '')
-
     if (db.ttsReadOnlyQuoted) {
       const matches = text.match(/["「](.*?)["」]/g)
       if (matches && matches.length > 0) {
@@ -156,17 +146,13 @@ export async function sayTTS(character: character, text: string) {
         text = ''
       }
     }
-
     const beforeResult = await runHookPipeline<BeforeTTSContext, BeforeTTSResult>(getTTSPreprocessors(), {
       text,
       ttsMode: settings.provider,
       characterId: character.chaId,
     })
-    if (beforeResult.skip) {
-      return
-    }
+    if (beforeResult.skip) return
     text = beforeResult.ctx.text
-
     switch (settings.provider) {
       case 'webspeech': {
         if (speechSynthesis && SpeechSynthesisUtterance) {
@@ -174,9 +160,7 @@ export async function sayTTS(character: character, text: string) {
           const voices = speechSynthesis.getVoices()
           let voiceIndex = 0
           for (let i = 0; i < voices.length; i++) {
-            if (voices[i].name === settings.voice) {
-              voiceIndex = i
-            }
+            if (voices[i].name === settings.voice) voiceIndex = i
           }
           utterThis.voice = voices[voiceIndex]
           utterThis.volume = getTTSPlaybackVolume()
@@ -287,10 +271,7 @@ export async function sayTTS(character: character, text: string) {
         const apiKey = getTTSApiKey('fishspeech', '', settings)
         const referenceId = config.model._id.trim()
         if (!apiKey) throw new Error(language.ttsApiKeyMissing('Fish Audio'))
-        if (!referenceId) {
-          throw new Error(language.ttsVoiceNotSelected('Fish Audio'))
-        }
-
+        if (!referenceId) throw new Error(language.ttsVoiceNotSelected('Fish Audio'))
         const body = {
           text: text,
           reference_id: referenceId,
@@ -301,7 +282,6 @@ export async function sayTTS(character: character, text: string) {
           mp3_bitrate: 128,
           latency: 'normal',
         }
-
         const response = await globalFetch(`https://api.fish.audio/v1/tts`, {
           method: 'POST',
           headers: {
@@ -326,9 +306,7 @@ export async function sayTTS(character: character, text: string) {
 
 export function stopTTS() {
   stopBufferedTTS()
-  if (speechSynthesis && SpeechSynthesisUtterance) {
-    speechSynthesis.cancel()
-  }
+  if (speechSynthesis && SpeechSynthesisUtterance) speechSynthesis.cancel()
 }
 
 export function getWebSpeechTTSVoices() {
@@ -339,15 +317,8 @@ export function getWebSpeechTTSVoices() {
 
 export async function getElevenTTSVoices(apiKey = getTTSApiKey('elevenlabs')) {
   if (!apiKey) return []
-
-  const data = await fetch('https://api.elevenlabs.io/v1/voices', {
-    headers: {
-      'xi-api-key': apiKey,
-    },
-  })
-  if (!data.ok) {
-    throw new Error(language.ttsRequestFailed(language.ttsElevenLabsVoicesTarget, data.status))
-  }
+  const data = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': apiKey } })
+  if (!data.ok) throw new Error(language.ttsRequestFailed(language.ttsElevenLabsVoicesTarget, data.status))
   const res = await data.json()
   return Array.isArray(res.voices) ? res.voices : []
 }
@@ -355,16 +326,12 @@ export async function getElevenTTSVoices(apiKey = getTTSApiKey('elevenlabs')) {
 export async function getVOICEVOXVoices(url = getTTSVoicevoxUrl()) {
   const baseUrl = url.trim().replace(/\/+$/, '')
   if (!baseUrl) throw new Error(language.ttsUrlNotConfigured('VOICEVOX'))
-
   const speakerData = await fetch(`${baseUrl}/speakers`)
   if (!speakerData.ok) {
     throw new Error(language.ttsRequestFailed(language.ttsVoicevoxSpeakersTarget, speakerData.status))
   }
-
   const speakerList = await speakerData.json()
-  if (!Array.isArray(speakerList)) {
-    throw new Error(language.ttsInvalidResponse(language.ttsVoicevoxSpeakersTarget))
-  }
+  if (!Array.isArray(speakerList)) throw new Error(language.ttsInvalidResponse(language.ttsVoicevoxSpeakersTarget))
   const speakersInfo = speakerList.map(speaker => {
     const styles = speaker.styles.map(style => {
       return { name: style.name, id: `${style.id}` }

@@ -74,14 +74,12 @@ describe('restricted local ComfyUI bridge', () => {
       throw new Error(`Unexpected fetch: ${url} ${init?.method}`)
     })
     vi.stubGlobal('fetch', fetchMock)
-
     await serviceComfyBridgeJob('workflow:image', {
       provider: 'comfyui',
       status: 'waiting_client',
       bridgeId: getComfyBridgeId(),
       bridgeRequest: { prompt: 'portrait', negativePrompt: 'blur', seed: 42 },
     })
-
     const promptCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/prompt'))
     const comfyCalls = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('http://127.0.0.1:8818/'))
     expect(comfyCalls.every(([, init]) => init?.redirect === 'error')).toBe(true)
@@ -117,10 +115,7 @@ describe('restricted local ComfyUI bridge', () => {
         )
       }
       if (url.startsWith('http://127.0.0.1:8818/view?')) {
-        return new Response(new Uint8Array([1]), {
-          status: 200,
-          headers: { 'content-type': 'image/png' },
-        })
+        return new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'image/png' } })
       }
       if (url.endsWith('/comfy/submitted') || url.endsWith('/comfy/complete')) {
         return new Response('{}', { status: 200 })
@@ -128,7 +123,6 @@ describe('restricted local ComfyUI bridge', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)
-
     await serviceComfyBridgeJob('workflow:resume', {
       provider: 'comfyui',
       status: 'generating',
@@ -136,7 +130,6 @@ describe('restricted local ComfyUI bridge', () => {
       bridgeRequest: { prompt: 'portrait', negativePrompt: '', seed: 42 },
       providerHandle: { promptId: 'prompt-existing', clientId: 'client-existing' },
     })
-
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/prompt'))).toBe(false)
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/comfy/complete'))).toBe(true)
   })

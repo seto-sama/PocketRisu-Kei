@@ -32,10 +32,8 @@ describe('chat generation session', () => {
   it('owns workflow step updates and terminal handoff', async () => {
     const session = createChatGenerationSession({ characterId: 'character-1', roomId: 'room-1' })
     session.adopt('workflow-1')
-
     await session.setStep('model.main', 'running')
     await session.finish('cancelled')
-
     expect(mocks.updateStep).toHaveBeenCalledWith('workflow-1', 'model.main', 'running', undefined)
     expect(mocks.awaitCanonical).toHaveBeenCalledWith('character-1', 'room-1')
     expect(mocks.finish).toHaveBeenCalledWith('workflow-1', 'cancelled')
@@ -51,7 +49,6 @@ describe('generation message ownership', () => {
       { role: 'user', data: 'comment', isComment: true },
     ] as any
     const targetIndex = findGenerationTargetMessageIndex(messages)
-
     expect(targetIndex).toBe(1)
     expect(
       isGenerationOwnedMessage({

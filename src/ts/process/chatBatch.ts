@@ -10,13 +10,11 @@ export async function sendChatBatch(
   const roomId = getCurrentChat()?.id
   if (!characterId || !roomId) return
   const generationTarget = { characterId, roomId }
-
   for (const text of [...messages]) {
     if (chatProcessState.busy) return
     const character = getDatabase().characters.find(item => item.chaId === characterId)
     const chat = character?.chats.find(item => item.id === roomId)
     if (!chat || chat._placeholder) return
-
     try {
       if (clear) chat.message = []
       chat.message.push(ensureMessageId({ role: 'user', data: text }))

@@ -17,7 +17,6 @@ describe('coordinateRevenantGeneration', () => {
       },
       { onJobCreated, onProviderStarted },
     )
-
     await expect(coordinated.registered).resolves.toBe('job-1')
     expect(onJobCreated).toHaveBeenCalledWith('job-1', 1000)
     expect(onProviderStarted).toHaveBeenCalledOnce()
@@ -28,7 +27,6 @@ describe('coordinateRevenantGeneration', () => {
 
   test('reports no durable owner when preparation finishes before registration', async () => {
     const coordinated = coordinateRevenantGeneration(async () => 'not-dispatched')
-
     await expect(coordinated.registered).resolves.toBeUndefined()
     await expect(coordinated.result).resolves.toBe('not-dispatched')
   })
@@ -37,7 +35,6 @@ describe('coordinateRevenantGeneration', () => {
     const coordinated = coordinateRevenantGeneration(async () => {
       throw new Error('prepare failed')
     })
-
     await expect(coordinated.registered).resolves.toBeUndefined()
     await expect(coordinated.result).rejects.toThrow('prepare failed')
   })
@@ -55,11 +52,9 @@ describe('coordinateRevenantGeneration', () => {
     )
     const settled = vi.fn()
     void coordinated.registered.then(settled)
-
     await coordinated.result
     await Promise.resolve()
     expect(settled).not.toHaveBeenCalled()
-
     lifecycle.onJobRegistrationUnavailable(new Error('proxy unavailable'))
     await expect(coordinated.registered).resolves.toBeUndefined()
   })
@@ -75,10 +70,8 @@ describe('coordinateRevenantGeneration', () => {
         resultKeepsRegistrationOpen: result => result === 'stream',
       },
     )
-
     await expect(coordinated.result).resolves.toBe('stream')
     lifecycle.onJobCreated('job-late', 2000)
-
     await expect(coordinated.registered).resolves.toBe('job-late')
   })
 })

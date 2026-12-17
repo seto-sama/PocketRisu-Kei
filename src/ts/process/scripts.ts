@@ -46,9 +46,7 @@ export function exportRegex(script: customscript[]) {
 
 export async function importRegex(o: customscript[]): Promise<customscript[]> {
   const filedata = (await selectSingleImportFile())?.data
-  if (!filedata) {
-    return o
-  }
+  if (!filedata) return o
   let imported: { type?: unknown; data?: unknown }
   try {
     imported = JSON.parse(Buffer.from(filedata).toString('utf-8'))
@@ -90,10 +88,7 @@ function generateScriptCacheKey(scripts: customscript[], data: string, mode: Scr
 function cacheScript(hash: string, result: string) {
   const cache = currentScriptCache()
   cache.set(hash, result)
-
-  if (cache.size > 1000) {
-    cache.delete(cache.keys().next().value)
-  }
+  if (cache.size > 1000) cache.delete(cache.keys().next().value)
 }
 
 export async function processScriptFull(
@@ -105,10 +100,7 @@ export async function processScriptFull(
 ) {
   // A loading chat is an empty placeholder; its display Lua runs once messages and variables arrive.
   const chatLoading = mode === 'editdisplay' && getCurrentChat()?._placeholder === true
-  if (mode !== 'editprocess' && !chatLoading) {
-    data = await runLuaEditTrigger(char, mode, data, { index: chatID })
-  }
-
+  if (mode !== 'editprocess' && !chatLoading) data = await runLuaEditTrigger(char, mode, data, { index: chatID })
   if (mode === 'editdisplay') {
     const currentChar = getCurrentCharacter()
     if (currentChar) {
@@ -119,28 +111,21 @@ export async function processScriptFull(
           displayMode: true,
           displayData: data,
         })
-
         data = d?.displayData ?? data
-        if (isDebugEnabled()) {
-          console.debug('Trigger time', performance.now() - perf)
-        }
+        if (isDebugEnabled()) console.debug('Trigger time', performance.now() - perf)
       } catch (e) {
         console.error(e)
       }
     }
   }
-
   data = await runPluginEditHandlers(mode, data)
-
   const parse = (text: string) => risuChatParser(text, { chatID, cbsConditions })
   data = parse(data)
   const scripts = regexScriptsFor(char).filter(script => script.type === mode)
   if (!scripts.length) return { data }
-
   const hash = generateScriptCacheKey(scripts, data, mode, chatID)
   const cached = hash === null ? undefined : currentScriptCache().get(hash)
   if (cached !== undefined) return { data: cached }
-
   data = applyRegexScripts(data, scripts, mode, {
     chatID,
     parse,
@@ -148,16 +133,13 @@ export async function processScriptFull(
     onError: error => console.error(error),
   })
   if (hash !== null) cacheScript(hash, data)
-
   return { data }
 }
 
 export async function runPluginEditHandlers(mode: ScriptMode, data: string) {
   for (const plugin of pluginRuntime[mode]) {
     const res = await plugin(data)
-    if (res !== null && res !== undefined) {
-      data = res
-    }
+    if (res !== null && res !== undefined) data = res
   }
   return data
 }
@@ -212,11 +194,7 @@ export const risuChatParser = risuChatParserOrg
 // HypaV3 views must use the same arguments to match the raw-text LLM translation cache.
 export function parseChatDisplayMessage(
   data: string,
-  arg: {
-    name: string
-    chatID: number
-    cbsConditions: CbsConditions
-  },
+  arg: { name: string; chatID: number; cbsConditions: CbsConditions },
 ): string {
   return risuChatParserOrg(data, {
     chara: arg.name,

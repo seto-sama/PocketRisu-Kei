@@ -37,9 +37,7 @@ function actionPayload(action: RevenantClientAction): Record<string, unknown> {
 }
 
 function normalizedPrompt(value: unknown): OpenAIChat[] {
-  if (Array.isArray(value)) {
-    return normalizeLuaLlmPrompt(value)
-  }
+  if (Array.isArray(value)) return normalizeLuaLlmPrompt(value)
   const text = String(value ?? '')
   return parseChatML(text) || [{ role: 'user', content: text }]
 }
@@ -54,9 +52,7 @@ async function executeProviderAction(
   const payload = actionPayload(action)
   const currentChat = character.chats.find(chat => chat.id === workflow.roomId)
   const preset = payload.modelPreset as ModelPreset | undefined
-  if (!preset || typeof preset !== 'object') {
-    return { success: false, result: 'Error: Missing delegated model preset' }
-  }
+  if (!preset || typeof preset !== 'object') return { success: false, result: 'Error: Missing delegated model preset' }
   const prompt =
     action.kind === 'provider.simplellm'
       ? ([{ role: 'user', content: String(payload.prompt ?? '') }] satisfies OpenAIChat[])
@@ -147,9 +143,7 @@ async function executeProviderAction(
     signal ?? null,
   )
   if (response.type === 'fail') return { success: false, result: `Error: ${response.result}` }
-  if (response.type === 'streaming') {
-    return { success: true, result: await collectStreamingText(response.result) }
-  }
+  if (response.type === 'streaming') return { success: true, result: await collectStreamingText(response.result) }
   if (response.type === 'multiline') return { success: false, result: response.result }
   return { success: true, result: response.result }
 }
@@ -162,9 +156,7 @@ async function executeClientAction(
   signal?: AbortSignal,
 ): Promise<unknown> {
   const payload = actionPayload(action)
-  if (action.kind.startsWith('provider.')) {
-    return executeProviderAction(workflow, stepKey, action, character, signal)
-  }
+  if (action.kind.startsWith('provider.')) return executeProviderAction(workflow, stepKey, action, character, signal)
   switch (action.kind) {
     case 'ui.resolve-conflict': {
       const conflicts = payload.conflicts as MergeConflict[]
@@ -213,9 +205,7 @@ async function executeClientAction(
         } else if (effect.kind === 'reload.chat') {
           invalidateChatMessageRender(Number.isInteger(effect.index) ? Number(effect.index) : getChatPage(character))
         } else if (effect.kind === 'log') {
-          if (isDebugEnabled()) {
-            console.debug(effect.value)
-          }
+          if (isDebugEnabled()) console.debug(effect.value)
         } else if (effect.kind === 'tts') {
           await sayTTS(character, String(effect.text ?? ''))
         } else if (effect.kind === 'notification') {

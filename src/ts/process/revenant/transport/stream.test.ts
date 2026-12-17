@@ -100,14 +100,12 @@ describe('subscribeRecoverableGeneration', () => {
     const onProgress = vi.fn()
     const onDone = vi.fn()
     const onProviderStarted = vi.fn()
-
     subscribeRecoverableGeneration(job, { onContent, onProgress, onDone, onProviderStarted })
     await vi.advanceTimersByTimeAsync(0)
     const socketOptions = vi.mocked(openRevenantJournalSocket).mock.calls.at(-1)![0]
     expect(socketOptions).toMatchObject({ format: 'events', initialOffset: deltas('a', 'b', 'c').length })
     socketOptions.onProviderStarted?.(123)
     expect(onProviderStarted).toHaveBeenCalledWith(123)
-
     expect(onContent.mock.calls.map(call => call[0])).toEqual(['abc'])
     expect(onProgress.mock.calls.map(call => call[0].response)).toEqual(['abc'])
     expect(onDone).toHaveBeenCalledOnce()
@@ -132,10 +130,8 @@ describe('subscribeRecoverableGeneration', () => {
     const onContent = vi.fn()
     const onProgress = vi.fn()
     const onDone = vi.fn()
-
     subscribeRecoverableGeneration(job, { onContent, onProgress, onDone })
     await expect.poll(() => onDone).toHaveBeenCalledOnce()
-
     const contents = onContent.mock.calls.map(call => call[0])
     expect(contents[0]).toBe('ab')
     expect(contents.at(-1)).toBe('ab가d')
@@ -148,7 +144,6 @@ describe('subscribeRecoverableGeneration', () => {
     const failure = new Error('render failed')
     const onError = vi.fn()
     const onDone = vi.fn()
-
     subscribeRecoverableGeneration(job, {
       onContent: () => {
         throw failure
@@ -157,7 +152,6 @@ describe('subscribeRecoverableGeneration', () => {
       onError,
     })
     await expect.poll(() => onError).toHaveBeenCalledOnce()
-
     expect(onError).toHaveBeenCalledWith(failure)
     expect(onDone).not.toHaveBeenCalled()
   })

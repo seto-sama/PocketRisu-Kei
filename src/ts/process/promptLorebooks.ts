@@ -4,7 +4,6 @@ import type { loadLoreBookV3Prompt } from './lorebook.svelte'
 import { renderLorebookContent } from './lorebookPrompt'
 
 export type ActiveLorebook = Awaited<ReturnType<typeof loadLoreBookV3Prompt>>['actives'][number]
-
 const positionRegex = /{{position::(.+?)}}/g
 const descriptionPositions = new Set(['before_desc', 'after_desc', 'personality', 'scenario'])
 
@@ -43,12 +42,10 @@ export function prepareLorebookPrompts(actives: ActiveLorebook[], char: characte
     }
     return resolvePosition(text)
   }
-
   const render = (lore: ActiveLorebook): OpenAIChat => ({
     role: lore.role,
     content: renderLorebookContent(resolvePosition(lore.prompt), char),
   })
-
   const normal = actives.filter(lore => lore.pos === '' && lore.inject === null)
   const normalPrompts = normal.map(render)
   const beforeDescription: OpenAIChat[] = []
@@ -65,7 +62,6 @@ export function prepareLorebookPrompts(actives: ActiveLorebook[], char: characte
     ...atEnd.filter(lore => lore.role === 'assistant'),
   ].map(render)
   const depthPrompts = actives.filter(lore => (lore.pos === 'depth' && lore.depth > 0) || lore.pos === 'reverse_depth')
-
   return {
     replacePosition,
     resolvePosition,

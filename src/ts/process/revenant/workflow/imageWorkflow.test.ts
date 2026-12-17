@@ -95,14 +95,14 @@ describe('server-owned image workflow observer', () => {
       )
     })
     vi.stubGlobal('fetch', fetchMock)
-
     const label = 'Ink · smile · 1/26'
     await observeRevenantImageGenerationWorkflow(imageWorkflow('active', label))
-
     expect(statusMocks.startStatus).toHaveBeenCalledWith('operation-1', expect.objectContaining({ label }))
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/generation/images/kometes/workflow-image%3Aimage-generation%3Aoperation-1',
-      { headers: { 'risu-auth': 'auth' } },
+      {
+        headers: { 'risu-auth': 'auth' },
+      },
     )
     expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/client-action/claim'))).toBe(true)
     expect(statusMocks.setStatusProgress).toHaveBeenCalledWith('operation-1', { value: 4, max: 28 })
@@ -117,7 +117,6 @@ describe('server-owned image workflow observer', () => {
       result: { reference: '{{inlayed::asset-id}}' },
     }
     workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(completed)
-
     await expect(
       generateImageThroughWorkflow({
         characterId: 'character-1',
@@ -129,7 +128,6 @@ describe('server-owned image workflow observer', () => {
         use_coords: false,
       }),
     ).resolves.toBe('{{inlayed::asset-id}}')
-
     expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledWith({
       characterId: 'character-1',
       roomId: 'room-1',

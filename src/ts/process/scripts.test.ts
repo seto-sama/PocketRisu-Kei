@@ -49,9 +49,7 @@ describe('previewOutputScripts', () => {
       customscript: [{ type: 'editoutput', in: 'secret', out: '@@inject', flag: 'g', ableFlag: true }],
     } as unknown as character
     mocks.db = { presetRegex: [], characters: [char] } as unknown as Database
-
     const preview = await previewOutputScripts(char, 'draft secret', 0)
-
     expect(preview).toBe('draft ')
     expect(streaming).toMatchObject({ data: 'draft', swipes: ['previous', 'draft'] })
   })
@@ -78,15 +76,12 @@ describe('processScriptFull', () => {
     } as unknown as character
     mocks.db = { presetRegex: [], characters: [char] } as unknown as Database
     const run = async () => (await processScriptFull(char, 'name', 'editoutput')).data
-
     mocks.cbsValue = 'first'
     expect(await run()).toBe('first')
     mocks.cbsValue = 'second'
     expect(await run()).toBe('first')
-
     invalidateDisplay()
     expect(await run()).toBe('second')
-
     mocks.cbsValue = 'third'
     invalidateChatRoom()
     expect(await run()).toBe('third')
@@ -99,7 +94,6 @@ describe('display Lua', () => {
     mocks.db = { presetRegex: [], characters: [char] } as unknown as Database
     mocks.luaListening = true
     const run = async () => (await processScriptFull(char, 'body', 'editdisplay', 3)).data
-
     mocks.currentChat = { message: [], _placeholder: true }
     expect(await run()).toBe('body')
     mocks.currentChat = { message: [] }

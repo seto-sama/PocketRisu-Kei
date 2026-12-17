@@ -13,7 +13,6 @@ type LuaHeap = {
 type BytecodeEngine = {
   callByteCode(loader: (thread: LuaThread) => void): Promise<unknown>
 }
-
 const MAX_ENTRIES = 64
 const MAX_BYTES = 32 * 1024 * 1024
 const compiled = new Map<string, Uint8Array>()
@@ -167,9 +166,7 @@ for _, name in ipairs({ ${names.map(name => JSON.stringify(name)).join(', ')} })
 end
 `
 }
-
 export type LuaApis = ReadonlyMap<string, LuaApiHandler>
-
 type TableExtension = {
   name: string
   pushValue(thread: LuaThread, value: unknown, seen?: unknown): boolean
@@ -203,7 +200,6 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 const INT64_MIN = -(2n ** 63n)
 const INT64_MAX = 2n ** 63n - 1n
-
 type LuaWasmValues = {
   module: LuaHeap
   lua_pushstring(L: number, value: unknown): unknown

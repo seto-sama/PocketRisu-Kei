@@ -55,7 +55,6 @@ describe('Trigger v2 core', () => {
     ]
     const chat = { id: 'room', message: [] as Message[] }
     runCore(effects, chat)
-
     expect(chat.message.map(message => [message.role, message.data])).toEqual([
       ['user', 'question'],
       ['char', 'answer'],
@@ -95,7 +94,6 @@ describe('Trigger v2 core', () => {
         indent: 0,
       },
     ])
-
     expect(result.delegated).toEqual([])
     expect(result.variables).toMatchObject({
       passed: 'yes',
@@ -109,7 +107,6 @@ describe('Trigger v2 core', () => {
       { type: 'v2RunLLM', value: 'prompt', indent: 0 },
       { type: 'v2ShowAlert', value: 'done', indent: 0 },
     ])
-
     expect(result.delegated).toEqual(['v2RunLLM', 'v2ShowAlert'])
   })
 
@@ -142,7 +139,6 @@ describe('Trigger v2 core', () => {
       database,
     })
     const patches = effects.map((_effect, index) => core.step(index).mutations)
-
     expect(character).toMatchObject({ desc: 'new description', globalLore: [{ comment: 'Entry' }] })
     expect(database).toMatchObject({ personaPrompt: 'new persona', personas: [{ personaPrompt: 'new persona' }] })
     expect(patches).toEqual([

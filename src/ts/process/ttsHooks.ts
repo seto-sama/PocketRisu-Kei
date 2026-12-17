@@ -1,31 +1,25 @@
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
 export interface BeforeTTSContext {
   text: string
   ttsMode: string
   characterId: string
 }
-
 export interface BeforeTTSResult {
   text?: string
   skip?: boolean
 }
-
 export interface AfterTTSContext {
   audio: ArrayBuffer
   mimeType: string
   ttsMode: string
   characterId: string
 }
-
 export interface AfterTTSResult {
   audio?: ArrayBuffer
   mimeType?: string
   skip?: boolean
 }
-
 export type TTSHookFn<Ctx, Res> = (ctx: Ctx) => Promise<Res | void> | Res | void
-
 const preprocessors: TTSHookFn<BeforeTTSContext, BeforeTTSResult>[] = []
 const postprocessors: TTSHookFn<AfterTTSContext, AfterTTSResult>[] = []
 
@@ -63,7 +57,6 @@ export async function runHookPipeline<Ctx extends object, Res extends Partial<Ct
 ): Promise<{ ctx: Ctx; skip: boolean }> {
   const TIMEOUT = Symbol('TIMEOUT')
   const current: Ctx = { ...ctx }
-
   for (const hook of hooks) {
     let result: Res | void | typeof TIMEOUT
     try {
@@ -77,18 +70,12 @@ export async function runHookPipeline<Ctx extends object, Res extends Partial<Ct
       console.error('[TTS hook] threw, continuing with next hook:', err)
       continue
     }
-
     if (result === TIMEOUT) {
       console.error('[TTS hook] timed out, continuing with next hook')
       continue
     }
-
     if (!result) continue
-
-    if (result.skip) {
-      return { ctx: current, skip: true }
-    }
-
+    if (result.skip) return { ctx: current, skip: true }
     const updates: Partial<Ctx> = result
     for (const key of Object.keys(result) as (keyof Ctx)[]) {
       if (key === 'skip') continue
@@ -96,6 +83,5 @@ export async function runHookPipeline<Ctx extends object, Res extends Partial<Ct
       if (v !== undefined) current[key] = v
     }
   }
-
   return { ctx: current, skip: false }
 }

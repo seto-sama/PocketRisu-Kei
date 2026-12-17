@@ -5,25 +5,13 @@ import { selectedFirstMessage } from './selectedFirstMessage.ts'
 // Shared with the server postprocess pipeline so both apply scripts identically.
 
 export type ScriptMode = 'editinput' | 'editoutput' | 'editprocess' | 'editdisplay'
-
 export type RegexScriptEnv = {
   chatID: number
   parse: (text: string) => string
-  getTarget: () =>
-    | {
-        chat: Chat
-        character: { firstMessage: string; alternateGreetings: string[] }
-      }
-    | undefined
+  getTarget: () => { chat: Chat; character: { firstMessage: string; alternateGreetings: string[] } } | undefined
   onError: (error: unknown) => void
 }
-
-type pScript = {
-  script: customscript
-  order: number
-  actions: string[]
-}
-
+type pScript = { script: customscript; order: number; actions: string[] }
 const dreg = /{{data}}/g
 
 export function applyRegexScripts(
@@ -36,18 +24,12 @@ export function applyRegexScripts(
 
   function executeScript(pscript: pScript) {
     const script = pscript.script
-
-    if (script.in === '') {
-      return
-    }
-
+    if (script.in === '') return
     if (script.type === mode) {
       const outScript2 = script.out.replaceAll('$n', '\n')
       let outScript = outScript2.replace(dreg, '$&')
       let flag = 'g'
-      if (script.ableFlag) {
-        flag = script.flag || 'g'
-      }
+      if (script.ableFlag) flag = script.flag || 'g'
       if (
         outScript.startsWith('@@move_top') ||
         outScript.startsWith('@@move_bottom') ||
@@ -57,25 +39,15 @@ export function applyRegexScripts(
         // Positioning directives are applied to one match at a time.
         flag = flag.replace('g', '')
       }
-      if (outScript.endsWith('>') && !pscript.actions.includes('no_end_nl')) {
-        outScript += '\n'
-      }
+      if (outScript.endsWith('>') && !pscript.actions.includes('no_end_nl')) outScript += '\n'
       flag = flag.trim().replace(/[^dgimsuvy]/g, '')
-
       flag = flag
         .split('')
         .filter((v, i, a) => a.indexOf(v) === i)
         .join('')
-
-      if (flag.length === 0) {
-        flag = 'u'
-      }
-
+      if (flag.length === 0) flag = 'u'
       let input = script.in
-      if (pscript.actions.includes('cbs')) {
-        input = parse(input)
-      }
-
+      if (pscript.actions.includes('cbs')) input = parse(input)
       const reg = new RegExp(input, flag)
       if (outScript.startsWith('@@') || pscript.actions.length > 0) {
         if (reg.test(data)) {
@@ -103,17 +75,13 @@ export function applyRegexScripts(
                   .replace('@@move_bottom ', '')
                   .replace(/(?<!\$)\$[0-9]+/g, v => {
                     const index = parseInt(v.substring(1))
-                    if (index < matched.length) {
-                      return matched[index]
-                    }
+                    if (index < matched.length) return matched[index]
                     return v
                   })
                   .replace(/\$&/g, inData)
                   .replace(/(?<!\$)\$<([^>]+)>/g, v => {
                     const groupName = parseInt(v.substring(2, v.length - 1))
-                    if (matched.groups && matched.groups[groupName]) {
-                      return matched.groups[groupName]
-                    }
+                    if (matched.groups && matched.groups[groupName]) return matched.groups[groupName]
                     return v
                   })
                 if (outScript.startsWith('@@move_top') || pscript.actions.includes('move_top')) {
@@ -140,7 +108,6 @@ export function applyRegexScripts(
               }
               pointer--
             }
-
             const r = lastChat.match(reg)
             if (!v) {
               data = data + r[0]
@@ -167,7 +134,6 @@ export function applyRegexScripts(
       }
     }
   }
-
   const parsedScripts: pScript[] = []
   let orderChanged = false
   for (const script of scripts) {
@@ -186,7 +152,6 @@ export function applyRegexScripts(
             actions.push(m)
           }
         }
-
         return ''
       })
       parsedScripts.push({
@@ -196,16 +161,9 @@ export function applyRegexScripts(
       })
       continue
     }
-    parsedScripts.push({
-      script,
-      order: 0,
-      actions: [],
-    })
+    parsedScripts.push({ script, order: 0, actions: [] })
   }
-
-  if (orderChanged) {
-    parsedScripts.sort((a, b) => b.order - a.order)
-  }
+  if (orderChanged) parsedScripts.sort((a, b) => b.order - a.order)
   for (const script of parsedScripts) {
     try {
       executeScript(script)

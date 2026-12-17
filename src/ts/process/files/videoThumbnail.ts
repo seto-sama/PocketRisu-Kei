@@ -7,7 +7,6 @@ export function createVideoThumbnail(source: Blob): Promise<Blob | null> {
     let settled = false
     let capturing = false
     let waitingForSeek = false
-
     const finish = (blob: Blob | null) => {
       if (settled) return
       settled = true
@@ -44,7 +43,6 @@ export function createVideoThumbnail(source: Blob): Promise<Blob | null> {
         finish(null)
       }
     }
-
     video.muted = true
     video.playsInline = true
     video.preload = 'auto'

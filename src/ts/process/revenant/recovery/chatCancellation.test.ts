@@ -16,13 +16,11 @@ describe('applyCancelledGenerationProjection', () => {
       recoveryDisplayData: 'partial answer',
     } as Message
     const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, recovering])
-
     applyCancelledGenerationProjection(current, {
       messageChatId: 'generation-1',
       content: recovering.recoveryDisplayData!,
       targetMessage: recovering,
     })
-
     expect(current.message[1]).toEqual({
       role: 'char',
       data: 'partial answer',
@@ -51,18 +49,12 @@ describe('applyCancelledGenerationProjection', () => {
       chatId: 'comment-1',
     } as Message
     const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, recovering])
-
     applyCancelledGenerationProjection(current, {
       messageChatId: 'generation-1',
       content: recovering.recoveryDisplayData!,
       targetMessage: recovering,
-      rerollSnapshot: {
-        targetMessage: original,
-        targetIndex: 1,
-        trailingMessages: [trailing],
-      },
+      rerollSnapshot: { targetMessage: original, targetIndex: 1, trailingMessages: [trailing] },
     })
-
     expect(current.message[1]).toMatchObject({
       data: 'partial reroll',
       chatId: 'generation-1',
@@ -80,13 +72,11 @@ describe('applyCancelledGenerationProjection', () => {
       isRecovering: true,
     } as Message
     const current = chat([recovering])
-
     applyCancelledGenerationProjection(current, {
       messageChatId: 'generation-1',
       content: '',
       targetMessage: recovering,
     })
-
     expect(current.message).toEqual([])
   })
 
@@ -110,7 +100,6 @@ describe('applyCancelledGenerationProjection', () => {
       chatId: 'generation-1',
     } as Message
     const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, placeholder])
-
     applyCancelledGenerationProjection(current, {
       messageChatId: 'generation-1',
       content: '',
@@ -121,7 +110,6 @@ describe('applyCancelledGenerationProjection', () => {
         trailingMessages: [trailing],
       },
     })
-
     expect(current.message).toEqual([{ role: 'user', data: 'hello', chatId: 'user-1' }, original, trailing])
     expect(current.isStreaming).toBe(false)
   })

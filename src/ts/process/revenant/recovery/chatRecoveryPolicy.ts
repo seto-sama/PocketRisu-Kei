@@ -7,7 +7,6 @@ export const MAIN_JOB_REGISTRATION_GRACE_MS = 5000
 export function shouldWaitForMainJobRegistration(workflowCreatedAt: number, now = Date.now()): boolean {
   return now - workflowCreatedAt < MAIN_JOB_REGISTRATION_GRACE_MS
 }
-
 export type ClientActionRecoveryMode = 'none' | 'blocking' | 'background'
 
 export function clientActionRecoveryMode(
@@ -17,7 +16,6 @@ export function clientActionRecoveryMode(
   if (!hasWaitingClientStep) return 'none'
   return recoverableMainJobCount > 0 ? 'background' : 'blocking'
 }
-
 export type RecoveryStatusAction = 'start' | 'done' | 'failed' | 'aborted' | 'none'
 
 export function recoveryStatusAction(

@@ -246,7 +246,6 @@ describe('plugin-backed ModelPreset dispatch', () => {
   test('defaults standalone LLM calls to a consumed non-streaming result', () => {
     const preset = pluginPreset()
     preset.useStreaming = true
-
     expect(
       resolvePresetStreaming(
         preset,
@@ -292,17 +291,20 @@ describe('plugin-backed ModelPreset dispatch', () => {
         }),
       ),
     ).toEqual({ noRetry: true, failByServerError: false })
-
     expect(
       modelPresetRequestFailurePolicy(
         new ModelPresetAdapterError('server', 'temporarily unavailable', { status: 503 }),
       ),
-    ).toEqual({ noRetry: false, failByServerError: true })
-
+    ).toEqual({
+      noRetry: false,
+      failByServerError: true,
+    })
     expect(
       modelPresetRequestFailurePolicy(new ModelPresetAdapterError('server', 'bad gateway', { status: 502 })),
-    ).toEqual({ noRetry: false, failByServerError: false })
-
+    ).toEqual({
+      noRetry: false,
+      failByServerError: false,
+    })
     expect(
       modelPresetRequestFailurePolicy(
         new ModelPresetAdapterError('rate-limit', 'slow down', {
@@ -310,7 +312,11 @@ describe('plugin-backed ModelPreset dispatch', () => {
           retryAfterMs: 4_000,
         }),
       ),
-    ).toEqual({ noRetry: false, failByServerError: true, retryAfterMs: 4_000 })
+    ).toEqual({
+      noRetry: false,
+      failByServerError: true,
+      retryAfterMs: 4_000,
+    })
   })
 
   test('calls the registered addProvider function with preset-scoped parameters', async () => {
@@ -330,9 +336,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
       receivedSignal = abortSignal
       return { success: true, content: 'plugin reply' }
     })
-
     const result = await testModelPreset(pluginPreset(), 'hello')
-
     expect(result.ok).toBe(true)
     expect(result.message).toBe('plugin reply')
     expect(received).toMatchObject({
@@ -394,11 +398,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
 
     // The editor test path never streams, even over a streaming plugin transport.
     const result = await testModelPreset(preset, 'hello')
-
-    expect(result).toMatchObject({
-      ok: true,
-      message: 'plugin reply',
-    })
+    expect(result).toMatchObject({ ok: true, message: 'plugin reply' })
   })
 
   test.each([false, true])(
@@ -444,7 +444,6 @@ describe('plugin-backed ModelPreset dispatch', () => {
         preset,
         'model',
       )
-
       const text = result.type === 'streaming' ? await collectStreamingText(result.result) : result.result
       expect(text).toBe('Processed reply')
       expect(fetch).toHaveBeenCalledOnce()
@@ -514,7 +513,6 @@ describe('HTTP ModelPreset completion', () => {
         preset,
         'model',
       )
-
       const text = 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
       expect(checkpoint).toEqual({ content: text })
       expect(round).toBe(2)

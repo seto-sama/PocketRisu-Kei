@@ -7,7 +7,6 @@ describe('Revenant trigger runtime', () => {
     const executeAction = vi.fn(async action =>
       action.kind === 'provider.llm' ? { success: false, result: 'failed' } : undefined,
     )
-
     await runRevenantTriggerProgram({
       effects: [
         {
@@ -50,14 +49,12 @@ describe('Revenant trigger runtime', () => {
       lowLevelAccess: true,
       executeAction,
     })
-
     expect(variables.result).toBe('null')
     expect(executeAction.mock.calls.map(([action]) => action.kind)).toEqual(['provider.llm', 'image.generate'])
   })
 
   test('delegates only environment-specific effects to the host', async () => {
     const executeUnhandled = vi.fn(async (_effect: { type?: string }) => undefined)
-
     await runRevenantTriggerProgram({
       effects: [
         { type: 'v2SetVar', var: 'owned', value: 'yes', valueType: 'value', operator: '=', indent: 0 },
@@ -75,7 +72,6 @@ describe('Revenant trigger runtime', () => {
       executeAction: async () => undefined,
       executeUnhandled,
     })
-
     expect(executeUnhandled.mock.calls.map(([effect]) => effect.type)).toEqual(['triggerlua', 'v2GetDisplayState'])
   })
 })

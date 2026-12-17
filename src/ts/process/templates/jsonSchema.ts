@@ -23,16 +23,11 @@ export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
   function process<T>(data: T) {
     const keys = Object.keys(data)
     for (const key of keys) {
-      if (excludes.includes(key)) {
-        delete data[key]
-      }
-      if (typeof data[key] === 'object') {
-        data[key] = process(data[key])
-      }
+      if (excludes.includes(key)) delete data[key]
+      if (typeof data[key] === 'object') data[key] = process(data[key])
     }
     return data
   }
-
   const d = convertInterfaceToSchema(schema ?? db.jsonSchema)
   return process(d)
 }
@@ -40,13 +35,9 @@ export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
 export function extractJSON(data: string, format: string) {
   const extract = (data: unknown, format: string) => {
     try {
-      if (data === undefined || data === null) {
-        return ''
-      }
-
+      if (data === undefined || data === null) return ''
       const fp = format.split('.')
       const current = data[fp[0]]
-
       if (current === undefined) {
         return ''
       } else if (fp.length === 1) {
@@ -66,9 +57,7 @@ export function extractJSON(data: string, format: string) {
   try {
     format = risuChatParser(format)
     data = data.trim()
-    if (data.startsWith('{')) {
-      return extract(JSON.parse(jsonOutputTrimmer(data)), format)
-    }
+    if (data.startsWith('{')) return extract(JSON.parse(jsonOutputTrimmer(data)), format)
   } catch {}
   return data
 }

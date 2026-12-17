@@ -110,7 +110,6 @@ it('uses the originating character lore and defaults when rendering a simple pro
       extentions: { tags: ['a', null, 'b'] },
     },
   ]
-
   const result = await runScripted(
     `
         listenEdit('editDisplay', function(id, data)
@@ -132,7 +131,6 @@ it('uses the originating character lore and defaults when rendering a simple pro
       data: 'display',
     },
   )
-
   expect(result.res).toBe('display:module lore:local lore:origin lore')
 })
 
@@ -158,7 +156,6 @@ it('preserves Lua values and numeric keys through the browser variable adapter',
       mode: 'start',
     },
   )
-
   expect(result.res).toBe('completed')
   expect(chat.scriptstate).not.toHaveProperty('$__missing')
 })
@@ -191,7 +188,6 @@ it('returns plain Lua tables from client APIs without exposing JS constructors',
       mode: 'start',
     },
   )
-
   expect(result.res).toBe('client result:second,first')
   expect(result.stopSending).toBe(false)
 })
@@ -211,7 +207,6 @@ it('passes Lua alertInput default values through the browser adapter', async () 
       mode: 'start',
     },
   )
-
   expect(result.res).toBe('typed')
   expect(state.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
 })
@@ -264,7 +259,6 @@ it.each(['button', 'manual'])(
     state.selection.selId = 1
     resume('done')
     const result = await run
-
     expect(result.chat.scriptstate.$value).toBe('origin-changed')
     expect(result.chat.localLore).toMatchObject([{ comment: 'local', content: 'content' }])
     expect(origin.scriptstate.$value).toBe('origin-changed')
@@ -302,7 +296,6 @@ it('uses the selected auxiliary mode with the originating chat and module', asyn
       lowLevelAccess: true,
     },
   )
-
   expect(result.res).toBe('otherAx')
   for (const [options] of state.request.mock.calls) {
     expect(options).toMatchObject({ currentChat: chat, moduleId: 'module' })
@@ -427,7 +420,6 @@ it('keeps form submissions separate and recovers their original input and model 
     })
     expect(state.request).toHaveBeenCalledTimes(1)
     expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:second:second answer')
-
     state.request.mockClear()
     state.save.mockClear()
     state.consume.mockClear()

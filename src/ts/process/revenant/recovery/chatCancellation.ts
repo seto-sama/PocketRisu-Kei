@@ -20,7 +20,6 @@ export function applyCancelledGenerationProjection(chat: Chat, projection: Cance
   const content = projection.content
   const snapshot = projection.rerollSnapshot
   const target = projection.targetMessage ?? chat.message.find(message => message?.chatId === projection.messageChatId)
-
   if (!content.trim()) {
     if (snapshot) {
       chat.message.splice(
@@ -36,7 +35,6 @@ export function applyCancelledGenerationProjection(chat: Chat, projection: Cance
     chat.isStreaming = false
     return
   }
-
   if (snapshot) {
     const previousSwipes = Array.isArray(snapshot.targetMessage.swipes)
       ? [...snapshot.targetMessage.swipes]
@@ -83,6 +81,5 @@ export function applyCancelledGenerationProjection(chat: Chat, projection: Cance
       chatId: projection.messageChatId,
     })
   }
-
   chat.isStreaming = false
 }

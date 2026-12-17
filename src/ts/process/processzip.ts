@@ -10,7 +10,6 @@ export class CharXWriter {
   private zip: zip.ZipWriter<unknown>
   private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter
   #takenFilenames = new Set<string>()
-
   constructor(writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
     this.writer = writer
     const output = new WritableStream<Uint8Array>({
@@ -19,13 +18,10 @@ export class CharXWriter {
     })
     this.zip = new zip.ZipWriter(output)
   }
-
   async init() {}
-
   async writeJpeg(img: Uint8Array) {
     await this.writer.write(await encodeCanvasImage(img, 'image/jpeg'))
   }
-
   async write(key: string, data: Uint8Array | string | Blob, level?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) {
     const filename = this.#sanitizeZipFilename(key)
     const reader =
@@ -37,12 +33,10 @@ export class CharXWriter {
       level: level ?? 0,
     })
   }
-
   #sanitizeZipFilename(filename: string) {
     let sanitized = filename.replace(/[<>:"\\|?*\x00-\x1F]/g, '_').replace(/[. ]+$/, '')
     if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(sanitized)) sanitized = `_${sanitized}`
     if (!sanitized || sanitized === '.' || sanitized === '..') sanitized = `file_${Date.now()}`
-
     const splitName = sanitized.split('.')
     const extension = splitName.length > 1 ? `.${splitName.pop()}` : ''
     const baseName = splitName.join('.')
@@ -53,7 +47,6 @@ export class CharXWriter {
     this.#takenFilenames.add(uniqueName)
     return uniqueName
   }
-
   async end() {
     await this.zip.close()
   }
@@ -64,7 +57,6 @@ export class CharXImporter {
   cardData: string | undefined
   moduleData: Uint8Array | undefined
   alertInfo = false
-
   async parse(data: Uint8Array | File | ReadableStream<Uint8Array>) {
     this.assets = Object.create(null)
     this.cardData = undefined
@@ -82,7 +74,6 @@ export class CharXImporter {
       await archive.close()
     }
   }
-
   async #readEntries(entries: AsyncIterable<zip.Entry>) {
     const batch = new CardAssetBatch()
     let loaded = 0
@@ -94,11 +85,8 @@ export class CharXImporter {
         typeof declaredSize === 'number' && Number.isSafeInteger(declaredSize) && declaredSize >= 0
           ? declaredSize
           : undefined
-      if (validDeclaredSize !== undefined && validDeclaredSize > maxCardAssetBytes) {
-        continue
-      }
+      if (validDeclaredSize !== undefined && validDeclaredSize > maxCardAssetBytes) continue
       const entrySizeLimit = validDeclaredSize ?? maxCardAssetBytes
-
       const isAsset =
         entry.filename !== 'card.json' && entry.filename !== 'module.risum' && !entry.filename.endsWith('.json')
       const fixedBuffer = validDeclaredSize === undefined ? undefined : new Uint8Array(validDeclaredSize)

@@ -62,7 +62,6 @@ describe('revenant headless CBS parser', () => {
     input.database.showPersonaInSidebar = false
     expect(render('{{user}}', input)).toBe('Global')
     expect(input.chat.bindedPersona).toBe('bound')
-
     input.database.showPersonaInSidebar = true
     expect(render('{{user}}', input)).toBe('Bound')
   })
@@ -101,7 +100,6 @@ describe('revenant headless CBS parser', () => {
   it('uses the snapshotted model preset name for model metadata', () => {
     const input = recipe()
     input.modelPreset = { name: 'Bound Preset' }
-
     expect(render('{{metadata::modelname}}', input)).toBe('Bound Preset')
   })
 
@@ -122,7 +120,6 @@ describe('revenant headless CBS parser', () => {
         uiSchema: { groups: [], fields: [] },
       },
     }
-
     expect(render('{{prefill_supported}}', input)).toBe(expected)
   })
 })

@@ -80,9 +80,7 @@ describe('deprecated Trigger V2 migration', () => {
         ],
       },
     ]
-
     const result = migrateDeprecatedTriggerV2(source)
-
     expect(result[0].effect).toEqual([
       {
         type: 'v2IfAdvanced',
@@ -129,7 +127,6 @@ describe('deprecated Trigger V2 migration', () => {
         indent: 2,
       }),
     )[0].effect
-
     expect(result.map(effect => [effect.type, 'indent' in effect ? effect.indent : undefined])).toEqual([
       ['v2SetVar', 2],
       ['v2DeclareLocalVar', 2],
@@ -181,7 +178,6 @@ describe('deprecated Trigger V2 migration', () => {
       { comment: 'Profile', content: 'first' },
       { comment: 'PROFILE', content: 'second' },
     ]
-
     await expect(executeMigrated(read, lorebooks)).resolves.toMatchObject({ content: 'first' })
     await expect(executeMigrated(missingRead, lorebooks)).resolves.toMatchObject({ content: 'null' })
     await expect(executeMigrated(missingIndex, lorebooks)).resolves.toMatchObject({ index: '-1' })
@@ -202,9 +198,7 @@ describe('deprecated Trigger V2 migration', () => {
       { comment: 'Profile', key: 'first-key', content: 'first', insertorder: 10 },
       { comment: 'PROFILE', key: 'second-key', content: 'second', insertorder: 20 },
     ]
-
     await executeMigrated(effects, lorebooks)
-
     expect(lorebooks).toEqual([
       { comment: 'Profile', key: 'first-key', content: 'updated', insertorder: 10 },
       { comment: 'PROFILE', key: 'second-key', content: 'second', insertorder: 20 },

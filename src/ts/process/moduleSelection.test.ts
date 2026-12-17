@@ -13,7 +13,6 @@ describe('global module activation', () => {
         { chats: [] },
       ],
     } as unknown as Database
-
     setGlobalModuleEnabled(db, 'target', true)
     setGlobalModuleEnabled(db, 'target', true)
     expect(db.enabledModules).toEqual(['other-global', 'target'])
@@ -22,7 +21,6 @@ describe('global module activation', () => {
       { modules: [], chats: [{ modules: [] }] },
       { chats: [] },
     ])
-
     setGlobalModuleEnabled(db, 'target', false)
     expect(db.enabledModules).toEqual(['other-global'])
     expect(db.characters[0].modules).toEqual(['other'])
@@ -51,7 +49,6 @@ describe('enabled modules', () => {
     } as unknown as Database
     const char = { modules: ['character-module', 'global'] } as character
     const chat = { modules: ['chat-module', 'namespaced'] } as Chat
-
     expect(getEnabledModules(db, char, chat).map(module => module.id)).toEqual([
       'global',
       'persona-module',
@@ -70,7 +67,6 @@ describe('enabled modules', () => {
       modules: [embedded],
     } as unknown as Database
     const chat = { bindedPersona: 'bound' } as Chat
-
     expect(getEnabledModules(db, undefined, chat)).toEqual([embedded])
     db.showPersonaInSidebar = false
     expect(getEnabledModules(db, undefined, chat)).toEqual([])

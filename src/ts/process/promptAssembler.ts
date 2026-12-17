@@ -13,7 +13,6 @@ export function createPromptAssembler(options: { mergeAdjacentSystem: boolean; t
     if (!list) sources.set(chat, [source])
     else if (!list.some(s => s.name === source.name && s.kind === source.kind)) list.push(source)
   }
-
   return {
     messages,
     sources,

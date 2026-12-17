@@ -27,9 +27,7 @@ describe('Trigger V1 conversion', () => {
         effect: [{ type: 'stop' }],
       },
     ]
-
     const result = migrateTriggerV1ToV2(source)
-
     expect(result[0].effect).toEqual([{ type: 'v2Header', code: '', indent: 0 }])
     expect(result[1]).toMatchObject({
       comment: 'Legacy event',
@@ -69,7 +67,6 @@ describe('Trigger V1 conversion', () => {
         ],
       },
     ]
-
     const effects = migrateTriggerV1ToV2(source)[1].effect
     expect(effects).toEqual([
       {
@@ -125,7 +122,6 @@ describe('Trigger V1 conversion', () => {
         ],
       },
     ]
-
     const effects = migrateTriggerV1ToV2(source)[1].effect
     expect(effects.map(effect => effect.type)).toEqual([
       'v2SetVar',
@@ -155,9 +151,7 @@ describe('Trigger V1 conversion', () => {
         effect: [],
       },
     ]
-
     const result = migrateTriggerV1ToV2(source)
-
     expect(result[0].effect[0].type).toBe('v2Header')
     expect(result[1]).toMatchObject({ comment: 'empty', type: 'manual', conditions: [], effect: [] })
   })
@@ -184,9 +178,7 @@ describe('Trigger V1 conversion', () => {
       },
     ]
     const snapshot = structuredClone(source)
-
     const result = migrateTriggerV1ToV2(source)
-
     expect(result).toBe(source)
     expect(source).toEqual(snapshot)
   })

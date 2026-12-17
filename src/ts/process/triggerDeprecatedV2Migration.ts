@@ -14,7 +14,6 @@ const deprecatedTypeList = [
 ] as const
 type DeprecatedTriggerV2Type = (typeof deprecatedTypeList)[number]
 type DeprecatedTriggerV2Effect = Extract<triggerEffectV2, { type: DeprecatedTriggerV2Type }>
-
 const deprecatedTypes: ReadonlySet<string> = new Set(deprecatedTypeList)
 const preserveLorebookField = '{{slot}}'
 
@@ -35,17 +34,12 @@ function findFirstLorebookIndexBlocks(
   >,
   triggerIndex: number,
   effectIndex: number,
-): {
-  effects: triggerEffectV2[]
-  indexVar: string
-  bodyIndent: number
-} {
+): { effects: triggerEffectV2[]; indexVar: string; bodyIndent: number } {
   const indent = effect.indent
   const matchesVar = temporaryVar(triggerIndex, effectIndex, 'matches')
   const indexVar = temporaryVar(triggerIndex, effectIndex, 'index')
   const name = effect.type === 'v2GetLorebookIndexViaName' ? effect.name : effect.target
   const nameType = effect.type === 'v2GetLorebookIndexViaName' ? effect.nameType : effect.targetType
-
   return {
     indexVar,
     bodyIndent: indent + 1,
@@ -186,27 +180,19 @@ function migrateDeprecatedEffect(
 
 export function migrateDeprecatedTriggerV2(triggers: triggerscript[]): triggerscript[] {
   let migrated: triggerscript[] | null = null
-
   for (const [triggerIndex, trigger] of triggers.entries()) {
     let effects: triggerEffect[] | null = null
-
     for (const [effectIndex, effect] of trigger.effect.entries()) {
       if (isDeprecatedTriggerV2Effect(effect)) {
         effects ??= trigger.effect.slice(0, effectIndex)
         effects.push(...migrateDeprecatedEffect(effect, triggerIndex, effectIndex))
-      } else if (effects) {
-        effects.push(effect)
-      }
+      } else if (effects) effects.push(effect)
     }
-
     if (effects) {
       migrated ??= triggers.slice(0, triggerIndex)
       migrated.push({ ...trigger, effect: effects })
-    } else if (migrated) {
-      migrated.push(trigger)
-    }
+    } else if (migrated) migrated.push(trigger)
   }
-
   return migrated ?? triggers
 }
 

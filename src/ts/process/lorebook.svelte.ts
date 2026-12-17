@@ -16,80 +16,25 @@ import { CCardLib } from '@risuai/ccardlib'
 import { createEntityId } from 'src/ts/id'
 import { countLorebookPromptTokens, selectLorebookPromptsWithinBudget } from './lorebookPrompt'
 
-type LorebookSearchText = {
-  data: string
-  normalized?: {
-    data: string
-    words?: Set<string>
-    compact?: string
-  }
-}
+type LorebookSearchText = { data: string; normalized?: { data: string; words?: Set<string>; compact?: string } }
+export type LorebookMatch = { keyword: string; source: string }
+type LorebookSearchEntry = { source: string; text: LorebookSearchText }
 
-export type LorebookMatch = {
-  keyword: string
-  source: string
-}
-
-type LorebookSearchEntry = {
-  source: string
-  text: LorebookSearchText
-}
-
-export function addLorebook(type: number) {
-  const selectedID = selIdState.selId
-  if (type === 0) {
-    DBState.db.characters[selectedID].globalLore.push({
-      key: '',
-      comment: `New Lore ${DBState.db.characters[selectedID].globalLore.length + 1}`,
-      content: '',
-      mode: 'normal',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  } else {
-    const page = getChatPage(DBState.db.characters[selectedID])
-    DBState.db.characters[selectedID].chats[page].localLore.push({
-      key: '',
-      comment: `New Lore ${DBState.db.characters[selectedID].chats[page].localLore.length + 1}`,
-      content: '',
-      mode: 'normal',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  }
-}
-
-export function addLorebookFolder(type: number) {
-  const selectedID = selIdState.selId
-  const id = createEntityId()
-  if (type === 0) {
-    DBState.db.characters[selectedID].globalLore.push({
-      key: '\uf000folder:' + id,
-      comment: `New Folder`,
-      content: '',
-      mode: 'folder',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  } else {
-    const page = getChatPage(DBState.db.characters[selectedID])
-    DBState.db.characters[selectedID].chats[page].localLore.push({
-      key: '\uf000folder:' + id,
-      comment: `New Folder`,
-      content: '',
-      mode: 'folder',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  }
+export function addLorebook(
+  entries: loreBook[],
+  mode: 'normal' | 'folder' = 'normal',
+  comment = `New Lore ${entries.length + 1}`,
+) {
+  entries.push({
+    key: mode === 'folder' ? '\uf000folder:' + createEntityId() : '',
+    comment: mode === 'folder' ? 'New Folder' : comment,
+    content: '',
+    mode,
+    insertorder: 100,
+    alwaysActive: false,
+    secondkey: '',
+    selective: false,
+  })
 }
 
 export async function loadLoreBookV3Prompt(
@@ -137,9 +82,7 @@ export async function loadLoreBookV3Prompt(
     const keys: string[] = []
     for (const key of arg.keys) {
       const trimmed = key.trim()
-      if (trimmed.length > 0) {
-        keys.push(trimmed)
-      }
+      if (trimmed.length > 0) keys.push(trimmed)
     }
     const mList = sliced.map(msg => {
       let entry = messageEntries.get(msg)
@@ -155,14 +98,11 @@ export async function loadLoreBookV3Prompt(
     if (!arg.dontSearchWhenRecursive) {
       for (const prompt of recursivePrompt) mList.push(prompt)
     }
-
     if (arg.regex) {
       const regexes: { regex: RegExp; source: string }[] = []
       for (const source of keys) {
         const parsed = source.match(/^\/([\s\S]*)\/([dgimsuvy]*)$/)
-        if (!parsed) {
-          return false
-        }
+        if (!parsed) return false
         const [, pattern, flags] = parsed
         try {
           regexes.push({ regex: new RegExp(pattern, flags), source })
@@ -180,14 +120,12 @@ export async function loadLoreBookV3Prompt(
       }
       return false
     }
-
     const matchingKeys = keys.map(source => ({
       source,
       value: arg.fullWordMatching ? source.toLocaleLowerCase() : source.toLocaleLowerCase().replace(/ /g, ''),
     }))
     const allMode = arg.all ?? false
     let allModeMatched = true
-
     for (const { text, source } of mList) {
       const normalized = (text.normalized ??= { data: normalizeText(text.data) })
       const words = arg.fullWordMatching ? (normalized.words ??= new Set(normalized.data.split(' '))) : null
@@ -195,20 +133,13 @@ export async function loadLoreBookV3Prompt(
       for (const key of matchingKeys) {
         if (words ? words.has(key.value) : compact.includes(key.value)) {
           arg.matches?.push({ keyword: key.source, source })
-          if (!allMode) {
-            return true
-          }
-        } else if (allMode) {
-          allModeMatched = false
-        }
+          if (!allMode) return true
+        } else if (allMode) allModeMatched = false
       }
     }
-    if (allMode && allModeMatched) {
-      return true
-    }
+    if (allMode && allModeMatched) return true
     return false
   }
-
   let matching = true
   const actives: {
     depth: number
@@ -220,24 +151,15 @@ export async function loadLoreBookV3Prompt(
     priority: number
     source: string
     matches: LorebookMatch[]
-    inject: {
-      operation: 'append' | 'prepend' | 'replace'
-      location: string
-      param: string
-      lore: boolean
-    } | null
+    inject: { operation: 'append' | 'prepend' | 'replace'; location: string; param: string; lore: boolean } | null
   }[] = []
   const activatedIndexes = new Set<number>()
   while (matching) {
     matching = false
     for (let i = 0; i < fullLore.length; i++) {
-      if (activatedIndexes.has(i)) {
-        continue
-      }
+      if (activatedIndexes.has(i)) continue
       // A folder's alwaysActive mirrors its children; the folder has no prompt.
-      if (fullLore[i].mode === 'folder' || (!fullLore[i].alwaysActive && !fullLore[i].key)) {
-        continue
-      }
+      if (fullLore[i].mode === 'folder' || (!fullLore[i].alwaysActive && !fullLore[i].key)) continue
       let activated = true
       let pos = ''
       let inject: {
@@ -253,17 +175,12 @@ export async function loadLoreBookV3Prompt(
       let forceState: string = 'none'
       let role: 'system' | 'user' | 'assistant' = 'system'
       let hasRoleOverride = false
-      const searchQueries: {
-        keys: string[]
-        negative: boolean
-        all?: boolean
-      }[] = []
+      const searchQueries: { keys: string[]; negative: boolean; all?: boolean }[] = []
       let fullWordMatching = fullWordMatchingSetting
       let dontSearchWhenRecursive = false
       const matches: LorebookMatch[] = []
       let keepActivateAfterMatch = false
       let dontActivateAfterMatch = false
-
       if (fullLore[i].mode === 'child') {
         activated = false
         for (let j = 0; j < i; j++) {
@@ -288,22 +205,14 @@ export async function loadLoreBookV3Prompt(
           }
           case 'activate_only_after': {
             const int = parseInt(arg[0])
-            if (Number.isNaN(int)) {
-              return false
-            }
-            if (chatLength < int) {
-              activated = false
-            }
+            if (Number.isNaN(int)) return false
+            if (chatLength < int) activated = false
             return
           }
           case 'activate_only_every': {
             const int = parseInt(arg[0])
-            if (Number.isNaN(int)) {
-              return false
-            }
-            if (chatLength % int !== 0) {
-              activated = false
-            }
+            if (Number.isNaN(int)) return false
+            if (chatLength % int !== 0) activated = false
             return
           }
           case 'keep_activate_after_match': {
@@ -333,9 +242,7 @@ export async function loadLoreBookV3Prompt(
           case 'depth':
           case 'reverse_depth': {
             const int = parseInt(arg[0])
-            if (Number.isNaN(int)) {
-              return false
-            }
+            if (Number.isNaN(int)) return false
             depth = int
             pos = name === 'depth' ? 'depth' : 'reverse_depth'
             return
@@ -354,12 +261,8 @@ export async function loadLoreBookV3Prompt(
           }
           case 'is_greeting': {
             const int = parseInt(arg[0])
-            if (Number.isNaN(int)) {
-              return false
-            }
-            if ((chat.fmIndex ?? -1) + 1 !== int) {
-              activated = false
-            }
+            if (Number.isNaN(int)) return false
+            if ((chat.fmIndex ?? -1) + 1 !== int) activated = false
             return
           }
           case 'position': {
@@ -456,15 +359,11 @@ export async function loadLoreBookV3Prompt(
             return
           }
           case 'disable_ui_prompt': {
-            if (['post_history_instructions', 'system_prompt'].includes(arg[0])) {
-              return
-            }
+            if (['post_history_instructions', 'system_prompt'].includes(arg[0])) return
             return false
           }
           case 'probability': {
-            if (Math.random() * 100 > parseInt(arg[0])) {
-              activated = false
-            }
+            if (Math.random() * 100 > parseInt(arg[0])) activated = false
             return
           }
           case 'priority': {
@@ -488,20 +387,11 @@ export async function loadLoreBookV3Prompt(
           }
         }
       })
-
       if (activated && forceState === 'none' && !fullLore[i].alwaysActive) {
-        searchQueries.push({
-          keys: fullLore[i].key.split(','),
-          negative: false,
-        })
-
+        searchQueries.push({ keys: fullLore[i].key.split(','), negative: false })
         if (fullLore[i].secondkey && fullLore[i].selective) {
-          searchQueries.push({
-            keys: fullLore[i].secondkey.split(','),
-            negative: false,
-          })
+          searchQueries.push({ keys: fullLore[i].secondkey.split(','), negative: false })
         }
-
         for (const query of searchQueries) {
           const result = searchMatch(currentChat, {
             keys: query.keys,
@@ -525,13 +415,9 @@ export async function loadLoreBookV3Prompt(
           }
         }
       }
-
       if (forceState === 'activate') {
         activated = true
-      } else if (forceState === 'deactivate') {
-        activated = false
-      }
-
+      } else if (forceState === 'deactivate') activated = false
       if (activated) {
         actives.push({
           depth: depth,
@@ -546,7 +432,6 @@ export async function loadLoreBookV3Prompt(
           inject: inject ?? null,
         })
         activatedIndexes.add(i)
-
         if (keepActivateAfterMatch && options.updateActivationState !== false) {
           setChatVarOf(
             chat,
@@ -561,12 +446,8 @@ export async function loadLoreBookV3Prompt(
             'true',
           )
         }
-
         let recursive = recursiveScanning
-        if (itemRecursive !== 'global') {
-          recursive = itemRecursive
-        }
-
+        if (itemRecursive !== 'global') recursive = itemRecursive
         if (recursive) {
           matching = true
           recursivePrompt.push({
@@ -580,23 +461,17 @@ export async function loadLoreBookV3Prompt(
       }
     }
   }
-
   let activesResorted = await selectLorebookPromptsWithinBudget(actives, loreToken, char)
-
   const loreinjectionLores = activesResorted.filter(act => {
     return act?.inject?.lore
   })
-
   activesResorted = activesResorted.filter(act => {
     return !act?.inject?.lore
   })
 
   // Budget before injection, then recount only changed targets for accurate previews.
   const injectedTargets = new Set<(typeof activesResorted)[number]>()
-
-  if (isDebugEnabled()) {
-    console.debug('loreinjectionLores', loreinjectionLores)
-  }
+  if (isDebugEnabled()) console.debug('loreinjectionLores', loreinjectionLores)
   for (const lore of loreinjectionLores) {
     const foundLoreIndex = activesResorted.findIndex(l => {
       return l.source === lore.inject.location
@@ -621,11 +496,9 @@ export async function loadLoreBookV3Prompt(
       if (foundLore.prompt !== previousPrompt) injectedTargets.add(foundLore)
     }
   }
-
   for (const lore of injectedTargets) {
     lore.tokens = await countLorebookPromptTokens(lore.prompt, char)
   }
-
   return {
     actives: activesResorted.reverse(),
   }
@@ -640,9 +513,7 @@ export async function importLoreBook(mode: 'global' | 'local') {
   const getTargetCharacter = () =>
     DBState.db.characters.find(character => character.chaId === characterId && !character.trashTime)
   const lorebook = (await selectSingleImportFile())?.data
-  if (!lorebook) {
-    return
-  }
+  if (!lorebook) return
   let importedlore: { type?: unknown; data?: unknown; entries?: Record<string, CCLorebook> }
   try {
     importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
@@ -685,7 +556,6 @@ export async function importLoreBook(mode: 'global' | 'local') {
     alertError(error)
   }
 }
-
 export interface CCLorebook {
   key: string[]
   comment: string
@@ -702,11 +572,7 @@ export interface CCLorebook {
   keys: string[]
   displayName: string
   text: string
-  contextConfig?: {
-    budgetPriority: number
-    prefix: string
-    suffix: string
-  }
+  contextConfig?: { budgetPriority: number; prefix: string; suffix: string }
 }
 
 export function convertExternalLorebook(entries: { [key: string]: CCLorebook }) {
@@ -733,22 +599,10 @@ export function convertExternalLorebook(entries: { [key: string]: CCLorebook }) 
   return lore
 }
 
-export async function exportLoreBook(mode: 'global' | 'local') {
+export async function exportLoreBook(lore: loreBook[]) {
   try {
-    const selectedID = selIdState.selId
-    const page = getChatPage(DBState.db.characters[selectedID])
-    const lore =
-      mode === 'global'
-        ? DBState.db.characters[selectedID].globalLore
-        : DBState.db.characters[selectedID].chats[page].localLore
-    const blob = jsonObjectBlob({
-      type: 'risu',
-      ver: 1,
-      data: lore,
-    })
-
+    const blob = jsonObjectBlob({ type: 'risu', ver: 1, data: lore })
     await downloadFile(`lorebook_export.json`, blob)
-
     notifySuccess(language.browserDownloadStarted)
   } catch (error) {
     alertError(error)

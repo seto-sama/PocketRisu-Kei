@@ -4,19 +4,8 @@ import { setMessageContent } from '../storage/messageContent.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type LuaCoreMessage = Partial<Message>
-
-export type LuaCoreChat = {
-  message: LuaCoreMessage[]
-  note?: string
-}
-
-export type LuaCoreCharacter = {
-  name?: string
-  desc?: string
-  firstMessage?: string
-  backgroundHTML?: string
-}
-
+export type LuaCoreChat = { message: LuaCoreMessage[]; note?: string }
+export type LuaCoreCharacter = { name?: string; desc?: string; firstMessage?: string; backgroundHTML?: string }
 export type LuaCoreAdapter = {
   canSetVariable: (accessKey: string) => boolean
   canMutate: (accessKey: string) => boolean
@@ -29,10 +18,8 @@ export type LuaCoreAdapter = {
   render: (value: string) => string
   markCharacterMutation?: (field: keyof LuaCoreCharacter, value: string) => void
 }
-
 export type LuaApiHandler = (...args: unknown[]) => unknown
 export type LuaApiDeclarer = (name: string, handler: LuaApiHandler) => void
-
 export const LUA_EFFECT_API_POLICIES = {
   alertError: 'safe',
   alertNormal: 'safe',
@@ -59,9 +46,7 @@ export const LUA_EFFECT_API_POLICIES = {
   getPersonaDescription: 'public',
   getLoreBooksMain: 'public',
 } as const
-
 export type LuaEffectApiName = keyof typeof LUA_EFFECT_API_POLICIES
-
 export type LuaEffectAdapter = {
   canUseSafeApi: (accessKey: string) => boolean
   canUseLowLevelApi: (accessKey: string) => boolean
@@ -115,7 +100,6 @@ function luaMessageView(message: LuaCoreMessage) {
     chatId: message.chatId,
   }
 }
-
 type LuaFullChatEntry = { role?: unknown; data?: unknown; time?: unknown; chatId?: unknown }
 
 // Older scripts rebuild the tables without chatId, so an id-less list keeps matching by position.
@@ -151,9 +135,7 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
   declare('getChatVar', (_accessKey, key) => getAdapter().getVar(String(key)))
   declare('setChatVar', (accessKey, key, value) => {
     const adapter = getAdapter()
-    if (adapter.canSetVariable(String(accessKey))) {
-      adapter.setVar(String(key), String(value ?? 'null'))
-    }
+    if (adapter.canSetVariable(String(accessKey))) adapter.setVar(String(key), String(value ?? 'null'))
   })
   declare('getGlobalVar', (_accessKey, key) => getAdapter().getGlobalVar(String(key)))
   declare('stopChat', accessKey => {
@@ -229,7 +211,6 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
     chat.message = rebuildLuaFullChat(chat.message, parsed)
   })
   declare('cbs', value => getAdapter().render(String(value ?? '')))
-
   declare('getName', () => getAdapter().getCharacter().name ?? '')
   declare('setName', (accessKey, value) => {
     const adapter = getAdapter()
@@ -285,10 +266,7 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
     return true
   })
 }
-
-type LuaGlobal = {
-  get: (name: string) => LuaApiHandler | undefined
-}
+type LuaGlobal = { get: (name: string) => LuaApiHandler | undefined }
 
 export function luaLoreBooksResult(
   sources: { comment: string; content: string }[][],
@@ -356,7 +334,6 @@ function luaPromptResult(value: unknown): unknown {
 }
 
 const LUA_EDIT_MODES = new Set(['editRequest', 'editDisplay', 'editInput', 'editOutput'])
-
 const listenerModes = new Map<string, Set<string>>()
 
 export function luaMayListenForEditMode(code: string, mode: string): boolean {
@@ -372,7 +349,6 @@ export function luaMayListenForEditMode(code: string, mode: string): boolean {
 function scanEditModes(code: string): Set<string> {
   const modes = new Set<string>()
   if (!/\blistenEdit\b/.test(code)) return modes
-
   const listenerPattern = /\blistenEdit\s*\(\s*([^,\r\n)]+)/g
   for (const match of code.matchAll(listenerPattern)) {
     const literal = match[1].trim().match(/^(['"])(.*?)\1$/)
@@ -392,9 +368,7 @@ export async function invokeLuaMode(
 ): Promise<{ result: unknown; data: unknown }> {
   if (LUA_EDIT_MODES.has(mode)) {
     const hasListener = global.get('hasEditListener')
-    if (hasListener && !(await hasListener(mode))) {
-      return { result: undefined, data }
-    }
+    if (hasListener && !(await hasListener(mode))) return { result: undefined, data }
     const listener = global.get('callListenMain')
     if (!listener) return { result: undefined, data }
     const result = await listener(mode, accessKey, luaPlainValue(data), luaPlainValue(meta))
@@ -402,7 +376,6 @@ export async function invokeLuaMode(
     const nextData = mode === 'editRequest' ? luaPromptResult(result) : result
     return { result: nextData, data: nextData }
   }
-
   const callbackName =
     mode === 'input' ? 'onInput' : mode === 'output' ? 'onOutput' : mode === 'start' ? 'onStart' : mode
   const callback = global.get(callbackName)

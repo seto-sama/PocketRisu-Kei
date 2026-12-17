@@ -5,16 +5,12 @@ import { DBState } from 'src/ts/stores.svelte'
 import { getModuleMcps } from '../modules'
 import { notifySuccess, notifyError } from 'src/ts/alert.svelte'
 import { createEntityId } from 'src/ts/id'
-import type { MCPClientLike } from './internalmcp'
+import { type MCPClientLike, textResult } from './internalmcp'
 import { registeredCustomPluginMCPs } from './pluginmcp'
 import { makeEncodedStorageKey, readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 
-export type MCPToolWithURL = MCPTool & {
-  mcpURL: string
-}
-
+export type MCPToolWithURL = MCPTool & { mcpURL: string }
 export const MCPs: Record<string, MCPClient | MCPClientLike> = {}
-
 export const builtInMCPIds = [
   'internal:aiaccess',
   'internal:risuai',
@@ -23,22 +19,18 @@ export const builtInMCPIds = [
   'internal:dice',
   'internal:graphmem',
 ] as const
-
 export type BuiltInMCPId = (typeof builtInMCPIds)[number]
 
 export async function initializeMCPs(additionalMCPs?: string[]) {
   const mcpUrls = getModuleMcps()
   if (additionalMCPs && additionalMCPs.length > 0) {
     for (const mcp of additionalMCPs) {
-      if (!mcpUrls.includes(mcp)) {
-        mcpUrls.push(mcp)
-      }
+      if (!mcpUrls.includes(mcp)) mcpUrls.push(mcp)
     }
   }
   for (const mcp of mcpUrls) {
     if (!MCPs[mcp]) {
       let mcpUrl = mcp
-
       if (mcp.startsWith('internal:')) {
         switch (mcp) {
           case 'internal:fs': {
@@ -72,11 +64,9 @@ export async function initializeMCPs(additionalMCPs?: string[]) {
             break
           }
         }
-
         await MCPs[mcp].checkHandshake()
         continue
       }
-
       if (mcp.startsWith('plugin:')) {
         const customMCP = registeredCustomPluginMCPs.get(mcp)
         if (customMCP) {
@@ -100,23 +90,17 @@ export async function initializeMCPs(additionalMCPs?: string[]) {
           throw new Error(`Failed to parse MCP JSON: ${error}`, { cause: error })
         }
       }
-
       const registerRefresh: typeof MCPClient.prototype.registerRefreshToken = arg => {
         DBState.db.authRefreshes.push({
           url: mcp,
           ...arg,
         })
       }
-
       const getRefresh: typeof MCPClient.prototype.getRefreshToken = async () => {
         return DBState.db.authRefreshes.find(refresh => refresh.url === mcp)
       }
-
       try {
-        if (!mcpUrl.startsWith('https://') && !mcpUrl.startsWith('http://')) {
-          throw new Error('Invalid MCP URL')
-        }
-
+        if (!mcpUrl.startsWith('https://') && !mcpUrl.startsWith('http://')) throw new Error('Invalid MCP URL')
         const mcpClient = new MCPClient(mcpUrl)
         mcpClient.registerRefreshToken = registerRefresh
         mcpClient.getRefreshToken = getRefresh
@@ -127,7 +111,6 @@ export async function initializeMCPs(additionalMCPs?: string[]) {
       }
     }
   }
-
   for (const key of Object.keys(MCPs)) {
     if (!mcpUrls.includes(key)) {
       MCPs[key].destroy()
@@ -141,12 +124,8 @@ export async function getMCPTools(additionalMCPs?: string[]) {
   const tools: MCPToolWithURL[] = []
   for (const key of Object.keys(MCPs)) {
     const t = (await MCPs[key].getToolList()).map(tool => {
-      return {
-        ...tool,
-        mcpURL: key,
-      }
+      return { ...tool, mcpURL: key }
     })
-
     tools.push(...t)
   }
   return tools
@@ -166,16 +145,9 @@ export async function callMCPTool(methodName: string, args: unknown): Promise<RP
   for (const key of Object.keys(MCPs)) {
     const tools = await MCPs[key].getToolList()
     const tool = tools.find(t => t.name === methodName)
-    if (tool) {
-      return await MCPs[key].callTool(methodName, args)
-    }
+    if (tool) return await MCPs[key].callTool(methodName, args)
   }
-  return [
-    {
-      type: 'text',
-      text: `Tool ${methodName} not found on any MCP`,
-    },
-  ]
+  return textResult(`Tool ${methodName} not found on any MCP`)
 }
 
 export async function getTools() {
@@ -188,7 +160,6 @@ export async function callTool(methodName: string, args: unknown) {
 
 export async function importMCPModule(source: string): Promise<boolean> {
   const x = source.trim()
-
   if (
     !x.startsWith('http://localhost') &&
     !x.startsWith('http://127') &&
@@ -200,18 +171,14 @@ export async function importMCPModule(source: string): Promise<boolean> {
     notifyError('Invalid URL')
     return false
   }
-
   const db = getDatabase()
   if (db.modules.some(module => module.mcp?.url === x)) {
     notifyError('MCP module is already imported')
     return false
   }
-
   try {
     const metas = await getMCPMeta([x])
-    if (isDebugEnabled()) {
-      console.debug(metas)
-    }
+    if (isDebugEnabled()) console.debug(metas)
     const meta = metas[x]
     if (!meta) {
       notifyError('MCP module not found or invalid URL')
@@ -244,16 +211,7 @@ export async function importMCPModule(source: string): Promise<boolean> {
     return false
   }
 }
-
-export type toolCallData = {
-  call: {
-    id: string
-    name: string
-    arg: unknown
-  }
-  response: RPCToolCallContent[]
-}
-
+export type toolCallData = { call: { id: string; name: string; arg: unknown }; response: RPCToolCallContent[] }
 const toolCallCache = new Map<string, toolCallData>()
 const toolCallCachePrefix = 'cache/mcp-tool-calls/'
 
@@ -266,23 +224,13 @@ export async function encodeToolCall(call: toolCallData) {
 
 export async function decodeToolCall(text: string): Promise<toolCallData | undefined> {
   text = text.trim()
-  if (text.startsWith('<tool_call>')) {
-    text = text.slice('<tool_call>'.length).trim()
-  }
-  if (text.endsWith('</tool_call>')) {
-    text = text.slice(0, -'</tool_call>'.length).trim()
-  }
+  if (text.startsWith('<tool_call>')) text = text.slice('<tool_call>'.length).trim()
+  if (text.endsWith('</tool_call>')) text = text.slice(0, -'</tool_call>'.length).trim()
   const [callId] = text.split('\uf100')
-  if (!callId) {
-    return undefined
-  }
+  if (!callId) return undefined
   const cached = toolCallCache.get(callId)
-  if (cached) {
-    return cached
-  }
+  if (cached) return cached
   const persisted = await readPersistentJson<toolCallData>(makeEncodedStorageKey(toolCallCachePrefix, callId))
-  if (persisted) {
-    toolCallCache.set(callId, persisted)
-  }
+  if (persisted) toolCallCache.set(callId, persisted)
   return persisted ?? undefined
 }

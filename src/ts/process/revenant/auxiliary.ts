@@ -15,12 +15,7 @@ import {
 } from './types'
 import { sleep } from '../../sleep'
 
-let auxiliaryGenerationListCache:
-  | {
-      at: number
-      jobs: RecoverableAuxiliaryJob[]
-    }
-  | undefined
+let auxiliaryGenerationListCache: { at: number; jobs: RecoverableAuxiliaryJob[] } | undefined
 let auxiliaryGenerationListInFlight: Promise<RecoverableAuxiliaryJob[]> | undefined
 let auxiliaryGenerationSnapshot: RecoverableAuxiliaryJob[] = []
 let auxiliaryGenerationSnapshotLoaded = false
@@ -28,10 +23,7 @@ let recoverableTranslationSnapshotSignature = ''
 const recoverableTranslationListeners = new Set<() => void>()
 const recoveredTranslationIntents = new Map<
   string,
-  {
-    key: string
-    target: RevenantChatMessageTranslationTarget | null
-  }
+  { key: string; target: RevenantChatMessageTranslationTarget | null }
 >()
 const consumedAuxiliaryGenerationIds = new Set<string>()
 const consumingAuxiliaryGenerations = new Map<string, Promise<void>>()
@@ -46,13 +38,10 @@ function translationIntentKey(options: { cacheKey: string; characterId: string; 
   return JSON.stringify([options.characterId, options.roomId, options.cacheKey])
 }
 
-function getTranslationJobKey(job: RecoverableAuxiliaryJob):
-  | {
-      cacheKey: string
-      characterId: string
-      roomId: string
-      target: RevenantChatMessageTranslationTarget | null
-    }
+function getTranslationJobKey(
+  job: RecoverableAuxiliaryJob,
+):
+  | { cacheKey: string; characterId: string; roomId: string; target: RevenantChatMessageTranslationTarget | null }
   | undefined {
   if (
     job.jobType !== 'translate' ||
@@ -151,9 +140,7 @@ export function getRecoverableTranslationCacheKeyForTarget(options: {
       continue
     }
     const jobKey = getTranslationJobKey(job)
-    if (jobKey && revenantTranslationTargetsMatch(jobKey.target, options.target)) {
-      return jobKey.cacheKey
-    }
+    if (jobKey && revenantTranslationTargetsMatch(jobKey.target, options.target)) return jobKey.cacheKey
   }
   return null
 }
@@ -189,13 +176,9 @@ export async function listRecoverableAuxiliaryGenerations(force = false): Promis
     const response = await fetch('/api/generation/kometes?recoverable=auxiliary&limit=500', {
       headers: { 'risu-auth': auth },
     })
-    if (!response.ok) {
-      throw new Error(`Failed to list recoverable auxiliary generations: ${response.status}`)
-    }
+    if (!response.ok) throw new Error(`Failed to list recoverable auxiliary generations: ${response.status}`)
     const data = await response.json()
-    if (!Array.isArray(data?.jobs)) {
-      throw new Error('Invalid recoverable auxiliary generation response')
-    }
+    if (!Array.isArray(data?.jobs)) throw new Error('Invalid recoverable auxiliary generation response')
     const jobs = (data.jobs as RecoverableAuxiliaryJob[]).filter(job => !consumedAuxiliaryGenerationIds.has(job.jobId))
     if (requestId > latestCommittedAuxiliaryGenerationListRequestId) {
       latestCommittedAuxiliaryGenerationListRequestId = requestId
@@ -206,9 +189,7 @@ export async function listRecoverableAuxiliaryGenerations(force = false): Promis
   })()
   auxiliaryGenerationListInFlight = request
   const clearInFlight = () => {
-    if (auxiliaryGenerationListInFlight === request) {
-      auxiliaryGenerationListInFlight = undefined
-    }
+    if (auxiliaryGenerationListInFlight === request) auxiliaryGenerationListInFlight = undefined
   }
   void request.then(clearInFlight, clearInFlight)
   return request
@@ -223,9 +204,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
       headers: { 'risu-auth': auth },
     })
-    if (!response.ok) {
-      throw new Error(`Failed to inspect auxiliary generation: ${response.status}`)
-    }
+    if (!response.ok) throw new Error(`Failed to inspect auxiliary generation: ${response.status}`)
     const job = (await response.json()) as RecoverableAuxiliaryJob
     updateAuxiliaryGenerationJob(job)
     onUpdate?.(job)
@@ -257,7 +236,6 @@ export async function resolveRecoverableAuxiliaryGeneration(
     unsubscribe?.()
   }
 }
-
 export type TypedRecoverableAuxiliaryJob<T extends RevenantOperationContext> = Omit<
   RecoverableAuxiliaryJob,
   'operationContext'
@@ -326,14 +304,11 @@ export async function consumeRecoverableAuxiliaryGeneration(jobId: string): Prom
   if (consumedAuxiliaryGenerationIds.has(jobId)) return
   const existing = consumingAuxiliaryGenerations.get(jobId)
   if (existing) return await existing
-
   const consuming = consumeRecoverableAuxiliaryGenerationOnce(jobId)
   consumingAuxiliaryGenerations.set(jobId, consuming)
   try {
     await consuming
   } finally {
-    if (consumingAuxiliaryGenerations.get(jobId) === consuming) {
-      consumingAuxiliaryGenerations.delete(jobId)
-    }
+    if (consumingAuxiliaryGenerations.get(jobId) === consuming) consumingAuxiliaryGenerations.delete(jobId)
   }
 }

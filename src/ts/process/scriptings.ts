@@ -68,7 +68,6 @@ import {
 let luaFactoryPromise: Promise<LuaFactory> | undefined
 let lastRequestResetTime = 0
 let lastRequestsCount = 0
-
 interface LuaInvocation {
   chat: Chat
   character: character | simpleCharacterArgument
@@ -79,12 +78,10 @@ interface LuaInvocation {
   core: LuaCoreAdapter
   lowLevelAccess: boolean
 }
-
 interface ScriptEngine {
   engine: LuaEngine
   current?: LuaInvocation
 }
-
 type LuaExecution = Omit<RevenantLuaLlmOperation, 'operationId' | 'replayKey' | 'callIndex'>
 
 // Keep recovery in the originating tab across reloads. Storage may be disabled.
@@ -116,7 +113,6 @@ async function getLuaReplayJob(replayKey: string): Promise<RecoverableAuxiliaryJ
       job.operationContext.replayKey === replayKey,
   )
 }
-
 interface ScriptArgs {
   char?: character | simpleCharacterArgument
   chat?: Chat
@@ -156,7 +152,6 @@ async function executeScript(
   const setVar = arg.setVar ?? ((key, value) => setChatVarOf(chat, key, value))
   const getVar = arg.getVar ?? (key => getChatVarOf(chat, key, char.type === 'simple' ? '' : char.defaultVariables))
   const meta = arg.meta ?? {}
-
   let stopSending = false
   const lowLevelAccess = arg.lowLevelAccess ?? false
   let execution: LuaExecution | undefined
@@ -188,7 +183,6 @@ async function executeScript(
       anchorMessageId,
     }
   }
-
   const cached = slot?.cached
   if (slot) slot.cached = undefined
   let accessKey: string | undefined
@@ -236,14 +230,11 @@ async function executeScript(
     if (scriptCompleted && execution && completedJobIds.size > 0 && char.type === 'character' && chat?.id) {
       // Save side effects before acknowledging the provider results so recovery can replay safely.
       chatSaved = await commitTriggerChat({ characterId: char.chaId, chatId: chat.id }, chat)
-      if (!chatSaved) {
-        throw new Error(`Revenant Lua target chat not found: ${chat.id}`)
-      }
+      if (!chatSaved) throw new Error(`Revenant Lua target chat not found: ${chat.id}`)
       for (const jobId of completedJobIds) {
         await consumeRecoverableAuxiliaryGeneration(jobId)
       }
     }
-
     if (slot && scriptCompleted) slot.cached = state
     return {
       stopSending,
@@ -293,11 +284,9 @@ async function initializeScript(state: ScriptEngine, code: string) {
   addEffect('alertConfirm', (id: string, value: string) => {
     return alertConfirm(value).then(res => (res ? true : false))
   })
-
   addEffect('getTokens', async (id: string, value: string) => {
     return await tokenize(value)
   })
-
   addEffect('sleep', (id: string, time: number) => {
     return new Promise(resolve => {
       setTimeout(() => {
@@ -305,68 +294,36 @@ async function initializeScript(state: ScriptEngine, code: string) {
       }, time)
     })
   })
-
   addEffect('logMain', (value: string) => {
-    if (isDebugEnabled()) {
-      console.debug(JSON.parse(value))
-    }
+    if (isDebugEnabled()) console.debug(JSON.parse(value))
   })
-
   addEffect('reloadDisplay', (_id: string) => {
     invalidateDisplay()
   })
-
   addEffect('reloadChat', (id: string, index: number) => {
     invalidateChatMessageRender(index)
   })
-
   addEffect('similarity', async (id: string, source: string, value: string[]) => {
     const processer = new HypaProcesser()
     await processer.addText(value)
     return await processer.similaritySearch(source)
   })
-
   addEffect('request', async (id: string, url: string) => {
     if (lastRequestResetTime + 60000 < Date.now()) {
       lastRequestsCount = 0
       lastRequestResetTime = Date.now()
     }
-
     if (lastRequestsCount > 5) {
-      return JSON.stringify({
-        status: 429,
-        data: 'Too many requests. you can request 5 times per minute',
-      })
+      return JSON.stringify({ status: 429, data: 'Too many requests. you can request 5 times per minute' })
     }
-
     lastRequestsCount++
-
     try {
-      if (url.length > 120) {
-        return JSON.stringify({
-          status: 413,
-          data: 'URL to large. max is 120 characters',
-        })
-      }
-
-      if (!url.startsWith('https://')) {
-        return JSON.stringify({
-          status: 400,
-          data: 'Only https requests are allowed',
-        })
-      }
-
+      if (url.length > 120) return JSON.stringify({ status: 413, data: 'URL to large. max is 120 characters' })
+      if (!url.startsWith('https://')) return JSON.stringify({ status: 400, data: 'Only https requests are allowed' })
       const bannedURL = ['https://realm.risuai.net', 'https://risuai.net', 'https://risuai.xyz']
-
       for (const burl of bannedURL) {
-        if (url.startsWith(burl)) {
-          return JSON.stringify({
-            status: 400,
-            data: 'request to ' + url + ' is not allowed',
-          })
-        }
+        if (url.startsWith(burl)) return JSON.stringify({ status: 400, data: 'request to ' + url + ' is not allowed' })
       }
-
       const d = await fetchNative(url, {
         method: 'GET',
       })
@@ -382,7 +339,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
       })
     }
   })
-
   addEffect('generateImage', async (id: string, value: string, negValue: string = '', rawOptions?: unknown) => {
     let options
     try {
@@ -413,11 +369,9 @@ async function initializeScript(state: ScriptEngine, code: string) {
     return assetImageInlay(character?.type === 'character' ? character.image : undefined)
   })
   addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
-
   addEffect('hash', async (id: string, value: string) => {
     return await sha256Hex(new TextEncoder().encode(value))
   })
-
   const collectLuaStreamText = async (stream: ReadableStream<StreamResponseChunk>) => {
     const reader = stream.getReader()
     let text = ''
@@ -425,23 +379,17 @@ async function initializeScript(state: ScriptEngine, code: string) {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
-        if (value && typeof value['0'] === 'string') {
-          text = value['0']
-        }
+        if (value && typeof value['0'] === 'string') text = value['0']
       }
     } finally {
       reader.releaseLock()
     }
     return text
   }
-
   const prepareRevenantLuaCall = async (
     modelMode: 'model' | LuaAxLlmMode,
     requestIdentity: string,
-  ): Promise<{
-    replay?: string
-    operationContext?: RevenantLuaLlmOperation
-  }> => {
+  ): Promise<{ replay?: string; operationContext?: RevenantLuaLlmOperation }> => {
     const current = state.current!
     const { execution, completedJobIds } = current
     if (!execution) return {}
@@ -463,7 +411,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
       operationContext: createRevenantOperation({ ...execution, replayKey, callIndex }),
     }
   }
-
   const completeRevenantLuaCall = async (operationContext: RevenantLuaLlmOperation | undefined): Promise<boolean> => {
     if (!operationContext) return true
     const jobs = await listRecoverableAuxiliaryGenerations(true)
@@ -477,7 +424,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
     state.current!.completedJobIds.add(job.jobId)
     return true
   }
-
   const runLuaLlm = async (
     modelMode: 'model' | LuaAxLlmMode,
     promptStr: string,
@@ -489,11 +435,8 @@ async function initializeScript(state: ScriptEngine, code: string) {
     // Built before multimodal handling rewrites the message content.
     const requestIdentity = luaLlmRequestIdentity(promptbody, useMultimodal, options)
     if (useMultimodal) await attachLuaLlmMultimodals(promptbody)
-
     const revenantCall = await prepareRevenantLuaCall(modelMode, requestIdentity)
-    if (revenantCall.replay !== undefined) {
-      return JSON.stringify(luaLlmResult(true, revenantCall.replay))
-    }
+    if (revenantCall.replay !== undefined) return JSON.stringify(luaLlmResult(true, revenantCall.replay))
     const result = await requestChatData(
       {
         formated: promptbody,
@@ -506,7 +449,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
       },
       modelMode,
     )
-
     if (result.type === 'fail') {
       const failure = luaLlmResult(false, result.result, true)
       const completed = await completeRevenantLuaCall(revenantCall.operationContext)
@@ -525,24 +467,18 @@ async function initializeScript(state: ScriptEngine, code: string) {
         return JSON.stringify(luaLlmResult(false, error, true))
       }
     }
-    if (result.type === 'multiline') {
-      return JSON.stringify(luaLlmResult(false, result.result))
-    }
+    if (result.type === 'multiline') return JSON.stringify(luaLlmResult(false, result.result))
     await completeRevenantLuaCall(revenantCall.operationContext)
     return JSON.stringify(luaLlmResult(true, result.result))
   }
-
   addEffect(
     'LLMMain',
     async (_id: string, promptStr: string, useMultimodal: boolean = false, optionsStr?: string) =>
       await runLuaLlm('model', promptStr, useMultimodal, optionsStr),
   )
-
   addEffect('simpleLLM', async (_id: string, prompt: string) => {
     const revenantCall = await prepareRevenantLuaCall('model', prompt)
-    if (revenantCall.replay !== undefined) {
-      return luaLlmResult(true, revenantCall.replay)
-    }
+    if (revenantCall.replay !== undefined) return luaLlmResult(true, revenantCall.replay)
     const result = await requestChatData(
       {
         formated: [
@@ -559,7 +495,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
       },
       'model',
     )
-
     if (result.type === 'fail') {
       const failure = luaLlmResult(false, result.result, true)
       const completed = await completeRevenantLuaCall(revenantCall.operationContext)
@@ -568,15 +503,10 @@ async function initializeScript(state: ScriptEngine, code: string) {
       }
       return failure
     }
-
-    if (result.type === 'streaming' || result.type === 'multiline') {
-      return luaLlmResult(false, result.result)
-    }
-
+    if (result.type === 'streaming' || result.type === 'multiline') return luaLlmResult(false, result.result)
     await completeRevenantLuaCall(revenantCall.operationContext)
     return luaLlmResult(true, result.result)
   })
-
   addEffect('getPersonaName', () => getUserName())
   addEffect('getPersonaDescription', () => state.current!.core.render(getPersonaPrompt()))
   addEffect('getLoreBooksMain', (_id, search: string, asTable) => {
@@ -597,15 +527,10 @@ async function initializeScript(state: ScriptEngine, code: string) {
     secondKey?: string
     regex?: boolean
   }
-
   addEffect('upsertLocalLoreBook', (id: string, name: string, content: string, options: upsertLoreBookOptions) => {
     const activeCharacter = state.current!.character
-    if (activeCharacter?.type !== 'character') {
-      return
-    }
-
+    if (activeCharacter?.type !== 'character') return
     const { alwaysActive = false, insertOrder = 100, key = '', regex = false, secondKey = '' } = options
-
     const chat = state.current!.chat
     const newLocalLoreBooks = (chat.localLore ?? []).filter(book => book.comment !== name)
     newLocalLoreBooks.push({
@@ -621,46 +546,28 @@ async function initializeScript(state: ScriptEngine, code: string) {
     })
     chat.localLore = newLocalLoreBooks
   })
-
   addEffect('loadLoreBooksMain', async (id: string, reserve: number) => {
     const db = getDatabase()
-
     const selectedChar = state.current!.character
-
-    if (selectedChar.type !== 'character') {
-      return
-    }
-
+    if (selectedChar.type !== 'character') return
     const fullLoreBooks = (await loadLoreBookV3Prompt({ character: selectedChar, chat: state.current!.chat })).actives
     const maxContext = db.maxContext - reserve
-    if (maxContext < 0) {
-      return JSON.stringify([])
-    }
-
+    if (maxContext < 0) return JSON.stringify([])
     let totalTokens = 0
     const loreBooks = []
-
     for (const book of fullLoreBooks) {
       const parsed = risuChatParser(book.prompt, { chara: selectedChar }).trim()
-      if (parsed.length === 0) {
-        continue
-      }
-
+      if (parsed.length === 0) continue
       const tokens = await tokenize(parsed)
-
-      if (totalTokens + tokens > maxContext) {
-        break
-      }
+      if (totalTokens + tokens > maxContext) break
       totalTokens += tokens
       loreBooks.push({
         data: parsed,
         role: book.role === 'assistant' ? 'char' : book.role,
       })
     }
-
     return JSON.stringify(loreBooks)
   })
-
   addEffect(
     'axLLMMain',
     async (_id: string, promptStr: string, useMultimodal: boolean = false, optionsStr?: string) => {
@@ -674,7 +581,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
       return runLuaLlm(mode, promptStr, useMultimodal, optionsStr, options)
     },
   )
-
   await prepareLuaEngine(state.engine, apis)
   await runLuaSource(state.engine, wrapRevenantLua(code))
 }
@@ -693,7 +599,6 @@ export async function recoverRevenantLuaJobsForChat(
   if (existing) return existing
   if (Date.now() - (revenantLuaRecoveryCheckedAt.get(recoveryKey) ?? 0) < 1000) return 0
   revenantLuaRecoveryCheckedAt.set(recoveryKey, Date.now())
-
   const recovery = (async () => {
     const jobs = await resolveRecoverableAuxiliaryGenerations({
       jobType: 'otherAx',
@@ -705,20 +610,13 @@ export async function recoverRevenantLuaJobsForChat(
         ownsLuaJob(context) &&
         !Array.from(runningLuaExecutions).some(run => run.executionKey === context.executionKey),
     })
-    const grouped = new Map<
-      string,
-      {
-        context: RevenantLuaLlmOperation
-        jobIds: string[]
-      }
-    >()
+    const grouped = new Map<string, { context: RevenantLuaLlmOperation; jobIds: string[] }>()
     for (const job of jobs) {
       const context = job.operationContext
       const group = grouped.get(context.executionKey) ?? { context, jobIds: [] }
       group.jobIds.push(job.jobId)
       grouped.set(context.executionKey, group)
     }
-
     let recovered = 0
     const availableLuaCodes = new Set(
       char.triggerscript
@@ -795,7 +693,6 @@ export function hasLuaTrigger(char: character, chat?: Chat): boolean {
     .concat(getModuleTriggers(char, chat))
     .some(trigger => trigger?.effect?.some(effect => effect?.type === 'triggerlua'))
 }
-
 interface ScriptSlot {
   code: string
   moduleId?: string
@@ -872,7 +769,6 @@ export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
   if (mode === 'editinput') mode = 'editInput'
   if (mode === 'editoutput') mode = 'editOutput'
   if (mode === 'editdisplay') mode = 'editDisplay'
-
   try {
     const isDisplay = mode === 'editDisplay'
     const listeners = [...luaEditListeners(char, mode)]
@@ -913,7 +809,6 @@ export async function runLuaInteractionTrigger(
       lowLevelAccess: char.type !== 'simple' ? (char.lowLevelAccess ?? false) : false,
     }))
     .concat(getModuleTriggers(char.type === 'character' ? char : undefined, chat))
-
   for (const trigger of triggers) {
     const effect = trigger?.effect?.[0]
     if (effect?.type !== 'triggerlua') continue

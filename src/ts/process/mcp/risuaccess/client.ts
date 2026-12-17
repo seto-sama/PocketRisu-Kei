@@ -1,4 +1,4 @@
-import { MCPClientLike } from '../internalmcp'
+import { MCPClientLike, textResult } from '../internalmcp'
 import type { MCPTool, MCPToolHandler, RPCToolCallContent } from '../mcplib'
 import { CharacterHandler } from './characters'
 import { ChatHandler } from './chats'
@@ -6,7 +6,6 @@ import { ModuleHandler } from './modules'
 
 export class RisuAccessClient extends MCPClientLike {
   private handlers: MCPToolHandler[]
-
   constructor() {
     const additionalServerInfo = `
 <About Risuai Features>
@@ -69,10 +68,8 @@ backgroundEmbedding is an HTML string mainly for custom styling. It can, and mos
     this.serverInfo.instructions =
       "Risuai Access MCP provides access to Risuai's features and tools, which is the software currently running on. Use the available tools to interact with Risuai's functionalities." +
       additionalServerInfo
-
     this.handlers = [new CharacterHandler(), new ChatHandler(), new ModuleHandler()]
   }
-
   async getToolList(): Promise<MCPTool[]> {
     let tools: MCPTool[] = []
     for (const handler of this.handlers) {
@@ -80,29 +77,15 @@ backgroundEmbedding is an HTML string mainly for custom styling. It can, and mos
     }
     return tools
   }
-
   async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
     try {
       for (const handler of this.handlers) {
         const result = await handler.handle(toolName, args)
-        if (result) {
-          return result
-        }
+        if (result) return result
       }
     } catch (error) {
-      return [
-        {
-          type: 'text',
-          text: `Error: ${error.message}`,
-        },
-      ]
+      return textResult(`Error: ${error.message}`)
     }
-
-    return [
-      {
-        type: 'text',
-        text: `Tool ${toolName} not found.`,
-      },
-    ]
+    return textResult(`Tool ${toolName} not found.`)
   }
 }

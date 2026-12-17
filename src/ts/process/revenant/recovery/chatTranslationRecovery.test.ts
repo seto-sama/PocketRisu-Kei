@@ -47,7 +47,6 @@ describe('chat translation recovery', () => {
       getScope: () => null,
       translationCache: cache,
     })
-
     await expect(
       recovery.waitForResult({
         pending: true,
@@ -56,7 +55,6 @@ describe('chat translation recovery', () => {
         target: null,
       }),
     ).resolves.toBe(false)
-
     expect(mocks.recover).toHaveBeenCalledOnce()
     expect(cache.get).toHaveBeenCalledWith('source')
   })
@@ -74,7 +72,6 @@ describe('chat translation recovery', () => {
       translationCache: cache,
     })
     const parseMarkdown = vi.fn(async (value: string) => value)
-
     await expect(
       recovery.shouldDisplayTranslation(recovery.capture(), {
         data: 'latest uncached output',

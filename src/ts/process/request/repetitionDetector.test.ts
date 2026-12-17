@@ -63,7 +63,6 @@ describe('cancelOnOutputRepetition', () => {
       cancel,
     })
     const reader = cancelOnOutputRepetition(source, 1, detected).getReader()
-
     await expect(reader.read()).resolves.toEqual({
       done: false,
       value: { '0': 'loop. loop.' },
@@ -84,7 +83,6 @@ describe('cancelOnOutputRepetition', () => {
       cancel,
     })
     const reader = cancelOnOutputRepetition(source, 1, detected).getReader()
-
     expect((await reader.read()).done).toBe(false)
     expect((await reader.read()).done).toBe(false)
     await expect(reader.read()).resolves.toEqual({ done: true, value: undefined })

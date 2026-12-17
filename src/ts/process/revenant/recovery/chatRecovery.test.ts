@@ -67,7 +67,6 @@ it('keeps the live reply through postprocessing and ignores late data after cano
   await recover()
   expect(chat.message[0].recoveryDisplayData).toBe('Complete response')
   expect(chat.message[0].data).toBe('Partial')
-
   const final = { role: 'char' as const, chatId: 'reply', data: 'Complete response with controls' }
   const canonical = { id: chat.id, message: [final] } as Chat
   owner.chats[0] = resolveChatGenerationCanonical(owner.chaId, chat, canonical)

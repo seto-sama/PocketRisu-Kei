@@ -6,9 +6,7 @@ import type { Message, loreBook } from '../storage/database.svelte.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type TriggerV2Effect = Record<string, unknown> & { type?: string; indent?: number }
-
 type TriggerV2Message = Partial<Message>
-
 export type TriggerV2CoreAdapter = {
   effects: TriggerV2Effect[]
   render: (value: unknown) => string
@@ -16,12 +14,7 @@ export type TriggerV2CoreAdapter = {
   setVar: (key: string, value: string) => void
   declareLocal: (key: string, value: string, indent: number) => void
   clearLocals: (indent: number) => void
-  chat?: {
-    id?: string
-    fmIndex?: number
-    note?: string
-    message: TriggerV2Message[]
-  }
+  chat?: { id?: string; fmIndex?: number; note?: string; message: TriggerV2Message[] }
   character?: {
     firstMessage?: string
     alternateGreetings?: string[]
@@ -29,16 +22,11 @@ export type TriggerV2CoreAdapter = {
     replaceGlobalNote?: string
     globalLore?: Partial<loreBook>[]
   }
-  database?: {
-    personaPrompt?: string
-    selectedPersona?: number
-    personas?: Array<{ personaPrompt?: string }>
-  }
+  database?: { personaPrompt?: string; selectedPersona?: number; personas?: Array<{ personaPrompt?: string }> }
   globalVar?: (key: string) => string
   randomInteger?: (minimum: number, maximum: number, effectIndex: number, visit: number) => number
   onChatMutation?: (field: 'message' | 'note') => void
 }
-
 export type TriggerV2CoreStep = {
   handled: boolean
   nextIndex: number
@@ -47,11 +35,7 @@ export type TriggerV2CoreStep = {
   visit: number
   mutations?: TriggerV2MutationPatch
 }
-
-export type TriggerV2MutationPatch = {
-  character?: Record<string, unknown>
-  database?: Record<string, unknown>
-}
+export type TriggerV2MutationPatch = { character?: Record<string, unknown>; database?: Record<string, unknown> }
 
 function asArray(value: unknown): unknown[] {
   try {
@@ -124,7 +108,6 @@ function defaultRandomInteger(minimum: number, maximum: number): number {
 export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
   const loopCounts: Record<number, number> = {}
   const visits: Record<number, number> = {}
-
   const read = (effect: TriggerV2Effect, field = 'value', typeField = `${field}Type`): string => {
     const rendered = adapter.render(effect[field])
     return effect[typeField] === 'var' ? adapter.getVar(rendered) : rendered
@@ -133,13 +116,11 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
   const setOutput = (effect: TriggerV2Effect, value: unknown) => {
     adapter.setVar(outputVar(effect), String(value ?? 'null'))
   }
-
   const step = (index: number): TriggerV2CoreStep => {
     const effect = adapter.effects[index]
     const visit = (visits[index] = (visits[index] || 0) + 1)
     if (visit > 10_000) throw new Error(`Trigger loop limit exceeded at effect ${index}`)
     if (!effect?.type?.startsWith('v2')) return { handled: false, nextIndex: index, visit }
-
     const indent = Number.isInteger(effect.indent) && Number(effect.indent) >= 0 ? Number(effect.indent) : 0
     let nextIndex = index
     let looped = false
@@ -152,7 +133,6 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
       mutations.database ||= {}
       mutations.database[field] = structuredClone(value)
     }
-
     switch (effect.type) {
       case 'v2Header':
       case 'v2Comment':
@@ -679,7 +659,6 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
       default:
         return { handled: false, nextIndex: index, visit }
     }
-
     return {
       handled: true,
       nextIndex,
@@ -688,6 +667,5 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
       ...(mutations.character || mutations.database ? { mutations } : {}),
     }
   }
-
   return { step, read, outputVar }
 }

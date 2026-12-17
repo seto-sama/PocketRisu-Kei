@@ -22,7 +22,6 @@ it('counts only the fixed text each prompt block contributes', async () => {
     },
     { type: 'chatML', text: 'not chatml, so nothing is sent' },
   ]
-
   expect(await tokenizePreset(template)).toBe(1 + 2 + 3 + 4 + 5 + 2)
   expect(await tokenizePreset(template, 'raw')).toBe((1 + 2 + 3 + 4 + 5 + 2) * 10)
   expect(await tokenizePreset([{ type: 'memory', innerFormat: 'gg{{slot}}' }], 'raw')).toBe(20)

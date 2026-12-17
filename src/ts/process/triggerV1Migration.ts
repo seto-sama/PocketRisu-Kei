@@ -59,7 +59,6 @@ function migrateCondition(condition: triggerCondition, indent: number, outputVar
       },
     ]
   }
-
   if (condition.type === 'chatindex') {
     return [
       {
@@ -85,7 +84,6 @@ function migrateCondition(condition: triggerCondition, indent: number, outputVar
       },
     ]
   }
-
   return [
     {
       type: 'v2IfAdvanced',
@@ -238,18 +236,15 @@ export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[]
     const hasLegacyConditions = trigger.conditions.length > 0
     const isCodeTrigger = trigger.effect.some(effect => effect.type === 'triggerlua')
     if (isCodeTrigger || (!collectionIsV1 && !hasLegacyEffects && !hasLegacyConditions)) return trigger
-
     migrated = true
     const effects: triggerEffect[] = []
     let indent = 0
     let conditionCount = 0
-
     trigger.conditions.forEach((condition, conditionIndex) => {
       effects.push(...migrateCondition(condition, indent, conditionOutputVar(triggerIndex, conditionIndex)))
       indent += 1
       conditionCount += 1
     })
-
     for (const effect of trigger.effect) {
       effects.push(
         isLegacyEffect(effect)
@@ -260,30 +255,19 @@ export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[]
             } as triggerEffect),
       )
     }
-
     for (let endIndent = conditionCount; endIndent > 0; endIndent--) {
       effects.push({ type: 'v2EndIndent', indent: endIndent })
     }
-
     return {
       ...trigger,
       conditions: [],
       effect: effects,
     }
   })
-
   if (!migrated) return triggers
-  if (normalized[0]?.effect[0]?.type === 'v2Header') {
-    return normalized
-  }
-
+  if (normalized[0]?.effect[0]?.type === 'v2Header') return normalized
   return [
-    {
-      comment: '',
-      type: 'manual',
-      conditions: [],
-      effect: [{ type: 'v2Header', code: '', indent: 0 }],
-    },
+    { comment: '', type: 'manual', conditions: [], effect: [{ type: 'v2Header', code: '', indent: 0 }] },
     ...normalized,
   ]
 }

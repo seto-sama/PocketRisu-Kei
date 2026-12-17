@@ -1,8 +1,5 @@
 export function convertInterfaceToSchemaCore(int: string, render: (text: string) => string) {
-  if (!int.startsWith('interface ') && !int.startsWith('export interface ')) {
-    return JSON.parse(int)
-  }
-
+  if (!int.startsWith('interface ') && !int.startsWith('export interface ')) return JSON.parse(int)
   int = render(int)
 
   type SchemaProp = {
@@ -11,7 +8,6 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
     enum?: string[]
     const?: string
   }
-
   const lines = int.split('\n')
   const schema = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -22,18 +18,10 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
   }
   for (let i = 1; i < lines.length; i++) {
     let content = lines[i].trim()
-    if (content === '{') {
-      continue
-    }
-    if (content === '}') {
-      continue
-    }
-    if (content === '') {
-      continue
-    }
-
+    if (content === '{') continue
+    if (content === '}') continue
+    if (content === '') continue
     const placeHolders: string[] = []
-
     content = content
       .replace(/\\"/gu, '\uE9b4a')
       .replace(/\\'/gu, '\uE9b4b')
@@ -45,24 +33,13 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
         placeHolders.push(`"${p1}"`)
         return `\uE9b4d${placeHolders.length - 1}`
       })
-
       .split('//')[0]
       .trim()
-
       .replace(/((number)|(string)|(boolean))\[\]/gu, 'Array<$1>')
-
-    if (content.endsWith(',') || content.endsWith(';')) {
-      content = content.slice(0, -1)
-    }
-
+    if (content.endsWith(',') || content.endsWith(';')) content = content.slice(0, -1)
     const spData = content.replace(/ /g, '').split(':')
-
-    if (spData.length !== 2) {
-      throw 'SyntaxError Found'
-    }
-
+    if (spData.length !== 2) throw 'SyntaxError Found'
     const [property, typeData] = spData
-
     switch (typeData) {
       case 'string':
       case 'number':
@@ -76,7 +53,6 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
       case 'Array<number>':
       case 'Array<boolean>': {
         const ogType = typeData.slice(6, -1)
-
         schema.properties[property] = {
           type: 'array',
           items: {
@@ -89,9 +65,7 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
         const types = typeData.split('|')
         const strings: string[] = []
         for (const t of types) {
-          if (!t.startsWith('\uE9b4d')) {
-            throw 'Unsupported Type Detected'
-          }
+          if (!t.startsWith('\uE9b4d')) throw 'Unsupported Type Detected'
           const textIndex = t.replace('\uE9b4d', '')
           const text = placeHolders[parseInt(textIndex)]
           const textParsed = JSON.parse(text.replace(/\uE9b4a/gu, '\\"').replace(/\uE9b4b/gu, "\\'"))
@@ -110,7 +84,6 @@ export function convertInterfaceToSchemaCore(int: string, render: (text: string)
         }
       }
     }
-
     schema.required.push(property)
   }
   return schema

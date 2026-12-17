@@ -25,7 +25,6 @@ describe('revenant workflow update events', () => {
     })
     await Promise.resolve()
     expect(resolved).toBe(false)
-
     emitRevenantWorkflowUpdate({
       workflowId: 'workflow-match',
       characterId: 'character-1',
@@ -34,7 +33,6 @@ describe('revenant workflow update events', () => {
     })
     await matching.promise
     expect(resolved).toBe(true)
-
     const reconnect = createRevenantWorkflowUpdateWaiter('workflow-reconnect')
     emitRevenantWorkflowSyncReady()
     await expect(reconnect.promise).resolves.toBeUndefined()

@@ -7,7 +7,6 @@ import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from '
 import type { ModelModeExtended } from './shared'
 
 type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'>
-
 export type ResolvedBinding =
   { kind: 'modelPreset'; preset: ModelPreset } | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
 
@@ -36,24 +35,17 @@ export function resolveChatModelBinding(
     if (modulePreset) return { kind: 'modelPreset', preset: modulePreset }
   }
   const set = getEffectiveModelBinding(db, chat)
-  if (!set) {
-    return { kind: 'block', reason: mode === 'model' ? 'main-unset' : 'sub-unset' }
-  }
-
+  if (!set) return { kind: 'block', reason: mode === 'model' ? 'main-unset' : 'sub-unset' }
   const presets = db.modelPresets ?? []
-
   if (mode === 'model') {
     const main = findPreset(set.main, presets)
     return main ? { kind: 'modelPreset', preset: main } : { kind: 'block', reason: 'main-unset' }
   }
-
   const sub = findPreset(set.sub, presets)
-
   if (mode !== 'submodel' && set.separateAux) {
     const auxPreset = findPreset(set.aux?.[mode], presets)
     if (auxPreset) return { kind: 'modelPreset', preset: auxPreset }
   }
-
   return sub ? { kind: 'modelPreset', preset: sub } : { kind: 'block', reason: 'sub-unset' }
 }
 
@@ -68,7 +60,6 @@ export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined
   const db = getDatabase()
   const binding = resolveChatModelBinding(chat, 'model')
   if (binding.kind !== 'modelPreset') return db.maxContext
-
   const preset = binding.preset
   const configuredBudget = db.modelPresetPromptPresetFirst
     ? db.maxContext
@@ -136,7 +127,6 @@ export function applyPromptPresetParams(
   if (mode !== 'model') return preset
   const schema = preset.profileSnapshot?.schema
   if (!schema || schema.length === 0) return preset
-
   const db = getDatabase()
   const overrides: Record<string, unknown> = {}
   for (const field of schema) {

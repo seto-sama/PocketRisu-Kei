@@ -11,7 +11,6 @@ import {
 } from '../../status/requestStatus'
 
 export type RevenantTerminalRequestOutcome = 'done' | 'failed' | 'aborted'
-
 interface RevenantRequestStatusSession {
   jobId: string
   statusId: string
@@ -21,13 +20,7 @@ interface RevenantRequestStatusSession {
 }
 
 const requestStatusSessions = new Map<string, RevenantRequestStatusSession>()
-const terminalWorkflowOutcomes = new Map<
-  string,
-  {
-    outcome: RevenantTerminalRequestOutcome
-    endedAt: number
-  }
->()
+const terminalWorkflowOutcomes = new Map<string, { outcome: RevenantTerminalRequestOutcome; endedAt: number }>()
 const MAX_TERMINAL_WORKFLOW_OUTCOMES = 256
 
 function rememberTerminalWorkflow(workflowId: string, outcome: RevenantTerminalRequestOutcome, endedAt: number): void {
@@ -85,9 +78,7 @@ export function registerRevenantRequestStatus(input: {
       now: input.startedAt,
     })
   }
-  if (hasRequestStatus(input.statusId)) {
-    bindRevenantRequestCancellation(input.jobId)
-  }
+  if (hasRequestStatus(input.statusId)) bindRevenantRequestCancellation(input.jobId)
   const terminal = input.workflowId ? terminalWorkflowOutcomes.get(input.workflowId) : undefined
   if (terminal) {
     endStatus(input.statusId, terminal.outcome, { now: terminal.endedAt })
@@ -174,9 +165,7 @@ export function revenantTerminalRequestOutcome(
 ): RevenantTerminalRequestOutcome | undefined {
   if (status === 'generated') return 'done'
   if (status === 'cancelled') return 'aborted'
-  if (status === 'interrupted' || status === 'failed_partial' || status === 'failed') {
-    return 'failed'
-  }
+  if (status === 'interrupted' || status === 'failed_partial' || status === 'failed') return 'failed'
   return undefined
 }
 
@@ -186,9 +175,7 @@ export function resolveRevenantTerminalRequestOutcome(
 ): RevenantTerminalRequestOutcome {
   const durableOutcome = revenantTerminalRequestOutcome(status)
   // Durable cancellation/failure overrides clean EOF, but generated cannot mask later client errors.
-  if (durableOutcome === 'aborted' || durableOutcome === 'failed') {
-    return durableOutcome
-  }
+  if (durableOutcome === 'aborted' || durableOutcome === 'failed') return durableOutcome
   return localOutcome
 }
 

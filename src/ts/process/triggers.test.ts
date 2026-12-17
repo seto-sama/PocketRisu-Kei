@@ -67,7 +67,6 @@ it('edits request prompts and rejects unknown roles', async () => {
       { role: 'assistant', content: 'second' },
     ]),
   })
-
   expect(JSON.parse(result.displayData)).toEqual([
     { role: 'system', content: 'second' },
     { role: 'assistant', content: 'second' },
@@ -92,7 +91,6 @@ it('keeps assignments to an outer local variable out of chat state', async () =>
     { type: 'v2SetVar', var: 'saved', value: 'sum', valueType: 'var', operator: '=', indent: 0 },
   ])
   await runTriggerFor(character, 'output', { chat })
-
   expect(chat.scriptstate).toEqual({ $saved: '3' })
 })
 
@@ -102,7 +100,6 @@ it('restores the trigger id when a display-only effect aborts an ordinary run', 
     { type: 'v2SetVar', var: 'after', value: 'yes', valueType: 'value', operator: '=', indent: 0 },
   ])
   state.runtime.currentTriggerId = 'outer'
-
   await expect(runTriggerFor(character, 'output', { chat, triggerId: 'inner' })).resolves.toBeUndefined()
   expect(state.runtime.currentTriggerId).toBe('outer')
   expect(chat.scriptstate).toEqual({})

@@ -50,7 +50,6 @@ describe('recoverable auxiliary projection', () => {
     vi.stubGlobal('fetch', async (url: string) =>
       url.endsWith('/' + job.jobId) ? pending : Response.json({ jobs: [job] }),
     )
-
     const background = recoverRevenantTranslationJobs(cache)
     await vi.waitFor(() => expect(subscribe).toHaveBeenCalledOnce())
     const handlers = subscribe.mock.calls[0][1]
@@ -58,7 +57,6 @@ describe('recoverable auxiliary projection', () => {
     handlers.onProgress?.(progress)
     handlers.onContent?.('partial')
     expect(observeRevenantJobRequestText).toHaveBeenCalledWith(job.jobId, progress)
-
     const onSnapshot = vi.fn()
     const onJobUpdate = vi.fn()
     const visible = recoverRevenantTranslationJobs(cache, { force: true, onSnapshot, onJobUpdate })
@@ -67,7 +65,6 @@ describe('recoverable auxiliary projection', () => {
     handlers.onContent?.('partial update')
     expect(onSnapshot).toHaveBeenLastCalledWith('partial update')
     expect(cache.store).not.toHaveBeenCalled()
-
     finish(Response.json({ ...job, status: 'generated', projection: { content: 'final' } }))
     await Promise.all([background, visible])
     expect(subscribe).toHaveBeenCalledOnce()

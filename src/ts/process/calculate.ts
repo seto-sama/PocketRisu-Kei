@@ -1,8 +1,4 @@
-type VariableResolvers = {
-  chat?: (key: string) => string
-  global?: (key: string) => string
-}
-
+type VariableResolvers = { chat?: (key: string) => string; global?: (key: string) => string }
 const operators = {
   '+': { precedence: 2, associativity: 'Left' },
   '-': { precedence: 2, associativity: 'Left' },
@@ -20,7 +16,6 @@ const operators = {
   '≠': { precedence: 1, associativity: 'Left' },
   '!': { precedence: 5, associativity: 'Right' },
 } as const
-
 type Operator = keyof typeof operators
 
 function evaluateOperators(expression: string): number {
@@ -94,7 +89,6 @@ function evaluateOperators(expression: string): number {
     if (value || token === '0') stack.push(value)
     else if (token === '-') pushOperator(token)
   }
-
   expression = expression.replace(/\s+/g, '')
   let start = 0
   for (let i = 0; i < expression.length; i++) {

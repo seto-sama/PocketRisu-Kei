@@ -62,7 +62,6 @@ describe('presetSnapshotStream', () => {
   test('flushes the tail when the provider pauses mid-response', async () => {
     const { stream, release } = pausedResponse()
     const { snapshots, done } = collect(presetSnapshotStream(stream))
-
     await vi.advanceTimersByTimeAsync(1)
     expect(snapshots).toEqual(['a'])
     await vi.advanceTimersByTimeAsync(60)
@@ -115,7 +114,10 @@ describe('presetSnapshotStream', () => {
     const { done } = collect(
       presetSnapshotStream(
         genOf({ reasoningDelta: 'why' }, { textDelta: 'a' }, { textDelta: 'b', usage: { completionTokens: 7 } }),
-        { onDelta, onFinish },
+        {
+          onDelta,
+          onFinish,
+        },
       ),
     )
     await done
@@ -133,7 +135,6 @@ describe('presetSnapshotStream', () => {
       throw boom
     }
     const { done } = collect(presetSnapshotStream(exploding(), { onError, onFinish }))
-
     await expect(done).rejects.toBe(boom)
     expect(onError).toHaveBeenCalledWith(boom)
     expect(onFinish).toHaveBeenCalledExactlyOnceWith('failed', undefined)
@@ -165,10 +166,8 @@ describe('createRetryingSnapshotStream', () => {
       retryDelayMs: () => 0,
       onRetry,
     })
-
     const received: string[] = []
     for await (const value of stream) received.push(value)
-
     expect(received).toEqual(['', 'fresh', 'complete'])
     expect(onRetry).toHaveBeenCalledOnce()
   })
@@ -185,7 +184,6 @@ describe('createRetryingSnapshotStream', () => {
       onRetry,
       onFinalError,
     })
-
     const reader = stream.getReader()
     expect(await reader.read()).toEqual({ value: 'partial', done: false })
     await expect(reader.read()).rejects.toBe(disconnected)
@@ -202,7 +200,6 @@ describe('createRetryingSnapshotStream', () => {
       retryDelayMs: () => null,
       onFinalError,
     })
-
     const reader = stream.getReader()
     await expect(reader.read()).rejects.toBe(overload)
     expect(onFinalError).toHaveBeenCalledWith(overload)
@@ -234,7 +231,6 @@ describe('paceSnapshotStream', () => {
     source.controller.enqueue('ab')
     source.controller.enqueue('abc')
     await vi.advanceTimersByTimeAsync(0)
-
     expect(await reader.read()).toEqual({ value: 'abc', done: false })
     source.controller.close()
     expect(await reader.read()).toEqual({ value: undefined, done: true })
@@ -253,7 +249,6 @@ describe('paceSnapshotStream', () => {
     void reader.read().then(result => {
       next = result.value
     })
-
     await vi.advanceTimersByTimeAsync(90)
     source.controller.enqueue('abc')
     expect(next).toBeUndefined()
@@ -267,7 +262,6 @@ describe('paceSnapshotStream', () => {
     source.controller.enqueue('a')
     await reader.read()
     await vi.advanceTimersByTimeAsync(500)
-
     const pending = reader.read()
     source.controller.enqueue('ab')
     source.controller.close()
@@ -283,7 +277,6 @@ describe('paceSnapshotStream', () => {
     source.controller.enqueue('partial')
     source.controller.error(failure)
     await vi.advanceTimersByTimeAsync(0)
-
     expect((await reader.read()).value).toBe('partial')
     await expect(reader.read()).rejects.toBe(failure)
   })
@@ -302,7 +295,6 @@ describe('paceSnapshotStream', () => {
       next = result.value
     })
     source.controller.enqueue('ab')
-
     await vi.advanceTimersByTimeAsync(50)
     expect(next).toBeUndefined()
     await vi.advanceTimersByTimeAsync(100)

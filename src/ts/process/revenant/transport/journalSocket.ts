@@ -1,7 +1,6 @@
 import { decodeJournalChunk, parseRevenantControlEvent, trimJournalReplay, type RevenantDoneEvent } from './protocol'
 
 const JOURNAL_QUEUE_BYTES = 256 * 1024
-
 export interface RevenantJournalSocketOptions {
   jobId: string
   auth: string
@@ -29,7 +28,6 @@ export function openRevenantJournalSocket(options: RevenantJournalSocketOptions)
   const reconnectBaseMs = options.reconnectBaseMs ?? 1000
   let detachLocal = () => options.onDetached?.()
   let resumeLocal = () => {}
-
   return new ReadableStream<Uint8Array>(
     {
       start(controller) {
@@ -43,7 +41,6 @@ export function openRevenantJournalSocket(options: RevenantJournalSocketOptions)
         let reconnectAttempts = 0
         let providerStartedReported = false
         let reconnectTimer: ReturnType<typeof setTimeout> | undefined
-
         const closeSocket = () => {
           if (reconnectTimer) clearTimeout(reconnectTimer)
           options.signal?.removeEventListener('abort', abortLocal)
@@ -155,9 +152,7 @@ export function openRevenantJournalSocket(options: RevenantJournalSocketOptions)
           socket.onclose = () => {
             if (ws !== socket) return
             ws = undefined
-            if (!disposed && !options.signal?.aborted) {
-              scheduleReconnect()
-            }
+            if (!disposed && !options.signal?.aborted) scheduleReconnect()
           }
         }
         resumeLocal = () => {
@@ -166,7 +161,6 @@ export function openRevenantJournalSocket(options: RevenantJournalSocketOptions)
             connect()
           }
         }
-
         if (options.signal?.aborted) {
           abortLocal()
           return

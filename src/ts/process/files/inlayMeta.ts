@@ -18,7 +18,6 @@ export function buildInlayMeta(existingMeta?: InlayAssetMeta | null): InlayAsset
   const currentCharId = typeof currentChar?.chaId === 'string' ? currentChar.chaId : undefined
   const currentChat = currentChar?.chats?.[getChatPage(currentChar)]
   const currentChatId = typeof currentChat?.id === 'string' ? currentChat.id : undefined
-
   return {
     createdAt: existingMeta?.createdAt && existingMeta.createdAt > 0 ? existingMeta.createdAt : now,
     updatedAt: now,

@@ -13,33 +13,25 @@ import {
   type RevenantChatMessageTranslationTarget,
   type RevenantTranslationOperation,
 } from '../types'
-
 export interface RevenantTranslationCache {
   get: (key: string) => Promise<string | null>
   store: (key: string, value: string) => Promise<void>
 }
-
 export interface RevenantTranslationRequest {
   cacheKey: string
   requestText: string
   styleDecodes: string[]
   operationContext: RevenantTranslationOperation
 }
-
 export interface RevenantTranslationRecoveryOptions {
   force?: boolean
-  scope?: {
-    characterId: string
-    roomId: string
-  }
+  scope?: { characterId: string; roomId: string }
   cacheKey?: string
   target?: RevenantChatMessageTranslationTarget | null
   onJobUpdate?: (job: RecoverableAuxiliaryJob) => void
   onSnapshot?: (text: string) => void
 }
-
 type RecoverableTranslationJob = TypedRecoverableAuxiliaryJob<RevenantTranslationOperation>
-
 const recoveringTranslationJobs = new Map<string, ReturnType<typeof startTranslationRecovery>>()
 
 export function isUsableTranslationResult(value: string | null | undefined): value is string {
@@ -85,9 +77,7 @@ export async function completeRevenantTranslation(
 ): Promise<string> {
   const result = decodeRevenantTranslation(content, request.styleDecodes)
   // Don't replace a cached translation with empty completed output.
-  if (isUsableTranslationResult(result)) {
-    await cache.store(request.cacheKey, result)
-  }
+  if (isUsableTranslationResult(result)) await cache.store(request.cacheKey, result)
   if (jobId) {
     try {
       await consumeRecoverableAuxiliaryGeneration(jobId)
@@ -122,7 +112,6 @@ async function cacheRecoveredTranslation(
   ) {
     return false
   }
-
   const { cacheKey, styleDecodes, replaceExisting } = job.operationContext
   const existing = await cache.get(cacheKey)
   if (!replaceExisting && existing !== null) return false

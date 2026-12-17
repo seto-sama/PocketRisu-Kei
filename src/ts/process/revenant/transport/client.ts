@@ -9,7 +9,6 @@ interface RevenantGenerationClientDependencies {
 }
 
 let dependencies: RevenantGenerationClientDependencies | undefined
-
 const revenantJobIds = new Map<string, string>()
 const locallyObservedRevenantGenerationJobs = new Set<string>()
 const revenantMetadata = new Map<string, RevenantGenerationMetadata>()
@@ -20,9 +19,7 @@ export function configureRevenantGenerationClient(nextDependencies: RevenantGene
 }
 
 function requireDependencies(): RevenantGenerationClientDependencies {
-  if (!dependencies) {
-    throw new Error('Revenant generation client is not configured')
-  }
+  if (!dependencies) throw new Error('Revenant generation client is not configured')
   return dependencies
 }
 
@@ -61,7 +58,6 @@ export async function generationRequest(body: string | Uint8Array<ArrayBuffer>) 
   const headers = await createRevenantGenerationHeaders()
   headers['content-type'] = typeof body === 'string' ? 'application/json' : BINARY_MESSAGE_CONTENT_TYPE
   if (typeof CompressionStream === 'undefined') return { headers, body }
-
   const source = new Blob([body])
   if (source.size < 16 * 1024) return { headers, body }
   const compressed = await new Response(source.stream().pipeThrough(new CompressionStream('gzip'))).blob()
@@ -88,9 +84,7 @@ export async function reportRevenantGenerationUsage(arg: {
     method: 'POST',
     ...(await generationJsonRequest(arg)),
   })
-  if (!response.ok) {
-    throw new Error(`Failed to report generation usage: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to report generation usage: ${response.status}`)
 }
 
 export function setRevenantGenerationLocallyObserved(jobId: string, observed: boolean): void {
@@ -131,9 +125,7 @@ export async function updateRevenantGenerationMetadata(
       promptInfo: metadata.promptInfo,
     })),
   })
-  if (!response.ok) {
-    throw new Error(`Failed to update generation metadata: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to update generation metadata: ${response.status}`)
 }
 
 export async function submitRevenantProviderResult(messageChatId: string, content: string): Promise<void> {
@@ -143,9 +135,7 @@ export async function submitRevenantProviderResult(messageChatId: string, conten
     method: 'PUT',
     ...(await generationJsonRequest({ content })),
   })
-  if (!response.ok) {
-    throw await apiRequestError(response, 'Failed to submit generation result')
-  }
+  if (!response.ok) throw await apiRequestError(response, 'Failed to submit generation result')
 }
 
 export async function requestRevenantJobCancel(jobId: string): Promise<void> {
@@ -154,9 +144,7 @@ export async function requestRevenantJobCancel(jobId: string): Promise<void> {
     headers: await createRevenantGenerationHeaders(),
     keepalive: true,
   })
-  if (!response.ok) {
-    throw new Error(`Failed to cancel generation job: ${response.status}`)
-  }
+  if (!response.ok) throw new Error(`Failed to cancel generation job: ${response.status}`)
 }
 
 export async function cancelRevenantGeneration(messageChatId: string): Promise<void> {
@@ -171,9 +159,7 @@ export async function consumeRevenantGenerationJob(jobId: string): Promise<void>
     method: 'POST',
     headers: await createRevenantGenerationHeaders(),
   })
-  if (!response.ok) {
-    throw new Error(`Failed to consume generation job: ${response.status} ${await response.text()}`)
-  }
+  if (!response.ok) throw new Error(`Failed to consume generation job: ${response.status} ${await response.text()}`)
 }
 
 export async function listRecoverableGenerations(): Promise<RecoverableGenerationJob[]> {
@@ -185,15 +171,9 @@ export async function listRecoverableGenerations(): Promise<RecoverableGeneratio
     })
     if (pruned.ok) revenantRetentionPruned = true
   }
-  const response = await fetch('/api/generation/kometes?recoverable=main&limit=200', {
-    headers,
-  })
-  if (!response.ok) {
-    throw new Error(`Failed to list recoverable generations: ${response.status}`)
-  }
+  const response = await fetch('/api/generation/kometes?recoverable=main&limit=200', { headers })
+  if (!response.ok) throw new Error(`Failed to list recoverable generations: ${response.status}`)
   const data = await response.json()
-  if (!Array.isArray(data?.jobs)) {
-    throw new Error('Invalid recoverable generation response')
-  }
+  if (!Array.isArray(data?.jobs)) throw new Error('Invalid recoverable generation response')
   return data.jobs as RecoverableGenerationJob[]
 }

@@ -24,7 +24,6 @@ export type TriggerTypedAction = {
   outputVar?: string
   permission?: 'lowLevel'
 }
-
 type ActionContext = {
   read: (effect: TriggerV2Effect, field?: string, typeField?: string) => string
   render: (value: unknown) => string

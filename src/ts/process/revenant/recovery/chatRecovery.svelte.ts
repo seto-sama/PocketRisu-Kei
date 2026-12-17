@@ -51,7 +51,6 @@ import {
 interface ChatRecoveryDependencies {
   isChatBusy: () => boolean
 }
-
 export interface RevenantChatRecoveryOptions {
   onDeferredRecovered?: (count: number) => void
 }
@@ -59,7 +58,6 @@ export interface RevenantChatRecoveryOptions {
 let dependencies: ChatRecoveryDependencies = {
   isChatBusy: () => false,
 }
-
 const recoveringGenerationChats = new Set<string>()
 const recoveringAuxiliaryGenerationChats = new Set<string>()
 const notifiedRecoveryJobs = new Set<string>()
@@ -93,7 +91,6 @@ function resolveCurrentRecoveryTarget(options: {
   const currentCharacter = DBState.db.characters.find(item => item?.chaId === options.characterId)
   const currentChat = currentCharacter?.chats.find(item => item?.id === options.roomId && !item._placeholder)
   if (!currentCharacter || !currentChat) return undefined
-
   let currentMessage = currentChat.message.find(item => item?.chatId === options.messageChatId)
   if (!currentMessage && options.rerollTargetChatId) {
     currentMessage = currentChat.message.find(item => item?.chatId === options.rerollTargetChatId)
@@ -102,7 +99,6 @@ function resolveCurrentRecoveryTarget(options: {
     currentMessage = currentChat.message[options.rerollTargetIndex]
   }
   if (!currentMessage) return undefined
-
   return { chat: currentChat, message: currentMessage }
 }
 
@@ -320,13 +316,8 @@ function scheduleRevenantAuxiliaryRecovery(character: character, chat: Chat): vo
     if (dependencies.isChatBusy()) return
     const onJobUpdate = (job: RecoverableAuxiliaryJob) => updateRevenantAuxiliaryRecoveryStatus(job, chat.id)
     jobs.filter(job => job.jobType !== 'translate').forEach(onJobUpdate)
-
-    if (jobs.some(job => job.jobType === 'otherAx')) {
-      await recoverRevenantLuaJobsForChat(character, chat, onJobUpdate)
-    }
-    if (jobs.some(job => job.jobType === 'memory')) {
-      await recoverHypaV3SummaryJobs(character, chat, { onJobUpdate })
-    }
+    if (jobs.some(job => job.jobType === 'otherAx')) await recoverRevenantLuaJobsForChat(character, chat, onJobUpdate)
+    if (jobs.some(job => job.jobType === 'memory')) await recoverHypaV3SummaryJobs(character, chat, { onJobUpdate })
   })()
     .catch(error => {
       console.warn('[GenerationJob] Auxiliary chat recovery unavailable:', error)
@@ -469,9 +460,7 @@ export async function recoverRevenantGenerationsForChat(
           messageChatId,
           rerollSnapshot: job.rerollSnapshot,
         })
-        if (!isActiveGeneration) {
-          awaitChatGenerationCanonical(character.chaId, chat.id)
-        }
+        if (!isActiveGeneration) awaitChatGenerationCanonical(character.chaId, chat.id)
       }
       const existingMessage = chat.message.find(message => message?.chatId === messageChatId)
       const rerollSnapshot = job.rerollSnapshot
@@ -516,7 +505,9 @@ export async function recoverRevenantGenerationsForChat(
         endStatus(
           requestStatusIdForJob(job),
           job.status === 'generated' ? 'done' : job.status === 'cancelled' ? 'aborted' : 'failed',
-          { now: job.completedAt ?? Date.now() },
+          {
+            now: job.completedAt ?? Date.now(),
+          },
         )
         invalidateChatMessageRender(msgIndex)
         recovered++
@@ -527,9 +518,7 @@ export async function recoverRevenantGenerationsForChat(
       const wasRecovering = message.isRecovering === true
       chat.isStreaming = true
       message.isRecovering = true
-      if (!hasLiveRecoveryStream && job.projection?.content) {
-        message.recoveryDisplayData = job.projection.content
-      }
+      if (!hasLiveRecoveryStream && job.projection?.content) message.recoveryDisplayData = job.projection.content
       Object.assign(message, {
         saying: character.chaId,
         time: job.completedAt || job.updatedAt || Date.now(),
@@ -612,9 +601,7 @@ export async function recoverRevenantGenerationsForChat(
       recoveryRetryAt.set(job.jobId, Date.now() + 1000)
       break
     }
-    if (jobs.length === 0 || recovered === jobs.length) {
-      scheduleRevenantAuxiliaryRecovery(character, chat)
-    }
+    if (jobs.length === 0 || recovered === jobs.length) scheduleRevenantAuxiliaryRecovery(character, chat)
     return recovered
   } finally {
     recoveringGenerationChats.delete(recoveryKey)

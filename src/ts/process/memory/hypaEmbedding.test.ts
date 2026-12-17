@@ -17,10 +17,7 @@ import { getContextProvider } from './contextualEmbedding'
 const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
-const storage = vi.hoisted(() => ({
-  Init: vi.fn(),
-  realStorage: { hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() },
-}))
+const storage = vi.hoisted(() => ({ Init: vi.fn(), realStorage: { hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() } }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: storage }))
 vi.mock('src/ts/storage/persistentKv', async importOriginal => ({
   ...(await importOriginal<typeof import('src/ts/storage/persistentKv')>()),
@@ -48,7 +45,6 @@ describe('Hypa embedding infrastructure', () => {
       voyageApiKey: '',
     }
   })
-
   const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }))
 
   it('previews only unreferenced vectors and evicts them only on confirmation', async () => {
@@ -77,7 +73,6 @@ describe('Hypa embedding infrastructure', () => {
     )
     expect(await getPersistedHypaVectors(['0'])).toEqual([{ content: '0', embedding: [1, 0] }])
     hypaVectorCache.clear()
-
     const keys = Array.from({ length: 600 }, (_, index) => String(index))
     vi.mocked(readPersistentJsonBatch).mockResolvedValueOnce(
       new Map(keys.map(key => [key, { key, value: { content: key, embedding: [1, 0] } }])),
@@ -98,7 +93,6 @@ describe('Hypa embedding infrastructure', () => {
         ['persisted', { key: 'persisted', value: persisted }],
       ]),
     )
-
     expect(await getPersistedHypaVectors(['persisted', 'warm', 'missing', 'wrong', 'persisted'])).toEqual([
       persisted,
       warm,
@@ -108,7 +102,6 @@ describe('Hypa embedding infrastructure', () => {
     ])
     expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
     expect(vi.mocked(readPersistentJsonBatch).mock.calls[0][0]).toEqual(['persisted', 'missing', 'wrong'])
-
     vi.mocked(readPersistentJsonBatch).mockClear()
     expect(await getPersistedHypaVectors(['warm', 'persisted'])).toEqual([warm, persisted])
     expect(await getPersistedHypaVectors([])).toEqual([])
@@ -139,7 +132,6 @@ describe('Hypa embedding infrastructure', () => {
       data: { data: [{ embedding: [0, 1] }] },
     })
     expect((await processor.similaritySearchScored('query')).map(([, score]) => score)).toEqual([1, 1, 0])
-
     hypaVectorCache.clear()
     vi.mocked(readPersistentJsonBatch).mockClear()
     vi.mocked(readPersistentJsonBatch).mockResolvedValueOnce(
@@ -171,7 +163,6 @@ describe('Hypa embedding infrastructure', () => {
       { content: 'warm', summaryIndex: 0 },
       { content: 'missing', summaryIndex: 0 },
     ])
-
     expect(vi.mocked(globalFetch).mock.calls[0][1]).toMatchObject({
       body: { input: ['missing'] },
       networkRoute: 'local_network',
@@ -197,7 +188,6 @@ describe('Hypa embedding infrastructure', () => {
       'https://api.voyageai.com/v1/embeddings',
       expect.objectContaining({ body: { input: ['document'], model: 'voyage-4-large', input_type: 'document' } }),
     )
-
     await selectionEmbedder.queries(['query'])
     expect(globalFetch).toHaveBeenLastCalledWith(
       'https://api.voyageai.com/v1/embeddings',
@@ -224,12 +214,10 @@ describe('Hypa embedding infrastructure', () => {
       }
     })
     const selectionEmbedder = embedder()
-
     await Promise.all([
       selectionEmbedder.documents([{ content: 'document', summaryIndex: 0 }]),
       selectionEmbedder.queries(['query']),
     ])
-
     expect(globalFetch).toHaveBeenCalledTimes(2)
     expect(peak).toBe(1)
   })
@@ -250,7 +238,6 @@ describe('Hypa embedding infrastructure', () => {
       { content: 'same', summaryIndex: 0 },
       { content: 'same', summaryIndex: 1 },
     ]
-
     expect(await embedder().documents(chunks)).toEqual([
       [0, 1],
       [1, 1],
@@ -258,7 +245,6 @@ describe('Hypa embedding infrastructure', () => {
     ])
     expect(embedDocumentGroups).toHaveBeenCalledWith([['same', 'same'], ['same']])
     expect([...hypaVectorCache.keys()]).toEqual(['same|ctx:2|chunk:0', 'same|ctx:2|chunk:1', 'same|ctx:1'])
-
     expect(await embedder().documents(chunks)).toEqual([
       [0, 1],
       [1, 1],
@@ -287,7 +273,6 @@ describe('Hypa embedding infrastructure', () => {
         return value
       }),
     )
-
     expect(peak).toBe(2)
     expect(batch.results.map(result => result.data)).toEqual([3, 1, 2])
   })

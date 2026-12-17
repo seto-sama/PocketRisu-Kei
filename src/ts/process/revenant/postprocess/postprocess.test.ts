@@ -89,7 +89,6 @@ describe('revenant output transform', () => {
         out: '{{#if {{equal::{{getvar::mode}}::1}}}}\n$&\n{{/if}}',
       },
     ]
-
     expect(runRevenantOutputTransform('[a | b]', input)).toMatchObject({ text: expected, errors: [] })
   })
 })

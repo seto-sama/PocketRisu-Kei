@@ -37,7 +37,6 @@ export async function buildChatPromptMessage(
       multimodals.push({ type: inlay.type, base64: inlay.data })
     }
   }
-
   const thoughts: string[] = []
   const assetReads: Promise<void>[] = []
   const content = inlays.content
@@ -61,7 +60,6 @@ export async function buildChatPromptMessage(
       return ''
     })
   await Promise.all(assetReads)
-
   return {
     role: msg.role === 'user' ? 'user' : 'assistant',
     content,

@@ -21,11 +21,7 @@ export function requestRetryDelayMs(
   const retryBudget = Number.isFinite(maxRetries) ? Math.max(0, Math.floor(maxRetries)) : 0
   if (retryAttempt < 1 || retryAttempt > retryBudget) return null
   if (!failure.failByServerError) return 0
-
-  if (Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs! >= 0) {
-    return Math.ceil(failure.retryAfterMs!)
-  }
-
+  if (Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs! >= 0) return Math.ceil(failure.retryAfterMs!)
   const baseDelayMs = overloadRetryBaseDelayMs(retryAttempt)
   const jitter = Math.floor(baseDelayMs * OVERLOAD_JITTER_RATIO * Math.max(0, Math.min(1, random())))
   return baseDelayMs + jitter

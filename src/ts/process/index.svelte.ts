@@ -125,13 +125,11 @@ export interface OpenAIChat {
 
 async function runChatOutputListeners(characterId: string, roomId: string, messageId: string) {
   if (pluginRuntime.chatOutput.size === 0) return
-
   const characterIndex = DBState.db.characters.findIndex(character => character?.chaId === characterId)
   const character = DBState.db.characters[characterIndex]
   const chatIndex = character?.chats.findIndex(chat => chat?.id === roomId) ?? -1
   const chat = character?.chats[chatIndex]
   if (!character || !chat) return
-
   const messageIndex = chat.message.findIndex(message => message?.chatId === messageId)
   const charSnapshot = $state.snapshot(character)
   const chatSnapshot = $state.snapshot(chat)
@@ -219,7 +217,6 @@ function requestsResend(workflow: { steps: { key: string; metadata?: Record<stri
     )
   )
 }
-
 export interface MultiModal {
   type: 'image' | 'video' | 'audio'
   base64: string
@@ -250,15 +247,11 @@ export async function sendChat(
     onWorkflowStarted?: (workflowId: string) => void
     onMainRequestResult?: (result: { toolExecuted: boolean }) => void
     suppressTts?: boolean
-    generationTarget?: {
-      characterId: string
-      roomId: string
-    }
+    generationTarget?: { characterId: string; roomId: string }
   } = {},
 ): Promise<boolean> {
   chatProcessState.stage = 0
   const abortSignal = arg.signal ?? new AbortController().signal
-
   let generationInfo: MessageGenerationInfo | undefined
   const rerollSnapshot = arg.reroll?.rerollSnapshot
   let revenantMainDependency: RevenantWorkflowDependency | undefined
@@ -271,13 +264,10 @@ export async function sendChat(
   function finishGenerationDetachment() {
     if (generationDetached) return
     generationDetached = true
-    if (revenantMainJobId) {
-      setRevenantGenerationLocallyObserved(revenantMainJobId, false)
-    }
+    if (revenantMainJobId) setRevenantGenerationLocallyObserved(revenantMainJobId, false)
     chatProcessState.busy = false
     arg.onDetached?.()
   }
-
   const stageTimings = {
     stage1Start: 0,
     stage2Start: 0,
@@ -288,9 +278,7 @@ export async function sendChat(
   function finishStreamingDisplay() {
     const character = DBState.db.characters?.[selectedChar]
     const chat = character?.chats?.[selectedChat]
-    if (!chat?.isStreaming) {
-      return
-    }
+    if (!chat?.isStreaming) return
     chat.isStreaming = false
   }
 
@@ -387,7 +375,6 @@ export async function sendChat(
   // Explicit targets already have a per-room lock.
   if (chatProcessState.busy && !arg.generationTarget && chatProcessIndex === -1) return false
   chatProcessState.busy = true
-
   const selectedChar = arg.generationTarget
     ? DBState.db.characters.findIndex(character => character?.chaId === arg.generationTarget?.characterId)
     : selIdState.selId
@@ -413,7 +400,6 @@ export async function sendChat(
   }
   initializeToggleValues(DBState.db, currentChar, outgoingChat)
   for (const message of outgoingChat.message) message.chatId ??= createEntityId()
-
   const messageChatId = arg.reroll?.messageChatId ?? createEntityId()
   const workflowSession = createChatGenerationSession({ characterId: currentChar.chaId, roomId: outgoingChat.id })
   const durableInputChat = arg.reroll?.originalChat
@@ -485,11 +471,9 @@ export async function sendChat(
     }
   }
   const promptInfo = DBState.db.promptInfoInsideChat ? buildPromptInfo(currentChar, outgoingChat) : {}
-
   const hasEditRequestLua = hasLuaEditRequestListener(currentChar)
   const deferredHypaMemoryPrompt =
     !preview && !hasEditRequestLua ? `__RISU_REVENANT_HYPA_${createEntityId()}__` : undefined
-
   let currentChat = currentChar.chats[selectedChat]
   // Execute and consume CBS variable writes once, including those in imported history.
   for (const message of currentChat.message) {
@@ -507,16 +491,12 @@ export async function sendChat(
   )
   const maxContextTokens = resolveChatMaxContextTokens(currentChat)
   const maxResponseTokens = resolveChatMaxResponseTokens(currentChat)
-
   chatProcessState.stage = 1
   stageTimings.stage1Start = Date.now()
   const userTemplate = structuredClone(DBState.db.promptTemplate)
   const promptCacheKey = await createOpenAiPromptCacheKey(outgoingChat.id, userTemplate)
-  if (!userTemplate.some(card => card.type === 'postEverything')) {
-    userTemplate.push({ type: 'postEverything' })
-  }
+  if (!userTemplate.some(card => card.type === 'postEverything')) userTemplate.push({ type: 'postEverything' })
   const template: PromptItem[] = currentChar.utilityBot ? utilityBotTemplate() : userTemplate
-
   const authorNoteText = currentChat.note || getAuthorNoteDefaultText()
   const authorNotePrompts: OpenAIChat[] = authorNoteText
     ? [{ role: 'system', content: risuChatParser(authorNoteText, { chara: currentChar }) }]
@@ -530,14 +510,11 @@ export async function sendChat(
     ? [{ role: 'system', content: risuChatParser(personaPromptText, { chara: currentChar }) }]
     : []
   const lore = prepareLorebookPrompts((await loadLoreBookV3Prompt()).actives, currentChar)
-  if (isDebugEnabled()) {
-    console.debug(lore.normal)
-  }
+  if (isDebugEnabled()) console.debug(lore.normal)
 
   // Account for token-counting variance.
   let currentTokens = 50
   let supaMemoryCardUsed = false
-
   let hasCachePoint = false
   const convertPromptRole = {
     system: 'system',
@@ -611,7 +588,6 @@ export async function sendChat(
         return () => null
     }
   }
-
   const renderCards: ReturnType<typeof prepareCard>[] = []
   for (const card of template) {
     const render = prepareCard(card)
@@ -622,7 +598,6 @@ export async function sendChat(
       for (const chat of render() ?? []) currentTokens += await tokenizer.tokenizeChat(chat)
     }
   }
-
   let chats: OpenAIChat[] = []
   const chatTokens: number[] = []
   function appendChat(chat: OpenAIChat, tokens: number) {
@@ -630,31 +605,22 @@ export async function sendChat(
     chats.push(chat)
     currentTokens += tokens
   }
-
   let msReseted = false
   const makeMs = (currentChat: Chat) => {
     const selected = selectActiveChatMessages(currentChat)
     msReseted = selected.startsAfterCutoff
     return selected.messages
   }
-
   let ms: Message[] = makeMs(currentChat)
-
   if (!msReseted && !currentChat.firstMessageDisabled) {
     const firstMsg = selectedFirstMessage(currentChar, currentChat.fmIndex)
-
     const chat: OpenAIChat = {
       role: 'assistant',
       content: await processScript(currentChar, risuChatParser(firstMsg, { chara: currentChar }), 'editprocess'),
     }
-
     appendChat(chat, await tokenizer.tokenizeChat(chat))
   }
-
-  if (isDebugEnabled()) {
-    console.debug('Prepared messages for token calculation:', ms)
-  }
-
+  if (isDebugEnabled()) console.debug('Prepared messages for token calculation:', ms)
   let triggerAdditionalSysPrompt: additonalSysPrompt | undefined
   const triggerResult = await runTrigger(currentChar, 'start', { chat: currentChat })
   if (triggerResult) {
@@ -670,15 +636,11 @@ export async function sendChat(
       return false
     }
   }
-
   for (const [index, msg] of ms.entries()) {
     const chat = await buildChatPromptMessage(msg, index, currentChar, !!generationModelMetadata.vision)
     appendChat(chat, await tokenizer.tokenizeChat(chat))
   }
-  if (isDebugEnabled()) {
-    console.debug(chats)
-  }
-
+  if (isDebugEnabled()) console.debug(chats)
   const depthBlocks = lore.depthPrompts.map(prompt => {
     const source = lore.resolvePosition(prompt.prompt)
     const render = preparePromptBlock(source, () => ({
@@ -690,15 +652,12 @@ export async function sendChat(
   for (const { render } of depthBlocks) {
     currentTokens += await tokenizer.tokenizeChat(render())
   }
-
   let summaryPending = false
   if (hypaEnabled) {
     stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
     chatProcessState.stage = 2
     stageTimings.stage2Start = Date.now()
-    if (isDebugEnabled()) {
-      console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
-    }
+    if (isDebugEnabled()) console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
     const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, currentChar, tokenizer, {
       preview,
       planServerExecution: !!compiledMainPreset,
@@ -709,11 +668,8 @@ export async function sendChat(
       currentChat.hypaV3Data = sp.memory
       DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = sp.memory
     }
-
     if (sp.error) {
-      if (isDebugEnabled()) {
-        console.debug(sp)
-      }
+      if (isDebugEnabled()) console.debug(sp)
       if (abortSignal.aborted) return finishCancelledGeneration()
       throwError(sp.error)
       await workflowSession.finish('failed')
@@ -730,9 +686,7 @@ export async function sendChat(
       }
     }
     currentChat = DBState.db.characters[selectedChar].chats[selectedChat]
-    if (isDebugEnabled()) {
-      console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
-    }
+    if (isDebugEnabled()) console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
     stageTimings.stage2Duration = Date.now() - stageTimings.stage2Start
     if (!sp.deferredRemoteSelection) chatProcessState.stage = 1
   } else {
@@ -746,7 +700,6 @@ export async function sendChat(
     chats = trimmed.chats
     currentTokens = trimmed.tokens
   }
-
   const biases: [string, number][] = DBState.db.bias.map(v => {
     return [
       risuChatParser(v[0].replaceAll('\\n', '\n').replaceAll('\\r', '\r').replaceAll('\\\\', '\\'), {
@@ -755,9 +708,7 @@ export async function sendChat(
       v[1],
     ]
   })
-
   const memories: OpenAIChat[] = []
-
   const historyChats = chats
     .map(v => {
       if (v.memo !== 'supaMemory' && v.memo !== 'hypaMemory') {
@@ -774,14 +725,12 @@ export async function sendChat(
       return v
     })
     .filter(hasMessagePayload)
-
   const lastTurn = historyChats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
   for (const { prompt: depthPrompt, render } of depthBlocks) {
     const chat = render()
     const depth = depthPrompt.pos === 'depth' ? depthPrompt.depth : historyChats.length - depthPrompt.depth
     historyChats.splice(depth, 0, chat)
   }
-
   const history = prepareHistoryCards(
     template,
     historyChats,
@@ -790,12 +739,10 @@ export async function sendChat(
     triggerAdditionalSysPrompt,
   )
   const lastPost = template.findLastIndex(card => card.type === 'postEverything')
-
   const assembler = createPromptAssembler({
     mergeAdjacentSystem: mergesAdjacentSystemPrompts,
     trackSources: !!arg.preview,
   })
-
   for (const [cardIndex, card] of template.entries()) {
     const source = arg.preview ? { name: promptItemName(card), kind: promptItemKind(card) } : undefined
     if (card.type === 'memory') {
@@ -821,15 +768,12 @@ export async function sendChat(
       assembler.markCachePoints(3, chat => chat.role === 'user')
     }
   }
-
   let formated = assembler.messages
   for (const chat of formated) chat.content = chat.content.trim()
   const promptSources = assembler.sources
-
   const assembled = arg.preview ? [...formated] : []
   formated = await runLuaEditTrigger(currentChar, 'editRequest', formated)
   if (promptSources) relinkPromptSources(assembled, formated, promptSources)
-
   let inputTokens = 0
   for (const chat of formated) {
     inputTokens += await tokenizer.tokenizeChat(chat)
@@ -844,9 +788,7 @@ export async function sendChat(
   }
   formated = budget.prompt
   inputTokens = budget.tokens
-
   const generationModel = getGenerationModelString()
-
   generationInfo = {
     model: generationModel,
     generationId: messageChatId,
@@ -861,7 +803,6 @@ export async function sendChat(
       stage4: 0,
     },
   }
-
   if (!revenantMainDependency) chatProcessState.stage = 3
   if (arg.preview) {
     previewSummaryPending = summaryPending
@@ -869,13 +810,10 @@ export async function sendChat(
     previewSources = formated.map(chat => promptSources?.get(chat) ?? [])
     return true
   }
-
   if (!arg.previewPrompt && compiledMainPreset) {
     let startedProjection = false
     try {
-      if (!outgoingChat.id) {
-        throw new Error('Cannot start generation because the chat has no id.')
-      }
+      if (!outgoingChat.id) throw new Error('Cannot start generation because the chat has no id.')
       const mainProvider = {
         backend: compiledMainPreset.backend,
         modelPreset: structuredClone(compiledMainPreset.sourcePreset),
@@ -1023,7 +961,6 @@ export async function sendChat(
       return false
     }
   }
-
   if (!arg.previewPrompt) {
     const generationChat = DBState.db.characters[selectedChar].chats[selectedChat]
     ensureGenerationMessageTarget(generationChat, {
@@ -1033,16 +970,13 @@ export async function sendChat(
       promptInfo,
       rerollSnapshot,
     })
-
     generationChat.isStreaming = true
   }
-
   registerRevenantGenerationMetadata(messageChatId, {
     generationInfo,
     promptInfo,
     rerollSnapshot,
   })
-
   const requestMainGeneration = (lifecycle: RevenantGenerationLifecycle = {}) =>
     requestChatData(
       {
@@ -1085,9 +1019,7 @@ export async function sendChat(
           })
         },
         onRevenantTerminal: terminal => {
-          if (revenantMainJobId) {
-            finishRevenantJobRequestStatus(revenantMainJobId, terminal, messageChatId)
-          }
+          if (revenantMainJobId) finishRevenantJobRequestStatus(revenantMainJobId, terminal, messageChatId)
           lifecycle.onTerminal?.(terminal)
         },
       },
@@ -1118,13 +1050,10 @@ export async function sendChat(
 
   // The accessor prevents TypeScript from keeping obsolete AbortSignal narrowing across awaits.
   const generationWasAborted = () => abortSignal.aborted
-  if (generationWasAborted()) {
-    return finishCancelledGeneration()
-  }
+  if (generationWasAborted()) return finishCancelledGeneration()
   if (req.type === 'fail') {
     return failMainGeneration(req.result, { showError: !shouldSuppressGenerationErrorModal(req) })
   }
-
   if (workflowSession.workflowId && !revenantMainJobId) {
     return failMainGeneration(
       revenantMainRegistrationError instanceof Error
@@ -1132,12 +1061,10 @@ export async function sendChat(
         : 'The configured chat provider completed without dispatching a durable model request. The provider must use the shared LLM transport; plugin providers must issue the model request through nativeFetch or risuFetch.',
     )
   }
-
   if (arg.detachSignal?.aborted && req.type !== 'streaming') {
     finishGenerationDetachment()
     return false
   }
-
   if (revenantMainDependency && workflowSession.workflowId) {
     try {
       const remoteSelection = await waitForRevenantHypaExecution<{
@@ -1151,18 +1078,11 @@ export async function sendChat(
       throw error
     }
   }
-
-  if (isDebugEnabled()) {
-    console.debug(req)
-  }
-  arg.onMainRequestResult?.({
-    toolExecuted: req.type === 'success' && req.toolExecuted === true,
-  })
+  if (isDebugEnabled()) console.debug(req)
+  arg.onMainRequestResult?.({ toolExecuted: req.type === 'success' && req.toolExecuted === true })
   if (req.model) {
     generationInfo.model = getGenerationModelString(req.model)
-    if (isDebugEnabled()) {
-      console.debug(generationInfo.model, req.model)
-    }
+    if (isDebugEnabled()) console.debug(generationInfo.model, req.model)
   }
   try {
     await updateRevenantGenerationMetadata(messageChatId, {
@@ -1173,17 +1093,13 @@ export async function sendChat(
   } catch (error) {
     console.error('[GenerationJob] Failed to update generation metadata:', error)
   }
-
   if (arg.previewPrompt && req.type === 'success') {
     previewBody = req.result
     return true
   }
   const workflowId = workflowSession.workflowId
   if (!workflowId) throw new Error('Chat generation has no server workflow')
-
-  if (abortSignal.aborted === true) {
-    return finishCancelledGeneration()
-  }
+  if (abortSignal.aborted === true) return finishCancelledGeneration()
   if (req.type === 'streaming') {
     const reader = req.result.getReader()
     const initialTarget = ensureLiveGenerationTarget()
@@ -1202,9 +1118,7 @@ export async function sendChat(
     }
     const detachReader = () => {
       streamDetached = true
-      if (revenantMainJobId) {
-        setRevenantGenerationLocallyObserved(revenantMainJobId, false)
-      }
+      if (revenantMainJobId) setRevenantGenerationLocallyObserved(revenantMainJobId, false)
       void reader.cancel(DETACH_STREAM).catch(() => {})
     }
     abortSignal.addEventListener('abort', abortReader, { once: true })
@@ -1232,23 +1146,18 @@ export async function sendChat(
           }
           setGenerationMessageContent(liveTarget.message, rawResult.trim())
         }
-        if (readed.done) {
-          break
-        }
+        if (readed.done) break
       }
     } finally {
       abortSignal.removeEventListener('abort', abortReader)
       arg.detachSignal?.removeEventListener('abort', detachReader)
       void reader.cancel().catch(() => {})
     }
-
     if (streamDetached) {
       finishGenerationDetachment()
       return false
     }
-    if (streamAborted || abortSignal.aborted) {
-      return finishCancelledGeneration(rawResult || undefined)
-    }
+    if (streamAborted || abortSignal.aborted) return finishCancelledGeneration(rawResult || undefined)
     if (streamFailure) {
       return failMainGeneration(errorMessage(streamFailure), {
         showError: !shouldSuppressGenerationErrorModal(streamFailure),

@@ -26,9 +26,7 @@ import { localizedApiErrorMessage, readApiErrorPayload } from 'src/ts/network/ap
 import { paceSnapshotStream } from '../../request/presetStreamPump'
 
 type RecoverableJournalJob = RecoverableGenerationJob | RecoverableAuxiliaryJob
-
 const defaultGenerationHeartbeatSec = 15
-
 interface RecoveryProjectionSnapshot {
   content: string
   progress: DecodedChatProgress
@@ -37,7 +35,6 @@ interface RecoveryProjectionSnapshot {
 class GenerationJobRegistrationError extends Error {
   readonly status: number
   readonly code?: string
-
   constructor(status: number, detail: string, code?: string) {
     super(`Failed to create generation job: ${status} ${detail}`)
     this.status = status
@@ -121,7 +118,6 @@ export function subscribeRecoverableGeneration(
       () => finish(() => handlers.onDone?.(terminal, usage)),
       error => finish(() => handlers.onError?.(error)),
     )
-
   return () => {
     controller.abort()
   }
@@ -166,11 +162,12 @@ async function openRecoverableJournalStream(
   const auth = await createRevenantGenerationAuth()
   const snapshotResponse = await fetch(
     `/api/generation/kometes/${encodeURIComponent(job.jobId)}/journal/snapshot?format=events`,
-    { headers: { 'risu-auth': auth }, signal },
+    {
+      headers: { 'risu-auth': auth },
+      signal,
+    },
   )
-  if (!snapshotResponse.ok) {
-    throw new Error(`Failed to read generation journal snapshot: ${snapshotResponse.status}`)
-  }
+  if (!snapshotResponse.ok) throw new Error(`Failed to read generation journal snapshot: ${snapshotResponse.status}`)
   let snapshot: Uint8Array | undefined = new Uint8Array(await snapshotResponse.arrayBuffer())
   const snapshotOffset = Number(snapshotResponse.headers.get('x-risu-journal-offset'))
   if (!Number.isSafeInteger(snapshotOffset) || snapshotOffset < 0 || snapshotOffset !== snapshot.length) {
@@ -255,7 +252,6 @@ export async function fetchViaGenerationJob(
   })
   const request = await generationRequest(body)
   const jobRes = await fetch('/api/generation/kometes', { method: 'POST', ...request, signal: arg.signal })
-
   if (!jobRes.ok) {
     const payload = await readApiErrorPayload(jobRes)
     throw new GenerationJobRegistrationError(
@@ -268,7 +264,6 @@ export async function fetchViaGenerationJob(
       payload.code,
     )
   }
-
   const { jobId, createdAt, workflowId } = (await jobRes.json()) as {
     jobId?: unknown
     createdAt?: unknown
@@ -279,12 +274,8 @@ export async function fetchViaGenerationJob(
   }
   arg.onJobCreated?.(jobId, createdAt)
   setRevenantGenerationLocallyObserved(jobId, true)
-  if (workflowId) {
-    observeRevenantWorkflowRequests(workflowId, arg.signal)
-  }
-  if (job.jobType === 'model' && job.chatId) {
-    trackRevenantGenerationJob(job.chatId, jobId)
-  }
+  if (workflowId) observeRevenantWorkflowRequests(workflowId, arg.signal)
+  if (job.jobType === 'model' && job.chatId) trackRevenantGenerationJob(job.chatId, jobId)
   return openGenerationJobResponse(
     jobId,
     request.headers['risu-auth'],

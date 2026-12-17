@@ -20,9 +20,7 @@ describe('prompt source attribution after editRequest', () => {
     ]
     const { sources, names } = fixture(before)
     const after = [{ ...before[2] }, { ...before[1], content: 'edited' }, { ...before[0] }]
-
     relinkPromptSources(before, after, sources)
-
     expect(names(after)).toEqual([['card-2'], ['card-1'], ['card-0']])
   })
 })

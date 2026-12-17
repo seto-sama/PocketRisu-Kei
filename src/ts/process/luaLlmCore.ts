@@ -15,21 +15,11 @@ export function retireEmotionMode<T>(mode: T): T | 'otherAx' {
 
 export function resolveLuaAxLlmMode(options: Record<string, unknown>): LuaAxLlmMode {
   const mode = retireEmotionMode(options.mode ?? 'otherAx')
-  if (!LUA_AX_LLM_MODES.includes(mode as LuaAxLlmMode)) {
-    throw new Error(`Invalid axLLM mode: ${String(mode)}`)
-  }
+  if (!LUA_AX_LLM_MODES.includes(mode as LuaAxLlmMode)) throw new Error(`Invalid axLLM mode: ${String(mode)}`)
   return mode as LuaAxLlmMode
 }
-
-export type LuaLlmMessage = {
-  role: 'system' | 'user' | 'assistant'
-  content: string
-}
-
-export type LuaLlmResult = {
-  success: boolean
-  result: string
-}
+export type LuaLlmMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+export type LuaLlmResult = { success: boolean; result: string }
 
 export function normalizeLuaLlmPrompt(value: unknown): LuaLlmMessage[] {
   const parsed = typeof value === 'string' ? JSON.parse(value) : value
@@ -73,10 +63,7 @@ export function parseLuaLlmOptions(value: unknown): Record<string, unknown> {
   }
 }
 
-export function extractLuaLlmInlays(message: LuaLlmMessage): {
-  content: string
-  inlayIds: string[]
-} {
+export function extractLuaLlmInlays(message: LuaLlmMessage): { content: string; inlayIds: string[] } {
   const inlayIds: string[] = []
   const content = message.content.replace(
     /{{(inlay|inlayed|inlayeddata)::(.+?)}}/g,
@@ -91,9 +78,7 @@ export function extractLuaLlmInlays(message: LuaLlmMessage): {
 export function normalizeLuaLlmResult(value: unknown): LuaLlmResult {
   if (value && typeof value === 'object') {
     const source = value as { success?: unknown; result?: unknown }
-    if (typeof source.success === 'boolean') {
-      return { success: source.success, result: String(source.result ?? '') }
-    }
+    if (typeof source.success === 'boolean') return { success: source.success, result: String(source.result ?? '') }
   }
   return { success: true, result: String(value ?? '') }
 }

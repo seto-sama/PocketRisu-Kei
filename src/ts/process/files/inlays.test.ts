@@ -50,7 +50,6 @@ const { nodeStorageMap } = vi.hoisted(() => ({ nodeStorageMap: new Map<string, U
 vi.mock('src/ts/storage/nodeStorage', () => {
   class MockConflictError extends Error {
     currentEtag: string
-
     constructor(message: string, currentEtag: string) {
       super(message)
       this.name = 'ConflictError'
@@ -171,10 +170,8 @@ describe('setInlayAsset', () => {
       type: 'image',
       width: 20,
     }
-
     await inlays.setInlayAsset('id-1', first)
     await inlays.setInlayAsset('id-1', second)
-
     const stored = await inlays.getInlayAsset('id-1')
     expect(stored).toMatchObject({
       height: 20,
@@ -197,9 +194,7 @@ describe('getInlayAsset', () => {
       type: 'image',
     }
     await inlays.setInlayAsset('blob-id', asset)
-
     const result = await inlays.getInlayAsset('blob-id')
-
     expect(result!.data).toMatch(/^data:/)
     expect(result!.name).toBe('blob-asset.png')
   })
@@ -247,7 +242,6 @@ describe('getCharacterChatIndex', () => {
         },
       ],
     })
-
     expect(inlays.getCharacterChatIndex()).toEqual([
       {
         chaId: 'char-1',
@@ -274,7 +268,6 @@ describe('listInlayExplorerItems', () => {
       createdAt: 10,
       updatedAt: 20,
     }
-
     await inlays.setInlayAsset('img-1', {
       data: new Blob(['img-data'], { type: 'image/png' }),
       ext: 'png',
@@ -284,7 +277,6 @@ describe('listInlayExplorerItems', () => {
       width: 256,
       meta: imageMeta,
     })
-
     const infoOnlyValue = new TextEncoder().encode(
       JSON.stringify({
         ext: 'mp3',
@@ -305,10 +297,8 @@ describe('listInlayExplorerItems', () => {
       ),
     )
     nodeStorageMap.set('inlay_info/audio-1', infoOnlyValue)
-
     const result = await inlays.listInlayExplorerItems()
     const byId = Object.fromEntries(result.map(item => [item.id, item]))
-
     expect(byId['img-1']).toMatchObject({
       ext: 'png',
       hasMeta: true,
@@ -316,7 +306,6 @@ describe('listInlayExplorerItems', () => {
       type: 'image',
       meta: expect.objectContaining({ charId: 'char-1', chatId: 'chat-1', createdAt: 10 }),
     })
-
     expect(byId['audio-1']).toMatchObject({
       ext: 'mp3',
       hasMeta: false,
@@ -395,44 +384,28 @@ describe('fitInlayImageSize', () => {
 })
 
 describe('writeInlayImage', () => {
-  test('stores image asset with correct metadata and returns id', async () => {
-    const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
-      name: 'photo.jpg',
-      id: 'custom-id',
-    })
-
-    expect(result).toBe('custom-id')
-
-    const stored = await inlays.getInlayAssetBlob('custom-id')
-    expect(stored).toMatchObject({
-      data: expect.any(Blob),
-      ext: 'webp',
-      height: 100,
-      name: 'photo.jpg',
-      type: 'image',
-      width: 200,
-    })
-  })
-
-  test('stores the original-size image as PNG when compression is disabled', async () => {
-    getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: false })
-    const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
-      name: 'photo.jpg',
-      id: 'lossless-id',
-    })
-
-    expect(result).toBe('lossless-id')
-
-    const stored = await inlays.getInlayAssetBlob('lossless-id')
-    expect(stored).toMatchObject({
-      data: expect.any(Blob),
-      ext: 'png',
-      height: 100,
-      name: 'photo.jpg',
-      type: 'image',
-      width: 200,
-    })
-  })
+  test.each([
+    { compression: undefined, ext: 'webp' },
+    { compression: false, ext: 'png' },
+  ])(
+    'stores the original dimensions and custom id as $ext with compression=$compression',
+    async ({ compression, ext }) => {
+      if (compression !== undefined) {
+        getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: compression })
+      }
+      const id = 'custom-id'
+      const name = 'photo.jpg'
+      expect(await inlays.writeInlayImage(stubDecodedImage(200, 100), { name, id })).toBe(id)
+      expect(await inlays.getInlayAssetBlob(id)).toMatchObject({
+        data: expect.any(Blob),
+        ext,
+        height: 100,
+        name,
+        type: 'image',
+        width: 200,
+      })
+    },
+  )
 
   test('uses the configured PNG format and 2K size budget', async () => {
     getDatabaseMock.mockReturnValue({
@@ -444,7 +417,6 @@ describe('writeInlayImage', () => {
       inlayImageQuality: 0.85,
     })
     await inlays.writeInlayImage(stubDecodedImage(3000, 2000), { id: 'png-2k' })
-
     const stored = await inlays.getInlayAssetBlob('png-2k')
     expect(stored).toMatchObject({ ext: 'png', type: 'image' })
     expect(stored!.width! * stored!.height!).toBeLessThanOrEqual(2048 * 2048)
@@ -453,7 +425,6 @@ describe('writeInlayImage', () => {
   test('generates uuid when no id is provided', async () => {
     const result = await inlays.writeInlayImage(stubDecodedImage(50, 50))
     expect(result).toBe('test-uuid-1234')
-
     const stored = await inlays.getInlayAssetBlob('test-uuid-1234')
     expect(stored!.name).toBe('test-uuid-1234')
   })
@@ -461,7 +432,6 @@ describe('writeInlayImage', () => {
   test('rejects images the browser cannot decode or encode without storing them', async () => {
     vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'))
     await expect(inlays.writeInlayImage(new Blob(['not an image']), { id: 'broken' })).rejects.toThrow('decode')
-
     canvasEncodeFails = true
     await expect(inlays.writeInlayImage(stubDecodedImage(200, 100), { id: 'empty' })).rejects.toThrow('encode')
     expect(await inlays.getInlayAssetBlob('broken')).toBeNull()

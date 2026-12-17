@@ -87,7 +87,6 @@ describe('workflow request status', () => {
       responseText: 'Synthetic answer',
     })
     expect(requestStatuses.get(chatId)?.error).toBeUndefined()
-
     clearStatus(chatId)
     mocks.snapshot.mockResolvedValue({ roomId: 'room', status: 'active', jobs: [second, first] })
     await vi.advanceTimersByTimeAsync(500)

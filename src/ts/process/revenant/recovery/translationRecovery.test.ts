@@ -15,14 +15,12 @@ const target: RevenantChatMessageTranslationTarget = {
 describe('revenant translation targets', () => {
   it('persists the message and swipe target in the operation context', () => {
     const request = prepareRevenantTranslationRequest('hello', false, target)
-
     expect(request.operationContext.target).toEqual(target)
     expect(prepareRevenantTranslationRequest('other', false).operationContext.target).toBeNull()
   })
 
   it('keeps an isolated cache key without changing the text sent for translation', () => {
     const request = prepareRevenantTranslationRequest('hello', false, null, 'dialog-cache-key')
-
     expect(request.cacheKey).toBe('dialog-cache-key')
     expect(request.requestText).toBe('hello')
     expect(request.operationContext.cacheKey).toBe('dialog-cache-key')
@@ -62,7 +60,6 @@ describe('revenant translation completion', () => {
   it('does not persist an empty successful provider result', async () => {
     const stored: Array<[string, string]> = []
     const request = prepareRevenantTranslationRequest('source', true)
-
     await expect(
       completeRevenantTranslation(
         {
@@ -75,7 +72,6 @@ describe('revenant translation completion', () => {
         '   ',
       ),
     ).resolves.toBe('   ')
-
     expect(stored).toEqual([])
   })
 })

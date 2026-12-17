@@ -9,14 +9,12 @@ export interface RevenantTranslationOperation {
   replaceExisting: boolean
   target: RevenantChatMessageTranslationTarget | null
 }
-
 export interface RevenantChatMessageTranslationTarget {
   kind: 'chat-message'
   messageChatId: string | null
   messageIndex: number
   swipeId: number
 }
-
 export interface RevenantHypaV3SummaryOperation {
   kind: 'hypav3-summary'
   purpose?: 'memory' | 'query'
@@ -26,7 +24,6 @@ export interface RevenantHypaV3SummaryOperation {
   roomId: string
   chatMemos: (string | null)[]
 }
-
 export interface RevenantLuaLlmOperation {
   kind: 'lua-llm'
   sessionId?: string
@@ -44,7 +41,6 @@ export interface RevenantLuaLlmOperation {
   anchorMessageId: string
   callIndex: number
 }
-
 export type RevenantOperationContext =
   RevenantTranslationOperation | RevenantHypaV3SummaryOperation | RevenantLuaLlmOperation
 

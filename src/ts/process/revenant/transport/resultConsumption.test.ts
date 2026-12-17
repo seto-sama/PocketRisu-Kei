@@ -15,7 +15,6 @@ async function readAll<T>(stream: ReadableStream<T>): Promise<T[]> {
 describe('auxiliary result consumption', () => {
   it('routes caller-owned success and failure cleanup through a shared policy', () => {
     const attempts = ['attempt-1', 'attempt-2', 'attempt-2']
-
     expect(auxiliaryResultJobIdsToConsume('retain-success', 'success', attempts)).toEqual(['attempt-1'])
     expect(auxiliaryResultJobIdsToConsume('retain-success', 'fail', attempts)).toEqual(['attempt-1', 'attempt-2'])
   })
@@ -37,7 +36,6 @@ describe('auxiliary result consumption', () => {
       }),
       consume,
     )
-
     await expect(readAll(stream)).resolves.toEqual(['one', 'two'])
     expect(consume).toHaveBeenCalledTimes(1)
     expect(consume).toHaveBeenCalledWith('two')
@@ -54,10 +52,8 @@ describe('auxiliary result consumption', () => {
       consume,
     )
     const reader = stream.getReader()
-
     await reader.read()
     await reader.cancel()
-
     expect(consume).not.toHaveBeenCalled()
   })
 
@@ -71,7 +67,6 @@ describe('auxiliary result consumption', () => {
       }),
       consume,
     )
-
     await expect(readAll(stream)).rejects.toThrow('broken stream')
     expect(consume).not.toHaveBeenCalled()
   })

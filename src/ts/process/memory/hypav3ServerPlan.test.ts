@@ -105,7 +105,6 @@ describe('Hypa planning before durable main registration', () => {
       fixedTokenizer(10),
       { preview: true },
     )
-
     expect(result.error).toBeUndefined()
     expect(result.summaryPending).toBe(pending)
     expect(result.chats[0].memo).toBe('supaMemory')
@@ -171,7 +170,6 @@ describe('Hypa planning before durable main registration', () => {
         planServerExecution: true,
         deferredMemoryPrompt: '__memory__',
       })
-
       expect(result.error).toBeUndefined()
       expect(result.serverExecution?.startIdx).toBe(5)
       expect(result.serverExecution?.summaryRequests).toEqual([])
@@ -227,7 +225,10 @@ describe('Hypa planning before durable main registration', () => {
         { id: `room-${experimental}` } as Chat,
         { chaId: 'character' } as character,
         tokenizer,
-        { planServerExecution: true, deferredMemoryPrompt: '__memory__' },
+        {
+          planServerExecution: true,
+          deferredMemoryPrompt: '__memory__',
+        },
       )
       expect(result.error).toBeUndefined()
       expect(result.deferredRemoteSelection).toBe(true)
@@ -283,7 +284,6 @@ describe('Hypa planning before durable main registration', () => {
         { chaId: 'character' } as character,
         tokenizer,
       )
-
       expect(result.error).toBeUndefined()
       expect(result.chats[0]).toEqual({
         role: 'system',

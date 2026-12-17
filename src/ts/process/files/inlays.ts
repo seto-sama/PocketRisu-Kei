@@ -23,9 +23,7 @@ export type InlayAsset = {
   data: Blob
   meta?: InlayAssetMeta
 }
-
 export type InlayExplorerInfo = InlayInfo
-
 export type InlayExplorerItem = {
   ext: string
   hasMeta: boolean
@@ -36,22 +34,10 @@ export type InlayExplorerItem = {
   type: InlayAsset['type'] | 'unknown'
   width?: number
 }
-
-export type CharacterChatIndexItem = {
-  chaId: string
-  chats: {
-    id: string
-    name: string
-  }[]
-  name: string
-}
-
+export type CharacterChatIndexItem = { chaId: string; chats: { id: string; name: string }[]; name: string }
 export const INLAY_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'] as const
-
 export const INLAY_AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac'] as const
-
 export const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv'] as const
-
 export const INLAY_IMAGE_SIZE_PIXELS = {
   '1k': 1024 * 1024,
   '2k': 2048 * 2048,
@@ -96,47 +82,23 @@ export function fitInlayImageSize(width: number, height: number, maxPixels: numb
 }
 
 const INLAY_PREFIX = 'inlay/'
-
-type LRUEntry = {
-  asset: InlayAsset
-  lastAccessed: number
-  size: number
-}
+type LRUEntry = { asset: InlayAsset; lastAccessed: number; size: number }
 const inlayLRUCache = new Map<string, LRUEntry>()
 let totalLRUSize = 0
-
 const MB = 1024 * 1024
 
 function getNavigatorDeviceMemory(): number | undefined {
-  if (typeof navigator === 'undefined') {
-    return undefined
-  }
-
+  if (typeof navigator === 'undefined') return undefined
   const value = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return undefined
-  }
-
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined
   return value
 }
 
 function getInlayCacheLimit(deviceMemory = getNavigatorDeviceMemory()): number {
-  if (deviceMemory === undefined) {
-    return 192 * MB
-  }
-
-  if (deviceMemory <= 2) {
-    return 48 * MB
-  }
-
-  if (deviceMemory <= 4) {
-    return 96 * MB
-  }
-
-  if (deviceMemory <= 8) {
-    return 192 * MB
-  }
-
+  if (deviceMemory === undefined) return 192 * MB
+  if (deviceMemory <= 2) return 48 * MB
+  if (deviceMemory <= 4) return 96 * MB
+  if (deviceMemory <= 8) return 192 * MB
   return 256 * MB
 }
 
@@ -175,25 +137,20 @@ function lruDelete(id: string): void {
 
 class NodeInlayStorage {
   private nodeStorage = new NodeStorage()
-
   async encodeWebp(data: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
     return await this.nodeStorage.encodeInlayWebp(data, options)
   }
-
   saveVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
     return this.nodeStorage.saveInlayVideoThumbnail(id, thumbnail)
   }
-
   private serverKey(id: string): string {
     return `${INLAY_PREFIX}${id}`
   }
-
   private async serializeAsset(asset: InlayAsset): Promise<Uint8Array> {
     const { data, ...metadata } = asset
     const bytes = new Uint8Array(await data.arrayBuffer())
     return encodeInlayAsset({ ...metadata, mime: data.type }, bytes)
   }
-
   private deserializeAsset(buf: Uint8Array): InlayAsset {
     const {
       metadata: { mime, ...metadata },
@@ -201,17 +158,14 @@ class NodeInlayStorage {
     } = decodeInlayAsset(buf)
     return { ...metadata, data: new Blob([asBuffer(bytes)], { type: mime }) }
   }
-
   async setItem(id: string, asset: InlayAsset): Promise<void> {
     const bytes = await this.serializeAsset(asset)
     await this.nodeStorage.setItem(this.serverKey(id), bytes)
     lruSet(id, toCoreInlayAsset(asset))
   }
-
   async getItem<T>(id: string): Promise<T | null> {
     const cached = lruGet(id)
     if (cached) return cached as unknown as T
-
     try {
       const buf = await this.nodeStorage.getItem(this.serverKey(id))
       if (!buf || buf.length === 0) return null
@@ -222,14 +176,12 @@ class NodeInlayStorage {
       return null
     }
   }
-
   async removeItem(id: string): Promise<void> {
     try {
       await this.nodeStorage.removeItem(this.serverKey(id))
       lruDelete(id)
     } catch {}
   }
-
   async keys(): Promise<string[]> {
     const allKeys = await this.nodeStorage.keys(INLAY_PREFIX)
     return allKeys.map(k => k.replace(INLAY_PREFIX, ''))
@@ -297,14 +249,12 @@ export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
   if (INLAY_IMAGE_EXTENSIONS.includes(ext as (typeof INLAY_IMAGE_EXTENSIONS)[number])) {
     return await writeInlayImage(new Blob([asBuffer(img.data)], { type: `image/${ext}` }), { name: img.name })
   }
-
   const type = INLAY_AUDIO_EXTENSIONS.includes(ext as (typeof INLAY_AUDIO_EXTENSIONS)[number])
     ? 'audio'
     : INLAY_VIDEO_EXTENSIONS.includes(ext as (typeof INLAY_VIDEO_EXTENSIONS)[number])
       ? 'video'
       : null
   if (!type) return null
-
   const data = new Blob([asBuffer(img.data)], { type: `${type}/${ext}` })
   const id = createEntityId()
   const thumbnailPromise = type === 'video' ? createVideoThumbnail(data).catch(() => null) : null
@@ -416,17 +366,14 @@ export async function listInlayExplorerItems(forceRefresh = false): Promise<Inla
   if (!forceRefresh && _explorerItemsCache && Date.now() - _explorerItemsCacheTime < EXPLORER_CACHE_TTL) {
     return _explorerItemsCache
   }
-
   const ids = await listInlayKeys()
   if (ids.length === 0) {
     _explorerItemsCache = []
     _explorerItemsCacheTime = Date.now()
     return []
   }
-
   const itemMap = await getInlayExplorerItemsBatch(ids)
   const items = ids.map(id => itemMap[id])
-
   _explorerItemsCache = items
   _explorerItemsCacheTime = Date.now()
   return items
@@ -451,12 +398,7 @@ export async function removeInlayAsset(id: string) {
   await getInlayStorage().removeItem(id)
   _explorerItemsCache = null
 }
-
-export type InlayScanResult = {
-  scannedAt: number
-  totalMessages: number
-  refCounts: Record<string, number>
-}
+export type InlayScanResult = { scannedAt: number; totalMessages: number; refCounts: Record<string, number> }
 
 export async function scanInlayReferences(candidates: string[]): Promise<InlayScanResult> {
   return await scanDatabaseContent('inlay', candidates)

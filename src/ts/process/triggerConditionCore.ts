@@ -1,5 +1,4 @@
 export type TriggerConditionLike = Record<string, unknown> & { type?: string }
-
 export type TriggerConditionContext = {
   conditions: TriggerConditionLike[]
   getVar: (key: string) => string
@@ -45,7 +44,6 @@ export function evaluateTriggerConditions(context: TriggerConditionContext): boo
       continue
     }
     if (condition.type !== 'exists') continue
-
     const value = context.render(context.render(condition.value))
     const depth = Math.max(0, Number(condition.depth) || 0)
     // Preserve the browser executor's historical depth=0 behavior: all messages.

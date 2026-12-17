@@ -1,4 +1,4 @@
-import { MCPClientLike } from './internalmcp'
+import { MCPClientLike, textResult, tool } from './internalmcp'
 import type { RPCToolCallContent } from './mcplib'
 
 export class DiceClient extends MCPClientLike {
@@ -10,32 +10,19 @@ export class DiceClient extends MCPClientLike {
   }
   async getToolList() {
     return [
-      {
-        name: 'rollDice',
-        description: 'Roll dice based on the given notation.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            notation: {
-              type: 'string',
-              description: 'The dice notation to roll, e.g., "2d6+3".',
-            },
-          },
-          required: ['notation'],
-        },
-      },
+      tool(
+        'rollDice',
+        'Roll dice based on the given notation.',
+        { notation: { type: 'string', description: 'The dice notation to roll, e.g., "2d6+3".' } },
+        ['notation'],
+      ),
     ]
   }
   async callTool(toolName: string, args: { notation: string }): Promise<RPCToolCallContent[]> {
     if (toolName === 'rollDice') {
       const notation: string = args.notation
       const result = rollDice(notation)
-      return [
-        {
-          type: 'text',
-          text: `Rolled ${notation}: ${result.total} (Details: ${result.details})`,
-        },
-      ]
+      return textResult(`Rolled ${notation}: ${result.total} (Details: ${result.details})`)
     }
     throw new Error(`Unknown tool: ${toolName}`)
   }

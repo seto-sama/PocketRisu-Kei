@@ -18,9 +18,7 @@ describe('automatic main rerolls', () => {
       active -= 1
       return { generated: true, toolExecuted: false, detached: false }
     })
-
     await runAutomaticRerolls(4, reroll)
-
     expect(reroll).toHaveBeenCalledTimes(3)
     expect(maxActive).toBe(1)
   })
@@ -31,9 +29,7 @@ describe('automatic main rerolls', () => {
     { generated: true, toolExecuted: false, detached: true },
   ])('stops after a failed, tool-using, or detached reroll', async result => {
     const reroll = vi.fn(async () => result)
-
     await runAutomaticRerolls(16, reroll)
-
     expect(reroll).toHaveBeenCalledTimes(1)
   })
 })

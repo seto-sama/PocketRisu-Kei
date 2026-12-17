@@ -1,6 +1,5 @@
 // Serialize chat variable writes in call order, yielding between slices for paint and scrolling.
 const SLICE_MS = 8
-
 let queue: Promise<unknown> = Promise.resolve()
 let pending = 0
 let sliceStart = 0

@@ -11,20 +11,16 @@ class FakeWebSocket {
   onerror: (() => void) | null = null
   onclose: (() => void) | null = null
   closed = false
-
   constructor(url: string) {
     this.url = url
     FakeWebSocket.instances.push(this)
   }
-
   emit(event: object): void {
     this.onmessage?.({ data: JSON.stringify(event) })
   }
-
   emitChunk(offset: number, text: string): void {
     this.onmessage?.({ data: encodeJournalChunk(offset, new TextEncoder().encode(text)).buffer })
   }
-
   close(): void {
     if (this.closed) return
     this.closed = true
@@ -56,15 +52,12 @@ describe('openRevenantJournalSocket', () => {
     expect(first.binaryType).toBe('arraybuffer')
     first.emitChunk(0, 'abc')
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('abc')
-
     first.close()
     await vi.advanceTimersByTimeAsync(1)
     const second = FakeWebSocket.instances[1]
     expect(second.url).toContain('offset=3')
-
     second.emitChunk(1, 'bcde')
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('de')
-
     second.emit({ type: 'done' })
     expect((await reader.read()).done).toBe(true)
   })
@@ -113,7 +106,6 @@ describe('openRevenantJournalSocket', () => {
     first.emitChunk(prefix.length, 'ignored after detach')
     await vi.advanceTimersByTimeAsync(30_000)
     expect(FakeWebSocket.instances).toHaveLength(1)
-
     const reader = stream.getReader()
     expect((await reader.read()).value?.length).toBe(prefix.length)
     const second = FakeWebSocket.instances[1]
@@ -134,9 +126,7 @@ describe('openRevenantJournalSocket', () => {
       onDetached,
       onCancelRequested,
     })
-
     await stream.getReader().cancel()
-
     expect(onDetached).toHaveBeenCalledOnce()
     expect(onCancelRequested).not.toHaveBeenCalled()
     expect(FakeWebSocket.instances[0].closed).toBe(true)
@@ -156,7 +146,6 @@ describe('openRevenantJournalSocket', () => {
     })
     const reader = stream.getReader()
     abortController.abort()
-
     await expect(reader.closed).rejects.toMatchObject({ name: 'AbortError' })
     expect(onDetached).toHaveBeenCalledOnce()
     expect(onCancelRequested).toHaveBeenCalledOnce()
@@ -170,14 +159,12 @@ describe('openRevenantJournalSocket', () => {
       onDone,
     })
     const reader = stream.getReader()
-
     FakeWebSocket.instances[0].emit({
       type: 'done',
       status: 'cancelled',
       partial: true,
       finishReason: 'workflow_cancelled',
     })
-
     expect((await reader.read()).done).toBe(true)
     expect(onDone).toHaveBeenCalledOnce()
     expect(onDone).toHaveBeenCalledWith({
@@ -208,11 +195,9 @@ describe('openRevenantJournalSocket', () => {
         status: 'INVALID_ARGUMENT',
       },
     })
-
     socket.emit({ type: 'upstream_headers', status: 400, headers: {} })
     socket.emitChunk(0, body)
     socket.emit({ type: 'done', status: 'failed', finishReason: 'upstream_http_error' })
-
     expect(responseStatus).toBe(400)
     expect(await bodyPromise).toBe(body)
     expect(onFatal).not.toHaveBeenCalled()
@@ -227,10 +212,8 @@ describe('openRevenantJournalSocket', () => {
     })
     const bodyPromise = new Response(stream).text()
     const socket = FakeWebSocket.instances[0]
-
     socket.emit({ type: 'upstream_headers', status: 400, headers: {} })
     socket.emit({ type: 'error', status: 504, message: 'provider body interrupted' })
-
     await expect(bodyPromise).rejects.toThrow('provider body interrupted')
     expect(onFatal).toHaveBeenCalledOnce()
   })

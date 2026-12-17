@@ -40,7 +40,6 @@ export function decodeJournalChunk(message: Uint8Array) {
   }
   return { offset: metadata.offset as number, bytes }
 }
-
 export type RevenantControlEvent =
   | { type: 'job_accepted'; jobId: string }
   | { type: 'provider_started'; startedAt: number }
@@ -56,9 +55,7 @@ export interface RevenantDoneEvent extends RevenantGenerationTerminal {
 export function parseRevenantControlEvent(raw: string): RevenantControlEvent | null {
   try {
     const parsed = JSON.parse(raw) as RevenantControlEvent
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.type !== 'string') {
-      return null
-    }
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.type !== 'string') return null
     switch (parsed.type) {
       case 'job_accepted':
       case 'provider_started':

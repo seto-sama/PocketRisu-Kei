@@ -31,9 +31,7 @@ export function ensureRequestGenerationId(
 export function getRequestStatusNavigationId(arg: RequestDataArgumentExtended): string | undefined {
   if (arg.chatId) return arg.chatId
   const operation = arg.revenantOperationContext
-  if (operation?.kind === 'translation' && operation.target?.messageChatId) {
-    return operation.target.messageChatId
-  }
+  if (operation?.kind === 'translation' && operation.target?.messageChatId) return operation.target.messageChatId
   return arg.revenantRoomId
 }
 
@@ -52,7 +50,6 @@ export function buildGenerationRequest(
 
   // Message ids let main jobs recover into chat; auxiliary jobs use their own recovery path.
   const chatId = ensureRequestGenerationId(arg)
-
   const activeChat = arg.currentChar?.chats?.[getChatPage(arg.currentChar)]
   const characterId = arg.currentChar?.chaId
   const roomId = arg.revenantRoomId ?? activeChat?.id

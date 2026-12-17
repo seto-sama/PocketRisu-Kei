@@ -31,13 +31,8 @@ export function buildRerollSwipeMetadata(message: Message, next: MessageSwipeMet
   const existing = Array.isArray(message.swipeMetadata)
     ? structuredClone(message.swipeMetadata.slice(0, swipeCount))
     : []
-
   while (existing.length < swipeCount) existing.push({})
-
-  if (!message.swipeMetadata) {
-    existing[swipeCount - 1] = metadataFromMessage(message)
-  }
-
+  if (!message.swipeMetadata) existing[swipeCount - 1] = metadataFromMessage(message)
   existing.push(structuredClone(next))
   return existing
 }
@@ -71,10 +66,7 @@ export function ensureGenerationMessageTarget(
   options: GenerationMessageTargetOptions,
 ): { message: Message; index: number } {
   const existingIndex = chat.message.findIndex(message => message?.chatId === options.messageChatId)
-  if (existingIndex >= 0) {
-    return { message: chat.message[existingIndex], index: existingIndex }
-  }
-
+  if (existingIndex >= 0) return { message: chat.message[existingIndex], index: existingIndex }
   let placeholder: Message
   let insertIndex = chat.message.length
   if (options.rerollSnapshot) {
@@ -113,6 +105,5 @@ export function ensureGenerationMessageTarget(
     }
     chat.message.push(placeholder)
   }
-
   return { message: placeholder, index: insertIndex }
 }

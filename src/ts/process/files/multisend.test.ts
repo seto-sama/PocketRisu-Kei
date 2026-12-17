@@ -31,7 +31,6 @@ vi.mock('src/ts/process/memory/hypamemory', () => ({
       await state.addTextGate
       state.indexReady = true
     }
-
     async similaritySearch() {
       if (!state.indexReady) throw new Error('Search started before indexing finished')
       return state.matches
@@ -102,16 +101,13 @@ describe('postChatFile', () => {
   ])('waits for indexing and returns the matching context for $name', async ({ name, source, expectedTexts }) => {
     const gate = deferred()
     state.addTextGate = gate.promise
-
     const resultPromise = postChatFile({ name, data: new TextEncoder().encode(source) })
     const observedResult = resultPromise.then(
       value => ({ value }),
       error => ({ error }),
     )
-
     await expect.poll(() => state.addedTexts).toEqual(expectedTexts)
     gate.resolve()
-
     const outcome = await observedResult
     if ('error' in outcome) throw outcome.error
     const [result] = outcome.value
@@ -128,9 +124,7 @@ describe('postChatFile', () => {
       ...Array.from({ length: 105 }, (_, i) => `# comment ${i + 1}`),
       finalLine,
     ].join('\n')
-
     await postChatFile({ name: 'messages.po', data: new TextEncoder().encode(source) })
-
     const [filename, translated] = state.downloadFile.mock.lastCall ?? []
     expect(filename).toBe('translated.po')
     expect(translated).toContain(finalLine)

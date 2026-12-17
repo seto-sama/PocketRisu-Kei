@@ -7,7 +7,6 @@ interface LorebookPromptCandidate {
   priority: number
   order: number
 }
-
 type BudgetedLorebookPrompt<T extends LorebookPromptCandidate> = T & {
   tokens: number
 }
@@ -29,15 +28,12 @@ export async function selectLorebookPromptsWithinBudget<T extends LorebookPrompt
   const prioritized = [...candidates].sort((a, b) => b.priority - a.priority)
   const selected: BudgetedLorebookPrompt<T>[] = []
   let usedTokens = 0
-
   for (const candidate of prioritized) {
     const tokens = await countLorebookPromptTokens(candidate.prompt, char)
-
     if (usedTokens + tokens <= tokenBudget) {
       usedTokens += tokens
       selected.push({ ...candidate, tokens })
     }
   }
-
   return selected.sort((a, b) => b.order - a.order)
 }

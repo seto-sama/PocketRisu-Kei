@@ -13,7 +13,6 @@ export function formatPresetMessages(
   preserveResponseIds: ReadonlySet<string> = new Set(),
 ) {
   let systemPrompt: OpenAIChat | null = null
-
   if (behavior.foldSystemPrompt) {
     if (behavior.keepFirstSystemPrompt) {
       while (formated.length > 0 && formated[0].role === 'system') {
@@ -26,7 +25,6 @@ export function formatPresetMessages(
         formated = formated.slice(1)
       }
     }
-
     for (let i = 0; i < formated.length; i++) {
       if (formated[i].role === 'system') {
         if (db.systemContentReplacement) {
@@ -36,7 +34,6 @@ export function formatPresetMessages(
       }
     }
   }
-
   if (behavior.alternateRole) {
     const newFormated: OpenAIChat[] = []
     for (let i = 0; i < formated.length; i++) {
@@ -45,7 +42,6 @@ export function formatPresetMessages(
         newFormated.push(m)
         continue
       }
-
       const previous = newFormated[newFormated.length - 1]
       const previousResponseId = getPromptResponseId(previous)
       const responseId = getPromptResponseId(m)
@@ -54,27 +50,17 @@ export function formatPresetMessages(
         (preserveResponseIds.has(previousResponseId) || preserveResponseIds.has(responseId))
       if (previous.role === m.role && !separateResponses) {
         newFormated[newFormated.length - 1].content += '\n' + m.content
-
         if (m.multimodals) {
-          if (!newFormated[newFormated.length - 1].multimodals) {
-            newFormated[newFormated.length - 1].multimodals = []
-          }
+          if (!newFormated[newFormated.length - 1].multimodals) newFormated[newFormated.length - 1].multimodals = []
           newFormated[newFormated.length - 1].multimodals.push(...m.multimodals)
         }
-
         if (m.thoughts) {
-          if (!newFormated[newFormated.length - 1].thoughts) {
-            newFormated[newFormated.length - 1].thoughts = []
-          }
+          if (!newFormated[newFormated.length - 1].thoughts) newFormated[newFormated.length - 1].thoughts = []
           newFormated[newFormated.length - 1].thoughts.push(...m.thoughts)
         }
-
         if (m.cachePoint) {
-          if (!newFormated[newFormated.length - 1].cachePoint) {
-            newFormated[newFormated.length - 1].cachePoint = true
-          }
+          if (!newFormated[newFormated.length - 1].cachePoint) newFormated[newFormated.length - 1].cachePoint = true
         }
-
         continue
       } else {
         newFormated.push(m)
@@ -82,19 +68,9 @@ export function formatPresetMessages(
     }
     formated = newFormated
   }
-
   if (behavior.startWithUserInput) {
-    if (formated.length === 0 || formated[0].role !== 'user') {
-      formated.unshift({
-        role: 'user',
-        content: ' ',
-      })
-    }
+    if (formated.length === 0 || formated[0].role !== 'user') formated.unshift({ role: 'user', content: ' ' })
   }
-
-  if (systemPrompt) {
-    formated.unshift(systemPrompt)
-  }
-
+  if (systemPrompt) formated.unshift(systemPrompt)
   return formated
 }

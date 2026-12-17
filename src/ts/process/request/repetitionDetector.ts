@@ -27,7 +27,6 @@ function normalizeUnit(value: string): string {
 
 function splitSnapshotChannels(snapshot: string): Array<[suffix: string, text: string]> {
   if (!snapshot.startsWith(THOUGHTS_OPEN)) return [['output', snapshot]]
-
   const closeAt = snapshot.indexOf(THOUGHTS_CLOSE, THOUGHTS_OPEN.length)
   if (closeAt < 0) return [['output', snapshot]]
   return [
@@ -42,22 +41,18 @@ export class OutputRepetitionDetector {
   private pending = ''
   private units: string[] = []
   private readonly repeatLimit: number
-
   constructor(repeatLimit: number) {
     this.repeatLimit = repeatLimit
   }
-
   update(snapshot: string): RepetitionMatch | null {
     if (!snapshot.startsWith(this.snapshot)) {
       this.snapshot = ''
       this.pending = ''
       this.units = []
     }
-
     const appended = snapshot.slice(this.snapshot.length)
     this.snapshot = snapshot
     this.pending += appended
-
     let unitStart = 0
     let completedUnit = false
     for (let i = 0; i < this.pending.length; i += 1) {
@@ -79,11 +74,9 @@ export class OutputRepetitionDetector {
     // A suffix can only become repetitive once another unit completes.
     return completedUnit ? this.findRepeatedSuffix() : null
   }
-
   private findRepeatedSuffix(): RepetitionMatch | null {
     const copies = Math.max(1, Math.floor(this.repeatLimit)) + 1
     const maxBlockSize = Math.floor(this.units.length / copies)
-
     for (let blockSize = 1; blockSize <= maxBlockSize; blockSize += 1) {
       const blockStart = this.units.length - blockSize
       let matches = true
@@ -110,7 +103,6 @@ export function cancelOnOutputRepetition<T extends Record<string, string>>(
 ): ReadableStream<T> {
   const detectors = new Map<string, OutputRepetitionDetector>()
   let reader: ReadableStreamDefaultReader<T> | undefined
-
   return new ReadableStream<T>({
     start() {
       reader = source.getReader()
@@ -124,7 +116,6 @@ export function cancelOnOutputRepetition<T extends Record<string, string>>(
           controller.close()
           return
         }
-
         controller.enqueue(next.value)
         const repeated = Object.entries(next.value).some(([key, snapshot]) =>
           splitSnapshotChannels(snapshot).some(([suffix, text]) => {
@@ -138,7 +129,6 @@ export function cancelOnOutputRepetition<T extends Record<string, string>>(
           }),
         )
         if (!repeated) return
-
         try {
           onDetected?.()
         } catch (error) {

@@ -29,20 +29,14 @@ export type {
   RevenantOperationContext,
   RevenantTranslationOperation,
 } from './operations'
-
 export type ModelModeExtended = 'model' | 'submodel' | 'memory' | 'otherAx' | 'translate'
-
 export type RevenantJobStatus =
   'queued' | 'generating' | 'generated' | 'cancelled' | 'interrupted' | 'failed_partial' | 'failed'
-
 export type RevenantWorkflowStatus = 'active' | 'completed' | 'cancelled' | 'failed'
-
 export type RevenantWorkflowStepStatus =
   'pending' | 'running' | 'waiting_client' | 'waiting_job' | 'output_ready' | 'completed' | 'skipped' | 'failed'
-
 export type RevenantWorkflowRecoveryPolicy =
   'resume' | 'replay_output' | 'at_least_once' | 'foreground_restart' | 'skip'
-
 export interface RevenantWorkflowPlanStep {
   key: string
   kind: string
@@ -50,7 +44,6 @@ export interface RevenantWorkflowPlanStep {
   status?: Extract<RevenantWorkflowStepStatus, 'pending' | 'completed' | 'skipped'>
   metadata?: Record<string, unknown>
 }
-
 export interface RevenantWorkflowStep extends Omit<RevenantWorkflowPlanStep, 'status'> {
   order: number
   status: RevenantWorkflowStepStatus
@@ -60,7 +53,6 @@ export interface RevenantWorkflowStep extends Omit<RevenantWorkflowPlanStep, 'st
   updatedAt: number
   executions: RevenantWorkflowStepExecution[]
 }
-
 export interface RevenantWorkflowStepExecution {
   executionId: string
   workflowId: string
@@ -71,20 +63,17 @@ export interface RevenantWorkflowStepExecution {
   updatedAt: number
   completedAt?: number
 }
-
 export interface RevenantClientAction {
   schemaVersion: 1
   actionId: string
   kind: string
   payload: Record<string, unknown>
 }
-
 export interface RevenantClientActionClaim {
   clientId: string
   claimedAt: number
   expiresAt: number
 }
-
 export interface RevenantWorkflow {
   workflowId: string
   characterId: string
@@ -97,7 +86,6 @@ export interface RevenantWorkflow {
   updatedAt: number
   completedAt?: number
 }
-
 export type RevenantWorkflowRequestJob = Pick<
   RecoverableAuxiliaryJob,
   | 'jobId'
@@ -110,9 +98,7 @@ export type RevenantWorkflowRequestJob = Pick<
   | 'dispatchedAt'
   | 'completedAt'
   | 'error'
-> & {
-  jobType: 'model' | RecoverableAuxiliaryJob['jobType']
-}
+> & { jobType: 'model' | RecoverableAuxiliaryJob['jobType'] }
 
 export interface RevenantWorkflowRequestStatus {
   workflowId: string
@@ -120,7 +106,6 @@ export interface RevenantWorkflowRequestStatus {
   status: RevenantWorkflowStatus
   jobs: RevenantWorkflowRequestJob[]
 }
-
 export interface RevenantPostprocessDatabaseSnapshot {
   presetRegex: customscript[]
   templateDefaultVariables: string
@@ -135,12 +120,10 @@ export interface RevenantPostprocessDatabaseSnapshot {
   ttsEnabled: boolean
   ttsAutoSpeech: boolean
 }
-
 export interface RevenantProviderSnapshot {
   backend: 'http' | 'plugin' | 'echo'
   modelPreset: unknown
 }
-
 export interface RevenantPostprocessRecipe {
   schemaVersion: 1
   messageChatId: string
@@ -158,35 +141,23 @@ export interface RevenantPostprocessRecipe {
   /** Plugin edit handlers exist only in the browser, so the server must delegate them. */
   pluginEditOutput?: boolean
 }
-
 export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRecipe, 'chat' | 'character'> {
   character: Omit<character, 'chats'>
   /** RFC 6902 changes from the restored input chat to the postprocess chat. */
-  chatPatch: Array<{
-    op: 'add' | 'remove' | 'replace'
-    path: string
-    value?: unknown
-  }>
+  chatPatch: Array<{ op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }>
 }
-
 export interface RevenantWorkflowInputCommit {
   schemaVersion: 1
   baseEtag: string
   metadata: ChatStub
   changes: DeltaPatch['changes']
 }
-
 export interface RevenantPostprocessMutationPatch {
   character?: Partial<
     Pick<character, 'name' | 'desc' | 'firstMessage' | 'backgroundHTML' | 'replaceGlobalNote' | 'globalLore'>
   >
-  database?: {
-    personaPrompt?: string
-    personas?: unknown[]
-    globalChatVariables?: Record<string, string>
-  }
+  database?: { personaPrompt?: string; personas?: unknown[]; globalChatVariables?: Record<string, string> }
 }
-
 export interface RevenantChatWorkflowContext {
   schemaVersion: 1
   kind: 'chat-generation'
@@ -194,17 +165,13 @@ export interface RevenantChatWorkflowContext {
   inputCommit: RevenantWorkflowInputCommit
   postprocess: RevenantPostprocessSnapshot
 }
-
 export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
   schemaVersion: 1
   kind: 'image-generation'
   comfyBridgeId: string
   operationId: string
   messageId: string
-  target: {
-    characterId: string
-    roomId: string
-  }
+  target: { characterId: string; roomId: string }
   prompt: string
   negativePrompt: string
   seed?: number
@@ -212,7 +179,6 @@ export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
   label: string
   projection?: 'append' | 'reroll' | 'return'
 }
-
 export type RevenantWorkflowContext =
   | RevenantChatWorkflowContext
   | RevenantImageWorkflowContext
@@ -232,7 +198,6 @@ export interface RevenantWorkflowExecution<TResult = unknown> {
 export function isRevenantJobActive(status: string): boolean {
   return status === 'queued' || status === 'generating'
 }
-
 export interface RevenantProviderJobSpec {
   chatId: string
   jobType: ModelModeExtended
@@ -247,61 +212,49 @@ export interface RevenantProviderJobSpec {
   usageModelId?: string
   usageServiceTier?: 'batch'
 }
-
 export interface RevenantWorkflowExecutionRef {
   workflowId: string
   stepKey: string
   executionId: string
   dependency?: RevenantWorkflowDependency
-  clientAction?: {
-    parentStepKey: string
-    actionId: string
-  }
+  clientAction?: { parentStepKey: string; actionId: string }
 }
 
 /** Browser-only observation hooks; never serialized as provider job state. */
 export type RevenantJobCreatedHandler = (jobId: string, createdAt: number) => void
-
 export interface RevenantGenerationLifecycle {
   onJobCreated?: RevenantJobCreatedHandler
   onJobRegistrationUnavailable?: (error?: unknown) => void
   onProviderStarted?: (startedAt: number) => void
   onTerminal?: (terminal: RevenantGenerationTerminal) => void
 }
-
 export interface RevenantGenerationTerminal {
   status?: Extract<RevenantJobStatus, 'generated' | 'cancelled' | 'interrupted' | 'failed_partial' | 'failed'>
   partial?: boolean
   finishReason?: string
 }
-
 export interface RevenantGenerationRequest {
   job: RevenantProviderJobSpec
   workflow?: RevenantWorkflowExecutionRef
   lifecycle?: RevenantGenerationLifecycle
 }
-
 export interface RevenantDispatchPolicy {
   maxConcurrent: number
 }
-
 export interface RevenantWorkflowDependency {
   kind: 'hypav3-selection'
   placeholder: string
 }
-
 export interface RevenantRerollSnapshot {
   targetMessage: Message
   targetIndex: number
   trailingMessages: Message[]
 }
-
 export interface RevenantGenerationMetadata {
   generationInfo?: unknown
   promptInfo?: unknown
   rerollSnapshot?: RevenantRerollSnapshot
 }
-
 export interface RecoverableGenerationJob {
   jobId: string
   chatId: string
@@ -326,7 +279,6 @@ export interface RecoverableGenerationJob {
   completedAt?: number
   materializedAt?: number
 }
-
 export interface RecoverableAuxiliaryJob {
   generationInfo?: MessageGenerationInfo
   jobId: string
@@ -352,7 +304,6 @@ export interface RecoverableAuxiliaryJob {
   completedAt?: number
   materializedAt?: number
 }
-
 export interface RevenantNormalizedProjection {
   // Tool output is finalized at the shared request boundary; other projections are
   // rebuildable views of the append-only provider journal.

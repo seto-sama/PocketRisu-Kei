@@ -54,9 +54,7 @@ describe('revenantTerminalRequestOutcome', () => {
       },
     }
     const lifecycle = bindRevenantTerminalOutcome(target)
-
     target.onRevenantTerminal({ status: 'cancelled' } as any)
-
     expect(observed).toBe('cancelled')
     expect(cancel).toHaveBeenCalledOnce()
     expect(lifecycle.resolve('done')).toBe('aborted')
@@ -72,9 +70,7 @@ describe('revenantTerminalRequestOutcome', () => {
       label: 'model',
       startedAt: 10,
     })
-
     finishRevenantJobRequestStatus('job-1', { status: 'generated' }, undefined, { responseTokens: 17 })
-
     expect(requestStatuses.get('message-1')).toMatchObject({
       phase: 'done',
       label: 'model',
@@ -89,7 +85,6 @@ describe('revenantTerminalRequestOutcome', () => {
       outcome: 'done',
       endedAt: 20,
     })
-
     registerRevenantRequestStatus({
       jobId: 'job-fast',
       statusId: 'message-fast',
@@ -98,7 +93,6 @@ describe('revenantTerminalRequestOutcome', () => {
       kind: 'main',
       startedAt: 10,
     })
-
     expect(requestStatuses.get('message-fast')).toMatchObject({
       phase: 'done',
       endedAt: 20,

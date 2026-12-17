@@ -20,7 +20,6 @@ describe('prompt assembler', () => {
     assembler.push([message('rules', { role: 'system' })], main)
     assembler.push([message('note', { role: 'system' }), message(' ')], note)
     assembler.push([message('summary', { role: 'system', memo: 'hypaMemory' })], note)
-
     expect(assembler.messages.map(chat => chat.content)).toEqual(['rules\n\nnote', 'summary'])
     expect(assembler.sources?.get(assembler.messages[0])).toEqual([main, note])
   })
@@ -30,7 +29,6 @@ describe('prompt assembler', () => {
     const turns = [message('a'), message('b', { role: 'assistant' }), message('c'), message('d')]
     assembler.push(turns)
     assembler.markCachePoints(2, chat => chat.role === 'user')
-
     expect(assembler.messages.map(chat => !!chat.cachePoint)).toEqual([false, false, true, true])
     expect(turns.some(chat => chat.cachePoint)).toBe(false)
   })

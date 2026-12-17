@@ -47,13 +47,11 @@ describe('generation variable conflict action', () => {
       } as unknown as RevenantWorkflow
       mocks.claim.mockResolvedValue({ action })
       mocks.resolve.mockResolvedValue(true)
-
       const pending = serviceRevenantClientActions(workflow, {} as character)
       await expect.poll(() => saveConflictState.current).not.toBeNull()
       const dialog = saveConflictState.current!
       expect(dialog.items[0].blocks[0]).toMatchObject({ local: { text: '13' }, server: { text: '20' } })
       dialog.complete(choices)
-
       await expect(pending).resolves.toBe(true)
       expect(mocks.resolve).toHaveBeenCalledWith('workflow-1', 'message.materialize', action.actionId, choices)
     },
@@ -75,9 +73,7 @@ it('uses a replayed Lua alertInput default in the shared prompt', async () => {
   mocks.claim.mockResolvedValue({ action })
   mocks.alertInput.mockResolvedValue('Typed name')
   mocks.resolve.mockResolvedValue(true)
-
   await expect(serviceRevenantClientActions(workflow, {} as character)).resolves.toBe(true)
-
   expect(mocks.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
   expect(mocks.resolve).toHaveBeenCalledWith('workflow-input', 'output.transform', action.actionId, 'Typed name')
 })

@@ -32,7 +32,6 @@ describe('lorebook prompt preparation', () => {
       7,
       char,
     )
-
     expect(selected.map(({ id, tokens }) => ({ id, tokens }))).toEqual([
       { id: 'fits', tokens: 3 },
       { id: 'hidden', tokens: 4 },
@@ -48,7 +47,6 @@ describe('lorebook prompt preparation', () => {
       3,
       char,
     )
-
     expect(selected.map(({ id }) => id)).toEqual(['empty', 'full'])
   })
 })

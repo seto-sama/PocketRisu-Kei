@@ -14,7 +14,6 @@ interface ComfyHistoryItem {
 
 const HANDLE_KEY = 'risu-comfy-bridge-handles'
 const MAX_STORED_HANDLES = 32
-
 export interface ComfyBridgeJobStatus {
   provider?: string
   status?: 'queued' | 'waiting_client' | 'generating' | 'completed' | 'failed' | 'interrupted'
@@ -22,7 +21,6 @@ export interface ComfyBridgeJobStatus {
   bridgeId?: string
   providerHandle?: { promptId: string; clientId: string }
 }
-
 type StoredHandle = { promptId: string; clientId: string }
 const running = new Map<string, Promise<void>>()
 function readHandles(): Record<string, StoredHandle> {
@@ -48,12 +46,7 @@ function writeHandle(jobId: string, handle?: StoredHandle): void {
 
 async function directFetch(
   url: URL,
-  init: {
-    method: 'GET' | 'POST'
-    body?: string
-    headers?: Record<string, string>
-    requestTimeoutMs?: number
-  },
+  init: { method: 'GET' | 'POST'; body?: string; headers?: Record<string, string>; requestTimeoutMs?: number },
 ): Promise<Response> {
   const controller = new AbortController()
   const timer = init.requestTimeoutMs ? setTimeout(() => controller.abort(), init.requestTimeoutMs) : undefined
@@ -201,9 +194,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
     )
     if (!response.ok) throw new Error(`ComfyUI image download failed: ${response.status}`)
     const bytes = new Uint8Array(await response.arrayBuffer())
-    if (!bytes.length || bytes.length > MAX_IMAGE_RESULT_BYTES) {
-      throw new Error('ComfyUI image result is too large')
-    }
+    if (!bytes.length || bytes.length > MAX_IMAGE_RESULT_BYTES) throw new Error('ComfyUI image result is too large')
     const contentType = response.headers.get('content-type') || ''
     const resultFormat = contentType.includes('webp') ? 'webp' : contentType.includes('jpeg') ? 'jpeg' : 'png'
     await nodeMutation(

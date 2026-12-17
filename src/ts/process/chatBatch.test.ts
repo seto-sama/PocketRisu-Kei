@@ -66,14 +66,11 @@ it('shares sequential sending between clear-mode commands and autopilot across n
     state.selected = 1
     return result
   })
-
   await processMultiCommand('/multisend clear|||first|||second | /echo done')
-
   expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual(['second', 'reply:second'])
   expect(state.db.characters[1].chats[0].message).toEqual([])
   expect(state.alertNormal).toHaveBeenCalledWith('done')
   expect(chatProcessState.busy).toBe(false)
-
   await sendChatBatch(['third', 'fourth'])
   expect(state.db.characters[1].chats[0].message.map(message => message.data)).toEqual([
     'third',
@@ -89,11 +86,9 @@ it('stops a failed batch and releases generation state for the next batch', asyn
     chatProcessState.busy = true
     throw new Error('synthetic generation failure')
   })
-
   await expect(processMultiCommand('/multisend first|||unsent')).rejects.toThrow('synthetic generation failure')
   expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual(['first'])
   expect(chatProcessState.busy).toBe(false)
-
   await sendChatBatch(['retry'])
   expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual([
     'first',

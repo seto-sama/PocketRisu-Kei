@@ -1,3 +1,4 @@
+import { streamFromChunks } from '../../__testStream'
 import type { RequestDataArgumentExtended } from './request'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { OpenAIChat } from '../index.svelte'
@@ -63,7 +64,6 @@ describe('chat message payload filtering', () => {
       { role: 'assistant', content: '' },
       { role: 'user', content: 'question' },
     ]
-
     expect(removeEmptyChatMessages(messages)).toEqual([
       { role: 'system', content: 'instructions' },
       { role: 'user', content: 'question' },
@@ -81,30 +81,19 @@ describe('chat message payload filtering', () => {
   })
 })
 
-// Chunks are cumulative, so draining returns the last first-key value.
-
-function streamOf(chunks: Array<{ [key: string]: string }>): ReadableStream<{ [key: string]: string }> {
-  return new ReadableStream({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk)
-      controller.close()
-    },
-  })
-}
-
 describe('collectStreamingText', () => {
   test('returns the last chunk because chunks are cumulative, not deltas', async () => {
-    const stream = streamOf([{ '0': 'He' }, { '0': 'Hello' }, { '0': 'Hello world' }])
+    const stream = streamFromChunks([{ '0': 'He' }, { '0': 'Hello' }, { '0': 'Hello world' }])
     expect(await collectStreamingText(stream)).toBe('Hello world')
   })
 
   test('reads the first key only (multiGen sidecar indices are ignored)', async () => {
-    const stream = streamOf([{ '0': 'main', '1': 'second' }])
+    const stream = streamFromChunks([{ '0': 'main', '1': 'second' }])
     expect(await collectStreamingText(stream)).toBe('main')
   })
 
   test('returns empty string for an empty stream', async () => {
-    const stream = streamOf([])
+    const stream = streamFromChunks([])
     expect(await collectStreamingText(stream)).toBe('')
   })
 })
@@ -117,9 +106,7 @@ describe('buildGenerationRequest', () => {
       mode: 'memory' as const,
       revenantRequestId: undefined as string | undefined,
     }
-
     const request = buildGenerationRequest(arg)
-
     expect(request?.job.chatId).toMatch(/^aux-/)
     expect(ensureRequestGenerationId(arg)).toBe(request?.job.chatId)
     expect(buildGenerationRequest(arg)?.job.chatId).toBe(request?.job.chatId)
@@ -135,9 +122,7 @@ describe('buildGenerationRequest', () => {
         chats: [{ id: 'submitted-room', message: [] }],
       },
     } as RequestDataArgumentExtended
-
     buildGenerationRequest(arg)
-
     expect(arg.revenantRoomId).toBe('submitted-room')
     expect(getRequestStatusNavigationId(arg)).toBe('submitted-room')
   })
@@ -170,7 +155,6 @@ describe('buildGenerationRequest', () => {
     const onJobRegistrationUnavailable = vi.fn()
     const onProviderStarted = vi.fn()
     const onTerminal = vi.fn()
-
     const request = buildGenerationRequest({
       formated: [],
       bias: {},
@@ -181,7 +165,6 @@ describe('buildGenerationRequest', () => {
       onRevenantProviderStarted: onProviderStarted,
       onRevenantTerminal: onTerminal,
     })
-
     expect(request?.lifecycle?.onJobCreated).toBe(onJobCreated)
     expect(request?.lifecycle?.onJobRegistrationUnavailable).toBe(onJobRegistrationUnavailable)
     expect(request?.lifecycle?.onProviderStarted).toBe(onProviderStarted)
@@ -191,22 +174,21 @@ describe('buildGenerationRequest', () => {
     expect(request?.workflow).toBeUndefined()
   })
 
-  test('reuses one step execution id across every provider round', () => {
-    workflowState.workflow = { workflowId: 'workflow-1' }
-    const arg = {
+  function modelRequest(overrides: Partial<RequestDataArgumentExtended> = {}): RequestDataArgumentExtended {
+    return {
       formated: [],
       bias: {},
-      mode: 'model' as const,
-      chatId: 'message-1',
-      currentChar: {
-        chaId: 'character-1',
-        chats: [{ id: 'room-1', message: [] }],
-      },
+      mode: 'model',
+      currentChar: { chaId: 'character-1', chats: [{ id: 'room-1', message: [] }] },
+      ...overrides,
     } as RequestDataArgumentExtended
+  }
 
+  test('reuses one step execution id across every provider round', () => {
+    workflowState.workflow = { workflowId: 'workflow-1' }
+    const arg = modelRequest({ chatId: 'message-1' })
     const first = buildGenerationRequest(arg)
     const second = buildGenerationRequest(arg)
-
     expect(first?.workflow).toMatchObject({
       workflowId: 'workflow-1',
       stepKey: 'model.main',
@@ -217,22 +199,10 @@ describe('buildGenerationRequest', () => {
 
   test('keeps explicitly captured workflow ownership after local cancellation', () => {
     workflowState.workflow = undefined
-    const request = buildGenerationRequest({
-      formated: [],
-      bias: {},
-      mode: 'model',
-      chatId: 'message-1',
-      currentChar: {
-        chaId: 'character-1',
-        chats: [{ id: 'room-1', message: [] }],
-      },
-      revenantWorkflowId: 'submitted-workflow',
-    } as RequestDataArgumentExtended)
-
-    expect(request?.workflow).toMatchObject({
-      workflowId: 'submitted-workflow',
-      stepKey: 'model.main',
-    })
+    const request = buildGenerationRequest(
+      modelRequest({ chatId: 'message-1', revenantWorkflowId: 'submitted-workflow' }),
+    )
+    expect(request?.workflow).toMatchObject({ workflowId: 'submitted-workflow', stepKey: 'model.main' })
   })
 
   test('keeps main generation ownership on the submitted room after navigation', () => {
@@ -252,71 +222,41 @@ describe('buildGenerationRequest', () => {
       currentChar,
       revenantRoomId: 'submitted-room',
     } as RequestDataArgumentExtended)
-
-    expect(request?.job).toMatchObject({
-      characterId: 'character-navigation-test',
-      roomId: 'submitted-room',
-    })
+    expect(request?.job).toMatchObject({ characterId: 'character-navigation-test', roomId: 'submitted-room' })
   })
 
-  test('links a delegated client action to its parent step', () => {
-    workflowState.workflow = { workflowId: 'workflow-1' }
-    const request = buildGenerationRequest({
-      formated: [],
-      bias: {},
-      mode: 'model',
-      currentChar: {
-        chaId: 'character-1',
-        chats: [{ id: 'room-1', message: [] }],
-      },
-      revenantClientAction: {
-        workflowId: 'workflow-1',
-        parentStepKey: 'trigger.output',
-        actionId: 'trigger.0.provider.llm',
-        executionId: 'action-execution-1',
-      },
-    } as RequestDataArgumentExtended)
-
-    expect(request?.workflow).toEqual({
-      workflowId: 'workflow-1',
+  test.each([
+    {
+      parentStepKey: 'trigger.output',
+      actionId: 'trigger.0.provider.llm',
       stepKey: 'client-action:trigger.0.provider.llm',
-      executionId: 'action-execution-1',
-      clientAction: {
-        parentStepKey: 'trigger.output',
-        actionId: 'trigger.0.provider.llm',
-      },
-    })
-  })
-
-  test('links a delegated main plugin dispatch to model.main', () => {
+    },
+    {
+      parentStepKey: 'model.dispatch',
+      actionId: 'model.dispatch.plugin',
+      stepKey: 'model.main',
+      jobStepKey: 'model.main',
+    },
+  ])('links $actionId to $stepKey', ({ parentStepKey, actionId, stepKey, jobStepKey }) => {
     workflowState.workflow = { workflowId: 'workflow-1' }
-    const request = buildGenerationRequest({
-      formated: [],
-      bias: {},
-      mode: 'model',
-      chatId: 'message-1',
-      currentChar: {
-        chaId: 'character-1',
-        chats: [{ id: 'room-1', message: [] }],
-      },
-      revenantClientAction: {
-        workflowId: 'workflow-1',
-        parentStepKey: 'model.dispatch',
-        actionId: 'model.dispatch.plugin',
-        executionId: 'action-execution-1',
-        jobStepKey: 'model.main',
-      },
-    } as RequestDataArgumentExtended)
-
-    expect(request?.job.jobType).toBe('model')
+    const request = buildGenerationRequest(
+      modelRequest({
+        chatId: jobStepKey ? 'message-1' : undefined,
+        revenantClientAction: {
+          workflowId: 'workflow-1',
+          parentStepKey,
+          actionId,
+          executionId: 'action-execution-1',
+          jobStepKey,
+        },
+      }),
+    )
+    if (jobStepKey) expect(request?.job.jobType).toBe('model')
     expect(request?.workflow).toEqual({
       workflowId: 'workflow-1',
-      stepKey: 'model.main',
+      stepKey,
       executionId: 'action-execution-1',
-      clientAction: {
-        parentStepKey: 'model.dispatch',
-        actionId: 'model.dispatch.plugin',
-      },
+      clientAction: { parentStepKey, actionId },
     })
   })
 })

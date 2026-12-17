@@ -21,34 +21,21 @@ export class CustomPluginMCPClient extends MCPClientLike {
     this.#getToolList = arg.getToolList
     this.#callTool = arg.callTool
   }
-
   async getToolList() {
     return await this.#getToolList()
   }
-
   async callTool(toolName: string, args: unknown) {
     return await this.#callTool(toolName, args)
   }
 }
 
 export async function registerMCPModule(
-  arg: {
-    identifier: string
-    name: string
-    version: string
-    description: string
-  },
+  arg: { identifier: string; name: string; version: string; description: string },
   getToolList: () => Promise<MCPTool[]>,
   callTool: (toolName: string, content: unknown) => Promise<RPCToolCallContent[]>,
 ) {
-  if (!arg.identifier.startsWith('plugin:')) {
-    throw new Error(`MCP module identifier must start with 'plugin:'.`)
-  }
-  const client = new CustomPluginMCPClient({
-    ...arg,
-    getToolList,
-    callTool,
-  })
+  if (!arg.identifier.startsWith('plugin:')) throw new Error(`MCP module identifier must start with 'plugin:'.`)
+  const client = new CustomPluginMCPClient({ ...arg, getToolList, callTool })
   registeredCustomPluginMCPs.set(arg.identifier, client)
 }
 

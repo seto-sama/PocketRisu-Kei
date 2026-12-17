@@ -4,13 +4,9 @@ import type { RisuModule } from './modules'
 
 export function clearCharacterModuleConnections(db: Pick<Database, 'characters'>, moduleId: string): void {
   for (const char of db.characters) {
-    if (char.modules?.includes(moduleId)) {
-      char.modules = char.modules.filter(id => id !== moduleId)
-    }
+    if (char.modules?.includes(moduleId)) char.modules = char.modules.filter(id => id !== moduleId)
     for (const chat of char.chats) {
-      if (chat.modules?.includes(moduleId)) {
-        chat.modules = chat.modules.filter(id => id !== moduleId)
-      }
+      if (chat.modules?.includes(moduleId)) chat.modules = chat.modules.filter(id => id !== moduleId)
     }
   }
 }

@@ -76,7 +76,6 @@ export async function getPersistedHypaVectors(cacheKeys: string[]): Promise<(mem
   })
   const missing = cacheKeys.flatMap((key, index) => (results[index] === undefined ? [{ key, index }] : []))
   if (missing.length === 0) return results
-
   const storageKeys = await Promise.all(missing.map(({ key }) => makeHashedStorageKey(hypaVectorCachePrefix, key)))
   const payloads = await readPersistentJsonBatch<{ key: string; value: memoryVector }>([...new Set(storageKeys)])
   missing.forEach(({ key, index }, offset) => {
@@ -107,19 +106,15 @@ export class HypaProcesser {
   model: HypaModel
   customEmbeddingUrl: string
   concurrencyLimiter?: TaskConcurrencyLimiter
-
   constructor(model: HypaModel | 'auto' = 'auto', customEmbeddingUrl?: string) {
     this.vectors = []
     const db = getDatabase()
     this.model = model === 'auto' ? db.hypaModel || DEFAULT_HYPA_MODEL : model
     this.customEmbeddingUrl = customEmbeddingUrl?.trim() || db.hypaCustomSettings?.url?.trim() || ''
   }
-
   async embedDocuments(texts: string[]): Promise<VectorArray[]> {
     const subPrompts = chunkEmbeddingInputs(texts)
-
     const embeddings: VectorArray[] = []
-
     if (this.concurrencyLimiter) {
       const batchResult = await this.concurrencyLimiter.executeBatch(
         subPrompts.map(input => () => this.getEmbeds(input, 'document')),
@@ -129,35 +124,27 @@ export class HypaProcesser {
       for (const result of batchResult.results) embeddings.push(...result.data)
       return embeddings
     }
-
     for (const input of subPrompts) {
       embeddings.push(...(await this.getEmbeds(input, 'document')))
     }
-
     return embeddings
   }
-
   async getEmbeds(input: string[] | string, inputType: 'query' | 'document' = 'query'): Promise<VectorArray[]> {
     if (isContextModel(this.model)) {
       const provider = getContextProvider(this.model)
       const inputs: string[] = Array.isArray(input) ? input : [input]
-      if (inputType === 'query') {
-        return provider.embedQueries(inputs)
-      }
+      if (inputType === 'query') return provider.embedQueries(inputs)
       const groups = inputs.map(s => [s])
       const results = await provider.embedDocumentGroups(groups)
       return results.map(group => group[0])
     }
     let gf: Awaited<ReturnType<typeof globalFetch>>
     if (this.model === 'custom') {
-      if (!this.customEmbeddingUrl) {
-        throw new Error('Custom model requires a Custom Server URL')
-      }
+      if (!this.customEmbeddingUrl) throw new Error('Custom model requires a Custom Server URL')
       const { customEmbeddingUrl } = this
       const replaceUrl = customEmbeddingUrl.endsWith('/embeddings')
         ? customEmbeddingUrl
         : appendLastPath(customEmbeddingUrl, 'embeddings')
-
       const db = getDatabase()
       const fetchArgs = {
         headers: {
@@ -170,7 +157,6 @@ export class HypaProcesser {
           ...(db.hypaCustomSettings?.model?.trim() ? { model: db.hypaCustomSettings.model.trim() } : {}),
         },
       }
-
       const localNetworkOpts = isLocalNetworkUrl(replaceUrl.toString())
         ? { networkRoute: 'local_network' as const }
         : {}
@@ -182,7 +168,6 @@ export class HypaProcesser {
         openai3small: 'text-embedding-3-small',
         openai3large: 'text-embedding-3-large',
       }
-
       gf = await globalFetch('https://api.openai.com/v1/embeddings', {
         headers: {
           Authorization: 'Bearer ' + (this.oaikey?.trim() || db.supaMemoryKey?.trim()),
@@ -201,25 +186,17 @@ export class HypaProcesser {
     } else {
       throw new Error(`Unsupported model: ${this.model}`)
     }
-
     const body = gf.data as { data?: { embedding?: VectorArray }[] } | undefined
-    if (!gf.ok || !body?.data) {
-      throw new Error(truncateErrorBody(gf.data))
-    }
-
+    if (!gf.ok || !body?.data) throw new Error(truncateErrorBody(gf.data))
     return body.data.map(item => {
-      if (!item.embedding) {
-        throw new Error('No embeddings found in the response.')
-      }
+      if (!item.embedding) throw new Error('No embeddings found in the response.')
       return item.embedding
     })
   }
-
   async addText(texts: string[]) {
     const db = getDatabase()
     const suffix =
       this.model === 'custom' && db.hypaCustomSettings?.model?.trim() ? `-${db.hypaCustomSettings.model.trim()}` : ''
-
     const existingContents = new Set(this.vectors.map(vector => vector.content))
     texts = [...new Set(texts)].filter(text => !existingContents.has(text))
     const cached = await getPersistedHypaVectors(texts.map(text => text + '|' + this.model + suffix))
@@ -229,32 +206,23 @@ export class HypaProcesser {
         existingContents.add(itm.content)
       }
     }
-
     texts = texts.filter(text => !existingContents.has(text))
-
-    if (texts.length === 0) {
-      return
-    }
+    if (texts.length === 0) return
     const vectors = await this.embedDocuments(texts)
-
     const memoryVectors: memoryVector[] = vectors.map((embedding, idx) => ({
       content: texts[idx],
       embedding,
     }))
-
     for (let i = 0; i < memoryVectors.length; i++) {
       const vec = memoryVectors[i]
       await setPersistedHypaVector(texts[i] + '|' + this.model + suffix, vec)
     }
-
     this.vectors = memoryVectors.concat(this.vectors)
   }
-
   async similaritySearch(query: string) {
     const results = await this.similaritySearchScored(query)
     return results.map(result => result[0])
   }
-
   async similaritySearchScored(query: string): Promise<[string, number][]> {
     const embedding = (await this.getEmbeds(query))[0]
     return this.vectors
@@ -270,13 +238,8 @@ export function similarity(a: VectorArray, b: VectorArray) {
   }
   return dot
 }
-
 export type VectorArray = number[] | Float32Array
-
-export type memoryVector = {
-  embedding: VectorArray
-  content: string
-}
+export type memoryVector = { embedding: VectorArray; content: string }
 
 export function chunkEmbeddingInputs<T>(items: T[]): T[][] {
   const chunks: T[][] = []

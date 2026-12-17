@@ -36,14 +36,10 @@ export async function processMultiCommand(command: string) {
     }
   }
   splited.push(command.slice(lastIndex))
-  if (isDebugEnabled()) {
-    console.debug(splited)
-  }
+  if (isDebugEnabled()) console.debug(splited)
   for (let i = 0; i < splited.length; i++) {
     const result = await processCommand(splited[i].trim(), pipe)
-    if (isDebugEnabled()) {
-      console.debug(pipe)
-    }
+    if (isDebugEnabled()) console.debug(pipe)
     if (result === false) {
       return false
     } else {
@@ -58,22 +54,14 @@ async function processCommand(command: string, pipe: string): Promise<false | st
   const currentChar = db.characters[selIdState.selId]
   const currentChat = currentChar.chats[getChatPage(currentChar)]
   let { commandName, arg, namedArg } = commandParser(command, pipe)
-
-  if (!arg) {
-    arg = pipe
-  }
-
-  arg = risuChatParser(arg, {
-    chara: currentChar.type === 'character' ? currentChar : null,
-  })
-
+  if (!arg) arg = pipe
+  arg = risuChatParser(arg, { chara: currentChar.type === 'character' ? currentChar : null })
   const namedArgKeys = Object.keys(namedArg)
   for (const key of namedArgKeys) {
     namedArg[key] = risuChatParser(namedArg[key], {
       chara: currentChar.type === 'character' ? currentChar : null,
     })
   }
-
   switch (commandName) {
     case 'input': {
       pipe = await alertInput(arg)
@@ -92,9 +80,7 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       if (namedArg.labels) {
         try {
           const JSONLabels = JSON.parse(namedArg.labels)
-          if (Array.isArray(JSONLabels)) {
-            pipe = await alertSelect(JSONLabels)
-          }
+          if (Array.isArray(JSONLabels)) pipe = await alertSelect(JSONLabels)
         } catch {}
       }
       return pipe
@@ -103,9 +89,7 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       return false
     }
     case 'speak': {
-      if (currentChar) {
-        await sayTTS(currentChar, arg)
-      }
+      if (currentChar) await sayTTS(currentChar, arg)
       return pipe
     }
     case 'send': {
@@ -164,9 +148,7 @@ async function processCommand(command: string, pipe: string): Promise<false | st
     case 'len': {
       try {
         const parsed = JSON.parse(arg)
-        if (Array.isArray(parsed)) {
-          pipe = parsed.length.toString()
-        }
+        if (Array.isArray(parsed)) pipe = parsed.length.toString()
       } catch {}
       return pipe
     }
@@ -178,19 +160,14 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       return ''
     }
     case 'setvar': {
-      if (isDebugEnabled()) {
-        console.debug(namedArg, arg)
-      }
+      if (isDebugEnabled()) console.debug(namedArg, arg)
       const db = getDatabase()
       const selectedChar = selIdState.selId
       const char = db.characters[selectedChar]
       const chat = char.chats[getChatPage(char)]
       chat.scriptstate = chat.scriptstate ?? {}
       chat.scriptstate['$' + namedArg['key']] = arg
-      if (isDebugEnabled()) {
-        console.debug(chat.scriptstate)
-      }
-
+      if (isDebugEnabled()) console.debug(chat.scriptstate)
       char.chats[getChatPage(char)] = chat
       db.characters[selectedChar] = char
       setDatabase(db)
@@ -205,7 +182,6 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       chat.scriptstate['$' + namedArg['key']] = (
         Number(chat.scriptstate['$' + namedArg['key']]) + Number(arg)
       ).toString()
-
       char.chats[getChatPage(char)] = chat
       db.characters[selectedChar] = char
       setDatabase(db)
@@ -222,9 +198,7 @@ async function processCommand(command: string, pipe: string): Promise<false | st
     }
     case 'test_lorebook': {
       const p = await loadLoreBookV3Prompt()
-      if (isDebugEnabled()) {
-        console.debug(p)
-      }
+      if (isDebugEnabled()) console.debug(p)
       alertNormal(p.actives.map(e => e.prompt).join('§'))
       return JSON.stringify(p)
     }
@@ -237,7 +211,6 @@ async function processCommand(command: string, pipe: string): Promise<false | st
         chat: currentChat,
         manualName: arg,
       })
-
       if (triggerResult) {
         const targetCharacter = getDatabase().characters.find(character => character?.chaId === characterId)
         const targetChatIndex = targetCharacter?.chats?.findIndex(chat => chat?.id === roomId) ?? -1
@@ -310,9 +283,7 @@ async function processCommand(command: string, pipe: string): Promise<false | st
 }
 
 function commandParser(command: string, pipe: string) {
-  if (command.startsWith('/')) {
-    command = command.slice(1)
-  }
+  if (command.startsWith('/')) command = command.slice(1)
   const sliced = command.split(' ').filter(e => e != '')
   const commandName = sliced[0]
   const argArray: string[] = []

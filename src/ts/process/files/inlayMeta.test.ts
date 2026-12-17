@@ -15,11 +15,9 @@ vi.mock('src/ts/storage/nodeStorage', () => ({
     async setItem(key: string, value: Uint8Array) {
       storage.set(key, value)
     }
-
     async getItem(key: string) {
       return storage.get(key) ?? null
     }
-
     async getItems(keys: string[]) {
       return keys.filter(key => storage.has(key)).map(key => ({ key, value: storage.get(key)! }))
     }
@@ -64,7 +62,6 @@ describe('inlay image generation metadata', () => {
         }),
       ),
     )
-
     expect(await getInlayMeta('invalid-seed')).toMatchObject({
       imageGeneration: {
         prompt: 'positive',
