@@ -115,14 +115,9 @@ describe('syncRemoteRegistry', () => {
     expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
   })
 
-  it('migrates the legacy hidden filter and leaves later providers off', async () => {
-    testDb = {
-      modelProfileHiddenProviderIds: [],
-      modelProfileProviderFilterInitialized: true,
-    }
+  it('leaves providers added by later catalogs off', async () => {
+    testDb = { modelProfileVisibleProviderIds: ['demo'] }
     await syncRemoteRegistry(false, dependencies())
-    expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
-    expect(testDb.modelProfileHiddenProviderIds).toBeUndefined()
     const updated: ModelsDevCatalog = catalog()
     updated.newcomer = {
       ...updated.demo,

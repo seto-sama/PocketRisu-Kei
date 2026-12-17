@@ -20,36 +20,21 @@ export const DEFAULT_VISIBLE_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'vercel',
 ])
 
-// Legacy databases stored hidden IDs; migration needs the current catalog.
 export function resolveProviderFilterVisibleIds(
   providerIds: Iterable<string>,
   storedVisibleProviderIds: readonly string[] | undefined,
-  initialized: boolean,
-  legacyHiddenProviderIds?: readonly string[],
 ): Set<string> {
   if (storedVisibleProviderIds) return new Set(storedVisibleProviderIds)
-  const currentProviderIds = [...providerIds]
-  if (initialized) {
-    const hidden = new Set(legacyHiddenProviderIds ?? [])
-    return new Set(currentProviderIds.filter(providerId => !hidden.has(providerId)))
-  }
-  return new Set(currentProviderIds.filter(providerId => DEFAULT_VISIBLE_PROVIDER_IDS.has(providerId)))
+  return new Set([...providerIds].filter(providerId => DEFAULT_VISIBLE_PROVIDER_IDS.has(providerId)))
 }
 
 /** Compatibility helper for consumers that filter by a hidden-ID set. */
 export function resolveProviderFilterHiddenIds(
   providerIds: Iterable<string>,
   storedVisibleProviderIds: readonly string[] | undefined,
-  initialized: boolean,
-  legacyHiddenProviderIds?: readonly string[],
 ): Set<string> {
   const currentProviderIds = [...new Set(providerIds)]
-  const visible = resolveProviderFilterVisibleIds(
-    currentProviderIds,
-    storedVisibleProviderIds,
-    initialized,
-    legacyHiddenProviderIds,
-  )
+  const visible = resolveProviderFilterVisibleIds(currentProviderIds, storedVisibleProviderIds)
   return new Set(currentProviderIds.filter(providerId => !visible.has(providerId)))
 }
 

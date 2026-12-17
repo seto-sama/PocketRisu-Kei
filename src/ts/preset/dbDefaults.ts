@@ -8,9 +8,6 @@ export interface ModelPresetDefaultsTarget {
   // Accept currentOnly only for legacy database migration.
   modelProfileVisibilityLevel?: 'all' | 'hideDeprecated' | 'currentOnly'
   modelProfileVisibleProviderIds?: string[]
-  /** Legacy inverse filter, retained only until the next catalog hydration. */
-  modelProfileHiddenProviderIds?: string[]
-  modelProfileProviderFilterInitialized?: boolean
   modelPresetDefaultMaxContext?: number
   modelPresetDefaultMaxResponse?: number
   modelPresetPromptPresetFirst?: boolean
@@ -32,11 +29,6 @@ export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void 
   if (data.modelProfileVisibilityLevel !== 'all' && data.modelProfileVisibilityLevel !== 'hideDeprecated') {
     data.modelProfileVisibilityLevel = 'hideDeprecated'
   }
-  const storedProviderFilter = data.modelProfileHiddenProviderIds
-  const hadStoredProviderFilter = Array.isArray(storedProviderFilter)
-  data.modelProfileHiddenProviderIds = hadStoredProviderFilter
-    ? [...new Set(storedProviderFilter.filter((id): id is string => typeof id === 'string' && id.length > 0))]
-    : []
   if (Array.isArray(data.modelProfileVisibleProviderIds)) {
     data.modelProfileVisibleProviderIds = [
       ...new Set(
@@ -45,10 +37,6 @@ export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void 
     ]
   } else {
     data.modelProfileVisibleProviderIds = undefined
-  }
-  if (typeof data.modelProfileProviderFilterInitialized !== 'boolean') {
-    // Preserve existing filters; apply the curated allowlist only to new databases.
-    data.modelProfileProviderFilterInitialized = hadStoredProviderFilter
   }
   data.modelPresetDefaultMaxContext ??= 65000
   data.modelPresetDefaultMaxResponse ??= 4096

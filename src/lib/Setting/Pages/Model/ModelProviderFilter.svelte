@@ -23,8 +23,6 @@
     resolveProviderFilterHiddenIds(
       providers.map(provider => provider.id),
       DBState.db.modelProfileVisibleProviderIds,
-      DBState.db.modelProfileProviderFilterInitialized === true,
-      DBState.db.modelProfileHiddenProviderIds,
     ),
   )
   const draftHiddenProviderSet = $derived(new Set(draftHiddenProviderIds))
@@ -40,7 +38,6 @@
   })
 
   function writeHiddenProviderIds(next: Set<string>) {
-    DBState.db.modelProfileProviderFilterInitialized = true
     const currentProviderIds = new Set(providers.map(provider => provider.id))
     const temporarilyMissingVisibleIds = (DBState.db.modelProfileVisibleProviderIds ?? []).filter(
       providerId => !currentProviderIds.has(providerId),
@@ -51,7 +48,6 @@
         ...providers.filter(provider => !next.has(provider.id)).map(provider => provider.id),
       ]),
     ].sort()
-    delete DBState.db.modelProfileHiddenProviderIds
   }
 
   function setProviderVisible(providerId: string, visible: boolean) {
