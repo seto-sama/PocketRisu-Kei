@@ -17,9 +17,7 @@
   import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
   import { createEntityId } from 'src/ts/id'
-
   let selectedFolder = $state<string>('all')
-
   const tags = $derived(DBState.db.promptPresetTags ?? [])
   const selectedPresetId = $derived(
     overlayState.presetSelectCallback
@@ -33,7 +31,6 @@
   function assignPresetToTag(index: number, tagId: string | undefined) {
     DBState.db.botPresets = toggleItemTag(DBState.db.botPresets, index, tagId)
   }
-
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {
@@ -46,7 +43,6 @@
       overlayState.presetSelectCallback = null
     }
   })
-
   let showDiffModal = $state(false)
   let compareMode = $state(false)
   let firstPresetIndex = $state<number | null>(null)
@@ -118,12 +114,10 @@
       firstPresetIndex = null
       return
     }
-
     if (firstPresetIndex === null) {
       firstPresetIndex = index
       return
     }
-
     secondPresetIndex = index
     showDiffModal = true
   }
@@ -207,12 +201,10 @@
       active={compareMode}
       activeColor="primary"
       title={language.showPromptComparison}
-      aria-label={language.showPromptComparison}
       aria-pressed={compareMode}
       onclick={toggleCompareMode}
-    >
-      <GitCompareIcon />
-    </IconButton>
+      icon={GitCompareIcon}
+    />
   </PresetPickerActions>
 </PresetPickerLayout>
 

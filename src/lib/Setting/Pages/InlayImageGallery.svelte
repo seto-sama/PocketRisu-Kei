@@ -8,7 +8,6 @@
   import Button from '../../UI/components/Button.svelte'
   import ImageOverlayButton from '../../UI/components/ImageOverlayButton.svelte'
   import Select from '../../UI/components/Select.svelte'
-
   import { language } from 'src/lang'
   import { settingsMenu } from 'src/ts/stores.svelte'
   import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
@@ -39,25 +38,21 @@
 
   type SortKey = 'created-desc' | 'created-asc' | 'updated-desc' | 'updated-asc'
   type SpecialFilter = 'all' | 'meta-missing' | 'orphan-character' | 'orphan-chat' | 'orphan-message'
-
   let allItems = $state<InlayExplorerItem[]>([])
   let characterIndex = $state<CharacterChatIndexItem[]>([])
   let loading = $state(true)
   let galleryScrollContainer: HTMLDivElement | null = $state(null)
   const selection = new SvelteSet<string>()
   const failedVideoThumbnails = new SvelteSet<string>()
-
   let sortKey = $state<SortKey>('updated-desc')
   let characterFilter = $state('')
   let chatFilter = $state('')
   let specialFilter = $state<SpecialFilter>('all')
   let filtersOpen = $state(false)
-
   let scanResult = $state<InlayScanResult | null>(null)
   let scanning = $state(false)
   let scanError = $state('')
   let scanSequence = 0
-
   let viewerOpen = $state(false)
   let viewerId = $state('')
   const viewerUrl = $derived(viewerId ? getInlayAssetUrl(viewerId) : '')
@@ -68,7 +63,6 @@
     getRoot: () => findGalleryScrollRoot(),
   })
   const observePagingSentinel = incrementalList.observeSentinel
-
   const activeFilterCount = $derived(
     (characterFilter !== '' ? 1 : 0) + (chatFilter !== '' ? 1 : 0) + (specialFilter !== 'all' ? 1 : 0),
   )
@@ -80,7 +74,6 @@
       settingsMenu.inlayGallery === 0 ? item.type === 'image' : item.type === 'video' || item.type === 'audio',
     ),
   )
-
   const filteredItems = $derived.by(() => {
     return tabItems.filter(item => {
       if (characterFilter && item.meta?.charId !== characterFilter) return false
@@ -94,7 +87,6 @@
       return true
     })
   })
-
   const sortedItems = $derived.by(() => {
     return [...filteredItems].sort((left, right) => {
       const leftValue = getSortTimestamp(left, sortKey)
@@ -102,7 +94,6 @@
       return sortKey.endsWith('asc') ? leftValue - rightValue : rightValue - leftValue
     })
   })
-
   const displayedItems = $derived(incrementalList.slice(sortedItems))
   const hasMore = $derived(incrementalList.hasMore(sortedItems.length))
   const hasSelection = $derived(selection.size > 0)
@@ -202,17 +193,14 @@
     const nextItem = sortedItems[nextIndex]
     openViewer(nextItem.id)
   }
-
   const toggleSelect = (id: string) => {
     if (selection.has(id)) selection.delete(id)
     else selection.add(id)
   }
-
   const selectAll = () => {
     if (!scanning && !deletingAsset) displayedItems.forEach(item => selection.add(item.id))
   }
   const deselectAll = () => selection.clear()
-
   const deleteAsset = async (id: string, name: string) => {
     if (deletingAsset || scanning) return
     deletingAsset = true
@@ -242,7 +230,6 @@
       deletingAsset = false
     }
   }
-
   const deleteSelected = async () => {
     if (selection.size === 0 || deletingAsset || scanning) return
     deletingAsset = true
@@ -284,19 +271,16 @@
       if (sequence === scanSequence) scanning = false
     }
   }
-
   $effect(() => {
     void settingsMenu.inlayGallery
     selection.clear()
     closeViewer()
   })
-
   $effect(() => {
     void characterFilter
     const validChatIds = availableChats.map(chat => chat.id)
     if (chatFilter && !validChatIds.includes(chatFilter)) chatFilter = ''
   })
-
   $effect(() => {
     void settingsMenu.inlayGallery
     void allItems.length
@@ -317,7 +301,6 @@
       if (filter === 'orphan-message') void refreshReferenceScan().catch(notifyError)
     })
   })
-
   const loadAssets = async () => {
     loading = true
     const [items, index] = await Promise.all([listInlayExplorerItems(), Promise.resolve(getCharacterChatIndex())])

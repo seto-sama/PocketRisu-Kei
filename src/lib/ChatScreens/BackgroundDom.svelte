@@ -6,12 +6,10 @@
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { getChatBackground } from './chatBackground'
   import Portal from '../UI/components/overlay/Portal.svelte'
-
   const styles = getChatBackground()
   const currentChar = $derived(DBState.db?.characters?.[selIdState.selId])
   let background = $state.raw<ReturnType<typeof splitBackgroundAudio> | null>(null)
   let previousRoom: string | undefined
-
   $effect(() => {
     const html = currentChar?.backgroundHTML
     const modules = uiState.moduleBackgroundEmbedding
@@ -25,7 +23,6 @@
       background = null
       return
     }
-
     void renderRevision.chatRoom
     void renderRevision.display
     const source = risuChatParser((html || '') + '\n' + (modules || ''), { chara: currentChar })

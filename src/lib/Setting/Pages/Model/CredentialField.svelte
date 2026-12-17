@@ -17,9 +17,7 @@
     uiField: RegistryUiField
     userValues: Record<string, unknown>
   }
-
   let { preset, schemaField, uiField, userValues = $bindable() }: Props = $props()
-
   const fieldKey = $derived(schemaField.key)
   const providerBaseId = $derived(preset.profileSnapshot?.providerBaseId)
   const localizedDescription = $derived(localizeDescription(schemaField))
@@ -29,11 +27,9 @@
   let mode = $state<ApiKeyInputMode>(
     untrack(() => getInitialApiKeyInputMode(preset.apiKeyRef, userValues[schemaField.key])),
   )
-
   const directKey = $derived(userValues[fieldKey])
   const hasDirectKey = $derived(typeof directKey === 'string' && directKey.length > 0)
   const canShowAllKeys = $derived(preset.profileSnapshot.adapterKind === 'custom')
-
   const poolEntries = $derived(listApiKeys(canShowAllKeys ? undefined : providerBaseId))
 
   // Direct mode clears apiKeyRef because it wins in buildModelPresetCredential.
@@ -45,7 +41,6 @@
   let showSaveDialog = $state(false)
   let pendingName = $state('')
   let nameInput = $state<HTMLInputElement>()
-
   $effect(() => {
     if (showSaveDialog && nameInput) {
       const el = nameInput

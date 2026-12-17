@@ -5,7 +5,6 @@
   import PluginSettings from './PluginSettings.svelte'
   import ModuleSettings from './Module/ModuleSettings.svelte'
   import { settingsMenu } from 'src/ts/stores.svelte'
-
   let { embedded = false }: { embedded?: boolean } = $props()
   let moduleMode = $state(0)
   // Settings search can switch tabs mid-edit; the next module tab should open on its list.

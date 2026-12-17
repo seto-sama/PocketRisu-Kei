@@ -14,7 +14,6 @@
   import { language } from 'src/lang'
   import SettingPage from '../../UI/components/SettingPage.svelte'
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-
   import { DBState, showPopupEditor } from 'src/ts/stores.svelte'
   import {
     checkPluginUpdate,
@@ -44,7 +43,6 @@
   import { deletePluginWithUndo } from 'src/ts/settingsUndo'
   import { pluginDisabledForMemorySession } from 'src/ts/plugins/pluginMemorySafety.svelte'
   import { isEventFromInteractiveChild } from 'src/lib/utils'
-
   const showParams = $state<string[]>([])
   let pluginSearch = $state('')
   let {
@@ -97,7 +95,6 @@
         return pluginTitle(plugin).toLowerCase().includes(normalized) || plugin.name.toLowerCase().includes(normalized)
       })
   }
-
   const visiblePlugins = $derived(filteredPlugins(DBState.db.plugins, pluginSearch))
 
   function reorderPlugins(orderedKeys: string[]) {
@@ -107,7 +104,6 @@
       .map(key => visibleByKey.get(key))
       .filter((plugin): plugin is RisuPlugin => !!plugin)
     if (reorderedVisible.length !== orderedKeys.length) return
-
     const visibleKeys = new Set(orderedKeys)
     let visibleIndex = 0
     DBState.db.plugins = plugins.map((plugin, index) =>
@@ -156,18 +152,14 @@
     <Input className="min-w-0 grow" placeholder={language.search} bind:value={pluginSearch} />
     {#snippet control()}
       <IconButtonGroup size="lg">
-        <IconButton title={language.createPlugin} aria-label={language.createPlugin} onclick={openNewPluginEditor}>
-          <PlusIcon />
-        </IconButton>
+        <IconButton title={language.createPlugin} onclick={openNewPluginEditor} icon={PlusIcon} />
 
         <IconButton
           title={language.importPlugin}
-          aria-label={language.importPlugin}
           onclick={() => void importPlugin()}
           data-file-picker
-        >
-          <UploadIcon />
-        </IconButton>
+          icon={UploadIcon}
+        />
       </IconButtonGroup>
     {/snippet}
   </SettingLayout>
@@ -213,7 +205,7 @@
           </span>
           <span class="text-xs text-subtext truncate">{pluginDescription(plugin)}</span>
         </div>
-        <IconButtonGroup size="default" className="no-sort shrink-0 ml-2">
+        <IconButtonGroup className="no-sort shrink-0 ml-2">
           {#if plugin.customLink}
             {#each plugin.customLink as link}
               {#if typeof link.link === 'string' && (link.link.startsWith('http://') || link.link.startsWith('https://'))}
@@ -244,7 +236,6 @@
               {#if updateInfo}
                 <IconButton
                   title={language.updatePlugin}
-                  aria-label={language.updatePlugin}
                   className="text-success"
                   onclick={async e => {
                     e.stopPropagation()
@@ -253,9 +244,8 @@
                       updatePlugin(plugin)
                     }
                   }}
-                >
-                  <PlusIcon />
-                </IconButton>
+                  icon={PlusIcon}
+                />
               {/if}
             {/await}
           {/if}
@@ -265,7 +255,6 @@
               <span {...props} class="inline-flex">
                 <IconButton
                   title={pluginPowerLabel}
-                  aria-label={pluginPowerLabel}
                   active={pluginPoweredOn}
                   activeColor="primary"
                   disabled={pluginPowerLocked}
@@ -291,7 +280,6 @@
 
           <IconButton
             title={language.resetPluginPermission}
-            aria-label={language.resetPluginPermission}
             onclick={async e => {
               e.stopPropagation()
               const v = await alertConfirm(
@@ -302,35 +290,29 @@
                 notifySuccess(language.resetPluginPermissionDone.replace('{}', plugin.displayName ?? plugin.name))
               }
             }}
-          >
-            <ShieldIcon />
-          </IconButton>
+            icon={ShieldIcon}
+          />
 
           <IconButton
             title={language.editPlugin}
-            aria-label={language.editPlugin}
             onclick={e => {
               e.stopPropagation()
               openPluginScriptEditor(plugin)
             }}
-          >
-            <SquarePenIcon />
-          </IconButton>
+            icon={SquarePenIcon}
+          />
 
           <IconButton
             title={language.exportPlugin}
-            aria-label={language.exportPlugin}
             onclick={async e => {
               e.stopPropagation()
               await downloadFile(sanitizeFileName(plugin.name, 'plugin', '.js'), plugin.script)
             }}
-          >
-            <DownloadIcon />
-          </IconButton>
+            icon={DownloadIcon}
+          />
 
           <IconButton
             title={language.deletePlugin}
-            aria-label={language.deletePlugin}
             tone="destructive"
             onclick={async e => {
               e.stopPropagation()
@@ -343,9 +325,8 @@
                 }
               }
             }}
-          >
-            <TrashIcon />
-          </IconButton>
+            icon={TrashIcon}
+          />
         </IconButtonGroup>
       </div>
       {#if plugin.version === 1}

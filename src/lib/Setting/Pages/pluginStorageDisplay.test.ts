@@ -29,7 +29,6 @@ describe('plugin storage value display', () => {
 
   test('summarizes a binary value without expanding its bytes', () => {
     const display = describePluginStorageValue({ asset: new Blob(['image'], { type: 'image/png' }) })
-
     expect(display).toMatchObject({
       str: '{"asset":"Blob (5 B, image/png)"}',
       size: 5,

@@ -60,7 +60,6 @@ import {
   ArchiveIcon,
   PinIcon,
 } from '@lucide/svelte'
-
 export const FOLDER_ICONS: Record<string, LucideIcon> = {
   folder: FolderIcon,
   'folder-heart': FolderHeartIcon,

@@ -22,7 +22,6 @@ const UPWARD_SCROLL_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 const TOUCH_INTENT_THRESHOLD = 4
 const CHAT_NEAR_BOTTOM_THRESHOLD = 100
 export const CHAT_HISTORY_LOAD_THRESHOLD = 100
-
 type ChatScrollMode = 'bottom-follow' | 'history-read'
 
 function getScrollDistanceFromBottom(scrollTop: number, scrollHeight: number, clientHeight: number) {
@@ -52,33 +51,14 @@ function normalizeScrollPhaseHeight(height: number, devicePixelRatio: number) {
   const normalized = ((height % quantum) + quantum) % quantum
   return normalized > quantum - SCROLL_PHASE_EPSILON ? 0 : normalized
 }
-
-type ScrollElementOptions = {
-  behavior: ScrollBehavior
-  followLayout?: boolean
-}
-
-type PreserveElementOptions = {
-  hold?: 'reader' | 'top'
-  followLayout?: boolean
-}
-
+type ScrollElementOptions = { behavior: ScrollBehavior; followLayout?: boolean }
+type PreserveElementOptions = { hold?: 'reader' | 'top'; followLayout?: boolean }
 const LANDMARK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, summary, td'
 
 // Source and translation aliases reconnect the reading position after a view replaces the DOM.
 type Landmark = Map<string, { occurrence: number; position: number }>
-
-type LandmarkKey = {
-  text: string
-  occurrence: number
-  start: () => DOMRect | null
-}
-
-type LandmarkUnit = {
-  rect: () => DOMRect
-  aliases: { text: string; start: () => DOMRect | null }[]
-}
-
+type LandmarkKey = { text: string; occurrence: number; start: () => DOMRect | null }
+type LandmarkUnit = { rect: () => DOMRect; aliases: { text: string; start: () => DOMRect | null }[] }
 type LayoutAnchor = {
   element: HTMLElement | null
   // Proportional fallback for when the matched text is hidden or gone, as while editing.
@@ -156,7 +136,6 @@ function quoteUnits(block: Element): LandmarkUnit[] {
     segments.push({ nodes: [node], line })
   }
   endRun()
-
   const parts = segments.map(({ nodes, line }) => {
     let text = ''
     let gloss = ''
@@ -212,7 +191,6 @@ function forEachLandmark(element: HTMLElement, visit: (rect: () => DOMRect, keys
 }
 
 const isShown = (rect: DOMRect | null): rect is DOMRect => !!rect && (rect.width > 0 || rect.height > 0)
-
 export type ChatScrollController = {
   scrollToElement(element: HTMLElement, options: ScrollElementOptions): void
   scrollToEdge(edge: 'top' | 'bottom', behavior: ScrollBehavior): void
@@ -222,7 +200,6 @@ export type ChatScrollController = {
   preserveVisibleElement(element: HTMLElement, options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
   destroy(): void
 }
-
 export interface ChatResponseSnapshot {
   roomKey: string
   messageKey: string | null
@@ -243,14 +220,9 @@ export function didNewResponseComplete(previous: ChatResponseSnapshot | null, cu
   ) {
     return false
   }
-
-  if (previous.messageKey === current.messageKey) {
-    return previous.isResponding
-  }
-
+  if (previous.messageKey === current.messageKey) return previous.isResponding
   return current.messageCount > previous.messageCount
 }
-
 type CompletedResponseAction = 'scroll' | 'notify' | 'none'
 
 export function getCompletedResponseAction(options: {
@@ -279,7 +251,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   const layoutAnchors = new Map<symbol, LayoutAnchor>()
   const observedElements = new Set<Element>()
   let containerWidth = container.getBoundingClientRect().width
-
   const maxScrollTop = () => Math.max(0, container.scrollHeight - container.clientHeight)
   const setMode = (nextMode: ChatScrollMode) => {
     if (mode === nextMode) return
@@ -287,28 +258,22 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     container.toggleAttribute(HISTORY_READ_ATTRIBUTE, nextMode === 'history-read')
   }
   const isAtBottom = () => isChatScrolledToBottom(container.scrollTop, container.scrollHeight, container.clientHeight)
-
   const latestLayoutAnchor = () => {
     const anchors = [...layoutAnchors.values()]
     return anchors.at(-1) ?? persistentAnchor
   }
-
   const directChildWithAttribute = (attribute: string) =>
     Array.from(container.children).find(
       (element): element is HTMLElement => element instanceof HTMLElement && element.hasAttribute(attribute),
     )
-
   const nativeBottomAnchor = () => directChildWithAttribute(NATIVE_BOTTOM_ANCHOR_ATTRIBUTE)
   const scrollPhaseElement = () => directChildWithAttribute(SCROLL_PHASE_ATTRIBUTE)
-
   const followsNativeBottomAnchor = () =>
     mode === 'bottom-follow' && !latestLayoutAnchor() && Boolean(nativeBottomAnchor()) && isAtBottom()
-
   const alignScrollPhase = (targetTop?: number) => {
     const phaseElement = scrollPhaseElement()
     const bottomAnchor = nativeBottomAnchor()
     if (!phaseElement || !bottomAnchor) return false
-
     if (maxScrollTop() <= 0) {
       if (phaseElement.getBoundingClientRect().height > SCROLL_PHASE_EPSILON) {
         phaseElement.style.height = '0px'
@@ -327,17 +292,14 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     phaseElement.style.height = `${nextHeight}px`
     return true
   }
-
   const scrollToActualBottom = () => {
     // Firefox's zoomed maximum can be fractional despite integer scrollHeight/clientHeight; overshoot to clamp.
     container.scrollTop = container.scrollHeight
   }
-
   const alignBottom = () => {
     alignScrollPhase()
     scrollToActualBottom()
   }
-
   const navigationTop = (element: HTMLElement, position: number) => {
     const top = () => container.scrollTop + element.getBoundingClientRect().top - position
     const requested = top()
@@ -348,7 +310,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     }
     return alignScrollPhase(requested) ? top() : requested
   }
-
   const alignLayoutAnchor = (anchor: LayoutAnchor) => {
     if (!anchor.element) {
       alignBottom()
@@ -381,9 +342,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     const delta = landmarkDelta ?? rect.top + rect.height * anchor.fraction - anchor.position
     if (Math.abs(delta) > Number.EPSILON) container.scrollTop += delta
   }
-
   const holdsDuringTouch = () => !touchMoved && Boolean(latestLayoutAnchor())
-
   const preserveAfterLayout = () => {
     if (destroyed || pointerActive || (touchActive && !holdsDuringTouch())) return
     if (
@@ -397,11 +356,8 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       alignLayoutAnchor(anchor)
       return
     }
-    if (mode === 'bottom-follow') {
-      alignBottom()
-    }
+    if (mode === 'bottom-follow') alignBottom()
   }
-
   const scheduleLayout = () => {
     if (destroyed) return
     cancelAnimationFrame(layoutFrame)
@@ -410,7 +366,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       preserveAfterLayout()
     })
   }
-
   let resizeObserver: ResizeObserver | null = null
   const refreshResizeObservations = () => {
     if (!resizeObserver) return
@@ -430,22 +385,17 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       resizeObserver.observe(element)
     }
   }
-
   const yieldToReader = () => {
     persistentAnchor = null
     layoutAnchors.clear()
   }
-
   const handleWheel = (event: WheelEvent) => {
     yieldToReader()
     if (event.deltaY < 0) {
       leavingBottom = true
       setMode('history-read')
-    } else if (event.deltaY > 0) {
-      leavingBottom = false
-    }
+    } else if (event.deltaY > 0) leavingBottom = false
   }
-
   const handleKeydown = (event: KeyboardEvent) => {
     const target = event.target
     const typing =
@@ -461,7 +411,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       setMode('history-read')
     }
   }
-
   const handleScroll = () => {
     if (layoutAnchors.size > 0 || persistentAnchor) return
     const atBottom = isAtBottom()
@@ -487,7 +436,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     // Initial/streamed layout can emit scroll with a temporary bottom gap without user intent.
     if (mode === 'bottom-follow') scheduleLayout()
   }
-
   const startDirectManipulation = () => {
     directManipulationStart ??= container.scrollTop
     container.setAttribute(DIRECT_MANIPULATION_ATTRIBUTE, '')
@@ -533,7 +481,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     touchStartY = null
     finishDirectManipulation()
   }
-
   const scrollToElement = (element: HTMLElement, options: ScrollElementOptions) => {
     if (destroyed || !container.contains(element)) return
     const containerRect = container.getBoundingClientRect()
@@ -550,7 +497,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     })
     if (persistentAnchor) scheduleLayout()
   }
-
   const scrollToEdge = (edge: 'top' | 'bottom', behavior: ScrollBehavior) => {
     if (destroyed) return
     leavingBottom = false
@@ -561,7 +507,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       behavior,
     })
   }
-
   const getLoadedMessages = () =>
     Array.from(container.querySelectorAll<HTMLElement>('[data-chat-index]'))
       .map(element => ({
@@ -570,32 +515,27 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       }))
       .filter(message => Number.isFinite(message.index))
       .sort((a, b) => a.index - b.index)
-
   const navigateMessage = (direction: 'prev' | 'next', behavior: ScrollBehavior = 'smooth') => {
     if (destroyed) return
     const messages = getLoadedMessages()
     if (messages.length === 0) return
-
     const containerRect = container.getBoundingClientRect()
     let currentPosition = messages.findIndex(
       message => message.element.getBoundingClientRect().bottom > containerRect.top + MESSAGE_NAVIGATION_THRESHOLD,
     )
     if (currentPosition < 0) currentPosition = messages.length - 1
-
     if (direction === 'next') {
       const next = messages[currentPosition + 1]
       if (next) scrollToElement(next.element, { behavior })
       else scrollToEdge('bottom', behavior)
       return
     }
-
     const current = messages[currentPosition]
     const currentTop = current.element.getBoundingClientRect().top
     const target =
       currentTop < containerRect.top - MESSAGE_NAVIGATION_THRESHOLD ? current : messages[currentPosition - 1]
     if (target) scrollToElement(target.element, { behavior })
   }
-
   const readingLandmark = (element: HTMLElement): Landmark | null => {
     const { top, bottom } = container.getBoundingClientRect()
     let best: { keys: LandmarkKey[]; shown: number } | null = null
@@ -612,7 +552,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     }
     return landmark.size > 0 ? landmark : null
   }
-
   const preserveElementPosition = (element: HTMLElement, options: PreserveElementOptions = {}) => {
     if (destroyed || pointerActive || touchMoved || !container.contains(element)) return () => {}
     const { hold = 'reader', followLayout = false } = options
@@ -636,7 +575,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
         }
     layoutAnchors.set(token, anchor)
     setMode(atBottom ? 'bottom-follow' : 'history-read')
-
     return () => {
       // A finished action must not restore an anchor canceled by scrolling.
       if (destroyed || !layoutAnchors.delete(token)) return
@@ -646,7 +584,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       scheduleLayout()
     }
   }
-
   const preserveViewportPosition = (options: Pick<PreserveElementOptions, 'followLayout'> = {}) => {
     const containerRect = container.getBoundingClientRect()
     const visibleElement = Array.from(container.querySelectorAll<HTMLElement>(LAYOUT_ELEMENT_SELECTOR)).find(
@@ -673,7 +610,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) return () => {}
     return preserveElementPosition(element, options)
   }
-
   const handleObservedLayout = (entries?: ResizeObserverEntry[]) => {
     // Browser chrome can resize the viewport mid-gesture; do not fight touch scrolling.
     if (destroyed || pointerActive || (touchActive && !holdsDuringTouch())) return
@@ -702,7 +638,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     }
     scheduleLayout()
   }
-
   resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleObservedLayout)
   const mutationObserver =
     typeof MutationObserver === 'undefined'
@@ -711,7 +646,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
           refreshResizeObservations()
           handleObservedLayout()
         })
-
   refreshResizeObservations()
   mutationObserver?.observe(container, { childList: true, subtree: true })
   container.addEventListener('wheel', handleWheel, { passive: true })
@@ -725,7 +659,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   window.addEventListener('touchend', endTouch, { passive: true })
   window.addEventListener('touchcancel', endTouch, { passive: true })
   scheduleLayout()
-
   return {
     scrollToElement,
     scrollToEdge,

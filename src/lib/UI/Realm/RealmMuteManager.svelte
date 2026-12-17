@@ -18,10 +18,8 @@
   interface Props {
     open?: boolean
   }
-
   let { open = $bindable(true) }: Props = $props()
   let selectedFolder = $state('all')
-
   const folders = $derived([
     { id: 'characters', name: language.realmMutedCharacters, sortable: false },
     { id: 'creators', name: language.realmMutedCreators, sortable: false },
@@ -90,11 +88,9 @@
         tone="destructive"
         disabled={entries.length === 0}
         title={language.realmMuteClearAll}
-        aria-label={language.realmMuteClearAll}
         onclick={clearAll}
-      >
-        <TrashIcon />
-      </IconButton>
+        icon={TrashIcon}
+      />
     </IconButtonGroup>
   </ActionBar>
 </PresetPickerLayout>

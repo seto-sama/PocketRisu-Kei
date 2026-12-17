@@ -67,7 +67,6 @@ export async function processHypaV3Message(
 ): Promise<Message> {
   const processed = processMessageCBS(msg, msgIndex)
   if (!applyRegexScript) return processed
-
   const char = DBState.db.characters[selIdState.selId]
   const { data } = await processScriptFull(char, processed.data, 'editprocess', msgIndex, {
     chatRole: msg.role,
@@ -79,19 +78,16 @@ export async function getNextSummarizationTarget(hypaV3Data: SerializableHypaV3D
   const char = DBState.db.characters[selIdState.selId]
   const chat = char.chats[getChatPage(char)]
   const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript
-
   const lastChatMemo = hypaV3Data.summaries.at(-1)?.chatMemos.at(-1)
   const lastIndex = lastChatMemo == null ? -1 : chat.message.findIndex(message => message.chatId === lastChatMemo)
   if (lastIndex !== -1) {
     const next = chat.message[lastIndex + 1]
     return next ? await processHypaV3Message(next, lastIndex + 1, shouldProcess) : null
   }
-
   const firstMessage = getFirstMessage()
   if (firstMessage) {
     return await processHypaV3Message({ role: 'char', chatId: 'first', data: firstMessage }, -1, shouldProcess)
   }
-
   return chat.message[0] ? await processHypaV3Message(chat.message[0], 0, shouldProcess) : null
 }
 
@@ -102,7 +98,6 @@ export function getCategoryName(categoryId: string | undefined, categories: Cate
 
 export function getCategoriesWithUnclassified(categories: Category[] | undefined): Category[] {
   const unclassified = { id: '', name: language.hypaV3Modal.unclassified }
-
   return [unclassified, ...(categories ?? []).filter(category => category.id !== '')]
 }
 

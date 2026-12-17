@@ -29,13 +29,10 @@ test('lists CBS documentation and filters it by alias', async () => {
   component = mount(CBSDocumentationDialog, { target, props: { open: true } })
   await tick()
   const names = () => Array.from(document.querySelectorAll('[role="dialog"] h3'), heading => heading.textContent)
-
   expect(names()).toEqual(['getvar', 'random'])
-
   const search = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
   search.value = 'gv'
   search.dispatchEvent(new Event('input', { bubbles: true }))
   flushSync()
-
   expect(names()).toEqual(['getvar'])
 })

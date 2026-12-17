@@ -25,14 +25,12 @@ describe('regex script type groups', () => {
     const input = script('editinput')
     const output = script('editoutput')
     const groups = groupRegexScripts([input, output])
-
     expect(groups).toHaveLength(1)
     expect(groups[0].scripts).toEqual([input, output])
   })
 
   test('does not collapse duplicate records of the same type or disabled records', () => {
     const groups = groupRegexScripts([script('editinput'), script('editinput'), script('disabled'), script('disabled')])
-
     expect(groups).toHaveLength(4)
   })
 
@@ -45,21 +43,18 @@ describe('regex script type groups', () => {
       ableFlag: undefined,
       flag: 'ims',
     })
-
     expect(groupRegexScripts([input, output])).toHaveLength(1)
   })
 
   test('still distinguishes different flag values while FLAGS is enabled', () => {
     const input = script('editinput', { flag: 'g' })
     const output = script('editoutput', { flag: 'i' })
-
     expect(groupRegexScripts([input, output])).toHaveLength(2)
   })
 
   test('adds a type as another upstream-compatible single-type record', () => {
     const original = script('editinput')
     const result = toggleRegexScriptType([original], groupRegexScripts([original])[0], 'editdisplay')
-
     expect(result).toEqual([original, { ...original, type: 'editdisplay' }])
     expect(result.every(item => typeof item.type === 'string')).toBe(true)
     expect(result.every(item => !('types' in item))).toBe(true)
@@ -69,10 +64,8 @@ describe('regex script type groups', () => {
     const input = script('editinput')
     const output = script('editoutput')
     let scripts = [input, output]
-
     scripts = toggleRegexScriptType(scripts, groupRegexScripts(scripts)[0], 'editoutput')
     expect(scripts).toEqual([input])
-
     scripts = toggleRegexScriptType(scripts, groupRegexScripts(scripts)[0], 'editinput')
     expect(scripts).toEqual([{ ...input, type: 'disabled' }])
   })
@@ -86,7 +79,6 @@ describe('regex script type groups', () => {
       groupRegexScripts([input, output, display])[0],
       'disabled',
     )
-
     expect(result).toHaveLength(1)
     expect(result[0]).toBe(input)
     expect(result[0].type).toBe('disabled')
@@ -98,9 +90,7 @@ describe('regex script type groups', () => {
     const group = groupRegexScripts([input, output])[0]
     input.comment = 'renamed'
     input.out = 'new replacement'
-
     syncRegexScriptGroup(group)
-
     expect(output).toEqual({ ...input, type: 'editoutput' })
   })
 
@@ -110,7 +100,6 @@ describe('regex script type groups', () => {
     const firstOutput = script('editoutput', { comment: 'first' })
     const scripts = [firstInput, secondInput, firstOutput]
     const groups = groupRegexScripts(scripts)
-
     expect(removeRegexScriptGroup(scripts, groups[0])).toEqual([secondInput])
     expect(reorderRegexScriptGroups(groups, [1, 0])).toEqual([secondInput, firstInput, firstOutput])
   })

@@ -13,21 +13,14 @@
     removeChatInlayOccurrence,
     type ChatInlayViewerEntry,
   } from './chatInlayViewer'
-
   let {
     target,
     firstMessage,
     owner,
     chat,
     onClose,
-  }: {
-    target: ChatInlayViewerEntry
-    firstMessage: string
-    owner: character
-    chat: Chat
-    onClose: () => void
-  } = $props()
-
+  }: { target: ChatInlayViewerEntry; firstMessage: string; owner: character; chat: Chat; onClose: () => void } =
+    $props()
   let entries = $state.raw([untrack(() => target)])
   let items = $state.raw<Record<string, InlayExplorerItem>>({})
   let index = $state(0)
@@ -36,7 +29,6 @@
   const entry = $derived(entries[index])
   const item = $derived(items[entry.id])
   const onDelete = $derived(entry.messageIndex >= 0 ? deleteReference : undefined)
-
   onMount(() => {
     void loadImages(collectChatInlayViewerEntries(firstMessage, chat.message))
     return () => {

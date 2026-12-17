@@ -1,7 +1,6 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { PlusIcon, XIcon, Trash2Icon, CheckIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
@@ -21,13 +20,10 @@
     filterState: FilterState
     onCategoryFilter: (categoryId: string) => void
   }
-
   let { categoryManagerState = $bindable(), searchState = $bindable(), filterState, onCategoryFilter }: Props = $props()
-
   const hypaV3Data = $derived(
     DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].hypaV3Data,
   )
-
   let categories = $derived(getCategoriesWithUnclassified(hypaV3Data.categories))
 
   function closeCategoryManager() {
@@ -41,13 +37,11 @@
 
   function saveEditingCategory() {
     if (!categoryManagerState.editingCategory) return
-
     if (categoryManagerState.editingCategory.id === '') {
       addCategory(categoryManagerState.editingCategory.name)
     } else {
       updateCategory(categoryManagerState.editingCategory.id, categoryManagerState.editingCategory.name)
     }
-
     categoryManagerState.editingCategory = null
   }
 
@@ -68,18 +62,11 @@
 
   function deleteCategory(id: string) {
     if (id === '') return
-
     for (const summary of hypaV3Data.summaries) {
-      if (summary.categoryId === id) {
-        summary.categoryId = undefined
-      }
+      if (summary.categoryId === id) summary.categoryId = undefined
     }
-
     hypaV3Data.categories = (hypaV3Data.categories || []).filter(c => c.id !== id)
-
-    if (filterState.selectedCategoryFilter === id) {
-      onCategoryFilter('all')
-    }
+    if (filterState.selectedCategoryFilter === id) onCategoryFilter('all')
   }
 
   function selectCategory(categoryId: string) {
@@ -102,9 +89,7 @@
 >
   {#snippet title()}{language.hypaV3Modal.categoryManager}{/snippet}
   <div class="flex justify-end">
-    <IconButton aria-label={language.add} title={language.add} onclick={startAddCategory}>
-      <PlusIcon />
-    </IconButton>
+    <IconButton title={language.add} onclick={startAddCategory} icon={PlusIcon} />
   </div>
 
   <div class="max-h-80 space-y-1 overflow-y-auto">

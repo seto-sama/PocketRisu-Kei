@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import { language } from 'src/lang'
 import { forageStorage } from 'src/ts/globalApi.svelte'
 import type { ServerBackupEntry } from 'src/ts/storage/nodeStorage'
@@ -27,11 +28,8 @@ vi.mock('src/ts/alert.svelte', () => ({
 vi.mock('src/ts/drive/backupSettings', () => ({ updateServerBackupNote: vi.fn() }))
 vi.mock('src/ts/drive/backuplocal', () => ({ confirmRestore: vi.fn(), finishBackupRestore: vi.fn() }))
 
-const mounted: ReturnType<typeof mount>[] = []
-
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.replaceChildren()
+  await cleanupMounted()
   vi.mocked(forageStorage.listServerBackups).mockReset()
 })
 
@@ -51,17 +49,13 @@ describe('ServerBackupList progressive loading', () => {
         resolveListing = resolve
       })
     })
-
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    mounted.push(mount(ServerBackupList, { target }))
+    const target = createTarget()
+    mountTest(ServerBackupList, { target })
     await tick()
-
     const summary = target.querySelector('[role="status"]')
     expect(summary?.getAttribute('aria-busy')).toBe('true')
     emitEntry(entry)
     await tick()
-
     expect(target.textContent).toContain(entry.note)
     expect(summary?.getAttribute('aria-busy')).toBe('true')
     expect(target.textContent).not.toContain(language.serverBackupEmpty)
@@ -69,7 +63,6 @@ describe('ServerBackupList progressive loading', () => {
     download.click()
     await expect.poll(() => vi.mocked(forageStorage.downloadServerBackup).mock.calls).toEqual([[entry.filename]])
     expect(target.querySelector(`[aria-label="${language.serverBackupRestore}"]`)).not.toBeNull()
-
     resolveListing()
     await expect.poll(() => summary?.getAttribute('aria-busy')).toBe('false')
   })

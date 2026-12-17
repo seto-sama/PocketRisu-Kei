@@ -52,13 +52,11 @@ it('gives each concurrent confirmation its own result and consumes one Enter per
   const second = alertConfirm('Second')
   await tick()
   expect(dialogs()).toHaveLength(2)
-
   await key('Enter')
   await expect(second).resolves.toBe(true)
   expect(firstResult).not.toHaveBeenCalled()
   expect(dialogs()).toHaveLength(1)
   expect(dialogs()[0].textContent).toContain('First')
-
   await key('Enter', true)
   expect(firstResult).not.toHaveBeenCalled()
   await key('Escape')
@@ -88,7 +86,6 @@ it('uses the same isolated confirmation flow for terms and saves only its own ac
   expect(alertState.tosAccepted).toBe(false)
   expect(localStorage.getItem('risuTosRevision')).toBe('old-revision')
   expect(dialogs()).toHaveLength(1)
-
   await choose(language.risuTosDecline)
   await expect(terms).resolves.toBe(false)
   const acceptedTerms = alertTOS()

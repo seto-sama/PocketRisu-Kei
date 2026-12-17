@@ -19,13 +19,11 @@
     chara: hubType
     iconOnly?: boolean
   }
-
   let { onClick = () => {}, chara, iconOnly = false }: Props = $props()
   const descriptions = $derived(parseMultilangString(chara.desc))
   const description = $derived(descriptions[DBState.db.language] ?? descriptions.en ?? descriptions.xx)
   const imageSrc = $derived(getRealmProxyUrl(`/resource/${chara.img}`))
   let imageState = $state<'loading' | 'ready' | 'failed'>('loading')
-
   $effect(() => {
     void imageSrc
     imageState = 'loading'

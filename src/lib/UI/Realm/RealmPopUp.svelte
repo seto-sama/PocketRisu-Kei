@@ -3,7 +3,6 @@
   import { language } from 'src/lang'
   import { realmURL, type hubType, downloadRisuHub, getRealmInfo } from 'src/ts/characterCards'
   import { getRealmProxyUrl } from 'src/ts/network/proxy'
-
   import { DBState } from 'src/ts/stores.svelte'
   import AvatarFallback from '../AvatarFallback.svelte'
   import RealmLicense from './RealmLicense.svelte'
@@ -19,7 +18,6 @@
     openedData: hubType
     onDownloaded?: () => void
   }
-
   let { openedData = $bindable(), onDownloaded = () => {} }: Props = $props()
   let open = $state(true)
   let downloading = $state(false)
@@ -125,9 +123,8 @@
       <IconButton
         title={language.realmOpenInRealm}
         onclick={() => window.open(realmCharacterUrl, '_blank', 'noopener,noreferrer')}
-      >
-        <ExternalLinkIcon />
-      </IconButton>
+        icon={ExternalLinkIcon}
+      />
     </IconButtonGroup>
   </div>
 </Dialog>

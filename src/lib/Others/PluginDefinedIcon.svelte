@@ -1,25 +1,13 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
-
-  let {
-    ico,
-    className = '',
-  }: {
-    ico: {
-      iconType: 'html' | 'img' | 'none'
-      icon: string
-    }
-    className?: string
-  } = $props()
-
+  let { ico, className = '' }: { ico: { iconType: 'html' | 'img' | 'none'; icon: string }; className?: string } =
+    $props()
   const allowedIconProtocols = ['http:', 'https:', 'data:', 'blob:']
-
   const sanitizeIconHtml = (icon: string) =>
     DOMPurify.sanitize(icon, {
       FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
       FORBID_ATTR: ['onerror', 'onclick', 'onload', 'onmouseover', 'style', 'class'],
     })
-
   const getSafeIconUrl = (url: string) => {
     try {
       const parsedUrl = new URL(url, document.baseURI)

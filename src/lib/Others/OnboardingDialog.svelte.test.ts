@@ -71,11 +71,9 @@ it('requires answers before writing them to the chat it was opened for', async (
   const props = $state({ open: true, character: char, chat: opened as Chat | undefined })
   component = mount(OnboardingDialog, { target: document.body, props })
   await tick()
-
   button('Done').click()
   await tick()
   expect(mocks.applyOnboardingAnswers).not.toHaveBeenCalled()
-
   props.chat = { ...opened, id: 'selected-later' }
   flushSync()
   ;(document.body.querySelector('[role="radio"]') as HTMLElement).click()
@@ -105,7 +103,6 @@ it('stores multiple-choice answers as a JSON array', async () => {
   })
   component = mount(OnboardingDialog, { target: document.body, props: { open: true, character: char, chat: opened } })
   await tick()
-
   button('B').click()
   await tick()
   button('A').click()
@@ -133,24 +130,20 @@ it('updates HTML choices for the edited variable and submits the staged answers'
   const props = $state({ open: true, character: char, chat: opened })
   component = mount(OnboardingDialog, { target: document.body, props })
   await expect.poll(() => button('A').classList.contains('x-risu-selected')).toBe(true)
-
   const input = document.body.querySelector('input')!
   expect(input.value).toBe('Original')
   button('B').querySelector('span')!.click()
   expect(button('A').classList.contains('x-risu-selected')).toBe(false)
   expect(button('B').classList.contains('x-risu-selected')).toBe(true)
   expect(input.value).toBe('Original')
-
   input.value = 'Updated'
   input.dispatchEvent(new Event('input', { bubbles: true }))
   expect(button('Updated name').classList.contains('x-risu-selected')).toBe(true)
   expect(opened.scriptstate).toEqual({ $route: 'a', $name: 'Original' })
-
   button('Done').click()
   await expect
     .poll(() => mocks.applyOnboardingAnswers)
     .toHaveBeenCalledWith({ characterId: 'char', chatId: 'opened' }, { route: 'b', name: 'Updated' })
-
   props.open = false
   await tick()
   props.open = true

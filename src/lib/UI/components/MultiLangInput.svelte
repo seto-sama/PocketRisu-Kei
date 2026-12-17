@@ -10,7 +10,6 @@
     className?: string
     onInput?: () => void
   }
-
   let { value = $bindable(), addingLang = $bindable(false), className = '', onInput = () => {} }: Props = $props()
 
   // Overridden locally while a newly added language has no text yet.
@@ -19,23 +18,17 @@
   function commit(entries: { [code: string]: string }) {
     const next = { ...entries }
     for (const lang in next) {
-      if (next[lang] === '' && lang !== selectedLang && lang !== 'en') {
-        delete next[lang]
-      }
+      if (next[lang] === '' && lang !== selectedLang && lang !== 'en') delete next[lang]
     }
     delete next.xx
-    if (next.en === '') {
-      next.en = ' '
-    }
+    if (next.en === '') next.en = ' '
     valueObject = next
     value = encodeMultilangString(next)
   }
 
   // Untagged legacy text becomes the English entry.
   const initial = parseMultilangString(value)
-  if (initial.en === undefined) {
-    initial.en = initial.xx
-  }
+  if (initial.en === undefined) initial.en = initial.xx
   commit(initial)
 </script>
 
@@ -86,7 +79,6 @@
   </div>
 {/if}
 <Textarea
-  autocomplete="off"
   commitMode="input"
   value={valueObject[selectedLang]}
   oncommit={text => {

@@ -1,17 +1,14 @@
 <script lang="ts" module>
   import type { Snippet } from 'svelte'
-
   const menu = $state({
     open: false,
     anchor: null as HTMLElement | null,
     content: null as Snippet | null,
     restoreFocus: true,
   })
-
   export function isPopupMenuOpenFor(anchor: HTMLElement | undefined) {
     return menu.open && menu.anchor === anchor
   }
-
   export function togglePopupMenu(anchor: HTMLElement, content: Snippet) {
     if (isPopupMenuOpenFor(anchor)) {
       menu.open = false
@@ -19,7 +16,6 @@
     }
     Object.assign(menu, { open: true, anchor, content, restoreFocus: true })
   }
-
   export function closePopupMenu() {
     menu.open = false
   }

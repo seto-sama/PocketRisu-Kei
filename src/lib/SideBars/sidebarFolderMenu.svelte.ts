@@ -60,7 +60,6 @@ export function deleteChatFolder(characterId: string, folderId: string) {
   const character = DBState.db.characters.find(item => item?.chaId === characterId)
   const folders = character?.chatFolders
   if (!character || !folders?.some(folder => folder.id === folderId)) return false
-
   for (const chat of character.chats) {
     if (chat.folderId === folderId) chat.folderId = undefined
   }

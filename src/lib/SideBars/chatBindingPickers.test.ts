@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 
 import PromptBind from './PromptBind.svelte'
 import PersonaBind from './PersonaBind.svelte'
@@ -27,12 +28,19 @@ vi.mock('src/ts/chatBindings', () => ({
 }))
 vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }))
 
-const mounted: ReturnType<typeof mount>[] = []
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.innerHTML = ''
+  await cleanupMounted()
   vi.clearAllMocks()
 })
+
+async function renderPickers() {
+  const prompt = createTarget()
+  const persona = createTarget()
+  mountTest(PromptBind, { target: prompt })
+  mountTest(PersonaBind, { target: persona })
+  await tick()
+  return { prompt, persona }
+}
 
 describe('sidebar binding buttons', () => {
   it.each([false, true])('applies saved bindings only when shown=%s', async shown => {
@@ -60,12 +68,7 @@ describe('sidebar binding buttons', () => {
       ],
       selectedPersona: 0,
     })
-    const prompt = document.createElement('div')
-    const persona = document.createElement('div')
-    document.body.append(prompt, persona)
-    mounted.push(mount(PromptBind, { target: prompt }), mount(PersonaBind, { target: persona }))
-    await tick()
-
+    const { prompt, persona } = await renderPickers()
     expect(prompt.textContent).toContain(shown ? 'Bound Prompt' : 'Global Prompt')
     expect(persona.textContent).toContain(shown ? 'Bound Persona' : 'Global Persona')
     if (shown) expect(changeToPreset).toHaveBeenCalledWith('bound-prompt')
@@ -99,15 +102,9 @@ describe('sidebar binding buttons', () => {
     overlayState.personaListOpen = false
     overlayState.presetSelectCallback = null
     overlayState.personaSelectCallback = null
-
-    const prompt = document.createElement('div')
-    const persona = document.createElement('div')
-    document.body.append(prompt, persona)
-    mounted.push(mount(PromptBind, { target: prompt }), mount(PersonaBind, { target: persona }))
-    await tick()
+    const { prompt, persona } = await renderPickers()
     prompt.querySelector('button')!.click()
     persona.querySelector('button')!.click()
-
     expect(overlayState.presetListOpen).toBe(true)
     expect(overlayState.personaListOpen).toBe(true)
     expect(overlayState.presetSelectCallback).toBe(bindPromptPresetToCurrentChat)

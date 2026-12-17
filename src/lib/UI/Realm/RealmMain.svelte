@@ -17,9 +17,7 @@
   interface Props {
     onClose?: () => void
   }
-
   let { onClose }: Props = $props()
-
   let openedData: null | hubType = $state(null)
   let charas: hubType[] = $state([])
   let page = $state(0)
@@ -70,15 +68,12 @@
   function getRealmUrlImportId(input: string): string | null {
     const value = input.trim()
     if (!value) return null
-
     try {
       const normalized = new RegExp(`^(?:www\\.)?${realmHostname.replaceAll('.', '\\.')}([/?#]|$)`, 'i').test(value)
         ? `https://${value}`
         : value
       const url = new URL(normalized)
-      if (url.hostname !== realmHostname && url.hostname !== `www.${realmHostname}`) {
-        return null
-      }
+      if (url.hostname !== realmHostname && url.hostname !== `www.${realmHostname}`) return null
       const queryId = url.searchParams.get('realm') ?? url.searchParams.get('code')
       const pathId = url.pathname.split('/').filter(Boolean).at(-1)
       return queryId || pathId || null
@@ -99,18 +94,14 @@
       }
       return
     }
-    if (sort === 'random') {
-      sort = ''
-    }
+    if (sort === 'random') sort = ''
     page = 0
     getHub()
   }
-
   onDestroy(() => {
     hubRequestId++
     hubRequest?.abort()
   })
-
   getHub()
 </script>
 
@@ -200,7 +191,6 @@
     {#if sort !== 'random'}
       <div class="flex w-full justify-center py-3">
         <IconButtonGroup
-          size="default"
           className="gap-0.5 [&_[data-icon-button]]:rounded-sm [&_[data-icon-button]]:risu-interactive-surface"
         >
           <IconButton
@@ -211,9 +201,8 @@
             }}
             aria-label={language.realmPreviousPage}
             className="text-maintext"
-          >
-            <ChevronLeftIcon />
-          </IconButton>
+            icon={ChevronLeftIcon}
+          />
           <span class="min-w-6 text-center text-xs tabular-nums text-maintext">{page + 1}</span>
           <IconButton
             onclick={() => {
@@ -222,9 +211,8 @@
             }}
             aria-label={language.realmNextPage}
             className="text-maintext"
-          >
-            <ChevronRightIcon />
-          </IconButton>
+            icon={ChevronRightIcon}
+          />
         </IconButtonGroup>
       </div>
     {/if}

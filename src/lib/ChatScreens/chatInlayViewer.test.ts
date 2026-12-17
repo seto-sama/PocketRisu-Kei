@@ -9,7 +9,6 @@ describe('chat inlay viewer references', () => {
       { role: 'user', data: '{{inlayed::same}} text {{inlay::same}}' },
       { role: 'char', data: '{{inlayeddata::other}}' },
     ] satisfies Message[]
-
     expect(collectChatInlayViewerEntries('{{inlayed::first}}', messages)).toEqual([
       { id: 'first', messageIndex: -1, occurrence: 0 },
       { id: 'same', messageIndex: 0, occurrence: 0 },

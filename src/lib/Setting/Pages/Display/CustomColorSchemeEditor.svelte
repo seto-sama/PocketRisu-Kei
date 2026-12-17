@@ -6,7 +6,6 @@
   import Switch from '../../../UI/components/Switch.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { language } from 'src/lang'
-
   const colors = [
     'lightbg',
     'darkbg',

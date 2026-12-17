@@ -2,7 +2,6 @@
   import { ContextMenu } from 'bits-ui'
   import { cn } from 'src/lib/utils'
   import OverlayLayerRoot from '../overlay/OverlayLayerRoot.svelte'
-
   let {
     ref = $bindable(null),
     sideOffset = 4,

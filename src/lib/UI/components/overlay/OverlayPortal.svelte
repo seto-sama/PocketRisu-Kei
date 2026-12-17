@@ -11,10 +11,8 @@
     onEscape?: () => void
     children: Snippet
   }
-
   const { target, active = true, onEscape, children }: Props = $props()
   const overlayLayer = provideOverlayLayer(() => active)
-
   $effect(() => {
     if (!active || !onEscape) return
     return listenForOverlayEscape(onEscape, () => overlayLayer.allocatedZIndex)

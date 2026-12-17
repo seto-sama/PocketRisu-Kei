@@ -8,7 +8,6 @@
     label?: string
     children?: import('svelte').Snippet
   }
-
   let { onClick = () => {}, additionalStyle = '', interactive = true, label, children }: Props = $props()
 </script>
 

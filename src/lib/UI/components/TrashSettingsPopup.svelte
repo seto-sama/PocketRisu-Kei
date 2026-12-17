@@ -6,9 +6,7 @@
   import type { SettingItem } from 'src/ts/setting/types'
   import SettingNumber from '../../Setting/Wrappers/SettingNumber.svelte'
   import MiniSettingsPopup from './MiniSettingsPopup.svelte'
-
   let { trigger }: { trigger: Snippet } = $props()
-
   const retentionSetting: SettingItem = $derived({
     id: 'trashRetentionDays',
     type: 'number',

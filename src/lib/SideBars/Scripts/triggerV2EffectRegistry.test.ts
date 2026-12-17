@@ -4,7 +4,6 @@ import { createTriggerV2Effect, effectCategories } from './triggerV2EffectRegist
 describe('Trigger V2 effect registry', () => {
   test('creates a matching default object for every listed effect', () => {
     const listedEffects = Object.values(effectCategories).flat()
-
     expect(listedEffects).not.toHaveLength(0)
     for (const type of listedEffects) {
       expect(createTriggerV2Effect(type)?.type, type).toBe(type)

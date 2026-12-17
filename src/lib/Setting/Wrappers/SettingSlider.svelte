@@ -1,32 +1,18 @@
 <script lang="ts">
-  import type { SettingItem, SettingContext } from 'src/ts/setting/types'
-  import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
-  import { untrack } from 'svelte'
+  import type { SettingProps } from 'src/ts/setting/types'
+  import { getLabel, getSettingValue, commitSettingValue, isSettingDisabled } from 'src/ts/setting/utils'
   import { language } from 'src/lang'
   import Slider from '../../UI/components/Slider.svelte'
   import Switch from '../../UI/components/Switch.svelte'
   import Help from 'src/lib/Others/Help.svelte'
   import SettingItemRow from './SettingItemRow.svelte'
-
-  interface Props {
-    item: SettingItem
-    ctx: SettingContext
-  }
-
-  let { item, ctx }: Props = $props()
-
+  let { item, ctx }: SettingProps = $props()
   let localValue = $derived(getSettingValue(item, ctx) as number)
-  let disabled = $derived(
-    typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
-  )
+  let disabled = $derived(isSettingDisabled(item, ctx))
 
   function commitValue(val: number) {
     localValue = val
-    untrack(() => {
-      if (val !== getSettingValue(item, ctx)) {
-        setSettingValue(item, val, ctx)
-      }
-    })
+    commitSettingValue(item, val, ctx)
   }
 
   // Precision sliders keep numeric input; customText sliders use labels instead.
@@ -43,7 +29,6 @@
   function roundReal(v: number): number {
     return Math.round(v * 1e6) / 1e6
   }
-
   let sliderMult = $derived(item.options?.multiple ?? 1)
   let sliderMin = $derived(roundReal((item.options?.min ?? 0) * sliderMult))
   let sliderMax = $derived(roundReal((item.options?.max ?? 100) * sliderMult))

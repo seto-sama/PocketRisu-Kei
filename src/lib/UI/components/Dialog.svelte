@@ -39,7 +39,6 @@
     children?: Snippet
     ariaLabel?: string
   }
-
   let {
     open = $bindable(false),
     onOpenChange,
@@ -68,17 +67,13 @@
   let contentRef = $state<HTMLElement | null>(null)
   let restoreFocusOnClose = false
   let hasOpened = $state(false)
-
   $effect.pre(() => {
     if (open) hasOpened = true
   })
-
   const forceMount = $derived(keepMounted && hasOpened)
-
   const overlayLayer = provideOverlayLayer(() => open)
   const DialogRoot = $derived(role === 'alertdialog' ? BitsAlertDialog.Root : Dialog.Root)
   const overlayStyle = $derived(`--risu-overlay-z: ${overlayLayer.zIndex};`)
-
   const focusableSelector = [
     'a[href]',
     'button:not([disabled])',
@@ -139,20 +134,17 @@
     const offset = event.shiftKey ? -1 : 1
     order[(index + offset + order.length) % order.length]?.focus()
   }
-
   $effect(() => {
     if (!open || typeof window === 'undefined') return
     window.addEventListener('keydown', handleTabKeydown, true)
     return () => window.removeEventListener('keydown', handleTabKeydown, true)
   })
-
   const sizeClasses: Record<DialogSize, string> = {
     sm: 'max-w-sm',
     default: 'max-w-[var(--risu-dialog-default-width)]',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
   }
-
   const contentBase =
     'fixed ' +
     'bg-darkbg border-[length:var(--risu-dialog-border-width)] border-darkborderc rounded-md shadow-lg ' +
@@ -228,7 +220,6 @@
       return
     }
     if (!onConfirm) return
-
     event.preventDefault()
     event.stopImmediatePropagation()
     onConfirm()
@@ -249,9 +240,7 @@
             <IconButtonGroup className="ml-auto shrink-0 self-start">
               {@render headerActions?.()}
               {#if closable}
-                <IconButton data-risu-dialog-close aria-label={language.close} onclick={requestClose}>
-                  <XIcon />
-                </IconButton>
+                <IconButton data-risu-dialog-close aria-label={language.close} onclick={requestClose} icon={XIcon} />
               {/if}
             </IconButtonGroup>
           {/if}

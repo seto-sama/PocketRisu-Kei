@@ -29,7 +29,6 @@ it('keeps module styles during display refresh and ignores late results after sw
     invalidateChatRoom()
     await tick()
     expect(target.querySelector('style')?.textContent).toContain('32px')
-
     const finishPreviousRoom = finish
     DBState.db.characters[0].chats[0].id = 'second'
     await tick()

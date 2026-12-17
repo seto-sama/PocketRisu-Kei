@@ -21,7 +21,6 @@
     oncontextmenu?: (event: MouseEvent) => void
     chaId?: string
   }
-
   let {
     src,
     name,
@@ -38,7 +37,6 @@
     oncontextmenu,
     chaId,
   }: Props = $props()
-
   let folderColorStyle = $derived(getFolderColorStyle(color))
   let hasFolderImage = $derived(bordered && Boolean(backgroundimg))
   let showFolderBorder = $derived(bordered && !hasFolderImage)

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import {
     DynamicGUI,
     LoadingStatusState,
@@ -53,21 +52,17 @@
   import { requestDialogCloseAction } from './ts/gui/escapeKey'
   import { initializePwaInstall } from './ts/pwaInstall.svelte'
   import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
-
   let gridOpen = $state(false)
   let driveOpen = $state(false)
   let keepAliveAudio = $state.raw<HTMLAudioElement | null>(null)
-
   $effect(() => {
     if (!DBState.db.keepSessionAlive) keepAliveAudio?.pause()
   })
-
   onDestroy(() => {
     if (!keepAliveAudio) return
     keepAliveAudio.pause()
     URL.revokeObjectURL(keepAliveAudio.src)
   })
-
   $effect(() => initializePwaInstall())
   $effect(() => installFilePickerContextMenu())
   $effect(() => installKeiClipboard())
@@ -92,7 +87,6 @@
     event.preventDefault()
     event.stopPropagation()
   }
-
   const focusOverlay: Attachment<HTMLElement> = node => {
     let active = true
     queueMicrotask(() => {
@@ -102,7 +96,6 @@
       active = false
     }
   }
-
   $effect(() => {
     if (uiState.loaded) {
       void ensureBookmarkCatalog().catch(error => {
@@ -113,7 +106,6 @@
       })
     }
   })
-
   $effect(() => {
     if (!DynamicGUI.current || !uiState.settingsOpen) return
     uiState.sideBarClosing = false

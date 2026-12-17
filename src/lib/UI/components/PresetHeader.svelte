@@ -14,7 +14,6 @@
     variant?: ButtonVariant
     className?: string
   }
-
   let {
     label,
     activeName,

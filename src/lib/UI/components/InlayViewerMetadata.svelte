@@ -9,9 +9,7 @@
     characterStatus?: string | null
     chatStatus?: string | null
   }
-
   let { item, characterName = null, chatName = null, characterStatus = null, chatStatus = null }: Props = $props()
-
   const createdAt = $derived(
     item.meta?.createdAt && item.meta.createdAt > 0 ? new Date(item.meta.createdAt).toLocaleString() : null,
   )

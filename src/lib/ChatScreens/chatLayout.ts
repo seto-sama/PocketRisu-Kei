@@ -19,10 +19,7 @@ export function formatChatTime(time: number) {
 
 const toolbarObservers = new WeakMap<
   HTMLElement,
-  {
-    observer: IntersectionObserver
-    toolbars: Map<Element, HTMLElement>
-  }
+  { observer: IntersectionObserver; toolbars: Map<Element, HTMLElement> }
 >()
 
 export function trackFloatingToolbar(node: HTMLElement) {
@@ -46,7 +43,6 @@ export function trackFloatingToolbar(node: HTMLElement) {
     record = { observer, toolbars }
     toolbarObservers.set(root, record)
   }
-
   const { observer, toolbars } = record
   toolbars.set(anchor, node)
   observer.observe(anchor)

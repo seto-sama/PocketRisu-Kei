@@ -15,7 +15,6 @@
     className?: string
     onCheckedChange?: (checked: boolean) => void
   }
-
   let {
     ref = $bindable(null),
     checked = $bindable(),

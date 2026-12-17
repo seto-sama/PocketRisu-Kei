@@ -5,7 +5,6 @@
   interface Props extends ContextMenu.ItemProps {
     variant?: 'default' | 'destructive'
   }
-
   let { ref = $bindable(null), class: className, variant = 'default', ...restProps }: Props = $props()
 </script>
 

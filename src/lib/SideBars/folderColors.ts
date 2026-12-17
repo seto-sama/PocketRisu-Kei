@@ -9,7 +9,6 @@ const defaultFolderColorStyle: FolderColorStyle = {
   border: 'border-selected',
   accent: 'var(--risu-theme-subtext)',
 }
-
 export const folderColorStyles: Readonly<Record<string, FolderColorStyle>> = {
   red: { fill: 'bg-danger/20', border: 'border-danger/40', accent: 'var(--risu-theme-danger)' },
   orange: { fill: 'bg-highlight/20', border: 'border-highlight/40', accent: 'var(--risu-theme-highlight)' },

@@ -45,11 +45,8 @@
     onSelect?: (id: string) => void
     onConfigure?: () => void
   }
-
   let { open = $bindable(false), mode, character, selectedId, onSelect, onConfigure }: Props = $props()
-
   let selectedFolder = $state('all')
-
   const presets = $derived(DBState.db.imageReferencePresets ?? [])
   const tags = $derived(DBState.db.imageReferencePresetTags ?? [])
   const chat = $derived(character?.chats?.[getChatPage(character)])

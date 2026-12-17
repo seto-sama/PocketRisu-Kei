@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import { forageStorage } from 'src/ts/globalApi.svelte'
 import { language } from 'src/lang'
 import { lastBackupSettings } from 'src/ts/drive/backupSettings'
@@ -50,7 +51,6 @@ function settingSwitch(target: HTMLElement, id: string): HTMLButtonElement {
   return target.querySelector(`[data-setting-id="${id}"] [role="switch"]`) as HTMLButtonElement
 }
 
-const mounted: ReturnType<typeof mount>[] = []
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -61,8 +61,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.replaceChildren()
+  await cleanupMounted()
   vi.unstubAllGlobals()
 })
 
@@ -97,11 +96,8 @@ describe('SystemBackup initial settings', () => {
       }
       throw new Error(`Unexpected request: ${url}`)
     })
-
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    mounted.push(mount(SystemBackup, { target }))
-
+    const target = createTarget()
+    mountTest(SystemBackup, { target })
     expect(target.textContent).toContain(language.backupCreateSection)
     expect(settingSwitch(target, 'backup.schedule.enabled').disabled).toBe(true)
     settingsResponse.resolve(
@@ -114,16 +110,13 @@ describe('SystemBackup initial settings', () => {
     )
     await expect.poll(() => settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked')).toBe('true')
     expect(target.textContent).toContain('/synthetic/backups')
-
     const limitsButton = Array.from(target.querySelectorAll('button')).find(button =>
       button.textContent?.includes(language.backupSnapshotLimitsChange),
     )!
     const summary = limitsButton.closest('[role="status"]')!
     expect(summary.getAttribute('aria-busy')).toBe('true')
     expect(target.textContent).not.toContain(language.backupSnapshotEmpty)
-
     expect(limitsButton.disabled).toBe(false)
-
     snapshotsResponse.resolve(
       ndjson({
         snapshots: [
@@ -148,12 +141,9 @@ describe('SystemBackup initial settings', () => {
     lastBackupSettings.schedule = { enabled: true, serverDays: 7, snapshotDays: 3 }
     lastBackupSettings.directory = { path: '/remembered/backups', default: '/synthetic/default', isDefault: false }
     fetchMock.mockReturnValue(new Promise(() => {}))
-
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    mounted.push(mount(SystemBackup, { target }))
+    const target = createTarget()
+    mountTest(SystemBackup, { target })
     await tick()
-
     expect(settingSwitch(target, 'backup.boot.reminder').getAttribute('aria-checked')).toBe('true')
     expect(settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked')).toBe('true')
     expect(target.textContent).toContain('/remembered/backups')

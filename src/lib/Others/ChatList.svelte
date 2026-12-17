@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createEntityId } from 'src/ts/id'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from 'src/lang'
   import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import { exportChat, importChat } from 'src/ts/characters'
@@ -17,7 +16,6 @@
     id: string
     name: string
   }
-
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {
@@ -25,7 +23,6 @@
   }
   let selectedFolder = $state('all')
   let searchQuery = $state('')
-
   const character = $derived(DBState.db.characters[selIdState.selId])
   const folders = $derived(
     (character?.chatFolders ?? []).map(folder => ({

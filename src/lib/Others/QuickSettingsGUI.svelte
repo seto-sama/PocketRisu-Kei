@@ -5,7 +5,6 @@
   import AddonSettings from '../Setting/Pages/AddonSettings.svelte'
   import IconTabs from '../UI/components/IconTabs.svelte'
   import { language } from 'src/lang'
-
   const tabs = $derived([
     { value: '0', icon: SailboatIcon, label: language.otherBots },
     { value: '1', icon: PackageIcon, label: language.addons },

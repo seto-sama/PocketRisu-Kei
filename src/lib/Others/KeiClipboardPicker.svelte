@@ -18,13 +18,11 @@
   import IconButton from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import { focusAdjacentRow } from 'src/lib/utils'
-
   let query = $state('')
   let highlightedId = $state('')
   // Until arrow keys are used, the hover-driven highlight stays hidden and Enter pastes the newest entry.
   let keyboardNavigating = $state(false)
   let chosen: KeiClipboardEntry | null = null
-
   const filtered = $derived.by(() => {
     const needle = query.trim().toLocaleLowerCase()
     return needle
@@ -33,7 +31,6 @@
   })
   const hasUnpinned = $derived(keiClipboard.entries.some(entry => !entry.pinned))
   const relativeTime = $derived(new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' }))
-
   $effect(() => {
     if (!keiClipboardPicker.open) return
     query = ''
@@ -175,9 +172,8 @@
                 onclick={() => {
                   void copyToSystem(entry)
                 }}
-              >
-                <ClipboardCopyIcon />
-              </IconButton>
+                icon={ClipboardCopyIcon}
+              />
               <IconButton
                 title={entry.pinned ? language.keiClipboardUnpin : language.keiClipboardPin}
                 active={entry.pinned}
@@ -185,9 +181,12 @@
               >
                 {#if entry.pinned}<PinOffIcon />{:else}<PinIcon />{/if}
               </IconButton>
-              <IconButton tone="destructive" title={language.delete} onclick={() => removeKeiClipboardEntry(entry)}>
-                <Trash2Icon />
-              </IconButton>
+              <IconButton
+                tone="destructive"
+                title={language.delete}
+                onclick={() => removeKeiClipboardEntry(entry)}
+                icon={Trash2Icon}
+              />
             </IconButtonGroup>
           </div>
         {:else}

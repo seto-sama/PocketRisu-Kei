@@ -6,7 +6,6 @@
   import ProgressDialog from '../UI/components/ProgressDialog.svelte'
   import Button from '../UI/components/Button.svelte'
   import Help from './Help.svelte'
-
   const info: UpdateInfo | null = $derived(updateState.popup)
 
   // Titles are language keys, resolved at render: this component mounts before the saved language loads.
@@ -22,7 +21,6 @@
       command: 'docker compose pull && docker compose up -d',
     },
   ] as const
-
   let copiedCommand = $state<string | null>(null)
 
   async function copyCommand(command: string) {

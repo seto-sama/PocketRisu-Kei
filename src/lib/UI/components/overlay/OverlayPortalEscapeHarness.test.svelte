@@ -1,15 +1,10 @@
 <script lang="ts">
   import OverlayPortal from './OverlayPortal.svelte'
-
   const {
     onEscape,
     onOuterClose,
     onInnerClose,
-  }: {
-    onEscape?: () => void
-    onOuterClose?: () => void
-    onInnerClose?: () => void
-  } = $props()
+  }: { onEscape?: () => void; onOuterClose?: () => void; onInnerClose?: () => void } = $props()
   let outerOpen = $state(true)
   let innerOpen = $state(true)
 </script>

@@ -8,7 +8,6 @@
     iconSize?: number
     strokeWidth?: number
   }
-
   let { className = '', style = '', iconClass = '', iconSize = 24, strokeWidth = 2 }: Props = $props()
 </script>
 

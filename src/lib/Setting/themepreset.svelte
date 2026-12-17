@@ -19,11 +19,8 @@
     removePresetItem,
   } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
-
   let selectedFolder = $state('all')
-
   const tags = $derived(DBState.db.themePresetTags ?? [])
-
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {

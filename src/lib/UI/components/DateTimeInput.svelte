@@ -3,22 +3,14 @@
   import WheelPickerPopover from './WheelPickerPopover.svelte'
 
   type DatePart = 'year' | 'month' | 'day' | 'period' | 'hour' | 'minute'
-  type DateParts = {
-    year: number
-    month: number
-    day: number
-    hour: number
-    minute: number
-  }
+  type DateParts = { year: number; month: number; day: number; hour: number; minute: number }
 
   interface Props {
     value?: string
     className?: string
     onchange?: () => void
   }
-
   let { value = $bindable(''), className = '', onchange }: Props = $props()
-
   const ITEM_HEIGHT = 28
   const WHEEL_INLINE_PADDING = 4
   const MAX_VISIBLE_ITEMS = 5
@@ -55,7 +47,6 @@
   function daysInMonth(year: number, month: number): number {
     return new Date(year, month, 0).getDate()
   }
-
   const locale = getCurrentLocale()
   const periodLabels = [9, 21].map(hour => {
     const date = new Date(2020, 0, 1, hour)
@@ -65,12 +56,10 @@
         .find(part => part.type === 'dayPeriod')?.value ?? (hour < 12 ? 'AM' : 'PM')
     )
   })
-
   let parts = $state(parseValue(value))
   let openPart = $state<DatePart | null>(null)
   let trigger = $state<HTMLDivElement>()
   let segmentTrigger = $state<HTMLButtonElement>()
-
   const hour12 = $derived(parts.hour % 12 || 12)
   const selectedPeriod = $derived(parts.hour >= 12 ? 1 : 0)
 
@@ -99,7 +88,6 @@
     if (part === 'year') return String(number)
     return pad(number)
   }
-
   const openOptions = $derived(
     openPart ? valuesFor(openPart).map(number => ({ value: number, label: labelFor(openPart, number) })) : [],
   )
@@ -161,7 +149,6 @@
       flush()
     }
   }
-
   $effect(() => {
     const external = value
     if (!openPart && serialize(parts) !== external) parts = parseValue(external)

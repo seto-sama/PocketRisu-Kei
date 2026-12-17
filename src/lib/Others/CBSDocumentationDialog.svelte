@@ -3,11 +3,9 @@
   import { getCBSDocumentation, type CBSDocumentationItem } from 'src/ts/cbsDocumentation'
   import DocumentationList from 'src/lib/UI/DocumentationList.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
-
   let { open = $bindable(false) }: { open?: boolean } = $props()
   let documentation: CBSDocumentationItem[] = $state([])
   let initialized = $state(false)
-
   $effect(() => {
     if (open && !initialized) {
       documentation = getCBSDocumentation()

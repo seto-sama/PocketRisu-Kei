@@ -7,13 +7,11 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import SettingRenderer from '../SettingRenderer.svelte'
   import type { SettingItem } from 'src/ts/setting/types'
-
   let {
     embedded = false,
   }: {
     embedded?: boolean
   } = $props()
-
   const volumeItems: SettingItem[] = [
     {
       id: 'sound.messageVolume',

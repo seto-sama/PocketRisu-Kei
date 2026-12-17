@@ -11,7 +11,6 @@
     size: string
     duration: string
   }
-
   let { rise = '-6rem' }: Props = $props()
   let particles = $state<SelectionParticle[]>([])
   let nextParticleId = 0
@@ -20,15 +19,12 @@
   function randomBetween(min: number, max: number) {
     return min + Math.random() * (max - min)
   }
-
   $effect(() => {
     particleMap.clear()
     particles = []
     if (prefersReducedMotion.current) return
-
     let spawnTimer: ReturnType<typeof setTimeout> | undefined
     const removalTimers = new Set<ReturnType<typeof setTimeout>>()
-
     const spawnParticle = () => {
       const durationSeconds = randomBetween(1.75, 2.45)
       const particle: SelectionParticle = {
@@ -37,10 +33,8 @@
         size: `${randomBetween(1, 2.5).toFixed(2)}px`,
         duration: `${durationSeconds.toFixed(2)}s`,
       }
-
       particleMap.set(particle.id, particle)
       particles = [...particleMap.values()]
-
       const removalTimer = setTimeout(
         () => {
           particleMap.delete(particle.id)
@@ -50,12 +44,9 @@
         durationSeconds * 1000 + 100,
       )
       removalTimers.add(removalTimer)
-
       spawnTimer = setTimeout(spawnParticle, randomBetween(180, 420))
     }
-
     spawnParticle()
-
     return () => {
       if (spawnTimer) clearTimeout(spawnTimer)
       removalTimers.forEach(clearTimeout)

@@ -10,7 +10,6 @@
     XIcon,
   } from '@lucide/svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from 'src/lang'
   import Button from '../UI/components/Button.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
@@ -52,7 +51,6 @@
   } from 'src/ts/process/revenant/workflow/imageWorkflow'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
   import type { RevenantWorkflow } from 'src/ts/process/revenant'
-
   const DRAFT_STORAGE_KEY = 'risu-image-generation-cache'
   interface ImageGenerationDraft {
     prompt: string
@@ -65,7 +63,6 @@
     open?: boolean
     character: Character
   }
-
   let { open = $bindable(false), character }: Props = $props()
   let prompt = $state('')
   let negativePrompt = $state('')
@@ -84,14 +81,9 @@
   const mediumEffort = $derived(
     imageSettings.sdProvider === 'novelai' && getNAIImageEffort(imageSettings.NAIImgModel) === 'medium',
   )
-
   onMount(() => {
     const cached = draftStore.load() as
-      | (Omit<ImageGenerationDraft, 'seed'> & {
-          seed?: number | string
-          draft?: ImageGenerationDraft
-        })
-      | null
+      (Omit<ImageGenerationDraft, 'seed'> & { seed?: number | string; draft?: ImageGenerationDraft }) | null
     // Accept the wrapper shape stored by an earlier version of the draft.
     const draft = cached?.draft ?? cached
     if (typeof draft?.prompt === 'string') prompt = draft.prompt
@@ -101,7 +93,6 @@
       seed = Number(draft.seed)
     }
   })
-
   onDestroy(() => {
     void draftStore.flush({ prompt, negativePrompt, seed })
   })
@@ -135,7 +126,6 @@
       recovering = false
     }
   }
-
   $effect(() => {
     void character.chaId
     void character.chats?.[getChatPage(character)]?.id
@@ -175,7 +165,6 @@
     const targetChat = character.chats[getChatPage(character)]
     if (!targetChat?.id) return
     const target = { characterId: character.chaId, chatId: targetChat.id }
-
     generating = true
     cancelRequested = false
     try {
@@ -369,9 +358,8 @@
               onclick={() => {
                 sdPreset = null
               }}
-            >
-              <XIcon />
-            </IconButton>
+              icon={XIcon}
+            />
           </div>
         {/if}
       </div>

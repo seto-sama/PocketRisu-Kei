@@ -6,7 +6,6 @@ export function reorderLoreBooks(target: HTMLElement, dragged: HTMLElement, curr
   const moved = itemForRow(dragged)
   const targetFolder = target.dataset.showFolder || ''
   if (!moved || (moved.mode === 'folder' && targetFolder)) return null
-
   const block = current.filter(item => item === moved || (moved.mode === 'folder' && item.folder === moved.key))
   const moving = new Set(block)
   const remaining = current.filter(item => !moving.has(item))
@@ -17,7 +16,6 @@ export function reorderLoreBooks(target: HTMLElement, dragged: HTMLElement, curr
   )
   const position = rows.indexOf(dragged)
   if (position === -1) return null
-
   const next = rows
     .slice(position + 1)
     .map(itemForRow)
@@ -43,7 +41,6 @@ export function reorderLoreBooks(target: HTMLElement, dragged: HTMLElement, curr
   } else {
     insertIndex = remaining.length
   }
-
   if (targetFolder) moved.folder = targetFolder
   else delete moved.folder
   remaining.splice(insertIndex, 0, moved, ...block.filter(item => item !== moved))

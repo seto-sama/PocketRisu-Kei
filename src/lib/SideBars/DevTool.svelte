@@ -2,7 +2,6 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { untrack } from 'svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { DBState, uiState, overlayState, selIdState, showPopupEditor } from 'src/ts/stores.svelte'
   import Input from '../UI/components/Input.svelte'
   import NumberInput from '../UI/components/NumberInput.svelte'
@@ -14,7 +13,6 @@
   import ActionBar from '../UI/components/ActionBar.svelte'
   import { getChatToken, tokenize } from 'src/ts/tokenizer'
   import { tokenizePreset } from 'src/ts/process/prompt'
-
   import { language } from 'src/lang'
   import SettingsList from '../UI/components/SettingsList.svelte'
   import Textarea from '../UI/components/Textarea.svelte'
@@ -33,7 +31,6 @@
   import { sendChatBatch } from 'src/ts/process/chatBatch'
   import { loadLoreBookV3Prompt } from 'src/ts/process/lorebook.svelte'
   import { risuChatParser } from 'src/ts/process/scripts'
-
   const variableInputClass = 'box-border h-6 min-h-6 min-w-0 max-w-full w-full py-0'
   // A single-line input lays out its whole value, so large JSON state freezes the panel.
   const INLINE_VARIABLE_MAX_LENGTH = 256
@@ -121,7 +118,6 @@
   async function importAutopilot() {
     const selected = await selectSingleImportFile()
     if (!selected) return
-
     const file = new TextDecoder().decode(selected.data)
     if (selected.name.endsWith('.json')) {
       const parsed = JSON.parse(file)
@@ -132,9 +128,7 @@
       uiState.devToolAutopilot = file
         .split('\n')
         .map(item => item.replace(/\r/g, '').replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r'))
-    } else if (selected.name.endsWith('.txt')) {
-      uiState.devToolAutopilot = file.split('\n')
-    }
+    } else if (selected.name.endsWith('.txt')) uiState.devToolAutopilot = file.split('\n')
   }
 </script>
 
@@ -225,19 +219,24 @@
           <Textarea bind:value={uiState.devToolAutopilot[i]} commitMode="input" placeholder="..." fullwidth />
         </div>
         <IconButtonGroup size="sm" direction="vertical">
-          <IconButton disabled={i === 0} aria-label="Move up" onclick={() => moveAutopilotItem(i, -1)}>
-            <ArrowUpIcon />
-          </IconButton>
+          <IconButton
+            disabled={i === 0}
+            aria-label="Move up"
+            onclick={() => moveAutopilotItem(i, -1)}
+            icon={ArrowUpIcon}
+          />
           <IconButton
             disabled={i === uiState.devToolAutopilot.length - 1}
             aria-label="Move down"
             onclick={() => moveAutopilotItem(i, 1)}
-          >
-            <ArrowDownIcon />
-          </IconButton>
-          <IconButton tone="destructive" aria-label={language.delete} onclick={() => removeAutopilotItem(i)}>
-            <TrashIcon />
-          </IconButton>
+            icon={ArrowDownIcon}
+          />
+          <IconButton
+            tone="destructive"
+            aria-label={language.delete}
+            onclick={() => removeAutopilotItem(i)}
+            icon={TrashIcon}
+          />
         </IconButtonGroup>
       </div>
     {/each}
@@ -246,17 +245,13 @@
     <ActionBar mode="footer" className="justify-between">
       <IconButtonGroup>
         <IconButton
-          aria-label={language.add}
           title={language.add}
           onclick={() => {
             uiState.devToolAutopilot = [...uiState.devToolAutopilot, '']
           }}
-        >
-          <PlusIcon />
-        </IconButton>
-        <IconButton aria-label={language.import} title={language.import} onclick={importAutopilot} data-file-picker>
-          <UploadIcon />
-        </IconButton>
+          icon={PlusIcon}
+        />
+        <IconButton title={language.import} onclick={importAutopilot} data-file-picker icon={UploadIcon} />
       </IconButtonGroup>
       <Button
         variant="outline"

@@ -2,17 +2,7 @@
   import type { Snippet } from 'svelte'
   import * as ContextMenu from './context-menu'
   import { getVisualViewportBounds } from 'src/ts/gui/visualViewport'
-
-  let {
-    trigger,
-    children,
-    onOpen,
-  }: {
-    trigger: Snippet
-    children: Snippet
-    onOpen?: () => void
-  } = $props()
-
+  let { trigger, children, onOpen }: { trigger: Snippet; children: Snippet; onOpen?: () => void } = $props()
   let side = $state<'top' | 'bottom'>('bottom')
   let align = $state<'start' | 'end'>('start')
 

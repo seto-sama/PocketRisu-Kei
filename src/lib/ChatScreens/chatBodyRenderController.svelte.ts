@@ -13,11 +13,8 @@ import {
   type MaskedTranslationSource,
   stripIncompleteTranslationPlaceholder,
 } from '../../ts/translator/translationMask'
-
 type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
-
 type SnapshotListener = (text: string) => void
-
 interface SharedTranslationTask {
   progress: ReturnType<typeof createTranslationProgress<string>>
   cacheKey: string | null
@@ -86,7 +83,6 @@ export function createChatBodyRenderController(
   function updateTranslationCanceller() {
     onTranslationCancelAvailabilityChange(translationAbortControllers.size > 0 ? cancelTranslations : null)
   }
-
   const trackLLMTranslationCache = createSubscriber(update =>
     subscribeLLMTranslationCache(key => {
       if (activeTranslationTasks === 0 && (key === null || key === currentCacheKey)) {
@@ -110,7 +106,6 @@ export function createChatBodyRenderController(
     lastCacheRefresh = revision
     lastStreamingDisplay = options.streaming
     lastTranslationPending = options.translationPending
-
     return invalidated
   }
 
@@ -139,7 +134,6 @@ export function createChatBodyRenderController(
         return task(renderAbortController.signal)
       }
     }
-
     if (disposed) renderAbortController.signal.throwIfAborted()
     const abortController = matchingSharedTask?.abortController ?? new AbortController()
     translationAbortControllers.set(abortController, {
@@ -167,9 +161,7 @@ export function createChatBodyRenderController(
           const clearSharedTask = () => {
             if (sharedTranslationTasks.get(translationTaskKey) !== nextSharedTask) return
             sharedTranslationTasks.delete(translationTaskKey)
-            if (document.visibilityState === 'hidden') {
-              suspendedTranslationTaskKeys.add(translationTaskKey)
-            }
+            if (document.visibilityState === 'hidden') suspendedTranslationTaskKeys.add(translationTaskKey)
           }
           void taskPromise.then(clearSharedTask, clearSharedTask)
         }
@@ -229,7 +221,6 @@ export function createChatBodyRenderController(
     function format(text: string) {
       return beforeHtml ? options.parseMarkdown(text, 'notrim') : postTranslationParse(text)
     }
-
     let finished = false
     const previews =
       llm && options.onPreview
@@ -271,7 +262,6 @@ export function createChatBodyRenderController(
   function getActiveTranslationCacheKey(translationTaskKey: string): string | null {
     return sharedTranslationTasks.get(translationTaskKey)?.cacheKey ?? null
   }
-
   return {
     beginRender,
     getCacheRevision,

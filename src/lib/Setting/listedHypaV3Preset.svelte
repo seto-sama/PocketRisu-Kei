@@ -2,7 +2,6 @@
   import { language } from '../../lang'
   import { DBState } from 'src/ts/stores.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
-
   let { open = $bindable(true) }: { open?: boolean } = $props()
 </script>
 

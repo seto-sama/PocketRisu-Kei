@@ -4,7 +4,6 @@
   import SelectOption from '../SelectOption.svelte'
   import Portal from './Portal.svelte'
   import * as DropdownMenu from '../dropdown-menu'
-
   let open = $state(true)
   let value = $state('first')
   let menuSelections = $state(0)

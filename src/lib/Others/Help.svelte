@@ -14,7 +14,6 @@
     key: keyof typeof language.help
     name?: string
   }
-
   let { unrecommended = false, key, name = '' }: Props = $props()
 </script>
 

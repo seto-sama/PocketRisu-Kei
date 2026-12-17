@@ -21,7 +21,6 @@
   import { getDetailedOSLabel, getFallbackOSLabel, getRisuEnvironmentLabel } from 'src/ts/platform'
   import { PRODUCT_NAME } from 'src/ts/branding'
   import RequestDiagnosticsModal from './RequestDiagnosticsModal.svelte'
-
   let showDetails = $state(false)
   let translatedStackTrace = $state('')
   let stackTraceTranslationFailed = $state(false)
@@ -37,20 +36,12 @@
       `User-Agent: ${userAgent}`,
       `Risu environment: ${risuEnvironment}`,
     ]
-
     if (stackTraceTranslationFailed) {
       lines.push(language.stackTraceTranslationFailed)
-    } else if (isTranslating) {
-      lines.push(language.translating)
-    }
-
-    if (displayedStackTrace) {
-      lines.push('', displayedStackTrace)
-    }
-
+    } else if (isTranslating) lines.push(language.translating)
+    if (displayedStackTrace) lines.push('', displayedStackTrace)
     return lines.join('\n')
   })
-
   let input = $state('')
   let cardExportType = $state('realm')
   let cardExportType2 = $state('')
@@ -99,7 +90,6 @@
       cardExportType2 = ''
     }
   })
-
   $effect(() => {
     if (
       alertState.current.type === 'error' &&
@@ -111,7 +101,6 @@
       void loadTranslatedTrace()
     }
   })
-
   $effect(() => {
     void loadDetailedOSLabel()
   })

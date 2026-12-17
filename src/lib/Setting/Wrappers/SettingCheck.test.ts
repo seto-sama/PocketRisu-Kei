@@ -27,17 +27,14 @@ it.each([false, true])('updates the stored setting and callback when reverse=%s'
     },
   })
   await tick()
-
   const control = target.querySelector<HTMLButtonElement>('[role="switch"]')!
   expect(control.getAttribute('aria-checked')).toBe(String(reverse))
   expect(onChange).not.toHaveBeenCalled()
-
   control.click()
   await tick()
   expect(DBState.db.hidePublicStats).toBe(true)
   expect(onChange).toHaveBeenCalledExactlyOnceWith(true, expect.objectContaining({ db: DBState.db }))
   expect(control.getAttribute('aria-checked')).toBe(String(!reverse))
-
   DBState.db.hidePublicStats = false
   await tick()
   expect(control.getAttribute('aria-checked')).toBe(String(reverse))

@@ -14,7 +14,6 @@
     settingId?: string
     control?: Snippet
   }
-
   let {
     title,
     description,
@@ -25,7 +24,6 @@
     settingId,
     control,
   }: Props = $props()
-
   const helpIcon = $derived(compact && !!helpKey)
 </script>
 

@@ -3,7 +3,6 @@
   import { language } from 'src/lang'
   import { removeWithUndo } from 'src/ts/listUndo'
   import IconButton from './IconButton.svelte'
-
   let {
     value,
     target,
@@ -39,9 +38,7 @@
   {className}
   tone="destructive"
   title={language.deleteAll}
-  aria-label={language.deleteAll}
   disabled={disabled || value.length === 0}
   onclick={removeAll}
->
-  <TrashIcon />
-</IconButton>
+  icon={TrashIcon}
+/>

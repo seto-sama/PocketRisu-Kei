@@ -4,7 +4,6 @@
   import { language } from 'src/lang'
   import SettingPage from '../../../UI/components/SettingPage.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-
   import { DBState } from 'src/ts/stores.svelte'
   import Button from '../../../UI/components/Button.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
@@ -79,11 +78,7 @@
     embedded = false,
     view = 'modules',
     mode = $bindable(0),
-  }: {
-    embedded?: boolean
-    view?: 'modules' | 'mcp'
-    mode?: number
-  } = $props()
+  }: { embedded?: boolean; view?: 'modules' | 'mcp'; mode?: number } = $props()
 
   function filteredModules(modules: RisuModule[], search: string) {
     const normalized = search.trim().toLowerCase()
@@ -101,7 +96,6 @@
     setGlobalModuleEnabled(DBState.db, moduleId, !DBState.db.enabledModules.includes(moduleId))
     void requestImmediateSave()
   }
-
   const visibleModules = $derived(filteredModules(DBState.db.modules, moduleSearch))
   const managedModuleCount = $derived(
     DBState.db.modules.filter(rmodule => (view === 'mcp' ? !!rmodule.mcp : !rmodule.mcp)).length,
@@ -260,7 +254,6 @@
   async function deleteModule(index: number) {
     const rmodule = DBState.db.modules[index]
     if (!rmodule || !(await alertConfirm(language.deleteConfirm(rmodule.name)))) return
-
     deleteModuleWithUndo(rmodule.id)
   }
 
@@ -302,9 +295,7 @@
     if (!selectedMCPAddress || selectedMCPAlreadyImported || mcpImporting) return
     mcpImporting = true
     try {
-      if (await importMCPModule(selectedMCPAddress)) {
-        mcpImportOpen = false
-      }
+      if (await importMCPModule(selectedMCPAddress)) mcpImportOpen = false
     } finally {
       mcpImporting = false
     }
@@ -318,40 +309,30 @@
       {#snippet control()}
         <IconButtonGroup size="lg">
           {#if view === 'modules'}
-            <IconButton onclick={startCreateModule} title={language.createModule} aria-label={language.createModule}>
-              <PlusIcon />
-            </IconButton>
+            <IconButton onclick={startCreateModule} title={language.createModule} icon={PlusIcon} />
             <IconButton
               title={language.importModule}
-              aria-label={language.importModule}
               onclick={() => {
                 void importModule()
               }}
               data-file-picker
-            >
-              <UploadIcon />
-            </IconButton>
+              icon={UploadIcon}
+            />
             <IconButton
               className={modelBindingMode ? 'text-primary' : 'text-subtext'}
               title={language.moduleModelBindingEnable}
-              aria-label={language.moduleModelBindingEnable}
               onclick={() => {
                 modelBindingMode = !modelBindingMode
               }}
-            >
-              <BotIcon />
-            </IconButton>
+              icon={BotIcon}
+            />
             <IconButton
               title={language.moduleTagManagement}
-              aria-label={language.moduleTagManagement}
               onclick={() => (moduleFolderManagementOpen = true)}
-            >
-              <TagsIcon />
-            </IconButton>
+              icon={TagsIcon}
+            />
           {:else}
-            <IconButton title={language.mcpImport.title} onclick={openMCPImportDialog}>
-              <WaypointsIcon />
-            </IconButton>
+            <IconButton title={language.mcpImport.title} onclick={openMCPImportDialog} icon={WaypointsIcon} />
           {/if}
         </IconButtonGroup>
       {/snippet}
@@ -407,15 +388,14 @@
                   onChange={presetId => setModuleModelBinding(rmodule.id, presetId)}
                 />
               {:else}
-                <IconButtonGroup size="default">
+                <IconButtonGroup>
                   <IconButton
                     className={globalButtonClass(rmodule)}
                     title={language.enableGlobal}
                     {@attach contextAction(e => openPersonaModuleModal(rmodule, e))}
                     onclick={event => toggleGlobalModule(event, rmodule.id)}
-                  >
-                    <GlobeIcon />
-                  </IconButton>
+                    icon={GlobeIcon}
+                  />
                   {#if !rmodule.mcp}
                     <IconButton
                       title={language.download}
@@ -423,9 +403,8 @@
                         e.stopPropagation()
                         void downloadModule(index)
                       }}
-                    >
-                      <DownloadIcon />
-                    </IconButton>
+                      icon={DownloadIcon}
+                    />
                   {/if}
                   <IconButton
                     tone="destructive"
@@ -434,9 +413,8 @@
                       e.stopPropagation()
                       void deleteModule(index)
                     }}
-                  >
-                    <TrashIcon />
-                  </IconButton>
+                    icon={TrashIcon}
+                  />
                 </IconButtonGroup>
               {/if}
             </div>
@@ -519,7 +497,6 @@
             <IconButton
               className="text-subtext"
               title={language.convertToCharacter}
-              aria-label={language.convertToCharacter}
               onclick={async () => {
                 if (!(await alertConfirm(language.convertModuleToCharacterConfirm.replace('{}', tempModule.name)))) {
                   return
@@ -530,19 +507,16 @@
                 void requestImmediateSave()
                 notifySuccess(language.successfullyConverted)
               }}
-            >
-              <UserRoundIcon />
-            </IconButton>
+              icon={UserRoundIcon}
+            />
           {/if}
           <IconButton
             className="text-subtext"
             title={language.backToList}
-            aria-label={language.backToList}
             data-risu-dialog-close
             onclick={finishEditingModule}
-          >
-            <Undo2Icon />
-          </IconButton>
+            icon={Undo2Icon}
+          />
         </IconButtonGroup>
       {/snippet}
     </ModuleMenu>

@@ -11,9 +11,7 @@
     hideFirstDivider?: boolean
     compact?: boolean
   }
-
   let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props()
-
   let ctx: SettingContext = $derived({
     db: DBState.db,
     target,

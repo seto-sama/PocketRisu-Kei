@@ -6,7 +6,6 @@
   import Button from '../UI/components/Button.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
   import EmptyState from '../UI/components/EmptyState.svelte'
-
   let {
     entry,
     file,
@@ -44,7 +43,6 @@
   let url = $state('')
   let loading = $state(true)
   let failed = $state(false)
-
   $effect(() => {
     const source = file
     loading = true

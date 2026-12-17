@@ -19,12 +19,9 @@
     userValues: Record<string, unknown>
     preset?: ModelPreset
   }
-
   let { schemaField, uiField, userValues = $bindable(), preset }: Props = $props()
-
   const fieldKey = $derived(schemaField.key)
   const isAuthField = $derived(schemaField.mapsTo?.target === 'auth')
-
   const resetableWidgets = new Set(['text', 'secret', 'number-input', 'slider', 'select', 'segmented', 'combobox'])
   const compactRowWidgets = new Set(['text', 'secret', 'number-input', 'select', 'segmented', 'combobox'])
   // Textarea widgets clear directly; reserve reset buttons for optional scalar values.
@@ -69,10 +66,8 @@
     const enabledValue = typeof defaultValue === 'number' && Number.isFinite(defaultValue) ? defaultValue : sliderMin
     userValues[fieldKey] = enabled ? enabledValue : undefined
   }
-
   let stringArrayText = $state('')
   let stringArrayInitialized = $state(false)
-
   $effect(() => {
     if (uiField.widget !== 'string-array') return
     if (stringArrayInitialized) return
@@ -80,7 +75,6 @@
     stringArrayText = Array.isArray(v) ? v.join('\n') : ''
     stringArrayInitialized = true
   })
-
   $effect(() => {
     if (uiField.widget !== 'string-array') return
     if (!stringArrayInitialized) return
@@ -106,11 +100,9 @@
     // Empty means placeholder; clear through the text field or reset button.
     if (picked) userValues[fieldKey] = picked
   }
-
   let jsonText = $state('')
   let jsonError = $state<string | null>(null)
   let jsonInitialized = $state(false)
-
   $effect(() => {
     if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
     if (jsonInitialized) return
@@ -122,7 +114,6 @@
     }
     jsonInitialized = true
   })
-
   $effect(() => {
     if (uiField.widget !== 'json' && uiField.widget !== 'key-value') return
     if (!jsonInitialized) return
@@ -219,7 +210,6 @@
         placeholder={uiField.placeholder ?? ''}
         popupTitle={localizedLabel}
         fullwidth
-        autocomplete="off"
         height="default"
       />
     {:else}
@@ -230,7 +220,6 @@
         placeholder={uiField.placeholder ?? ''}
         popupTitle={localizedLabel}
         fullwidth
-        autocomplete="off"
         height="default"
       />
     {/if}
@@ -343,7 +332,6 @@
         placeholder={uiField.placeholder ?? ''}
         popupTitle={localizedLabel}
         fullwidth
-        autocomplete="off"
         height="24"
       />
     {:else if uiField.widget === 'number-input'}
@@ -391,7 +379,6 @@
         placeholder={uiField.placeholder ?? ''}
         popupTitle={localizedLabel}
         fullwidth
-        autocomplete="off"
         height="default"
       />
     {:else if uiField.widget === 'json' || uiField.widget === 'key-value'}
@@ -401,7 +388,6 @@
         placeholder={uiField.placeholder ?? '{}'}
         popupTitle={localizedLabel}
         fullwidth
-        autocomplete="off"
         height="32"
       />
       {#if jsonError}

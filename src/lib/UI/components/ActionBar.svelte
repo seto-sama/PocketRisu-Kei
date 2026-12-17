@@ -7,12 +7,7 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import { cn } from 'src/lib/utils'
 
-  type Props = HTMLAttributes<HTMLDivElement> & {
-    mode?: ActionBarMode
-    className?: string
-    children: Snippet
-  }
-
+  type Props = HTMLAttributes<HTMLDivElement> & { mode?: ActionBarMode; className?: string; children: Snippet }
   let { mode = 'inline', class: classAttr = '', className = '', children, ...rest }: Props = $props()
 </script>
 

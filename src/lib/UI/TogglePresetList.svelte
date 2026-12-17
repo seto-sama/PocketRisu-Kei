@@ -14,7 +14,6 @@
   import PresetPickerLayout from './PresetPickerLayout.svelte'
   import PresetPickerActions from './PresetPickerActions.svelte'
   import InlineEditableName from './components/InlineEditableName.svelte'
-
   let selectedFolder = $state('current')
   const presets = $derived(DBState.db.togglePresets ?? [])
   const currentPromptPresetName = $derived(getActiveBotPreset()?.name)

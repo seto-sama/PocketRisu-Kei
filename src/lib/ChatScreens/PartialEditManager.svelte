@@ -50,7 +50,6 @@
     chatRoot: HTMLElement
     bodyRoot: HTMLElement
   }
-
   let {
     screenRoot,
     messages,
@@ -61,7 +60,6 @@
     dragEditEnabled = false,
     getScrollController = () => null,
   }: Props = $props()
-
   const MIN_DRAG_SELECTION_LENGTH = 5
   const SELECTOR = EDITABLE_BLOCK_SELECTORS.join(', ')
   const PARTIAL_EDIT_ICON_SIZE = iconButtonSizeValues.xs.icon
@@ -71,7 +69,6 @@
   const HIGH_CONFIDENCE_THRESHOLD = 0.95
   const MEDIUM_CONFIDENCE_THRESHOLD = 0.7
   const MATCH_PREVIEW_MAX_LENGTH = 150
-
   let isEditing = $state(false)
   let textareaWrapperRef: HTMLDivElement | null = $state(null)
   let isConfirmingDelete = $state(false)
@@ -90,7 +87,6 @@
   }
   let matchingState = $state(emptyMatchingState())
   let matchingRequest: object | null = null
-
   let activeTarget: PartialEditTarget | null = null
   let blockButtonWrapper = $state<HTMLDivElement | null>(null)
   let currentHoveredBlock: HTMLElement | null = null
@@ -154,13 +150,11 @@
     const bodyRoot = element.closest('.chattext') as HTMLElement | null
     const chatRoot = element.closest('.risu-chat[data-chat-index]') as HTMLElement | null
     if (!bodyRoot || !chatRoot || !screenRoot.contains(chatRoot) || !chatRoot.contains(bodyRoot)) return null
-
     if (chatRoot.dataset.partialEditDisabled === 'true') return null
     const messageIndex = Number.parseInt(chatRoot.dataset.chatIndex ?? '', 10)
     if (!Number.isInteger(messageIndex) || messageIndex < 0) return null
     const messageRef = messages[messageIndex]
     if (!messageRef) return null
-
     return {
       characterIndex,
       chatPage,
@@ -178,10 +172,8 @@
   function resolveEditableBlockAtPoint(mouseX: number, mouseY: number) {
     const block = document.elementFromPoint(mouseX, mouseY)?.closest<HTMLElement>(SELECTOR)
     if (!block) return null
-
     const target = resolveTarget(block)
     if (!target || block === target.bodyRoot || !hasTextContent(block)) return null
-
     return { block, target }
   }
 
@@ -239,7 +231,6 @@
     } catch {
       // Some custom-rendered blocks cannot be represented by a Range.
     }
-
     const rect = block.getBoundingClientRect()
     return new DOMRect(rect.right, rect.bottom, 0, 0)
   }
@@ -248,7 +239,6 @@
     button.style.display = 'flex'
     button.style.paddingLeft = `${PARTIAL_EDIT_BUTTON_GAP}px`
     button.style.paddingTop = `${paddingTop}px`
-
     const width = button.offsetWidth || PARTIAL_EDIT_BUTTON_CELL_SIZE * 2 + PARTIAL_EDIT_BUTTON_GAP * 2
     const height = button.offsetHeight || PARTIAL_EDIT_BUTTON_CELL_SIZE + paddingTop
     const viewport = getVisualViewportBounds()
@@ -256,7 +246,6 @@
     const minTop = viewport.top + PARTIAL_EDIT_VIEWPORT_GUTTER
     const maxLeft = Math.max(minLeft, viewport.right - width - PARTIAL_EDIT_VIEWPORT_GUTTER)
     const maxTop = Math.max(minTop, viewport.bottom - height - PARTIAL_EDIT_VIEWPORT_GUTTER)
-
     return { width, height, minLeft, minTop, maxLeft, maxTop }
   }
 
@@ -269,7 +258,6 @@
   ) {
     if (left > layout.maxLeft) left = anchor.right - layout.width
     if (top > layout.maxTop) top = anchor.top - layout.height
-
     button.style.left = `${Math.max(layout.minLeft, Math.min(left, layout.maxLeft))}px`
     button.style.top = `${Math.max(layout.minTop, Math.min(top, layout.maxTop))}px`
   }
@@ -290,14 +278,12 @@
     if (currentHoveredBlock === block && blockButtonWrapper?.style.display === 'flex') return
     setActiveTarget(target)
     currentHoveredBlock = block
-
     if (!blockButtonWrapper) {
       blockButtonWrapper = createButtonWrapper('partial-edit-btn-wrapper', (e: MouseEvent) => {
         const relatedTarget = e.relatedTarget as HTMLElement | null
         if (!relatedTarget || !currentHoveredBlock?.contains(relatedTarget)) hideBlockButton()
       })
     }
-
     positionBlockButtons(getLastContentRect(block), blockButtonWrapper)
   }
 
@@ -312,7 +298,6 @@
     if (!dragButtonWrapper) {
       dragButtonWrapper = createButtonWrapper('partial-edit-btn-wrapper partial-edit-drag-btn-wrapper')
     }
-
     positionDragButtons(anchor, dragButtonWrapper)
   }
 
@@ -384,7 +369,6 @@
       mode === 'edit'
         ? { extendToEOL: false, snapStartToPrevEOL: false }
         : { extendToEOL: true, snapStartToPrevEOL: true }
-
     const target = activeTarget
     if (!target) return
     const request = (matchingRequest = {})
@@ -424,7 +408,6 @@
         action: mode,
         sides: sides.filter(item => item.matches.length > 0),
       }
-
       if (matchingState.sides.length === 0) showMatchFailedModal = true
       else advanceMatching()
       hideBlockButton()
@@ -554,7 +537,6 @@
       cancelInteraction()
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleSave()
   }
-
   const attachPartialEditTextarea: Attachment<HTMLDivElement> = node => {
     textareaWrapperRef = node
     node.addEventListener('keydown', handleKeydown)
@@ -572,13 +554,11 @@
 
   function updateBlockHover(mouseX: number, mouseY: number) {
     if (isMouseOnBlockButton(mouseX, mouseY)) return
-
     const resolved = resolveEditableBlockAtPoint(mouseX, mouseY)
     if (!resolved) {
       hideBlockButton()
       return
     }
-
     showBlockButton(resolved.block, resolved.target)
   }
 
@@ -589,11 +569,9 @@
       hideBlockButton()
       return
     }
-
     lastMouseX = e.clientX
     lastMouseY = e.clientY
     if (rafId !== null) return
-
     rafId = requestAnimationFrame(() => {
       rafId = null
       updateBlockHover(lastMouseX, lastMouseY)
@@ -656,7 +634,6 @@
     if (relatedTarget && blockButtonWrapper?.contains(relatedTarget)) return
     hideBlockButton()
   }
-
   $effect(() => {
     if (!screenRoot) return
     document.addEventListener('keydown', handlePendingMatchKeydown)
@@ -681,13 +658,11 @@
       resetInteraction(true)
     }
   })
-
   $effect(() => {
     const identity = `${characterIndex}:${chatPage}:${chatId ?? ''}`
     void identity
     untrack(() => resetInteraction())
   })
-
   $effect(() => {
     if (!screenRoot) return
     const observer = new MutationObserver(() => {

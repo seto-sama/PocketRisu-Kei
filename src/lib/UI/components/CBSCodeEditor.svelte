@@ -67,7 +67,6 @@
     onSearchOpened?: () => void
     completionSource?: CompletionSource
   }
-
   let {
     value,
     wordWrap = true,
@@ -77,7 +76,6 @@
     onSearchOpened = () => {},
     completionSource = undefined,
   }: Props = $props()
-
   let editorRoot: HTMLDivElement
   let editor: EditorView | undefined
   const wrapCompartment = new Compartment()
@@ -94,23 +92,19 @@
       addToOptions: [{ render: renderCompletionContent, position: 90 }],
     })
   }
-
   const completionPositioning = ViewPlugin.fromClass(
     class {
       tooltip?: TooltipView
       readonly view: EditorView
-
       constructor(view: EditorView) {
         this.view = view
         this.measure()
       }
-
       update(update: ViewUpdate) {
         if (update.geometryChanged || update.startState.facet(showTooltip) !== update.state.facet(showTooltip)) {
           this.measure()
         }
       }
-
       measure() {
         const view = this.view
         view.requestMeasure({
@@ -157,7 +151,6 @@
     openSearchPanel(editor)
     onSearchOpened()
   }
-
   const highlightClasses: Record<HighlightType, string> = {
     cbsnest0: 'cm-cbs-depth-0',
     cbsnest1: 'cm-cbs-depth-1',
@@ -175,18 +168,14 @@
     const decorations = getCBSHighlightRanges(view.state.doc.toString())
       .filter(([[from, to]]) => from >= 0 && to <= length && from < to)
       .map(([[from, to], type]) => Decoration.mark({ class: highlightClasses[type] }).range(from, to))
-
     return Decoration.set(decorations, true)
   }
-
   const cbsHighlights = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
-
       constructor(view: EditorView) {
         this.decorations = buildHighlights(view)
       }
-
       update(update: ViewUpdate) {
         if (update.docChanged) this.decorations = buildHighlights(update.view)
       }
@@ -195,7 +184,6 @@
       decorations: plugin => plugin.decorations,
     },
   )
-
   const completionOptions = getCBSCompletionEntries().map(entry => ({
     label: entry.name,
     detail: entry.detail,
@@ -212,7 +200,6 @@
     const beforeCursor = context.state.sliceDoc(Math.max(0, context.pos - 100), context.pos)
     const match = /\{\{([#/]?[\w:]*)$/.exec(beforeCursor)
     if (!match) return null
-
     return {
       from: context.pos - match[1].length,
       options: completionOptions,
@@ -223,7 +210,6 @@
   function createSearchPanel(view: EditorView): Panel {
     const dom = document.createElement('div')
     dom.className = 'risu-search-panel'
-
     const findInput = document.createElement('input')
     const replaceInput = document.createElement('input')
     const matchCount = document.createElement('span')
@@ -232,7 +218,6 @@
     const replaceRow = document.createElement('div')
     const mountedButtons: Record<string, unknown>[] = []
     let replaceExpanded = true
-
     const iconButton = (Icon: Component, label: string, action: () => void, className = '') => {
       const host = document.createElement('span')
       host.className = 'risu-search-button-host'
@@ -255,7 +240,6 @@
         button: host.querySelector<HTMLButtonElement>('button')!,
       }
     }
-
     const commitQuery = () => {
       const current = getSearchQuery(view.state)
       view.dispatch({
@@ -271,7 +255,6 @@
         ),
       })
     }
-
     const toggleQueryOption = (option: 'caseSensitive' | 'wholeWord' | 'regexp') => {
       const current = getSearchQuery(view.state)
       view.dispatch({
@@ -287,13 +270,11 @@
         ),
       })
     }
-
     const caseControl = iconButton(CaseSensitiveIcon, language.popupEditorMatchCase, () =>
       toggleQueryOption('caseSensitive'),
     )
     const wordControl = iconButton(WholeWordIcon, language.popupEditorWholeWord, () => toggleQueryOption('wholeWord'))
     const regexControl = iconButton(RegexIcon, language.popupEditorUseRegex, () => toggleQueryOption('regexp'))
-
     const syncPanel = () => {
       const query = getSearchQuery(view.state)
       if (findInput.value !== query.search) findInput.value = query.search
@@ -301,12 +282,10 @@
       caseControl.button.setAttribute('aria-pressed', String(query.caseSensitive))
       wordControl.button.setAttribute('aria-pressed', String(query.wholeWord))
       regexControl.button.setAttribute('aria-pressed', String(query.regexp))
-
       if (!query.search || !query.valid) {
         matchCount.textContent = ''
         return
       }
-
       const matches: { from: number; to: number }[] = []
       const cursor = query.getCursor(view.state)
       for (let next = cursor.next(); !next.done; next = cursor.next()) matches.push(next.value)
@@ -316,7 +295,6 @@
       if (currentIndex < 0 && matches.length > 0) currentIndex = 0
       matchCount.textContent = language.popupEditorSearchCount(currentIndex + 1, matches.length)
     }
-
     const setReplaceExpanded = (expanded: boolean) => {
       replaceExpanded = expanded
       replaceRow.hidden = !expanded
@@ -324,14 +302,12 @@
       toggleControl.button.style.gridRow = expanded ? '1 / span 2' : '1'
       toggleControl.button.setAttribute('aria-expanded', String(expanded))
     }
-
     const toggleControl = iconButton(
       ChevronRightIcon,
       language.popupEditorToggleReplace,
       () => setReplaceExpanded(!replaceExpanded),
       'risu-search-expand',
     )
-
     findInput.className = 'risu-search-input risu-search-find-input'
     findInput.name = 'search'
     findInput.placeholder = language.search
@@ -343,10 +319,8 @@
       event.preventDefault()
       ;(event.shiftKey ? findPrevious : findNext)(view)
     }
-
     findField.className = 'risu-search-field'
     findField.append(findInput, caseControl.host, wordControl.host, regexControl.host)
-
     replaceInput.className = 'risu-search-input'
     replaceInput.name = 'replace'
     replaceInput.placeholder = language.popupEditorReplace
@@ -357,7 +331,6 @@
       event.preventDefault()
       replaceNext(view)
     }
-
     const findRow = document.createElement('div')
     findRow.className = 'risu-search-row'
     const findActions = document.createElement('div')
@@ -374,7 +347,6 @@
       }).host,
     )
     findRow.append(toggleControl.host, findField, matchCount, findActions)
-
     replaceRow.className = 'risu-search-row risu-search-replace-row'
     const replaceActions = document.createElement('div')
     replaceActions.className = 'risu-search-actions risu-search-replace-actions'
@@ -387,11 +359,9 @@
       }).host,
     )
     replaceRow.append(replaceInput, replaceActions)
-
     dom.append(findRow, replaceRow)
     setReplaceExpanded(true)
     syncPanel()
-
     return {
       dom,
       top: true,
@@ -402,7 +372,6 @@
       },
     }
   }
-
   const editorTheme = EditorView.theme({
     '&': {
       height: '100%',
@@ -567,7 +536,6 @@
     if (searchPanelOpen(view.state)) return closeSearchPanel(view)
     return false
   }
-
   onMount(() => {
     editor = new EditorView({
       parent: editorRoot,
@@ -619,36 +587,30 @@
     handleSearchRequest()
     return unregisterEscape
   })
-
   $effect(() => {
     void searchRequest
     handleSearchRequest()
   })
-
   $effect(() => {
     if (!editor) return
     const nextValue = value ?? ''
     const currentValue = editor.state.doc.toString()
     if (nextValue === currentValue) return
-
     editor.dispatch({
       changes: { from: 0, to: currentValue.length, insert: nextValue },
     })
   })
-
   $effect(() => {
     if (!editor) return
     editor.dispatch({
       effects: wrapCompartment.reconfigure(wordWrap ? EditorView.lineWrapping : []),
     })
   })
-
   $effect(() => {
     void completionSource
     if (!editor) return
     editor.dispatch({ effects: completionCompartment.reconfigure(completionExtension()) })
   })
-
   onDestroy(() => {
     editor?.destroy()
   })

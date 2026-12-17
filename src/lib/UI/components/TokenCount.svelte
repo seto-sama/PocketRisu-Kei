@@ -9,11 +9,9 @@
     value?: string | null
     className?: string
   }
-
   let { value = '', className = '' }: Props = $props()
   let tokens = $state(0)
   let sequence = 0
-
   const tokenizer = createDebouncedDraftWriter(async (text: string) => {
     const currentSequence = ++sequence
     const result = await tokenizeAccurate(text)

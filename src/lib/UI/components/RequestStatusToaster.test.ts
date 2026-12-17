@@ -46,7 +46,6 @@ it('shows a completed request once and clears it after the reading interval', as
   startRequest()
   endStatus('request', 'done', { now: Date.now() })
   await tick()
-
   expect(toast.custom).toHaveBeenCalledOnce()
   expect(toast.custom).toHaveBeenCalledWith(
     RequestStatusToast,
@@ -59,7 +58,6 @@ it('shows a completed request once and clears it after the reading interval', as
   expect(toast.dismiss).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
   await tick()
-
   expect(toast.dismiss).toHaveBeenCalledWith('req:request')
   expect(requestStatuses.has('request')).toBe(false)
   expect(toast.custom).toHaveBeenCalledOnce()
@@ -75,11 +73,9 @@ it('keeps a retry visible past the failed attempt dismissal and dismisses an exp
   markPhase('request', 'retrying', Date.now())
   await tick()
   await vi.advanceTimersByTimeAsync(4000)
-
   expect(toast.dismiss).not.toHaveBeenCalled()
   expect(toast.custom).toHaveBeenCalledOnce()
   expect(requestStatuses.get('request')?.phase).toBe('retrying')
-
   clearStatus('request')
   await tick()
   expect(toast.dismiss).toHaveBeenCalledWith('req:request')
@@ -90,13 +86,11 @@ it('updates the rendered phase and progress and removes a cleared request', asyn
   component = mount(RequestStatusToast, { target, props: { id: 'request' } })
   await tick()
   expect(target.textContent).toContain(language.requestStatus.connecting)
-
   markPhase('request', 'responding', Date.now())
   setStatusProgress('request', { value: 2, max: 5 })
   await tick()
   expect(target.textContent).toContain(language.requestStatus.responding)
   expect(target.textContent).toContain('2/5')
-
   clearStatus('request')
   await tick()
   expect(target.querySelector('button')).toBeNull()

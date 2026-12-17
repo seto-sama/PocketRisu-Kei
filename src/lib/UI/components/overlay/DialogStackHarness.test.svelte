@@ -1,6 +1,5 @@
 <script lang="ts">
   import Dialog from '../Dialog.svelte'
-
   let lowerOpen = $state(true)
   let upperOpen = $state(true)
 </script>

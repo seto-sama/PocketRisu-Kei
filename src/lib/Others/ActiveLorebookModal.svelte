@@ -10,10 +10,8 @@
   type ActiveLorebook = Awaited<ReturnType<typeof loadLoreBookV3Prompt>>['actives'][number]
 
   type ActivationFilter = 'all' | 'always' | 'matched'
-
   let { open = $bindable(false) }: { open?: boolean } = $props()
   let filter = $state<ActivationFilter>('all')
-
   const filterOptions = [
     { value: 'all', label: language.devToolPreview.activeFilterAll },
     { value: 'always', label: language.devToolPreview.activeFilterAlways },
@@ -43,7 +41,7 @@
     <span class="text-xs text-subtext">{language.promptDiff.viewMode}</span>
     <ChoiceGroup variant="pill" name="active-lorebook-filter" bind:value={filter} options={filterOptions} />
 
-    <IconButton className="ml-auto" onclick={() => (open = false)} title={language.close} aria-label={language.close}>
+    <IconButton className="ml-auto" onclick={() => (open = false)} title={language.close}>
       <XIcon size={20} />
     </IconButton>
   </div>

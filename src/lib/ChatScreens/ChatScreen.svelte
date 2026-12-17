@@ -1,6 +1,5 @@
 <script lang="ts">
   import { getCustomBackground } from '../../ts/characters'
-
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import DefaultChatScreen from './DefaultChatScreen.svelte'
   import defaultWallpaper from '../../etc/bg.jpg'
@@ -15,14 +14,12 @@
   let openChatList = $state(false)
   let openModuleList = $state(false)
   let localPortalTarget: HTMLDivElement | null = $state(null)
-
   $effect(() => {
     if (overlayState.moduleListOpen) {
       openModuleList = true
       overlayState.moduleListOpen = false
     }
   })
-
   const wallPaper = `background: url(${defaultWallpaper})`
   const textOutlineStyle = $derived(
     DBState.db.textBorder ? getTextOutlineStyle(DBState.db.textBorderColor ?? DEFAULT_TEXT_BORDER_COLOR) : '',

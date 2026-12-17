@@ -5,10 +5,8 @@
   import Alert from '../UI/components/Alert.svelte'
   import Button from '../UI/components/Button.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
-
   const POCKETRISU_PATREON_URL = 'https://www.patreon.com/cw/PocketRisu'
   const RISUAI_PATREON_URL = 'https://www.patreon.com/RisuAI'
-
   let { open = $bindable(false) }: { open?: boolean } = $props()
 </script>
 

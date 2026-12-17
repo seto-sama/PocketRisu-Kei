@@ -1,29 +1,19 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import OverlayPortalEscapeHarness from './OverlayPortalEscapeHarness.test.svelte'
 import { requestEscapeAction } from 'src/ts/gui/escapeKey'
 
-const mounted: unknown[] = []
-
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.replaceChildren()
-})
+afterEach(cleanupMounted)
 
 describe('OverlayPortal Escape handling', () => {
   it('closes from Escape even when an inner control stops bubbling', async () => {
-    const target = document.createElement('div')
-    document.body.appendChild(target)
+    const target = createTarget()
     const onEscape = vi.fn()
-    const component = mount(OverlayPortalEscapeHarness, {
-      target,
-      props: { onEscape },
-    })
-    mounted.push(component)
+    mountTest(OverlayPortalEscapeHarness, { target, props: { onEscape } })
     await tick()
-
     document.querySelector<HTMLInputElement>('[data-testid="overlay-input"]')!.dispatchEvent(
       new KeyboardEvent('keydown', {
         key: 'Escape',
@@ -32,22 +22,15 @@ describe('OverlayPortal Escape handling', () => {
         cancelable: true,
       }),
     )
-
     expect(onEscape).toHaveBeenCalledTimes(1)
   })
 
   it('reports mobile Back Escape as handled', async () => {
-    const target = document.createElement('div')
-    document.body.appendChild(target)
+    const target = createTarget()
     const onEscape = vi.fn()
-    const component = mount(OverlayPortalEscapeHarness, {
-      target,
-      props: { onEscape },
-    })
-    mounted.push(component)
+    mountTest(OverlayPortalEscapeHarness, { target, props: { onEscape } })
     await tick()
     document.querySelector<HTMLInputElement>('[data-testid="overlay-input"]')!.focus()
-
     expect(requestEscapeAction()).toBe(true)
     expect(onEscape).toHaveBeenCalledTimes(1)
   })
@@ -55,18 +38,12 @@ describe('OverlayPortal Escape handling', () => {
   it('closes exactly one overlay layer per Escape', async () => {
     const onOuterClose = vi.fn()
     const onInnerClose = vi.fn()
-    const component = mount(OverlayPortalEscapeHarness, {
-      target: document.body,
-      props: { onOuterClose, onInnerClose },
-    })
-    mounted.push(component)
+    mountTest(OverlayPortalEscapeHarness, { target: document.body, props: { onOuterClose, onInnerClose } })
     await tick()
-
     expect(requestEscapeAction()).toBe(true)
     await tick()
     expect(onInnerClose).toHaveBeenCalledOnce()
     expect(onOuterClose).not.toHaveBeenCalled()
-
     expect(requestEscapeAction()).toBe(true)
     await tick()
     expect(onInnerClose).toHaveBeenCalledOnce()

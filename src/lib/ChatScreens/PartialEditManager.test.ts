@@ -21,12 +21,10 @@ const mountedComponents: unknown[] = []
 function createChatScreen(messages: Message[]) {
   const screenRoot = document.createElement('div')
   screenRoot.className = 'default-chat-screen'
-
   messages.forEach((message, index) => {
     const chatRoot = document.createElement('div')
     chatRoot.className = 'risu-chat'
     chatRoot.dataset.chatIndex = String(index)
-
     const bodyRoot = document.createElement('span')
     bodyRoot.className = 'chattext'
     const paragraph = document.createElement('p')
@@ -36,7 +34,6 @@ function createChatScreen(messages: Message[]) {
     chatRoot.appendChild(bodyRoot)
     screenRoot.appendChild(chatRoot)
   })
-
   document.body.appendChild(screenRoot)
   return screenRoot
 }
@@ -44,10 +41,7 @@ function createChatScreen(messages: Message[]) {
 function renderManager(
   screenRoot: HTMLElement,
   messages: Message[],
-  options: {
-    blockEditEnabled?: boolean
-    dragEditEnabled?: boolean
-  } = {},
+  options: { blockEditEnabled?: boolean; dragEditEnabled?: boolean } = {},
 ) {
   const target = document.createElement('div')
   document.body.appendChild(target)
@@ -123,13 +117,10 @@ describe('PartialEditManager', () => {
     const screenRoot = createChatScreen(messages)
     const paragraph = screenRoot.querySelectorAll('p')[1] as HTMLParagraphElement
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
-
     renderManager(screenRoot, messages, { dragEditEnabled: false })
     await tick()
-
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
     await tick()
-
     const editButton = document.body.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')
     expect(editButton).not.toBeNull()
     const controls = editButton!.parentElement!
@@ -138,16 +129,13 @@ describe('PartialEditManager', () => {
     expect(controls.style.display).not.toBe('none')
     editButton!.click()
     await tick()
-
     const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')
     expect(textarea).not.toBeNull()
     textarea!.value = 'updated message'
     textarea!.dispatchEvent(new Event('input', { bubbles: true }))
     await tick()
-
     document.body.querySelector<HTMLButtonElement>('.partial-edit-save-btn')?.click()
     await tick()
-
     expect(DBState.db.characters[0].chats[0].message[0].data).toBe('first message')
     expect(DBState.db.characters[0].chats[0].message[1].data).toBe('updated message')
     expect(DBState.db.characters[0].chats[0].message[1].swipes?.[0]).toBe('updated message')
@@ -160,12 +148,10 @@ describe('PartialEditManager', () => {
     const screenRoot = createChatScreen(messages)
     const bodyRoot = screenRoot.querySelector<HTMLElement>('.chattext')!
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(bodyRoot)
-
     renderManager(screenRoot, messages, { dragEditEnabled: false })
     await tick()
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
     await tick()
-
     expect(document.body.querySelector('.partial-edit-btn-wrapper')).toBeNull()
   })
 
@@ -175,32 +161,26 @@ describe('PartialEditManager', () => {
     const screenRoot = createChatScreen(messages)
     const textNode = screenRoot.querySelector('p')!.firstChild!
     mockTextSelection(textNode, 'repeat phrase')
-
     renderManager(screenRoot, messages, { blockEditEnabled: false })
     await tick()
     document.dispatchEvent(new Event('selectionchange'))
     await expect.poll(() => document.body.querySelector('.partial-edit-drag-btn-wrapper')).not.toBeNull()
-
     document.body.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')?.click()
     await expect.poll(() => document.body.querySelector('[role="dialog"]')).not.toBeNull()
-
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
     const matchButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).filter(button =>
       button.textContent?.includes('repeat phrase'),
     )
     expect(matchButtons).toHaveLength(2)
     expect(document.body.querySelector('textarea')).toBeNull()
-
     matchButtons[1].click()
     await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
-
     const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
     textarea.value = 'updated phrase'
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
     await tick()
     document.body.querySelector<HTMLButtonElement>('.partial-edit-save-btn')?.click()
     await tick()
-
     expect(messages[0].data).toBe('repeat phrase\nmiddle\nupdated phrase')
   })
 
@@ -230,7 +210,6 @@ describe('PartialEditManager', () => {
       root.addEventListener('risu-partial-edit-translation-save', saves[index])
     })
     const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraphs[0])
-
     renderManager(screenRoot, messages, { dragEditEnabled: false })
     await tick()
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
@@ -249,7 +228,6 @@ describe('PartialEditManager', () => {
     expect(document.querySelector('textarea')).toBeNull()
     requests[1].resolve({ key: 'second-cache', data: 'translated 1' })
     await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
-
     const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
     expect(textarea.value).toBe('translated 1')
     textarea.value = 'updated translation'
@@ -257,7 +235,6 @@ describe('PartialEditManager', () => {
     await tick()
     document.body.querySelector<HTMLButtonElement>('.partial-edit-save-btn')?.click()
     await tick()
-
     expect(messages.map(message => message.data)).toEqual(['original first', 'original second'])
     expect(invalidateChatMessageRender).not.toHaveBeenCalled()
     expect(saves[0]).not.toHaveBeenCalled()
@@ -295,14 +272,12 @@ describe('PartialEditManager', () => {
     const saveOriginal = vi.fn((event: Event) => event.preventDefault())
     root.addEventListener('risu-partial-edit-original-save', saveOriginal)
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
-
     renderManager(screenRoot, messages, { dragEditEnabled: false })
     await tick()
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
     await tick()
     document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
     await expect.poll(() => document.querySelectorAll('textarea').length).toBe(2)
-
     const [source, translation] = document.querySelectorAll<HTMLTextAreaElement>('textarea')
     expect([source.value, translation.value]).toEqual([
       'Elle m’a été, elle m’est encore fidèle.',
@@ -315,7 +290,6 @@ describe('PartialEditManager', () => {
     await tick()
     document.querySelector<HTMLButtonElement>('.partial-edit-save-btn')!.click()
     await tick()
-
     expect((saveOriginal.mock.calls[0][0] as CustomEvent).detail).toEqual({
       data: 'Prière pour aimer la douleur\n\nElle m’est encore fidèle.',
       translation: { key: 'cache-key', data: '고통은 지금도 내게 충실합니다.' },
@@ -372,14 +346,12 @@ describe('PartialEditManager', () => {
     await tick()
     document.querySelector<HTMLButtonElement>('.partial-edit-btn-delete')!.click()
     await tick()
-
     expect(messages[0].data).toBe('keep this\n\ndelete this')
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
       button => button.textContent?.trim() === language.yes,
     )!
     confirm.click()
     await tick()
-
     expect(messages[0].data).toBe('keep this')
     expect(invalidateChatMessageRender).toHaveBeenCalledWith(0)
   })
@@ -388,12 +360,10 @@ describe('PartialEditManager', () => {
     const messages: Message[] = [{ role: 'char', data: 'editable message', chatId: 'message-0' }]
     DBState.db.characters[0].chats[0].message = messages
     const screenRoot = createChatScreen(messages)
-
     screenRoot.querySelector<HTMLElement>('.risu-chat')!.dataset.chatIndex = '-1'
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(screenRoot.querySelector('p'))
     renderManager(screenRoot, messages, { dragEditEnabled: false })
     await tick()
-
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 10, clientY: 10 }))
     await tick()
     expect(document.body.querySelector('.partial-edit-btn-wrapper')).toBeNull()
@@ -413,11 +383,9 @@ describe('PartialEditManager', () => {
     document.body.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')?.click()
     await tick()
     expect(document.body.querySelector('textarea')).not.toBeNull()
-
     DBState.db.characters[0].chats[0].message[0].data = 'changed elsewhere'
     document.body.querySelector<HTMLButtonElement>('.partial-edit-save-btn')?.click()
     await tick()
-
     expect(DBState.db.characters[0].chats[0].message[0].data).toBe('changed elsewhere')
     expect(invalidateChatMessageRender).not.toHaveBeenCalled()
     expect(document.body.querySelector('textarea')).toBeNull()

@@ -4,7 +4,6 @@
     selected?: boolean
     children?: import('svelte').Snippet
   }
-
   let { value, selected = false, children }: Props = $props()
 </script>
 

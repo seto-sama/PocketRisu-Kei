@@ -48,20 +48,16 @@
   import { clonePresetWithNewId, duplicatePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
   import { onMount } from 'svelte'
-
   let editingId = $state<string | null>(null)
   let submenu = $state(0)
-
   let testMessage = $state(language.modelPresetTestDefault)
   let testing = $state<AbortController | null>(null)
   let testResult = $state<ModelPresetTestResult | null>(null)
   let suppressPresetClick = $state(false)
   let refreshingAllPresets = $state(false)
-
   onMount(() => {
     void syncRemoteRegistry()
   })
-
   const editingPreset = $derived(editingId ? (DBState.db.modelPresets.find(p => p.id === editingId) ?? null) : null)
   const editingCompiled = $derived.by(() => {
     if (!editingPreset) return undefined
@@ -72,13 +68,9 @@
     }
   })
   const editingAdapterKind = $derived(editingCompiled?.adapterKind)
-
   $effect(() => {
-    if (editingId && !editingPreset) {
-      editingId = null
-    }
+    if (editingId && !editingPreset) editingId = null
   })
-
   const declaresVision = $derived((editingPreset?.profileSnapshot.capabilities ?? []).includes('vision'))
   const showImageInputToggle = $derived(editingCompiled?.availability.vision === true && !declaresVision)
   const showVisionQuality = $derived(
@@ -96,7 +88,6 @@
   const showAnthropicRequestControls = $derived(
     editingAdapterKind === 'anthropic-messages' && editingPreset?.profileSnapshot.providerBaseId === 'anthropic',
   )
-
   const maxContextLimit = $derived.by(() => {
     const catalogLimit = editingPreset?.profileSnapshot.limits?.contextWindowTokens
     return catalogLimit && catalogLimit > 0 ? catalogLimit : 256000
@@ -132,7 +123,6 @@
     | 'toolUse'
     | 'claude1HourCaching'
     | 'claudeBatching'
-
   $effect(() => {
     if (overlayState.modelPresetEditId) {
       editingId = overlayState.modelPresetEditId
@@ -182,7 +172,6 @@
   async function refreshAllPresetProfiles() {
     if (refreshingAllPresets) return
     if (!(await alertConfirm(language.modelPresetRefreshAllConfirm))) return
-
     refreshingAllPresets = true
     try {
       // UI-only profile revisions may keep the catalog version markers.
@@ -196,11 +185,9 @@
       const now = Date.now()
       let updatedCount = 0
       let skippedCount = 0
-
       DBState.db.modelPresets = DBState.db.modelPresets.map(preset => {
         let target: ModelPresetProfileRefreshTarget | undefined
         const source = preset.sourceProfile
-
         if (source?.registryId) {
           const official = isOfficialRegistryId(source.registryId)
           const registry = official ? officialRegistry : DBState.db.modelProfileRegistryCache
@@ -235,20 +222,14 @@
                 )
               : undefined
             if (customRegistry && customRegistryId) {
-              target = {
-                registry: customRegistry,
-                registryId: customRegistryId,
-                profileId,
-              }
+              target = { registry: customRegistry, registryId: customRegistryId, profileId }
             }
           }
         }
-
         if (!target) {
           skippedCount += 1
           return preset
         }
-
         try {
           const refreshed = refreshModelPresetProfile(preset, target, { now: () => now })
           if (!refreshed) {
@@ -267,12 +248,10 @@
           return preset
         }
       })
-
       const descriptions = [
         skippedCount > 0 ? language.modelPresetRefreshAllSkipped.replace('{count}', String(skippedCount)) : '',
         !syncResult.ok ? language.modelPresetRefreshAllSyncFailed : '',
       ].filter(Boolean)
-
       if (updatedCount > 0) {
         notifySuccess(
           language.modelPresetRefreshAllSuccess.replace('{count}', String(updatedCount)),
@@ -287,7 +266,6 @@
       refreshingAllPresets = false
     }
   }
-
   $effect(() => {
     void editingId
     testResult = null
@@ -575,7 +553,6 @@
                   bind:value={editingPreset.additionalParamsText}
                   placeholder={'reasoning=json::{"effort":"max"}\nheader::X-Trace-Id=abc'}
                   fullwidth
-                  autocomplete="off"
                 />
               {/snippet}
             </SettingRow>
@@ -590,7 +567,6 @@
               bind:value={testMessage}
               placeholder={language.modelPresetTestDefault}
               fullwidth
-              autocomplete="off"
               height="24"
             />
             <Button
@@ -723,20 +699,12 @@
 
       <ActionBar mode="footer">
         <IconButtonGroup>
-          <IconButton
-            size="lg"
-            onclick={createNew}
-            title={language.modelPresetCreate}
-            aria-label={language.modelPresetCreate}
-          >
-            <PlusIcon />
-          </IconButton>
+          <IconButton size="lg" onclick={createNew} title={language.modelPresetCreate} icon={PlusIcon} />
           <IconButton
             size="lg"
             onclick={refreshAllPresetProfiles}
             disabled={refreshingAllPresets}
             title={language.modelPresetRefreshAll}
-            aria-label={language.modelPresetRefreshAll}
           >
             <RefreshCwIcon class={refreshingAllPresets ? 'animate-spin' : ''} />
           </IconButton>

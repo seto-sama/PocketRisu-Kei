@@ -21,7 +21,6 @@
     onToggle?: () => void
     onRemove?: () => void
   }
-
   let {
     value = $bindable(),
     open = false,
@@ -32,12 +31,10 @@
     onToggle = () => {},
     onRemove = () => {},
   }: Props = $props()
-
   let effect = $derived(value as triggerEffectV2 & { condition?: string })
   let fields = $derived(
     Object.keys(effect).filter(field => field !== 'type' && field !== 'indent' && field !== 'endOfLoop'),
   )
-
   const multilineFields = new Set([
     'value',
     'prompt',
@@ -51,7 +48,6 @@
     'systemPrompt',
     'activationKeys',
   ])
-
   const comparisonOptions = [
     ['=', language.triggerInputLabels.conditionEqual],
     ['!=', language.triggerInputLabels.conditionNotEqual],
@@ -66,7 +62,6 @@
     ['∉', language.triggerInputLabels.conditionNotIn],
     ['≡', language.triggerInputLabels.conditionTruthy],
   ]
-
   const operatorOptions = [
     ['=', language.triggerInputLabels.operatorSet],
     ['+=', language.triggerInputLabels.operatorAdd],
@@ -81,9 +76,7 @@
   }
 
   function getLabel(field: string) {
-    if (isLorebookAlwaysActiveField(field)) {
-      return language.triggerInputLabels.alwaysActive
-    }
+    if (isLorebookAlwaysActiveField(field)) return language.triggerInputLabels.alwaysActive
     const labels = language.triggerInputLabels as Record<string, string>
     if (field.endsWith('Type')) {
       const baseField = field.slice(0, -4)
@@ -177,9 +170,8 @@
           event.stopPropagation()
           onRemove()
         }}
-      >
-        <TrashIcon />
-      </IconButton>
+        icon={TrashIcon}
+      />
     {/if}
   {/snippet}
 

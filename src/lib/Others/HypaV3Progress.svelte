@@ -1,9 +1,7 @@
 <script lang="ts">
   import { overlayState } from 'src/ts/stores.svelte'
   import OverlayPortal from '../UI/components/overlay/OverlayPortal.svelte'
-
   let isExpanded = $state(false)
-
   const toggleExpand = () => {
     isExpanded = !isExpanded
   }

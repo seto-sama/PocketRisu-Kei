@@ -34,9 +34,7 @@ function drop(current: loreBook[], moved: loreBook, visible: loreBook[], folder 
     marker.dataset.risuHidden = 'true'
     target.appendChild(marker)
   }
-  if (folder && !current.some(item => item.folder === folder)) {
-    target.prepend(document.createElement('div'))
-  }
+  if (folder && !current.some(item => item.folder === folder)) target.prepend(document.createElement('div'))
   return reorderLoreBooks(target, dragged!, current)
 }
 

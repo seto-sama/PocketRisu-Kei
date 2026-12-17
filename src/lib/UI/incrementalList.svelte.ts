@@ -23,7 +23,6 @@ export function createIncrementalList(options: IncrementalListOptions) {
   function reset() {
     displayCount = pageSize
   }
-
   const observeSentinel =
     (total: number): Attachment<HTMLElement> =>
     node => {
@@ -31,12 +30,9 @@ export function createIncrementalList(options: IncrementalListOptions) {
         displayCount = total
         return
       }
-
       let destroyed = false
       const observe = () => {
-        if (destroyed) {
-          return
-        }
+        if (destroyed) return
         if (displayCount < total) {
           observer.observe(node)
         } else {
@@ -45,9 +41,7 @@ export function createIncrementalList(options: IncrementalListOptions) {
       }
       const observer = new IntersectionObserver(
         entries => {
-          if (!entries[0]?.isIntersecting) {
-            return
-          }
+          if (!entries[0]?.isIntersecting) return
           observer.unobserve(node)
           displayCount = Math.min(displayCount + pageSize, total)
           queueMicrotask(observe)
@@ -60,13 +54,11 @@ export function createIncrementalList(options: IncrementalListOptions) {
       )
       // Re-run only when total changes, not on every page load.
       untrack(observe)
-
       return () => {
         destroyed = true
         observer.disconnect()
       }
     }
-
   return {
     slice,
     hasMore,

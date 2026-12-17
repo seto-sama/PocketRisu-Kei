@@ -9,7 +9,6 @@
   interface Props {
     license?: string
   }
-
   let { license = '' }: Props = $props()
   const data = $derived(Object.hasOwn(CCLicenseData, license) ? CCLicenseData[license] : undefined)
 </script>

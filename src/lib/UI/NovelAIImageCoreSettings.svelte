@@ -24,7 +24,6 @@
   interface Props {
     settings: NAIImageCoreSettings
   }
-
   let { settings }: Props = $props()
   const fixedSettings = $derived(getNAIImageFixedSettings(settings.NAIImgModel))
   const orientationOrder: NAIImageOrientation[] = ['landscape', 'portrait', 'square']

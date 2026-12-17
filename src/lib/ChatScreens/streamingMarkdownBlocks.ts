@@ -3,13 +3,11 @@ export interface RenderedMarkdownBlock {
   source: string
   html: string
 }
-
 export interface StreamingMarkdownRender {
   stableBlocks: RenderedMarkdownBlock[]
   tail: RenderedMarkdownBlock
   html: string
 }
-
 export interface StableMarkdownSplit {
   stableBlocks: string[]
   tail: string
@@ -64,7 +62,6 @@ function findCompleteHtmlBlockEnd(source: string, start: number): number | null 
   if (!opening) return null
   const tag = opening[1].toLowerCase()
   if (!stableHtmlBlockTags.has(tag)) return null
-
   const openingEnd = start + opening[0].length
   if (opening[0].endsWith('/>')) return includeTrailingWhitespace(source, openingEnd)
 
@@ -75,16 +72,13 @@ function findCompleteHtmlBlockEnd(source: string, start: number): number | null 
     const closing = closingPattern.exec(source)
     return closing ? includeTrailingWhitespace(source, closing.index + closing[0].length) : null
   }
-
   const tagPattern = getReusablePattern(nestedTagPatterns, tag, `<(/?)${tag}\\b[^>]*>`)
   tagPattern.lastIndex = openingEnd
   let depth = 1
   for (let match = tagPattern.exec(source); match; match = tagPattern.exec(source)) {
     if (match[1]) depth -= 1
     else if (!match[0].endsWith('/>')) depth += 1
-    if (depth === 0) {
-      return includeTrailingWhitespace(source, match.index + match[0].length)
-    }
+    if (depth === 0) return includeTrailingWhitespace(source, match.index + match[0].length)
   }
   return null
 }
@@ -93,7 +87,6 @@ function findCompleteCbsBlockEnd(source: string, start: number): number | null {
   const leadingLength = source.slice(start).match(/^[\t \r\n]*/)?.[0].length ?? 0
   const contentStart = start + leadingLength
   if (!source.startsWith('{{#when::', contentStart)) return null
-
   const tokenPattern = /{{#when::|{{\/when}}/g
   tokenPattern.lastIndex = contentStart
   let depth = 0
@@ -120,7 +113,6 @@ function shouldDeferStructuredTail(source: string) {
 export function splitStableMarkdownBlocks(source: string): StableMarkdownSplit {
   const stableBlocks: string[] = []
   let blockStart = 0
-
   while (blockStart < source.length) {
     const structuredEnd = findCompleteStructuredBlockEnd(source, blockStart)
     if (structuredEnd !== null) {
@@ -128,7 +120,6 @@ export function splitStableMarkdownBlocks(source: string): StableMarkdownSplit {
       blockStart = structuredEnd
       continue
     }
-
     blankLineBoundary.lastIndex = blockStart
     const match = blankLineBoundary.exec(source)
     if (!match) break
@@ -138,7 +129,6 @@ export function splitStableMarkdownBlocks(source: string): StableMarkdownSplit {
     stableBlocks.push(block)
     blockStart = blockEnd
   }
-
   return {
     stableBlocks,
     tail: source.slice(blockStart),
@@ -148,9 +138,7 @@ export function splitStableMarkdownBlocks(source: string): StableMarkdownSplit {
 function isStableMarkdownBlock(source: string) {
   const content = source.trim()
   if (!content) return false
-  if (/[<>`|{}]/.test(content) || content.includes('$$') || content.includes('{{')) {
-    return false
-  }
+  if (/[<>`|{}]/.test(content) || content.includes('$$') || content.includes('{{')) return false
   // Later reference definitions can reinterpret bracketed text, so keep it mutable.
   if (content.includes('[') || content.includes(']')) return false
   return !content.split(/\r?\n/).some(line => unsafeBlockLine.test(line))
@@ -169,18 +157,15 @@ export class StreamingMarkdownBlockRenderer {
   private contextKey = ''
   private stableBlocks: RenderedMarkdownBlock[] = []
   private stableHtml = ''
-
   reset() {
     this.contextKey = ''
     this.stableBlocks = []
     this.stableHtml = ''
   }
-
   async renderFinal(source: string, parse: (source: string) => Promise<string>) {
     this.reset()
     return parse(source)
   }
-
   async render(
     source: string,
     contextKey: string,
@@ -191,7 +176,6 @@ export class StreamingMarkdownBlockRenderer {
       this.stableBlocks = []
       this.stableHtml = ''
     }
-
     const split = splitStableMarkdownBlocks(source)
     let matchingBlocks = 0
     while (
@@ -205,7 +189,6 @@ export class StreamingMarkdownBlockRenderer {
       this.stableBlocks = this.stableBlocks.slice(0, matchingBlocks)
       this.stableHtml = this.stableBlocks.map(block => block.html).join('')
     }
-
     for (let index = matchingBlocks; index < split.stableBlocks.length; index++) {
       const blockSource = split.stableBlocks[index]
       const renderedBlock = {
@@ -216,7 +199,6 @@ export class StreamingMarkdownBlockRenderer {
       this.stableBlocks.push(renderedBlock)
       this.stableHtml += renderedBlock.html
     }
-
     const tail = {
       key: `tail:${this.stableBlocks.length}`,
       source: split.tail,

@@ -42,9 +42,7 @@
     preciseReferences: NAIPreciseReference[]
     vibeReferences: NAIVibeReference[]
   }
-
   let { kind, generationModel, preciseReferences = $bindable(), vibeReferences = $bindable() }: Props = $props()
-
   const preciseVersion = $derived(getNAIPreciseReferenceVersion(generationModel))
   const supportsOutfitReference = $derived(preciseVersion === 5)
   const references = $derived(kind === 'precise' ? preciseReferences : vibeReferences)
@@ -62,7 +60,6 @@
     }
     openedRows.add(id)
   }
-
   onMount(() => {
     if (references.length === 0) addReference()
   })
@@ -112,7 +109,6 @@
   async function uploadVibeFile(reference: NAIVibeReference) {
     const file = await selectSingleImportFile()
     if (!file) return
-
     try {
       const vibeData = JSON.parse(new TextDecoder().decode(file.data)) as NAIVibeData
       if (
@@ -132,7 +128,6 @@
         alertError(language.imageSettings.invalidVibeFile)
         return
       }
-
       reference.data = vibeData
       reference.informationExtracted = selectedInformation(reference)
     } catch (error) {
@@ -373,9 +368,8 @@
             aria-label={language.remove}
             disabled={!canRemoveReference}
             onclick={() => removeReference(reference)}
-          >
-            <TrashIcon />
-          </IconButton>
+            icon={TrashIcon}
+          />
         {/snippet}
         <div class="flex items-start gap-3 md:gap-5">
           {#if kind === 'precise'}

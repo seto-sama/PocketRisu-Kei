@@ -50,7 +50,6 @@
       | { actionBarVariant?: 'default'; customActionBar?: never }
       | { actionBarVariant: 'custom'; customActionBar: Snippet<[() => Promise<void>, boolean]> }
     )
-
   let {
     size = 'default',
     autocomplete = 'off',
@@ -102,7 +101,6 @@
     onInput()
     oncommit(nextValue)
   }
-
   const commitWriter = createDebouncedDraftWriter<string>(
     nextValue => {
       if (!composing) commitDraft(nextValue)
@@ -126,26 +124,21 @@
   function handleBlur() {
     if (resolvedCommitMode !== 'input') commitDraft()
   }
-
   const labelText = (element: Element | null) => {
     const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
     return text.length <= 120 ? text : ''
   }
-
   const inferPopupTitle = () => {
     if (popupTitle.trim()) return popupTitle.trim()
-
     const disclosureLabel = containerRef
       ?.closest('[data-disclosure-field]')
       ?.querySelector(':scope > [data-disclosure-label]')
     const disclosureTitle = labelText(disclosureLabel)
     if (disclosureTitle) return disclosureTitle
-
     if (textareaRef?.labels?.length) {
       const associatedTitle = labelText(textareaRef.labels[0])
       if (associatedTitle) return associatedTitle
     }
-
     let current: Element | null = containerRef
     for (let depth = 0; current && depth < 3; depth += 1) {
       const previous = current.previousElementSibling
@@ -158,10 +151,8 @@
       }
       current = current.parentElement
     }
-
     return ''
   }
-
   autoSizeTextarea({
     element: () => textareaRef,
     text: () => draftValue,
@@ -170,7 +161,6 @@
       autoHeight = `${height}px`
     },
   })
-
   $effect(() => {
     const externalValue = value ?? ''
     if (!dirty && externalValue !== draftValue) {
@@ -178,7 +168,6 @@
       ondraft(draftValue)
     }
   })
-
   const openPopupEditor = () => {
     showPopupEditor({
       value: draftValue,
@@ -193,7 +182,6 @@
       },
     })
   }
-
   const copyValue = async () => {
     const text = draftValue ?? ''
     try {
@@ -205,7 +193,6 @@
       }, 1500)
     } catch {}
   }
-
   const resetValue = async () => {
     if (await alertConfirm(language.clearInputConfirm)) {
       draftValue = ''
@@ -214,7 +201,6 @@
       commitDraft()
     }
   }
-
   onDestroy(() => {
     if (copiedTimer) clearTimeout(copiedTimer)
     if (dirty) commitDraft()
@@ -223,7 +209,7 @@
 </script>
 
 {#snippet defaultActionBarContent()}
-  <IconButton title={language.copy} aria-label={language.copy} onclick={copyValue}>
+  <IconButton title={language.copy} onclick={copyValue}>
     {#if copied}
       <CheckIcon class="text-success" />
     {:else}
@@ -231,16 +217,8 @@
     {/if}
   </IconButton>
   {#if !readonly}
-    <IconButton tone="destructive" title={language.reset} aria-label={language.reset} onclick={resetValue}>
-      <EraserIcon />
-    </IconButton>
-    <IconButton
-      title={language.chatInputPopupEditor}
-      aria-label={language.chatInputPopupEditor}
-      onclick={openPopupEditor}
-    >
-      <Maximize2Icon />
-    </IconButton>
+    <IconButton tone="destructive" title={language.reset} onclick={resetValue} icon={EraserIcon} />
+    <IconButton title={language.chatInputPopupEditor} onclick={openPopupEditor} icon={Maximize2Icon} />
   {/if}
 {/snippet}
 

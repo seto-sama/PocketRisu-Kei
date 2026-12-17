@@ -31,9 +31,7 @@
     // Omit chat to preview the creator's draft.
     chat?: Chat
   }
-
   let { open = $bindable(false), character, chat }: Props = $props()
-
   const preview = $derived(!chat)
   const onboarding = $derived(preview ? character.onboarding : getActiveOnboarding(character))
   const questions = $derived(onboarding?.questions?.filter(q => q.varName) ?? [])
@@ -47,24 +45,18 @@
   // Captured on open so switching chats cannot redirect the answers.
   let target: ChatWorkingCopyTarget | null = null
   const htmlBindings = new Map<string, HTMLElement[]>()
-
   const missingRequired = $derived(
     onboarding?.mode === 'form' && questions.some(q => q.required && !isQuestionAnswered(q, answers)),
   )
-
   $effect(() => {
-    if (!open) {
-      return
-    }
+    if (!open) return
     let cancelled = false
     untrack(() => {
       target = chat?.id ? { characterId: character.chaId, chatId: chat.id } : null
       answers = chat ? readFormAnswers(character, chat, questions) : {}
       showRequiredError = false
       renderedHTML = ''
-      if (onboarding?.mode === 'html') {
-        renderHTML(onboarding.html ?? '', () => cancelled)
-      }
+      if (onboarding?.mode === 'html') renderHTML(onboarding.html ?? '', () => cancelled)
     })
     return () => {
       cancelled = true
@@ -74,14 +66,10 @@
 
   async function renderHTML(html: string, isCancelled: () => boolean) {
     const rendered = await parseOnboardingHTML(html, character)
-    if (isCancelled()) {
-      return
-    }
+    if (isCancelled()) return
     renderedHTML = rendered
     await tick()
-    if (isCancelled()) {
-      return
-    }
+    if (isCancelled()) return
     for (const el of htmlContainer?.querySelectorAll<HTMLElement>(`[${onboardingVarNameAttr}]`) ?? []) {
       const varName = el.getAttribute(onboardingVarNameAttr)
       const elements = htmlBindings.get(varName)
@@ -100,9 +88,7 @@
     const seen = new Set<string>()
     return question.options.flatMap(option => {
       const value = getOptionValue(option)
-      if (!value || seen.has(value)) {
-        return []
-      }
+      if (!value || seen.has(value)) return []
       seen.add(value)
       return [{ value, label: option.label || value }]
     })
@@ -113,9 +99,7 @@
   }
 
   function getStagedValue(varName: string): string | undefined {
-    if (varName in answers) {
-      return answers[varName]
-    }
+    if (varName in answers) return answers[varName]
     return chat ? readOnboardingVar(character, chat, varName) : undefined
   }
 
@@ -123,9 +107,7 @@
     const current = getStagedValue(varName)
     for (const el of htmlBindings.get(varName) ?? []) {
       if (isFormControl(el)) {
-        if (!fillInputs || current === undefined) {
-          continue
-        }
+        if (!fillInputs || current === undefined) continue
         if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
           const onValue = el.getAttribute(onboardingVarValueAttr) ?? (el.type === 'checkbox' ? '1' : el.value)
           el.checked = current === onValue
@@ -141,9 +123,7 @@
 
   function onHTMLClick(e: MouseEvent) {
     const target = (e.target as Element)?.closest?.(`[${onboardingVarNameAttr}]`)
-    if (!target || !htmlContainer?.contains(target) || isFormControl(target)) {
-      return
-    }
+    if (!target || !htmlContainer?.contains(target) || isFormControl(target)) return
     e.preventDefault()
     const varName = target.getAttribute(onboardingVarNameAttr)
     answers[varName] = target.getAttribute(onboardingVarValueAttr) ?? ''
@@ -152,17 +132,13 @@
 
   function onHTMLInput(e: Event) {
     const target = e.target as Element
-    if (!isFormControl(target) || !target.hasAttribute(onboardingVarNameAttr)) {
-      return
-    }
+    if (!isFormControl(target) || !target.hasAttribute(onboardingVarNameAttr)) return
     const varName = target.getAttribute(onboardingVarNameAttr)
     const fixedValue = target.getAttribute(onboardingVarValueAttr)
     if (target instanceof HTMLInputElement && target.type === 'checkbox') {
       answers[varName] = target.checked ? (fixedValue ?? '1') : '0'
     } else if (target instanceof HTMLInputElement && target.type === 'radio') {
-      if (target.checked) {
-        answers[varName] = fixedValue ?? target.value
-      }
+      if (target.checked) answers[varName] = fixedValue ?? target.value
     } else {
       answers[varName] = target.value
     }
@@ -172,9 +148,7 @@
   async function complete(staged: Record<string, string>) {
     submitting = true
     try {
-      if (target) {
-        await applyOnboardingAnswers(target, staged)
-      }
+      if (target) await applyOnboardingAnswers(target, staged)
       open = false
     } catch (error) {
       alertError(error)

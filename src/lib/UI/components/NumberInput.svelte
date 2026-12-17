@@ -25,7 +25,6 @@
     placeholder?: string
     ariaLabel?: string
   }
-
   let {
     min,
     max,
@@ -47,10 +46,8 @@
     placeholder,
     ariaLabel,
   }: Props = $props()
-
   let draftValue = $state(untrack(() => String(value ?? '')))
   let dirty = $state(false)
-
   const sizeClasses = {
     sm: 'px-2 py-1 text-sm',
     md: 'px-4 py-2 text-base',
@@ -91,7 +88,6 @@
     value = nextValue
     onCommit(nextValue)
   }
-
   const writer = createDebouncedDraftWriter<void>(
     () => commit(),
     untrack(() => debounceMs),
@@ -120,12 +116,10 @@
       revert()
     }
   }
-
   $effect(() => {
     const externalValue = String(value ?? '')
     if (!dirty && externalValue !== draftValue) draftValue = externalValue
   })
-
   onDestroy(() => {
     if (dirty) commit()
     else writer.cancel()

@@ -10,16 +10,11 @@
   } from '@lucide/svelte'
   import { getFileType } from '../../../shared/fileTypes.mjs'
   import type { DriveEntry } from 'src/ts/storage/nodeStorage'
-
   let {
     entry,
     thumbnailUrl = '',
     strokeWidth = 1.5,
-  }: {
-    entry: DriveEntry
-    thumbnailUrl?: string
-    strokeWidth?: number
-  } = $props()
+  }: { entry: DriveEntry; thumbnailUrl?: string; strokeWidth?: number } = $props()
   let failedUrl = $state('')
   const icons = {
     image: ImageIcon,

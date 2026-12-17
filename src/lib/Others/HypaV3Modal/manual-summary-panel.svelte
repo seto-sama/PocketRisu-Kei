@@ -2,7 +2,6 @@
   import { ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from 'src/lang'
   import { alertNormalWait } from 'src/ts/alert.svelte'
   import type { OpenAIChat } from 'src/ts/process/index.svelte'
@@ -33,15 +32,12 @@
     onRequestStatusActivate: () => void
     onApplied: () => void
   }
-
   let { enabled = $bindable(), hypaV3Data, summarySignal, onRequestStatusActivate, onApplied }: Props = $props()
-
   let manualSummarySearch = $state('')
   const manualSelectedMessageIndices = new SvelteSet<number>()
   let manualSummaryState = $state<SummaryResultState | null>(null)
   let manualMessageTranslations = $state<Record<number, string>>({})
   const manualMessageTranslating = new SvelteSet<number>()
-
   $effect(() => {
     if (!enabled) {
       resetManualSummaryState(true)
@@ -53,21 +49,17 @@
   function getManualSummaryCutoffIndex(messages: Message[]): number {
     const lastSummary = hypaV3Data.summaries.at(-1)
     if (!lastSummary) return -2
-
     const lastChatMemo = lastSummary.chatMemos.at(-1)
     if (lastChatMemo == null) return -1
-
     const lastIndex = messages.findIndex(message => message.chatId === lastChatMemo)
     return lastIndex === -1 ? -2 : lastIndex
   }
-
   const manualMessages = $derived.by((): ManualSummaryMessage[] => {
     const char = DBState.db.characters[selIdState.selId]
     const chatMessages = char.chats[getChatPage(char)].message
     const cutoffIndex = getManualSummaryCutoffIndex(chatMessages)
     const firstMessage = getFirstMessage()
     const messages: ManualSummaryMessage[] = []
-
     if (firstMessage && cutoffIndex < -1) {
       messages.push({
         index: -1,
@@ -77,7 +69,6 @@
         disabled: false,
       })
     }
-
     chatMessages.forEach((message, index) => {
       if (index <= cutoffIndex) return
       messages.push({
@@ -89,14 +80,11 @@
         disabled: !message.chatId,
       })
     })
-
     return messages
   })
-
   const filteredManualMessages = $derived.by(() => {
     const query = manualSummarySearch.trim().toLowerCase()
     if (!query) return manualMessages
-
     return manualMessages.filter(
       message =>
         message.index.toString().includes(query) ||
@@ -120,23 +108,17 @@
 
   function handleToggleManualMessageSelection(message: ManualSummaryMessage) {
     if (message.disabled || manualSummaryState?.isProcessing) return
-
-    if (!manualSelectedMessageIndices.delete(message.index)) {
-      manualSelectedMessageIndices.add(message.index)
-    }
+    if (!manualSelectedMessageIndices.delete(message.index)) manualSelectedMessageIndices.add(message.index)
   }
 
   async function toggleManualMessageTranslation(message: ManualSummaryMessage) {
     if (manualMessageTranslating.has(message.index)) return
-
     if (manualMessageTranslations[message.index]) {
       delete manualMessageTranslations[message.index]
       return
     }
-
     manualMessageTranslating.add(message.index)
     manualMessageTranslations[message.index] = language.loading
-
     try {
       manualMessageTranslations[message.index] = await translateChatMessage(
         message,
@@ -157,7 +139,6 @@
       message => manualSelectedMessageIndices.has(message.index) && !message.disabled,
     )
     const oaiMessages: OpenAIChat[] = []
-
     for (const message of selectedMessages) {
       const processed = await processHypaV3Message(
         { role: message.role, data: message.data, chatId: message.chatMemo },
@@ -169,7 +150,6 @@
         content: processed.data,
       })
     }
-
     return {
       oaiMessages,
       chatMemos: selectedMessages.map(message => message.chatMemo ?? null),
@@ -180,12 +160,10 @@
   async function runManualSummary(failureLabel: string) {
     try {
       const { oaiMessages, chatMemos, selectedIndices } = await buildManualSummaryInput()
-
       if (oaiMessages.length === 0) {
         await alertNormalWait(language.hypaV3Modal.manualSummarizeSelectAtLeastOne)
         return
       }
-
       manualSummaryState = {
         isProcessing: true,
         result: null,
@@ -194,9 +172,7 @@
         isTranslating: false,
         translation: null,
       }
-
       const result = await summarize(oaiMessages, false, { signal: summarySignal, onRequestStatusActivate })
-
       manualSummaryState = { ...manualSummaryState, isProcessing: false, result }
     } catch (error) {
       if (summarySignal.aborted) return
@@ -219,14 +195,12 @@
 
   function applyManualSummary() {
     if (!manualSummaryState?.result) return
-
     hypaV3Data.summaries.push({
       text: manualSummaryState.result,
       chatMemos: manualSummaryState.mergedChatMemos,
       isImportant: false,
       categoryId: undefined,
     })
-
     resetManualSummaryState(true)
     enabled = false
     onApplied()
@@ -239,15 +213,12 @@
   async function toggleManualSummaryTranslation(regenerate: boolean) {
     const state = manualSummaryState
     if (!state?.result || state.isTranslating) return
-
     if (state.translation) {
       state.translation = null
       return
     }
-
     state.isTranslating = true
     state.translation = language.loading
-
     try {
       state.translation = await translateHTML(state.result, false, '', -1, regenerate)
     } catch (error) {

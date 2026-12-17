@@ -18,10 +18,8 @@
   interface Props {
     character: Character
   }
-
   let { character }: Props = $props()
   let previewOpen = $state(false)
-
   const modeOptions = [
     { value: 'form', label: language.onboardingModeForm },
     { value: 'html', label: language.onboardingModeHTML },
@@ -32,9 +30,7 @@
       character.onboarding = createOnboarding()
       return
     }
-    if (character.onboarding) {
-      character.onboarding.enabled = enabled
-    }
+    if (character.onboarding) character.onboarding.enabled = enabled
   }
 
   function reorderQuestions(orderedIds: string[]) {
@@ -84,14 +80,13 @@
       <span class="text-sm text-subtext">HTML</span>
       <Textarea
         margin="none"
-        autocomplete="off"
         bind:value={character.onboarding.html}
         placeholder="<button risu-change-var-name=&quot;route&quot; risu-change-var-value=&quot;a&quot;>A</button>"
       />
       <span class="text-xs text-subtext">{language.help.onboardingHTMLHint}</span>
     {:else}
       <span class="text-sm text-subtext">{language.description}</span>
-      <Textarea margin="none" autocomplete="off" bind:value={character.onboarding.description} />
+      <Textarea margin="none" bind:value={character.onboarding.description} />
 
       <SortableList
         className="flex flex-col gap-2"
@@ -118,13 +113,11 @@
                 size="sm"
                 tone="destructive"
                 title={language.delete}
-                aria-label={language.delete}
                 onclick={() => {
                   character.onboarding.questions.splice(i, 1)
                 }}
-              >
-                <TrashIcon />
-              </IconButton>
+                icon={TrashIcon}
+              />
             </div>
 
             <Input size="sm" bind:value={question.title} placeholder={language.onboardingQuestion} />
@@ -170,13 +163,11 @@
                       size="sm"
                       tone="destructive"
                       title={language.delete}
-                      aria-label={language.delete}
                       onclick={() => {
                         question.options.splice(j, 1)
                       }}
-                    >
-                      <XIcon />
-                    </IconButton>
+                      icon={XIcon}
+                    />
                   </div>
                 {/each}
                 <Button

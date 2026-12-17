@@ -19,7 +19,6 @@
     disabled?: boolean
     children?: import('svelte').Snippet
   }
-
   let {
     check = $bindable(false),
     indeterminate = $bindable(false),
@@ -36,7 +35,6 @@
     disabled = false,
     children,
   }: Props = $props()
-
   const onPrimary = $derived(checkedColor === 'primary' || !card)
   const controlClass = $derived(
     cn(

@@ -11,21 +11,16 @@
     onImport?: () => void
     children?: Snippet
   }
-
   let { onCreate, onImport, children }: Props = $props()
 </script>
 
 <ActionBar mode="inline">
   <IconButtonGroup>
     {#if onCreate}
-      <IconButton title={language.presetCreateNew} onclick={onCreate}>
-        <PlusIcon />
-      </IconButton>
+      <IconButton title={language.presetCreateNew} onclick={onCreate} icon={PlusIcon} />
     {/if}
     {#if onImport}
-      <IconButton title={language.presetImport} onclick={onImport} data-file-picker>
-        <UploadIcon />
-      </IconButton>
+      <IconButton title={language.presetImport} onclick={onImport} data-file-picker icon={UploadIcon} />
     {/if}
     {@render children?.()}
   </IconButtonGroup>

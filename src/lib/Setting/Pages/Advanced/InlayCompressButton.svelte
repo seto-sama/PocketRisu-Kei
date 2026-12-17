@@ -10,7 +10,6 @@
     inlayCompressionState,
     startInlayCompression,
   } from 'src/ts/media/inlayCompression.svelte'
-
   const progress = $derived(
     inlayCompressionState.running
       ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${language.inlaySizeChange} ${formatInlaySizeChange(inlayCompressionState.totalSaved)})`

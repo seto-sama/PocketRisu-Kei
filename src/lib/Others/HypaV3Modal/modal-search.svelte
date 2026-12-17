@@ -10,7 +10,6 @@
     searchState: SearchSession
     onSearch: (event: KeyboardEvent) => void
   }
-
   let { searchState, onSearch }: Props = $props()
 
   function resetResults() {
@@ -51,11 +50,7 @@
   </div>
 
   <IconButtonGroup>
-    <IconButton tabindex={-1} aria-label="Previous result" onclick={() => navigate(true)}>
-      <ChevronUpIcon />
-    </IconButton>
-    <IconButton tabindex={-1} aria-label="Next result" onclick={() => navigate()}>
-      <ChevronDownIcon />
-    </IconButton>
+    <IconButton tabindex={-1} aria-label="Previous result" onclick={() => navigate(true)} icon={ChevronUpIcon} />
+    <IconButton tabindex={-1} aria-label="Next result" onclick={() => navigate()} icon={ChevronDownIcon} />
   </IconButtonGroup>
 </div>

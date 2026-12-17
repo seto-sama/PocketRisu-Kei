@@ -36,24 +36,20 @@
   import Input from '../UI/components/Input.svelte'
   import Badge from '../UI/components/Badge.svelte'
   import { onDestroy, onMount } from 'svelte'
-
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {
     open = false
   }
-
   onDestroy(() => {
     overlayState.modelPresetCreateCallback = null
   })
 
   // Developer profiles load synchronously; models.dev hydrates from cache/network.
   const officialRegistry = $derived(getOfficialRegistry())
-
   onMount(() => {
     void syncRemoteRegistry()
   })
-
   let query = $state('')
 
   type Entry = {
@@ -63,7 +59,6 @@
     registryId: string
     transientPlugin: boolean
   }
-
   const profileStatusOrder: RegistryProfileStatus[] = ['current', 'outdated', 'deprecated']
 
   function buildEntries(registry: RegistryCache, registryId: string, transientPlugin = false): Entry[] {
@@ -81,7 +76,6 @@
     }
     return out
   }
-
   const pluginRegistry = $derived(
     buildPluginRegistry(listPluginModels(v3ProviderModels), language.pluginModelProfileDescription),
   )
@@ -107,7 +101,6 @@
       ...buildEntries(pluginRegistry, PLUGIN_REGISTRY_ID, true),
     ]
   })
-
   const filtered = $derived.by(() => {
     const q = query.trim().toLowerCase()
     if (!q) return entries
@@ -147,7 +140,6 @@
     }
     return [...buckets.values()].sort((a, b) => a.label.localeCompare(b.label))
   })
-
   const expandedProviders = new SvelteSet<string>()
   const searching = $derived(query.trim() !== '')
   function isProviderExpanded(id: string): boolean {
@@ -210,9 +202,7 @@
     }
     // Profile replacement can hide incompatible settings.
     const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn
-    if (!(await alertConfirm(warn))) {
-      return false
-    }
+    if (!(await alertConfirm(warn))) return false
     const next = [...DBState.db.modelPresets]
     next[idx] = result.preset
     DBState.db.modelPresets = next

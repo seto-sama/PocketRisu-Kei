@@ -3,16 +3,8 @@ export interface LatestTaskQueue<TRequest, TResult> {
   clearPending(): void
   destroy(): void
 }
-
-type Waiter<TResult> = {
-  resolve: (value: TResult) => void
-  reject: (reason: unknown) => void
-}
-
-type QueuedTask<TRequest, TResult> = {
-  request: TRequest
-  waiters: Waiter<TResult>[]
-}
+type Waiter<TResult> = { resolve: (value: TResult) => void; reject: (reason: unknown) => void }
+type QueuedTask<TRequest, TResult> = { request: TRequest; waiters: Waiter<TResult>[] }
 
 // Superseded callers receive the newest result so reactive consumers never render stale snapshots.
 export function createLatestTaskQueue<TRequest, TResult>(
@@ -21,7 +13,6 @@ export function createLatestTaskQueue<TRequest, TResult>(
   let running = false
   let destroyed = false
   let pending: QueuedTask<TRequest, TResult> | null = null
-
   const start = async (task: QueuedTask<TRequest, TResult>) => {
     running = true
     try {
@@ -38,7 +29,6 @@ export function createLatestTaskQueue<TRequest, TResult>(
       }
     }
   }
-
   return {
     enqueue(request) {
       return new Promise<TResult>((resolve, reject) => {
@@ -46,13 +36,11 @@ export function createLatestTaskQueue<TRequest, TResult>(
           reject(new Error('Latest task queue has been destroyed'))
           return
         }
-
         const waiter = { resolve, reject }
         if (!running) {
           void start({ request, waiters: [waiter] })
           return
         }
-
         if (pending) {
           pending.request = request
           pending.waiters.push(waiter)

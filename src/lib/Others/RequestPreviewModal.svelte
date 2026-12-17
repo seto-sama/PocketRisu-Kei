@@ -22,7 +22,6 @@
   }
 
   type PreviewMode = 'chat' | 'chatml' | 'json'
-
   let { open = $bindable(false) }: Props = $props()
   let previewMode = $state<PreviewMode>('chat')
   let displayedMode = $state<PreviewMode>('chat')
@@ -36,7 +35,6 @@
   const hasContent = $derived(
     !!error || (displayedMode === 'json' ? requestJson : displayedMode === 'chatml' ? chatml : messages) !== null,
   )
-
   const typeOptions = [
     { value: 'chat', label: language.devToolPromptPreview.chat },
     { value: 'chatml', label: language.devToolPromptPreview.chatml },
@@ -65,10 +63,8 @@
       displayedMode = mode
       return
     }
-
     loading = true
     error = ''
-
     try {
       const showActualRequest = mode === 'json'
       const success = await sendChat(-1, {
@@ -76,13 +72,11 @@
         previewPrompt: showActualRequest,
       })
       if (!success) return
-
       if (showActualRequest) {
         requestJson = prettyRequestBody(previewBody)
         displayedMode = mode
         return
       }
-
       messages = structuredClone(previewFormated)
       sources = previewSources
       summaryPending = previewSummaryPending
@@ -95,7 +89,6 @@
       loading = false
     }
   }
-
   $effect(() => {
     if (!open) return
     const mode = previewMode
@@ -131,7 +124,7 @@
       disabled={loading}
     />
 
-    <IconButton className="ml-auto" onclick={() => (open = false)} title={language.close} aria-label={language.close}>
+    <IconButton className="ml-auto" onclick={() => (open = false)} title={language.close}>
       <XIcon size={20} />
     </IconButton>
   </div>

@@ -13,7 +13,6 @@
     onOpen: () => void
     onEdit?: () => void
   }
-
   let { label, activeName, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
 
   function handleContextMenu(event: MouseEvent) {
@@ -22,7 +21,6 @@
     event.stopPropagation()
     onEdit()
   }
-
   const className = $derived(
     state === 'selected'
       ? 'border-selected text-maintext'

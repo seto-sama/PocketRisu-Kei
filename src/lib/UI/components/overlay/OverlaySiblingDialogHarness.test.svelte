@@ -1,7 +1,6 @@
 <script lang="ts">
   import OverlayPortal from './OverlayPortal.svelte'
   import Dialog from '../Dialog.svelte'
-
   let dialogOpen = $state(false)
 </script>
 

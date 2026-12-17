@@ -22,7 +22,6 @@
     preset: ModelPreset
     onDelete: (id: string) => void | Promise<void>
   }
-
   let { preset = $bindable(), onDelete }: Props = $props()
   const capabilityHelpKeys = {
     streaming: 'modelCapabilityStreamingHelp',
@@ -45,7 +44,6 @@
     }
   })
   const streamingAvailable = $derived(compiled?.availability.streaming === true)
-
   const basicInfoItems: SettingItem[] = [
     {
       id: 'modelPreset.name',
@@ -55,7 +53,6 @@
       options: { defaultValue: '' },
     },
   ]
-
   const responseItems: SettingItem[] = [
     {
       id: 'modelPreset.streaming',
@@ -116,16 +113,12 @@
     const raw = value?.trim() ?? ''
     const match = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(raw)
     if (!match) return raw
-
     const [, yearText, monthText, dayText] = match
     const year = Number(yearText)
     const month = Number(monthText ?? 1)
     const day = Number(dayText ?? 1)
     const date = new Date(year, month - 1, day)
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-      return raw
-    }
-
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return raw
     const options: Intl.DateTimeFormatOptions = { year: 'numeric' }
     if (monthText) options.month = 'numeric'
     if (dayText) options.day = 'numeric'

@@ -1,7 +1,6 @@
 import { getContext, setContext } from 'svelte'
 
 export const chatBackgroundKey = Symbol('chatBackground')
-
 interface ChatBackground {
   pending?: Promise<void>
 }

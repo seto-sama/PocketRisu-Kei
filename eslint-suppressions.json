@@ -213,7 +213,7 @@
   },
   "src/lib/Setting/Wrappers/SettingSelect.svelte": {
     "svelte/require-each-key": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/Setting/listedHypaV3Preset.svelte": {
@@ -238,7 +238,7 @@
   },
   "src/lib/SideBars/LoreBook/LoreBookList.svelte": {
     "svelte/require-each-key": {
-      "count": 3
+      "count": 1
     }
   },
   "src/lib/SideBars/OnboardingEditor.svelte": {
@@ -387,11 +387,6 @@
     }
   },
   "src/lib/UI/components/WheelPickerPopover.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/_dev/DevPanel.svelte": {
     "svelte/require-each-key": {
       "count": 1
     }

@@ -1,34 +1,20 @@
 <script lang="ts">
-  import type { SettingItem, SettingContext } from 'src/ts/setting/types'
-  import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
-  import { untrack } from 'svelte'
+  import type { SettingProps } from 'src/ts/setting/types'
+  import { getLabel, getSettingValue, commitSettingValue, isSettingDisabled } from 'src/ts/setting/utils'
   import NumberInput from '../../UI/components/NumberInput.svelte'
   import Switch from '../../UI/components/Switch.svelte'
   import Help from 'src/lib/Others/Help.svelte'
   import SettingItemRow from './SettingItemRow.svelte'
-
-  interface Props {
-    item: SettingItem
-    ctx: SettingContext
-  }
-
-  let { item, ctx }: Props = $props()
-
+  let { item, ctx }: SettingProps = $props()
   let localValue = $derived(getSettingValue(item, ctx) as number)
-  let disabled = $derived(
-    typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
-  )
+  let disabled = $derived(isSettingDisabled(item, ctx))
   let numberEnabled = $derived(typeof localValue === 'number' && localValue !== -1000)
 
   function commitValue(val: number | undefined) {
     const nextValue = val === undefined && item.options?.disableable ? -1000 : val
     if (nextValue === undefined) return
     localValue = nextValue
-    untrack(() => {
-      if (nextValue !== getSettingValue(item, ctx)) {
-        setSettingValue(item, nextValue, ctx)
-      }
-    })
+    commitSettingValue(item, nextValue, ctx)
     void item.options?.onCommit?.(nextValue, ctx)
   }
 

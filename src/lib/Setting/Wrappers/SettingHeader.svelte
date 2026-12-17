@@ -1,13 +1,7 @@
 <script lang="ts">
-  import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+  import type { SettingProps } from 'src/ts/setting/types'
   import { getLabel } from 'src/ts/setting/utils'
-
-  interface Props {
-    item: SettingItem
-    ctx: SettingContext
-  }
-
-  let { item }: Props = $props()
+  let { item }: SettingProps = $props()
 </script>
 
 {#if item.options?.level === 'h2'}

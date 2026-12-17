@@ -10,7 +10,6 @@
   import { forageStorage } from 'src/ts/storage/autoStorage'
   import Switch from '../../../UI/components/Switch.svelte'
   import SettingRow from '../../Wrappers/SettingRow.svelte'
-
   let checked = $state(isPrivacyGuardActive)
   let busy = $state(false)
 

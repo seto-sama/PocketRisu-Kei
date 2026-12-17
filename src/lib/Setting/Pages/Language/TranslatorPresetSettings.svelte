@@ -6,9 +6,7 @@
   import type { SettingItem } from 'src/ts/setting/types'
   import { DBState } from 'src/ts/stores.svelte'
   import { defaultTranslatorPrompt, syncCurrentTranslatorPresetToLegacyFields } from 'src/ts/translator/presets'
-
   let pickerOpen = $state(false)
-
   const activePreset = $derived(DBState.db.translatorPresets?.[DBState.db.translatorPresetId])
   const activePresetItems = $derived.by((): SettingItem[] =>
     activePreset

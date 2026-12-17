@@ -23,7 +23,6 @@
   import HorizontalWheelScroller from 'src/lib/UI/components/HorizontalWheelScroller.svelte'
   import SortableList from 'src/lib/UI/components/SortableList.svelte'
   import type { RisuPersona } from 'src/ts/storage/database.svelte'
-
   const PERSONA_PICKER_ITEM_SIZE = 56
   const activePersona = $derived(DBState.db.personas[DBState.db.selectedPersona])
   let personaScroller = $state<HTMLDivElement>()
@@ -83,17 +82,14 @@
     if (!personaScroller) return
     const personaItem = personaScroller.querySelector<HTMLElement>(`[data-persona-index="${index}"]`)
     if (!personaItem) return
-
     const scrollerRect = personaScroller.getBoundingClientRect()
     const itemRect = personaItem.getBoundingClientRect()
     let left = personaScroller.scrollLeft
     if (itemRect.left < scrollerRect.left) left += itemRect.left - scrollerRect.left
     else if (itemRect.right > scrollerRect.right) left += itemRect.right - scrollerRect.right
     else return
-
     personaScroller.scrollTo({ left, behavior: 'smooth' })
   }
-
   $effect(() => {
     const selectedPersona = DBState.db.selectedPersona
     const selectedPersonaData = DBState.db.personas[selectedPersona]
@@ -101,7 +97,6 @@
     lastScrolledPersona = selectedPersonaData
     void tick().then(() => scrollPersonaIntoView(selectedPersona))
   })
-
   onDestroy(() => {
     saveUserPersona()
   })

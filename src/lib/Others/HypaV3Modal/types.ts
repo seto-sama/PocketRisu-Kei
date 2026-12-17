@@ -6,7 +6,6 @@ export interface SummaryItemState {
   rerolledTranslationRef: HTMLTextAreaElement | null
   chatMemoRefs: Array<HTMLButtonElement | null>
 }
-
 export interface ExpandedMessage {
   summaryIndex: number
   selectedChatMemo: string | null
@@ -14,9 +13,7 @@ export interface ExpandedMessage {
   translation: string | null
   translationRef: HTMLTextAreaElement | null
 }
-
 export type ExpandedMessageState = ExpandedMessage | null
-
 export interface SearchSession {
   query: string
   results: SearchResult[]
@@ -24,24 +21,19 @@ export interface SearchSession {
   requestedSearchFromIndex: number
   isNavigating: boolean
 }
-
 export type SearchState = SearchSession | null
-
 export type SearchResult = SummarySearchResult | ChatMemoSearchResult
-
 export interface SummarySearchResult {
   type: 'summary'
   summaryIndex: number
   start: number
   end: number
 }
-
 export interface ChatMemoSearchResult {
   type: 'chatmemo'
   summaryIndex: number
   memoIndex: number
 }
-
 export interface SummaryResultState {
   isProcessing: boolean
   result: string | null
@@ -50,22 +42,18 @@ export interface SummaryResultState {
   isTranslating: boolean
   translation: string | null
 }
-
 export interface Category {
   id: string
   name: string
 }
-
 export interface CategoryManagerState {
   isOpen: boolean
   editingCategory: Category | null
 }
-
 export interface ResummarySelectionState {
   isEnabled: boolean
   selectedSummaries: SvelteSet<number>
 }
-
 export interface FilterState {
   showImportantOnly: boolean
   selectedCategoryFilter: string
@@ -76,5 +64,4 @@ export const DISPLAY_MODE = {
   Range: 'Range',
   Recent: 'Recent',
 } as const
-
 export type DisplayMode = (typeof DISPLAY_MODE)[keyof typeof DISPLAY_MODE]

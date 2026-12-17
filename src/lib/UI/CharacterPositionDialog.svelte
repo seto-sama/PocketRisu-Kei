@@ -10,23 +10,16 @@
     parseCharacterPrompts,
     setCharacterPosition,
   } from 'src/ts/imageGeneration/characterPrompts'
-
   let {
     open = $bindable(false),
     prompt = $bindable(''),
     onChange,
-  }: {
-    open?: boolean
-    prompt?: string
-    onChange?: () => void
-  } = $props()
-
+  }: { open?: boolean; prompt?: string; onChange?: () => void } = $props()
   let selected = $state(0)
   let positions = $state<(string | undefined)[]>([])
   const characters = $derived(parseCharacterPrompts(prompt).characters.slice(0, MAX_NAI_CHARACTERS))
   const columns = [...CHARACTER_POSITION_COLUMNS]
   const rows = Array.from({ length: CHARACTER_POSITION_ROWS }, (_, index) => index + 1)
-
   $effect(() => {
     if (!open) return
     untrack(() => {

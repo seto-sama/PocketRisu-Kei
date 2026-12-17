@@ -18,7 +18,6 @@
     onClose?: () => void
   }
   let { firstPresetIndex, secondPresetIndex, onClose = () => {} }: Props = $props()
-
   const saved = getDatabase().promptDiffPrefs
   const prefs = $state<PromptDiffPrefs>({
     diffStyle: saved?.diffStyle ?? 'line',
@@ -34,29 +33,23 @@
     getDatabase().promptDiffPrefs = $state.snapshot(prefs)
     onClose()
   }
-
   const diffOptions = [
     { value: 'line', label: language.promptDiff.line },
     { value: 'intraline', label: language.promptDiff.character },
   ]
-
   const formatOptions = [
     { value: 'raw', label: language.promptDiff.fullPrompt },
     { value: 'card', label: language.promptDiff.byBlock },
   ]
-
   const viewOptions = [
     { value: 'unified', label: language.promptDiff.defaultView },
     { value: 'split', label: language.promptDiff.splitView },
   ]
-
   const firstCards = $derived(getPromptCards(firstPresetIndex))
   const secondCards = $derived(getPromptCards(secondPresetIndex))
-
   $effect(() => {
     if (prefs.diffStyle !== 'line') prefs.isGrouped = false
   })
-
   $effect(() => {
     const signal = getAbortSignal()
     void comparePromptCards(firstCards, secondCards, prefs.diffStyle, signal).then(next => {
@@ -67,7 +60,6 @@
   function getPromptCards(id: number): PromptCard[] {
     const preset = getDatabase().botPresets[id]
     const sendChatAsSystem = !!preset.promptSettings?.sendChatAsSystem
-
     return (preset.promptTemplate ?? []).map((item): PromptCard => {
       const card = (
         body: string | null | undefined,
@@ -78,7 +70,6 @@
         header: [promptItemKind(item), ...details].filter(Boolean).join(' · '),
         body: body || null,
       })
-
       switch (item.type) {
         case 'plain':
         case 'jailbreak':
@@ -155,7 +146,7 @@
       {/if}
     </div>
 
-    <IconButton onclick={handleClose} title={language.close} aria-label={language.close}>
+    <IconButton onclick={handleClose} title={language.close}>
       <XIcon size={20} />
     </IconButton>
   </div>

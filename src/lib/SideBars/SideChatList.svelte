@@ -1,7 +1,6 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { createEntityId } from 'src/ts/id'
   import {
     DownloadIcon,
@@ -15,13 +14,11 @@
     PencilIcon,
     SettingsIcon,
   } from '@lucide/svelte'
-
   import type { Chat, ChatFolder, character } from 'src/ts/storage/database.svelte'
   import { newChatModelDefaults } from 'src/ts/storage/database.svelte'
   import { ensureChatHydrated } from 'src/ts/storage/chatStorage'
   import { deleteChat } from 'src/ts/chatUndo'
   import { DBState, selIdState, uiState, overlayState } from 'src/ts/stores.svelte'
-
   import Button from '../UI/components/Button.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
@@ -32,10 +29,8 @@
   import { InlineEditableNameController } from '../UI/components/InlineEditableNameController.svelte'
   import PopupButton from '../UI/PopupButton.svelte'
   import { Item as DropdownMenuItem } from '../UI/components/dropdown-menu'
-
   import { exportChat, importChat, exportAllChats } from 'src/ts/characters'
   import { alertConfirm, alertError, notifySuccess, notifyError } from 'src/ts/alert.svelte'
-
   import { language } from 'src/lang'
   import { focusAdjacentRow, isEventFromInteractiveChild } from 'src/lib/utils'
   import Toggles from './Toggles.svelte'
@@ -51,7 +46,6 @@
     chara: character
     mobile?: boolean
   }
-
   let { chara = $bindable(), mobile = false }: Props = $props()
   const chatSortableOptions = { group: 'chats' }
   const chatFolderIconSize = iconButtonSizeValues.default.icon
@@ -71,7 +65,6 @@
   const chatIndexes = $derived(new Map(chara.chats.map((chat, index) => [chat, index] as const)))
   const isOrphanFolder = (folderId: string | null | undefined): boolean =>
     folderId != null && !validFolderIds.has(folderId)
-
   let listEle: HTMLDivElement | undefined = $state()
 
   function syncChatOrderFromDom() {
@@ -80,7 +73,6 @@
     const chatsById = new Map(chara.chats.map(chat => [chat.id, chat]))
     const nextChats: Chat[] = []
     const includedChats = new Set<Chat>()
-
     listEle.querySelectorAll<HTMLElement>('[data-sortable-chat-id]').forEach(chatElement => {
       const chat = chatsById.get(chatElement.dataset.sortableChatId ?? '')
       if (!chat || includedChats.has(chat)) return
@@ -88,14 +80,12 @@
       nextChats.push(chat)
       includedChats.add(chat)
     })
-
     for (const chat of chara.chats) {
       if (!includedChats.has(chat)) {
         nextChats.push(chat)
         includedChats.add(chat)
       }
     }
-
     chara.chats = nextChats
     changeChatTo(Math.max(0, nextChats.indexOf(activeChat)))
   }

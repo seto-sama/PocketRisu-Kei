@@ -10,7 +10,6 @@
   import { notifyError } from 'src/ts/alert.svelte'
   import { getServerFetchLogs, setServerFetchLogLimit, type RequestLogStorage } from 'src/ts/globalApi.svelte'
   import { language } from 'src/lang'
-
   let requestLogsRevision = $state(0)
   const MB = 1024 * 1024
   let requestStorage = $state<RequestLogStorage | null>(null)

@@ -3,7 +3,6 @@
     size?: number
     class?: string
   }
-
   let { size = 16, class: className = '' }: Props = $props()
 </script>
 

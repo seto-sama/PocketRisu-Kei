@@ -6,7 +6,6 @@
   import ColorInput from '../../../UI/components/ColorInput.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { language } from 'src/lang'
-
   const labels = {
     FontColorStandard: 'normalText',
     FontColorItalic: 'italicText',
@@ -15,7 +14,6 @@
     FontColorQuote1: 'singleQuoteText',
     FontColorQuote2: 'doubleQuoteText',
   } as const
-
   const colors = $derived(
     effectiveTextThemeColors(DBState.db.textTheme, DBState.db.colorScheme.type, DBState.db.customTextTheme),
   )

@@ -3,7 +3,6 @@
   import { focusAdjacentRow } from 'src/lib/utils'
   import FolderAvatar from './FolderAvatar.svelte'
   import type { folder as CharacterFolder } from 'src/ts/storage/database.svelte'
-
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { onDestroy } from 'svelte'
   import {
@@ -56,7 +55,6 @@
     SIDEBAR_SORTABLE_GROUP,
     type SidebarDropTarget,
   } from './sidebarDrag'
-
   import { isTouchDevice, mdViewport } from 'src/ts/gui/breakpoints'
   import DevTool from './DevTool.svelte'
   import CharConfigHeader from './CharConfigHeader.svelte'
@@ -83,7 +81,6 @@
     mergeVisibleSidebarMenuOrder,
     pluginSidebarMenuKey,
   } from 'src/ts/sidebarMenuOrder'
-
   let sideBarMode = $state(0)
   let editMode = $state(false)
   let menuMode = $state(0)
@@ -134,7 +131,6 @@
   })
   let displayedRecentChars = $derived(recentChatsIncrementalList.slice(filteredRecentChars))
   let hasMoreRecentChars = $derived(recentChatsIncrementalList.hasMore(filteredRecentChars.length))
-
   $effect(() => {
     void recentSearchQuery
     recentChatsIncrementalList.reset()
@@ -187,9 +183,7 @@
     onNavigate?: () => void
     hidden?: boolean
   }
-
   let { openGrid = () => {}, openDrive = () => {}, onNavigate = () => {}, hidden = false }: Props = $props()
-
   uiState.sideBarClosing = false
 
   // Preserve item identities when content is unchanged, avoiding fresh objects on unrelated DB writes.
@@ -237,17 +231,12 @@
         })
       }
     }
-    if (!isEqual(previousCharImages, newCharImages)) {
-      previousCharImages = newCharImages
-    }
+    if (!isEqual(previousCharImages, newCharImages)) previousCharImages = newCharImages
     return previousCharImages
   })
-
   $effect(() => {
     const nextOrder = appendNewPluginMenuItems(sidebarMenuOrder, sidebarMenuPluginKeys)
-    if (!isEqual(nextOrder, sidebarMenuOrder)) {
-      DBState.db.sidebarMenuOrder = nextOrder
-    }
+    if (!isEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
   })
 
   function pluginMenuForKey(key: string) {
@@ -345,7 +334,6 @@
   function startSidebarDrag(sourceId: string, event: SortableEvent) {
     sidebarDragController.start(sourceId, event)
   }
-
   onDestroy(() => {
     sidebarDragController.destroy()
     uiState.sidebarDevTool = false
@@ -354,12 +342,9 @@
   function scrollToActiveCharacter() {
     const selectedId = selIdState.selId
     if (selectedId === -1) return
-
     const characterId = DBState.db.characters[selectedId]?.chaId
     if (!characterId) return
-
     let targetFolderId: string | null = null
-
     for (const item of charImages) {
       if (item.type === 'folder') {
         const foundChar = item.folder.find(c => c.chaId === characterId)
@@ -369,11 +354,7 @@
         }
       }
     }
-
-    if (targetFolderId && !openFolders.includes(targetFolderId)) {
-      openFolders.push(targetFolderId)
-    }
-
+    if (targetFolderId && !openFolders.includes(targetFolderId)) openFolders.push(targetFolderId)
     setTimeout(() => {
       const activeElement = characterListElement?.querySelector<HTMLElement>(`[data-char-id="${characterId}"]`)
       if (characterListElement && activeElement) {
@@ -388,21 +369,16 @@
       }
     }, 100)
   }
-
   $effect(() => {
     if (typeof window === 'undefined') return
-
     const handler = () => {
       scrollToActiveCharacter()
     }
-
     window.addEventListener('scrollToActiveCharacter', handler)
-
     return () => {
       window.removeEventListener('scrollToActiveCharacter', handler)
     }
   })
-
   let suppressNextClick = false
 </script>
 
@@ -480,11 +456,9 @@
                 <IconButton
                   size="default"
                   title={language.sidebarMenuAddDivider}
-                  aria-label={language.sidebarMenuAddDivider}
                   onclick={addSidebarMenuDivider}
-                >
-                  <PlusIcon />
-                </IconButton>
+                  icon={PlusIcon}
+                />
               </div>
             {/if}
             {#each displayedSidebarMenuOrder as menuKey (menuKey)}
@@ -571,11 +545,9 @@
                 <IconButton
                   size="default"
                   title={language.sidebarMenuAddDivider}
-                  aria-label={language.sidebarMenuAddDivider}
                   onclick={addSidebarMenuDivider}
-                >
-                  <PlusIcon />
-                </IconButton>
+                  icon={PlusIcon}
+                />
               </div>
             {/if}
           </SortableList>

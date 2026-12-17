@@ -44,9 +44,7 @@
     clientId?: string
     userAgent?: string
   }
-
   const LIST_LIMIT = 100
-
   let entries = $state<LogEntry[]>([])
   let totalCount = $state(0)
   let loading = $state(false)
@@ -57,7 +55,6 @@
 
   // Captured automatically by console/error hooks, unlike explicit logger calls.
   const BACKGROUND_SOURCES = new Set(['console', 'uncaught', 'promise', 'express'])
-
   let levelFilter = $state<LogLevel | ''>('')
   let originFilter = $state<LogOrigin | ''>('')
   let sourceFilter = $state('')
@@ -65,7 +62,6 @@
   let explicitOnly = $state(true)
   let search = $state('')
   let filtersOpen = $state(false)
-
   let expanded = $state<Record<number, boolean>>({})
   const clearAllFilters = () => {
     levelFilter = ''
@@ -90,7 +86,6 @@
     excludeOrigins: originFilter ? (['client', 'server'] as LogOrigin[]).filter(origin => origin !== originFilter) : [],
     excludeBackground: explicitOnly,
   })
-
   let fetchGen = 0
 
   async function loadInitial() {
@@ -209,7 +204,6 @@
   function sourceKey(e: LogEntry): string {
     return e.source ?? '(none)'
   }
-
   const availableSources = $derived.by(() => {
     const seen: string[] = []
     const set = new Set<string>()
@@ -222,7 +216,6 @@
     }
     return explicitOnly ? seen.filter(s => !BACKGROUND_SOURCES.has(s)) : seen
   })
-
   const availableDevices = $derived.by(() => {
     const seen: Array<{ key: string; entry: LogEntry }> = []
     const set = new Set<string>()
@@ -235,23 +228,18 @@
     }
     return seen
   })
-
   const displayed = $derived.by(() => {
     return entries.filter(e => {
       if (levelFilter && e.level !== levelFilter) return false
       if (originFilter && e.origin !== originFilter) return false
-
       if (explicitOnly && e.source && BACKGROUND_SOURCES.has(e.source)) return false
-
       if (sourceFilter && sourceKey(e) !== sourceFilter) return false
       return !deviceFilter || deviceKey(e) === deviceFilter
     })
   })
-
   const activeFilterCount = $derived(
     Number(!!levelFilter) + Number(!!originFilter) + Number(!!sourceFilter) + Number(!!deviceFilter),
   )
-
   let cachedLocale: string | null = null
   let cachedRtf: Intl.RelativeTimeFormat | null = null
   function rtf(): Intl.RelativeTimeFormat {
@@ -316,7 +304,6 @@
     if (e.origin === 'server') return `${e.platform ?? 'server'}`
     return `${e.platform ?? 'unknown'}${e.clientId ? ` #${e.clientId}` : ''}`
   }
-
   $effect(() => {
     loadInitial()
   })

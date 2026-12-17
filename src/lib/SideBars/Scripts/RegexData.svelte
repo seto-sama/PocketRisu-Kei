@@ -26,7 +26,6 @@
     embedded?: boolean
     actionIconSize?: IconButtonSize
   }
-
   let {
     value = $bindable(),
     selectedTypes = [],
@@ -40,18 +39,13 @@
     embedded = false,
     actionIconSize = 'default',
   }: Props = $props()
-
   const ensureFlag = () => {
     value.flag ??= 'g'
   }
-
   const checkFlagContain = (flag: string, matchFlag: string = value.flag ?? 'g') => {
-    if (flag.length === 1) {
-      matchFlag = matchFlag.replace(/<(.+?)>/g, '')
-    }
+    if (flag.length === 1) matchFlag = matchFlag.replace(/<(.+?)>/g, '')
     return matchFlag.includes(flag)
   }
-
   const toggleFlag = (flag: string) => {
     ensureFlag()
     if (checkFlagContain(flag, value.flag)) {
@@ -61,15 +55,11 @@
     }
     onSharedChange()
   }
-
   const getOrder = (flag: string = value.flag ?? 'g') => {
     const order = flag.match(/<order (-?\d+)>/)?.[1]
-    if (order === undefined || order === null) {
-      return 0
-    }
+    if (order === undefined || order === null) return 0
     return parseInt(order)
   }
-
   const changeOrder = (order: number) => {
     ensureFlag()
     if (value.flag.includes('<order')) {
@@ -79,28 +69,24 @@
     }
     onSharedChange()
   }
-
   const flags = [
     ['Global (g)', 'g'],
     ['Case Insensitive (i)', 'i'],
     ['Multi Line (m)', 'm'],
     ['Unicode (u)', 'u'],
     ['Dot All (s)', 's'],
-
     ['Move Top', '<move_top>'],
     ['Move Bottom', '<move_bottom>'],
     ['Repeat Back', '<repeat_back>'],
     ['IN CBS Parsing', '<cbs>'],
     ['No Newline Subfix', '<no_end_nl>'],
   ]
-
   let selectedFlags = $derived(flags.filter(([, flag]) => checkFlagContain(flag, value.flag)).map(([, flag]) => flag))
 
   function updateSelectedFlags(nextFlags: string[]) {
     const changedFlag = flags.find(([, flag]) => nextFlags.includes(flag) !== checkFlagContain(flag, value.flag))?.[1]
     if (changedFlag) toggleFlag(changedFlag)
   }
-
   const scriptTypes = [
     ['editinput', language.editInput],
     ['editoutput', language.editOutput],
@@ -109,16 +95,13 @@
     ['edittrans', language.editTranslationDisplay],
     ['disabled', language.disabled],
   ] as const
-
   const flagOptions = flags.map(([label, value]) => ({ value, label }))
   const scriptTypeOptions = scriptTypes.map(([value, label]) => ({ value, label }))
-
   const isTypeSelected = (type: string) => selectedTypes.includes(type)
 
   function updateSelectedTypes(nextTypes: string[]) {
     const changedType = scriptTypes.find(([type]) => nextTypes.includes(type) !== isTypeSelected(type))?.[0]
     if (!changedType) return
-
     onToggleType(changedType)
     invalidateDisplay()
   }
@@ -150,9 +133,8 @@
       data-disclosure-action="delete"
       aria-label={language.delete}
       onclick={onRemove}
-    >
-      <TrashIcon />
-    </IconButton>
+      icon={TrashIcon}
+    />
   {/snippet}
 
   <div data-disclosure-field>
@@ -186,7 +168,6 @@
     <div data-disclosure-label>{language.regexOutput}</div>
     <div data-disclosure-control>
       <Textarea
-        autocomplete="off"
         bind:value={value.out}
         onInput={() => {
           onSharedChange()

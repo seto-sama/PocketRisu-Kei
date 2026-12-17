@@ -21,7 +21,6 @@
     onToggle?: () => void
     currentIndex?: number
   }
-
   let {
     promptItem = $bindable(),
     onRemove = () => {},
@@ -29,7 +28,6 @@
     onToggle = () => {},
     currentIndex = -1,
   }: Props = $props()
-
   const setAdvancedChat = (advanced: boolean) => {
     const currentprompt = promptItem as PromptItemChat
     if (advanced) {
@@ -41,7 +39,6 @@
     }
     promptItem = currentprompt
   }
-
   const hasPromptBlockRole = (promptItem: PromptItem): promptItem is PromptItem & { role?: PromptRole } => {
     return (
       promptItem.type === 'persona' ||
@@ -51,11 +48,9 @@
       promptItem.type === 'lorebook'
     )
   }
-
   const isPromptRole = (role: unknown): role is PromptRole => {
     return role === 'user' || role === 'bot' || role === 'system'
   }
-
   const promptTypes: PromptItem['type'][] = [
     'plain',
     'jailbreak',
@@ -80,10 +75,14 @@
       <span>{promptItemName(promptItem)}</span>
     {/snippet}
     {#snippet actions()}
-      <IconButtonGroup size="default">
-        <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={onRemove}>
-          <TrashIcon />
-        </IconButton>
+      <IconButtonGroup>
+        <IconButton
+          tone="destructive"
+          data-disclosure-action="delete"
+          aria-label={language.delete}
+          onclick={onRemove}
+          icon={TrashIcon}
+        />
       </IconButtonGroup>
     {/snippet}
 

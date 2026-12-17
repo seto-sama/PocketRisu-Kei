@@ -27,7 +27,6 @@
     onOpenChange?: (open: boolean) => void
     onSelect?: ((index: number) => void) | null
   }
-
   let { open = $bindable(true), onOpenChange, onSelect = null }: Props = $props()
 
   function close() {

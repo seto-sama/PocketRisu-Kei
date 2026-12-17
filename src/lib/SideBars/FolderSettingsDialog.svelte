@@ -29,7 +29,6 @@
   } from './sidebarFolderMenu.svelte'
 
   type FolderSettingsPatch = Partial<Pick<CharacterFolder, 'name' | 'color' | 'localOnly' | 'displayMode' | 'icon'>>
-
   const characterFolder = $derived(
     folderSettingsTarget.sidebar ? findSidebarFolder(folderSettingsTarget.sidebar) : undefined,
   )
@@ -48,9 +47,7 @@
   function updateTarget(patch: FolderSettingsPatch) {
     if (isChatFolder && folderSettingsTarget.chat) {
       updateChatFolder(folderSettingsTarget.chat.characterId, folderSettingsTarget.chat.folderId, patch)
-    } else if (folderSettingsTarget.sidebar) {
-      updateSidebarFolder(folderSettingsTarget.sidebar, patch)
-    }
+    } else if (folderSettingsTarget.sidebar) updateSidebarFolder(folderSettingsTarget.sidebar, patch)
   }
 
   async function pickImage() {
@@ -70,7 +67,6 @@
     const settingsTarget = folderSettingsTarget.chat
     if (!settingsTarget || !(await alertConfirm(language.chatFolderDeleteConfirm))) return
     if (!deleteChatFolder(settingsTarget.characterId, settingsTarget.folderId)) return
-
     void requestImmediateSave({ characterIds: [settingsTarget.characterId] })
     folderSettingsTarget.chat = null
   }

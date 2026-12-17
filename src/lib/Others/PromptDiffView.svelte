@@ -4,7 +4,6 @@
   import { visibleDiffLines } from 'src/ts/gui/textDiff'
   import type { PromptDiffPrefs } from 'src/ts/storage/database.svelte'
   import Badge from '../UI/components/Badge.svelte'
-
   let { result, prefs }: { result: CardDiffResult; prefs: PromptDiffPrefs } = $props()
   const split = $derived(prefs.viewStyle === 'split')
   const grouped = $derived(!split && prefs.diffStyle === 'line' && prefs.isGrouped)
@@ -23,7 +22,6 @@
   type Side = (typeof sides)[number]
   type Range = { from: number; to: number }
   type Row = DiffPart | { k: 'group'; lines: ModifiedLine[] } | { k: 'divider'; range: Range; label: string }
-
   let expanded = $state<Record<string, Range[]>>({})
   $effect.pre(() => {
     void result
@@ -47,7 +45,6 @@
       const label = from > to ? boundary : template.replaceAll('{count}', String(to - from + 1))
       rows.push({ k: 'divider', range: { from, to }, label })
     }
-
     let last = -1
     for (let i = 0; i < parts.length; i++) {
       if (keep && !keep[i]) continue

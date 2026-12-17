@@ -72,7 +72,6 @@ export function setChatBodyRenderCache(key: string, entry: ChatBodyRenderCacheEn
   cache.delete(key)
   cache.set(key, entry)
   cachedHtmlCharacters += entry.html.length
-
   while (cache.size > MAX_ENTRIES || cachedHtmlCharacters > MAX_HTML_CHARACTERS) {
     const oldestKey = cache.keys().next().value
     if (oldestKey === undefined) break

@@ -14,7 +14,6 @@
     footer?: Snippet
     children?: Snippet
   }
-
   let {
     open = $bindable(false),
     title: dialogTitle = language.loading,
@@ -25,7 +24,6 @@
     footer,
     children,
   }: Props = $props()
-
   const clampedProgress = $derived(progress == null ? null : Math.max(0, Math.min(100, progress)))
 </script>
 

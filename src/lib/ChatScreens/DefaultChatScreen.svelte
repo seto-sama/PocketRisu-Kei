@@ -1,11 +1,9 @@
 <script lang="ts">
   import { chatKey } from '../../../shared/chatShape.mjs'
   import { getChatBoundPersona } from 'src/ts/chatBindingState'
-
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
   import { deleteSwipeWithUndo } from 'src/ts/chatUndo'
-
   import {
     ChevronUpIcon,
     ChevronDownIcon,
@@ -84,7 +82,6 @@
     beginGenerationMessageProjection,
     updateRevenantAuxiliaryRecoveryStatus,
   } from 'src/ts/process/revenant/recovery'
-
   import Chats from './Chats.svelte'
   import PartialEditManager from './PartialEditManager.svelte'
   import Button from '../UI/components/Button.svelte'
@@ -101,7 +98,6 @@
   import ChatInlayViewer from './ChatInlayViewer.svelte'
   import { getInlayViewerTarget, type ChatInlayViewerEntry } from './chatInlayViewer'
   import ChatComposer from './ChatComposer.svelte'
-
   import ImageGenerationDialog from './ImageGenerationDialog.svelte'
   import TranslationDialog from './TranslationDialog.svelte'
 
@@ -111,7 +107,6 @@
     customStyle?: string
     portalTarget?: HTMLElement | null
   }
-
   let messageInput: string = $state('')
   let imageGenerationOpen = $state(false)
   let translationOpen = $state(false)
@@ -132,11 +127,7 @@
   let chatScrollController: ChatScrollController | null = null
   let isScrollingToMessage = $state(false)
   let historyLoadToken: symbol | null = null
-  let historyInlayPreload: {
-    roomKey: string
-    loadPages: number
-    promise: Promise<void>
-  } | null = null
+  let historyInlayPreload: { roomKey: string; loadPages: number; promise: Promise<void> } | null = null
   let {
     openModuleList = $bindable(false),
     openChatList = $bindable(false),
@@ -203,7 +194,6 @@
     if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? '')) return
     replaceBrokenChatImage(target)
   }
-
   const trackFixedComposerBounds =
     (enabled: boolean): Attachment<HTMLElement> =>
     node => {
@@ -236,7 +226,6 @@
         }
       }
       untrack(update)
-
       return () => {
         resizeObserver?.disconnect()
         window.removeEventListener('resize', scheduler.schedule)
@@ -261,7 +250,6 @@
       notifyError(language.imageProviderNotConfigured)
       return
     }
-
     const character = currentCharacter
     const chat = currentChatSlot
     const messageId = ensureMessageId(message).chatId
@@ -296,7 +284,6 @@
       if (imageRerollingTarget?.messageId === messageId) imageRerollingTarget = null
     }
   }
-
   $effect(() => {
     void currentChatRoomKey
     const container = chatScreenRoot
@@ -318,7 +305,6 @@
     historyLoadToken = null
     historyInlayPreload = null
   })
-
   let currentRevenantWorkflow = $derived(getLocalRevenantWorkflow(currentCharacter?.chaId, currentChatSlot?.id))
   let workflowCancellationIds = $state.raw<string[]>([])
   let workflowCancelInFlight = $derived(
@@ -329,17 +315,13 @@
     detachController: AbortController
     abortRequested: boolean
     workflowId?: string
-    origin: {
-      characterId: string
-      roomId: string
-    }
+    origin: { characterId: string; roomId: string }
   }
   const failedGenerationAttempt = (): AutomaticRerollResult => ({
     generated: false,
     toolExecuted: false,
     detached: false,
   })
-
   let foregroundGenerationContexts = $state.raw<ForegroundGenerationContext[]>([])
   let currentRoomForegroundGeneration = $derived(
     foregroundGenerationContexts.find(
@@ -348,7 +330,6 @@
     ),
   )
   let currentRoomHasMainGeneration = $derived(!!currentRoomForegroundGeneration || !!currentRevenantWorkflow)
-
   onDestroy(() => {
     if (scrollNavTimer) clearTimeout(scrollNavTimer)
     // Unmount can precede the selection change; detach any remaining observers.
@@ -367,7 +348,6 @@
       }
     }
   })
-
   $effect(() => {
     const characterId = currentCharacter?.chaId
     const roomId = currentChatSlot?.id
@@ -387,7 +367,6 @@
       unsubscribeSyncReady()
     }
   })
-
   let draftChaId = $derived(currentCharacter?.chaId ?? '')
   let draftChatId = $derived(currentChatSlot?.id ?? '')
   let draftLoading = $state(false)
@@ -395,7 +374,6 @@
   function persistDraftNow() {
     flushChatDraft(draftChaId, draftChatId, { m: messageInput })
   }
-
   $effect(() => {
     const chaId = draftChaId
     const chatId = draftChatId
@@ -409,9 +387,7 @@
       const draft = await loadChatDraft(chaId, chatId)
       if (!active) return
       untrack(() => {
-        if (draft && messageInput === '') {
-          messageInput = draft.m
-        }
+        if (draft && messageInput === '') messageInput = draft.m
         draftLoading = false
       })
     })()
@@ -463,7 +439,6 @@
     const roomId = character?.chats[getChatPage(character)]?.id
     const characterId = character?.chaId
     if (!characterId || !roomId) return
-
     try {
       const chat = await ensureActiveChatReady(characterIndex, roomId)
       const activeCharacter = DBState.db.characters[selIdState.selId]
@@ -526,14 +501,11 @@
               : Promise.resolve(0),
             recoverRevenantGenerationsForChat(char, chat, {
               onDeferredRecovered: recovered => {
-                if (recovered > 0) {
-                  playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
-                }
+                if (recovered > 0) playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
               },
             }),
           ])
           if (recoveredTranslations + recoveredOther === 0) return
-
           if (recoveredOther > 0) {
             playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
           } else if (recoveredTranslations > 0) {
@@ -577,7 +549,6 @@
       showScrollNav = false
     }, 1500)
   }
-
   const messageNav = [
     { icon: ChevronUpIcon, action: () => chatScrollController?.navigateMessage('prev') },
     { icon: ChevronDownIcon, action: () => chatScrollController?.navigateMessage('next') },
@@ -591,7 +562,6 @@
         ]
       : messageNav,
   )
-
   const newMessageStyles: Record<string, string> = {
     'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full gap-2',
     'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-full gap-2',
@@ -611,7 +581,6 @@
       const previousLoadPages = loadPages
       await preloadNextHistoryPage()
       if (currentChatRoomKey !== roomKey || loadPages !== previousLoadPages) return
-
       const release = chatScrollController?.preserveViewportPosition({ followLayout: true })
       try {
         loadPages = Math.min(currentChat.length, loadPages + getAdditionalChatLoadPages(DBState.db))
@@ -628,17 +597,8 @@
 
   function getLoadedHistoryRange(pageCount: number): { start: number; end: number } {
     const foldedIndex = chatFoldedStateMessageIndex.index
-    if (foldedIndex === -1) {
-      return {
-        start: Math.max(0, currentChat.length - pageCount),
-        end: currentChat.length,
-      }
-    }
-
-    return {
-      start: Math.max(0, foldedIndex - pageCount),
-      end: Math.min(currentChat.length, foldedIndex + 1),
-    }
+    if (foldedIndex === -1) return { start: Math.max(0, currentChat.length - pageCount), end: currentChat.length }
+    return { start: Math.max(0, foldedIndex - pageCount), end: Math.min(currentChat.length, foldedIndex + 1) }
   }
 
   function getHistoryInlaySources(start: number, end: number): string[] {
@@ -658,7 +618,6 @@
     if (historyInlayPreload?.roomKey === roomKey && historyInlayPreload.loadPages === previousLoadPages) {
       return historyInlayPreload.promise
     }
-
     const { start: currentStart } = getLoadedHistoryRange(previousLoadPages)
     const nextStart = Math.max(0, currentStart - getAdditionalChatLoadPages(DBState.db))
     const promise = preloadInlayAssets(getHistoryInlaySources(nextStart, currentStart))
@@ -677,13 +636,11 @@
       if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
       if (targetChatId && currentChatSlot?.id !== targetChatId) return
       if (!currentChatReady) return
-
       const index = targetMessageId
         ? currentChat.findIndex(message => message?.chatId === targetMessageId)
         : requestedIndex
       clearMessageScrollRequest()
       if (index < 0) return
-
       void (async () => {
         // Let history reset and wrappers mount before controller polling starts.
         await tick()
@@ -700,12 +657,10 @@
     try {
       const totalMessages = currentChat.length
       const neededLoadPages = totalMessages - index + 5
-
       if (loadPages < neededLoadPages) {
         loadPages = neededLoadPages
         await tick()
       }
-
       let element: Element | null = null
       for (let i = 0; i < 50; i++) {
         element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
@@ -725,10 +680,7 @@
 
   async function send() {
     const selectedChar = selIdState.selId
-    if (currentRoomHasMainGeneration || !currentChatReady) {
-      return
-    }
-
+    if (currentRoomHasMainGeneration || !currentChatReady) return
     const generationCharacter = currentCharacter
     const generationChat = currentChatSlot
     if (!generationCharacter?.chaId || !generationChat?.id) return
@@ -744,46 +696,28 @@
     removeChatDraft(generationTarget.characterId, generationTarget.roomId)
     const foregroundContext = beginForegroundGeneration(generationTarget)
     let initialResult: AutomaticRerollResult
-
     try {
       const activeChat = await ensureActiveChatReady(selectedChar, generationTarget.roomId)
       if (!activeChat) return
-
       let cha = activeChat.message
-
       if (submittedMessageInput.startsWith('/')) {
         const commandProcessed = await processMultiCommand(submittedMessageInput)
-        if (commandProcessed !== false) {
-          return
-        }
+        if (commandProcessed !== false) return
       }
-
       if (submittedFiles.length > 0) {
         for (const file of submittedFiles) {
           submittedMessageInput += `{{inlayed::${file}}}`
         }
       }
-
       if (submittedMessageInput === '') {
         if (cha.length === 0 || cha[cha.length - 1].role !== 'user') {
-          if (DBState.db.useSayNothing) {
-            cha.push(
-              ensureMessageId({
-                role: 'user',
-                data: '*says nothing*',
-                name: null,
-              }),
-            )
-          }
+          if (DBState.db.useSayNothing) cha.push(ensureMessageId({ role: 'user', data: '*says nothing*', name: null }))
         }
       } else {
         const char = DBState.db.characters[selectedChar]
         if (char.type === 'character') {
           const triggerResult = await runTrigger(char, 'input', { chat: activeChat })
-          if (triggerResult) {
-            cha = triggerResult.chat.message
-          }
-
+          if (triggerResult) cha = triggerResult.chat.message
           cha.push(
             ensureMessageId({
               role: 'user',
@@ -808,7 +742,6 @@
       )
       if (targetChatIndex === -1) return
       DBState.db.characters[selectedChar].chats[targetChatIndex].message = cha
-
       await tick()
       initialResult = await sendChatMain(foregroundContext)
     } finally {
@@ -833,9 +766,7 @@
   }
 
   async function reroll(idx?: number, automatic = false): Promise<AutomaticRerollResult> {
-    if (currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) {
-      return failedGenerationAttempt()
-    }
+    if (currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) return failedGenerationAttempt()
     const activeMessage = idx === undefined ? lastActiveMessage(currentChat) : currentChat[idx]
     if (activeMessage?.kind === 'imageGeneration') {
       await rerollGeneratedImage(activeMessage)
@@ -873,7 +804,6 @@
     } finally {
       releaseForegroundGeneration(foregroundContext)
     }
-
     if (attempt.generated) return attempt
     const failedChat = DBState.db.characters
       .find(character => character?.chaId === generationTarget.characterId)
@@ -885,7 +815,6 @@
   function moveSwipe(direction: -1 | 1, idx?: number) {
     const message = getSwipeTargetMsg(idx)
     if (!message?.swipes?.length || message.swipeId === undefined) return
-
     const count = message.swipes.length
     message.swipeId = (message.swipeId + direction + count) % count
     message.data = message.swipes[message.swipeId]
@@ -975,7 +904,6 @@
       workflowCancellationIds = workflowCancellationIds.filter(workflowId => workflowId !== workflow.workflowId)
     }
   }
-
   const boundPersona = $derived(getChatBoundPersona(DBState.db, currentChatSlot))
   const persona = $derived(boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])
   const currentUsername = $derived(boundPersona?.name ?? DBState.db.username)

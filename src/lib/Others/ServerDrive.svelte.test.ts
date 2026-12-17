@@ -258,7 +258,6 @@ it('requests thumbnails for raster images and charx files, but not presets or mo
   const module = { ...file, name: 'addon.risum', path: 'Documents/addon.risum' }
   files = [...files, image, character, preset, module]
   await openDocuments()
-
   const requested = new Set(storage.driveThumbnailUrl.mock.calls.map(([entry]) => entry.name))
   expect(requested).toEqual(new Set([image.name, character.name]))
   expect(document.querySelector(`[data-drive-entry="${image.path}"] img`)?.getAttribute('src')).toContain(
@@ -274,14 +273,12 @@ it('falls back after a thumbnail error and requests a new URL after the entry ch
   const image = { ...file, name: 'photo.webp', path: 'Documents/photo.webp' }
   files = [...files, image]
   await openDocuments()
-
   const thumbnail = () => document.querySelector<HTMLImageElement>(`[data-drive-entry="${image.path}"] img`)
   await expect.poll(() => thumbnail()).not.toBeNull()
   const originalUrl = thumbnail()!.getAttribute('src')
   thumbnail()!.dispatchEvent(new Event('error'))
   await expect.poll(() => thumbnail()).toBeNull()
   expect(document.querySelector(`[data-drive-entry="${image.path}"]`)).not.toBeNull()
-
   files = files.map(entry => (entry.path === image.path ? { ...entry, modifiedAt: entry.modifiedAt + 1 } : entry))
   button(language.serverDrive.refresh).click()
   await expect.poll(() => thumbnail()?.getAttribute('src')).not.toBe(originalUrl)
@@ -297,12 +294,10 @@ it('previews a preset without downloading and imports it only from the preview',
   files = [...files, imported]
   storage.readDriveFile.mockResolvedValueOnce(new File(['contents'], name))
   await openDocuments()
-
   entry(name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   const preview = await vi.waitFor(() => dialog(name))
   expect(storage.readDriveFile).not.toHaveBeenCalled()
   button(language.serverDrive.import, preview).click()
-
   await expect.poll(() => importFile).toHaveBeenCalledOnce()
   expect(storage.readDriveFile).toHaveBeenCalledWith(imported.path, expect.any(AbortSignal))
   expect(importFile).toHaveBeenCalledWith(name, expect.any(File))
@@ -315,14 +310,12 @@ it('shows the charx thumbnail and reports risum as unavailable', async () => {
   const module = { ...file, name: 'addon.risum', path: 'Documents/addon.risum' }
   files = [...files, character, module]
   await openDocuments()
-
   await contextMenu(character.name)
   menuItem(language.preview).click()
   const preview = await vi.waitFor(() => dialog(character.name))
   expect(preview.querySelector('img')?.getAttribute('src')).toBe(storage.driveThumbnailUrl(character))
   button(language.close, preview).click()
   await expect.poll(() => document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
-
   entry(module.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   const unavailable = await vi.waitFor(() => dialog(module.name))
   expect(unavailable.textContent).toContain(language.serverDrive.previewUnavailable)
@@ -338,9 +331,7 @@ it.each(['photo.webp', 'photo.png'])('previews the ordinary image %s with only a
   storage.readDriveFile.mockResolvedValueOnce(new File(['image'], image.name))
   getCharacterImageFormat.mockResolvedValue(null)
   await openDocuments()
-
   entry(image.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-
   await expect.poll(() => dialog(image.name).querySelector('img')?.getAttribute('src')).toBe('blob:drive-preview')
   expect(footerLabels(dialog(image.name))).toEqual([language.close])
   button(language.close, dialog(image.name)).click()
@@ -356,12 +347,10 @@ it('offers import for a character PNG and reuses the downloaded preview file', a
   storage.readDriveFile.mockResolvedValueOnce(downloaded)
   getCharacterImageFormat.mockResolvedValue('png')
   await openDocuments()
-
   entry(image.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   await expect.poll(() => dialog(image.name).querySelector('img')).not.toBeNull()
   expect(importFile).not.toHaveBeenCalled()
   button(language.serverDrive.import, dialog(image.name)).click()
-
   await expect.poll(() => importFile).toHaveBeenCalledExactlyOnceWith(image.name, downloaded)
   expect(storage.readDriveFile).toHaveBeenCalledOnce()
 })
@@ -400,7 +389,6 @@ it('copies into the current folder using the existing numbered-name conflict cho
   menuItem(language.paste).click()
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
   button(language.serverDrive.keepBoth, document.querySelector('[role="alertdialog"]')!).click()
-
   await expect
     .poll(() => storage.copyDriveEntry)
     .toHaveBeenCalledExactlyOnceWith('Documents/report.txt', 'report.txt', 'rename', undefined, 'Documents')
@@ -423,7 +411,6 @@ it('pastes multiple cut entries in another folder and clears the cut clipboard',
   await expect.poll(() => document.querySelector('main')?.textContent).toContain(language.serverDrive.empty)
   await contextMenu(document.querySelector('main')!)
   menuItem(language.paste).click()
-
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
   expect(
     storage.renameDriveEntry.mock.calls.map(([path, name, conflict, merge, destination]) => ({
@@ -456,7 +443,6 @@ it('duplicates a folder with a numbered name when copying it into its current pa
   await tick()
   await contextMenu(document.querySelector('main')!)
   menuItem(language.paste).click()
-
   await expect
     .poll(() => storage.copyDriveEntry)
     .toHaveBeenCalledExactlyOnceWith('Documents', 'Documents', 'rename', undefined, '')
@@ -470,9 +456,7 @@ it('shows JSON contents in the popup editor on double-click', async () => {
   const contents = '{"note":"hello"}'
   storage.readDriveFile.mockResolvedValueOnce(new File([contents], json.name))
   await openDocuments()
-
   entry(json.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-
   await expect.poll(() => showPopupEditor).toHaveBeenCalledOnce()
   const options = showPopupEditor.mock.calls[0][0]
   expect(options).toMatchObject({
@@ -495,9 +479,7 @@ it('places the truncated text notice in the popup editor description', async () 
   files = [...files, text]
   storage.readDriveFile.mockResolvedValueOnce(new File(['x'.repeat(1024 * 1024 + 1)], text.name))
   await openDocuments()
-
   entry(text.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-
   await expect.poll(() => showPopupEditor).toHaveBeenCalledOnce()
   const options = showPopupEditor.mock.calls[0][0]
   expect(options.value).toHaveLength(1024 * 1024)
@@ -513,9 +495,7 @@ it.each([
   files = [...files, binary]
   storage.readDriveFile.mockResolvedValueOnce(new File([contents], binary.name))
   await openDocuments()
-
   entry(binary.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-
   await expect.poll(() => dialog(binary.name).textContent).toContain(language.serverDrive.previewUnavailable)
   expect(storage.downloadDriveFile).not.toHaveBeenCalled()
   expect(dialog(binary.name).querySelector('iframe')).toBeNull()
@@ -536,7 +516,6 @@ it('aborts a pending file read when the explorer unmounts before import', async 
     })
   })
   await openDocuments()
-
   entry(character.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   button(language.serverDrive.import, await vi.waitFor(() => dialog(character.name))).click()
   await expect.poll(() => storage.readDriveFile).toHaveBeenCalledOnce()
@@ -544,7 +523,6 @@ it('aborts a pending file read when the explorer unmounts before import', async 
   await unmount(component)
   component = undefined
   expect(signal.aborted).toBe(true)
-
   completeRead(new File(['contents'], character.name))
   await pendingRead
   await Promise.resolve()
@@ -570,7 +548,6 @@ it('keeps the current file area visible until the next folder finishes loading',
   const calls = storage.listDrive.mock.calls.length
   sync.click()
   expect(storage.listDrive).toHaveBeenCalledTimes(calls)
-
   resolveListing({ path: 'Documents', entries: files })
   await expect.poll(() => document.querySelector('main')?.getAttribute('aria-busy')).toBe('false')
   expect(entry('report.txt')).toBeDefined()
@@ -585,7 +562,6 @@ it('hides the dropdown for a folder without subfolders and navigates from an anc
     element => element.getAttribute('aria-label') === language.serverDrive.childFolders,
   )
   expect(expandButtons).toHaveLength(1)
-
   expandButtons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
   await expect.poll(() => menuItem('Documents')).toBeDefined()
   expect(storage.listDrive.mock.lastCall?.[0]).toBe('')
@@ -626,7 +602,6 @@ it.each(['overwrite', 'rename', 'cancel'] as const)(
     await submitName('archive.txt')
     await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
-
     const alert = document.querySelector('[role="alertdialog"]')!
     const label =
       choice === 'overwrite'
@@ -644,7 +619,6 @@ it.each(['overwrite', 'rename', 'cancel'] as const)(
       })
     }
     button(label, alert).click()
-
     if (choice === 'cancel') {
       await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
       expect(storage.renameDriveEntry).not.toHaveBeenCalled()
@@ -710,7 +684,6 @@ it('merges a renamed folder with destination previews and choices keyed by full 
   button(language.serverDrive.refresh).click()
   await expect.poll(() => document.querySelector('main')?.textContent).toContain('Archive')
   DBState.db.serverDriveShortcuts = ['Documents', 'Documents/sub', 'Documents/sub/deep', 'Documents-old']
-
   const names = ['skip.txt', 'server.txt', 'local.txt', 'both.txt']
   const conflicts = names.map(name => ({
     path: `Archive/sub/${name}`,
@@ -730,14 +703,12 @@ it('merges a renamed folder with destination previews and choices keyed by full 
     ]),
   )
   chooseConflictComparison.mockResolvedValueOnce([null, 'server', 'local', 'both'])
-
   await contextMenu('Documents')
   menuItem(language.serverDrive.rename).click()
   await tick()
   await submitName('Archive')
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
   button(language.yes, folderMergeDialog('Archive')).click()
-
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
   const comparison = chooseConflictComparison.mock.calls[0][0]
   expect(comparison.items).toHaveLength(4)
@@ -791,14 +762,12 @@ it('leaves the source in place and does not retry a folder merge after compariso
     details: { revision: 'revision-1', conflicts },
   })
   chooseConflictComparison.mockRejectedValueOnce(new SaveConflictCancelledError())
-
   await contextMenu('Documents')
   menuItem(language.serverDrive.rename).click()
   await tick()
   await submitName('Archive')
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
   button(language.yes, folderMergeDialog('Archive')).click()
-
   await expect.poll(() => chooseConflictComparison).toHaveBeenCalledOnce()
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
   expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents', 'Archive', 'overwrite', undefined, '')
@@ -836,14 +805,12 @@ it('shows a fresh merge plan after a stale revision before retrying', async () =
   })
   storage.renameDriveEntry.mockResolvedValueOnce(renameResult(existing, []))
   chooseConflictComparison.mockResolvedValueOnce(['server']).mockResolvedValueOnce(['local'])
-
   await contextMenu('Documents')
   menuItem(language.serverDrive.rename).click()
   await tick()
   await submitName('Archive')
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
   button(language.yes, folderMergeDialog('Archive')).click()
-
   await expect.poll(() => chooseConflictComparison).toHaveBeenCalledTimes(2)
   expect(chooseConflictComparison.mock.calls[0][0].items[0].label).toBe('Archive/first.txt')
   expect(chooseConflictComparison.mock.calls[1][0].items[0].label).toBe('Archive/fresh.txt')
@@ -903,7 +870,6 @@ it('does not start another listing when a rename completes after the explorer cl
   const listings = storage.listDrive.mock.calls.length
   await unmount(component)
   component = undefined
-
   completeRename()
   await tick()
   expect(storage.listDrive).toHaveBeenCalledTimes(listings)
@@ -914,12 +880,10 @@ it('clears selection on Escape before dismissing the explorer', async () => {
   target.click()
   await tick()
   expect(target.getAttribute('aria-pressed')).toBe('true')
-
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await tick()
   expect(target.getAttribute('aria-pressed')).toBe('false')
   expect(dialog(language.serverDrive.title)).toBeDefined()
-
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
 })
@@ -968,18 +932,15 @@ it('moves every selected file dropped on a grid folder, even when its later clic
   entry('alpha.txt').click()
   entry('beta.txt').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
   await tick()
-
   const transfer = dispatchDrag(entry('alpha.txt'), 'dragstart').dataTransfer
   entry('alpha.txt').click()
   await tick()
   expect(entry('alpha.txt').getAttribute('aria-pressed')).toBe('true')
   expect(entry('beta.txt').getAttribute('aria-pressed')).toBe('false')
-
   dispatchDrag(entry('Target'), 'dragover', transfer)
   await tick()
   expect(entry('Target').getAttribute('data-selected')).toBe('true')
   dispatchDrag(entry('Target'), 'drop', transfer)
-
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
   expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(
     1,
@@ -1009,11 +970,9 @@ it('moves an unselected folder by its returned path mappings and remaps nested s
   files = [{ ...file }, incoming, target, nested]
   DBState.db.serverDriveShortcuts = ['Documents/Incoming', 'Documents/Incoming/Nested', 'Documents/Incoming-old']
   await openDocuments()
-
   const transfer = dispatchDrag(entry('Incoming'), 'dragstart').dataTransfer
   dispatchDrag(entry('Target'), 'dragover', transfer)
   dispatchDrag(entry('Target'), 'drop', transfer)
-
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
   expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith(
     'Documents/Incoming',
@@ -1034,12 +993,10 @@ it('ignores drops on the current grid, current breadcrumb and a folder onto itse
   files = [{ ...file }, target]
   await openDocuments()
   const main = document.querySelector('main')!
-
   let transfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
   dispatchDrag(main, 'dragover', transfer)
   dispatchDrag(main, 'drop', transfer)
   expect(storage.renameDriveEntry).not.toHaveBeenCalled()
-
   transfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
   const navigation = document.querySelector(`nav[aria-label="${language.serverDrive.path}"]`)!
   const currentBreadcrumb = [...navigation.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -1047,7 +1004,6 @@ it('ignores drops on the current grid, current breadcrumb and a folder onto itse
   )!
   dispatchDrag(currentBreadcrumb, 'drop', transfer)
   expect(storage.renameDriveEntry).not.toHaveBeenCalled()
-
   transfer = dispatchDrag(entry('Target'), 'dragstart').dataTransfer
   dispatchDrag(entry('Target'), 'drop', transfer)
   expect(storage.renameDriveEntry).not.toHaveBeenCalled()
@@ -1064,17 +1020,14 @@ it('clears a cancelled drag so the file can be dropped on the root IconButton', 
       element.getAttribute('aria-label') === language.serverDrive.driveRoot,
   )
   expect(rootButton).toBeDefined()
-
   const cancelledTransfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
   dispatchDrag(entry('report.txt'), 'dragend', cancelledTransfer)
   expect(storage.renameDriveEntry).not.toHaveBeenCalled()
-
   const transfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
   dispatchDrag(rootButton!, 'dragover', transfer)
   await tick()
   expect(rootButton!.getAttribute('data-selected')).toBe('true')
   dispatchDrag(rootButton!, 'drop', transfer)
-
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
   expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith(
     'Documents/report.txt',
@@ -1107,7 +1060,6 @@ it('cancels a file move conflict and ignores another drag while the choice dialo
     undefined,
     'Documents/Target',
   )
-
   const blockedTransfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
   dispatchDrag(entry('Target'), 'drop', blockedTransfer)
   expect(storage.renameDriveEntry).toHaveBeenCalledOnce()
@@ -1140,7 +1092,6 @@ it('keeps a dropped folder and its shortcut when a merge comparison skips the co
   storage.renameDriveEntry.mockResolvedValueOnce(renameResult(existing, []))
   chooseConflictComparison.mockResolvedValueOnce([null])
   await openDocuments()
-
   const transfer = dispatchDrag(entry('Incoming'), 'dragstart').dataTransfer
   dispatchDrag(entry('Target'), 'drop', transfer)
   const confirmation = await vi.waitFor(() => folderMergeDialog('Incoming'))
@@ -1153,7 +1104,6 @@ it('keeps a dropped folder and its shortcut when a merge comparison skips the co
     'Documents/Target',
   )
   button(language.yes, confirmation).click()
-
   await expect.poll(() => chooseConflictComparison).toHaveBeenCalledOnce()
   await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(3)
   expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(
@@ -1203,7 +1153,6 @@ it('merges a new empty folder into an existing folder', async () => {
   await tick()
   await submitName('Documents')
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
-
   const alert = folderMergeDialog('Documents')
   alert.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   await expect.poll(() => storage.createDriveDirectory).toHaveBeenCalledOnce()
@@ -1218,7 +1167,6 @@ it('cancels a pending folder conflict and leaves the name form ready for another
   await tick()
   await submitName('Documents')
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
-
   button(language.no, folderMergeDialog('Documents')).click()
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
   expect(storage.createDriveDirectory).not.toHaveBeenCalled()
@@ -1317,7 +1265,6 @@ it('restores, downloads and permanently deletes trash entries, and leaves the tr
   menuItem(language.serverDrive.restoreFromTrash).click()
   await expect.poll(() => storage.restoreDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/report.txt`)
   await expect.poll(() => document.querySelector('main')?.textContent).not.toContain('report.txt')
-
   await tick()
   await contextMenu('old.txt')
   menuItem(language.deletePermanently).click()
@@ -1330,7 +1277,6 @@ it('restores, downloads and permanently deletes trash entries, and leaves the tr
   button(language.deletePermanently, document.querySelector('[role="alertdialog"]')!).click()
   await expect.poll(() => storage.deleteDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/old.txt`)
   expect(storage.deleteDriveEntry).not.toHaveBeenCalled()
-
   const railTrash = button(
     language.trash,
     document.querySelector(`[role="navigation"][aria-label="${language.serverDrive.shortcuts}"]`)!,
@@ -1370,7 +1316,6 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
   document.body.replaceChildren()
   mdViewport.current = false
   await mountDrive()
-
   await openDocuments()
   const driveNav = document.querySelector(`nav[aria-label="${language.serverDrive.path}"]`)!
   const addressButtons = [...driveNav.parentElement!.querySelectorAll<HTMLButtonElement>('button')].map(element =>
@@ -1380,7 +1325,6 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
   expect(addressButtons).not.toContain(language.serverDrive.forward)
   expect(addressButtons).not.toContain(language.serverDrive.up)
   expect(addressButtons).not.toContain(language.close)
-
   const shortcuts = document.querySelector(`[role="navigation"][aria-label="${language.serverDrive.shortcuts}"]`)!
   const railButtons = [...shortcuts.querySelectorAll<HTMLButtonElement>('button')].map(element =>
     element.getAttribute('aria-label'),
@@ -1395,7 +1339,6 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
   button(language.serverDrive.refresh, shortcuts).click()
   await expect.poll(() => storage.listDrive).toHaveBeenCalledTimes(previousCalls + 1)
   expect(storage.listDrive).toHaveBeenLastCalledWith('Documents', expect.any(AbortSignal))
-
   const toolbarLabel = `[role="toolbar"][aria-label="${language.serverDrive.navigation}"]`
   expect(document.querySelector(toolbarLabel)).not.toBeNull()
   expect(
@@ -1555,7 +1498,6 @@ it('returns a picked file instead of importing it', async () => {
   openButton.click()
   expect(finish).not.toHaveBeenCalled()
   expect(storage.readDriveFile).not.toHaveBeenCalled()
-
   entry('cover.png').click()
   await tick()
   expect(openButton.disabled).toBe(false)

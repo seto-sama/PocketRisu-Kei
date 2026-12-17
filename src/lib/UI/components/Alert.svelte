@@ -14,11 +14,8 @@
     children?: Snippet
     action?: Snippet
   }
-
   let { variant = 'default', className = '', icon, title, children, action }: Props = $props()
-
   const base = 'rounded-md border px-4 py-3 text-sm text-left'
-
   const variantClasses: Record<AlertVariant, string> = {
     default: 'bg-darkbg text-maintext border-darkborderc',
     destructive: 'risu-status-danger [&_[data-slot=alert-icon]_svg]:text-danger',
@@ -26,7 +23,6 @@
     info: 'risu-status-info [&_[data-slot=alert-icon]_svg]:text-accent',
     success: 'risu-status-success [&_[data-slot=alert-icon]_svg]:text-success',
   }
-
   const layoutClasses = $derived(
     action
       ? 'flex items-center justify-between gap-3 flex-wrap'

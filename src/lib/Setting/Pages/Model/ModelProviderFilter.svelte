@@ -14,11 +14,9 @@
   import Input from '../../../UI/components/Input.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-
   let open = $state(false)
   let query = $state('')
   let draftHiddenProviderIds = $state<string[]>([])
-
   const registry = $derived(getOfficialRegistry())
   const providers = $derived(listFilterableProviderGroups(registry, getOfficialRegistryId()))
   const hiddenProviderIds = $derived(

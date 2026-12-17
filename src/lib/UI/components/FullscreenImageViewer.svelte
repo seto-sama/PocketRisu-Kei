@@ -28,7 +28,6 @@
     actions?: Snippet
     metadataOverlay?: Snippet
   }
-
   let {
     open = $bindable(false),
     src = '',
@@ -59,9 +58,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (!open) {
-      return
-    }
+    if (!open) return
     if (event.key === 'Delete' && onDelete) {
       event.preventDefault()
       runShortcutAction('delete', onDelete)
@@ -114,16 +111,13 @@
           aria-pressed={metadataOpen}
           active={metadataOpen}
           className="text-maintext"
-        >
-          <InfoIcon />
-        </IconButton>
+          icon={InfoIcon}
+        />
       {/if}
       {#if actions}
         {@render actions()}
       {/if}
-      <IconButton onclick={close} title={language.close} className="text-maintext">
-        <XIcon />
-      </IconButton>
+      <IconButton onclick={close} title={language.close} className="text-maintext" icon={XIcon} />
     </IconButtonGroup>
   </div>
 

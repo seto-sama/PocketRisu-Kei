@@ -1,11 +1,7 @@
 import type { Message } from 'src/ts/storage/database.svelte'
 import { inlayTokenRegex, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
 
-export type ChatInlayViewerEntry = {
-  id: string
-  messageIndex: number
-  occurrence: number
-}
+export type ChatInlayViewerEntry = { id: string; messageIndex: number; occurrence: number }
 
 export function getInlayViewerTarget(target: EventTarget | null): ChatInlayViewerEntry | null {
   if (!(target instanceof HTMLImageElement)) return null

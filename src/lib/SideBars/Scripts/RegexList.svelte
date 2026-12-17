@@ -25,7 +25,6 @@
     search?: string
     actionIconSize?: IconButtonSize
   }
-
   let { value = $bindable([]), embedded = false, search = '', actionIconSize = 'default' }: Props = $props()
   let stb: Sortable = null
   let ele: HTMLDivElement = $state()
@@ -74,20 +73,15 @@
         .includes(needle),
     )
   }
-
   $effect(() => {
     const searching = search.trim().length > 0
     if (searching && stb) {
       destroyStb()
-    } else if (!searching && ele && !stb) {
-      createStb()
-    }
+    } else if (!searching && ele && !stb) createStb()
   })
-
   $effect(() => {
     stb?.option('animation', getAnimationDuration(150))
   })
-
   onDestroy(destroyStb)
 </script>
 

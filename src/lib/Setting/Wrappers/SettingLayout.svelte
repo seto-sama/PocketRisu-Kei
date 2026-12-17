@@ -7,7 +7,6 @@
   import { language } from 'src/lang'
   import SettingRow from './SettingRow.svelte'
   import { cn, isEventFromInteractiveChild } from 'src/lib/utils'
-
   let {
     variant,
     title,

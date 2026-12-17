@@ -23,14 +23,12 @@
   import { updateServerBackupNote } from 'src/ts/drive/backupSettings'
   import { confirmRestore, finishBackupRestore } from 'src/ts/drive/backuplocal'
   import type { ServerBackupEntry } from 'src/ts/storage/nodeStorage'
-
   const PAGE_SIZE = 20
 
   interface Props {
     onChange?: () => void
   }
   let { onChange }: Props = $props()
-
   let backups = $state<ServerBackupEntry[]>([])
   let loading = $state(true)
   let loaded = $state(false)
@@ -40,7 +38,6 @@
   let noteEditorBackup = $state<ServerBackupEntry | null>(null)
   const displayedBackups = $derived(backups.slice(0, shown))
   const remaining = $derived(Math.max(0, backups.length - shown))
-
   export async function loadBackups() {
     activeLoad?.abort()
     const controller = new AbortController()
@@ -57,9 +54,7 @@
       }, controller.signal)
       loaded = true
     } catch (error) {
-      if (!controller.signal.aborted) {
-        notifyError(error instanceof Error ? error.message : 'Failed to load backups')
-      }
+      if (!controller.signal.aborted) notifyError(error instanceof Error ? error.message : 'Failed to load backups')
     } finally {
       if (activeLoad === controller) {
         loading = false
@@ -67,7 +62,6 @@
       }
     }
   }
-
   onDestroy(() => activeLoad?.abort())
 
   async function chooseRestore(backup: ServerBackupEntry) {
@@ -77,9 +71,7 @@
     ])
     if (selected === 0) {
       await restoreBackup(backup)
-    } else if (selected === 1) {
-      await restoreAssets(backup)
-    }
+    } else if (selected === 1) await restoreAssets(backup)
   }
 
   async function restoreBackup(backup: ServerBackupEntry) {
@@ -146,7 +138,6 @@
     noteEditorBackup.note = await updateServerBackupNote(noteEditorBackup.filename, value)
     backups = [...backups]
   }
-
   loadBackups()
 </script>
 
@@ -189,27 +180,21 @@
             {/if}
             <IconButton
               title={language.serverBackupRestore}
-              aria-label={language.serverBackupRestore}
               onclick={() => chooseRestore(backup)}
-            >
-              <RotateCcwIcon />
-            </IconButton>
+              icon={RotateCcwIcon}
+            />
             <IconButton
               title={language.serverBackupDownload}
-              aria-label={language.serverBackupDownload}
               onclick={() => downloadBackup(backup)}
-            >
-              <DownloadIcon />
-            </IconButton>
+              icon={DownloadIcon}
+            />
             <IconButton
               tone="destructive"
               title={language.delete}
-              aria-label={language.delete}
               disabled={loading}
               onclick={() => deleteBackup(backup)}
-            >
-              <TrashIcon />
-            </IconButton>
+              icon={TrashIcon}
+            />
           </IconButtonGroup>
         {/snippet}
       </SettingLayout>

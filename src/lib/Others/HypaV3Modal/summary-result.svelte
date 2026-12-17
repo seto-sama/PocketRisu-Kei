@@ -17,7 +17,6 @@
     onApply: () => void
     onCancel: () => void
   }
-
   let {
     summaryResultState,
     title = language.hypaV3Modal.reSummarizeResult,
@@ -44,13 +43,15 @@
               event.preventDefault()
               onToggleTranslation(true)
             })}
-          >
-            <LanguagesIcon />
-          </IconButton>
+            icon={LanguagesIcon}
+          />
 
-          <IconButton onclick={onReroll} disabled={summaryResultState.isProcessing} title={language.hypaV3Modal.retry}>
-            <RefreshCwIcon />
-          </IconButton>
+          <IconButton
+            onclick={onReroll}
+            disabled={summaryResultState.isProcessing}
+            title={language.hypaV3Modal.retry}
+            icon={RefreshCwIcon}
+          />
 
           <IconButton
             active
@@ -58,13 +59,10 @@
             onclick={onApply}
             disabled={summaryResultState.isProcessing || !summaryResultState.result}
             title={language.apply}
-          >
-            <CheckIcon />
-          </IconButton>
+            icon={CheckIcon}
+          />
 
-          <IconButton onclick={onCancel} title={language.cancel}>
-            <XIcon />
-          </IconButton>
+          <IconButton onclick={onCancel} title={language.cancel} icon={XIcon} />
         </IconButtonGroup>
       </div>
 

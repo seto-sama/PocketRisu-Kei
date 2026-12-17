@@ -56,7 +56,6 @@
     openModuleList: boolean
     onOnboarding?: () => void
   }
-
   let {
     currentCharacter,
     currentChatSlot,
@@ -79,16 +78,13 @@
     openModuleList = $bindable(),
     onOnboarding,
   }: Props = $props()
-
   const willResend = $derived(
     messageInput === '' && fileInput.length === 0 && currentChatSlot?.message?.at(-1)?.role === 'user',
   )
-
   const composerWidthClass = $derived(DBState.db.theme === '' ? chatWidthClass(DBState.db.standardChatWidth) : '')
   let inputHeight = $state('auto')
   let inputOverflow = $state(false)
   let inputEle = $state<HTMLTextAreaElement>()
-
   const trackComposerMetrics: Attachment<HTMLElement> = node => {
     const update = () => {
       composerHeight = node.getBoundingClientRect().height
@@ -98,7 +94,6 @@
     resizeObserver?.observe(node)
     window.addEventListener('resize', scheduler.schedule)
     untrack(update)
-
     return () => {
       resizeObserver?.disconnect()
       window.removeEventListener('resize', scheduler.schedule)
@@ -179,7 +174,6 @@
       },
     })
   }
-
   export function appendTranslation(translation: string) {
     const addition = messageInput ? `${messageInput.endsWith('\n') ? '' : '\n'}${translation}` : translation
 
@@ -189,7 +183,6 @@
     inputEle.setSelectionRange(end, end)
     document.execCommand('insertText', false, addition)
   }
-
   autoSizeTextarea({
     element: () => inputEle,
     text: () => messageInput,

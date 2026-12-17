@@ -27,9 +27,7 @@
     onDeleted?: (preset: TranslatorPreset) => void
     configure?: () => void
   }
-
   let { open = $bindable(false), selectedIndex, onSelect, onAdded, onDeleted, configure }: Props = $props()
-
   let selectedFolder = $state('all')
   const presets = $derived(DBState.db.translatorPresets ?? [])
 

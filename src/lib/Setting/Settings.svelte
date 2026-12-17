@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from 'svelte'
   import {
     AccessibilityIcon,
     ActivityIcon,
@@ -41,7 +42,7 @@
   import SortableList from '../UI/components/SortableList.svelte'
   import SettingsSearch from './SettingsSearch.svelte'
   import { normalizeSettingsMenuOrder, settingsMenuKey, SETTINGS_MENU_SEARCH } from 'src/ts/settingsMenuOrder'
-  import { SettingsRoute } from 'src/ts/routing'
+  import { SettingsRoute, type SettingsRouteValue } from 'src/ts/routing'
   import { mdViewport } from 'src/ts/gui/breakpoints'
 
   // The localStorage flag gates both dev panel entry points; changes require a reload.
@@ -49,93 +50,27 @@
   let searchOpen = $state(false)
   let suppressMenuClick = $state(false)
 
+  function menuItem(index: SettingsRouteValue, icon: typeof SearchIcon, label: string, page: Component) {
+    return { key: settingsMenuKey(index), index, icon, label, page }
+  }
   const settingsMenuItems = $derived([
-    { key: SETTINGS_MENU_SEARCH, index: null, icon: SearchIcon, label: language.searchSettingsButton },
-    {
-      key: settingsMenuKey(SettingsRoute.ModelPreset),
-      index: SettingsRoute.ModelPreset,
-      icon: FileBoxIcon,
-      label: language.modelPresetMenu,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.PromptPreset),
-      index: SettingsRoute.PromptPreset,
-      icon: ScrollTextIcon,
-      label: language.promptPresetMenu,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Persona),
-      index: SettingsRoute.Persona,
-      icon: ContactIcon,
-      label: language.persona,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.OtherBots),
-      index: SettingsRoute.OtherBots,
-      icon: SailboatIcon,
-      label: language.otherBots,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Language),
-      index: SettingsRoute.Language,
-      icon: LanguagesIcon,
-      label: language.language,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Addons),
-      index: SettingsRoute.Addons,
-      icon: PackageIcon,
-      label: language.addons,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Display),
-      index: SettingsRoute.Display,
-      icon: MonitorIcon,
-      label: language.soundAndDisplay,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Accessibility),
-      index: SettingsRoute.Accessibility,
-      icon: AccessibilityIcon,
-      label: language.accessibility,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Hotkeys),
-      index: SettingsRoute.Hotkeys,
-      icon: KeyboardIcon,
-      label: language.hotkey,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.Advanced),
-      index: SettingsRoute.Advanced,
-      icon: ActivityIcon,
-      label: language.advancedSettings,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.InlayImageGallery),
-      index: SettingsRoute.InlayImageGallery,
-      icon: ImageIcon,
-      label: language.inlayGallery.inlayImageGallery,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.RemoteAccess),
-      index: SettingsRoute.RemoteAccess,
-      icon: MonitorSmartphoneIcon,
-      label: language.connectionManagement,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.System),
-      index: SettingsRoute.System,
-      icon: ArchiveIcon,
-      label: language.storageManagement,
-    },
-    {
-      key: settingsMenuKey(SettingsRoute.AdminAndStats),
-      index: SettingsRoute.AdminAndStats,
-      icon: CogIcon,
-      label: language.adminAndStats,
-    },
+    { key: SETTINGS_MENU_SEARCH, index: null, icon: SearchIcon, label: language.searchSettingsButton, page: null },
+    menuItem(SettingsRoute.ModelPreset, FileBoxIcon, language.modelPresetMenu, ModelPresetSettings),
+    menuItem(SettingsRoute.PromptPreset, ScrollTextIcon, language.promptPresetMenu, PromptPresetSettings),
+    menuItem(SettingsRoute.Persona, ContactIcon, language.persona, PersonaSettings),
+    menuItem(SettingsRoute.OtherBots, SailboatIcon, language.otherBots, OtherBotSettings),
+    menuItem(SettingsRoute.Language, LanguagesIcon, language.language, LanguageSettings),
+    menuItem(SettingsRoute.Addons, PackageIcon, language.addons, AddonSettings),
+    menuItem(SettingsRoute.Display, MonitorIcon, language.soundAndDisplay, DisplaySettings),
+    menuItem(SettingsRoute.Accessibility, AccessibilityIcon, language.accessibility, AccessibilitySettings),
+    menuItem(SettingsRoute.Hotkeys, KeyboardIcon, language.hotkey, HotkeySettings),
+    menuItem(SettingsRoute.Advanced, ActivityIcon, language.advancedSettings, AdvancedSettings),
+    menuItem(SettingsRoute.InlayImageGallery, ImageIcon, language.inlayGallery.inlayImageGallery, InlayImageGallery),
+    menuItem(SettingsRoute.RemoteAccess, MonitorSmartphoneIcon, language.connectionManagement, RemoteAccessSettings),
+    menuItem(SettingsRoute.System, ArchiveIcon, language.storageManagement, StorageManagementSettings),
+    menuItem(SettingsRoute.AdminAndStats, CogIcon, language.adminAndStats, AdminStatsSettings),
   ])
+  const ActivePage = $derived(settingsMenuItems.find(item => item.index === settingsMenu.index)?.page)
   const settingsMenuItemsByKey = $derived(new Map(settingsMenuItems.map(item => [item.key, item])))
   const settingsMenuOrder = $derived(normalizeSettingsMenuOrder(DBState.db.settingsMenuOrder))
   const visibleSettingsMenuItems = $derived(
@@ -155,14 +90,12 @@
       suppressMenuClick = false
     }, 0)
   }
-  if (mdViewport.current && settingsMenu.index === -1) {
-    settingsMenu.index = 16
-  }
+  if (mdViewport.current && settingsMenu.index === SettingsRoute.None) settingsMenu.index = SettingsRoute.ModelPreset
 </script>
 
 <div class="setting-bg h-full w-full flex justify-center rs-setting-cont">
   <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
-    {#if mdViewport.current || settingsMenu.index === -1}
+    {#if mdViewport.current || settingsMenu.index === SettingsRoute.None}
       <div
         class="flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0"
         class:w-full={!mdViewport.current}
@@ -200,10 +133,10 @@
           {#if devPanelEnabled}
             <button
               class="flex items-center risu-interactive-foreground"
-              class:text-maintext={settingsMenu.index === 99}
-              class:text-subtext={settingsMenu.index !== 99}
+              class:text-maintext={settingsMenu.index === SettingsRoute.DevPanel}
+              class:text-subtext={settingsMenu.index !== SettingsRoute.DevPanel}
               onclick={() => {
-                settingsMenu.index = 99
+                settingsMenu.index = SettingsRoute.DevPanel
               }}
             >
               <FlaskConicalIcon />
@@ -240,7 +173,7 @@
         {/if}
       </div>
     {/if}
-    {#if mdViewport.current || settingsMenu.index !== -1}
+    {#if mdViewport.current || settingsMenu.index !== SettingsRoute.None}
       <button
         data-risu-dialog-close
         class="absolute z-10 top-2 right-2 risu-interactive-accent text-maintext"
@@ -248,7 +181,7 @@
           if (mdViewport.current) {
             uiState.settingsOpen = false
           } else {
-            settingsMenu.index = -1
+            settingsMenu.index = SettingsRoute.None
           }
         }}
       >
@@ -259,37 +192,11 @@
           class="grow py-6 px-4 flex flex-col text-maintext overflow-y-auto relative rs-setting-cont-4 risu-list-action-scroll-root risu-surface-light min-w-0"
         >
           <div class="w-full max-w-2xl mx-auto flex flex-col">
-            {#if settingsMenu.index === 2}
-              <OtherBotSettings />
-            {:else if settingsMenu.index === 3}
-              <DisplaySettings />
-            {:else if settingsMenu.index === 4}
-              <AddonSettings />
-            {:else if settingsMenu.index === 5}
+            {#if ActivePage}
+              <ActivePage />
+            {:else if settingsMenu.index === SettingsRoute.Files}
               <FilesSettings />
-            {:else if settingsMenu.index === 6}
-              <AdvancedSettings />
-            {:else if settingsMenu.index === 10}
-              <LanguageSettings />
-            {:else if settingsMenu.index === 11}
-              <AccessibilitySettings />
-            {:else if settingsMenu.index === 25}
-              <HotkeySettings />
-            {:else if settingsMenu.index === 12}
-              <PersonaSettings />
-            {:else if settingsMenu.index === 16}
-              <ModelPresetSettings />
-            {:else if settingsMenu.index === 17}
-              <PromptPresetSettings />
-            {:else if settingsMenu.index === 23}
-              <InlayImageGallery />
-            {:else if settingsMenu.index === 21}
-              <RemoteAccessSettings />
-            {:else if settingsMenu.index === 22}
-              <StorageManagementSettings />
-            {:else if settingsMenu.index === 24}
-              <AdminStatsSettings />
-            {:else if settingsMenu.index === 99 && devPanelEnabled}
+            {:else if settingsMenu.index === SettingsRoute.DevPanel && devPanelEnabled}
               <DevPanel />
             {/if}
           </div>

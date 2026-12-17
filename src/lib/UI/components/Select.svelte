@@ -13,28 +13,23 @@
     children?: import('svelte').Snippet
     onchange?: (event: Event & { currentTarget: EventTarget & HTMLSelectElement }) => unknown
   }
-
   let { value = $bindable(), className = '', size = 'md', disabled = false, children, onchange }: Props = $props()
-
   let selectEl = $state<HTMLSelectElement>()
   let open = $state(false)
   let options = $state<{ value: string; label: string }[]>([])
   provideOverlayLayer(() => open)
-
   const sizeClasses = {
     sm: 'h-8 px-2.5 text-sm gap-1',
     md: 'h-10 px-2.5 text-base gap-1.5',
     lg: 'h-11 px-3 text-base gap-1.5',
     xl: 'h-12 px-3 text-lg gap-1.5',
   }
-
   const itemSizeClasses = {
     sm: 'px-2 py-1 pr-7 text-sm',
     md: 'pl-2 pr-8 py-1.5 text-base',
     lg: 'px-3 py-2 pr-9 text-base',
     xl: 'px-3 py-2 pr-9 text-lg',
   }
-
   const selectedLabel = $derived(options.find(option => option.value === value)?.label ?? '')
 
   function extractOptions() {

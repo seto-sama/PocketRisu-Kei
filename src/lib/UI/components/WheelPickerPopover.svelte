@@ -15,7 +15,6 @@
     onSelect: (value: OptionValue) => void
     onClose: () => void
   }
-
   let {
     trigger,
     interactionRoot,
@@ -28,7 +27,6 @@
     onSelect,
     onClose,
   }: Props = $props()
-
   let popupStyle = $state('')
   let positionFrame: number | null = null
   let alignmentFrame: number | null = null
@@ -54,7 +52,6 @@
     const target = event.target as Node
     if (!(interactionRoot ?? trigger)?.contains(target) && !ref?.contains(target)) onClose()
   }
-
   $effect(() => {
     if (!trigger || !ref) return
     positionPopup()

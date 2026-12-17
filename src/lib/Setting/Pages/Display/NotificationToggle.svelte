@@ -7,9 +7,7 @@
 
   async function onToggle(check: boolean) {
     DBState.db.notification = check
-    if (!check) {
-      return
-    }
+    if (!check) return
     let hasPermission = { state: 'denied' }
     try {
       hasPermission = await navigator.permissions.query({ name: 'notifications' })

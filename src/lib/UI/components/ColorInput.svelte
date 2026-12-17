@@ -5,7 +5,6 @@
   type Rgba = { r: number; g: number; b: number; a: number }
   type Hsla = { h: number; s: number; l: number; a: number }
   type InputEvent<E extends Event> = E & { currentTarget: HTMLInputElement }
-
   const FORMAT_OPTIONS = (['hex', 'rgb', 'hsl', 'hsb'] as const).map(format => ({
     value: format,
     label: format.toUpperCase(),
@@ -32,7 +31,6 @@
     'linear-gradient(to right, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%)'
   const STEP = 1
   const LARGE_STEP = 10
-
   const HEX_REGEX = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
   const RGB_REGEX =
     /^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)(?:[\s,/]+(\d*\.?\d+%?))?\s*\)$/i
@@ -43,7 +41,6 @@
     )
   const HSL_REGEX = hueFunctionRegex('hsl')
   const HSB_REGEX = hueFunctionRegex('hsb')
-
   const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
   const toHexByte = (value: number) => Math.round(value).toString(16).padStart(2, '0')
   const parseAlpha = (value: string | undefined) =>
@@ -199,9 +196,7 @@
     oninput?: () => void
     onchange?: () => void
   }
-
   let { value = $bindable(), oninput, onchange }: Props = $props()
-
   const color = $derived(value ?? '#000000')
   let hsva = $state.raw<Hsva>(untrack(() => parseColor(color)) ?? { h: 0, s: 0, v: 0, a: 1 })
   let format = $state<ColorFormat>('hex')
@@ -213,7 +208,6 @@
     edited = false
     onchange?.()
   }
-
   $effect(() => {
     const next = color
     untrack(() => {
@@ -233,7 +227,6 @@
     edited = true
     oninput?.()
   }
-
   const currentColor = $derived(toHex(hsva))
   const opaqueColor = $derived(toHex({ ...hsva, a: 1 }))
   const hueColor = $derived(toHex({ h: hsva.h, s: 100, v: 100, a: 1 }))
@@ -285,7 +278,6 @@
     event.preventDefault()
     update(next[event.key])
   }
-
   const hexField = draftField(
     () => toHex({ ...hsva, a: 1 }),
     text => {
@@ -319,7 +311,6 @@
       CHANNELS[channelFormat][index].max,
     )
   }
-
   const alphaField = wholeNumberField(() => alpha, setAlpha, 100, '%')
   const fieldClass =
     'risu-field-border h-8 w-full min-w-0 rounded-md bg-transparent px-2 font-mono text-xs text-maintext outline-none'

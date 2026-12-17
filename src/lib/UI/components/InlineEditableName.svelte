@@ -17,7 +17,6 @@
     onValueChange?: (value: string) => void
     onCommit?: (value: string) => void
   }
-
   let {
     value = $bindable(''),
     label,
@@ -32,7 +31,6 @@
     onValueChange,
     onCommit,
   }: Props = $props()
-
   let editing = $state(false)
   let root: HTMLDivElement
   let originalValue = ''
@@ -80,13 +78,11 @@
       input.setSelectionRange(cursorPosition, cursorPosition)
     }
   }
-
   $effect(() => {
     if (!controller) return
     controller.connect(startEditing)
     return () => controller.disconnect(startEditing)
   })
-
   $effect(() => {
     controller?.updateStatus(disabled, editing)
   })
@@ -102,13 +98,11 @@
     editing = false
     if (value !== originalValue) onCommit?.(value)
   }
-
   $effect(() => {
     if (!editing) return
     window.addEventListener('pointerdown', finishFromOutsidePointer, true)
     return () => window.removeEventListener('pointerdown', finishFromOutsidePointer, true)
   })
-
   onDestroy(() => {
     window.removeEventListener('click', consumeClick, true)
     if (clickBlockTimeout !== undefined) clearTimeout(clickBlockTimeout)

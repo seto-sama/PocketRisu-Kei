@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 
 import ModelProfileBrowser from './modelProfileBrowser.svelte'
 import { DBState, overlayState } from 'src/ts/stores.svelte'
@@ -63,7 +64,6 @@ const registry: RegistryCache = {
     },
   },
 }
-const mounted: ReturnType<typeof mount>[] = []
 
 beforeEach(() => {
   DBState.db = {
@@ -77,15 +77,11 @@ beforeEach(() => {
   vi.mocked(alertConfirm).mockReset().mockResolvedValue(true)
 })
 
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component)))
-  document.body.replaceChildren()
-})
+afterEach(cleanupMounted)
 
 async function renderBrowser() {
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  mounted.push(mount(ModelProfileBrowser, { target }))
+  const target = createTarget()
+  mountTest(ModelProfileBrowser, { target })
   await tick()
   return document.querySelector<HTMLElement>('[role="dialog"]')!
 }
@@ -109,7 +105,6 @@ describe('model profile browser', () => {
     expect(folder.getAttribute('aria-expanded')).toBe('false')
     expect(dialog.textContent).not.toContain('Anthropic')
     expect(modelButton('Alpha')).toBeUndefined()
-
     folder.click()
     await tick()
     expect(modelButton('Alpha')).toBeDefined()
@@ -154,7 +149,6 @@ describe('model profile browser', () => {
     await expect.poll(() => alertConfirm).toHaveBeenCalledTimes(1)
     expect(DBState.db.modelPresets[0].profileSnapshot.modelId).toBe('alpha')
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-
     modelButton('Beta').click()
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
     expect(DBState.db.modelPresets).toHaveLength(1)

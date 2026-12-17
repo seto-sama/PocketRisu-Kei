@@ -7,7 +7,6 @@
   import HorizontalMasonry from '../HorizontalMasonry.svelte'
   import RealmHubIcon from './RealmHubIcon.svelte'
   import ImageLoadingNotice from '../components/ImageLoadingNotice.svelte'
-
   let { viewMode }: { viewMode: 'list' | 'icons' } = $props()
 </script>
 

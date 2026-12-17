@@ -9,22 +9,13 @@
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { purgeOrphanAssets, type OrphanAssetStats } from 'src/ts/storage/orphanAssets'
-
-  let {
-    orphan,
-    onPurged,
-  }: {
-    orphan: OrphanAssetStats
-    onPurged: () => void | Promise<void>
-  } = $props()
-
+  let { orphan, onPurged }: { orphan: OrphanAssetStats; onPurged: () => void | Promise<void> } = $props()
   let cleaning = $state(false)
 
   async function cleanOrphanAssets() {
     if (!orphan.available || orphan.count === 0) return
     const confirmed = await alertConfirm(language.storageOrphanConfirm(orphan.count, orphan.totalSize))
     if (!confirmed) return
-
     cleaning = true
     try {
       const result = await purgeOrphanAssets()

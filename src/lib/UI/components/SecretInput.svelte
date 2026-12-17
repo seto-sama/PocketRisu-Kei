@@ -16,7 +16,6 @@
     debounceMs?: number
     oncommit?: (value: string) => void
   }
-
   let {
     value = $bindable(),
     placeholder = '',
@@ -28,7 +27,6 @@
     debounceMs = undefined,
     oncommit = () => {},
   }: Props = $props()
-
   let revealed = $state(false)
 </script>
 

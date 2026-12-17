@@ -42,14 +42,12 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
       jsonEditable = false
       return '[Max depth]'
     }
-
     const priorPath = seen.get(item)
     if (priorPath !== undefined) {
       jsonEditable = false
       return `[Reference: ${priorPath}]`
     }
     seen.set(item, path)
-
     if (jsonEditable) {
       const array = Array.isArray(item)
       const keys = Reflect.ownKeys(item)
@@ -60,7 +58,6 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
         jsonEditable &&= typeof key === 'string' && descriptor.enumerable === true && Object.hasOwn(descriptor, 'value')
       }
     }
-
     const name = typeName(item)
     if (typeof Blob !== 'undefined' && item instanceof Blob) {
       hasBinary = true
@@ -104,7 +101,6 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
         return '[Empty]'
       })
     }
-
     const result: Record<string, unknown> = Object.create(null)
     for (const [key, child] of Object.entries(item)) {
       result[key] = summarize(child, `${path}.${key}`, depth + 1)
@@ -117,7 +113,6 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
     ranges.push([offset, offset + length])
     binaryRanges.set(buffer, ranges)
   }
-
   const summary = summarize(value, '$', 0)
   let str: string
   if (typeof value === 'string') str = value
@@ -125,7 +120,6 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
   else if (value === undefined) str = ''
   else if (typeof summary === 'string') str = summary
   else str = JSON.stringify(summary) ?? String(summary)
-
   for (const ranges of binaryRanges.values()) {
     ranges.sort((a, b) => a[0] - b[0])
     let end = 0
@@ -134,7 +128,6 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
       end = Math.max(end, nextEnd)
     }
   }
-
   return {
     str,
     size: hasBinary ? binaryBytes : str.length * 2,

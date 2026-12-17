@@ -25,7 +25,6 @@
     first?: boolean
     leading?: { groupId: string; content: Snippet }
   }
-
   let {
     schema,
     uiSchema,
@@ -37,10 +36,7 @@
     leading,
   }: Props = $props()
 
-  type RenderEntry = {
-    schemaField: RegistryFieldSchema
-    uiField: RegistryUiField
-  }
+  type RenderEntry = { schemaField: RegistryFieldSchema; uiField: RegistryUiField }
 
   function fieldToWidget(f: RegistryFieldSchema): RegistryWidget {
     if (f.secret) return 'secret'
@@ -92,13 +88,10 @@
     if (cond.notEquals !== undefined) return v !== cond.notEquals
     return true
   }
-
   const entries = $derived(visibleEntries())
-
   const groupedRendered = $derived.by(() => {
     const groupOrder = [...uiSchema.groups].sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
     const groupIds = new Set(groupOrder.map(group => group.id))
-
     const buckets = new Map<string, RenderEntry[]>()
     for (const entry of entries) {
       // Old snapshots may reference a group they never defined; show those fields ungrouped.
@@ -110,11 +103,8 @@
     for (const arr of buckets.values()) {
       arr.sort((a, b) => (a.uiField.order ?? 999) - (b.uiField.order ?? 999))
     }
-
     const out: { id: string; label: string | null; items: RenderEntry[] }[] = []
-    if (leading && !groupIds.has(leading.groupId)) {
-      out.push({ id: leading.groupId, label: null, items: [] })
-    }
+    if (leading && !groupIds.has(leading.groupId)) out.push({ id: leading.groupId, label: null, items: [] })
     for (const group of groupOrder) {
       const items = buckets.get(group.id) ?? []
       if (items.length > 0 || group.id === leading?.groupId) {
@@ -122,9 +112,7 @@
       }
     }
     const ungrouped = buckets.get('')
-    if (ungrouped && ungrouped.length > 0) {
-      out.push({ id: '', label: null, items: ungrouped })
-    }
+    if (ungrouped && ungrouped.length > 0) out.push({ id: '', label: null, items: ungrouped })
     return out
   })
 

@@ -22,7 +22,6 @@
     actions?: Snippet
     children?: Snippet
   }
-
   let {
     variant = 'list',
     appearance = 'divided',
@@ -43,7 +42,6 @@
     children,
     ...rest
   }: Props = $props()
-
   const listClasses = $derived(
     cn(
       'w-full max-w-full flex flex-col',
@@ -94,7 +92,6 @@
     const item = target?.closest<HTMLElement>('[data-disclosure-drag-name]')
     const name = item?.dataset.disclosureDragName
     if (!name || !event.dataTransfer) return
-
     const preview = document.createElement('div')
     preview.textContent = name
     preview.className =

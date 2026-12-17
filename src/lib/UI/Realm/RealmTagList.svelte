@@ -6,9 +6,7 @@
     limit?: number
     className?: string
   }
-
   let { tags, limit, className = '' }: Props = $props()
-
   const visibleTags = $derived(limit === undefined ? tags : tags.slice(0, limit))
 
   function formatTag(tag: string) {

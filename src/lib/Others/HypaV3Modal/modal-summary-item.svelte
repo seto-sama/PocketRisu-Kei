@@ -2,7 +2,6 @@
   import { contextAction } from 'src/ts/gui/longtouch'
   import { tick, untrack } from 'svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import {
     LanguagesIcon,
     StarIcon,
@@ -59,7 +58,6 @@
     onToggleSummarySelection: (index: number) => void
     onToggleCollapse: (index: number) => void
   }
-
   let {
     summaryIndex,
     hypaV3Data,
@@ -75,7 +73,6 @@
     onToggleSummarySelection,
     onToggleCollapse,
   }: Props = $props()
-
   const summary = $derived(hypaV3Data.summaries[summaryIndex])
   const summaryItemState = $state<SummaryItemState>({
     originalRef: null,
@@ -83,24 +80,19 @@
     rerolledTranslationRef: null,
     chatMemoRefs: null,
   })
-
   let isTranslating = $state(false)
   let translation = $state<string | null>(null)
   let isRerolling = $state(false)
   let rerolled = $state<string | null>(null)
   let isTranslatingRerolled = $state(false)
   let rerolledTranslation = $state<string | null>(null)
-
   $effect.pre(() => {
     summaryItemStateMap.set(summary, summaryItemState)
   })
-
   $effect.pre(() => {
     void summary?.chatMemos?.length
-
     untrack(() => {
       summaryItemState.chatMemoRefs = new Array(summary.chatMemos.length).fill(null)
-
       expandedMessageState = null
       searchState = null
     })
@@ -108,16 +100,13 @@
 
   async function toggleTranslate(regenerate: boolean): Promise<void> {
     if (isTranslating) return
-
     if (translation) {
       translation = null
       return
     }
-
     isTranslating = true
     translation = language.loading
     await revealField(() => summaryItemState.translationRef)
-
     translation = await translationOrError(translateHTML(summary.text, false, '', -1, regenerate))
     isTranslating = false
   }
@@ -148,27 +137,22 @@
   async function toggleReroll(): Promise<void> {
     if (isRerolling) return
     if (isOrphan()) return
-
     isRerolling = true
     rerolled = language.loading
-
     try {
       const toSummarize: OpenAIChat[] = await Promise.all(
         summary.chatMemos.map(async chatMemo => {
           const message = await getMessageFromChatMemo(chatMemo)
-
           return {
             role: (message.role === 'char' ? 'assistant' : message.role) as OpenAIChat['role'],
             content: message.data,
           }
         }),
       )
-
       const summarizeResult = await summarize(toSummarize, false, {
         signal: summarySignal,
         onRequestStatusActivate,
       })
-
       rerolled = summarizeResult
     } catch {
       if (summarySignal.aborted) return
@@ -181,10 +165,8 @@
   function findChatMemoMessage(chatMemo: string | null): { msg: Message; msgIndex: number } | null {
     if (chatMemo == null) {
       const firstMessage = getFirstMessage()
-
       return firstMessage ? { msg: { role: 'char', data: firstMessage }, msgIndex: -1 } : null
     }
-
     const char = DBState.db.characters[selIdState.selId]
     const chat = char.chats[getChatPage(char)]
     const msgIndex = chat.message.findIndex(m => m.chatId === chatMemo)
@@ -219,18 +201,14 @@
 
   async function toggleTranslateRerolled(regenerate: boolean): Promise<void> {
     if (isTranslatingRerolled) return
-
     if (rerolledTranslation) {
       rerolledTranslation = null
       return
     }
-
     if (!rerolled) return
-
     isTranslatingRerolled = true
     rerolledTranslation = language.loading
     await revealField(() => summaryItemState.rerolledTranslationRef)
-
     rerolledTranslation = await translationOrError(translateHTML(rerolled, false, '', -1, regenerate))
     isTranslatingRerolled = false
   }
@@ -249,21 +227,17 @@
 
   async function toggleTranslateExpandedMessage(regenerate: boolean): Promise<void> {
     if (!expandedMessageState || expandedMessageState.isTranslating) return
-
     if (expandedMessageState.translation) {
       expandedMessageState.translation = null
       return
     }
-
     const found = findChatMemoMessage(expandedMessageState.selectedChatMemo)
     if (!found) return
     const message = await processFoundMessage(found)
-
     const state = expandedMessageState
     state.isTranslating = true
     state.translation = language.loading
     await revealField(() => state.translationRef)
-
     state.translation = await translationOrError(
       translateChatMessage(found.msg, found.msgIndex, message.data, regenerate),
     )
@@ -272,7 +246,6 @@
 
   function isMessageExpanded(chatMemo: string | null): boolean {
     if (!expandedMessageState) return false
-
     return expandedMessageState.summaryIndex === summaryIndex && expandedMessageState.selectedChatMemo === chatMemo
   }
 

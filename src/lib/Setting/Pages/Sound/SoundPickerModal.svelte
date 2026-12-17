@@ -14,7 +14,6 @@
     value?: string
     volume?: number
   }
-
   let { open = $bindable(false), value = $bindable(''), volume = 100 }: Props = $props()
 
   function presetLabel(id: string) {
@@ -41,9 +40,7 @@
 
   function removeCustom(entry: { id: string; path: string }) {
     DBState.db.customSounds = (DBState.db.customSounds ?? []).filter(s => s.id !== entry.id)
-    if (value === entry.path) {
-      value = ''
-    }
+    if (value === entry.path) value = ''
   }
 </script>
 

@@ -6,7 +6,6 @@
     interactive?: boolean
     children: Snippet
   }
-
   const { interactive = false, children }: Props = $props()
   const overlayLayer = hasOverlayLayer() ? getOverlayLayer() : undefined
   const zIndex = $derived(overlayLayer?.() ?? overlayLayerMinimum)

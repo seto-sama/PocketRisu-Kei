@@ -12,7 +12,6 @@
     className?: string
     children: Snippet
   }
-
   let {
     size = 'default',
     iconSize,
@@ -24,7 +23,6 @@
     children,
     ...rest
   }: Props = $props()
-
   const inlineStyle = $derived(
     [
       `--icon-size:${iconSize ?? iconButtonSizeValues[size].icon}px;--icon-cell-size:${cellSize ?? iconButtonSizeValues[size].cell}px;--icon-label-gap:${iconButtonSizeValues[size].labelGap}px;--icon-label-padding:${iconButtonSizeValues[size].labelPadding}px`,

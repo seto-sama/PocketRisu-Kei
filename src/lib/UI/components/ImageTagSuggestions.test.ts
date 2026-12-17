@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import Textarea from './Textarea.svelte'
 import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 
@@ -18,27 +19,19 @@ vi.mock('src/ts/stores.svelte', () => {
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
-const mounted: unknown[] = []
 const longHair = { name: 'long hair', category: 0, count: 100, description: '긴 머리, 장발' }
 
 async function render(value = '') {
-  const target = document.createElement('div')
-  document.body.appendChild(target)
+  const target = createTarget()
   const oncommit = vi.fn()
-  mounted.push(
-    mount(Textarea, {
-      target,
-      props: { value, imageTags: true, commitMode: 'input', oncommit, actionBar: false },
-    }),
-  )
+  mountTest(Textarea, { target, props: { value, imageTags: true, commitMode: 'input', oncommit, actionBar: false } })
   await tick()
   return { input: target.querySelector('textarea')!, oncommit }
 }
 
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
+  await cleanupMounted()
   vi.unstubAllGlobals()
-  document.body.replaceChildren()
   Object.assign(DBState.db, { characters: [], modules: [] })
   selectCharacter(-1)
 })
@@ -58,7 +51,6 @@ it('shows Korean descriptions and commits the completed prefix while preserving 
   expect(
     document.querySelector<HTMLElement>('.risu-completion-list')?.style.getPropertyValue('--risu-completion-width'),
   ).toBe('360px')
-
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   await tick()
   expect(input.value).toBe('1girl, (long hair, out:1.2), blue eyes')
@@ -148,7 +140,6 @@ it('searches the active Korean syllable without accepting the Enter that confirm
   input.dispatchEvent(enter)
   expect(enter.defaultPrevented).toBe(false)
   expect(input.value).toBe('1.3::장발')
-
   input.setSelectionRange(7, 7)
   input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -173,7 +164,6 @@ it('opens only after typing and discards a pending search when the user clicks t
   input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 300))
   expect(fetch).not.toHaveBeenCalled()
-
   input.dispatchEvent(new InputEvent('input', { bubbles: true }))
   await expect.poll(() => resolveResponse).toBeTypeOf('function')
   input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -200,7 +190,6 @@ it('never opens an empty loading list and does not repeat an unchanged query', a
   await expect.poll(() => document.querySelector('[role="status"]')).not.toBeNull()
   expect(input.getAttribute('aria-expanded')).toBe('false')
   expect(document.querySelector('[role="listbox"]')).toBeNull()
-
   resolveResponse!(new Response(JSON.stringify({ tags: [] })))
   await expect.poll(() => document.querySelector('[role="status"]')).toBeNull()
   input.dispatchEvent(new InputEvent('input', { bubbles: true }))

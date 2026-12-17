@@ -10,12 +10,9 @@
     hasRequestStatusAction,
     getRequestCancellation,
   } from 'src/ts/status/requestStatusActions'
-
   let { id }: { id: string } = $props()
-
   const entry = $derived(requestStatuses.get(id))
   const rs = language.requestStatus
-
   const PHASE_LABEL: Record<RequestPhase, string> = {
     connecting: rs?.connecting ?? 'Connecting…',
     thinking: rs?.thinking ?? 'Thinking…',
@@ -55,7 +52,6 @@
     const end = isTerminalPhase(e.phase) ? (e.endedAt ?? Date.now()) : Date.now()
     return (Math.max(0, end - e.startedAt) / 1000).toFixed(1) + 's'
   }
-
   const right = $derived.by(() => {
     const e = entry
     if (!e) return null
@@ -69,7 +65,6 @@
     if (e.thinkingTokens > 0) return { label: rs?.thinkingTokensLabel ?? 'think', value: fmt(e.thinkingTokens) }
     return null
   })
-
   const detail = $derived.by(() => {
     const e = entry
     if (!e) return ''
@@ -80,17 +75,14 @@
     if (e.tokPerSec > 0) parts.push(`${Math.round(e.tokPerSec)} ${rs?.tokensPerSec ?? 'tok/s'}`)
     return parts.join(' · ')
   })
-
   const spinning = $derived(entry ? !isTerminalPhase(entry.phase) && entry.phase !== 'stalled' : false)
   const actionable = $derived(hasRequestStatusAction(id) || !!entry?.chatId)
-
   let card = $state<HTMLButtonElement>()
   setOverlayLayer(() => {
     const toaster = card?.closest('[data-sonner-toaster]')
     const layer = toaster && Number(getComputedStyle(toaster).zIndex)
     return layer ? layer + 1 : undefined
   })
-
   let cancelling = $state(false)
   const cancel = $derived(entry && !isTerminalPhase(entry.phase) ? getRequestCancellation(id) : undefined)
 

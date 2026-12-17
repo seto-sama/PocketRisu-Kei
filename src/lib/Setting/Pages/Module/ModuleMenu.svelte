@@ -1,13 +1,12 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
-  import { jsonObjectBlob } from 'src/ts/jsonExport'
   import { Buffer } from 'buffer'
   import type { Snippet } from 'svelte'
   import { language } from 'src/lang'
   import Input from '../../../UI/components/Input.svelte'
   import type { loreBook } from 'src/ts/storage/database.svelte'
   import LoreBookList from 'src/lib/SideBars/LoreBook/LoreBookList.svelte'
-  import { type CCLorebook, convertExternalLorebook } from 'src/ts/process/lorebook.svelte'
+  import { addLorebook, type CCLorebook, convertExternalLorebook, exportLoreBook } from 'src/ts/process/lorebook.svelte'
   import type { RisuModule } from 'src/ts/process/modules'
   import { DownloadIcon, FolderPlusIcon, UploadIcon, PlusIcon } from '@lucide/svelte'
   import RegexList from 'src/lib/SideBars/Scripts/RegexList.svelte'
@@ -15,8 +14,7 @@
   import Switch from '../../../UI/components/Switch.svelte'
   import Help from 'src/lib/Others/Help.svelte'
   import Textarea from '../../../UI/components/Textarea.svelte'
-  import { downloadFile } from 'src/ts/globalApi.svelte'
-  import { alertError, notifySuccess } from 'src/ts/alert.svelte'
+  import { alertError } from 'src/ts/alert.svelte'
   import { exportRegex, importRegex } from 'src/ts/process/scripts'
   import { selectMultipleImportFiles } from 'src/ts/util'
   import IconButton from '../../../UI/components/IconButton.svelte'
@@ -25,69 +23,20 @@
   import AdditionalAssetsEditor from 'src/lib/UI/AdditionalAssetsEditor.svelte'
   import SettingTabs from '../../../UI/components/SettingTabs.svelte'
   import SettingsList from '../../../UI/components/SettingsList.svelte'
-  import { createEntityId } from 'src/ts/id'
   import { createDefaultV2Triggers } from 'src/lib/SideBars/Scripts/triggerScriptMode'
   import RemoveAllButton from '../../../UI/components/RemoveAllButton.svelte'
-
   let submenu = $state(0)
   const openedLoreRefs = new SvelteSet<loreBook>()
   interface Props {
     currentModule: RisuModule
     control?: Snippet
   }
-
   let { currentModule = $bindable(), control }: Props = $props()
-
-  // Tab selection creates each collection before its tab renders.
-  function addLorebook() {
-    currentModule.lorebook!.push({
-      key: '',
-      comment: `New Lore`,
-      content: '',
-      mode: 'normal',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  }
-
-  function addLorebookFolder() {
-    currentModule.lorebook!.push({
-      key: '\uf000folder:' + createEntityId(),
-      comment: `New Folder`,
-      content: '',
-      mode: 'folder',
-      insertorder: 100,
-      alwaysActive: false,
-      secondkey: '',
-      selective: false,
-    })
-  }
-
-  async function exportLoreBook() {
-    try {
-      const lore = currentModule.lorebook
-      const blob = jsonObjectBlob({
-        type: 'risu',
-        ver: 1,
-        data: lore,
-      })
-
-      await downloadFile(`lorebook_export.json`, blob)
-
-      notifySuccess(language.browserDownloadStarted)
-    } catch (error) {
-      alertError(`${error}`)
-    }
-  }
 
   async function importLoreBook() {
     const lore = currentModule.lorebook!
     const lorebook = await selectMultipleImportFiles()
-    if (!lorebook) {
-      return
-    }
+    if (!lorebook) return
     try {
       for (const f of lorebook) {
         const importedlore = JSON.parse(Buffer.from(f.data).toString('utf-8'))
@@ -168,39 +117,16 @@
   </div>
   <ActionBar mode="footer">
     <IconButtonGroup>
-      <IconButton
-        onclick={() => {
-          addLorebook()
-        }}
-      >
-        <PlusIcon />
-      </IconButton>
-      <IconButton
-        onclick={() => {
-          exportLoreBook()
-        }}
-      >
-        <DownloadIcon />
-      </IconButton>
-      <IconButton
-        onclick={() => {
-          importLoreBook()
-        }}
-        data-file-picker
-      >
-        <UploadIcon />
-      </IconButton>
+      <IconButton onclick={() => addLorebook(currentModule.lorebook, 'normal', 'New Lore')} icon={PlusIcon} />
+      <IconButton onclick={() => exportLoreBook(currentModule.lorebook)} icon={DownloadIcon} />
+      <IconButton data-file-picker onclick={importLoreBook} icon={UploadIcon} />
     </IconButtonGroup>
     <IconButtonGroup className="ml-auto">
       <IconButton
         title={language.newFolder}
-        aria-label={language.newFolder}
-        onclick={() => {
-          addLorebookFolder()
-        }}
-      >
-        <FolderPlusIcon />
-      </IconButton>
+        onclick={() => addLorebook(currentModule.lorebook, 'folder')}
+        icon={FolderPlusIcon}
+      />
       <RemoveAllButton
         value={currentModule.lorebook}
         target={`${language.module.singular} ${language.loreBook}`}
@@ -225,28 +151,15 @@
     <RegexList bind:value={currentModule.regex} actionIconSize="default" />
     <ActionBar mode="footer">
       <IconButtonGroup>
-        <IconButton
-          onclick={() => {
-            addRegex()
-          }}
-        >
-          <PlusIcon />
-        </IconButton>
-        <IconButton
-          onclick={() => {
-            exportRegex(currentModule.regex)
-          }}
-        >
-          <DownloadIcon />
-        </IconButton>
+        <IconButton onclick={addRegex} icon={PlusIcon} />
+        <IconButton onclick={() => exportRegex(currentModule.regex)} icon={DownloadIcon} />
         <IconButton
           data-file-picker
           onclick={async () => {
             currentModule.regex = await importRegex(currentModule.regex)
           }}
-        >
-          <UploadIcon />
-        </IconButton>
+          icon={UploadIcon}
+        />
       </IconButtonGroup>
       <RemoveAllButton value={currentModule.regex} target={`${language.module.singular} ${language.regexScript}`} />
     </ActionBar>

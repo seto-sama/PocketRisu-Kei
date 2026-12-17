@@ -19,11 +19,9 @@
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
   import PresetPickerLayout from '../UI/PresetPickerLayout.svelte'
-
   let selectedFolder = $state('all')
   let searchQuery = $state('')
   let busyKey = $state('')
-
   const tags = $derived(DBState.db.bookmarkTags ?? [])
   const bookmarks = $derived(collectGlobalBookmarks(DBState.db, bookmarkState.catalog))
 
@@ -78,7 +76,6 @@
       busyKey = ''
     }
   }
-
   onMount(() => {
     void ensureBookmarkCatalog().catch(error => {
       console.error('[bookmarks] Catalog load failed', error)

@@ -14,7 +14,6 @@
   import { DBState } from 'src/ts/stores.svelte'
   import { runPromptTranslator } from 'src/ts/translator/translator'
   import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'
-
   const DRAFT_STORAGE_KEY = 'risu-translation-dialog-cache'
   interface TranslationDraft {
     input: string
@@ -25,7 +24,6 @@
     open?: boolean
     onConfirm?: (translation: string) => void | Promise<void>
   }
-
   let { open = $bindable(false), onConfirm = () => {} }: Props = $props()
   let input = $state('')
   let output = $state('')
@@ -33,7 +31,6 @@
   let promptPickerOpen = $state(false)
   let modelPickerOpen = $state(false)
   let controller: AbortController | null = null
-
   onMount(() => {
     const cached = draftStore.load()
     if (typeof cached?.input === 'string') input = cached.input
@@ -45,7 +42,6 @@
     )
     const modelPresetId = DBState.db.translationDialogModelPresetId
     if (!DBState.db.translator || !input.trim() || !preset || translating) return
-
     translating = true
     output = ''
     void draftStore.flush({ input })
@@ -86,7 +82,6 @@
       await draftStore.flush({ input: '' })
     }
   }
-
   onDestroy(() => {
     void draftStore.flush({ input })
     controller?.abort()
@@ -163,7 +158,7 @@
       </div>
     {:else if output}
       {#snippet resultActionBar(copyOutput: () => Promise<void>, copied: boolean)}
-        <IconButton title={language.copy} aria-label={language.copy} onclick={copyOutput}>
+        <IconButton title={language.copy} onclick={copyOutput}>
           {#if copied}
             <CheckIcon class="text-success" />
           {:else}
@@ -172,12 +167,10 @@
         </IconButton>
         <IconButton
           title={language.retranslate}
-          aria-label={language.retranslate}
           disabled={!DBState.db.translator}
           onclick={translateInput}
-        >
-          <RefreshCwIcon />
-        </IconButton>
+          icon={RefreshCwIcon}
+        />
       {/snippet}
       <Textarea
         bind:value={output}

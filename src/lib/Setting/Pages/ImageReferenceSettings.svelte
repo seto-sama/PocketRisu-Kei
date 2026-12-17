@@ -9,7 +9,6 @@
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import { supportsNAIReferenceMode } from 'src/ts/imageGeneration/novelaiReference'
   import { DBState } from 'src/ts/stores.svelte'
-
   let pickerOpen = $state(false)
   let selectedId = $state('')
   const presets = $derived(DBState.db.imageReferencePresets ?? [])

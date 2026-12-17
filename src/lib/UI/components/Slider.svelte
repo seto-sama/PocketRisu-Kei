@@ -16,7 +16,6 @@
     className?: string
     format?: (value: number) => string
   }
-
   let {
     value = $bindable(),
     min = 0,
@@ -30,7 +29,6 @@
     className = '',
     format,
   }: Props = $props()
-
   const inputPlaceholder = $derived(placeholder ?? language.disabled ?? '—')
 
   // The input can store values outside the thumb's range.
@@ -58,7 +56,6 @@
   // Accept thumb interaction so bits-ui's programmatic snapping cannot replace precise typed values.
   // Reset on window release because focus can leave the slider before keyup.
   let sliderActive = $state(false)
-
   $effect(() => {
     const v = getClampedValue()
     // A snap moves the thumb at most half a step, so this threshold prevents an update loop.
@@ -79,12 +76,9 @@
     if (v == null) return ''
     return fixed === undefined ? String(v) : v.toFixed(fixed)
   }
-
   $effect(() => {
     const display = displayValue(value)
-    if (inputEl && !editing && inputEl.value !== display) {
-      inputEl.value = display
-    }
+    if (inputEl && !editing && inputEl.value !== display) inputEl.value = display
   })
 
   function onInput(e: Event) {

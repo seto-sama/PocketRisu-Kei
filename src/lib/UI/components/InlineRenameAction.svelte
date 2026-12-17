@@ -9,7 +9,6 @@
     title?: string
     onclick?: (event: MouseEvent) => void
   }
-
   let { controller, title = language.togglePresetMenuRename, onclick }: Props = $props()
 
   function handleClick(event: MouseEvent) {
@@ -29,9 +28,8 @@
     {title}
     aria-label={title}
     onclick={handleClick}
-  >
-    <PencilIcon />
-  </IconButton>
+    icon={PencilIcon}
+  />
 {/if}
 
 <style>

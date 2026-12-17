@@ -28,7 +28,6 @@
     onValuesChange?: (values: string[]) => void
     className?: string
   }
-
   let {
     mode = 'single',
     value = $bindable(''),
@@ -46,7 +45,6 @@
     onValuesChange,
     className = '',
   }: Props = $props()
-
   const rootClass = $derived(
     cn(
       variant === 'default' && 'flex flex-col gap-0.5',
@@ -63,7 +61,6 @@
       className,
     ),
   )
-
   let rootRef: HTMLElement | null = $state(null)
   let indicatorStyle = $state('')
   let indicatorReady = $state(false)
@@ -73,7 +70,6 @@
     const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]')
     indicatorStyle = item ? `transform: translateX(${item.offsetLeft}px); width: ${item.offsetWidth}px;` : ''
   }
-
   $effect(() => {
     if (variant !== 'segment') return
     const current = value

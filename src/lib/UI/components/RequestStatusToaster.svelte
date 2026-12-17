@@ -3,9 +3,7 @@
   import { toast } from 'svelte-sonner'
   import { requestStatuses, isTerminalPhase, clearStatus } from 'src/ts/status/requestStatus'
   import RequestStatusToast from './RequestStatusToast.svelte'
-
   const RETENTION_MS = 4000
-
   const shown = new Set<string>()
   const dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -23,7 +21,6 @@
     }, RETENTION_MS)
     dismissTimers.set(id, t)
   }
-
   $effect(() => {
     const entries = [...requestStatuses]
     untrack(() => {
@@ -52,7 +49,6 @@
       }
     })
   })
-
   onDestroy(() => {
     for (const t of dismissTimers.values()) clearTimeout(t)
     dismissTimers.clear()

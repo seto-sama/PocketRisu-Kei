@@ -25,10 +25,8 @@
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import { formatResponseBody } from 'src/ts/requestLogFormat'
   import RequestLogDetail from 'src/lib/UI/RequestLogDetail.svelte'
-
   const LIST_LIMIT = 100
   let { revision = 0 }: { revision?: number } = $props()
-
   let requestExpanded = $state<Record<string, boolean>>({})
   let serverRequestLogs = $state<FetchLogSummary[]>([])
   let requestLogsTotal = $state(0)
@@ -246,7 +244,6 @@
       })
     }
   }
-
   $effect(() => {
     void revision
     void requestQuery

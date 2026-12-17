@@ -45,10 +45,8 @@
   import { selectFileByDom } from 'src/ts/util'
   import { DBState } from 'src/ts/stores.svelte'
   import { untrack } from 'svelte'
-
   const CACHE_PAGE_SIZE = 100
   const cacheEditorHeight = $derived(`${(10 + DBState.db.textAreaSize) * 2}rem`)
-
   let cacheAllEntries = $state<LLMCacheEntry[]>([])
   let cacheSearch = $state('')
   let cacheLoading = $state<'first' | 'more' | null>('first')
@@ -70,7 +68,6 @@
     editingCacheKey = null
     editingCacheValue = ''
   }
-
   let cacheQuery = $derived(cacheSearch.trim())
   async function loadTranslationCacheEntries(append = false) {
     if (append && (cacheLoading || !cacheHasMore)) return
@@ -114,10 +111,7 @@
   }
 
   async function deleteTranslationCacheEntry(entry: LLMCacheEntry) {
-    if (!(await alertConfirm(language.deleteTranslationCacheEntryConfirm))) {
-      return
-    }
-
+    if (!(await alertConfirm(language.deleteTranslationCacheEntryConfirm))) return
     try {
       await deleteLLMCache(entry.key)
       const nextExpanded = { ...expandedCacheEntries }
@@ -127,9 +121,7 @@
       delete nextOriginalVisible[entry.key]
       originalVisibleCacheEntries = nextOriginalVisible
       notifySuccess(language.deleteTranslationCacheEntrySuccess)
-      if (editingCacheKey === entry.key) {
-        resetTranslationCacheEditState()
-      }
+      if (editingCacheKey === entry.key) resetTranslationCacheEditState()
     } catch (error) {
       notifyError(error)
     }
@@ -145,10 +137,7 @@
   }
 
   async function saveEditingTranslationCacheEntry() {
-    if (!editingCacheKey) {
-      return
-    }
-
+    if (!editingCacheKey) return
     try {
       const key = editingCacheKey
       await setLLMCache(key, editingCacheValue, { undo: true })
@@ -231,12 +220,10 @@
       notifyError(error)
     }
   }
-
   $effect(() => {
     void cacheQuery
     untrack(() => loadTranslationCacheEntries())
   })
-
   $effect(() =>
     subscribeLLMTranslationCache((key, value) => {
       if (key === null) {

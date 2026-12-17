@@ -2,7 +2,6 @@
   import { contextAction } from 'src/ts/gui/longtouch'
   import { WaypointsIcon } from '@lucide/svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from 'src/lang'
   import PresetPickerLayout from 'src/lib/UI/PresetPickerLayout.svelte'
   import PresetPickerActions from 'src/lib/UI/PresetPickerActions.svelte'
@@ -23,7 +22,6 @@
     onExportModule?: (index: number) => void
     onDeleteModule?: (index: number) => void
   }
-
   let {
     open = $bindable(true),
     folderManagement = false,
@@ -67,7 +65,6 @@
     if (!chat || !character) return
     chat.modules ??= []
     character.modules ??= []
-
     if (checked) {
       if (!chat.modules.includes(moduleId)) chat.modules = [...chat.modules, moduleId]
       character.modules = character.modules.filter(id => id !== moduleId)

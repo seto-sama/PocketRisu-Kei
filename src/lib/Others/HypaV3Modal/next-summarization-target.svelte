@@ -7,7 +7,6 @@
   interface Props {
     hypaV3Data: SerializableHypaV3Data
   }
-
   let { hypaV3Data }: Props = $props()
   let nextTarget = $derived(getNextSummarizationTarget(hypaV3Data))
 </script>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { language } from 'src/lang'
   import { cn } from 'src/lib/utils'
-
   let {
     title = language.noSearchResults,
     description = language.noSearchResultsDesc,

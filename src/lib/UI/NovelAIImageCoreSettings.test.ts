@@ -50,11 +50,9 @@ async function chooseEffort(value: 'high' | 'medium') {
 it('shows the fixed Medium values without overwriting the saved High settings', async () => {
   await mountSettings('nai-diffusion-5-full')
   expect(shown()).toEqual({ sampler: 'k_euler', numbers: [23, 6, 0.7], disabledSliders: 0 })
-
   await chooseEffort('medium')
   expect(saved()).toMatchObject({ NAIImgModel: 'nai-diffusion-5-full-medium', NAIImgConfig: highConfig })
   expect(shown()).toEqual({ sampler: 'k_euler_ancestral', numbers: [14, 6, 0], disabledSliders: 2 })
-
   await chooseEffort('high')
   expect(saved()).toMatchObject({ NAIImgModel: 'nai-diffusion-5-full', NAIImgConfig: highConfig })
   expect(shown()).toEqual({ sampler: 'k_euler', numbers: [23, 6, 0.7], disabledSliders: 0 })

@@ -4,7 +4,6 @@
     parent: HTMLElement
     nextSibling: ChildNode | null
   }
-
   export function restoreSortableDragOrigin(origin: SortableDragOrigin | null) {
     if (!origin || !origin.item.isConnected || !origin.parent.isConnected) return
     const { item, parent, nextSibling } = origin
@@ -35,7 +34,6 @@
     onDragStart?: (key: string, event: SortableEvent) => void
     onDragEnd?: (key: string, event: SortableEvent) => void
   }
-
   let {
     children,
     element = $bindable(),
@@ -52,7 +50,6 @@
     onDragStart = () => {},
     onDragEnd = () => {},
   }: Props = $props()
-
   let keysBeforeDrag: string[] = []
   let dragOrigin: SortableDragOrigin | null = null
   let sortableInstance: Sortable | null = null
@@ -76,7 +73,6 @@
     const key = itemKey(dragElement)
     if (dataTransferKey) dataTransfer.setData(dataTransferKey, key)
     dataTransfer.setData('text/plain', key)
-
     const previewText = dragPreviewText?.(key) ?? dragElement.dataset.disclosureDragName
     const previewSource = handle ? (dragElement.querySelector<HTMLElement>(handle) ?? dragElement) : dragElement
     const preview = previewText ? document.createElement('div') : (previewSource.cloneNode(true) as HTMLElement)
@@ -112,10 +108,8 @@
     dataTransfer.setDragImage(preview, 10, 10)
     setTimeout(() => preview.remove(), 0)
   }
-
   $effect(() => {
     if (!element) return
-
     const sortable = Sortable.create(element, {
       ...sortableOptions,
       preventOnFilter: false,
@@ -146,7 +140,6 @@
           orderedKeys.splice(sourceIndex, 1)
           orderedKeys.splice(targetIndex, 0, key)
         }
-
         const oldDraggableIndex = event.oldDraggableIndex ?? event.oldIndex
         try {
           if (event.from !== event.to || oldDraggableIndex !== targetIndex) onReorder(orderedKeys, event)
@@ -161,7 +154,6 @@
       },
     })
     sortableInstance = sortable
-
     return () => {
       if (sortableInstance === sortable) sortableInstance = null
       try {
@@ -169,7 +161,6 @@
       } catch {}
     }
   })
-
   $effect(() => {
     sortableInstance?.option('disabled', disabled)
   })

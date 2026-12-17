@@ -4,12 +4,7 @@
   export type IconButtonActiveColor = 'maintext' | 'primary' | 'scoped'
   export const iconButtonSizeValues: Record<
     IconButtonSize,
-    {
-      icon: number
-      cell: number
-      labelGap: number
-      labelPadding: number
-    }
+    { icon: number; cell: number; labelGap: number; labelPadding: number }
   > = {
     xs: { icon: 12, cell: 16, labelGap: 3, labelPadding: 2 },
     sm: { icon: 16, cell: 64 / 3, labelGap: 4, labelPadding: 8 / 3 },
@@ -43,7 +38,6 @@
     iconProps?: Record<string, unknown>
     children?: Snippet
   }
-
   let {
     size,
     tone = 'default',
@@ -62,7 +56,6 @@
     children,
     ...rest
   }: Props = $props()
-
   const classes = $derived(
     cn(
       'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-subtext transition-colors disabled:pointer-events-none disabled:opacity-30',

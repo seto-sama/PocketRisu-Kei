@@ -66,7 +66,6 @@ describe('KeiClipboardPicker', () => {
     await press('ArrowDown')
     await press('Delete', { shiftKey: true })
     expect(row('newest')).toBeUndefined()
-
     await press('Enter')
     await vi.waitFor(() => expect(applyKeiClipboardChoice).toHaveBeenCalledWith(older))
   })

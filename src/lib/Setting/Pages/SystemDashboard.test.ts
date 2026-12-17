@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import { language } from 'src/lang'
 import SystemDashboard from './SystemDashboard.svelte'
 
@@ -25,11 +26,8 @@ vi.mock('src/ts/process/memory/hypamemory', () => ({}))
 vi.mock('src/ts/characters', () => ({ changeChar: vi.fn(() => true) }))
 vi.mock('src/ts/storage/orphanAssets', () => ({ purgeOrphanAssets: vi.fn() }))
 
-const mounted: ReturnType<typeof mount>[] = []
-
 afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.replaceChildren()
+  await cleanupMounted()
   vi.unstubAllGlobals()
 })
 
@@ -41,16 +39,13 @@ describe('SystemDashboard stats loading', () => {
     })
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => body })
     vi.stubGlobal('fetch', fetchMock)
-
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    mounted.push(mount(SystemDashboard, { target }))
+    const target = createTarget()
+    mountTest(SystemDashboard, { target })
     await tick()
     expect(target.textContent).toContain(language.storageDiskUsage)
     expect(target.textContent).toContain(language.loading)
     expect(target.textContent).not.toContain(language.storageRowKvAssets)
     expect(target.textContent).not.toContain(language.storageRowKvInlay)
-
     resolveBody({
       files: { db: 4_000_000, wal: 0, shm: 0 },
       disk: { free: 12_000_000_000, total: 16_000_000_000 },
@@ -71,7 +66,6 @@ describe('SystemDashboard stats loading', () => {
       orphan: { count: 0, totalSize: 0, available: true },
       etag: 'fixture-etag',
     })
-
     await vi.waitFor(() => {
       expect(target.textContent).toContain(language.storageRowKvAssets)
       expect(target.textContent).toContain(language.storageRowKvInlay)

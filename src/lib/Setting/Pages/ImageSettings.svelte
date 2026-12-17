@@ -22,7 +22,6 @@
   import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
   import ImageGenerationPresetPicker from 'src/lib/UI/ImageGenerationPresetPicker.svelte'
   import { getNAIImageBaseModel } from 'src/ts/imageGeneration/novelaiEffort'
-
   const imagePreset = $derived(DBState.db.imageGenerationPresets[DBState.db.imageGenerationPresetId])
   const settings = $derived(imagePreset.settings)
   const imageNovelAIKeys = $derived.by(() => {
@@ -44,7 +43,6 @@
       novelai: value || undefined,
     }
   }
-
   $effect(() => {
     if (settings.imageApiKeyRefs?.novelai && !imageNovelAIKeyRef) {
       selectImageKey('')

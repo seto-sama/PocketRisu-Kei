@@ -1,7 +1,6 @@
 <script lang="ts">
   import { CircleQuestionMarkIcon } from '@lucide/svelte'
   import Tooltip from './Tooltip.svelte'
-
   let { text }: { text: string } = $props()
 </script>
 

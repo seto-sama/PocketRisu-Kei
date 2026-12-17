@@ -14,7 +14,6 @@
   import { selectSingleImageFile } from 'src/ts/util'
   import Button from '../../UI/components/Button.svelte'
   import { ImageIcon, XIcon } from '@lucide/svelte'
-
   const activePresetId = $derived(DBState.db.activePromptPresetId)
   const activePreset = $derived(DBState.db.botPresets.find(preset => preset.id === activePresetId))
   const basicInfoItems: SettingItem[] = [

@@ -12,7 +12,6 @@
     allowEmpty?: boolean
     onSave: (value: string) => void | Promise<void>
   }
-
   let {
     open = $bindable(false),
     value,
@@ -25,7 +24,6 @@
   let noteInput = $state<HTMLInputElement | null>(null)
   let saving = $state(false)
   let error = $state<string | null>(null)
-
   $effect(() => {
     if (!open) return
     draft = value

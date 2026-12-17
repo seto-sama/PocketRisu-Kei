@@ -24,17 +24,13 @@
     className?: string
     children?: Snippet
   }
-
   let { variant = 'default', size = 'sm', className = '', children, ...rest }: Props = $props()
-
   const base = 'inline-flex items-center border font-medium whitespace-nowrap shrink-0 transition-colors'
-
   const sizeClasses: Record<BadgeSize, string> = {
     xs: 'gap-0.5 rounded-sm px-1.5 py-0.5 text-[10px] leading-none',
     sm: 'gap-1 rounded-md px-1.5 py-0.5 text-xs',
     md: 'gap-1.5 rounded-md px-2.5 py-1 text-sm',
   }
-
   const variantClasses: Record<BadgeVariant, string> = {
     default: 'bg-selected/60 text-maintext border-darkborderc',
     secondary: 'bg-darkbg text-subtext border-darkborderc',

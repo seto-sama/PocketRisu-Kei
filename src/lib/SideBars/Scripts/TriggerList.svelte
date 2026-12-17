@@ -13,13 +13,11 @@
     lowLevelAble?: boolean
     header?: Snippet
   }
-
   let { value = $bindable([]), lowLevelAble = false, header }: Props = $props()
   let luaMode = $derived(isLuaTriggerScript(value))
   let triggerV2LoadRevision = $state(0)
   let triggerV2ListPromise: Promise<typeof import('./TriggerV2List.svelte').default> | null = null
   let retryLabel = $derived((language as unknown as Record<string, string>).retry ?? 'Retry')
-
   const loadTriggerV2List = async (_revision: number) => {
     try {
       triggerV2ListPromise ??= import('./TriggerV2List.svelte').then(m => m.default)
@@ -29,12 +27,10 @@
       throw error
     }
   }
-
   const retryTriggerV2Load = () => {
     triggerV2ListPromise = null
     triggerV2LoadRevision += 1
   }
-
   const selectedMode = $derived(luaMode ? 'lua' : 'v2')
 
   async function switchMode(mode: string) {
@@ -85,7 +81,7 @@
   />
 </div>
 {#if luaMode}
-  <Textarea margin="both" autocomplete="off" bind:value={(value[0].effect[0] as triggerCode).code}></Textarea>
+  <Textarea margin="both" bind:value={(value[0].effect[0] as triggerCode).code}></Textarea>
 {:else}
   {#await loadTriggerV2List(triggerV2LoadRevision)}
     <div class="mt-2 text-sm text-subtext">{language.loading}</div>

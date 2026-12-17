@@ -18,7 +18,6 @@
   import { language } from 'src/lang'
   import { showPopupEditor } from 'src/ts/stores.svelte'
   import { describePluginStorageValue, type PluginStorageDisplay } from './pluginStorageDisplay'
-
   const UNKNOWN = '__risu_unknown__'
   const LIST_LIMIT = 100
   const DELETE_PREVIEW_LIMIT = 160
@@ -27,7 +26,6 @@
     key: string
     owner?: string
   }
-
   const BACKENDS: { id: PluginStorageBackend; label: () => string; desc: () => string }[] = [
     {
       id: 'includedInSave',
@@ -45,10 +43,8 @@
       desc: () => language.help.pluginStorageBackendIdbDesc,
     },
   ]
-
   const safeLocal = new SafeLocalStorage()
   const localForage = new SafeLocalPluginStorage()
-
   let backend = $state<PluginStorageBackend>('includedInSave')
   const backendInfo = $derived(BACKENDS.find(item => item.id === backend)!)
   let entries = $state<Entry[]>([])
@@ -60,7 +56,6 @@
   let searchQuery = $state('')
   let ownerFilter = $state('')
   let filtersOpen = $state(false)
-
   const filtered = $derived.by(() => {
     const query = searchQuery.trim().toLowerCase()
     const f = ownerFilter
@@ -71,10 +66,8 @@
     })
   })
   const displayed = $derived(filtered.slice(0, LIST_LIMIT))
-
   const isFiltered = $derived(searchQuery.trim() !== '' || ownerFilter !== '')
   const activeFilterCount = $derived(Number(ownerFilter !== ''))
-
   const ownerOptions = $derived.by(() => {
     const set = new Set<string>()
     for (const e of entries) if (e.owner) set.add(e.owner)
@@ -147,12 +140,9 @@
       }
       if (token !== loadToken) return
       loadTotal = keys.length
-
       const owners = await getOwners(namespace)
       if (token !== loadToken) return
-
       await new Promise(r => setTimeout(r))
-
       const list: Entry[] = []
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i]
@@ -249,7 +239,6 @@
     const namespace = backend
     const targets = isFiltered ? displayed.slice() : entries.slice()
     if (targets.length === 0) return
-
     const isAll = targets.length === entries.length
     const backendLabel = backendInfo.label()
     const msg = isAll
@@ -257,7 +246,6 @@
       : language.pluginStorageBulkDeleteConfirm(backendLabel, targets.length)
     const ok = await alertConfirm(msg)
     if (!ok) return
-
     try {
       for (const entry of targets) await backendRemove(namespace, entry.key)
       await load()
@@ -268,7 +256,6 @@
       await load()
     }
   }
-
   let loadedBackend: PluginStorageBackend | null = null
   $effect(() => {
     const currentBackend = backend

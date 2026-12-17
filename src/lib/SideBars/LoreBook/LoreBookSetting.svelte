@@ -2,10 +2,9 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from '../../../lang'
   import { DownloadIcon, UploadIcon, PlusIcon, SunIcon, LinkIcon, FolderPlusIcon } from '@lucide/svelte'
-  import { addLorebook, addLorebookFolder, exportLoreBook, importLoreBook } from '../../../ts/process/lorebook.svelte'
+  import { addLorebook, exportLoreBook, importLoreBook } from '../../../ts/process/lorebook.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
   import SettingsList from '../../UI/components/SettingsList.svelte'
   import Switch from '../../UI/components/Switch.svelte'
@@ -17,24 +16,14 @@
   import RemoveAllButton from '../../UI/components/RemoveAllButton.svelte'
   import type { loreBook } from 'src/ts/storage/database.svelte'
   import { deactivateLorebookEntries } from 'src/ts/lorebookLocalActivation'
-
   let submenu = $state('character')
-  let loreSubmenu = $derived(submenu === 'character' ? 0 : 1)
   const openedRefs = new SvelteSet<loreBook>()
-  const currentChat = $derived(
-    DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])],
+  const character = $derived(DBState.db.characters[selIdState.selId])
+  const currentChat = $derived(character?.chats[getChatPage(character)])
+  const currentLore = $derived(
+    (submenu === 'character' ? character?.globalLore : submenu === 'chat' ? currentChat?.localLore : null) ?? [],
   )
-
-  const currentLore = $derived.by(() => {
-    const character = DBState.db.characters[selIdState.selId]
-    const lore =
-      submenu === 'character'
-        ? character?.globalLore
-        : submenu === 'chat'
-          ? character?.chats[getChatPage(character)]?.localLore
-          : []
-    return lore ?? []
-  })
+  const loreScope = $derived(submenu === 'character' ? 'global' : 'local')
   const currentLoreEntries = $derived(currentLore.filter(book => book.mode !== 'folder'))
   const allLoreAlwaysActive = $derived(
     currentLoreEntries.length > 0 && currentLoreEntries.every(book => book.alwaysActive),
@@ -58,11 +47,10 @@
 
   function setUseGlobalSettings(useGlobal: boolean) {
     if (useGlobal) {
-      DBState.db.characters[selIdState.selId].loreSettings = undefined
+      character.loreSettings = undefined
       return
     }
-
-    DBState.db.characters[selIdState.selId].loreSettings = {
+    character.loreSettings = {
       tokenBudget: DBState.db.loreBookToken,
       scanDepth: DBState.db.loreBookDepth,
       recursiveScanning: false,
@@ -96,44 +84,29 @@
     className="mb-4 shrink-0"
   />
   {#if submenu !== 'settings'}
-    <LoreBookList submenu={loreSubmenu} {openedRefs} />
+    <LoreBookList externalLoreBooks={currentLore} {openedRefs} />
   {:else}
     <SettingsList spacing="none">
       <SettingsList variant="row">
         <span class="min-w-0 text-maintext">{language.useGlobalSettings}</span>
-        <Switch
-          checked={!DBState.db.characters[selIdState.selId].loreSettings}
-          onCheckedChange={setUseGlobalSettings}
-        />
+        <Switch checked={!character.loreSettings} onCheckedChange={setUseGlobalSettings} />
       </SettingsList>
-      {#if DBState.db.characters[selIdState.selId].loreSettings}
+      {#if character.loreSettings}
         <SettingsList variant="row">
           <span class="min-w-0 text-maintext">{language.recursiveScanning}</span>
-          <Switch bind:checked={DBState.db.characters[selIdState.selId].loreSettings.recursiveScanning} />
+          <Switch bind:checked={character.loreSettings.recursiveScanning} />
         </SettingsList>
         <SettingsList variant="row">
           <span class="min-w-0 text-maintext">{language.fullWordMatching}</span>
-          <Switch bind:checked={DBState.db.characters[selIdState.selId].loreSettings.fullWordMatching} />
+          <Switch bind:checked={character.loreSettings.fullWordMatching} />
         </SettingsList>
         <SettingsList variant="row">
           <span class="min-w-0 text-maintext">{language.loreBookDepth}</span>
-          <NumberInput
-            size="sm"
-            className="w-24"
-            min={0}
-            max={20}
-            bind:value={DBState.db.characters[selIdState.selId].loreSettings.scanDepth}
-          />
+          <NumberInput size="sm" className="w-24" min={0} max={20} bind:value={character.loreSettings.scanDepth} />
         </SettingsList>
         <SettingsList variant="row">
           <span class="min-w-0 text-maintext">{language.loreBookToken}</span>
-          <NumberInput
-            size="sm"
-            className="w-24"
-            min={0}
-            max={4096}
-            bind:value={DBState.db.characters[selIdState.selId].loreSettings.tokenBudget}
-          />
+          <NumberInput size="sm" className="w-24" min={0} max={4096} bind:value={character.loreSettings.tokenBudget} />
         </SettingsList>
       {/if}
     </SettingsList>
@@ -141,34 +114,14 @@
   {#if submenu !== 'settings'}
     <ActionBar mode="footer">
       <IconButtonGroup>
-        <IconButton
-          onclick={() => {
-            addLorebook(loreSubmenu)
-          }}
-        >
-          <PlusIcon />
-        </IconButton>
-        <IconButton
-          onclick={() => {
-            exportLoreBook(submenu === 'character' ? 'global' : 'local')
-          }}
-        >
-          <DownloadIcon />
-        </IconButton>
-        <IconButton
-          data-file-picker
-          onclick={() => {
-            importLoreBook(submenu === 'character' ? 'global' : 'local')
-          }}
-        >
-          <UploadIcon />
-        </IconButton>
+        <IconButton onclick={() => addLorebook(currentLore)} icon={PlusIcon} />
+        <IconButton onclick={() => exportLoreBook(currentLore)} icon={DownloadIcon} />
+        <IconButton data-file-picker onclick={() => importLoreBook(loreScope)} icon={UploadIcon} />
       </IconButtonGroup>
       <IconButtonGroup className="ml-auto">
         {#if DBState.db.bulkEnabling}
           <IconButton
             title={bulkToggleLabel}
-            aria-label={bulkToggleLabel}
             aria-pressed={allLoreAlwaysActive}
             disabled={currentLoreEntries.length === 0}
             onclick={toggleCurrentLoreAlwaysActive}
@@ -182,13 +135,9 @@
         {/if}
         <IconButton
           title={language.newFolder}
-          aria-label={language.newFolder}
-          onclick={() => {
-            addLorebookFolder(loreSubmenu)
-          }}
-        >
-          <FolderPlusIcon />
-        </IconButton>
+          onclick={() => addLorebook(currentLore, 'folder')}
+          icon={FolderPlusIcon}
+        />
         <RemoveAllButton
           value={currentLore}
           target={`${submenu === 'character' ? language.character : language.Chat} ${language.loreBook}`}

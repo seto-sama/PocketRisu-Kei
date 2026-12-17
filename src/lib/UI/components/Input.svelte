@@ -38,7 +38,6 @@
     ariaAutocomplete?: 'none' | 'inline' | 'list' | 'both'
     ariaActiveDescendant?: string
   }
-
   let {
     ref = $bindable(null),
     value = $bindable(),
@@ -67,18 +66,15 @@
     ariaActiveDescendant,
     ...rest
   }: Props = $props()
-
   let draftValue = $state(untrack(() => value ?? ''))
   let dirty = $state(false)
   let composing = $state(false)
-
   const sizeClasses = {
     sm: 'h-8 min-h-8 text-sm',
     md: 'h-10 min-h-10 text-base',
     lg: 'h-11 min-h-11 text-base',
     xl: 'h-12 min-h-12 text-lg',
   }
-
   const classes = $derived(
     cn(
       'risu-field-border min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
@@ -100,7 +96,6 @@
     value = nextValue
     oncommit(nextValue)
   }
-
   const writer = createDebouncedDraftWriter<string>(
     nextValue => {
       if (!composing) commit(nextValue)
@@ -165,12 +160,10 @@
       },
     })
   }
-
   $effect(() => {
     const externalValue = value ?? ''
     if (!dirty && externalValue !== draftValue) draftValue = externalValue
   })
-
   onDestroy(() => {
     if (dirty) commit()
     else writer.cancel()

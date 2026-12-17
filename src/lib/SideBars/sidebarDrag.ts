@@ -6,7 +6,6 @@ export const SIDEBAR_SORTABLE_GROUP = 'sidebar-characters'
 export const SIDEBAR_ROOT_ITEM_SIZE = 56
 export const SIDEBAR_FOLDER_ITEM_SIZE = 48
 export const SIDEBAR_DEFAULT_FOLDER_NAME = 'New Folder'
-
 const ITEM_SELECTOR = ':scope > [data-sidebar-order-key]'
 const LIST_SELECTOR = '[data-risu-sortable-list]'
 const DRAG_SIZE_PROPERTY = '--sidebar-drag-size'
@@ -16,13 +15,8 @@ const DROP_EDGE_RATIO = INVERTED_SWAP_THRESHOLD / 2
 const DRAG_SIZE_DURATION = 120
 const REORDER_DURATION = 150
 const POSITION_EPSILON = 0.001
-
 export type SidebarOrder = Array<string | folder>
-export type SidebarDropTarget = {
-  kind: 'merge' | 'folder'
-  id: string
-}
-
+export type SidebarDropTarget = { kind: 'merge' | 'folder'; id: string }
 type PointerPosition = { clientX: number; clientY: number }
 type SortableEventWithPointer = SortableEvent & { originalEvent?: Event }
 type ElementPosition = { left: number; top: number }
@@ -55,12 +49,10 @@ export function findSidebarDropTarget(
 ): SidebarDropTarget | null {
   const pointer = validPointer(clientX, clientY)
   if (!container || !sourceId || !pointer) return null
-
   for (const child of directSortableItems(container)) {
     const targetId = child.dataset.sidebarOrderKey
     const targetKind = child.dataset.sidebarKind
     if (!targetId || targetId === sourceId || (targetKind !== 'character' && targetKind !== 'folder')) continue
-
     const target = child.querySelector<HTMLElement>('.avatar') ?? child
     const rect = target.getBoundingClientRect()
     const withinHorizontalBounds = pointer.clientX >= rect.left && pointer.clientX <= rect.right
@@ -71,7 +63,6 @@ export function findSidebarDropTarget(
       return { kind: targetKind === 'character' ? 'merge' : 'folder', id: targetId }
     }
   }
-
   return null
 }
 
@@ -103,7 +94,6 @@ export function readSidebarOrderFromDom(
   )
   const nextOrder: SidebarOrder = []
   const seenCharacterIds = new Set<string>()
-
   for (const element of directSortableItems(root)) {
     const key = element.dataset.sidebarOrderKey
     if (!key) continue
@@ -115,7 +105,6 @@ export function readSidebarOrderFromDom(
       }
       continue
     }
-
     const folderContainer = Array.from(element.querySelectorAll<HTMLElement>(LIST_SELECTOR)).find(
       list => list.dataset.sortableContainerKey === key,
     )
@@ -134,7 +123,6 @@ export function readSidebarOrderFromDom(
       ),
     })
   }
-
   return preserveHiddenSlots(currentOrder, nextOrder, entry => typeof entry === 'string' && hiddenIds.has(entry))
 }
 
@@ -165,14 +153,12 @@ export function applySidebarDrop(
   createFolder: () => Pick<folder, 'id' | 'name' | 'color'>,
 ): SidebarOrder | null {
   if (!target || !sourceId || sourceId === target.id) return null
-
   if (target.kind === 'merge') {
     const targetIsRootCharacter = currentOrder.includes(target.id)
     const sourceExists =
       currentOrder.includes(sourceId) ||
       currentOrder.some(item => typeof item !== 'string' && item.data.includes(sourceId))
     if (!targetIsRootCharacter || !sourceExists) return null
-
     const nextOrder = cloneSidebarOrder(currentOrder)
     removeCharacter(nextOrder, sourceId)
     const targetIndex = nextOrder.indexOf(target.id)
@@ -183,7 +169,6 @@ export function applySidebarDrop(
     }
     return nextOrder
   }
-
   const targetExists = currentOrder.some(item => typeof item !== 'string' && item.id === target.id)
   if (!targetExists) return null
   const nextOrder = cloneSidebarOrder(currentOrder)
@@ -193,7 +178,6 @@ export function applySidebarDrop(
   targetFolder.data.push(sourceId)
   return nextOrder
 }
-
 interface SidebarDragControllerOptions {
   root: () => HTMLElement | undefined
   onTargetChange: (target: SidebarDropTarget | null) => void
@@ -246,7 +230,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
       if (renderedSize !== null) writeDragSize(renderedSize, item)
       return
     }
-
     if (dragSizeFrame) cancelAnimationFrame(dragSizeFrame)
     dragSizeFrame = 0
     const startSize = renderedSize ?? size
@@ -255,7 +238,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
       writeDragSize(size, item)
       return
     }
-
     const startedAt = performance.now()
     const animate = (now: number) => {
       const progress = Math.min(1, (now - startedAt) / DRAG_SIZE_DURATION)
@@ -317,7 +299,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
     })
     reorderRects.clear()
     if (!movements.length) return
-
     for (const { element, x, y } of movements) {
       reorderElements.set(element, {
         position: element.style.getPropertyValue('position'),
@@ -330,7 +311,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
       element.style.setProperty('left', `${x}px`)
       element.style.setProperty('top', `${y}px`)
     }
-
     const startedAt = performance.now()
     const animate = (now: number) => {
       const progress = Math.min(1, (now - startedAt) / REORDER_DURATION)
@@ -405,7 +385,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
     updateDragSize(event.to === root() ? SIDEBAR_ROOT_ITEM_SIZE : SIDEBAR_FOLDER_ITEM_SIZE)
     animateReorder()
   }
-
   const sortableOptions = {
     direction: 'vertical',
     animation: 0,
@@ -418,7 +397,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
     onMove: move,
     onChange: change,
   } satisfies Partial<Options>
-
   return {
     sortableOptions,
     start(draggedId: string, event: SortableEvent) {

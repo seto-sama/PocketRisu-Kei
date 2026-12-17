@@ -19,7 +19,6 @@
     class?: string
     bodyClass?: string
   }
-
   let {
     name = '',
     variant = 'card',
@@ -31,11 +30,9 @@
     class: className = '',
     bodyClass = '',
   }: Props = $props()
-
   const wrapperClass = $derived(
     variant === 'card' ? 'border border-darkborderc rounded-md overflow-hidden' : 'flex flex-col',
   )
-
   const bodyInnerClass = $derived(
     variant === 'card'
       ? 'border-t border-darkborderc p-2'
@@ -43,7 +40,6 @@
         ? 'ml-3 pl-3 border-l border-darkborderc py-1'
         : '',
   )
-
   const triggerBase =
     'h-10 inline-flex items-center gap-2 border border-transparent text-base font-medium text-left ' +
     'disabled:opacity-50 disabled:pointer-events-none'

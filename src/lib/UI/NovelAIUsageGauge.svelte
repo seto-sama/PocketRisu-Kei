@@ -4,17 +4,8 @@
   import { globalFetch } from 'src/ts/globalApi.svelte'
   import { getApiKey } from 'src/ts/preset/apiKeyPool'
   import type { ImageGenerationPresetSettings } from 'src/ts/imageGeneration/presets'
-
-  let {
-    settings,
-    open,
-    generating,
-  }: {
-    settings: ImageGenerationPresetSettings
-    open: boolean
-    generating: boolean
-  } = $props()
-
+  let { settings, open, generating }: { settings: ImageGenerationPresetSettings; open: boolean; generating: boolean } =
+    $props()
   let percent = $state<number | null>(null)
   let fullAt = $state<number | null>(null)
   let anlas = $state<{ subscription: number; paid: number } | null>(null)
@@ -40,7 +31,6 @@
   })
   const apiKey = $derived((getApiKey(settings.imageApiKeyRefs?.novelai)?.key ?? settings.NAIApiKey).trim())
   const fill = $derived(Math.min(100, Math.max(0, percent ?? 0)))
-
   $effect(() => {
     const key = apiKey
     const provider = settings.sdProvider

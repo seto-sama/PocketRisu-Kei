@@ -2,7 +2,6 @@
   import type { Component } from 'svelte'
   import { cn } from 'src/lib/utils'
   import Tooltip from './Tooltip.svelte'
-
   let {
     label,
     icon: Icon,

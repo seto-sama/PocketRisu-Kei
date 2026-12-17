@@ -17,7 +17,6 @@
     type RevenantChatTranslationRecoveryScope,
   } from 'src/ts/process/revenant/recovery'
   import { findGenerationTargetMessageIndex, isGenerationOwnedMessage } from 'src/ts/process/revenant/chatGeneration'
-
   let {
     messages,
     messageIndexOffset = 0,
@@ -56,14 +55,12 @@
     getScrollController?: () => ChatScrollController | null
     hasNewUnreadMessage?: boolean
   } = $props()
-
   let chatBody: HTMLDivElement
   type ChatRenderEntry = {
     key: string
     props: ComponentProps<typeof Chat>
     inputs: Readonly<Record<string, unknown>>
   }
-
   const renderEntryCache = new Map<string, ChatRenderEntry>()
   const fallbackMessageKeys = new WeakMap<Message, string>()
   const noop = () => {}
@@ -86,7 +83,6 @@
     }
     return `${chatRoomId}:${fallbackKey}`
   }
-
   const getChatRenderEntries = (): ChatRenderEntry[] => {
     const entries: ChatRenderEntry[] = []
     const visibleKeys = new Set<string>()
@@ -100,19 +96,15 @@
     const totalLength = messageIndexOffset + messages.length
     // Previews render without the chat's variables, so they get their own render cache entries.
     const preview = messageIndexOffset > 0
-
     const localRerollIdx = findGenerationTargetMessageIndex(messages)
     const lastRealCharIdx = localRerollIdx < 0 ? localRerollIdx : messageIndexOffset + localRerollIdx
-
     if (chatFoldedStateMessageIndex.index !== -1 && messageIndexOffset === 0) {
       loadStart = Math.max(0, chatFoldedStateMessageIndex.index - loadPages)
       loadEnd = chatFoldedStateMessageIndex.index
     }
-
     const showPreviousChatSwipeButtons = DBState.db.showPreviousChatSwipeButtons
     // Changes outside the reactive database proxy require explicit invalidation.
     void renderRevision.messages
-
     for (let i = loadStart; i <= loadEnd; i++) {
       if (i >= messages.length) break
       const message = messages[i]
@@ -246,11 +238,9 @@
       renderEntryCache.set(key, entry)
       entries.push(entry)
     }
-
     for (const key of renderEntryCache.keys()) {
       if (!visibleKeys.has(key)) renderEntryCache.delete(key)
     }
-
     return entries
   }
 
@@ -270,18 +260,14 @@
     if (!element || !chatScreen) return
     getScrollController()?.scrollToElement(element, { behavior: 'instant' })
   }
-
   export const scrollToLatestMessage = () => {
     if (!chatBody) return
     hasNewUnreadMessage = false
     scrollLatestIntoChatScreen()
   }
-
   let previousResponseSnapshot: ChatResponseSnapshot | null = null
-
   $effect(() => {
     void chatRenderEntries
-
     const roomKey = `${currentCharacter.chaId ?? ''}:${chatRoomId}`
     const lastMsg = messages[messages.length - 1]
     const snapshot: ChatResponseSnapshot = {
@@ -293,7 +279,6 @@
       isResponding: roomIsResponding || lastMsg?.isRecovering === true,
     }
     const newMessageButtonEnabled = DBState.db.newMessageButtonStyle !== 'off'
-
     if (!newMessageButtonEnabled) hasNewUnreadMessage = false
 
     // Wait for completion so history readers are not pulled into a partial response.
@@ -314,9 +299,7 @@
       if (completedResponseAction === 'scroll') {
         hasNewUnreadMessage = false
         scrollLatestIntoChatScreen()
-      } else if (completedResponseAction === 'notify') {
-        hasNewUnreadMessage = true
-      }
+      } else if (completedResponseAction === 'notify') hasNewUnreadMessage = true
     }
     previousResponseSnapshot = snapshot
   })

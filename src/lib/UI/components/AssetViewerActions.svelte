@@ -9,20 +9,25 @@
     onDownload?: () => void | Promise<void>
     onDelete?: () => void | Promise<void>
   }
-
   let { onCopy, onDownload, onDelete }: Props = $props()
   const runAction = createSingleFlightRunner('AssetViewerAction')
 </script>
 
 {#if onCopy}
-  <IconButton onclick={() => runAction('copy', onCopy)} title={language.copy} className="text-maintext">
-    <CopyIcon />
-  </IconButton>
+  <IconButton
+    onclick={() => runAction('copy', onCopy)}
+    title={language.copy}
+    className="text-maintext"
+    icon={CopyIcon}
+  />
 {/if}
 {#if onDownload}
-  <IconButton onclick={() => runAction('download', onDownload)} title={language.download} className="text-maintext">
-    <DownloadIcon />
-  </IconButton>
+  <IconButton
+    onclick={() => runAction('download', onDownload)}
+    title={language.download}
+    className="text-maintext"
+    icon={DownloadIcon}
+  />
 {/if}
 {#if onDelete}
   <IconButton
@@ -30,7 +35,6 @@
     onclick={() => runAction('delete', onDelete)}
     title={language.delete}
     className="text-maintext"
-  >
-    <Trash2Icon />
-  </IconButton>
+    icon={Trash2Icon}
+  />
 {/if}

@@ -32,7 +32,6 @@
     onToggleResummaryMode: () => void
     onOpenCategoryManager: () => void
   }
-
   let {
     searchState = $bindable(),
     showImportantOnly,
@@ -103,9 +102,8 @@
         event.preventDefault()
         onToggleResummaryMode()
       })}
-    >
-      <StickyNotePlusIcon />
-    </IconButton>
+      icon={StickyNotePlusIcon}
+    />
 
     <IconButton className="hidden md:inline-flex" tabindex={-1} onclick={openGlobalSettings}>
       <SettingsIcon />

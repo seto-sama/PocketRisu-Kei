@@ -47,19 +47,15 @@ describe('PluginMemoryPrompt', () => {
     document.body.appendChild(target)
     component = mount(PluginMemoryPrompt, { target })
     await tick()
-
     const switches = document.querySelectorAll<HTMLButtonElement>('[data-slot="switch"]')
     expect(switches).toHaveLength(2)
     expect(switches[0].dataset.state).toBe('checked')
-
     switches[0].click()
     await tick()
     expect(switches[0].dataset.state).toBe('unchecked')
-
     const dialogButtons = document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
     dialogButtons[dialogButtons.length - 1].click()
     await tick()
-
     await expect(decision).resolves.toEqual({
       excludedPluginNames: ['large'],
       excludeUnclassified: false,

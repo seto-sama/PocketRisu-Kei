@@ -2,15 +2,7 @@
   import { language } from 'src/lang'
   import { formatRequestBody, formatResponseBody, getResponseBodyDetails } from 'src/ts/requestLogFormat'
   import type { FetchLog } from 'src/ts/requestLogStore'
-
-  let {
-    log,
-    className = '',
-  }: {
-    log: FetchLog
-    className?: string
-  } = $props()
-
+  let { log, className = '' }: { log: FetchLog; className?: string } = $props()
   const headers = $derived.by(() => {
     try {
       const parsed = JSON.parse(log.header)

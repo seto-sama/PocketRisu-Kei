@@ -22,7 +22,6 @@
     binding.aux.otherAx ??= ''
     return binding
   }
-
   const defaultBinding = ensureDefaultBinding()
   const separateAuxItems = [
     {
@@ -36,7 +35,6 @@
 
   async function overwriteChatBindings(scope: 'main' | 'sub') {
     if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return
-
     const source = $state.snapshot(ensureDefaultBinding())
     let count = 0
     try {

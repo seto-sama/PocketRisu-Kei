@@ -28,9 +28,7 @@
   import Select from '../../../UI/components/Select.svelte'
   import SelectOption from '../../../UI/components/SelectOption.svelte'
   import SortableList from '../../../UI/components/SortableList.svelte'
-
   const entries = $derived(sortApiKeys(Object.values(DBState.db.apiKeyPool ?? {})))
-
   const baseProviders = $derived.by(() => {
     const reg = getOfficialRegistry()
     return reg.registries?.[getOfficialRegistryId()]?.baseProviders ?? {}
@@ -52,7 +50,6 @@
     const normalized = normalizeApiKeyProvider(id) ?? id
     return allProviderOptions.find(p => p.id === normalized)?.name ?? normalized
   }
-
   let formOpen = $state(false)
   let editId = $state<string | null>(null)
   let fName = $state('')
@@ -192,9 +189,7 @@
       onclick={openAdd}
       disabled={formOpen && editId === null}
       title={language.apiKeyAdd}
-      aria-label={language.apiKeyAdd}
-    >
-      <PlusIcon />
-    </IconButton>
+      icon={PlusIcon}
+    />
   </IconButtonGroup>
 </ActionBar>

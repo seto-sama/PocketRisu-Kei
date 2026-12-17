@@ -8,12 +8,10 @@
     devTool: boolean
     onDevToolChange: (active: boolean) => void
   }
-
   let { devTool, onDevToolChange }: Props = $props()
   const character = $derived(DBState.db.characters[selIdState.selId])
   const canEdit = $derived(character?.type !== 'character' || character.license !== 'private')
   const isCharacter = $derived(character?.type === 'character')
-
   const tabs = $derived([
     ...(canEdit
       ? [

@@ -12,7 +12,6 @@
     className?: string
     children?: Snippet
   }
-
   let {
     variant = 'default',
     size = 'default',
@@ -25,13 +24,11 @@
     children,
     ...rest
   }: Props = $props()
-
   const base =
     'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-base font-medium shrink-0 ' +
     'transition-colors select-none ' +
     'disabled:opacity-50 disabled:pointer-events-none ' +
     '[&_svg]:shrink-0 [&_svg]:pointer-events-none'
-
   const variantClasses: Record<ButtonVariant, string> = {
     default: 'bg-button text-maintext border border-darkborderc hover:bg-selected',
     outline: 'bg-transparent text-maintext border border-darkborderc risu-interactive-surface',
@@ -44,7 +41,6 @@
     primary: 'bg-primary text-on-primary border border-transparent risu-interactive-primary',
     link: 'bg-transparent text-subtext border border-transparent underline-offset-4 hover:underline',
   }
-
   const sizeClasses: Record<ButtonSize, string> = {
     default: 'h-10 px-2.5 [&_svg]:size-[18px]',
     xs: 'h-7 px-2 text-xs gap-1 [&_svg]:size-3',
@@ -55,7 +51,6 @@
     'icon-sm': 'size-8 p-0 [&_svg]:size-4',
     'icon-lg': 'size-11 p-0 [&_svg]:size-5',
   }
-
   const classes = $derived(cn(base, variantClasses[variant], sizeClasses[size], className))
   const iconOnly = $derived(size.startsWith('icon'))
 </script>

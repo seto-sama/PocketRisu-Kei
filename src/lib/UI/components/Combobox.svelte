@@ -15,7 +15,6 @@
     disabled?: boolean
     oncommit?: (value: string) => void
   }
-
   let {
     value = $bindable(),
     options,
@@ -27,10 +26,8 @@
     disabled = false,
     oncommit = () => {},
   }: Props = $props()
-
   let open = $state(false)
   provideOverlayLayer(() => open)
-
   const uniqueOptions = $derived([...new Set(options.filter(Boolean))])
   const filteredOptions = $derived.by(() => {
     const query = String(value ?? '')
@@ -40,7 +37,6 @@
     return uniqueOptions.filter(option => option.toLowerCase().includes(query))
   })
   const items = $derived(uniqueOptions.map(option => ({ value: option, label: option })))
-
   const sizeClasses = {
     sm: 'h-8 min-h-8 px-2 text-sm',
     md: 'h-10 min-h-10 px-2.5 text-base',

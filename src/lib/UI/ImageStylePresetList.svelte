@@ -37,7 +37,6 @@
     compact?: boolean
     open?: boolean
   }
-
   let { compact = false, open = $bindable(false) }: Props = $props()
   let editorOpen = $state(false)
   let editingPresetId = $state('')
@@ -52,7 +51,6 @@
   let creationModuleId = $state('')
   let creationLorebookFolder = $state('')
   let creationPresetTagId = $state('')
-
   const rawPresets = $derived(listImageStylePresets(DBState.db))
   const presets = $derived(viewMode === 'tag' ? orderPresets(rawPresets, DBState.db.imageStylePresetOrder) : rawPresets)
   const presetTags = $derived(DBState.db.imageStylePresetTags ?? [])
@@ -90,7 +88,6 @@
     imageGenerationPresets.findIndex(preset => preset.id === editorImageGenerationPresetId),
   )
   const boundImageGenerationPreset = $derived(imageGenerationPresets[boundImageGenerationPresetIndex])
-
   onMount(() => {
     loadImageStylePresets(DBState.db)
   })
@@ -247,7 +244,6 @@
       if (result.changed) DBState.db.imageStylePresetOrder = result.items
       return
     }
-
     const selectedModule = selectedModuleTarget
     const sourcePreset = presets[sourceIndex]
     if (!selectedModule || sourcePreset.moduleId !== selectedModule.moduleId) return
@@ -287,14 +283,12 @@
       DBState.db.imageStylePresetTagBindings = next
       return
     }
-
     if (!groupId) return
     const target = parseModuleGroupId(groupId)
     const sourceModule = DBState.db.modules.find(item => item.id === preset.moduleId)
     const targetModule = target && DBState.db.modules.find(item => item.id === target.moduleId)
     const lorebook = sourceModule?.lorebook?.[preset.lorebookIndex]
     if (!target || !sourceModule || !targetModule || !lorebook) return
-
     const oldId = preset.id
     if (sourceModule.id === targetModule.id) {
       lorebook.folder = target.lorebookFolder
@@ -307,7 +301,6 @@
       targetModule.lorebook = appendPresetItem(targetModule.lorebook, lorebook).items
     }
     DBState.db.modules = [...DBState.db.modules]
-
     const updatedId = getImageStylePresetId(targetModule, lorebook)
     if (updatedId === oldId) return
     if (DBState.db.imageStylePresetId === oldId) DBState.db.imageStylePresetId = updatedId
@@ -337,13 +330,11 @@
     const oldIndex = oldVisibleIds.indexOf(draggedId)
     const newIndex = nextVisibleIds.indexOf(draggedId)
     if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return undefined
-
     const nextItems = [...items]
     const sourceIndex = nextItems.findIndex(item => getId(item) === draggedId)
     if (sourceIndex < 0) return undefined
     const [draggedItem] = nextItems.splice(sourceIndex, 1)
     if (!draggedItem) return undefined
-
     const neighborId = newIndex > oldIndex ? nextVisibleIds[newIndex - 1] : nextVisibleIds[newIndex + 1]
     const neighborIndex = nextItems.findIndex(item => getId(item) === neighborId)
     const insertionIndex =
@@ -376,7 +367,6 @@
     if (!dragged?.lorebookFolder) return
     const module = DBState.db.modules.find(item => item.id === dragged.moduleId)
     if (!module?.lorebook) return
-
     const oldFolderIds = moduleGroups
       .map(group => group.id)
       .filter(id => {
@@ -463,10 +453,8 @@
         size="default"
         onclick={switchViewMode}
         title={viewMode === 'tag' ? language.imageStylePresetModuleView : language.imageStylePresetTagView}
-        aria-label={viewMode === 'tag' ? language.imageStylePresetModuleView : language.imageStylePresetTagView}
-      >
-        <ArrowLeftRightIcon />
-      </IconButton>
+        icon={ArrowLeftRightIcon}
+      />
     {/snippet}
     {#snippet itemContent(index)}
       {const item = $derived(presets[index])}

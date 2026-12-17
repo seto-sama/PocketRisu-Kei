@@ -62,7 +62,6 @@
     dirty: boolean
     toggle?: PreviewToggleDefinition
   }
-
   let busy = $state(false)
   let wordWrap = $state(true)
   let previewing = $state(false)
@@ -97,11 +96,9 @@
     popUpEditorStore.value = value
     commitController.update(value, popUpEditorStore.commitMode)
   }
-
   const previewSearchMatches = $derived.by(() => {
     const query = previewSearchQuery.toLocaleLowerCase()
     if (!query) return [] as { from: number; to: number }[]
-
     const text = previewText.toLocaleLowerCase()
     const matches: { from: number; to: number }[] = []
     let from = 0
@@ -113,10 +110,8 @@
     }
     return matches
   })
-
   const previewSearchChunks = $derived.by(() => {
     if (previewSearchMatches.length === 0) return [{ text: previewText }]
-
     const chunks: { text: string; matchIndex?: number }[] = []
     let from = 0
     for (const [matchIndex, match] of previewSearchMatches.entries()) {
@@ -127,7 +122,6 @@
     if (from < previewText.length) chunks.push({ text: previewText.slice(from) })
     return chunks
   })
-
   $effect(() => {
     const count = previewSearchMatches.length
     if (count === 0) previewSearchIndex = 0
@@ -180,14 +174,11 @@
 
   async function requestSubmit() {
     if ((!popUpEditorStore.onCommit && !popUpEditorStore.onSubmit) || busy) return
-
     busy = true
     try {
       let canClose = await commitController.flush(popUpEditorStore.value, popUpEditorStore.commitMode)
       if (canClose === false) return
-      if (popUpEditorStore.onSubmit) {
-        canClose = await popUpEditorStore.onSubmit(popUpEditorStore.value)
-      }
+      if (popUpEditorStore.onSubmit) canClose = await popUpEditorStore.onSubmit(popUpEditorStore.value)
       if (canClose !== false) closeEditor()
     } finally {
       busy = false
@@ -317,7 +308,6 @@
       previewError = language.popupEditorPreviewError(message)
     }
   }
-
   const debouncedPreviewRenderer = createDebouncedDraftWriter<void>(() => renderPreview(), 150)
   onDestroy(debouncedPreviewRenderer.cancel)
 
@@ -342,7 +332,6 @@
       previewing = false
       return
     }
-
     debouncedPreviewRenderer.cancel()
     previewing = true
     previewText = ''
@@ -436,9 +425,8 @@
         data-risu-help
         disabled={busy}
         onclick={() => (documentationOpen = true)}
-      >
-        <BookOpenIcon />
-      </IconButton>
+        icon={BookOpenIcon}
+      />
     {/if}
   {/snippet}
 
@@ -494,27 +482,21 @@
                 <IconButton
                   className="text-maintext"
                   title={language.popupEditorPreviousMatch}
-                  aria-label={language.popupEditorPreviousMatch}
                   onclick={() => movePreviewSearchMatch(-1)}
-                >
-                  <ChevronUpIcon />
-                </IconButton>
+                  icon={ChevronUpIcon}
+                />
                 <IconButton
                   className="text-maintext"
                   title={language.popupEditorNextMatch}
-                  aria-label={language.popupEditorNextMatch}
                   onclick={() => movePreviewSearchMatch(1)}
-                >
-                  <ChevronDownIcon />
-                </IconButton>
+                  icon={ChevronDownIcon}
+                />
                 <IconButton
                   className="text-maintext"
                   title={language.close}
-                  aria-label={language.close}
                   onclick={closePreviewSearch}
-                >
-                  <XIcon />
-                </IconButton>
+                  icon={XIcon}
+                />
               </IconButtonGroup>
             </div>
           {/if}

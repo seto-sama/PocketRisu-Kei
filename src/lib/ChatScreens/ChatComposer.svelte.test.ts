@@ -70,7 +70,6 @@ it('attaches pasted images only to the room where the paste began', async () => 
   clipboardData.items.add(new File(['test'], 'example.png', { type: 'image/png' }))
   const paste = () =>
     input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true, bubbles: true }))
-
   let finish!: () => void
   vi.mocked(postChatFile)
     .mockImplementationOnce(async () => {
@@ -80,7 +79,6 @@ it('attaches pasted images only to the room where the paste began', async () => 
       return [{ type: 'asset', data: 'delayed-image' }]
     })
     .mockResolvedValueOnce([{ type: 'asset', data: 'current-image' }])
-
   paste()
   await expect.poll(() => finish).toBeTypeOf('function')
   props.currentChatSlot = { id: 'second', message: [] } as Chat

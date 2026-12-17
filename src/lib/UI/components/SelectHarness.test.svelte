@@ -1,7 +1,6 @@
 <script lang="ts">
   import Select from './Select.svelte'
   import SelectOption from './SelectOption.svelte'
-
   let { disabled = false }: { disabled?: boolean } = $props()
   let value = $state('first')
   let changes = $state(0)

@@ -20,10 +20,7 @@ const INTERACTIVE_ELEMENT_SELECTOR = [
 
 export function isEventFromInteractiveChild(event: Event): boolean {
   const { currentTarget, target } = event
-  if (!(currentTarget instanceof Element) || !(target instanceof Element) || target === currentTarget) {
-    return false
-  }
-
+  if (!(currentTarget instanceof Element) || !(target instanceof Element) || target === currentTarget) return false
   const interactiveElement = target.closest(INTERACTIVE_ELEMENT_SELECTOR)
   return (
     interactiveElement !== null && interactiveElement !== currentTarget && currentTarget.contains(interactiveElement)
@@ -54,7 +51,6 @@ export function focusAdjacentRow(
   ;(controls(next)[column] ?? next).focus()
   return next
 }
-
 export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, 'child'> : T
 export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, 'children'> : T
 export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import RequestLogsPanel from './RequestLogsPanel.svelte'
 import {
   clearFetchLogs,
@@ -29,12 +30,7 @@ vi.mock('src/ts/alert.svelte', () => ({
   notifySuccess: vi.fn(),
 }))
 
-const mounted: ReturnType<typeof mount>[] = []
-const defaultStorage = {
-  currentBytes: 2 * 1024 ** 2,
-  maxBytes: 256 * 1024 ** 2,
-  minBytes: 1024 ** 2,
-}
+const defaultStorage = { currentBytes: 2 * 1024 ** 2, maxBytes: 256 * 1024 ** 2, minBytes: 1024 ** 2 }
 const page: FetchLogPage = {
   content: [
     {
@@ -61,15 +57,11 @@ beforeEach(() => {
   vi.mocked(deleteServerFetchLog).mockReset()
 })
 
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.innerHTML = ''
-})
+afterEach(cleanupMounted)
 
 async function renderPanel() {
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  mounted.push(mount(RequestLogsPanel, { target }))
+  const target = createTarget()
+  mountTest(RequestLogsPanel, { target })
   await tick()
   return target
 }
@@ -83,7 +75,6 @@ async function search(target: HTMLElement, query: string) {
 
 const findRow = (target: HTMLElement, text: string) =>
   Array.from(target.querySelectorAll('button')).find(button => button.textContent?.includes(text))
-
 const hasRow = (target: HTMLElement, text: string) => !!findRow(target, text)
 
 async function clickAction(target: HTMLElement, label: string) {
@@ -103,14 +94,11 @@ describe('request log empty states', () => {
       response: '',
       payloadAvailable: false,
     } satisfies FetchLog)
-
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
     findRow(target, 'Visible model')!.click()
-
     await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc)
     expect(target.textContent).toContain('https://example.test/chat')
-
     await clickAction(target, language.delete)
     await expect.poll(() => hasRow(target, 'Visible model')).toBe(false)
     expect(deleteServerFetchLog).toHaveBeenCalledExactlyOnceWith(page.content[0].id)
@@ -123,11 +111,9 @@ describe('request log empty states', () => {
     )
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
-
     await search(target, ' unmatched-query ')
     await expect.poll(() => target.querySelector('[data-slot="empty-state"]')).not.toBeNull()
     expect(getServerFetchLogs).toHaveBeenLastCalledWith({ limit: 100, search: 'unmatched-query' })
-
     await search(target, '   ')
     await expect.poll(() => target.textContent).toContain('Visible model')
     expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
@@ -142,7 +128,6 @@ describe('request log empty states', () => {
     )
     const target = await renderPanel()
     expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
-
     rejectLoad(new Error('Test load failure'))
     await expect.poll(() => target.textContent).toContain('Test load failure')
     expect(target.querySelector('[data-slot="empty-state"]')).toBeNull()
@@ -161,14 +146,11 @@ describe('request log clearing', () => {
     vi.mocked(alertConfirmMulti).mockResolvedValue(0)
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
-
     await clickAction(target, language.deleteAll)
-
     await expect.poll(() => clearServerFetchLogs).toHaveBeenCalledWith('payload')
     expect(clearFetchLogs).not.toHaveBeenCalled()
     expect(getServerFetchLogs).toHaveBeenCalledOnce()
     finishClear()
-
     await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2)
     expect(clearFetchLogs).toHaveBeenCalledWith('payload')
     expect(target.textContent).toContain('Visible model')
@@ -181,9 +163,7 @@ describe('request log clearing', () => {
     vi.mocked(alertConfirmMulti).mockResolvedValue(1)
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
-
     await clickAction(target, language.deleteAll)
-
     await expect.poll(() => target.textContent).toContain(language.noRequestLogs)
     expect(getServerFetchLogs).toHaveBeenCalledTimes(2)
     expect(clearServerFetchLogs).toHaveBeenCalledWith('all')
@@ -195,11 +175,9 @@ describe('request log clearing', () => {
     vi.mocked(alertConfirmMulti).mockResolvedValue(-1)
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
-
     await clickAction(target, language.deleteAll)
     await expect.poll(() => alertConfirmMulti).toHaveBeenCalledOnce()
     await tick()
-
     expect(clearServerFetchLogs).not.toHaveBeenCalled()
     expect(alertConfirm).not.toHaveBeenCalled()
     expect(clearFetchLogs).not.toHaveBeenCalled()
@@ -213,11 +191,9 @@ describe('request log clearing', () => {
     vi.mocked(alertConfirm).mockResolvedValue(false)
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
-
     await clickAction(target, language.deleteAll)
     await expect.poll(() => alertConfirm).toHaveBeenCalledOnce()
     await tick()
-
     expect(clearServerFetchLogs).not.toHaveBeenCalled()
     expect(clearFetchLogs).not.toHaveBeenCalled()
     expect(getServerFetchLogs).toHaveBeenCalledOnce()
@@ -239,19 +215,15 @@ describe('request log clearing', () => {
     vi.mocked(getServerFetchLogs).mockResolvedValueOnce(page).mockResolvedValueOnce(page)
     vi.mocked(getServerFetchLogById).mockReturnValueOnce(oldDetail).mockResolvedValueOnce(evictedDetail)
     vi.mocked(alertConfirmMulti).mockResolvedValue(0)
-
     const target = await renderPanel()
     await expect.poll(() => target.textContent).toContain('Visible model')
     findRow(target, 'Visible model')!.click()
     await expect.poll(() => getServerFetchLogById).toHaveBeenCalledOnce()
-
     await clickAction(target, language.deleteAll)
     await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2)
-
     findRow(target, 'Visible model')!.click()
     await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc)
     expect(getServerFetchLogById).toHaveBeenCalledTimes(2)
-
     resolveOldDetail({
       ...page.content[0],
       body: 'old request payload',
@@ -261,7 +233,6 @@ describe('request log clearing', () => {
     })
     await oldDetail
     await tick()
-
     expect(target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc)
     expect(target.textContent).not.toContain('old request payload')
     expect(target.textContent).not.toContain('old response payload')
@@ -307,10 +278,8 @@ test('filters loaded request logs by result and provider-scoped model', async ()
       .dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
     await tick()
   }
-
   await choose(0, language.requestLogsResultSuccess)
   await expect.poll(() => hasRow(target, 'alpha-broken')).toBe(false)
-
   await choose(1, 'Alpha')
   await expect.poll(() => hasRow(target, 'beta-model')).toBe(false)
   expect(hasRow(target, 'alpha-model')).toBe(true)

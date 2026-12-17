@@ -34,7 +34,6 @@
   import Accordion from '../UI/components/Accordion.svelte'
   import { createDelta } from '../../../shared/guardedDelta.mjs'
   import { chooseSaveConflict, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
-
   let lastResult = $state('')
   let conflictPreviewOpen = $state(false)
 
@@ -330,7 +329,6 @@ function hello(): string {
     notifyError('이미지 생성 실패: 네트워크 오류')
     setResult('이미지 생성 시퀀스 종료 (notify 경로)')
   }
-
   let nestedDialogOpen = $state(false)
   let nestedItems = $state(['프리셋 A', '프리셋 B', '프리셋 C'])
 
@@ -374,7 +372,6 @@ function hello(): string {
   }
 
   // Gallery buttons are no-ops; widgets bind to local state.
-
   let galleryToggle1 = $state(false)
   let galleryToggle2 = $state(true)
   let galleryToggle3 = $state(false)
@@ -683,55 +680,21 @@ function hello(): string {
     {/snippet}
 
     <div class="grid grid-cols-2 gap-4">
-      <!-- 사이드바 폭 (280px) -->
-      <div class="flex flex-col gap-3">
-        <span class="text-xs text-subtext">사이드바 폭 (max-w-[280px])</span>
-        <div class="max-w-[280px] flex flex-col gap-3">
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">card</div>
-            <Accordion name="Sample" variant="card">
-              {@render sampleBody()}
-            </Accordion>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">plain</div>
-            <Accordion name="Sample" variant="plain">
-              {@render sampleBody()}
-            </Accordion>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">indent</div>
-            <Accordion name="Sample" variant="indent">
-              {@render sampleBody()}
-            </Accordion>
-          </div>
-        </div>
-      </div>
-
-      <!-- 풀폭 -->
-      <div class="flex flex-col gap-3">
-        <span class="text-xs text-subtext">풀폭</span>
+      {#each ['사이드바 폭 (max-w-[280px])', '풀폭'] as label, index (label)}
         <div class="flex flex-col gap-3">
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">card</div>
-            <Accordion name="Sample" variant="card">
-              {@render sampleBody()}
-            </Accordion>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">plain</div>
-            <Accordion name="Sample" variant="plain">
-              {@render sampleBody()}
-            </Accordion>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="text-xs text-subtext/70">indent</div>
-            <Accordion name="Sample" variant="indent">
-              {@render sampleBody()}
-            </Accordion>
+          <span class="text-xs text-subtext">{label}</span>
+          <div class="flex flex-col gap-3 {index === 0 ? 'max-w-[280px]' : ''}">
+            {#each ['card', 'plain', 'indent'] as const as variant (variant)}
+              <div class="flex flex-col gap-1">
+                <div class="text-xs text-subtext/70">{variant}</div>
+                <Accordion name="Sample" {variant}>
+                  {@render sampleBody()}
+                </Accordion>
+              </div>
+            {/each}
           </div>
         </div>
-      </div>
+      {/each}
     </div>
   </div>
 
@@ -749,7 +712,7 @@ function hello(): string {
   {/snippet}
 
   <div class="flex flex-col gap-2">
-    {#each nestedItems as item, i}
+    {#each nestedItems as item, i (i)}
       <div class="flex items-center gap-2 p-2 border border-darkborderc rounded-md">
         <span class="flex-1 text-maintext">{item}</span>
         <Button variant="outline" size="sm" onclick={() => renameNestedItem(i)}>이름 변경</Button>

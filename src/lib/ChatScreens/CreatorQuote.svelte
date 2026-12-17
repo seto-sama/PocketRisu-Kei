@@ -8,7 +8,6 @@
     onRemove: () => void
     quote: string
   }
-
   let { onRemove, quote }: Props = $props()
 </script>
 

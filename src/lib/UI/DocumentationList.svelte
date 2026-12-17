@@ -1,9 +1,5 @@
 <script lang="ts" module>
-  export type DocumentationListItem = {
-    name: string
-    description: string
-    aliases?: string[]
-  }
+  export type DocumentationListItem = { name: string; description: string; aliases?: string[] }
 </script>
 
 <script lang="ts">
@@ -17,10 +13,8 @@
     aliasesLabel: string
     emptyMessage: string
   }
-
   let { items, searchPlaceholder, aliasesLabel, emptyMessage }: Props = $props()
   let searchTerm = $state('')
-
   const filteredItems = $derived.by(() => {
     const query = searchTerm.trim().toLocaleLowerCase()
     if (!query) return items

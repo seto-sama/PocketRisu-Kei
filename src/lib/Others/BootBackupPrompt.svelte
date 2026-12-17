@@ -6,7 +6,6 @@
   import Button from '../UI/components/Button.svelte'
   import Alert from '../UI/components/Alert.svelte'
   import { TriangleAlertIcon } from '@lucide/svelte'
-
   const data = $derived(overlayState.bootBackupPrompt)
 
   // 90-94% → yellow warn, 95%+ → red crit. insufficient takes priority.

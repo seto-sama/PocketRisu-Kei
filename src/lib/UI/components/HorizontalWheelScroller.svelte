@@ -3,7 +3,6 @@
   import type { Attachment } from 'svelte/attachments'
   import { prefersReducedMotion } from 'svelte/motion'
   import type { HTMLAttributes } from 'svelte/elements'
-
   const DEFAULT_SMOOTHING_MS = 70
   const MAX_FRAME_GAP_MS = 64
   const DEFAULT_FRAME_MS = 16
@@ -19,7 +18,6 @@
     element?: HTMLDivElement
     children?: Snippet
   }
-
   let {
     enabled = true,
     multiplier = 1,
@@ -29,7 +27,6 @@
     children,
     ...rest
   }: Props = $props()
-
   const horizontalWheel =
     (enabled: boolean): Attachment<HTMLDivElement> =>
     node => {
@@ -63,7 +60,6 @@
           previousTimestamp = null
           return
         }
-
         const blend = 1 - Math.exp(-elapsed / Math.max(1, smoothingMs))
         node.scrollLeft += distance * blend
         lastAnimatedScrollLeft = node.scrollLeft
@@ -105,7 +101,6 @@
           stopAnimation()
           return
         }
-
         const delta = normalizeDelta(event)
         if (!delta) return
         const maxScrollLeft = Math.max(0, node.scrollWidth - node.clientWidth)
@@ -115,7 +110,6 @@
             ? baseTarget > 0 || node.scrollLeft > 0
             : baseTarget < maxScrollLeft || node.scrollLeft < maxScrollLeft
         if (!canScroll) return
-
         event.preventDefault()
         targetScrollLeft = Math.max(0, Math.min(maxScrollLeft, baseTarget + delta))
         if (prefersReducedMotion.current) {
@@ -124,11 +118,9 @@
         }
         if (animationFrame === null) animationFrame = requestAnimationFrame(animate)
       }
-
       node.addEventListener('wheel', handleWheel, { passive: false })
       node.addEventListener('pointerdown', handleDirectManipulation, { passive: true })
       node.addEventListener('scroll', handleScroll, { passive: true })
-
       return () => {
         stopAnimation()
         node.removeEventListener('wheel', handleWheel)

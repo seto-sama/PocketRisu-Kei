@@ -13,20 +13,15 @@
     className?: string
     contentClass?: string
   }
-
   let { value, markdown = false, showLanguageSelector = true, className = '', contentClass = '' }: Props = $props()
   let valueObject: { [code: string]: string } = $derived(parseMultilangString(value))
-
   let userLang = $derived(DBState.db.language)
-
   let defaultLang = $derived.by(() => {
     if (valueObject[userLang] !== undefined) return userLang
     if (valueObject['en'] !== undefined) return 'en'
     return 'xx'
   })
-
   let selectedLang = $derived(defaultLang)
-
   let sortedLangs = $derived.by(() => {
     const keys = Object.keys(valueObject)
     const prioritized = keys.find(k => k === userLang)

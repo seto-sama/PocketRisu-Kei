@@ -118,12 +118,10 @@ describe('sidebar folder settings', () => {
       makeChat('chat-c', 'f2'),
     ])
     mocks.DBState.db.characters = [character]
-
     openChatFolderMenu('char-a', 'f1')
     expect(folderSettingsTarget.chat).toEqual({ characterId: 'char-a', folderId: 'f1' })
     updateChatFolder('char-a', 'f1', { name: 'renamed', icon: 'star' })
     expect(character.chatFolders[0]).toEqual({ ...makeChatFolder('f1'), name: 'renamed', icon: 'star' })
-
     expect(deleteChatFolder('char-a', 'f1')).toBe(true)
     expect(character.chatFolders).toEqual([makeChatFolder('f2')])
     expect(character.chats.map(chat => chat.folderId)).toEqual([undefined, undefined, 'f2'])

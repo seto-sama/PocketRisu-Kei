@@ -1,7 +1,6 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import {
     ActivityIcon,
     BracesIcon,
@@ -25,17 +24,11 @@
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import type { FetchLog } from 'src/ts/requestLogStore'
   import { tokenize } from 'src/ts/tokenizer'
-
   let {
     open = $bindable(false),
     info,
     onOpenChange,
-  }: {
-    open?: boolean
-    info: AlertGenerationInfo | null
-    onOpenChange?: (open: boolean) => void
-  } = $props()
-
+  }: { open?: boolean; info: AlertGenerationInfo | null; onOpenChange?: (open: boolean) => void } = $props()
   let selectedTab = $state<RequestDiagnosticsTab>(requestDiagnosticsTabs.overview)
   let requestLog = $state<FetchLog | null>(null)
   let requestLogLoading = $state(false)
@@ -43,13 +36,11 @@
   let loadedRequestKey = $state('')
   let loadRevision = 0
   let wasOpen = false
-
   const tabs = $derived([
     { label: language.requestDiagnostics.overview, value: requestDiagnosticsTabs.overview },
     { label: language.requestDiagnostics.prompt, value: requestDiagnosticsTabs.prompt },
     { label: language.requestDiagnostics.requestLog, value: requestDiagnosticsTabs.requestLog },
   ])
-
   const message = $derived.by(() => {
     if (!info || info.idx < 0) return undefined
     const character = DBState.db.characters?.[selIdState.selId]
@@ -108,7 +99,6 @@
       return
     }
     if (!force && loadedRequestKey === requestKey) return
-
     const revision = ++loadRevision
     const key = requestKey
     requestLogLoading = true
@@ -127,11 +117,9 @@
       if (revision === loadRevision) requestLogLoading = false
     }
   }
-
   $effect(() => {
     if (open && selectedTab === requestDiagnosticsTabs.requestLog) void loadRequestLog()
   })
-
   $effect(() => {
     if (open && !wasOpen) {
       selectedTab = info?.initialTab ?? requestDiagnosticsTabs.overview

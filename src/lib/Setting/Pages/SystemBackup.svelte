@@ -58,7 +58,6 @@
     type Snapshot,
     type SnapshotLimits,
   } from 'src/ts/drive/backupSettings'
-
   const SNAPSHOT_PAGE_SIZE = 20
   const snapshotKinds = ['automatic', 'manual'] as const
   let allSnapshots = $state<Snapshot[]>([])
@@ -71,27 +70,23 @@
   let settingsReady = $state(false)
   let settingsError = $state<string | null>(null)
   const activeStreams = new Map<string, AbortController>()
-
   let pathInfo = $state<BackupPathInfo | null>(lastBackupSettings.directory ?? null)
   let pathDialogOpen = $state(false)
   let pathDraft = $state('')
   let pathDialogError = $state<string | null>(null)
   let pathDialogBusy = $state(false)
   let componentDestroyed = false
-
   let backupListEl = $state<ServerBackupList | undefined>(undefined)
   let backupSaving = $state(false)
   let manualSnapshotSaving = $state(false)
   let createNoteEditorOpen = $state(false)
   let createNoteTarget = $state<'snapshot' | 'server'>('snapshot')
-
   let limits = $state<SnapshotLimits | null>(lastBackupSettings.snapshots ?? null)
   let limitsDialogOpen = $state(false)
   let limitsDraftCount = $state('')
   let limitsDraftMB = $state('')
   let limitsDialogError = $state<string | null>(null)
   let limitsDialogBusy = $state(false)
-
   let bootReminder = $state(lastBackupSettings.bootReminder ?? false)
   let scheduleSaving = $state(false)
   let scheduleEnabled = $state(lastBackupSettings.schedule?.enabled ?? false)
@@ -124,7 +119,6 @@
       scheduleSnapshotDays = value
     },
   }
-
   const scheduleServerItem: SettingItem = {
     id: 'backup.schedule.server',
     type: 'number',
@@ -180,7 +174,6 @@
   let diskFree = $state<number | null>(null)
   let diskTotal = $state<number | null>(null)
   let estimatedBackupSize = $state<number | null>(null)
-
   const diskUsedPct = $derived(
     diskFree != null && diskTotal != null && diskTotal > 0 ? ((diskTotal - diskFree) / diskTotal) * 100 : null,
   )
@@ -442,9 +435,7 @@
     manualSnapshotSaving = true
     try {
       const result = await SaveManualSnapshot(note)
-      if (result) {
-        await Promise.all([loadSnapshots(), loadStats()])
-      }
+      if (result) await Promise.all([loadSnapshots(), loadStats()])
     } finally {
       manualSnapshotSaving = false
     }
@@ -481,9 +472,7 @@
     void loadSnapshots()
     void loadStats()
   }
-
   onMount(loadInitialData)
-
   onDestroy(() => {
     componentDestroyed = true
     for (const controller of activeStreams.values()) controller.abort()
@@ -658,19 +647,15 @@
                 />
                 <IconButton
                   title={language.backupSnapshotRestore}
-                  aria-label={language.backupSnapshotRestore}
                   onclick={() => restoreSnapshot(snap)}
-                >
-                  <RotateCcwIcon />
-                </IconButton>
+                  icon={RotateCcwIcon}
+                />
                 <IconButton
                   tone="destructive"
                   title={language.backupSnapshotDelete}
-                  aria-label={language.backupSnapshotDelete}
                   onclick={() => deleteSnapshot(snap)}
-                >
-                  <TrashIcon />
-                </IconButton>
+                  icon={TrashIcon}
+                />
               </IconButtonGroup>
             {/snippet}
           </SettingLayout>

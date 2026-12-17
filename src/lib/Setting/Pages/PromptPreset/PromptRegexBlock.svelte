@@ -10,7 +10,6 @@
   import IconButtonGroup from '../../../UI/components/IconButtonGroup.svelte'
   import ActionBar from '../../../UI/components/ActionBar.svelte'
   import RemoveAllButton from '../../../UI/components/RemoveAllButton.svelte'
-
   let search = $state('')
 
   function addRegex() {
@@ -30,15 +29,9 @@
 
 <ActionBar mode="footer">
   <IconButtonGroup>
-    <IconButton onclick={addRegex} aria-label={language.add}>
-      <PlusIcon />
-    </IconButton>
-    <IconButton onclick={() => exportRegex(DBState.db.presetRegex)} aria-label={language.export}>
-      <DownloadIcon />
-    </IconButton>
-    <IconButton onclick={importPresetRegex} data-file-picker aria-label={language.import}>
-      <UploadIcon />
-    </IconButton>
+    <IconButton onclick={addRegex} aria-label={language.add} icon={PlusIcon} />
+    <IconButton onclick={() => exportRegex(DBState.db.presetRegex)} aria-label={language.export} icon={DownloadIcon} />
+    <IconButton onclick={importPresetRegex} data-file-picker aria-label={language.import} icon={UploadIcon} />
   </IconButtonGroup>
   <RemoveAllButton value={DBState.db.presetRegex} target={language.presetRegexScript} />
 </ActionBar>

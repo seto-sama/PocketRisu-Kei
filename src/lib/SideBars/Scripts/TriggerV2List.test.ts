@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import TriggerV2List from './TriggerV2List.svelte'
 import type { triggerscript } from 'src/ts/process/triggerTypes'
 import { language } from 'src/lang'
@@ -14,12 +15,7 @@ vi.mock('src/ts/alert.svelte', async importOriginal => ({
   alertConfirm: vi.fn(async () => true),
 }))
 
-const mounted: ReturnType<typeof mount>[] = []
-
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.innerHTML = ''
-})
+afterEach(cleanupMounted)
 
 describe('Trigger V2 effect picker', () => {
   test('initializes an empty stored list and restores events after row deletion and bulk clear', async () => {
@@ -29,9 +25,8 @@ describe('Trigger V2 effect picker', () => {
       modules: [],
       characters: [{ chaId: 'synthetic-character', triggerscript: [], chats: [] }],
     } as never
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    mounted.push(mount(TriggerListHarness, { target }))
+    const target = createTarget()
+    mountTest(TriggerListHarness, { target })
     try {
       const triggers = () => DBState.db.characters[0].triggerscript
       const addButton = () =>
@@ -39,29 +34,24 @@ describe('Trigger V2 effect picker', () => {
       await expect.poll(() => triggers().length).toBe(1)
       expect(triggers()[0].effect[0].type).toBe('v2Header')
       expect(target.querySelector('[data-trigger-v2-index]')).toBeNull()
-
       addButton().click()
       await expect.poll(() => triggers().length).toBe(2)
       expect(target.querySelector('[data-trigger-v2-index="1"]')).toBeTruthy()
-
       target.querySelector<HTMLButtonElement>('[data-disclosure-action="delete"]')!.click()
       await expect.poll(() => triggers().length).toBe(1)
       expect(target.querySelector('[data-trigger-v2-index]')).toBeNull()
       expect(triggers()[0].effect[0].type).toBe('v2Header')
-
       addButton().click()
       await expect.poll(() => triggers().length).toBe(2)
       addButton().click()
       await expect.poll(() => triggers().length).toBe(3)
       const expected = JSON.parse(JSON.stringify(triggers())) as triggerscript[]
-
       const button = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.deleteAll}"]`)!
       button.click()
       await expect.poll(() => triggers().length).toBe(1)
       expect(triggers()[0].effect[0].type).toBe('v2Header')
       expect(target.querySelector('[data-trigger-v2-index]')).toBeNull()
       await expect.poll(() => button.disabled).toBe(true)
-
       expect(await undoLastAction()).toBe(true)
       expect(triggers()).toEqual(expected)
       await expect.poll(() => target.querySelectorAll('[data-trigger-v2-index]').length).toBe(2)
@@ -72,8 +62,7 @@ describe('Trigger V2 effect picker', () => {
   })
 
   test('renders every Lorebook V2 action in the action select', async () => {
-    const target = document.createElement('div')
-    document.body.appendChild(target)
+    const target = createTarget()
     const value: triggerscript[] = [
       {
         comment: '',
@@ -88,16 +77,13 @@ describe('Trigger V2 effect picker', () => {
         effect: [],
       },
     ]
-
-    mounted.push(mount(TriggerV2List, { target, props: { value } }))
+    mountTest(TriggerV2List, { target, props: { value } })
     await tick()
-
     const trigger = target.querySelector<HTMLElement>('[data-trigger-v2-index="1"]')
     trigger?.querySelector<HTMLElement>('[data-disclosure-toggle]')?.click()
     await tick()
     trigger?.querySelector<HTMLButtonElement>(`button[aria-label="${language.add}"]`)?.click()
     await tick()
-
     const categorySelect = Array.from(trigger?.querySelectorAll<HTMLSelectElement>('select') ?? []).find(select =>
       Array.from(select.options).some(option => option.textContent?.trim() === 'Lorebook V2'),
     )
@@ -111,7 +97,6 @@ describe('Trigger V2 effect picker', () => {
     expect(lorebookOption).toBeTruthy()
     lorebookOption!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
     await tick()
-
     const actionSelect = Array.from(trigger?.querySelectorAll<HTMLSelectElement>('select') ?? []).find(select =>
       Array.from(select.options).some(option => option.value === 'v2GetAllLorebooks'),
     )
@@ -129,8 +114,7 @@ describe('Trigger V2 effect picker', () => {
   })
 
   test('shows imported effect values in summaries as text, not HTML', async () => {
-    const target = document.createElement('div')
-    document.body.appendChild(target)
+    const target = createTarget()
     const payload = '<img src=x data-injected>'
     const value = [
       {
@@ -157,11 +141,10 @@ describe('Trigger V2 effect picker', () => {
         ],
       },
     ] as unknown as triggerscript[]
-    mounted.push(mount(TriggerV2List, { target, props: { value } }))
+    mountTest(TriggerV2List, { target, props: { value } })
     await tick()
     target.querySelector<HTMLElement>('[data-trigger-v2-index="1"] [data-disclosure-toggle]')!.click()
     await expect.poll(() => target.textContent).toContain(payload)
-
     expect(target.querySelector('[data-injected]')).toBeNull()
     expect(target.querySelector('img')).toBeNull()
   })

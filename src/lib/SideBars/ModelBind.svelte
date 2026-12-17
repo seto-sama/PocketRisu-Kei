@@ -1,7 +1,6 @@
 <script lang="ts">
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { language } from 'src/lang'
   import { ChevronDownIcon } from '@lucide/svelte'
   import { Collapsible } from 'bits-ui'
@@ -9,11 +8,9 @@
   import Switch from '../UI/components/Switch.svelte'
   import Button from '../UI/components/Button.svelte'
   import { emptyModelBinding } from 'src/ts/preset/types'
-
   let currentChat = $derived(
     DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
   )
-
   let auxExpanded = $state(false)
 
   // Svelte bindings reject undefined, so seed legacy chats and normalize each field.

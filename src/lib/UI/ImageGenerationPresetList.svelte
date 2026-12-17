@@ -21,9 +21,7 @@
     showConfigure?: boolean
     onConfigure?: () => void
   }
-
   let { compact = false, open = $bindable(false), showConfigure = false, onConfigure = () => {} }: Props = $props()
-
   let editorOpen = $state(false)
   let editingPresetId = $state('')
   let editorName = $state('')
@@ -79,7 +77,6 @@
     DBState.db.imageGenerationPresets = nextPresets
     editorOpen = false
   }
-
   $effect(() => {
     if (editorOpen) return
     editorSettings = undefined

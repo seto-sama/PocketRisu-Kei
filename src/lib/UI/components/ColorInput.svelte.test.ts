@@ -1,21 +1,16 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import ColorInput from './ColorInput.svelte'
 
-const mounted: unknown[] = []
-
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component as never)))
-  document.body.replaceChildren()
-})
+afterEach(cleanupMounted)
 
 async function openPicker(value: string) {
   const props = $state({ value, oninput: vi.fn(), onchange: vi.fn() })
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  mounted.push(mount(ColorInput, { target, props }))
+  const target = createTarget()
+  mountTest(ColorInput, { target, props })
   await tick()
   target.querySelector<HTMLButtonElement>('button')!.click()
   await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull()
@@ -44,7 +39,6 @@ describe('ColorInput', () => {
     const props = await openPicker('#FFAA00')
     await selectFormat('RGB')
     await selectFormat('HEX')
-
     expect(props.value).toBe('#FFAA00')
     expect(props.oninput).not.toHaveBeenCalled()
   })
@@ -56,9 +50,7 @@ describe('ColorInput', () => {
   ])('stores hex after editing a %s channel', async (format, label, channel, expected) => {
     const props = await openPicker('#ffaa00')
     await selectFormat(format)
-
     await commitChannel(label, channel)
-
     expect(props.value).toBe(expected)
   })
 
@@ -69,10 +61,8 @@ describe('ColorInput', () => {
     await commitChannel('Green', '20')
     expect(props.oninput).toHaveBeenCalledTimes(2)
     expect(props.onchange).not.toHaveBeenCalled()
-
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
-
     expect(props.onchange).toHaveBeenCalledTimes(1)
   })
 })

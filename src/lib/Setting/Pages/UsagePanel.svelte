@@ -20,7 +20,6 @@
   import HorizontalWheelScroller from '../../UI/components/HorizontalWheelScroller.svelte'
 
   type UsagePeriod = 'day' | 'week' | 'month' | 'custom'
-
   const LIST_LIMIT = 100
   const MAX_CHART_BUCKETS = 60
 
@@ -65,7 +64,6 @@
     reasoningTokens: number
     estimatedCostUsd: number
   }
-
   const emptyTotals = (): UsageTotals => ({
     requests: 0,
     promptTokens: 0,
@@ -76,7 +74,6 @@
     cacheCreationTokens: 0,
     reasoningTokens: 0,
   })
-
   let entries = $state<UsageEntry[]>([])
   let summaryEntries = $state<UsageSummaryEntry[]>([])
   let totalCount = $state(0)
@@ -123,7 +120,6 @@
     const date = new Date(timestamp)
     return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000)
   }
-
   const initialEnd = Date.now() + 60_000
   let rangeStart = $state(toDateTimeInput(localDaysAgo(initialEnd, 6)))
   let rangeEnd = $state(toDateTimeInput(initialEnd))
@@ -135,7 +131,6 @@
     rangeStart = toDateTimeInput(start)
     rangeEnd = toDateTimeInput(end)
   }
-
   const range = $derived.by(() => {
     const start = new Date(rangeStart).getTime()
     const end = new Date(rangeEnd).getTime()
@@ -144,14 +139,11 @@
       end: Number.isFinite(end) ? end : 0,
     }
   })
-
   const rangeEntries = $derived.by(() => {
     if (range.end < range.start) return []
     return entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
   })
-
   const displayedEntries = $derived(rangeEntries)
-
   const totals = $derived.by(() => {
     const result = emptyTotals()
     for (const entry of summaryEntries) {
@@ -166,7 +158,6 @@
     }
     return result
   })
-
   const chartBuckets = $derived.by(() => {
     const locale = getCurrentLocale()
     const duration = Math.max(0, range.end - range.start)
@@ -179,7 +170,6 @@
       ? Math.max(1, Math.ceil((range.end - bucketStart) / unitMs))
       : Math.ceil(dayCount / daysPerBucket)
     const buckets: UsageBucket[] = []
-
     for (let index = 0; index < count; index++) {
       const date = new Date(bucketStart)
       if (hourly) date.setTime(bucketStart + index * unitMs)
@@ -209,7 +199,6 @@
         estimatedCostUsd: 0,
       })
     }
-
     for (const entry of summaryEntries) {
       const index = hourly
         ? Math.floor((entry.timestamp - bucketStart) / unitMs)
@@ -223,7 +212,6 @@
     }
     return buckets
   })
-
   const chartTokenMax = $derived(
     Math.max(0, ...chartBuckets.map(bucket => bucket.promptTokens + bucket.completionTokens)),
   )
@@ -285,7 +273,6 @@
     const json = await response.json()
     return (json.content ?? []) as UsageSummaryEntry[]
   }
-
   let usageFetchGeneration = 0
 
   async function loadUsage(targetRange: { start: number; end: number }, query: string, refreshSummary = false) {
@@ -390,7 +377,6 @@
       notifyError(error)
     }
   }
-
   $effect(() => {
     const targetRange = { start: range.start, end: range.end }
     const query = entryQuery

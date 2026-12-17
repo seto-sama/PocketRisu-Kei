@@ -7,9 +7,7 @@
   import SelectOption from '../../../UI/components/SelectOption.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-
   let showLegacy = $state(false)
-
   const onSchemeInputChange = (e: Event) => {
     const name = (e.target as HTMLInputElement).value
     withPaletteUndo(() => changeColorScheme(name))
@@ -21,7 +19,6 @@
       scheme => !colorSchemes[scheme].legacy || showLegacy || scheme === DBState.db.colorSchemeName,
     ),
   )
-
   const optionLabel = (scheme: keyof typeof colorSchemes) => {
     const base = scheme === 'default' ? language.colorSchemeDefault : colorSchemes[scheme].label
     return !colorSchemes[scheme].legacy ? base : `${base} (legacy)`

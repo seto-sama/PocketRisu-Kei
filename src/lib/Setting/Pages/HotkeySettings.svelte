@@ -30,7 +30,6 @@
       return hotkey && isSupportedHotkey(hotkey) ? [hotkey] : []
     })
   }
-
   let toolbarHotkeys = $derived(orderedHotkeys(hotkeyActionGroups.toolbar))
   let menuHotkeys = $derived(orderedHotkeys(hotkeyActionGroups.menu))
   let featureHotkeys = $derived(orderedHotkeys(hotkeyActionGroups.features))
@@ -39,13 +38,11 @@
 
   // Lucide has no Windows logo, so the four-pane grid stands in for the Win key.
   const metaKey = isApplePlatform ? { icon: CommandIcon, label: 'Command' } : { icon: Grid2x2Icon, label: 'Win' }
-
   const tapGestures = [
     ['twoFingerTap', 'twoFingerTap'],
     ['threeFingerTap', 'threeFingerTap'],
     ['fourFingerTap', 'fourFingerTap'],
   ] as const satisfies readonly (readonly [keyof MobileGestures, keyof typeof language])[]
-
   const showMotionPermission = needsMotionPermission()
 
   async function allowMotion() {

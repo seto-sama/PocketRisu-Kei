@@ -27,9 +27,7 @@
     excludedPaths?: string[]
     onExcludedPathsChange?: (paths: string[]) => void
   }
-
   let { assets, onChange, showExclusionToggle = false, excludedPaths = [], onExcludedPathsChange }: Props = $props()
-
   const acceptedExtensions = [
     'png',
     'webp',
@@ -47,7 +45,6 @@
     'svg',
     'avif',
   ]
-
   const previewableImageExtensions = ['png', 'webp', 'jpeg', 'jpg', 'gif', 'svg', 'avif']
   const loadingAssetPaths = new Set<string>()
   const observedAssetPaths = new WeakMap<Element, string>()
@@ -59,7 +56,6 @@
   let deletingAsset = false
   const incrementalList = createIncrementalList({ pageSize: 40, rootMargin: '400px 0px' })
   const observePagingSentinel = incrementalList.observeSentinel
-
   const extensionOf = (asset: AdditionalAsset) => (asset[2] || asset[1].split('.').pop() || '').toLowerCase()
   let previewIndexes = $derived.by(() =>
     assets
@@ -76,15 +72,11 @@
   let currentAssetPaths = $derived(new Set(assets.map(asset => asset[1])))
 
   function loadAssetPreview(path: string) {
-    if (assetFilePaths[path] || loadingAssetPaths.has(path)) {
-      return
-    }
+    if (assetFilePaths[path] || loadingAssetPaths.has(path)) return
     loadingAssetPaths.add(path)
     void getFileSrc(path)
       .then(filePath => {
-        if (!destroyed && filePath && currentAssetPaths.has(path)) {
-          assetFilePaths[path] = filePath
-        }
+        if (!destroyed && filePath && currentAssetPaths.has(path)) assetFilePaths[path] = filePath
       })
       .finally(() => {
         loadingAssetPaths.delete(path)
@@ -92,34 +84,25 @@
   }
 
   function getAssetObserver() {
-    if (assetObserver || typeof IntersectionObserver === 'undefined') {
-      return assetObserver
-    }
+    if (assetObserver || typeof IntersectionObserver === 'undefined') return assetObserver
     assetObserver = new IntersectionObserver(
       entries => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) {
-            continue
-          }
+          if (!entry.isIntersecting) continue
           const path = observedAssetPaths.get(entry.target)
           assetObserver?.unobserve(entry.target)
-          if (path) {
-            loadAssetPreview(path)
-          }
+          if (path) loadAssetPreview(path)
         }
       },
       { rootMargin: '200px 0px' },
     )
     return assetObserver
   }
-
   const lazyLoadAssetPreview =
     (path: string, enabled: boolean): Attachment<HTMLElement> =>
     node => {
       observedAssetPaths.set(node, path)
-      if (!enabled || assetFilePaths[path]) {
-        return
-      }
+      if (!enabled || assetFilePaths[path]) return
       const observer = getAssetObserver()
       if (!observer) {
         loadAssetPreview(path)
@@ -128,29 +111,20 @@
       observer.observe(node)
       return () => observer.unobserve(node)
     }
-
   onDestroy(() => {
     destroyed = true
     assetObserver?.disconnect()
   })
-
   $effect(() => {
-    if (previewIndex >= assets.length) {
-      previewIndex = -1
-    }
+    if (previewIndex >= assets.length) previewIndex = -1
   })
-
   $effect(() => {
-    if (previewAsset) {
-      loadAssetPreview(previewAsset[1])
-    }
+    if (previewAsset) loadAssetPreview(previewAsset[1])
   })
 
   async function addAssets() {
     const files = await selectMultipleFile(acceptedExtensions)
-    if (!files) {
-      return
-    }
+    if (!files) return
     const added: AdditionalAsset[] = []
     for (const file of files) {
       const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
@@ -188,9 +162,7 @@
   }
 
   async function downloadPreview() {
-    if (!previewAsset) {
-      return
-    }
+    if (!previewAsset) return
     try {
       const name = previewAsset[0]
       const extension = previewAsset[2]
@@ -204,13 +176,9 @@
   }
 
   async function deleteAsset(index: number) {
-    if (deletingAsset) {
-      return
-    }
+    if (deletingAsset) return
     const asset = assets[index]
-    if (!asset) {
-      return
-    }
+    if (!asset) return
     deletingAsset = true
     try {
       const currentPreviewPosition = previewIndexes.indexOf(index)
@@ -218,29 +186,21 @@
         currentPreviewPosition >= 0
           ? (previewIndexes[currentPreviewPosition + 1] ?? previewIndexes[currentPreviewPosition - 1])
           : undefined
-
       const excluded = excludedPaths.includes(asset[1])
       const removed = await removeWithUndo(
         excluded ? [assets, excludedPaths] : [assets],
         () => {
           onChange(assets.filter((_, assetIndex) => assetIndex !== index))
-          if (excluded) {
-            onExcludedPathsChange?.(excludedPaths.filter(path => path !== asset[1]))
-          }
+          if (excluded) onExcludedPathsChange?.(excludedPaths.filter(path => path !== asset[1]))
         },
         language.assetDeleted,
         language.deleteConfirm(asset[0]),
       )
-      if (!removed) {
-        return
-      }
+      if (!removed) return
       delete assetImageDimensions[asset[1]]
-
       if (previewIndex === index) {
         previewIndex = neighborIndex === undefined ? -1 : neighborIndex > index ? neighborIndex - 1 : neighborIndex
-      } else if (previewIndex > index) {
-        previewIndex -= 1
-      }
+      } else if (previewIndex > index) previewIndex -= 1
     } finally {
       deletingAsset = false
     }
@@ -255,9 +215,7 @@
   }
 
   function goToPreviewNeighbor(offset: -1 | 1) {
-    if (previewPosition < 0 || previewIndexes.length < 2) {
-      return
-    }
+    if (previewPosition < 0 || previewIndexes.length < 2) return
     const nextPosition = (previewPosition + offset + previewIndexes.length) % previewIndexes.length
     previewIndex = previewIndexes[nextPosition]
   }
@@ -325,7 +283,7 @@
             {const exclusionLabel = $derived(
               excludedPaths.includes(asset[1]) ? language.assetPromptExcluded : language.assetPromptIncluded,
             )}
-            <IconButton onclick={() => toggleExcluded(asset[1])} title={exclusionLabel} aria-label={exclusionLabel}>
+            <IconButton onclick={() => toggleExcluded(asset[1])} title={exclusionLabel}>
               {#if excludedPaths.includes(asset[1])}
                 <ImageOffIcon />
               {:else}
@@ -346,9 +304,7 @@
 </div>
 <ActionBar mode="footer">
   <IconButtonGroup>
-    <IconButton onclick={addAssets} data-file-picker title={language.selectFile} aria-label={language.selectFile}>
-      <PlusIcon />
-    </IconButton>
+    <IconButton onclick={addAssets} data-file-picker title={language.selectFile} icon={PlusIcon} />
   </IconButtonGroup>
 </ActionBar>
 

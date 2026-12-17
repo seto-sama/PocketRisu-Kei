@@ -13,19 +13,10 @@
   import Switch from '../UI/components/Switch.svelte'
   import Alert from '../UI/components/Alert.svelte'
   import { TriangleAlertIcon } from '@lucide/svelte'
-
   const data = $derived(pluginMemoryState.prompt)
   let initializedPrompt = $state<PluginMemoryPromptData['resolve'] | null>(null)
-  let pluginSelections = $state<
-    Array<{
-      name: string
-      displayName: string
-      bytes: number
-      enabled: boolean
-    }>
-  >([])
+  let pluginSelections = $state<Array<{ name: string; displayName: string; bytes: number; enabled: boolean }>>([])
   let unclassifiedEnabled = $state(true)
-
   $effect.pre(() => {
     if (!data || initializedPrompt === data.resolve) return
     initializedPrompt = data.resolve
@@ -35,7 +26,6 @@
     }))
     unclassifiedEnabled = true
   })
-
   const enabledPluginNames = $derived(pluginSelections.filter(plugin => plugin.enabled).map(plugin => plugin.name))
   const includedBytes = $derived(
     data ? selectedPluginStorageBytes(data.stats, enabledPluginNames, unclassifiedEnabled) : 0,

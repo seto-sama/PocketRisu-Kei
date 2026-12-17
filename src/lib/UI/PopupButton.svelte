@@ -4,9 +4,7 @@
   import { language } from 'src/lang'
   import IconButton from './components/IconButton.svelte'
   import { isPopupMenuOpenFor, releasePopupMenu, togglePopupMenu } from './PopupMenuHost.svelte'
-
   let { children }: { children: Snippet } = $props()
-
   let anchor = $state<HTMLElement>()
   const open = $derived(isPopupMenuOpenFor(anchor))
 
@@ -14,7 +12,6 @@
     anchor = event.currentTarget
     togglePopupMenu(anchor, children)
   }
-
   onDestroy(() => releasePopupMenu(anchor))
 </script>
 
@@ -25,6 +22,5 @@
   aria-haspopup="menu"
   aria-expanded={open}
   onclick={toggle}
->
-  <MenuIcon />
-</IconButton>
+  icon={MenuIcon}
+/>

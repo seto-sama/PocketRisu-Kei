@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mount, tick, unmount, type ComponentProps } from 'svelte'
+import { tick, type ComponentProps } from 'svelte'
+import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import type { Database, loreBook } from 'src/ts/storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({ db: {} as Database, confirm: vi.fn() }))
@@ -20,8 +21,6 @@ import RemoveAllButton from './RemoveAllButton.svelte'
 import { canUndo, clearUndoHistory, undoLastAction } from 'src/ts/undo'
 import { deactivateLorebookEntries } from 'src/ts/lorebookLocalActivation'
 
-const mounted: ReturnType<typeof mount>[] = []
-
 beforeEach(() => {
   clearUndoHistory()
   mocks.confirm.mockReset()
@@ -29,15 +28,11 @@ beforeEach(() => {
   mocks.db = db
 })
 
-afterEach(async () => {
-  await Promise.all(mounted.splice(0).map(component => unmount(component)))
-  document.body.replaceChildren()
-})
+afterEach(cleanupMounted)
 
 async function render(props: ComponentProps<typeof RemoveAllButton>) {
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  mounted.push(mount(RemoveAllButton, { target, props }))
+  const target = createTarget()
+  mountTest(RemoveAllButton, { target, props })
   await tick()
   return target.querySelector('button')!
 }
@@ -61,14 +56,12 @@ it('confirms before clearing a stored list and restores only its owner with undo
     },
     target: 'Test scripts',
   })
-
   mocks.confirm.mockResolvedValueOnce(false)
   button.click()
   await tick()
   expect(owner.customscript).toHaveLength(2)
   expect(canUndo()).toBe(false)
   expect(mocks.confirm).toHaveBeenLastCalledWith(expect.stringContaining('Test scripts'))
-
   mocks.confirm.mockResolvedValueOnce(true)
   button.click()
   await expect.poll(() => owner.customscript.length).toBe(0)
@@ -113,7 +106,6 @@ it('clears lorebook folders and their linked chat entries together and restores 
       owner.globalLore.splice(0)
     },
   })
-
   mocks.confirm.mockResolvedValueOnce(true)
   button.click()
   await expect.poll(() => owner.globalLore.length).toBe(0)

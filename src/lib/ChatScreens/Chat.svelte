@@ -21,7 +21,6 @@
     EyeOffIcon,
   } from '@lucide/svelte'
   import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo'
-
   import { changeChatTo, foldChatToMessage } from 'src/ts/globalApi.svelte'
   import { DEFAULT_TEXT_SCREEN_COLOR } from 'src/ts/gui/textOutline'
   import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
@@ -33,7 +32,6 @@
   import { mdViewport } from 'src/ts/gui/breakpoints'
   import { devicePixelRatio } from 'svelte/reactivity/window'
   import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
-
   import { getUserIcon, getUserName, sleep } from 'src/ts/util'
   import { onMount, tick, untrack } from 'svelte'
   import { language } from '../../lang'
@@ -139,7 +137,6 @@
     isImageGeneration?: boolean
     isLastMessage?: boolean
   }
-
   let {
     message = '',
     name = '',
@@ -174,9 +171,7 @@
     isImageGeneration = false,
     isLastMessage = false,
   }: Props = $props()
-
   const selectedMessage = $derived(getCurrentChat()?.message?.[idx])
-
   let addingAsset = $state(false)
   let msgDisplay = $state('')
   let translated = $state(false)
@@ -207,11 +202,7 @@
   const showTranslationSource = $derived(
     translationSourceAvailable && (DBState.db.showTranslationWithSource === true) !== translationSourceScoped,
   )
-  let previousTranslationSource: {
-    identity: string
-    message: string
-    streaming: boolean
-  } | null = null
+  let previousTranslationSource: { identity: string; message: string; streaming: boolean } | null = null
   let preservedTranslationMessage: string | null = null
   const sharedTranslationPending = $derived(hasSharedTranslationTask(translationTaskKey))
 
@@ -222,20 +213,9 @@
     const targetMessage = chat?.message[idx]
     if (!targetMessage) return
     const cascadeCount = chat.message.length - idx
-
     const actions: (AlertAction & { id: 'swipe' | 'message' | 'cascade' })[] = []
-    if (totalPages > 1) {
-      actions.push({
-        id: 'swipe',
-        label: language.deleteRerollMessage,
-        variant: 'destructive',
-      })
-    }
-    actions.push({
-      id: 'message',
-      label: language.deleteMessageOnly,
-      variant: 'destructive',
-    })
+    if (totalPages > 1) actions.push({ id: 'swipe', label: language.deleteRerollMessage, variant: 'destructive' })
+    actions.push({ id: 'message', label: language.deleteMessageOnly, variant: 'destructive' })
     if (cascadeCount > 1) {
       actions.push({
         id: 'cascade',
@@ -373,12 +353,8 @@
 
   function handlePartialEditOriginalSave(event: Event) {
     event.preventDefault()
-    const { data, translation } = (
-      event as CustomEvent<{
-        data: string
-        translation?: { key: string; data: string }
-      }>
-    ).detail
+    const { data, translation } = (event as CustomEvent<{ data: string; translation?: { key: string; data: string } }>)
+      .detail
     if (DBState.db.translatorType !== 'llm') return commitOriginalEdit(data)
     return commitOriginalEdit(data, async display => {
       const [oldKey, newKey] = await Promise.all([getTranslationCacheKey(), getTranslationCacheKey(display)])
@@ -408,9 +384,7 @@
   }
 
   function getTranslationTarget(): RevenantChatMessageTranslationTarget | null {
-    if (translationRecoveryTarget !== undefined) {
-      return translationRecoveryTarget
-    }
+    if (translationRecoveryTarget !== undefined) return translationRecoveryTarget
     if (idx < 0) return null
     const message = selectedMessage
     if (!message) return null
@@ -421,7 +395,6 @@
       swipeId: message.swipeId ?? 0,
     }
   }
-
   const revenantTranslationRecovery = createRevenantChatTranslationRecovery({
     getTarget: getTranslationTarget,
     getScope: () => translationRecoveryScope,
@@ -458,10 +431,8 @@
     await setLLMCache(editor.key, editor.text, { undo: true })
     await closeEditor()
   }
-
   const translationBusy = $derived(translationPending || retranslate)
   const translationControlBusy = $derived(translationBusy || !revenantTranslationInspectionReady)
-
   const currentTextEditActive = $derived(editor !== null)
   const controlDisabled = $derived.by(() => ({
     translationToggle:
@@ -487,11 +458,9 @@
     ) {
       return
     }
-
     const sourceIdentity = translationSourceIdentity
     const { data: cached } = await readTranslation()
     if (sourceIdentity !== translationSourceIdentity || hasSharedTranslationTask(translationTaskKey)) return
-
     if (cached === null && revenantTranslationRecoverySnapshot.pending) return
 
     // Mobile suspension can delay DOM updates after cache writes.
@@ -511,7 +480,6 @@
     retranslate = false
     translationCacheOnly = false
   }
-
   $effect.pre(() => {
     const nextSource = {
       identity: translationSourceIdentity,
@@ -520,9 +488,7 @@
     }
     const previousSource = previousTranslationSource
     previousTranslationSource = nextSource
-    if (previousSource === null) {
-      return
-    }
+    if (previousSource === null) return
     const identityChanged = previousSource.identity !== nextSource.identity
     const settledMessageChanged =
       !previousSource.streaming && !nextSource.streaming && previousSource.message !== nextSource.message
@@ -654,7 +620,6 @@
       if (loading) alertClear()
     }
   }
-
   const blankMessage = $derived(
     isComment || (idx === -1 && !altGreeting && (message === '{{none}}' || message === '{{blank}}' || message === '')),
   )
@@ -679,7 +644,6 @@
         if (run === outputPreviewRun) msgDisplay = getDisplayMessage(preview)
       })
   })
-
   onMount(() =>
     subscribeTranslationResume(taskKeys => {
       void reconcileCompletedTranslation(taskKeys).catch(error => {
@@ -687,7 +651,6 @@
       })
     }),
   )
-
   $effect(() => {
     const root = partialEditRoot
     if (!root || (!DBState.db.enableBlockPartialEdit && !DBState.db.enableDragPartialEdit)) return
@@ -747,7 +710,6 @@
     const character = getCurrentCharacter()
     const chat = getCurrentChat()
     if (!key || !character?.chaId || !chat?.id) return
-
     const data: Record<string, FormDataEntryValue | FormDataEntryValue[]> = Object.create(null)
     for (const [name, value] of new FormData(form, event.submitter)) {
       if (Object.hasOwn(data, name)) {
@@ -763,25 +725,18 @@
 
   async function handleButtonTriggerWithin(event: UIEvent) {
     const currentChar = getCurrentCharacter()
-    if (!currentChar) {
-      return
-    }
+    if (!currentChar) return
     const characterId = currentChar.chaId
     const currentChat = getCurrentChat()
     const roomId = currentChat?.id
     if (!characterId || !roomId) return
-
     const target = event.target as HTMLElement
     const origin = target.closest('[risu-trigger], [risu-btn]')
-    if (!origin) {
-      return
-    }
-
+    if (!origin) return
     const triggerName = origin.getAttribute('risu-trigger')
     const triggerId = origin.getAttribute('risu-id')
     const btnEvent = origin.getAttribute('risu-btn')
     if (!triggerName && !btnEvent) return
-
     await applyInteraction(characterId, roomId, () =>
       triggerName
         ? runTrigger(currentChar, 'manual', {
@@ -791,7 +746,6 @@
           })
         : runLuaInteractionTrigger('button', currentChar, btnEvent, currentChat),
     )
-
     if (triggerName && triggerId) {
       setTimeout(() => {
         triggerRuntime.currentTriggerId = null

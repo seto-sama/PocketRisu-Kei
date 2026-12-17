@@ -16,7 +16,6 @@
     children?: Snippet
     className?: string
   }
-
   let {
     variant = 'list',
     spacing = 'divided',

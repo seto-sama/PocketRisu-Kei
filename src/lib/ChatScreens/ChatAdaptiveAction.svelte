@@ -11,7 +11,6 @@
     onclick?: () => void | Promise<void>
     children: Snippet
   }
-
   let { menu = false, tone = 'default', className = '', disabled = false, onclick, children }: Props = $props()
 </script>
 

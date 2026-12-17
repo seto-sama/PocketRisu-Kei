@@ -1,6 +1,5 @@
 <script lang="ts" module>
   export type ApiKeyInputMode = 'pool' | 'direct'
-
   export function getInitialApiKeyInputMode(selectedId: string | undefined, directValue: unknown): ApiKeyInputMode {
     if (selectedId) return 'pool'
     return typeof directValue === 'string' && directValue.length > 0 ? 'direct' : 'pool'
@@ -27,7 +26,6 @@
     showSaveDirect?: boolean
     onSaveDirect?: () => void
   }
-
   let {
     mode = $bindable(),
     entries,
@@ -39,7 +37,6 @@
     showSaveDirect = false,
     onSaveDirect = () => {},
   }: Props = $props()
-
   const danglingRef = $derived(!!selectedId && !entries.some(entry => entry.id === selectedId))
 
   function toggleMode() {

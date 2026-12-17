@@ -34,7 +34,6 @@
   import { risuChatParser } from 'src/ts/process/scripts'
   import { DBState } from 'src/ts/stores.svelte'
   import { getParsedGuiHtml } from './guiHtmlRenderCache'
-
   let {
     container,
     cbsConditions,
@@ -50,7 +49,6 @@
     iconButtons: Snippet
     genInfo: Snippet
   } = $props()
-
   const root = $derived.by(() => {
     try {
       return getParsedGuiHtml(risuChatParser(DBState.db.guiHTML ?? '', { cbsConditions }))
@@ -58,7 +56,6 @@
       return document.createElement('div')
     }
   })
-
   $effect(() => {
     const element = container
     if (!element || typeof IntersectionObserver === 'undefined') return

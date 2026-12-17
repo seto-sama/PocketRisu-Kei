@@ -1,7 +1,6 @@
 <script lang="ts">
   import { DBState, overlayState, selIdState } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-
   import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from 'src/ts/util'
   import { language } from 'src/lang'
   import type { PromptItem } from 'src/ts/process/prompt'
@@ -23,7 +22,6 @@
   import Textarea from '../UI/components/Textarea.svelte'
   import Input from '../UI/components/Input.svelte'
   import Tooltip from '../UI/components/Tooltip.svelte'
-
   let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
   let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
   let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
@@ -60,30 +58,19 @@
     saveTogglesToChat()
     notifySuccess(language.togglePinSaved)
   }
-
   const jailbreakToggleToken = '{{jbtoggled}}'
   const usesJailbreakToggle = (value?: string) => typeof value === 'string' && value.includes(jailbreakToggleToken)
   const templateUsesJailbreakToggle = (template: PromptItem[]) =>
     template.some(item => {
-      if (item.type === 'jailbreak') {
-        return true
-      }
-      if ('text' in item && usesJailbreakToggle(item.text)) {
-        return true
-      }
-      if ('innerFormat' in item && usesJailbreakToggle(item.innerFormat)) {
-        return true
-      }
-      if ('defaultText' in item && usesJailbreakToggle(item.defaultText)) {
-        return true
-      }
+      if (item.type === 'jailbreak') return true
+      if ('text' in item && usesJailbreakToggle(item.text)) return true
+      if ('innerFormat' in item && usesJailbreakToggle(item.innerFormat)) return true
+      if ('defaultText' in item && usesJailbreakToggle(item.defaultText)) return true
       return false
     })
-
   let hasJailbreakPrompt = $derived.by(() => {
     return templateUsesJailbreakToggle(DBState.db.promptTemplate)
   })
-
   const toggleRowClass = 'rounded-md gap-0 px-0'
   const dirtyToggleControlClass =
     '!border-danger/40 !bg-danger/20 hover:!bg-danger/30 [&_[data-icon-button]]:!text-danger [&_svg]:!text-danger'
@@ -91,7 +78,6 @@
   function toggleControlClass(key: string, baseClass = 'flex-1 min-w-32'): string {
     return dirtyToggleKeys.has(`toggle_${key}`) ? `${baseClass} ${dirtyToggleControlClass}` : baseClass
   }
-
   let groupedToggles = $derived.by(() => {
     let groupOpen = false
     return parsedToggles.reduce<sidebarToggle[]>((acc, toggle) => {

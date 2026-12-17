@@ -4,7 +4,6 @@
   import Button from '../../../UI/components/Button.svelte'
   import Accordion from '../../../UI/components/Accordion.svelte'
   import Help from 'src/lib/Others/Help.svelte'
-
   const characterSets = [
     'Latn',
     'Hani',
@@ -25,7 +24,6 @@
     'Grek',
     'Hebr',
   ]
-
   const characterSetsPreview: Record<string, string> = {
     Latn: 'ABC',
     Hani: '汉漢',

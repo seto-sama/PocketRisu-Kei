@@ -12,18 +12,12 @@
     contextMenu?: Snippet
     onContextMenuOpen?: () => void
   }
-
   let {
     tabs,
     selected = $bindable(0),
     className = '',
     control,
-  }: {
-    tabs: Tab[]
-    selected?: number
-    className?: string
-    control?: Snippet
-  } = $props()
+  }: { tabs: Tab[]; selected?: number; className?: string; control?: Snippet } = $props()
 </script>
 
 {#snippet tabContent(tab: Tab)}

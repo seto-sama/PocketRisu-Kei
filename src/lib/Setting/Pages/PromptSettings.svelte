@@ -5,7 +5,6 @@
   import PromptDataItem from 'src/lib/UI/PromptDataItem.svelte'
   import { tokenizePreset, type PromptItem } from 'src/ts/process/prompt'
   import { templateCheck, type TemplateWarning } from 'src/ts/process/templates/templateCheck'
-
   import { applyHypaPresetIntegration } from 'src/ts/storage/database.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { deletePromptBlockWithUndo } from 'src/ts/settingsUndo'
@@ -19,7 +18,6 @@
   import Alert from '../../UI/components/Alert.svelte'
   import SettingLayout from '../Wrappers/SettingLayout.svelte'
   import Help from '../../Others/Help.svelte'
-
   const warns: TemplateWarning[] = $derived(templateCheck(DBState.db))
   let tokens = $state(0)
   let rawTokens = $state(0)
@@ -124,7 +122,6 @@
   interface Props {
     subMenu?: number
   }
-
   let { subMenu = 0 }: Props = $props()
 
   async function executeTokenize(prest: PromptItem[], signal: AbortSignal) {
@@ -135,24 +132,19 @@
   }
 
   function warningText(warning: TemplateWarning): string {
-    if (warning.kind === 'missingChatEnd') {
-      return language.promptTemplateWarnings.missingChatEnd
-    }
+    if (warning.kind === 'missingChatEnd') return language.promptTemplateWarnings.missingChatEnd
     if (warning.kind === 'unconnectedChatRanges') {
       return language.promptTemplateWarnings.unconnectedChatRanges(warning.ranges.join(', '))
     }
-
     const item = language.formating[warning.item]
     return warning.kind === 'missing'
       ? language.promptTemplateWarnings.missing(item)
       : language.promptTemplateWarnings.multiple(item)
   }
-
   $effect.pre(() => {
     // Snapshot synchronously so every block is tracked, not just those read before the first await.
     executeTokenize($state.snapshot(DBState.db.promptTemplate), getAbortSignal())
   })
-
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey && e.altKey && e.key === 'o') {
       const openAll = openedItems.size !== DBState.db.promptTemplate.length
@@ -162,11 +154,9 @@
       }
     }
   }
-
   onMount(() => {
     document.addEventListener('keydown', handleKeyDown)
   })
-
   onDestroy(() => {
     document.removeEventListener('keydown', handleKeyDown)
   })

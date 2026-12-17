@@ -13,7 +13,6 @@
     onclick?: () => void
     loading?: Snippet
   }
-
   let {
     src = '',
     name,
@@ -23,21 +22,16 @@
     onclick = () => {},
     loading,
   }: Props = $props()
-
   let deferredSrc = $state('')
   let deferredRatio = $state('')
   let deferredReady = $derived(Boolean(deferredSrc))
   let deferredFailed = $state(false)
-
   $effect(() => {
     const source = src
     deferredSrc = ''
     deferredRatio = ''
     deferredFailed = false
-    if (!source) {
-      return
-    }
-
+    if (!source) return
     let active = true
     let image: HTMLImageElement | null = null
 
@@ -66,7 +60,6 @@
         if (!active) return
         deferredFailed = true
       })
-
     return () => {
       active = false
       if (image) {

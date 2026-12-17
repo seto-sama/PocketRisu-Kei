@@ -24,7 +24,6 @@
     pickerOnly?: boolean
     onConfigure?: () => void
   }
-
   let {
     value = $bindable(''),
     onChange = () => {},
@@ -38,16 +37,13 @@
     pickerOnly = false,
     onConfigure = () => {},
   }: Props = $props()
-
   let selectedFolder = $state('all')
-
   let presets = $derived(DBState.db.modelPresets ?? [])
   let tags = $derived(DBState.db.modelPresetTags ?? [])
   let visibleItemIndexes = $state<number[]>([])
   let bound = $derived(value ? (presets.find(p => p.id === value) ?? null) : null)
   let selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
   let dangling = $derived(!!value && !bound)
-
   let label = $derived(
     bound
       ? bound.name

@@ -6,7 +6,6 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { language } from 'src/lang'
   import { settingsMenu } from 'src/ts/stores.svelte'
-
   const requestItemIds = new Set([
     'adv.retries',
     'adv.outputRepetition',
@@ -29,7 +28,6 @@
   const laboratoryPrimaryItemIdSet = new Set(laboratoryPrimaryItemIds)
   const laboratoryWarningItemIds = new Set(['adv.warn'])
   const movedItemIds = new Set([...requestItemIds, ...lorebookItemIds, ...dataDisplayItemIds])
-
   const requestSettingsItems = advancedSettingsItems.filter(item => requestItemIds.has(item.id))
   const lorebookSettingsItems = advancedSettingsItems.filter(item => lorebookItemIds.has(item.id))
   const dataDisplaySettingsItems = advancedSettingsItems.filter(item => dataDisplayItemIds.has(item.id))

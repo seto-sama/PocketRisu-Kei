@@ -13,25 +13,21 @@
   type DiffToken = { value: string; kind: 'same' | 'removed' | 'added' }
   type DiffRow = { server: DiffToken[]; local: DiffToken[]; changed: boolean }
   type VisibleRow = { kind: 'row'; row: DiffRow } | { kind: 'hidden'; from: number; to: number }
-
   const activeDialog = $derived(saveConflictState.current)
   let open = $state(false)
   let choices = $state<ConflictSelection[]>([])
   let diffModule = $state<typeof import('diff') | null>(null)
   let expandedRanges = $state<Array<{ scope: string; from: number; to: number }>>([])
-
   const choiceOptions = $derived([
     { value: 'server', label: language.saveConflict.useServer },
     { value: 'local', label: language.saveConflict.useLocal },
   ])
   const comparisonSides = ['server', 'local'] as const
-
   $effect(() => {
     const nextDialog = activeDialog
     open = nextDialog !== null
     choices = nextDialog?.items.map(() => null) ?? []
     expandedRanges = []
-
     if (!nextDialog) return
     let current = true
     void loadDiffModule()
@@ -45,7 +41,6 @@
       current = false
     }
   })
-
   onDestroy(() => {
     activeDialog?.complete(null)
   })
@@ -89,7 +84,6 @@
     if (!activeDialog || !canSubmit) return
     activeDialog.complete(choices)
   }
-
   const canSubmit = $derived(
     activeDialog !== null &&
       choices.length === activeDialog.items.length &&
@@ -101,10 +95,7 @@
   }
 
   function buildDiffRows(serverText: string, localText: string): DiffRow[] {
-    if (!diffModule) {
-      return []
-    }
-
+    if (!diffModule) return []
     const changes = diffModule.diffLines(serverText, localText)
     const rows: DiffRow[] = []
     let partIndex = 0
@@ -118,7 +109,6 @@
         partIndex++
         continue
       }
-
       const removed: string[] = []
       const added: string[] = []
       while (partIndex < changes.length && (changes[partIndex].added || changes[partIndex].removed)) {
@@ -126,7 +116,6 @@
         if (change.removed) removed.push(...splitLines(change.value))
         if (change.added) added.push(...splitLines(change.value))
       }
-
       const changedLineCount = Math.max(removed.length, added.length)
       for (let lineIndex = 0; lineIndex < changedLineCount; lineIndex++) {
         const serverLine = removed[lineIndex]
@@ -151,7 +140,6 @@
     }
     return rows
   }
-
   const conflictPreviews = $derived(activeDialog?.items ?? [])
 
   function visibleRows(rows: DiffRow[], scope: string): VisibleRow[] {
@@ -173,7 +161,6 @@
     }
     return result
   }
-
   const visibleDiffs = $derived.by(() =>
     conflictPreviews.map((presentation, conflictIndex) =>
       presentation.blocks.map((block, blockIndex) => ({

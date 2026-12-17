@@ -1,7 +1,6 @@
 <script lang="ts">
   import PresetPickerLayout from './PresetPickerLayout.svelte'
   import InlineEditableName from './components/InlineEditableName.svelte'
-
   let {
     onSelect = (_index: number) => {},
     onSelectNone,

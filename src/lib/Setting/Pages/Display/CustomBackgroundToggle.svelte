@@ -6,9 +6,7 @@
   import { selectSingleImageFile } from 'src/ts/util'
   import Button from '../../../UI/components/Button.svelte'
   import { ImageIcon, XIcon } from '@lucide/svelte'
-
   const hasBg = $derived(!!DBState.db.customBackground && DBState.db.customBackground !== '-')
-
   let previewUrl = $state('')
   $effect(() => {
     const bg = DBState.db.customBackground

@@ -6,16 +6,11 @@
     target?: HTMLElement
     children: Snippet
   }
-
   const { target: target = document.body, children }: Props = $props()
-
   const context = getAllContexts()
-
   let instance
-
   $effect(() => {
     instance = mount(PortalConsumer, { target, props: { children }, context })
-
     return () => {
       unmount(instance)
     }

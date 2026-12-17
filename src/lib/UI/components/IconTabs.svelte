@@ -18,7 +18,6 @@
     onValueChange: (value: string) => void
     className?: string
   }
-
   let { value, tabs, onValueChange, className = '' }: Props = $props()
   // bits-ui leaves every tab out of Tab order when the value matches none of them.
   const activeValue = $derived(tabs.some(tab => tab.value === value) ? value : '')

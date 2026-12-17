@@ -55,7 +55,6 @@
     showTranslationSource?: boolean
     adjacentSwipeMessages?: readonly string[]
   }
-
   let {
     character = null,
     idx = 0,
@@ -83,7 +82,6 @@
     showTranslationSource = false,
     adjacentSwipeMessages = [],
   }: Props = $props()
-
   let lastParsed = ''
   let lastCharArg: string | simpleCharacterArgument = null
   let lastChatId = -10
@@ -280,7 +278,6 @@
       }
       return html
     }
-
     if (persistentRender) {
       await waitForChatBodyRenderCacheCommit(persistentRender.html.length)
       if (!isCurrentRenderRequest()) return lastParsed || persistentRender.html
@@ -353,7 +350,6 @@
             }
           }
           renderTranslated = translateText
-
           if (requestTranslated !== translateText) {
             // Publishing translation state before its HTML is ready would trigger another parse.
             translatedStateUpdate = translateText
@@ -401,7 +397,6 @@
         })
         if (transResult !== null) {
           lastCharArg = charArg
-
           if (!translationCacheKey && DBState.db.translatorType === 'llm') {
             translationCacheKey = getTranslationSourceKey(
               DBState.db.translateBeforeHTMLFormatting ? data : await parseMessageMarkdown(data, 'pretranslate'),
@@ -411,7 +406,6 @@
             if (isCurrentRenderRequest()) retranslate = false
           })
           await revenantTranslationRecovery.acknowledgeResolved(recoverySnapshot)
-
           return finish(transResult, true)
         }
         translatedStateUpdate = false
@@ -451,15 +445,12 @@
 
   // Covers renders that skipped image preloading, such as streaming.
   const checkImg = () => {
-    if (!bodyRoot) {
-      return
-    }
+    if (!bodyRoot) return
     void resolveBareAssetImages(bodyRoot, img => {
       // A load that already failed was skipped by the chat error handler while this lookup ran.
       if (img.complete && img.naturalWidth === 0) replaceBrokenChatImage(img)
     })
   }
-
   let markParsingResult = $derived.by(() => {
     const data = msgDisplay
     const charArg = character
@@ -553,14 +544,12 @@
     )
     return currentMarkParsingPromise
   })
-
   $effect(() => {
     const root = bodyRoot
     const swipeMessages = adjacentSwipeMessages
     stopInlayPreloadObservation()
     stopInlayPreloadObservation = root ? preloadInlayAssetsWhenNear(root, swipeMessages) : () => {}
   })
-
   const previewHtml = $derived(
     !DBState.db.showTranslationLoading && translationPreview?.promise === markParsingResult
       ? translationPreview?.html
@@ -602,7 +591,6 @@
     checkImg()
     if (bodyRoot) stopInlayPlaceholderObservation = resolveInlayPlaceholders(bodyRoot)
   }
-
   $effect(() => {
     const promise = markParsingResult
     committedRenderPromise = promise

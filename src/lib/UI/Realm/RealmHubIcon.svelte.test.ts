@@ -49,14 +49,12 @@ it.each([false, true])(
       }),
     )
     await tick()
-
     expect(target.querySelector('[role="status"]')).not.toBeNull()
     const first = iconOnly ? preloaded.at(-1)! : target.querySelector('img')!
     first.dispatchEvent(new Event('load'))
     await tick()
     expect(target.querySelector('[role="status"]')).toBeNull()
     expect(target.querySelector('img')?.getAttribute('src')).toContain('first.webp')
-
     chara.img = 'second.webp'
     await tick()
     expect(target.querySelector('[role="status"]')).not.toBeNull()

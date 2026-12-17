@@ -26,7 +26,6 @@
   import PresetPickerActions from '../../UI/PresetPickerActions.svelte'
   import InlineEditableName from '../../UI/components/InlineEditableName.svelte'
   import { withPresetUndo } from 'src/ts/preset/undo'
-
   let presetPickerOpen = $state(false)
   let visiblePresetIndexes = $state<number[]>([])
   let elevenLabsKeyMode = $state<ApiKeyInputMode>('direct')
@@ -43,7 +42,6 @@
   const elevenLabsApiKey = $derived(resolveKey('elevenlabs'))
   const fishAudioApiKey = $derived(resolveKey('fishspeech'))
   const voicevoxStyles = $derived(parseVoicevoxStyles(settings.voicevox.speaker))
-
   let gptSoVitsLanguageOptions = $derived([
     ['auto', language.ttsLanguageMultiMixed],
     ['auto_yue', language.ttsLanguageMultiMixedCantonese],

@@ -46,7 +46,6 @@
   import CharacterMasonryIcon from '../UI/CharacterMasonryIcon.svelte'
   import HorizontalMasonry from '../UI/HorizontalMasonry.svelte'
   import { readViewPreference, viewPreferenceKeys, writeViewPreference } from 'src/ts/viewPreference'
-
   const catalogFolderIconSize = iconButtonSizeValues.lg.icon
   const catalogFolderThumbnailSize = iconButtonSizeValues.default.cell
 
@@ -62,7 +61,6 @@
     chats: number
     interaction: number
   }
-
   let { endGrid = () => {} }: Props = $props()
   let search = $state('')
   let section = $state(0)
@@ -85,13 +83,11 @@
   function formatChars(searchValue: string, db: Database, trash = false): CatalogCharacter[] {
     const normalizedSearch = searchValue.replace(/ /g, '').toLocaleLowerCase()
     const characters: CatalogCharacter[] = []
-
     for (let i = 0; i < db.characters.length; i++) {
       const character = db.characters[i]
       if (character.trashTime && !trash) continue
       if (!character.trashTime && trash) continue
       if (!character.name.replace(/ /g, '').toLocaleLowerCase().includes(normalizedSearch)) continue
-
       characters.push({
         chaId: character.chaId,
         image: character.image,
@@ -101,12 +97,9 @@
         interaction: character.lastInteraction || 0,
       })
     }
-
     return characters
   }
-
   const visibleCharacters = $derived(formatChars(search, DBState.db, section === 1))
-
   const hiddenCharacterIds = $derived(new Set(DBState.db.hiddenCharacterIds ?? []))
 
   function toggleCharacterHidden(id: string) {
@@ -115,7 +108,6 @@
     else next.add(id)
     DBState.db.hiddenCharacterIds = [...next]
   }
-
   let orderElement: HTMLDivElement | undefined = $state()
   let suppressRowClick = false
   let releaseClickFrame = 0
@@ -139,7 +131,6 @@
       suppressRowClick = false
     })
   }
-
   const collapsedFolders = new SvelteSet<string>()
   const listEntries = $derived.by(() => {
     const byId = new Map(visibleCharacters.map(character => [character.chaId, character]))
@@ -181,7 +172,6 @@
     // after deletion. Held Enter keys would otherwise activate that next row.
     event.currentTarget.blur()
     if (deletingCharacterId !== null || emptyingTrash) return
-
     deletingCharacterId = character.chaId
     try {
       await removeChar(character.index, character.name, permanent ? 'permanent' : 'normal')
@@ -196,14 +186,12 @@
   ) {
     event.currentTarget.blur()
     if (deletingCharacterId !== null || emptyingTrash) return
-
     deletingCharacterId = character.chaId
     const current = DBState.db.characters.find(item => item.chaId === character.chaId)
     if (!current) {
       deletingCharacterId = null
       return
     }
-
     try {
       restoreCharacterFromTrash(current)
       await requestImmediateSave({ characterIds: [character.chaId] })
@@ -221,7 +209,6 @@
     ) {
       return
     }
-
     emptyingTrash = true
     try {
       await emptyCharacterTrash()

@@ -14,7 +14,6 @@
   let query = $state('')
   let ctx: SettingContext = $derived({ db: DBState.db })
   let results = $derived(searchSettings(query, ctx))
-
   $effect(() => {
     if (open) query = ''
   })

@@ -37,7 +37,6 @@
     value?: triggerscript[]
     lowLevelAble?: boolean
   }
-
   let { value = $bindable([]), lowLevelAble = false }: Props = $props()
   let selectedIndex = $state(0)
   let selectedCategory = $state('Control')
@@ -59,12 +58,10 @@
       return true
     },
   }
-
   $effect(() => {
     if (!value || value.length === 0) value = [createV2HeaderTrigger()]
     if (selectedIndex >= value.length) selectedIndex = Math.max(0, value.length - 1)
     if (selectedIndex < 0) selectedIndex = 0
-
     let normalized = false
     for (const trigger of value) {
       if (normalizedElseTriggers.has(trigger)) continue
@@ -76,26 +73,22 @@
     }
     if (normalized) value = [...value]
   })
-
   const getFilteredTriggers = () => {
     const categoryTriggers = effectCategories[selectedCategory] || []
     return categoryTriggers.filter(effect => checkSupported(effect, selectedIndex))
   }
-
   const getAvailableCategories = () => {
     return Object.keys(effectCategories).filter(category => {
       const categoryTriggers = effectCategories[category] || []
       return categoryTriggers.some(effect => checkSupported(effect, selectedIndex))
     })
   }
-
   $effect(() => {
     const availableCategories = getAvailableCategories()
     if (availableCategories.length > 0 && !availableCategories.includes(selectedCategory)) {
       selectedCategory = availableCategories[0]
     }
   })
-
   const toggleTrigger = (index: number) => {
     const trigger = value?.[index]
     if (!trigger || index === 0) return
@@ -107,7 +100,6 @@
       selectedIndex = index
     }
   }
-
   const addTrigger = () => {
     value = [
       ...value,
@@ -124,7 +116,6 @@
       selectedIndex = value.length - 1
     }
   }
-
   const removeTriggerAt = (index: number) => {
     const trigger = value?.[index]
     if (!trigger || index === 0) return
@@ -141,7 +132,6 @@
       language.deleteConfirm(trigger.comment || 'Unnamed Trigger'),
     )
   }
-
   const getTriggerTypeLabel = (type: triggerscript['type']) => {
     switch (type) {
       case 'start':
@@ -160,7 +150,6 @@
         return type
     }
   }
-
   const renameTrigger = (index: number, comment: string) => {
     const trigger = value[index]
     if (!trigger) return
@@ -172,14 +161,12 @@
     }
     trigger.comment = comment
   }
-
   const destroyTriggerListSortable = () => {
     try {
       triggerListSortable?.destroy()
     } catch {}
     triggerListSortable = null
   }
-
   const createTriggerListSortable = () => {
     if (!triggerListElement || triggerListSortable || openedTriggers.size > 0) return
     triggerListSortable = Sortable.create(triggerListElement, {
@@ -201,7 +188,6 @@
       ghostClass: 'risu-ghost-item',
     })
   }
-
   const toggleEffect = (triggerIndex: number, effect: triggerEffect) => {
     selectedIndex = triggerIndex
     if (openedEffects.has(effect)) {
@@ -216,7 +202,6 @@
       openedEffects.add(effect)
     }
   }
-
   const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
     const effect = value[triggerIndex]?.effect[effectIndex]
     if (!effect) return
@@ -232,18 +217,15 @@
       language.deleteConfirm(language.triggerDesc[effect.type] || effect.type),
     )
   }
-
   const pruneOpenedEffects = () => {
     const liveEffects = new Set(value.flatMap(trigger => trigger.effect))
     for (const effect of openedEffects) {
       if (!liveEffects.has(effect)) openedEffects.delete(effect)
     }
   }
-
   const reorderEffect = (triggerIndex: number, event: SortableEvent) => {
     const fromIndex = Number(event.item.dataset.triggerV2EffectIndex)
     if (!Number.isInteger(fromIndex)) return
-
     let nextEffectElement = event.item.nextElementSibling as HTMLElement | null
     while (nextEffectElement && !nextEffectElement.hasAttribute('data-trigger-v2-effect-index')) {
       nextEffectElement = nextEffectElement.nextElementSibling as HTMLElement | null
@@ -252,13 +234,11 @@
       ? Number(nextEffectElement.dataset.triggerV2EffectIndex)
       : value[triggerIndex].effect.length
     if (!Number.isInteger(insertIndex)) return
-
     selectedIndex = triggerIndex
     value[triggerIndex].effect = moveTriggerV2Effect(value[triggerIndex].effect, fromIndex, insertIndex)
     value = [...value]
     pruneOpenedEffects()
   }
-
   const addEffect = (triggerIndex: number, type: string) => {
     const trigger = value[triggerIndex]
     if (!trigger) return
@@ -273,27 +253,18 @@
     addingEffectForIndex = -1
     value = [...value]
   }
-
   $effect(() => {
     if (openedTriggers.size > 0 && triggerListSortable) {
       destroyTriggerListSortable()
-    } else if (openedTriggers.size === 0 && triggerListElement && !triggerListSortable) {
-      createTriggerListSortable()
-    }
+    } else if (openedTriggers.size === 0 && triggerListElement && !triggerListSortable) createTriggerListSortable()
   })
-
   const importTriggers = async () => {
     const [file] = await selectFileByDom(['json'])
     if (!file) return
-
     try {
       const text = await file.text()
       const importedTriggers = JSON.parse(text)
-
-      if (!Array.isArray(importedTriggers)) {
-        return
-      }
-
+      if (!Array.isArray(importedTriggers)) return
       for (const trigger of importedTriggers) {
         if (
           !Object.hasOwn(trigger, 'comment') ||
@@ -306,7 +277,6 @@
           return
         }
       }
-
       for (const trigger of importedTriggers) {
         value.push(trigger)
       }
@@ -314,70 +284,39 @@
       console.error('Import error:', error)
     }
   }
-
   const checkSupported = (e: string, triggerIndex: number) => {
     if (!value || value.length === 0 || triggerIndex < 0 || triggerIndex >= value.length || !value[triggerIndex]) {
       return false
     }
-    if (value[triggerIndex].type === 'display') {
-      return displayAllowList.includes(e)
-    }
-    if (value[triggerIndex].type === 'request') {
-      return requestAllowList.includes(e)
-    }
-    if (effectCategories['Special'].includes(e)) {
-      return false
-    }
-
-    if (lowLevelAble) {
-      return true
-    }
+    if (value[triggerIndex].type === 'display') return displayAllowList.includes(e)
+    if (value[triggerIndex].type === 'request') return requestAllowList.includes(e)
+    if (effectCategories['Special'].includes(e)) return false
+    if (lowLevelAble) return true
     return !effectCategories['Low Level'].includes(e)
   }
 
   // Effect values come from imported cards and modules, and the summary is rendered as HTML.
   const escapeDisplayValue = (value: unknown) => {
-    if (value === undefined || value === null || typeof value === 'number' || typeof value === 'boolean') {
-      return value
-    }
+    if (value === undefined || value === null || typeof value === 'number' || typeof value === 'boolean') return value
     return escapeHtml(String(value))
   }
-
   const effectIndent = (effect: triggerEffect) => Number((effect as triggerEffectV2).indent) || 0
-
   const formatEffectDisplay = (effect: triggerEffect, triggerIndex = selectedIndex) => {
     const type = effect.type
     const indent = effectIndent(effect)
-
     if (!checkSupported(type, triggerIndex)) {
       return `<span class="text-danger">${language.triggerDesc.v2UnsupportedTriggerDesc}</span>`
     }
-
     const txt = ((language.triggerDesc[type + 'Desc'] as string) || escapeHtml(String(type))).replace(
       /{{(.+?)}}/g,
       (match, p1) => {
         const d = escapeDisplayValue(effect[p1])
-
-        if (type === 'v2Comment' && p1 === 'value') {
-          return `<span class="text-syntax-comment">${d || ''}</span>`
-        }
-
-        if (typeof d === 'boolean') {
-          return `<span class="text-syntax-literal">${d ? 'true' : 'false'}</span>`
-        }
-
-        if (p1.endsWith('Type')) {
-          return `<span class="text-syntax-type">${d || 'null'}</span>`
-        }
-        if (p1 === 'condition' || p1 === 'operator') {
-          return `<span class="text-syntax-keyword">${d || 'null'}</span>`
-        }
-        if (effect[p1 + 'Type'] === 'var') {
-          return `<span class="text-syntax-variable">${d || 'null'}</span>`
-        }
-        if (effect[p1 + 'Type'] === 'value') {
-          return `<span class="text-syntax-literal">"${d}"</span>`
-        }
+        if (type === 'v2Comment' && p1 === 'value') return `<span class="text-syntax-comment">${d || ''}</span>`
+        if (typeof d === 'boolean') return `<span class="text-syntax-literal">${d ? 'true' : 'false'}</span>`
+        if (p1.endsWith('Type')) return `<span class="text-syntax-type">${d || 'null'}</span>`
+        if (p1 === 'condition' || p1 === 'operator') return `<span class="text-syntax-keyword">${d || 'null'}</span>`
+        if (effect[p1 + 'Type'] === 'var') return `<span class="text-syntax-variable">${d || 'null'}</span>`
+        if (effect[p1 + 'Type'] === 'value') return `<span class="text-syntax-literal">"${d}"</span>`
         if (effect.type === 'v2SetVar' && p1 === 'var') {
           return `<span class="text-syntax-variable">${d || 'null'}</span>`
         }
@@ -387,18 +326,14 @@
         return `<span class="text-syntax-type">${d || 'null'}</span>`
       },
     )
-
     if (type === 'v2Comment') {
       return `<div class="text-syntax-comment italic line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">// ${txt}</div>`
     }
-
     return `<div class="text-maintext line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
   }
-
   $effect(() => {
     triggerListSortable?.option('animation', getAnimationDuration(150))
   })
-
   onDestroy(destroyTriggerListSortable)
 </script>
 
@@ -436,9 +371,8 @@
                   event.stopPropagation()
                   removeTriggerAt(i)
                 }}
-              >
-                <TrashIcon />
-              </IconButton>
+                icon={TrashIcon}
+              />
             {/snippet}
 
             <div data-disclosure-field>
@@ -578,22 +512,16 @@
 
   <ActionBar mode="footer">
     <IconButtonGroup>
-      <IconButton aria-label={language.add} onclick={addTrigger}>
-        <PlusIcon />
-      </IconButton>
+      <IconButton aria-label={language.add} onclick={addTrigger} icon={PlusIcon} />
       <IconButton
-        aria-label={language.export}
         title={language.export}
         onclick={() => {
           const jsonData = jsonArrayBlob(value.slice(1))
           downloadFile(`triggers-${Date.now()}.json`, jsonData)
         }}
-      >
-        <DownloadIcon />
-      </IconButton>
-      <IconButton aria-label={language.import} title={language.import} onclick={importTriggers} data-file-picker>
-        <UploadIcon />
-      </IconButton>
+        icon={DownloadIcon}
+      />
+      <IconButton title={language.import} onclick={importTriggers} data-file-picker icon={UploadIcon} />
     </IconButtonGroup>
     <RemoveAllButton
       {value}

@@ -11,7 +11,6 @@
   import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
   import { getCompletionAnchor, getCompletionBounds, getCompletionViewport } from 'src/ts/gui/completionPlacement'
   import OverlayLayerRoot from './overlay/OverlayLayerRoot.svelte'
-
   let { target, getBundles }: { target: HTMLTextAreaElement; getBundles: () => ImageTagBundle[] } = $props()
   const listId = $props.id()
   let open = $state(false)
@@ -138,7 +137,6 @@
     event.preventDefault()
     event.stopImmediatePropagation()
   }
-
   $effect(() => {
     const element = target
     const unregisterEscape = registerTextEntryEscapeHandler(element, dismissCompletion)
@@ -180,7 +178,6 @@
       resizeObserver.disconnect()
     }
   })
-
   $effect(() => {
     const attributes = {
       'aria-autocomplete': 'list',

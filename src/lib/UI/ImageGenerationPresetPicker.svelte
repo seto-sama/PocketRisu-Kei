@@ -31,7 +31,6 @@
     onSelectNone?: () => void
     itemActions?: (index: number) => PresetItemAction[]
   }
-
   let {
     open = $bindable(false),
     title = language.imageGenerationPreset,
@@ -45,7 +44,6 @@
     onSelectNone,
     itemActions,
   }: Props = $props()
-
   let selectedFolder = $state('all')
   const presets = $derived(DBState.db.imageGenerationPresets ?? [])
 

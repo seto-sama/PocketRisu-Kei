@@ -13,11 +13,8 @@
     sound?: string
     volume?: number
   }
-
   let { label, description, sound = $bindable(''), volume = $bindable(100) }: Props = $props()
-
   let pickerOpen = $state(false)
-
   const soundName = $derived.by(() => {
     if (!sound || sound === 'silent') return language.soundSilent
     if (sound === 'default') return language.soundDefault

@@ -101,18 +101,15 @@ describe('chat body translation task lifetime', () => {
     const first = createChatBodyRenderController(() => {})
     const original = renderTranslation(first, { retranslate, onPreview: vi.fn() })
     await expect.poll(() => deferred.getSignal()).toBeDefined()
-
     first.dispose()
     expect(deferred.getSignal()?.aborted).toBe(false)
     deferred.publish('partial')
-
     const changes: number[] = []
     const restored = createChatBodyRenderController(delta => changes.push(delta))
     const onPreview = vi.fn()
     const resumed = renderTranslation(restored, { onPreview })
     await expect.poll(() => onPreview).toHaveBeenCalledWith('partial')
     deferred.resolve('fresh translation')
-
     await expect(original).rejects.toMatchObject({ name: 'AbortError' })
     await expect(resumed).resolves.toBe('fresh translation')
     expect(mocks.translateHTML).toHaveBeenCalledOnce()
@@ -130,9 +127,7 @@ describe('chat body translation task lifetime', () => {
     )
     const result = renderTranslation(controller)
     await expect.poll(() => cancel).not.toBeNull()
-
     cancel?.()
-
     expect(deferred.getSignal()?.aborted).toBe(true)
     deferred.resolve('translated')
     await result
@@ -145,9 +140,7 @@ describe('chat body translation task lifetime', () => {
     const controller = createChatBodyRenderController(() => {})
     const result = renderTranslation(controller)
     await expect.poll(() => deferred.getSignal()).toBeDefined()
-
     controller.dispose()
-
     expect(deferred.getSignal()?.aborted).toBe(true)
     deferred.resolve('translated')
     await expect(result).rejects.toMatchObject({ name: 'AbortError' })
@@ -190,7 +183,6 @@ describe('chat body translation task lifetime', () => {
     const maskedKey = '<p>Hello</p><x-notrans n="0"></x-notrans>'
     mocks.translateHTML.mockResolvedValueOnce('<p>Hallo</p><x-notrans n="0"></x-notrans>')
     const controller = createChatBodyRenderController(() => {})
-
     const html = await controller.renderTranslation({
       data: 'source',
       charArg: null,
@@ -200,7 +192,6 @@ describe('chat body translation task lifetime', () => {
       parseMarkdown: async () => `<p>Hello</p>${widget}`,
       translationTaskKey: 'room:message:swipe:0',
     })
-
     expect(mocks.translateHTML.mock.calls[0][0]).toBe(maskedKey)
     expect(html).toBe(`<p>Hallo</p>${widget}`)
     controller.dispose()

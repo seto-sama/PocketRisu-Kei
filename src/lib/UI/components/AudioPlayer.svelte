@@ -10,16 +10,13 @@
     autoplay?: boolean
     loop?: boolean
   }
-
   let { src, title = 'Audio', characterName = '', autoplay = true, loop = true }: Props = $props()
-
   let audioElement: HTMLAudioElement
   let isPlaying = $state(false)
   let currentTime = $state(0)
   let duration = $state(0)
   let volume = $state(0.5)
   let previousVolume = 0.5
-
   const progressPercent = $derived(duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0)
   const volumePercent = $derived(volume * 100)
 
@@ -54,11 +51,9 @@
   function toggleMute() {
     setVolume(volume > 0 ? 0 : previousVolume || 0.5)
   }
-
   onMount(() => {
     audioElement.volume = volume
     if (autoplay) void audioElement.play().catch(() => {})
-
     return () => {
       audioElement.pause()
       audioElement.removeAttribute('src')

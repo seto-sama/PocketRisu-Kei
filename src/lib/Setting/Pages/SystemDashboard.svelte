@@ -87,33 +87,16 @@
   interface ModuleStats {
     modules: ModuleBreakdown[]
   }
-
   let stats = $state<Stats | null>(null)
   let loading = $state(false)
   let loadError = $state<string | null>(null)
   let statsRequest: AbortController | undefined
   const pendingLabel = $derived(loading ? language.loading : '—')
-
-  let characters = $state<CharStats | null>(null)
-  let charLoading = $state(false)
-  let charError = $state<string | null>(null)
-  let charElapsed = $state<number | null>(null)
-  let charShown = $state(50)
-
-  let modules = $state<ModuleStats | null>(null)
-  let modLoading = $state(false)
-  let modError = $state<string | null>(null)
-  let modElapsed = $state<number | null>(null)
-  let modShown = $state(50)
-
   let optimizeOpen = $state(false)
   let optimizeMessage = $state('')
-
   let walCleanupOpen = $state(false)
   let hypaCleanupMessage = $state('')
-
   let showFullDisk = $state(false)
-
   const PAGE_SIZE = 50
 
   async function loadStats() {
@@ -136,44 +119,42 @@
       if (statsRequest === request) loading = false
     }
   }
-
   onDestroy(() => statsRequest?.abort())
 
-  async function loadCharacters() {
-    charLoading = true
-    charError = null
-    const t0 = Date.now()
-    try {
-      const auth = await forageStorage.createAuth()
-      const res = await fetch('/api/database/stats/characters', { headers: { 'risu-auth': auth } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      characters = await res.json()
-      charElapsed = Date.now() - t0
-      charShown = PAGE_SIZE
-    } catch (err) {
-      charError = err instanceof Error ? err.message : String(err)
-    } finally {
-      charLoading = false
+  class Breakdown {
+    data = $state<CharStats | ModuleStats | null>(null)
+    loading = $state(false)
+    error = $state<string | null>(null)
+    elapsed = $state(0)
+    shown = $state(PAGE_SIZE)
+    readonly kind: 'characters' | 'modules'
+    constructor(kind: 'characters' | 'modules') {
+      this.kind = kind
+    }
+    get rows() {
+      if (!this.data) return []
+      return 'characters' in this.data ? this.data.characters : this.data.modules
+    }
+    async load() {
+      this.loading = true
+      this.error = null
+      const start = Date.now()
+      try {
+        const auth = await forageStorage.createAuth()
+        const res = await fetch(`/api/database/stats/${this.kind}`, { headers: { 'risu-auth': auth } })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        this.data = await res.json()
+        this.elapsed = Date.now() - start
+        this.shown = PAGE_SIZE
+      } catch (err) {
+        this.error = err instanceof Error ? err.message : String(err)
+      } finally {
+        this.loading = false
+      }
     }
   }
-
-  async function loadModules() {
-    modLoading = true
-    modError = null
-    const t0 = Date.now()
-    try {
-      const auth = await forageStorage.createAuth()
-      const res = await fetch('/api/database/stats/modules', { headers: { 'risu-auth': auth } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      modules = await res.json()
-      modElapsed = Date.now() - t0
-      modShown = PAGE_SIZE
-    } catch (err) {
-      modError = err instanceof Error ? err.message : String(err)
-    } finally {
-      modLoading = false
-    }
-  }
+  const characters = new Breakdown('characters')
+  const modules = new Breakdown('modules')
 
   async function runWalCleanup() {
     const ok = await alertConfirm(language.storageWalCleanupConfirm(stats.files.wal))
@@ -253,7 +234,7 @@
   }
 
   async function refreshAfterOrphanCleanup() {
-    characters = null
+    characters.data = null
     await loadStats()
   }
 
@@ -265,7 +246,6 @@
     size: number
     color: string
   }
-
   const diskRows = $derived.by<DiskRow[]>(() => {
     const storage = stats?.storage
     if (!storage) return []
@@ -333,9 +313,7 @@
       }))
       .filter(row => row.size > 0)
   })
-
   const risuFootprint = $derived(diskRows.reduce((sum, row) => sum + row.size, 0))
-
   const diskTotal = $derived(stats?.disk.total ?? null)
   const diskFree = $derived(stats?.disk.free ?? null)
   const diskUsed = $derived(diskTotal != null && diskFree != null ? diskTotal - diskFree : null)
@@ -346,7 +324,6 @@
   const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
     diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
   )
-
   const barDenominator = $derived(showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint))
 
   function slicePct(size: number): number {
@@ -363,12 +340,6 @@
     if (c.trashed) return
     if (changeChar(c.chaId)) uiState.settingsOpen = false
   }
-
-  const charSlice = $derived(characters?.characters.slice(0, charShown) ?? [])
-  const charRemaining = $derived((characters?.characters.length ?? 0) - charShown)
-  const modSlice = $derived(modules?.modules.slice(0, modShown) ?? [])
-  const modRemaining = $derived((modules?.modules.length ?? 0) - modShown)
-
   const databaseBytes = $derived(stats ? stats.files.db + (stats.sideDatabases?.bytes ?? 0) : 0)
   const totalReclaimable = $derived(
     stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,
@@ -378,11 +349,46 @@
   function openRowDetails(label: string, desc: string, size: number) {
     alertMd(`### ${label}\n\n${formatBytes(size)}\n\n${desc}`)
   }
-
   $effect(() => {
     loadStats()
   })
 </script>
+
+{#snippet breakdownRow(row: CharBreakdown | ModuleBreakdown)}
+  {@const parts =
+    'chaId' in row
+      ? [
+          { color: 'bg-palette-1', label: language.storageCharactersCard, bytes: row.cardBytes },
+          { color: 'bg-palette-2', label: language.storageCharactersImage, bytes: row.imgBytes },
+          { color: 'bg-palette-5', label: language.storageCharactersChat, bytes: row.chatBytes },
+        ]
+      : [
+          { color: 'bg-palette-7', label: language.storageModulesBody, bytes: row.bodyBytes },
+          { color: 'bg-palette-2', label: language.storageModulesAssets, bytes: row.assetBytes },
+        ]}
+  <div class="flex items-baseline justify-between gap-2 mb-1">
+    <div class="flex items-center gap-2 min-w-0">
+      {#if 'trashed' in row && row.trashed}
+        <Badge variant="secondary">{language.storageCharactersTrashed}</Badge>
+      {/if}
+      <span class="text-maintext text-sm truncate">{row.name || '(unnamed)'}</span>
+    </div>
+    <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(row.totalBytes)}</span>
+  </div>
+  <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
+    {#each parts as part (part.color)}
+      <div class={part.color} style:width={pctOf(part.bytes, row.totalBytes).toFixed(2) + '%'}></div>
+    {/each}
+  </div>
+  <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
+    {#each parts as part (part.color)}
+      <span>
+        <span class="inline-block size-2 {part.color} rounded-sm align-middle mr-1"></span>{part.label}
+        {formatBytes(part.bytes)}
+      </span>
+    {/each}
+  </div>
+{/snippet}
 
 <div class="mt-2">
   {#if loadError}
@@ -620,168 +626,89 @@
     </div>
   </SettingLayout>
 
-  <SettingLayout variant="panel">
-    <div class="flex items-center justify-between gap-2 mb-3">
-      <div class="flex items-center gap-2 text-maintext">
-        <UsersIcon size={16} />
-        <span class="font-medium">{language.storageCharacters}</span>
-      </div>
-      <Button variant="outline" size="sm" onclick={loadCharacters} disabled={charLoading}>
-        {charLoading ? language.storageCharactersMeasuring : language.storageCharactersMeasure}
-      </Button>
-    </div>
-    {#if !characters && !charError && !charLoading}
-      <div class="text-subtext text-sm">{language.help.storageCharactersDesc}</div>
-    {/if}
-    {#if charError}
-      <Alert variant="destructive">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {charError}
-      </Alert>
-    {/if}
-    {#if characters}
-      <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
-        <span>{language.storageCharactersDone(charElapsed ?? 0, characters.characters.length)}</span>
-        {#if characters.characters.length > 0}
-          <span class="tabular-nums">
-            {language.storageShowingOf(Math.min(charShown, characters.characters.length), characters.characters.length)}
+  {#each [characters, modules] as panel (panel.kind)}
+    {@const isCharacter = panel === characters}
+    {@const Icon = isCharacter ? UsersIcon : BlocksIcon}
+    {@const measure = isCharacter ? language.storageCharactersMeasure : language.storageModulesMeasure}
+    {@const measuring = isCharacter ? language.storageCharactersMeasuring : language.storageModulesMeasuring}
+    {@const done = isCharacter ? language.storageCharactersDone : language.storageModulesDone}
+    <SettingLayout variant="panel">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2 text-maintext">
+          <Icon size={16} />
+          <span class="font-medium">
+            {isCharacter ? language.storageCharacters : language.storageModules}
           </span>
-        {/if}
-      </div>
-      {#if characters.characters.length === 0}
-        <EmptyState title={language.storageCharactersEmpty} description="" layout="section" density="compact" />
-      {:else}
-        <div class="flex flex-col gap-2 mb-3">
-          {#each charSlice as c (c.chaId || c.name)}
-            <button
-              type="button"
-              disabled={c.trashed}
-              onclick={() => jumpToCharacter(c)}
-              aria-label={c.trashed ? undefined : language.storageCharactersGoTo}
-              class="block w-full text-left border border-darkborderc/50 rounded-md p-2 transition-colors enabled:cursor-pointer enabled:hover:border-lightborderc enabled:hover:bg-selected/10 disabled:cursor-default"
-            >
-              <div class="flex items-baseline justify-between gap-2 mb-1">
-                <div class="flex items-center gap-2 min-w-0">
-                  {#if c.trashed}
-                    <Badge variant="secondary">{language.storageCharactersTrashed}</Badge>
-                  {/if}
-                  <span class="text-maintext text-sm truncate">{c.name || '(unnamed)'}</span>
-                </div>
-                <span class="text-maintext text-sm tabular-nums shrink-0">
-                  {formatBytes(c.totalBytes)}
-                </span>
-              </div>
-              <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                <div class="bg-palette-1" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                <div class="bg-palette-2" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                <div class="bg-palette-5" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
-              </div>
-              <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                <span>
-                  <span class="inline-block size-2 bg-palette-1 rounded-sm align-middle mr-1"
-                  ></span>{language.storageCharactersCard}
-                  {formatBytes(c.cardBytes)}
-                </span>
-                <span>
-                  <span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"
-                  ></span>{language.storageCharactersImage}
-                  {formatBytes(c.imgBytes)}
-                </span>
-                <span>
-                  <span class="inline-block size-2 bg-palette-5 rounded-sm align-middle mr-1"
-                  ></span>{language.storageCharactersChat}
-                  {formatBytes(c.chatBytes)}
-                </span>
-              </div>
-            </button>
-          {/each}
         </div>
-        {#if charRemaining > 0}
-          <div class="flex justify-center mb-3">
-            <Button variant="outline" size="sm" onclick={() => (charShown += PAGE_SIZE)}>
-              {language.storageLoadMore(charRemaining)}
-            </Button>
-          </div>
-        {/if}
+        <Button variant="outline" size="sm" onclick={() => panel.load()} disabled={panel.loading}>
+          {panel.loading ? measuring : measure}
+        </Button>
+      </div>
+      {#if !panel.data && !panel.error && !panel.loading}
+        <div class="text-subtext text-sm">
+          {isCharacter ? language.help.storageCharactersDesc : language.help.storageModulesDesc}
+        </div>
       {/if}
-      {#if characters.orphan.count > 0}
-        <Alert variant="warning">
+      {#if panel.error}
+        <Alert variant="destructive">
           {#snippet icon()}<TriangleAlertIcon />{/snippet}
-          {language.storageCharactersOrphan(characters.orphan.count, characters.orphan.totalSize)}
+          {panel.error}
         </Alert>
       {/if}
-    {/if}
-  </SettingLayout>
-
-  <SettingLayout variant="panel">
-    <div class="flex items-center justify-between gap-2 mb-3">
-      <div class="flex items-center gap-2 text-maintext">
-        <BlocksIcon size={16} />
-        <span class="font-medium">{language.storageModules}</span>
-      </div>
-      <Button variant="outline" size="sm" onclick={loadModules} disabled={modLoading}>
-        {modLoading ? language.storageModulesMeasuring : language.storageModulesMeasure}
-      </Button>
-    </div>
-    {#if !modules && !modError && !modLoading}
-      <div class="text-subtext text-sm">{language.help.storageModulesDesc}</div>
-    {/if}
-    {#if modError}
-      <Alert variant="destructive">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {modError}
-      </Alert>
-    {/if}
-    {#if modules}
-      <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
-        <span>{language.storageModulesDone(modElapsed ?? 0, modules.modules.length)}</span>
-        {#if modules.modules.length > 0}
-          <span class="tabular-nums">
-            {language.storageShowingOf(Math.min(modShown, modules.modules.length), modules.modules.length)}
-          </span>
-        {/if}
-      </div>
-      {#if modules.modules.length === 0}
-        <EmptyState title={language.storageModulesEmpty} description="" layout="section" density="compact" />
-      {:else}
-        <div class="flex flex-col gap-2 mb-3">
-          {#each modSlice as m (m.id || m.name)}
-            <div class="border border-darkborderc/50 rounded-md p-2">
-              <div class="flex items-baseline justify-between gap-2 mb-1">
-                <span class="text-maintext text-sm truncate min-w-0">{m.name || '(unnamed)'}</span>
-                <span class="text-maintext text-sm tabular-nums shrink-0">
-                  {formatBytes(m.totalBytes)}
-                </span>
-              </div>
-              <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                <div class="bg-palette-7" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
-                <div class="bg-palette-2" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
-              </div>
-              <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                <span>
-                  <span class="inline-block size-2 bg-palette-7 rounded-sm align-middle mr-1"
-                  ></span>{language.storageModulesBody}
-                  {formatBytes(m.bodyBytes)}
-                </span>
-                <span>
-                  <span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"
-                  ></span>{language.storageModulesAssets}
-                  {formatBytes(m.assetBytes)}
-                </span>
-              </div>
-            </div>
-          {/each}
+      {#if panel.data}
+        {@const total = panel.rows.length}
+        <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
+          <span>{done(panel.elapsed, total)}</span>
+          {#if total}
+            <span class="tabular-nums">
+              {language.storageShowingOf(Math.min(panel.shown, total), total)}
+            </span>
+          {/if}
         </div>
-        {#if modRemaining > 0}
-          <div class="flex justify-center">
-            <Button variant="outline" size="sm" onclick={() => (modShown += PAGE_SIZE)}>
-              {language.storageLoadMore(modRemaining)}
-            </Button>
+        {#if !total}
+          <EmptyState
+            title={isCharacter ? language.storageCharactersEmpty : language.storageModulesEmpty}
+            description=""
+            layout="section"
+            density="compact"
+          />
+        {:else}
+          <div class="flex flex-col gap-2 mb-3">
+            {#each panel.rows.slice(0, panel.shown) as row (('chaId' in row ? row.chaId : row.id) || row.name)}
+              {#if 'chaId' in row}
+                <button
+                  type="button"
+                  disabled={row.trashed}
+                  onclick={() => jumpToCharacter(row)}
+                  aria-label={row.trashed ? undefined : language.storageCharactersGoTo}
+                  class="block w-full text-left border border-darkborderc/50 rounded-md p-2 transition-colors enabled:cursor-pointer enabled:hover:border-lightborderc enabled:hover:bg-selected/10 disabled:cursor-default"
+                >
+                  {@render breakdownRow(row)}
+                </button>
+              {:else}
+                <div class="border border-darkborderc/50 rounded-md p-2">
+                  {@render breakdownRow(row)}
+                </div>
+              {/if}
+            {/each}
           </div>
+          {#if total > panel.shown}
+            <div class="flex justify-center" class:mb-3={isCharacter}>
+              <Button variant="outline" size="sm" onclick={() => (panel.shown += PAGE_SIZE)}>
+                {language.storageLoadMore(total - panel.shown)}
+              </Button>
+            </div>
+          {/if}
+        {/if}
+        {#if 'orphan' in panel.data && panel.data.orphan.count > 0}
+          <Alert variant="warning">
+            {#snippet icon()}<TriangleAlertIcon />{/snippet}
+            {language.storageCharactersOrphan(panel.data.orphan.count, panel.data.orphan.totalSize)}
+          </Alert>
         {/if}
       {/if}
-    {/if}
-  </SettingLayout>
+    </SettingLayout>
+  {/each}
 
   {#if stats}
     <Accordion name={language.storageDebug} variant="card">

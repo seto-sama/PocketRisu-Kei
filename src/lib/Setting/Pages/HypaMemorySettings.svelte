@@ -35,9 +35,7 @@
     removePresetItem,
   } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
-
   let { maxMemoryRatio }: { maxMemoryRatio: Promise<number> } = $props()
-
   let pickerOpen = $state(false)
   let selectedFolder = $state('all')
   let searchQuery = $state('')
@@ -54,7 +52,6 @@
   let customKeyMode = $state<ApiKeyInputMode>(
     getInitialApiKeyInputMode(initialCustomKeyRef, DBState.db.hypaCustomSettings.key),
   )
-
   const tags = $derived(DBState.db.hypaV3PresetTags ?? [])
   const preset = $derived(DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId])
   const settings = $derived(preset?.settings)
@@ -74,7 +71,6 @@
     else if (provider === 'custom') DBState.db.hypaModel = 'custom'
     else DBState.db.hypaModel = 'openai3small'
   }
-
   $effect(() => {
     for (const [ref, target] of [
       [openAIKeyRef, 'openai'],

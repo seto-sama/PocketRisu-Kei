@@ -22,7 +22,6 @@
     variant?: 'solid' | 'glass'
     size?: 'default' | 'compact'
   }
-
   let {
     trigger,
     children,
@@ -38,7 +37,6 @@
     variant = 'solid',
     size = 'default',
   }: Props = $props()
-
   let open = $state(false)
   let pinned = $state(false)
   let triggerNode = $state<HTMLElement | null>(null)
@@ -87,11 +85,9 @@
       node.removeEventListener('click', handleClick, true)
     }
   }
-
   $effect(() => {
     if (disabled) close()
   })
-
   $effect(() => {
     if (!pinned || !triggerNode) return
     const node = triggerNode
@@ -103,11 +99,8 @@
     doc.addEventListener('pointerdown', handleOutsidePress, true)
     return () => doc.removeEventListener('pointerdown', handleOutsidePress, true)
   })
-
   provideOverlayLayer(() => open)
-
   const hasArrow = $derived(arrow ?? side !== undefined)
-
   const contentClass = $derived(
     cn(
       'tooltip-bubble risu-layer-overlay',
@@ -117,7 +110,6 @@
       size === 'compact' && 'tooltip-compact',
     ),
   )
-
   const panelClass = $derived(
     cn(
       'max-w-[min(24rem,calc(100vw-1rem))] max-h-[min(20rem,calc(100dvh-1rem))] overflow-y-auto break-keep risu-plain-text text-maintext',

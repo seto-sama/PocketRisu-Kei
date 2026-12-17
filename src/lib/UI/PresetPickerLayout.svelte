@@ -111,7 +111,6 @@
     noneLabel?: string
     children?: Snippet
   }
-
   let {
     open = $bindable(true),
     onOpenChange,
@@ -173,7 +172,6 @@
     noneLabel = language.bindingNone,
     children,
   }: Props = $props()
-
   let draggingFolderId = $state<string | null>(null)
   let itemDropTarget = $state<string | null>(null)
   let itemDroppedOnFolder = false
@@ -194,7 +192,6 @@
     if (Array.isArray(value)) return value.length === 0 || !value.some(id => folderIds.has(id))
     return !value || !folderIds.has(value)
   }
-
   const folderCounts = $derived.by(() => {
     const counts = new Map<string, number>([
       ['all', itemFolderIds.length],
@@ -209,7 +206,6 @@
     }
     return counts
   })
-
   const autofocusIndex = $derived(
     noneSelected ? -1 : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0],
   )
@@ -314,9 +310,7 @@
         () => onAssignItem(index, selectedFolder === 'all' ? undefined : selectedFolder),
         language.presetTagsRemoved,
       )
-    } else if (selected === 1) {
-      onDeleteItem(index)
-    }
+    } else if (selected === 1) onDeleteItem(index)
   }
 
   function canDropOnFolders() {
@@ -422,9 +416,7 @@
   {/snippet}
   {#snippet headerActions()}
     {#if configure}
-      <IconButton onclick={configure} title={language.settings}>
-        <SettingsIcon />
-      </IconButton>
+      <IconButton onclick={configure} title={language.settings} icon={SettingsIcon} />
     {/if}
   {/snippet}
 
@@ -528,9 +520,8 @@
                       e.stopPropagation()
                       renameFolder(folder.id, folder.name)
                     }}
-                  >
-                    <PencilIcon />
-                  </IconButton>
+                    icon={PencilIcon}
+                  />
                   <IconButton
                     tone="destructive"
                     onclick={e => {
@@ -658,12 +649,7 @@
                   {:else}
                     {#if itemRenameable}<InlineRenameAction controller={renameController} />{/if}
                     {#each actions as action (action.label)}
-                      <IconButton
-                        tone={action.tone}
-                        title={action.label}
-                        aria-label={action.label}
-                        onclick={action.onSelect}
-                      >
+                      <IconButton tone={action.tone} title={action.label} onclick={action.onSelect}>
                         <action.icon />
                       </IconButton>
                     {/each}

@@ -49,7 +49,6 @@
     moduleMode?: boolean
     openedRefs?: SvelteSet<loreBook>
   }
-
   let {
     value = $bindable(),
     onRemove = () => {},
@@ -64,7 +63,6 @@
     openedRefs = new SvelteSet<loreBook>(),
   }: Props = $props()
   const renameController = new InlineEditableNameController()
-
   let open = $derived(isOpen)
   const showEntryDivider = $derived(value.mode !== 'folder' && open && !isLastInContainer)
   const itemIconSize = iconButtonSizeValues.default.icon
@@ -74,10 +72,7 @@
     return book.id ? getCurrentChat()?.localLore.some(e => e.id === book.id) : false
   }
   function activateLocally(book: loreBook) {
-    if (!book.id) {
-      book.id = createEntityId()
-    }
-
+    if (!book.id) book.id = createEntityId()
     const childLore: loreBook = {
       key: '',
       comment: '',
@@ -116,7 +111,6 @@
       void alertMd(language.childLoreDesc)
       return
     }
-
     value.secondkey = value.secondkey ?? ''
     open = !open
     if (open) {
@@ -137,12 +131,8 @@
     void removeWithUndo(
       deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks],
       () => {
-        if (!open) {
-          onClose()
-        }
-        if (!isChild) {
-          deactivateLocally(value)
-        }
+        if (!open) onClose()
+        if (!isChild) deactivateLocally(value)
         onRemove()
       },
       language.lorebookDeleted,
@@ -167,9 +157,7 @@
   function toggleActivation() {
     if (value.mode === 'folder') {
       for (const lore of externalLoreBooks) {
-        if (lore.folder === value.key) {
-          lore.alwaysActive = !value.alwaysActive
-        }
+        if (lore.folder === value.key) lore.alwaysActive = !value.alwaysActive
       }
       value.alwaysActive = !value.alwaysActive
       return
@@ -292,7 +280,6 @@
   {/snippet}
   {#snippet actions()}
     <IconButtonGroup
-      size="default"
       className="ml-3 shrink-0"
       style={`margin-right:-${iconButtonEdgeInset(mobile ? 'lg' : 'default')}px`}
     >
@@ -358,7 +345,7 @@
       <div data-disclosure-field>
         <div data-disclosure-label>{language.prompt}</div>
         <div data-disclosure-control>
-          <Textarea autocomplete="off" bind:value={value.content} popupTitle={value.comment || language.prompt} />
+          <Textarea bind:value={value.content} popupTitle={value.comment || language.prompt} />
         </div>
       </div>
       <TokenCount value={value.content} className="mb-2" />

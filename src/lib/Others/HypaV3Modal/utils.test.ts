@@ -69,7 +69,6 @@ describe('HypaV3 modal message processing', () => {
     'applies display-safe CBS to a %s message at index %i (first message: %s)',
     async (role, chatID, firstmsg) => {
       const result = await processHypaV3Message({ role, data: 'text' }, chatID, false)
-
       expect(result.data).toBe('cbs:text')
       expect(mocks.risuChatParser).toHaveBeenCalledWith(
         'text',
@@ -86,7 +85,6 @@ describe('HypaV3 modal message processing', () => {
 
   it('applies regex processing after CBS only when requested', async () => {
     const result = await processHypaV3Message({ role: 'char', data: 'text' }, 1, true)
-
     expect(result.data).toBe('regex:cbs:text')
     expect(mocks.processScriptFull).toHaveBeenCalledWith(mocks.DBState.db.characters[0], 'cbs:text', 'editprocess', 1, {
       chatRole: 'char',
@@ -98,9 +96,7 @@ describe('HypaV3 modal message processing', () => {
     const tag = '<x-widget translate="no"></x-widget>'
     const message = { role: 'user' as const, data: `Hi\n${tag}` }
     mocks.translateHTML.mockResolvedValueOnce('Hallo\n<x-notrans n="0"></x-notrans>')
-
     const result = await translateChatMessage(message, 2, 'unused', false)
-
     expect(mocks.parseChatDisplayMessage).toHaveBeenCalledWith(message.data, {
       name: 'Persona',
       chatID: 2,

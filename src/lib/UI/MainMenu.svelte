@@ -15,7 +15,6 @@
   import IconButton from './components/IconButton.svelte'
   import IconButtonGroup from './components/IconButtonGroup.svelte'
   import { readViewPreference, viewPreferenceKeys, writeViewPreference } from 'src/ts/viewPreference'
-
   let realmOpen = $state(!DBState.db.hideRealm)
   let realmViewMode = $state<'list' | 'icons'>(
     readViewPreference(viewPreferenceKeys.mainRealm, ['list', 'icons'], 'list'),
@@ -25,7 +24,6 @@
     realmViewMode = mode
     writeViewPreference(viewPreferenceKeys.mainRealm, mode)
   }
-
   const relatedLinkIconClass =
     'h-40 w-40 md:h-44 md:w-44 origin-right -rotate-12 opacity-[0.12] transition-all duration-500 group-hover:scale-105 group-hover:opacity-[0.22]'
 </script>
@@ -77,29 +75,23 @@
           active={realmViewMode === 'list'}
           activeColor="primary"
           title={language.simple}
-          aria-label={language.simple}
           onclick={() => setRealmViewMode('list')}
-        >
-          <ListIcon />
-        </IconButton>
+          icon={ListIcon}
+        />
         <IconButton
           active={realmViewMode === 'icons'}
           activeColor="primary"
           title={language.grid}
-          aria-label={language.grid}
           onclick={() => setRealmViewMode('icons')}
-        >
-          <LayoutGridIcon />
-        </IconButton>
+          icon={LayoutGridIcon}
+        />
         <IconButton
           title={language.getMoreCharacters}
-          aria-label={language.getMoreCharacters}
           onclick={() => {
             overlayState.realmOpen = true
           }}
-        >
-          <CompassIcon />
-        </IconButton>
+          icon={CompassIcon}
+        />
       </IconButtonGroup>
     </div>
     <div id="main-realm-section" role="region" aria-hidden={!realmOpen} inert={!realmOpen}>

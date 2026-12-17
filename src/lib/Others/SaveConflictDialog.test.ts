@@ -55,12 +55,10 @@ describe('SaveConflictDialog', () => {
       { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
       { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
     ])
-
     const save = buttonsWithText(language.saveConflict.save)[0]
     expect(save?.disabled).toBe(true)
     expect(headerCheckbox(language.saveConflict.server).getAttribute('aria-checked')).toBe('false')
     expect(headerCheckbox(language.saveConflict.local).getAttribute('aria-checked')).toBe('false')
-
     const serverOptions = buttonsWithText(language.saveConflict.useServer)
     const localOptions = buttonsWithText(language.saveConflict.useLocal)
     serverOptions[0].click()
@@ -68,10 +66,8 @@ describe('SaveConflictDialog', () => {
     expect(headerCheckbox(language.saveConflict.server).getAttribute('aria-checked')).toBe('mixed')
     localOptions[1].click()
     await tick()
-
     expect(headerCheckbox(language.saveConflict.server).getAttribute('aria-checked')).toBe('mixed')
     expect(headerCheckbox(language.saveConflict.local).getAttribute('aria-checked')).toBe('mixed')
-
     expect(save.disabled).toBe(false)
     save.click()
     expect(complete).toHaveBeenCalledWith(['server', 'local'])
@@ -82,17 +78,14 @@ describe('SaveConflictDialog', () => {
       { path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' },
       { path: ['description'], base: 'Before', local: 'My description', server: 'Their description' },
     ])
-
     buttonsWithText(language.saveConflict.useServer)[0].click()
     await tick()
     const server = headerCheckbox(language.saveConflict.server)
     expect(server.getAttribute('aria-checked')).toBe('mixed')
-
     server.click()
     await tick()
     expect(server.getAttribute('aria-checked')).toBe('true')
     expect(document.body.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(2)
-
     server.click()
     await tick()
     expect(server.getAttribute('aria-checked')).toBe('false')
@@ -107,7 +100,6 @@ describe('SaveConflictDialog', () => {
       ],
       { multiple: true },
     )
-
     const save = buttonsWithText(language.saveConflict.save)[0]
     expect(save.disabled).toBe(false)
     const local = headerCheckbox(language.saveConflict.local)
@@ -144,24 +136,20 @@ describe('SaveConflictDialog', () => {
       ],
       { multiple: true },
     )
-
     const server = checkboxesWithLabel(language.saveConflict.server)
     const local = checkboxesWithLabel(language.saveConflict.local)
     expect(server.map(box => box.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
     expect(local.map(box => box.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
-
     server[1].click()
     local[2].click()
     await tick()
     expect(server[0].getAttribute('aria-checked')).toBe('mixed')
     expect(local[0].getAttribute('aria-checked')).toBe('mixed')
-
     local[1].click()
     server[2].click()
     await tick()
     expect(server[0].getAttribute('aria-checked')).toBe('true')
     expect(local[0].getAttribute('aria-checked')).toBe('true')
-
     buttonsWithText(language.saveConflict.save)[0].click()
     expect(complete).toHaveBeenCalledWith(['both', 'both'])
   })
@@ -170,7 +158,6 @@ describe('SaveConflictDialog', () => {
     const complete = await showDialog([{ path: ['name'], base: 'Before', local: 'Mine', server: 'Theirs' }], {
       multiple: true,
     })
-
     const save = buttonsWithText(language.saveConflict.save)[0]
     expect(save.disabled).toBe(false)
     save.click()
@@ -183,7 +170,6 @@ describe('SaveConflictDialog', () => {
       { path: ['description'], base: 'Before', local: '', server: undefined },
       { path: ['name'], base: 'Before', local: unsafeText, server: 'Plain text' },
     ])
-
     expect(document.body.textContent).toContain(language.saveConflict.deleted)
     await expect.poll(() => document.body.textContent).toContain(language.saveConflict.empty)
     await expect.poll(() => document.body.textContent).toContain(unsafeText)
@@ -206,19 +192,16 @@ describe('SaveConflictDialog', () => {
       { path: ['note'], base: 'Before', local: local.join('\n'), server: server.join('\n') },
     ])
     await expect.poll(() => document.body.textContent).toContain('Server change')
-
     expect(document.body.textContent).toContain('Context before')
     expect(document.body.textContent).toContain('Context after')
     expect(document.body.textContent).not.toContain('Earlier context')
     expect(document.body.textContent).not.toContain('Later context')
-
     buttonsWithText(language.saveConflict.useLocal)[0].click()
     const expand = document.body.querySelector<HTMLButtonElement>(
       `button[title="${language.promptDiff.expandHiddenLines}"]`,
     )!
     expand.click()
     await tick()
-
     expect(document.body.textContent).toContain('Hidden start')
     expect(document.body.textContent).toContain('Earlier context')
     expect(document.body.textContent).not.toContain('Later context')
@@ -243,7 +226,6 @@ describe('SaveConflictDialog', () => {
       { source },
     )
     await expect.poll(() => document.body.textContent).toContain('Server message')
-
     expect(document.body.textContent).toContain(language.authorNote)
     expect(document.body.textContent).toContain(`${language.toggleBindingLabel} › ${language.prompt}`)
     expect(document.body.textContent).toContain(language.description)

@@ -31,7 +31,6 @@
     lastSeenAt: number
     current: boolean
   }
-
   let status = $state<'loading' | 'disabled' | 'off' | 'downloading' | 'starting' | 'running' | 'error'>('loading')
   let tunnelUrl = $state<string | null>(null)
   let tunnelError = $state<string | null>(null)
@@ -60,7 +59,6 @@
       const res = await fetch('/api/tunnel/status', { headers: await authHeaders() })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
-
       platform = data.platform ?? null
       if (data.disabled) {
         status = 'disabled'
@@ -68,7 +66,6 @@
         status = data.status
         tunnelUrl = data.url
         tunnelError = data.error
-
         if ((data.status === 'starting' || data.status === 'downloading') && !pollTimer) {
           pollTimer = setInterval(fetchStatus, 2000)
         } else if (data.status !== 'starting' && data.status !== 'downloading' && pollTimer) {
@@ -164,7 +161,6 @@
       }, 2000)
     } catch {}
   }
-
   $effect(() => {
     fetchStatus()
     fetchActiveDevices()

@@ -64,7 +64,6 @@
   import TrashSettingsPopup from '../UI/components/TrashSettingsPopup.svelte'
   import * as ContextMenu from '../UI/components/context-menu'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
-
   let { open = $bindable(true), pick }: { open?: boolean; pick?: ServerDriveFileRequest } = $props()
   let storage = $state.raw<NodeStorage>()
   let preview = $state.raw<{ entry: DriveEntry; file: File | null; importable: boolean } | null>(null)
@@ -120,7 +119,6 @@
   const folderMergeConflict = $derived(
     conflict?.incoming.type === 'directory' && conflict?.existing?.type === 'directory',
   )
-
   const parts = $derived(currentPath ? currentPath.split('/') : [])
   const inTrash = $derived(currentPath === trashPath || currentPath.startsWith(trashPath + '/'))
   const inPrivate = $derived(isDrivePrivatePath(currentPath))
@@ -215,7 +213,6 @@
       ? shortcuts.filter(shortcut => shortcut !== path)
       : [...shortcuts, path]
   }
-
   const formatSize = (size: number | null) => (size === null ? '—' : formatBytes(size))
 
   async function refresh(path = currentPath, targetHistoryIndex?: number) {
@@ -844,7 +841,6 @@
       notifyError(error)
     }
   }
-
   $effect(() => {
     if (!open) pick?.finish([])
   })
@@ -958,9 +954,8 @@
       onclick={() => {
         open = false
       }}
-    >
-      <XIcon />
-    </IconButton>
+      icon={XIcon}
+    />
   </IconButtonGroup>
 {/snippet}
 
