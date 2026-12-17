@@ -32,6 +32,9 @@ describe('quote styling', () => {
     ['"Note（aside）"', 'quote2'],
     [`"'**bold**'"`, 'quote2'],
     ['"A full sentence."', 'blockquote2'],
+    ['"A full sentence. (Translated.)"', 'blockquote2'],
+    ['"A full sentence. *(Translated.)*"', 'blockquote2'],
+    ['"(Only an aside.)"', 'quote2'],
   ])('styles %s as %s', async (source, mark) => {
     const rendered = await renderHighlightableMarkdown(source)
     expect(rendered).toContain(`risu-mark="${mark}"`)
