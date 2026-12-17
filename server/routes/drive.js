@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises'
-import { constants } from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { Readable, Writable } from 'node:stream'
@@ -8,11 +7,9 @@ import { codes, createApiError } from '../utils/apiErrors.js'
 import { readDrivePreview } from '../drivePreview.js'
 import { ZipWriter } from '../utils/zip.js'
 import {
-  DAY_MS,
   DEFAULT_TRASH_RETENTION_DAYS,
   DRIVE_TRASH_DIRECTORY as TRASH_NAME,
   isTrashExpired,
-  normalizeTrashRetentionDays,
 } from '../../shared/trashRetention.mjs'
 import { DRIVE_PRIVATE_DIRECTORY as PRIVATE_NAME } from '../../shared/drivePrivate.mjs'
 import { compareDriveEntries } from '../../shared/driveEntryOrder.mjs'
@@ -20,8 +17,7 @@ import { compareDriveEntries } from '../../shared/driveEntryOrder.mjs'
 const UPLOAD_PREFIX = '.pocketrisu-upload-'
 const TRASH_NAME_LOWER = TRASH_NAME.toLowerCase()
 const PRIVATE_NAME_LOWER = PRIVATE_NAME.toLowerCase()
-const TRASH_CLEANUP_RETRY_MS = 60 * 60 * 1000
-const MAX_TIMEOUT_MS = 2_147_483_647
+const TRASH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 
 function validateName(name) {
   if (
@@ -127,10 +123,6 @@ function installDriveRoutes(
   const trashManifestPath = path.join(savePath, 'drive-trash.json')
   let mutationQueue = Promise.resolve()
   let thumbnailQueue = Promise.resolve()
-  let trashCleanupTimer
-  let trashCleanupRun
-  let trashCleanupStopped = false
-  let trashCleanupScheduleId = 0
 
   function mutate(operation) {
     const result = mutationQueue.then(operation, operation)
@@ -146,9 +138,9 @@ function installDriveRoutes(
   }
 
   // Every request path resolves here, so hidden paths cannot leak through a route that forgets them.
-  async function resolveEntry(relativePath = '', directory = false, { internal = false } = {}) {
+  async function resolveEntry(relativePath = '', directory = false) {
     const parts = pathParts(relativePath)
-    if (!internal) assertVisible(parts)
+    assertVisible(parts)
     await fs.mkdir(root).catch(error => {
       if (error.code !== 'EEXIST') throw error
     })
@@ -166,192 +158,50 @@ function installDriveRoutes(
     return { absolutePath: current, stat }
   }
 
-  async function ensureTrashDirectory() {
-    const { absolutePath: driveRoot } = await resolveEntry('', true)
-    const trashPath = path.join(driveRoot, TRASH_NAME)
-    await fs.mkdir(trashPath).catch(error => {
-      if (error.code !== 'EEXIST') throw error
-    })
-    // Deleting and expiry still use the trash while privacy guard hides it.
-    const trashEntry = await resolveEntry(TRASH_NAME, false, { internal: true })
-    if (!trashEntry.stat.isDirectory()) throw createApiError(codes.DRIVE_UNAVAILABLE, 500)
-    return trashEntry
-  }
-
-  async function ensurePrivateDirectory() {
-    const { absolutePath: driveRoot } = await resolveEntry('', true)
-    await fs.mkdir(path.join(driveRoot, PRIVATE_NAME)).catch(error => {
-      if (error.code !== 'EEXIST') throw error
-    })
+  async function ensureRootDirectory(name) {
+    const { absolutePath } = await resolveEntry('', true)
+    const directory = path.join(absolutePath, name)
+    await fs.mkdir(directory, { recursive: true })
+    return directory
   }
 
   async function openFile(relativePath) {
     if (!pathParts(relativePath).length) throw createApiError(codes.INVALID_FILE_PATH, 400)
     const { absolutePath, stat } = await resolveEntry(relativePath)
     if (!stat.isFile()) throw createApiError(codes.DRIVE_UNSUPPORTED_ENTRY, 403)
-    const file = await fs.open(
-      absolutePath,
-      constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0),
-    )
+    return { file: await fs.open(absolutePath), stat }
+  }
+
+  async function readTrashManifest() {
     try {
-      const openedStat = await file.stat()
-      assertEntry(openedStat)
-      if (!openedStat.isFile()) throw createApiError(codes.DRIVE_UNSUPPORTED_ENTRY, 403)
-      return { file, stat: openedStat }
+      return JSON.parse(await fs.readFile(trashManifestPath, 'utf8'))
     } catch (error) {
-      await file.close()
+      if (error.code === 'ENOENT') return {}
       throw error
     }
   }
 
-  async function readTrashManifest() {
-    const stat = await lstatOrNull(trashManifestPath)
-    if (!stat) return Object.create(null)
-    assertEntry(stat)
-    if (!stat.isFile()) throw createApiError(codes.DRIVE_UNAVAILABLE, 500)
-    const parsed = JSON.parse(await fs.readFile(trashManifestPath, 'utf8'))
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw createApiError(codes.DRIVE_UNAVAILABLE, 500)
-    }
-    const manifest = Object.create(null)
-    for (const name of Object.keys(parsed)) manifest[name] = parsed[name]
-    return manifest
-  }
-
   async function writeTrashManifest(manifest) {
-    const temporaryPath = `${trashManifestPath}.${randomUUID()}.tmp`
-    let file
-    try {
-      file = await fs.open(temporaryPath, 'wx', 0o600)
-      await file.writeFile(JSON.stringify(manifest))
-      await file.sync()
-      await file.close()
-      file = null
-      await fs.rename(temporaryPath, trashManifestPath)
-    } finally {
-      if (file) await file.close().catch(() => {})
-      await fs.rm(temporaryPath, { force: true }).catch(() => {})
-    }
+    const temporaryPath = `${trashManifestPath}.tmp`
+    await fs.writeFile(temporaryPath, JSON.stringify(manifest), { mode: 0o600 })
+    await fs.rename(temporaryPath, trashManifestPath)
   }
 
-  async function cleanupExpiredTrash(now = Date.now()) {
-    const { absolutePath: trashPath } = await ensureTrashDirectory()
-    const retentionDays = normalizeTrashRetentionDays(await getTrashRetentionDays())
-    if (retentionDays === 0) return false
+  async function cleanupExpiredTrash() {
+    const trashPath = await ensureRootDirectory(TRASH_NAME)
+    const retentionDays = await getTrashRetentionDays()
     const manifest = await readTrashManifest()
-    let changed = false
-    let failed = false
-    for (const name of Object.keys(manifest)) {
-      let validName = true
-      try {
-        validateName(name)
-      } catch {
-        validName = false
-      }
-      if (!validName || !isTrashExpired(trashedAt(manifest[name]), retentionDays, now)) continue
-      try {
-        const entryPath = path.join(trashPath, name)
-        const stat = await lstatOrNull(entryPath)
-        if (stat) {
-          await assertTree(entryPath, stat)
-          await fs.rm(entryPath, { recursive: true })
-        }
-        delete manifest[name]
-        changed = true
-      } catch (error) {
-        failed = true
-        console.error('[Drive] Failed to remove expired trash entry:', name, error)
-      }
+    const expired = Object.keys(manifest).filter(name => isTrashExpired(trashedAt(manifest[name]), retentionDays))
+    if (!expired.length) return
+    for (const name of expired) {
+      await fs.rm(path.join(trashPath, name), { recursive: true, force: true })
+      delete manifest[name]
     }
-    if (changed) await writeTrashManifest(manifest)
-    return failed
-  }
-
-  async function scheduleTrashCleanup(retryDelay = 0) {
-    if (trashCleanupStopped) return
-    const scheduleId = ++trashCleanupScheduleId
-    clearTimeout(trashCleanupTimer)
-    trashCleanupTimer = undefined
-    try {
-      const retentionDays = normalizeTrashRetentionDays(await getTrashRetentionDays())
-      if (retentionDays === 0) return
-      const manifest = await readTrashManifest()
-      let nextExpiry = Infinity
-      for (const [name, entry] of Object.entries(manifest)) {
-        try {
-          validateName(name)
-        } catch {
-          continue
-        }
-        const value = trashedAt(entry)
-        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) continue
-        nextExpiry = Math.min(nextExpiry, value + retentionDays * DAY_MS)
-      }
-      if (nextExpiry === Infinity && retryDelay === 0) return
-      const now = Date.now()
-      const untilExpiry = nextExpiry === Infinity || nextExpiry <= now ? Infinity : nextExpiry - now + 1
-      const delay = retryDelay > 0 ? Math.min(retryDelay, untilExpiry) : nextExpiry - now + 1
-      if (trashCleanupStopped || scheduleId !== trashCleanupScheduleId) return
-      trashCleanupTimer = setTimeout(
-        () => {
-          trashCleanupTimer = undefined
-          void runTrashCleanup()
-        },
-        Math.min(delay, MAX_TIMEOUT_MS),
-      )
-      trashCleanupTimer.unref?.()
-    } catch (error) {
-      console.error('[Drive] Failed to schedule trash cleanup:', error)
-      if (!trashCleanupStopped && scheduleId === trashCleanupScheduleId) {
-        trashCleanupTimer = setTimeout(() => {
-          trashCleanupTimer = undefined
-          void runTrashCleanup()
-        }, retryDelay || TRASH_CLEANUP_RETRY_MS)
-        trashCleanupTimer.unref?.()
-      }
-    }
+    await writeTrashManifest(manifest)
   }
 
   function runTrashCleanup() {
-    if (trashCleanupStopped) return Promise.resolve()
-    if (trashCleanupRun) return trashCleanupRun
-    trashCleanupRun = mutate(() => cleanupExpiredTrash())
-      .then(failed => scheduleTrashCleanup(failed ? TRASH_CLEANUP_RETRY_MS : 0))
-      .catch(async error => {
-        console.error('[Drive] Trash cleanup failed:', error)
-        await scheduleTrashCleanup(TRASH_CLEANUP_RETRY_MS)
-      })
-      .finally(() => {
-        trashCleanupRun = undefined
-      })
-    return trashCleanupRun
-  }
-
-  function stopTrashCleanup() {
-    trashCleanupStopped = true
-    trashCleanupScheduleId++
-    clearTimeout(trashCleanupTimer)
-    trashCleanupTimer = undefined
-    return trashCleanupRun || Promise.resolve()
-  }
-
-  async function refreshTrashRetention() {
-    if (trashCleanupStopped) return
-    trashCleanupScheduleId++
-    clearTimeout(trashCleanupTimer)
-    trashCleanupTimer = undefined
-    if (trashCleanupRun) await trashCleanupRun
-    return runTrashCleanup()
-  }
-
-  async function assertTree(absolutePath, stat) {
-    assertEntry(stat)
-    if (!stat.isDirectory()) return
-    for (const name of await fs.readdir(absolutePath)) {
-      validateName(name)
-      const childPath = path.join(absolutePath, name)
-      await assertTree(childPath, await fs.lstat(childPath))
-    }
+    return mutate(cleanupExpiredTrash).catch(error => console.error('[Drive] Trash cleanup failed:', error))
   }
 
   function drivePath(parent, name) {
@@ -370,85 +220,31 @@ function installDriveRoutes(
   }
 
   function statFingerprint(stat) {
-    return (
-      stat && {
-        type: stat.isDirectory() ? 'directory' : 'file',
-        dev: String(stat.dev),
-        ino: String(stat.ino),
-        size: stat.size,
-        mtimeMs: stat.mtimeMs,
-        ctimeMs: stat.ctimeMs,
-      }
-    )
+    return [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':')
   }
 
-  function identityFingerprint(stat) {
-    return {
-      type: stat.isDirectory() ? 'directory' : 'file',
-      dev: String(stat.dev),
-      ino: String(stat.ino),
-    }
-  }
-
-  function sameStat(left, right) {
-    return JSON.stringify(statFingerprint(left)) === JSON.stringify(statFingerprint(right))
-  }
-
-  function sameIdentity(stat, expectedIdentity) {
-    return JSON.stringify(identityFingerprint(stat)) === JSON.stringify(expectedIdentity)
-  }
-
-  async function captureTree(absolutePath, relativePath, role, observations) {
+  // Rejects links anywhere in the tree, so copies and archives never include files from outside the drive.
+  async function captureTree(absolutePath, relativePath, observations = []) {
     const stat = await fs.lstat(absolutePath)
     assertEntry(stat)
-    observations.set(`${role}:${relativePath}`, statFingerprint(stat))
-    const node = { absolutePath, relativePath, stat, children: [] }
+    observations.push(`${relativePath}:${statFingerprint(stat)}`)
+    const children = []
     if (stat.isDirectory()) {
-      const names = (await fs.readdir(absolutePath)).sort((a, b) => a.localeCompare(b))
-      for (const name of names) {
-        validateName(name)
-        node.children.push(
-          await captureTree(path.join(absolutePath, name), drivePath(relativePath, name), role, observations),
-        )
+      for (const name of (await fs.readdir(absolutePath)).sort()) {
+        children.push(await captureTree(path.join(absolutePath, name), drivePath(relativePath, name), observations))
       }
     }
-    return node
-  }
-
-  async function currentCapturedStat(node, changed) {
-    const current = await fs.lstat(node.absolutePath).catch(error => {
-      if (error.code === 'ENOENT') throw changed()
-      throw error
-    })
-    assertEntry(current)
-    if (!sameStat(current, node.stat)) throw changed()
-    return current
-  }
-
-  async function assertCapturedEntry(node, plan) {
-    return currentCapturedStat(node, () => mergeConflict(plan))
-  }
-
-  async function assertCapturedTree(node, plan) {
-    const current = await assertCapturedEntry(node, plan)
-    if (!current.isDirectory()) return
-    const names = (await fs.readdir(node.absolutePath)).sort((a, b) => a.localeCompare(b))
-    const expectedNames = node.children
-      .map(child => path.posix.basename(child.relativePath))
-      .sort((a, b) => a.localeCompare(b))
-    if (names.length !== expectedNames.length || names.some((name, index) => name !== expectedNames[index])) {
-      throw mergeConflict(plan)
-    }
-    for (const child of node.children) await assertCapturedTree(child, plan)
+    return { absolutePath, relativePath, stat, children }
   }
 
   async function collectMergePlan(sourcePath, destinationPath) {
-    const observations = new Map()
-    const source = await captureTree(sourcePath.absolutePath, sourcePath.relativePath, 'source', observations)
+    const observations = []
+    const conflicts = []
+    const source = await captureTree(sourcePath.absolutePath, sourcePath.relativePath, observations)
 
     async function compare(sourceNode, targetAbsolutePath, targetRelativePath) {
       const targetStat = await lstatOrNull(targetAbsolutePath)
-      observations.set(`destination:${targetRelativePath}`, statFingerprint(targetStat))
+      observations.push(`${targetRelativePath}:${targetStat && statFingerprint(targetStat)}`)
       if (!targetStat) return { kind: 'move', source: sourceNode, targetAbsolutePath, targetRelativePath }
       assertEntry(targetStat)
       if (sourceNode.stat.isDirectory() && targetStat.isDirectory()) {
@@ -464,32 +260,19 @@ function installDriveRoutes(
         }
         return { kind: 'merge', source: sourceNode, targetAbsolutePath, targetRelativePath, children }
       }
-      const target = await captureTree(targetAbsolutePath, targetRelativePath, 'destination', observations)
+      const target = await captureTree(targetAbsolutePath, targetRelativePath, observations)
       const conflict = {
         path: targetRelativePath,
         existing: metadata(targetRelativePath, target.stat),
         incoming: metadata(sourceNode.relativePath, sourceNode.stat),
       }
+      conflicts.push(conflict)
       return { kind: 'conflict', source: sourceNode, target, targetAbsolutePath, targetRelativePath, conflict }
     }
     const tree = await compare(source, destinationPath.absolutePath, destinationPath.relativePath)
-    const conflicts = []
-    function collectConflicts(node) {
-      if (node.kind === 'conflict') conflicts.push(node.conflict)
-      for (const child of node.children ?? []) collectConflicts(child)
-    }
-    collectConflicts(tree)
     conflicts.sort((a, b) => a.path.localeCompare(b.path))
-    const fingerprint = createHash('sha256')
-      .update(
-        JSON.stringify({
-          sourceRoot: sourcePath.relativePath,
-          destinationRoot: destinationPath.relativePath,
-          observations: [...observations.entries()].sort(([a], [b]) => a.localeCompare(b)),
-        }),
-      )
-      .digest('hex')
-    return { tree, conflicts, revision: fingerprint }
+    const revision = createHash('sha256').update(JSON.stringify(observations)).digest('hex')
+    return { tree, conflicts, revision }
   }
 
   function mergeConflict(plan) {
@@ -500,186 +283,37 @@ function installDriveRoutes(
   }
 
   function mergeChoices(plan, merge) {
-    if (merge === undefined) {
-      if (plan.conflicts.length) throw mergeConflict(plan)
-      return Object.create(null)
-    }
-    if (
-      !merge ||
-      typeof merge !== 'object' ||
-      Array.isArray(merge) ||
-      typeof merge.revision !== 'string' ||
-      !merge.choices ||
-      typeof merge.choices !== 'object' ||
-      Array.isArray(merge.choices)
-    ) {
-      throw createApiError(codes.INVALID_FILE_PATH, 400)
-    }
-    const choices = Object.create(null)
-    for (const [key, value] of Object.entries(merge.choices)) {
-      if (value !== null && !['server', 'local', 'both'].includes(value)) {
-        throw createApiError(codes.INVALID_FILE_PATH, 400)
-      }
-      choices[key] = value
-    }
-    const expected = plan.conflicts.map(conflict => conflict.path).sort()
-    const supplied = Object.keys(choices).sort()
-    if (
-      merge.revision !== plan.revision ||
-      expected.length !== supplied.length ||
-      expected.some((path, index) => path !== supplied[index])
-    ) {
+    if (!merge && !plan.conflicts.length) return {}
+    const choices = merge?.choices ?? {}
+    if (merge?.revision !== plan.revision || plan.conflicts.some(conflict => !(conflict.path in choices))) {
       throw mergeConflict(plan)
     }
     return choices
   }
 
-  async function moveEntryToTrash(absolutePath, relativePath, stat, { treeValidated = false } = {}) {
-    if (!treeValidated) await assertTree(absolutePath, stat)
-    const name = path.posix.basename(relativePath)
-    const { absolutePath: trashPath } = await ensureTrashDirectory()
-    const manifest = await readTrashManifest()
+  async function freeName(directoryPath, name, directory, reserved) {
     for (let number = 0; ; number++) {
-      const targetName = number ? numberedName(name, number, stat.isDirectory()) : name
-      const target = path.join(trashPath, targetName)
-      const existing = await lstatOrNull(target)
-      if (existing) continue
-      const hadManifestEntry = Object.hasOwn(manifest, targetName)
-      const previousTimestamp = manifest[targetName]
-      manifest[targetName] = { trashedAt: Date.now(), from: relativePath }
-      await writeTrashManifest(manifest)
-      try {
-        await fs.rename(absolutePath, target)
-        return {
-          absolutePath,
-          target,
-          targetName,
-          hadManifestEntry,
-          previousTimestamp,
-          expectedIdentity: identityFingerprint(stat),
-        }
-      } catch (error) {
-        if (hadManifestEntry) manifest[targetName] = previousTimestamp
-        else delete manifest[targetName]
-        await writeTrashManifest(manifest)
-        if (error.code !== 'EEXIST') throw error
-      }
+      const candidate = number ? numberedName(name, number, directory) : name
+      if (!reserved?.has(candidate) && !(await lstatOrNull(path.join(directoryPath, candidate)))) return candidate
     }
   }
 
-  async function restoreTrashMove(move) {
-    const existing = await lstatOrNull(move.absolutePath)
-    if (existing) throw new Error(`Cannot restore Drive trash entry over ${move.absolutePath}`)
-    const trashed = await fs.lstat(move.target)
-    if (!sameIdentity(trashed, move.expectedIdentity)) {
-      throw new Error(`Cannot restore changed Drive trash entry from ${move.target}`)
-    }
-    await fs.rename(move.target, move.absolutePath)
+  async function moveEntryToTrash(absolutePath, relativePath, stat) {
+    const trashPath = await ensureRootDirectory(TRASH_NAME)
+    const name = await freeName(trashPath, path.posix.basename(relativePath), stat.isDirectory())
     const manifest = await readTrashManifest()
-    if (move.hadManifestEntry) manifest[move.targetName] = move.previousTimestamp
-    else delete manifest[move.targetName]
+    manifest[name] = { trashedAt: Date.now(), from: relativePath }
     await writeTrashManifest(manifest)
+    const target = path.join(trashPath, name)
+    await fs.rename(absolutePath, target)
+    return target
   }
 
-  async function rollbackMerge(journal) {
-    const failures = []
-    for (const item of journal.reverse()) {
-      try {
-        if (item.kind === 'removed-directory') {
-          const existing = await lstatOrNull(item.path)
-          if (existing) throw new Error(`Cannot recreate Drive merge directory over ${item.path}`)
-          await fs.mkdir(item.path)
-        } else if (item.kind === 'trash') {
-          await restoreTrashMove(item.move)
-        } else if (item.kind === 'copy') {
-          const existing = await lstatOrNull(item.path)
-          if (!existing) continue
-          if (!sameIdentity(existing, item.expectedIdentity)) {
-            throw new Error(`Cannot roll back changed Drive copy at ${item.path}`)
-          }
-          await fs.rm(item.path, { recursive: true })
-        } else {
-          const existingSource = await lstatOrNull(item.from)
-          if (existingSource) throw new Error(`Cannot roll back Drive merge over ${item.from}`)
-          const existingTarget = await lstatOrNull(item.to)
-          if (!existingTarget) throw new Error(`Cannot find Drive merge item to roll back at ${item.to}`)
-          if (!sameIdentity(existingTarget, item.expectedIdentity)) {
-            throw new Error(`Cannot roll back changed Drive merge item at ${item.to}`)
-          }
-          await fs.rename(item.to, item.from)
-        }
-      } catch (error) {
-        failures.push(error)
-      }
-    }
-    if (failures.length) console.error('[Drive] Failed to fully roll back folder merge:', failures)
-  }
-
-  async function copyCapturedTree(node, targetPath, plan) {
-    await assertCapturedEntry(node, plan)
-    if (node.stat.isDirectory()) {
-      await fs.mkdir(targetPath, { mode: 0o700 })
-      try {
-        for (const child of node.children) {
-          await copyCapturedTree(child, path.join(targetPath, path.posix.basename(child.relativePath)), plan)
-        }
-        await fs.chmod(targetPath, node.stat.mode & 0o777)
-        await fs.utimes(targetPath, node.stat.atime, node.stat.mtime)
-      } catch (error) {
-        await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {})
-        throw error
-      }
-      return
-    }
-    const source = await fs.open(
-      node.absolutePath,
-      constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0),
-    )
-    let target
+  async function copyTree(source, target) {
     try {
-      const current = await source.stat()
-      assertEntry(current)
-      if (!sameStat(current, node.stat)) throw mergeConflict(plan)
-      target = await fs.open(targetPath, 'wx', node.stat.mode & 0o666)
-      try {
-        await pipeline(source.createReadStream({ autoClose: false }), target.createWriteStream())
-        const after = await source.stat()
-        if (!sameStat(after, node.stat)) throw mergeConflict(plan)
-        await fs.utimes(targetPath, node.stat.atime, node.stat.mtime)
-      } catch (error) {
-        await target.close().catch(() => {})
-        target = null
-        await fs.rm(targetPath, { force: true }).catch(() => {})
-        throw error
-      }
-    } finally {
-      if (target) await target.close()
-      await source.close()
-    }
-  }
-
-  async function copyStandaloneEntry(sourcePath, targetPath) {
-    const observations = new Map()
-    const source = await captureTree(sourcePath.absolutePath, sourcePath.relativePath, 'source', observations)
-    const plan = {
-      revision: createHash('sha256')
-        .update(JSON.stringify([...observations.entries()]))
-        .digest('hex'),
-      conflicts: [],
-    }
-    await assertCapturedTree(source, plan)
-    let copiedIdentity
-    try {
-      await copyCapturedTree(source, targetPath, plan)
-      copiedIdentity = identityFingerprint(await fs.lstat(targetPath))
-      await assertCapturedTree(source, plan)
+      await fs.cp(source, target, { recursive: true, preserveTimestamps: true })
     } catch (error) {
-      if (copiedIdentity) {
-        const existing = await lstatOrNull(targetPath)
-        if (existing && sameIdentity(existing, copiedIdentity)) {
-          await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {})
-        }
-      }
+      await fs.rm(target, { recursive: true, force: true })
       throw error
     }
   }
@@ -687,122 +321,71 @@ function installDriveRoutes(
   async function mergeDirectory(sourcePath, destinationPath, merge, { copy = false } = {}) {
     const plan = await collectMergePlan(sourcePath, destinationPath)
     const choices = mergeChoices(plan, merge)
-    const journal = []
+    const undo = []
     const moves = []
     const operations = []
     const emptiedDirectories = []
-    async function planOperations(node, reservedNames) {
+    async function planOperations(node, siblingNames) {
+      const { source, targetAbsolutePath, targetRelativePath } = node
       if (node.kind === 'move') {
-        operations.push({
-          source: node.source,
-          targetAbsolutePath: node.targetAbsolutePath,
-          targetRelativePath: node.targetRelativePath,
-        })
-        return
-      }
-      if (node.kind === 'conflict') {
-        const choice = choices[node.conflict.path]
+        operations.push({ source, targetAbsolutePath, targetRelativePath })
+      } else if (node.kind === 'conflict') {
+        const choice = choices[targetRelativePath]
         if (choice === null || choice === 'server') return
-        let targetAbsolutePath = node.targetAbsolutePath
-        let targetRelativePath = node.targetRelativePath
-        if (choice === 'both') {
-          const parentRelativePath =
-            path.posix.dirname(targetRelativePath) === '.' ? '' : path.posix.dirname(targetRelativePath)
-          const parentAbsolutePath = path.dirname(targetAbsolutePath)
-          const reserved = reservedNames ?? new Set()
-          const name = path.posix.basename(targetRelativePath)
-          for (let number = 1; ; number++) {
-            const candidate = numberedName(name, number, node.source.stat.isDirectory())
-            if (reserved.has(candidate)) continue
-            const candidatePath = path.join(parentAbsolutePath, candidate)
-            const existing = await lstatOrNull(candidatePath)
-            if (existing) continue
-            reserved.add(candidate)
-            targetAbsolutePath = candidatePath
-            targetRelativePath = drivePath(parentRelativePath, candidate)
-            break
-          }
+        if (choice !== 'both') {
+          operations.push({ source, targetAbsolutePath, targetRelativePath, replace: node.target })
+          return
         }
+        const parent = path.dirname(targetAbsolutePath)
+        const name = await freeName(
+          parent,
+          path.posix.basename(targetRelativePath),
+          source.stat.isDirectory(),
+          siblingNames,
+        )
+        siblingNames.add(name)
         operations.push({
-          source: node.source,
-          targetAbsolutePath,
-          targetRelativePath,
-          replace: choice === 'local' ? node.target : null,
+          source,
+          targetAbsolutePath: path.join(parent, name),
+          targetRelativePath: path.posix.join(path.posix.dirname(targetRelativePath), name),
         })
-        return
+      } else {
+        const names = new Set(node.children.map(child => path.posix.basename(child.source.relativePath)))
+        for (const child of node.children) await planOperations(child, names)
+        if (!copy) emptiedDirectories.push(node)
       }
-      const siblingNames = new Set(node.children.map(child => path.posix.basename(child.source.relativePath)))
-      for (const child of node.children) await planOperations(child, siblingNames)
-      if (!copy) emptiedDirectories.push(node)
     }
     await planOperations(plan.tree)
-    let trashChanged = false
     try {
-      for (const operation of operations) {
-        if (!copy) await assertCapturedTree(operation.source, plan)
-        if (operation.replace) {
-          await assertCapturedTree(operation.replace, plan)
-          const trashMove = await moveEntryToTrash(
-            operation.replace.absolutePath,
-            operation.targetRelativePath,
-            operation.replace.stat,
-            { treeValidated: true },
-          )
-          trashChanged = true
-          journal.push({ kind: 'trash', move: trashMove })
+      for (const { source, targetAbsolutePath, targetRelativePath, replace } of operations) {
+        if (replace) {
+          const trashed = await moveEntryToTrash(replace.absolutePath, targetRelativePath, replace.stat)
+          undo.push(() => fs.rename(trashed, replace.absolutePath))
         }
-        const targetExists = await lstatOrNull(operation.targetAbsolutePath)
-        if (targetExists) throw createApiError(codes.DRIVE_ALREADY_EXISTS, 409)
-        await assertCapturedTree(operation.source, plan)
         if (copy) {
-          await copyCapturedTree(operation.source, operation.targetAbsolutePath, plan)
-          const copied = await fs.lstat(operation.targetAbsolutePath)
-          journal.push({
-            kind: 'copy',
-            path: operation.targetAbsolutePath,
-            expectedIdentity: identityFingerprint(copied),
-          })
-          await assertCapturedTree(operation.source, plan)
+          await copyTree(source.absolutePath, targetAbsolutePath)
+          undo.push(() => fs.rm(targetAbsolutePath, { recursive: true }))
         } else {
-          await fs.rename(operation.source.absolutePath, operation.targetAbsolutePath)
-          journal.push({
-            kind: 'move',
-            from: operation.source.absolutePath,
-            to: operation.targetAbsolutePath,
-            expectedIdentity: identityFingerprint(operation.source.stat),
-          })
-          moves.push({ from: operation.source.relativePath, to: operation.targetRelativePath })
+          await fs.rename(source.absolutePath, targetAbsolutePath)
+          undo.push(() => fs.rename(targetAbsolutePath, source.absolutePath))
+          moves.push({ from: source.relativePath, to: targetRelativePath })
         }
       }
-      for (const node of emptiedDirectories) {
-        const current = await fs.lstat(node.source.absolutePath).catch(error => {
-          if (error.code === 'ENOENT') throw mergeConflict(plan)
-          throw error
-        })
-        assertEntry(current)
-        if (!current.isDirectory() || !sameIdentity(current, identityFingerprint(node.source.stat))) {
-          throw mergeConflict(plan)
-        }
-        const remaining = await fs.readdir(node.source.absolutePath)
-        if (remaining.length) continue
-        try {
-          await fs.rmdir(node.source.absolutePath)
-          journal.push({ kind: 'removed-directory', path: node.source.absolutePath })
-          moves.push({ from: node.source.relativePath, to: node.targetRelativePath })
-        } catch (error) {
-          if (error.code !== 'ENOTEMPTY') throw error
-        }
+      for (const { source, targetRelativePath } of emptiedDirectories) {
+        if ((await fs.readdir(source.absolutePath)).length) continue
+        await fs.rmdir(source.absolutePath)
+        undo.push(() => fs.mkdir(source.absolutePath))
+        moves.push({ from: source.relativePath, to: targetRelativePath })
       }
     } catch (error) {
-      await rollbackMerge(journal)
-      if (trashChanged) void scheduleTrashCleanup()
+      for (const revert of undo.reverse()) {
+        await revert().catch(failure => console.error('[Drive] Failed to roll back folder merge:', failure))
+      }
       throw error
     }
-    if (trashChanged) void scheduleTrashCleanup()
     const { stat } = await resolveEntry(destinationPath.relativePath)
-    return copy
-      ? { entry: metadata(destinationPath.relativePath, stat) }
-      : { entry: metadata(destinationPath.relativePath, stat), moves }
+    const entry = metadata(destinationPath.relativePath, stat)
+    return copy ? { entry } : { entry, moves }
   }
 
   async function destination(parent, name, overwrite = false) {
@@ -835,34 +418,21 @@ function installDriveRoutes(
         await write(target)
         return metadata(parent ? `${parent}/${finalName}` : finalName, await fs.lstat(target))
       } catch (error) {
-        if (conflict !== 'rename' || !['EEXIST', codes.DRIVE_ALREADY_EXISTS].includes(error.code)) throw error
+        if (conflict !== 'rename' || error.code !== codes.DRIVE_ALREADY_EXISTS) throw error
       }
     }
   }
 
   function publishFile(sourcePath, parent, name, conflict) {
-    return publishEntry(parent, name, conflict, false, async target => {
-      if (conflict === 'overwrite') {
-        // Publish atomically, keeping the destination intact until its replacement is ready.
-        await fs.rename(sourcePath, target)
-      } else {
-        // link() also rejects files created by an external writer after the destination check.
-        await fs.link(sourcePath, target)
-        await fs.unlink(sourcePath)
-      }
-    })
+    return publishEntry(parent, name, conflict, false, target => fs.rename(sourcePath, target))
   }
 
   async function copyFileEntry(sourcePath, parent, name, conflict) {
     return publishEntry(parent, name, conflict, false, async target => {
-      if (conflict !== 'overwrite') return copyStandaloneEntry(sourcePath, target)
+      // Keep the destination intact until its replacement is complete.
       const temporaryPath = path.join(path.dirname(target), UPLOAD_PREFIX + randomUUID())
-      try {
-        await copyStandaloneEntry(sourcePath, temporaryPath)
-        await fs.rename(temporaryPath, target)
-      } finally {
-        await fs.rm(temporaryPath, { force: true })
-      }
+      await copyTree(sourcePath, temporaryPath)
+      await fs.rename(temporaryPath, target)
     })
   }
 
@@ -879,50 +449,34 @@ function installDriveRoutes(
     assertWritableDestination(destinationParent, name)
     const destinationEntry = await resolveEntry(destinationParent, true)
     if (source.stat.isDirectory()) {
-      const destinationFromSource = path.relative(source.absolutePath, destinationEntry.absolutePath)
-      if (
-        destinationFromSource === '' ||
-        (!path.isAbsolute(destinationFromSource) &&
-          destinationFromSource !== '..' &&
-          !destinationFromSource.startsWith(`..${path.sep}`))
-      ) {
-        throw createApiError(codes.INVALID_FILE_PATH, 400)
-      }
+      if (`${destinationParent}/`.startsWith(`${relativePath}/`)) throw createApiError(codes.INVALID_FILE_PATH, 400)
     }
     const targetRelativePath = drivePath(destinationParent, name)
     if (!copy && targetRelativePath === relativePath) return { entry: metadata(relativePath, source.stat), moves: [] }
     const existing = await optionalEntry(targetRelativePath, destinationEntry.absolutePath)
-    const mergeProvided = body?.merge !== undefined
-    if (mergeProvided && conflict !== 'overwrite') throw createApiError(codes.INVALID_FILE_PATH, 400)
-    if (mergeProvided && (!source.stat.isDirectory() || (existing && !existing.stat.isDirectory()))) {
-      throw createApiError(codes.DRIVE_NOT_FOUND, 404)
-    }
     if (copy && targetRelativePath === relativePath && conflict === 'overwrite') {
-      if (mergeProvided) throw createApiError(codes.INVALID_FILE_PATH, 400)
       return { entry: metadata(relativePath, source.stat) }
     }
-    if (source.stat.isDirectory() && conflict === 'overwrite' && (mergeProvided || existing?.stat.isDirectory())) {
-      const result = await mergeDirectory(
+    if (source.stat.isDirectory() && conflict === 'overwrite' && (body.merge || existing?.stat.isDirectory())) {
+      return mergeDirectory(
         { absolutePath: source.absolutePath, relativePath },
         {
           absolutePath: existing?.absolutePath ?? path.join(destinationEntry.absolutePath, name),
           relativePath: targetRelativePath,
         },
-        body?.merge,
+        body.merge,
         { copy },
       )
-      return copy ? { entry: result.entry } : result
     }
     if (existing && conflict === 'overwrite' && source.stat.isDirectory() !== existing.stat.isDirectory()) {
       throw createApiError(codes.DRIVE_ALREADY_EXISTS, 409)
     }
     let entry
     if (copy) {
+      await captureTree(source.absolutePath, relativePath)
       entry = source.stat.isFile()
-        ? await copyFileEntry({ absolutePath: source.absolutePath, relativePath }, destinationParent, name, conflict)
-        : await publishEntry(destinationParent, name, conflict, true, target =>
-            copyStandaloneEntry({ absolutePath: source.absolutePath, relativePath }, target),
-          )
+        ? await copyFileEntry(source.absolutePath, destinationParent, name, conflict)
+        : await publishEntry(destinationParent, name, conflict, true, target => copyTree(source.absolutePath, target))
     } else {
       entry = source.stat.isFile()
         ? await publishFile(source.absolutePath, destinationParent, name, conflict)
@@ -932,8 +486,8 @@ function installDriveRoutes(
   }
 
   async function streamZipFolder(res, tree) {
-    const archiveChanged = () => createApiError(codes.DRIVE_UNAVAILABLE, 500)
     const abortController = new AbortController()
+    const options = { compressionMethod: 0, signal: abortController.signal, useWebWorkers: false }
     const zip = new ZipWriter(Writable.toWeb(res), { useWebWorkers: false, zip64: true })
     const onClose = () => {
       if (res.writableFinished) return
@@ -941,55 +495,21 @@ function installDriveRoutes(
     }
     res.once('close', onClose)
 
-    async function addDirectory(archivePath) {
-      await zip.add(`${archivePath}/`, null, {
-        directory: true,
-        compressionMethod: 0,
-        signal: abortController.signal,
-        useWebWorkers: false,
-      })
-    }
-
-    async function addFile(node, archivePath) {
-      const { file, stat } = await openFile(node.relativePath)
-      let input
-      try {
-        if (!sameStat(stat, node.stat)) throw archiveChanged()
-        input = file.createReadStream({ autoClose: false, highWaterMark: 64 * 1024 })
-        let streamed = 0
-        const readable = Readable.toWeb(input).pipeThrough(
-          new TransformStream({
-            transform(chunk, controller) {
-              if (streamed + chunk.byteLength > node.stat.size) throw archiveChanged()
-              streamed += chunk.byteLength
-              controller.enqueue(chunk)
-            },
-          }),
-        )
-        await zip.add(archivePath, readable, {
-          compressionMethod: 0,
-          signal: abortController.signal,
-          useWebWorkers: false,
-        })
-        if (streamed !== node.stat.size) throw archiveChanged()
-        const after = await file.stat()
-        if (!sameStat(node.stat, after)) throw archiveChanged()
-      } finally {
-        input?.destroy()
-        await file.close()
-      }
-    }
-
     async function addTree(node, archivePath) {
-      await currentCapturedStat(node, archiveChanged)
       if (node.stat.isDirectory()) {
-        await addDirectory(archivePath)
+        await zip.add(`${archivePath}/`, null, { ...options, directory: true })
         for (const child of node.children) {
           await addTree(child, `${archivePath}/${path.posix.basename(child.relativePath)}`)
         }
-        await currentCapturedStat(node, archiveChanged)
-      } else {
-        await addFile(node, archivePath)
+        return
+      }
+      const { file } = await openFile(node.relativePath)
+      const input = file.createReadStream({ autoClose: false, highWaterMark: 64 * 1024 })
+      try {
+        await zip.add(archivePath, Readable.toWeb(input), options)
+      } finally {
+        input.destroy()
+        await file.close()
       }
     }
     try {
@@ -1037,8 +557,8 @@ function installDriveRoutes(
     const relativePath = req.query.path ?? ''
     const requestedParts = pathParts(relativePath)
     assertVisible(requestedParts)
-    if (isTrashPath(requestedParts)) await ensureTrashDirectory()
-    if (requestedParts.length === 1 && isPrivatePath(requestedParts)) await ensurePrivateDirectory()
+    if (isTrashPath(requestedParts)) await ensureRootDirectory(TRASH_NAME)
+    if (requestedParts.length === 1 && isPrivatePath(requestedParts)) await ensureRootDirectory(PRIVATE_NAME)
     const { absolutePath } = await resolveEntry(relativePath, true)
     const entries = []
     for (const name of await fs.readdir(absolutePath)) {
@@ -1098,21 +618,17 @@ function installDriveRoutes(
       const { absolutePath, stat } = await resolveEntry(relativePath)
       await moveEntryToTrash(absolutePath, relativePath, stat)
     })
-    void scheduleTrashCleanup()
     res.json({ ok: true })
   })
   route('delete', '/api/drive/trash', async (_req, res) => {
     assertVisible([TRASH_NAME])
     await mutate(async () => {
-      const { absolutePath } = await ensureTrashDirectory()
-      const stat = await fs.lstat(absolutePath)
-      await assertTree(absolutePath, stat)
+      const absolutePath = await ensureRootDirectory(TRASH_NAME)
       for (const name of await fs.readdir(absolutePath)) {
         await fs.rm(path.join(absolutePath, name), { recursive: true })
       }
-      await writeTrashManifest(Object.create(null))
+      await writeTrashManifest({})
     })
-    void scheduleTrashCleanup()
     res.json({ ok: true })
   })
 
@@ -1146,7 +662,6 @@ function installDriveRoutes(
     const parts = trashEntryParts(relativePath)
     const entry = await mutate(async () => {
       const source = await resolveEntry(relativePath)
-      await assertTree(source.absolutePath, source.stat)
       const manifest = await readTrashManifest()
       const origin = trashOrigin(manifest[parts[1]]) ?? parts[1]
       const originalParts = pathParts([origin, ...parts.slice(2)].join('/'))
@@ -1159,19 +674,16 @@ function installDriveRoutes(
       await forgetTrashEntry(parts, manifest)
       return restored
     })
-    void scheduleTrashCleanup()
     res.json({ entry })
   })
   route('delete', '/api/drive/trash/entry', async (req, res) => {
     const relativePath = req.body?.path
     const parts = trashEntryParts(relativePath)
     await mutate(async () => {
-      const { absolutePath, stat } = await resolveEntry(relativePath)
-      await assertTree(absolutePath, stat)
+      const { absolutePath } = await resolveEntry(relativePath)
       await fs.rm(absolutePath, { recursive: true })
       await forgetTrashEntry(parts)
     })
-    void scheduleTrashCleanup()
     res.json({ ok: true })
   })
   route('put', '/api/drive/file', async (req, res) => {
@@ -1219,30 +731,23 @@ function installDriveRoutes(
       const relativePath = req.query.path
       const { stat } = await resolveEntry(relativePath)
       if (!stat.isFile()) throw createApiError(codes.DRIVE_UNSUPPORTED_ENTRY, 403)
-      const fingerprint = JSON.stringify(statFingerprint(stat))
-      const etag = `"${createHash('sha256').update(fingerprint).digest('hex')}"`
+      const etag = `"${statFingerprint(stat)}"`
       res.set('Cache-Control', 'private, no-cache, no-transform')
       res.set('ETag', etag)
       if (req.fresh) return res.status(304).end()
       const build = thumbnailQueue.then(async () => {
         if (res.destroyed) return null
-        const { file, stat: openedStat } = await openFile(relativePath)
+        const { file } = await openFile(relativePath)
         try {
-          if (!sameStat(openedStat, stat)) return null
-          try {
-            const input = await readDrivePreview(file, relativePath, openedStat)
-            return input && !res.destroyed ? await encodeThumbnail(input) : null
-          } catch {
-            return null
-          }
+          const input = await readDrivePreview(file, relativePath, stat)
+          return input && !res.destroyed ? await encodeThumbnail(input) : null
+        } catch {
+          return null
         } finally {
           await file.close()
         }
       })
-      thumbnailQueue = build.then(
-        () => {},
-        () => {},
-      )
+      thumbnailQueue = build.catch(() => {})
       const thumbnail = await build
       if (res.destroyed) return
       if (!thumbnail) {
@@ -1265,7 +770,7 @@ function installDriveRoutes(
       if (!parts.length) throw createApiError(codes.INVALID_FILE_PATH, 400)
       const resolved = await resolveEntry(relativePath)
       if (resolved.stat.isDirectory()) {
-        const tree = await captureTree(resolved.absolutePath, relativePath, 'download', new Map())
+        const tree = await captureTree(resolved.absolutePath, relativePath)
         res.attachment(`${path.posix.basename(relativePath)}.zip`)
         res.type('application/zip')
         res.set('X-Content-Type-Options', 'nosniff')
@@ -1286,7 +791,15 @@ function installDriveRoutes(
     true,
   )
   void runTrashCleanup()
-  return { stopTrashCleanup, refreshTrashRetention }
+  const trashCleanupTimer = setInterval(runTrashCleanup, TRASH_CLEANUP_INTERVAL_MS)
+  trashCleanupTimer.unref()
+  return {
+    refreshTrashRetention: runTrashCleanup,
+    stopTrashCleanup() {
+      clearInterval(trashCleanupTimer)
+      return mutationQueue
+    },
+  }
 }
 
 export { installDriveRoutes }
