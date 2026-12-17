@@ -17,29 +17,16 @@ export interface SettingSearchResult {
   itemId?: string
   rank: number
 }
-interface MappedItem {
-  item: SettingMeta
-  target?: (db: Database) => object | undefined
-  page: SettingsPage
-  subTab: number
-  path: string[]
-}
 
 const pages: SettingsPage[] = Object.values(settingsPages)
 
-function mappedItems(): MappedItem[] {
-  return pages.flatMap(page =>
-    (page.tabs ?? []).flatMap((tab, subTab) => {
-      const path = [page.label(), tab.label()]
-      return [
-        ...(tab.sections ?? []).flatMap(({ title, target, items }) =>
-          items.map(item => ({ item, target, page, subTab, path: title ? [...path, title()] : path })),
-        ),
-        ...(tab.rows ?? []).map(item => ({ item, page, subTab, path })),
-      ]
-    }),
-  )
-}
+const mappedItems = pages.flatMap(page =>
+  (page.tabs ?? []).flatMap((tab, subTab) =>
+    (tab.sections ?? []).flatMap(section =>
+      section.items.map((item: SettingMeta) => ({ item, section, tab, page, subTab, itemId: item.id })),
+    ),
+  ),
+)
 
 function rankMatch(query: string, labels: string[], keywords: string[] = [], helps: string[] = []): number {
   return [labels, keywords, helps].findIndex(texts => texts.some(text => text.toLowerCase().includes(query)))
@@ -66,12 +53,14 @@ export function searchSettings(rawQuery: string, db: Database): SettingSearchRes
       )
     })
   }
-  for (const { item, target, page, subTab, path } of mappedItems()) {
+  for (const { item, section, tab, page, subTab, itemId } of mappedItems) {
+    const ctx = { db, target: section.target?.(db) }
+    if (!checkCondition(section, ctx) || !checkCondition(item, ctx)) continue
     const label = getLabel(item)
-    if (!label || !checkCondition(item, { db, target: target?.(db) })) continue
+    const location = [page.label(), tab.label(), section.title?.()].filter(Boolean).join(' · ')
     const help = item.helpKey && language.help[item.helpKey]
     add(
-      { key: item.id, label, location: path.join(' · '), help, page, subTab, itemId: item.id },
+      { key: itemId, label, location, help, page, subTab, itemId },
       rankMatch(
         query,
         [label, getLabel(item, languageEnglish)],
@@ -84,8 +73,8 @@ export function searchSettings(rawQuery: string, db: Database): SettingSearchRes
 }
 
 export function openSettingItem(itemId: string): void {
-  const target = mappedItems().find(({ item }) => item.id === itemId)
-  if (target) openSetting({ ...target, itemId })
+  const target = mappedItems.find(item => item.itemId === itemId)
+  if (target) openSetting(target)
 }
 
 export function openSetting({ page, subTab, itemId }: Pick<SettingSearchResult, 'page' | 'subTab' | 'itemId'>): void {
@@ -95,10 +84,8 @@ export function openSetting({ page, subTab, itemId }: Pick<SettingSearchResult, 
 }
 
 function scrollToSettingAnchor(itemId: string, attempt = 0): void {
-  if (typeof document === 'undefined') return
-  const escaped = globalThis.CSS?.escape ? CSS.escape(itemId) : itemId.replace(/["\\]/g, '\\$&')
   // Quick settings can show the same setting in the sidebar behind the settings window.
-  const element = document.querySelector<HTMLElement>(`.rs-setting-cont [data-setting-id="${escaped}"]`)
+  const element = document.querySelector<HTMLElement>(`.rs-setting-cont [data-setting-id="${itemId}"]`)
   if (element) {
     element.scrollIntoView({ block: 'center' })
     // Reading layout between the two restarts the glow when the same setting is opened again.

@@ -1,51 +1,32 @@
+import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte'
+import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefresh.svelte'
+import { settingGroup } from './boundSetting'
 import type { ModelBindingSet } from '../preset/types'
 import type { SettingContext, SettingItem, SettingMeta } from './types'
 
+const setting = settingGroup('modelPreset')
+
 export const modelPresetOtherOptionsItems: SettingItem[] = [
-  {
-    id: 'modelPreset.defaultMaxContext',
-    type: 'number',
-    labelKey: 'modelPresetDefaultMaxContext',
-    helpKey: 'modelPresetDefaultMaxContext',
-    bindKey: 'modelPresetDefaultMaxContext',
-    options: { min: 1 },
-  },
-  {
-    id: 'modelPreset.defaultMaxResponse',
-    type: 'number',
-    labelKey: 'modelPresetDefaultMaxResponse',
-    helpKey: 'modelPresetDefaultMaxResponse',
-    bindKey: 'modelPresetDefaultMaxResponse',
-    options: { min: 1 },
-  },
-  {
-    id: 'modelPreset.promptPresetFirst',
-    type: 'check',
-    labelKey: 'modelPresetPromptPresetFirst',
-    helpKey: 'modelPresetPromptPresetFirst',
-    bindKey: 'modelPresetPromptPresetFirst',
-  },
-  {
-    id: 'modelPreset.promptParamsFirst',
-    type: 'check',
-    labelKey: 'modelPresetPromptParamsFirst',
-    helpKey: 'modelPresetPromptParamsFirst',
-    bindKey: 'modelPresetPromptParamsFirst',
-  },
+  setting('number', 'modelPresetDefaultMaxContext', { options: { min: 1 } }),
+  setting('number', 'modelPresetDefaultMaxResponse', { options: { min: 1 } }),
+  setting('check', 'modelPresetPromptPresetFirst'),
+  setting('check', 'modelPresetPromptParamsFirst'),
 ]
 
 export const modelPresetRegistryOptionsItems: SettingItem[] = [
   {
     id: 'modelPreset.registryRefresh',
     type: 'custom',
-    componentId: 'ModelRegistryRefresh',
+    component: ModelRegistryRefresh,
     labelKey: 'registryRefresh',
+    helpKey: 'registryRefresh',
   },
   {
     id: 'modelPreset.providerFilter',
     type: 'custom',
-    componentId: 'ModelProviderFilter',
+    component: ModelProviderFilter,
     labelKey: 'modelProviderFilter',
+    helpKey: 'modelProviderFilter',
   },
   {
     id: 'modelPreset.visibilityLevel',

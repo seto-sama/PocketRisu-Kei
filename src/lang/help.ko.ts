@@ -354,6 +354,8 @@ export const helpKo = {
   modelPresetDefaultMaxContext: '모델 프리셋의 최대 컨텍스트 크기가 비어 있을 때 사용할 기본값입니다.',
   modelPresetDefaultMaxResponse: '모델 프리셋의 최대 응답 크기가 비어 있을 때 사용할 기본값입니다.',
   profileVisibilityLevel: '지원이 종료된 모델 프로필을 카탈로그 목록에서 숨깁니다.',
+  registryRefresh: 'models.dev에서 최신 모델 카탈로그를 다시 받습니다.',
+  modelProviderFilter: '모델 프리셋을 만들 때 선택된 프로바이더 목록만 표시되도록 합니다.',
   maxResponseSize:
     '한 번의 응답에서 받을 최대 출력 토큰 수입니다. 짧으면 응답이 잘리고, 길면 더 비싸지고 모델이 산만해질 수 있습니다.',
   seed: '결정적 응답을 위한 시드. 같은 입력 + 같은 시드 = 거의 같은 응답. 변동성을 없애고 비교 실험할 때 사용. (OpenAI/역프록시/OpenRouter 모델에서만 동작)',
@@ -388,6 +390,8 @@ export const helpKo = {
   ttsFishSpeechKey: 'Fish Audio (`https://fish.audio/`) API 키. 멀티-스피커 자연스러운 음성을 제공.',
   naiModel: '이미지를 생성할 때 사용할 모델을 선택합니다. V5의 경우 할당량 제한에 주의하세요.',
   naiResolution: '생성할 이미지 크기 및 비율을 설정합니다. Normal보다 큰 값을 입력하면 Anlas 비용이 발생합니다.',
+  naiEffort:
+    'High는 기존 V5 Full 모델, Medium은 할당량을 절약할 수 있는 신규 모드입니다. Medium은 14스텝, Euler Ancestral 샘플러로 고정되며, 네거티브 프롬프트를 입력할 수 없습니다.',
   naiWidth: '이미지의 가로 크기입니다.',
   naiHeight: '이미지의 세로 크기입니다.',
   naiSampler: '모델별 권장 샘플러는 NovelAI 공식 가이드를 참조하세요.',

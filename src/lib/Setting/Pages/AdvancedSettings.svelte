@@ -1,13 +1,6 @@
 <script lang="ts">
-  import { language } from 'src/lang'
-  import SettingPage from '../../UI/components/SettingPage.svelte'
-  import SettingTabs from '../../UI/components/SettingTabs.svelte'
-  import SettingSections from '../SettingSections.svelte'
-  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
-  import { settingsMenu } from 'src/ts/stores.svelte'
+  import MappedSettingsPage from '../MappedSettingsPage.svelte'
+  import { settingsPages } from 'src/ts/setting/settingsMap'
 </script>
 
-<SettingPage title={language.advancedSettings}>
-  <SettingTabs tabs={settingTabs(settingsPages.advanced)} bind:selected={settingsMenu.advanced} />
-  <SettingSections tab={settingsPages.advanced.tabs[settingsMenu.advanced]} />
-</SettingPage>
+<MappedSettingsPage page={settingsPages.advanced} />

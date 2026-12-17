@@ -1,3 +1,5 @@
+import BanCharacterSetSettings from 'src/lib/Setting/Pages/Advanced/BanCharacterSetSettings.svelte'
+import PrivacyGuardToggle from 'src/lib/Setting/Pages/Advanced/PrivacyGuardToggle.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { invalidateDisplay } from '../stores.svelte'
@@ -56,9 +58,10 @@ export const advancedRequestItems: SettingItem[] = [
   {
     type: 'custom',
     id: 'adv.banChar',
-    componentId: 'BanCharacterSetSettings',
+    component: BanCharacterSetSettings,
     labelKey: 'banCharacterset',
     helpKey: 'banCharacterset',
+    options: { stacked: true },
   },
 ]
 
@@ -78,7 +81,7 @@ export const advancedLaboratoryItems: SettingItem[] = [
   {
     type: 'custom',
     id: 'adv.privacyGuard',
-    componentId: 'PrivacyGuardToggle',
+    component: PrivacyGuardToggle,
     labelKey: 'privacyGuardMode',
     helpKey: 'privacyGuardMode',
   },

@@ -1,6 +1,6 @@
 import { getApiKey } from '../preset/apiKeyPool'
 import { getActiveTTSPreset } from '../tts/presets'
-import { wideNumber } from './boundSetting'
+import { settingGroup, wideNumber } from './boundSetting'
 import type { Database } from '../storage/database.svelte'
 import type { SettingContext, SettingItem, SettingMeta, SettingOptions } from './types'
 
@@ -14,6 +14,7 @@ export function ttsApiKey(settings: TTSSettings, provider: KeyedProvider) {
   return (getApiKey(settings.apiKeyRefs[provider])?.key ?? direct).trim()
 }
 
+const setting = settingGroup('tts')
 const enabled = ({ db }: SettingContext) => db.ttsEnabled
 const when =
   (provider: TTSSettings['provider'], ready: (settings: TTSSettings) => unknown = () => true) =>
@@ -44,22 +45,8 @@ const speechLanguages: SettingOptions = {
 
 export const ttsGeneralItems: SettingItem[] = [
   { id: 'tts.enabled', type: 'check', labelKey: 'ttsEnable', helpKey: 'ttsEnable', bindKey: 'ttsEnabled' },
-  {
-    id: 'tts.autoSpeech',
-    type: 'check',
-    labelKey: 'ttsAutoSpeech',
-    helpKey: 'ttsAutoSpeech',
-    bindKey: 'ttsAutoSpeech',
-    condition: enabled,
-  },
-  {
-    id: 'tts.readOnlyQuoted',
-    type: 'check',
-    labelKey: 'ttsReadOnlyQuoted',
-    helpKey: 'ttsReadOnlyQuoted',
-    bindKey: 'ttsReadOnlyQuoted',
-    condition: enabled,
-  },
+  setting('check', 'ttsAutoSpeech', { condition: enabled }),
+  setting('check', 'ttsReadOnlyQuoted', { condition: enabled }),
 ]
 
 // Bound to the active preset's settings.
@@ -204,37 +191,20 @@ export const ttsPresetItems: (SettingItem | SettingMeta)[] = [
     options: speechLanguages,
   },
   { id: 'tts.textSplitMethod', labelKey: 'ttsTextSplitMethod', condition: gptSoVits },
-  {
-    id: 'tts.temperature',
+  ...(
+    [
+      ['temperature', 'ttsTemperature', { min: 0, max: 1, step: 0.05, fixed: 2 }],
+      ['speed', 'ttsSpeed', { min: 0.6, max: 1.65, step: 0.05, fixed: 2 }],
+      ['topK', 'ttsTopK', { min: 1, max: 100 }],
+      ['topP', 'ttsTopP', { min: 0, max: 1, step: 0.05, fixed: 2 }],
+    ] as const
+  ).map(([key, labelKey, options]): SettingItem => ({
+    id: `tts.gptSoVits.${key}`,
     type: 'slider',
-    labelKey: 'ttsTemperature',
-    bindPath: 'gptSoVits.temperature',
+    labelKey,
+    bindPath: `gptSoVits.${key}`,
     condition: gptSoVits,
-    options: { min: 0, max: 1, step: 0.05, fixed: 2 },
-  },
-  {
-    id: 'tts.speed',
-    type: 'slider',
-    labelKey: 'ttsSpeed',
-    bindPath: 'gptSoVits.speed',
-    condition: gptSoVits,
-    options: { min: 0.6, max: 1.65, step: 0.05, fixed: 2 },
-  },
-  {
-    id: 'tts.topK',
-    type: 'slider',
-    labelKey: 'ttsTopK',
-    bindPath: 'gptSoVits.topK',
-    condition: gptSoVits,
-    options: { min: 1, max: 100 },
-  },
-  {
-    id: 'tts.topP',
-    type: 'slider',
-    labelKey: 'ttsTopP',
-    bindPath: 'gptSoVits.topP',
-    condition: gptSoVits,
-    options: { min: 0, max: 1, step: 0.05, fixed: 2 },
-  },
+    options,
+  })),
   { id: 'tts.webSpeechVoice', labelKey: 'Speech', condition: when('webspeech') },
 ]

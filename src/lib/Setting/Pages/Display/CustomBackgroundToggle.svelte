@@ -1,6 +1,5 @@
 <script lang="ts">
   import { language } from 'src/lang'
-  import {} from 'src/ts/storage/database.svelte'
   import { getFileSrc, saveAsset } from 'src/ts/globalApi.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { selectSingleImageFile } from 'src/ts/util'
@@ -27,25 +26,17 @@
   }
 </script>
 
-<div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-  <div class="flex flex-col min-w-0">
-    <span class="text-sm text-maintext">{language.useCustomBackground}</span>
-    {#if language.help.customBackground}<p class="text-xs text-subtext mt-0.5">
-        {language.help.customBackground}
-      </p>{/if}
-  </div>
-  <div class="shrink-0 flex items-center gap-2">
-    {#if hasBg && previewUrl}
-      <img src={previewUrl} alt="" class="h-8 w-12 rounded object-cover border border-darkborderc" />
-    {/if}
-    <Button variant="outline" size="sm" onclick={pick} data-file-picker>
-      <ImageIcon />
-      {hasBg ? language.edit : language.select}
+<div class="shrink-0 flex items-center gap-2">
+  {#if hasBg && previewUrl}
+    <img src={previewUrl} alt="" class="h-8 w-12 rounded object-cover border border-darkborderc" />
+  {/if}
+  <Button variant="outline" size="sm" onclick={pick} data-file-picker>
+    <ImageIcon />
+    {hasBg ? language.edit : language.select}
+  </Button>
+  {#if hasBg}
+    <Button variant="destructive" size="icon-sm" onclick={clear} aria-label={language.remove}>
+      <XIcon />
     </Button>
-    {#if hasBg}
-      <Button variant="destructive" size="icon-sm" onclick={clear} aria-label={language.remove}>
-        <XIcon />
-      </Button>
-    {/if}
-  </div>
+  {/if}
 </div>

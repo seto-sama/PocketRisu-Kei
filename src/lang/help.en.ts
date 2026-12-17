@@ -435,6 +435,9 @@ export const helpEn = {
   modelPresetDefaultMaxResponse:
     'Default max response size (Max Tokens) to use when a model preset leaves its own output cap empty.',
   profileVisibilityLevel: 'Hide outdated or deprecated model profiles from the catalog list.',
+  registryRefresh: 'Re-download the latest model catalog from models.dev.',
+  modelProviderFilter:
+    'Choose which models.dev providers appear in the official profile list. Echo and Plugin are always shown.',
   maxResponseSize:
     'Maximum output tokens for a single response. Too low and replies get cut off; too high costs more and can let the model ramble. 256–1024 covers most cases.',
   seed: 'Seed for deterministic output. Same input + same seed ≈ same response. Use it to remove variance when comparing prompts. Only honored on OpenAI / reverse-proxy / OpenRouter models.',
@@ -486,6 +489,8 @@ export const helpEn = {
     'NovelAI image model to use. Newer models look better and cost slightly more (Anlas drawn from your subscription plan).',
   naiResolution:
     'Use a preset NAI-optimized resolution or enter a custom image resolution. Values larger than Normal incur an Anlas cost.',
+  naiEffort:
+    'High is the V5 Full model you have been using. Medium is a new mode that uses fewer steps to save Anlas while still producing high-quality images. Medium uses 14 steps, Euler Ancestral, and the Heavy undesired-content preset. Custom negative prompts and guidance rescale are disabled; prompt guidance remains adjustable.',
   naiWidth: 'Image width. NAI recommends predefined resolutions like 832×1216.',
   naiHeight: 'Image height. NAI recommends predefined resolutions like 832×1216.',
   naiSampler:

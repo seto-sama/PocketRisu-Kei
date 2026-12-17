@@ -1,7 +1,9 @@
+import TranslatorPresetSettings from 'src/lib/Setting/Pages/Language/TranslatorPresetSettings.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { changeLanguage } from 'src/lang'
 import { sleep } from '../util'
+import { defaultTranslatorPrompt, syncCurrentTranslatorPresetToLegacyFields } from '../translator/presets'
 import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types'
 
 const setting = settingGroup('lang')
@@ -76,10 +78,24 @@ export const translatorConfigurationItems: SettingItem[] = [
   {
     id: 'lang.llmPresets',
     type: 'custom',
-    componentId: 'TranslatorPresetSettings',
+    component: TranslatorPresetSettings,
     labelKey: 'presets',
     helpKey: 'translatorPreset',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
+  },
+  {
+    id: 'lang.llmPrompt',
+    type: 'textarea',
+    labelKey: 'translatorPrompt',
+    helpKey: 'translatorPrompt',
+    getValue: db => db.translatorPresets[db.translatorPresetId].prompt,
+    setValue: (db, prompt: string) => {
+      db.translatorPresets[db.translatorPresetId].prompt = prompt
+      syncCurrentTranslatorPresetToLegacyFields(db)
+    },
+    condition: ({ db }) =>
+      !!db.translator && db.translatorType === 'llm' && !!db.translatorPresets?.[db.translatorPresetId],
+    options: { placeholder: defaultTranslatorPrompt },
   },
   {
     id: 'lang.googleSourceLang',

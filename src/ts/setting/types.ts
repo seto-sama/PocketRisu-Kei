@@ -1,6 +1,7 @@
+import type { Component } from 'svelte'
 import type { language } from 'src/lang'
+import type { InputCommitMode } from '../inputCommit'
 import type { Database } from '../storage/database.svelte'
-import type { CustomComponentId, CustomComponentProps } from './customComponents'
 
 export interface SettingProps {
   item: SettingItem
@@ -10,7 +11,6 @@ export interface SettingContext {
   db: Database
   // Optional binding root. Defaults to db.
   target?: object
-  compact?: boolean
 }
 export type SettingType = 'check' | 'text' | 'number' | 'textarea' | 'slider' | 'select' | 'radio' | 'custom'
 
@@ -40,6 +40,8 @@ export interface SettingOptions {
   defaultValue?: unknown
   showTokenCount?: boolean
   inputClassName?: string
+  commitMode?: InputCommitMode // Textarea only
+  stacked?: boolean // Puts a custom control below its label
 }
 // Everything search and a row need. Without a type, the page draws the control.
 export interface SettingMeta {
@@ -49,7 +51,6 @@ export interface SettingMeta {
   // For labels that are not a single key.
   label?: () => string
   helpKey?: keyof typeof language.help
-  description?: (ctx: SettingContext) => string
   keywords?: string[]
   condition?: (ctx: SettingContext) => boolean
 }
@@ -60,8 +61,9 @@ export interface SettingItem extends SettingMeta {
   // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
   bindPath?: string
   options?: SettingOptions
-  componentId?: CustomComponentId
-  componentProps?: CustomComponentProps
+  // The control of a custom item.
+  component?: Component<never>
+  componentProps?: Record<string, unknown>
   getValue?: (db: Database, ctx?: SettingContext) => unknown
   setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
   onChange?: (val: unknown, ctx: SettingContext) => void

@@ -1,3 +1,4 @@
+import InlayCompressButton from 'src/lib/Setting/Pages/Advanced/InlayCompressButton.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 
@@ -43,7 +44,7 @@ export const inlayImageSettingsItems: SettingItem[] = [
   {
     id: 'inlay.compress',
     type: 'custom',
-    componentId: 'InlayCompressButton',
+    component: InlayCompressButton,
     labelKey: 'inlayCompressAll',
     helpKey: 'inlayCompressAllDesc',
     condition: ({ db }) => db.inlayImageCompression,

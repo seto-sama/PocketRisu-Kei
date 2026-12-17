@@ -9,7 +9,6 @@
   } from 'src/ts/clipboard/keiClipboard.svelte'
   import { forageStorage } from 'src/ts/storage/client'
   import Switch from '../../../UI/components/Switch.svelte'
-  import SettingRow from '../../Wrappers/SettingRow.svelte'
   let checked = $state(isPrivacyGuardActive)
   let busy = $state(false)
 
@@ -36,8 +35,4 @@
   }
 </script>
 
-<SettingRow title={language.privacyGuardMode} description={language.help.privacyGuardMode}>
-  {#snippet control()}
-    <Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />
-  {/snippet}
-</SettingRow>
+<Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />

@@ -18,6 +18,7 @@ import {
   advancedRequestItems,
 } from './advancedSettingsData'
 import { backupActions, backupScheduleItems } from './backupSettingsData'
+import { lastBackupSettings } from '../drive/backupSettings'
 import {
   displayOtherChatItems,
   displayOtherHomeItems,
@@ -32,6 +33,7 @@ import {
 import { hotkeyChatInputItems, hotkeyItems, shakeGestureItems, tapGestureItems } from './hotkeySettingsData'
 import {
   embeddingItems,
+  hypaActive,
   hypaGeneralItems,
   hypaMemoryItems,
   hypaPresetSettings,
@@ -51,6 +53,8 @@ import {
   modelPresetRegistryOptionsItems,
 } from './modelPresetOptionsData'
 import {
+  activePromptPreset,
+  promptPresetBasicInfoItems,
   promptPresetCustomItems,
   promptPresetJsonSchemaItems,
   promptPresetParameterItems,
@@ -58,11 +62,12 @@ import {
 } from './promptPresetSettingsData.svelte'
 import { ttsGeneralItems, ttsPresetItems, ttsPresetSettings } from './ttsSettingsData'
 
-export interface SettingsSection {
+interface SettingsSection {
   title?: () => string
   warning?: () => string
   // What the items bind to, when not the database root.
   target?: (db: Database) => object | undefined
+  condition?: SettingMeta['condition']
   // Items without a type get their control from the page.
   items: (SettingItem | SettingMeta)[]
 }
@@ -71,8 +76,6 @@ export interface SettingsTab {
   // Only tabs with keywords are search results themselves; "Others" or "Settings" would be noise.
   keywords?: string[]
   sections?: SettingsSection[]
-  // Settings the page lays out itself.
-  rows?: SettingMeta[]
 }
 export interface SettingsPage {
   route: SettingsRouteValue
@@ -82,6 +85,13 @@ export interface SettingsPage {
   // A tab's value in settingsMenu is its position here.
   tabs?: SettingsTab[]
 }
+
+const hypaSection = (title: () => string, items: SettingsSection['items']): SettingsSection => ({
+  title,
+  items,
+  target: hypaPresetSettings,
+  condition: hypaActive,
+})
 
 // Settings pages and settings search both read this map.
 export const settingsPages = {
@@ -116,7 +126,15 @@ export const settingsPages = {
     tabs: [
       {
         label: () => language.presetGeneral,
-        sections: [{ title: () => language.parameters, items: promptPresetParameterItems }],
+        sections: [
+          {
+            title: () => language.basicInfo,
+            target: activePromptPreset,
+            condition: ({ target }) => !!target,
+            items: promptPresetBasicInfoItems,
+          },
+          { title: () => language.parameters, items: promptPresetParameterItems },
+        ],
       },
       {
         label: () => language.prompt,
@@ -149,21 +167,9 @@ export const settingsPages = {
         keywords: ['memory', 'hypa', 'embedding', '장기 기억', '메모리'],
         sections: [
           { title: () => language.HypaMemory, target: hypaPresetSettings, items: hypaGeneralItems },
-          {
-            title: () => language.hypaV3Settings.memoryConfigurationLabel,
-            target: hypaPresetSettings,
-            items: hypaMemoryItems,
-          },
-          {
-            title: () => language.hypaV3Settings.summaryCreationLabel,
-            target: hypaPresetSettings,
-            items: hypaSummaryItems,
-          },
-          {
-            title: () => language.hypaV3Settings.similaritySearchLabel,
-            target: hypaPresetSettings,
-            items: hypaSearchItems,
-          },
+          hypaSection(() => language.hypaV3Settings.memoryConfigurationLabel, hypaMemoryItems),
+          hypaSection(() => language.hypaV3Settings.summaryCreationLabel, hypaSummaryItems),
+          hypaSection(() => language.hypaV3Settings.similaritySearchLabel, hypaSearchItems),
           { title: () => language.embedding, items: embeddingItems },
         ],
       },
@@ -213,11 +219,15 @@ export const settingsPages = {
       {
         label: () => language.module.plural,
         keywords: ['module', '모듈'],
-        rows: [
+        sections: [
           {
-            id: 'module.modelBinding',
-            labelKey: 'moduleModelBindingEnable',
-            keywords: ['module model binding', 'per-module model', '모듈별 모델', '모듈 모델 바인딩'],
+            items: [
+              {
+                id: 'module.modelBinding',
+                labelKey: 'moduleModelBindingEnable',
+                keywords: ['module model binding', 'per-module model', '모듈별 모델', '모듈 모델 바인딩'],
+              },
+            ],
           },
         ],
       },
@@ -358,8 +368,15 @@ export const settingsPages = {
       {
         label: () => language.systemBackups,
         keywords: ['backup', 'restore', 'export', '백업', '복원', '내보내기'],
-        sections: [{ title: () => language.backupCreateSection, items: backupScheduleItems }],
-        rows: Object.values(backupActions),
+        sections: [
+          // Search sees the schedule last loaded from the server; the page passes its unsaved edits.
+          {
+            title: () => language.backupCreateSection,
+            target: () => lastBackupSettings.schedule,
+            items: backupScheduleItems,
+          },
+          { items: Object.values(backupActions) },
+        ],
       },
       { label: () => language.pluginStorageTab, keywords: ['plugin storage', '플러그인 저장소'] },
     ],

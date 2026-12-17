@@ -1,6 +1,6 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
-  import { ListFilterIcon, SearchIcon } from '@lucide/svelte'
+  import { EyeIcon, EyeOffIcon, ListFilterIcon, SearchIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'
   import {
@@ -28,8 +28,8 @@
     ),
   )
   const draftHiddenProviderSet = $derived(new Set(draftHiddenProviderIds))
-  const visibleProviderCount = $derived(
-    providers.reduce((count, provider) => count + (hiddenProviderIds.has(provider.id) ? 0 : 1), 0),
+  const draftVisibleProviderCount = $derived(
+    providers.filter(provider => !draftHiddenProviderSet.has(provider.id)).length,
   )
   const filteredProviders = $derived.by(() => {
     const normalized = query.trim().toLowerCase()
@@ -83,26 +83,18 @@
   }
 </script>
 
-<div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-  <div class="flex flex-col min-w-0">
-    <span class="text-sm text-maintext">{language.modelProviderFilter}</span>
-    <p class="text-xs text-subtext mt-0.5">
-      {#if providers.length > 0}
-        {language.modelProviderFilterSummary(visibleProviderCount, providers.length)}
-      {:else}
-        {language.modelProviderFilterEmpty}
-      {/if}
-    </p>
-  </div>
-  <Button variant="outline" size="sm" onclick={openDialog} className="shrink-0">
-    <ListFilterIcon />
-    <span class="ml-1">{language.modelProviderFilterConfigure}</span>
-  </Button>
-</div>
+<Button variant="outline" size="sm" onclick={openDialog} className="shrink-0">
+  <ListFilterIcon />
+  <span class="ml-1">{language.modelProviderFilterConfigure}</span>
+</Button>
 
 <Dialog bind:open size="lg" contentClass="overflow-hidden" bodyClass="flex min-h-0 flex-col gap-4">
-  {#snippet title()}{language.modelProviderFilterDialogTitle}{/snippet}
-  {#snippet description()}{language.modelProviderFilterDialogDescription}{/snippet}
+  {#snippet title()}{language.modelProviderFilter}{/snippet}
+  {#snippet headerActions()}
+    <span class="mr-2 text-xs text-subtext">
+      {language.modelProviderFilterSummary(draftVisibleProviderCount, providers.length)}
+    </span>
+  {/snippet}
 
   {#if providers.length === 0}
     <EmptyState title={language.modelProviderFilterEmpty} description="" layout="section" density="compact" />
@@ -119,10 +111,12 @@
       </div>
       {#snippet control()}
         <Button variant="outline" onclick={() => setAllProvidersVisible(true)}>
-          {language.modelProviderFilterShowAll}
+          <EyeIcon />
+          <span class="sr-only sm:not-sr-only">{language.modelProviderFilterShowAll}</span>
         </Button>
         <Button variant="outline" onclick={() => setAllProvidersVisible(false)}>
-          {language.modelProviderFilterHideAll}
+          <EyeOffIcon />
+          <span class="sr-only sm:not-sr-only">{language.modelProviderFilterHideAll}</span>
         </Button>
       {/snippet}
     </SettingLayout>

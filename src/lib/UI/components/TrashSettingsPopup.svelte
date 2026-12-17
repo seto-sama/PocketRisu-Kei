@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { language } from 'src/lang'
-  import { DBState } from 'src/ts/stores.svelte'
   import { normalizeTrashRetentionDays } from 'src/ts/trashRetention'
   import type { SettingItem } from 'src/ts/setting/types'
-  import SettingNumber from '../../Setting/Wrappers/SettingNumber.svelte'
+  import SettingRenderer from '../../Setting/SettingRenderer.svelte'
   import MiniSettingsPopup from './MiniSettingsPopup.svelte'
   let { trigger }: { trigger: Snippet } = $props()
-  const retentionSetting: SettingItem = $derived({
+  const retentionSetting: SettingItem = {
     id: 'trashRetentionDays',
     type: 'number',
     labelKey: 'trashAutoDeleteSchedule',
@@ -16,10 +15,10 @@
     setValue: (db, value) => {
       db.trashRetentionDays = normalizeTrashRetentionDays(value)
     },
-    options: { min: 0, suffix: language.trashRetentionDaysSuffix },
-  })
+    options: { min: 0, suffix: () => language.trashRetentionDaysSuffix },
+  }
 </script>
 
 <MiniSettingsPopup {trigger}>
-  <SettingNumber item={retentionSetting} ctx={{ db: DBState.db }} />
+  <SettingRenderer items={[retentionSetting]} />
 </MiniSettingsPopup>

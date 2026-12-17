@@ -7,9 +7,8 @@ import SettingTextarea from 'src/lib/Setting/Wrappers/SettingTextarea.svelte'
 import SettingSlider from 'src/lib/Setting/Wrappers/SettingSlider.svelte'
 import SettingSelect from 'src/lib/Setting/Wrappers/SettingSelect.svelte'
 import SettingRadio from 'src/lib/Setting/Wrappers/SettingRadio.svelte'
-import SettingCustom from 'src/lib/Setting/Wrappers/SettingCustom.svelte'
 
-export const settingRegistry: Record<SettingType, Component<SettingProps>> = {
+export const settingRegistry: Record<Exclude<SettingType, 'custom'>, Component<SettingProps>> = {
   check: SettingCheck,
   text: SettingText,
   number: SettingNumber,
@@ -17,5 +16,4 @@ export const settingRegistry: Record<SettingType, Component<SettingProps>> = {
   slider: SettingSlider,
   select: SettingSelect,
   radio: SettingRadio,
-  custom: SettingCustom,
 }

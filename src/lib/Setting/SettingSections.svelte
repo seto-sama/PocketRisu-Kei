@@ -8,14 +8,17 @@
   let { tab, compact, control }: { tab: SettingsTab; compact?: boolean; control?: Snippet<[id: string]> } = $props()
   const sections = $derived(
     (tab.sections ?? [])
-      .map(section => ({ ...section, target: section.target?.(DBState.db) }))
-      .filter(({ items, target }) => items.some(item => checkCondition(item, { db: DBState.db, target }))),
+      .map(section => ({ ...section, ctx: { db: DBState.db, target: section.target?.(DBState.db) } }))
+      .filter(
+        section =>
+          checkCondition(section, section.ctx) && section.items.some(item => checkCondition(item, section.ctx)),
+      ),
   )
 </script>
 
-{#each sections as { title, warning, items, target }, index (items)}
+{#each sections as { title, warning, items, ctx }, index (items)}
   <SettingLayout variant="section" title={title?.()} first={index === 0} embedded={!title}>
     {#if warning}<span class="mb-2 text-xs text-danger">{warning()}</span>{/if}
-    <SettingRenderer {items} {target} {compact} {control} />
+    <SettingRenderer {items} target={ctx.target} {compact} {control} />
   </SettingLayout>
 {/each}

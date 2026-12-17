@@ -1,5 +1,16 @@
 import { applyHypaPresetIntegration } from '../storage/database.svelte'
-import type { SettingItem } from './types'
+import { settingGroup } from './boundSetting'
+import type { Database } from '../storage/database.svelte'
+import type { SettingItem, SettingMeta } from './types'
+
+const setting = settingGroup('prompt')
+
+export const activePromptPreset = (db: Database) => db.botPresets?.find(preset => preset.id === db.activePromptPresetId)
+
+export const promptPresetBasicInfoItems: (SettingItem | SettingMeta)[] = [
+  { id: 'promptPreset.name', type: 'text', labelKey: 'name', bindPath: 'name', options: { defaultValue: '' } },
+  { id: 'promptPreset.icon', labelKey: 'icon' },
+]
 
 /** Parameters stored by a prompt preset and optionally applied to a ModelPreset. */
 export const promptPresetParameterItems: SettingItem[] = [
@@ -76,15 +87,10 @@ export const promptPresetParameterItems: SettingItem[] = [
     options: { min: 0, max: 2, step: 0.01, fixed: 2, disableable: true, defaultValue: 1 },
     keywords: ['repetition', 'penalty'],
   },
-  {
-    id: 'promptPreset.params.frequencyPenalty',
-    type: 'slider',
-    labelKey: 'frequencyPenalty',
-    helpKey: 'frequencyPenalty',
-    bindKey: 'frequencyPenalty',
+  setting('slider', 'frequencyPenalty', {
     options: { min: 0, max: 200, multiple: 0.01, fixed: 2, disableable: true, defaultValue: 70 },
     keywords: ['frequency', 'penalty', 'repetition'],
-  },
+  }),
   {
     id: 'promptPreset.params.presencePenalty',
     type: 'slider',
@@ -97,26 +103,15 @@ export const promptPresetParameterItems: SettingItem[] = [
 ]
 
 export const promptPresetProcessingItems: SettingItem[] = [
-  {
-    id: 'prompt.systemContentReplacement',
-    type: 'text',
-    labelKey: 'systemContentReplacement',
-    helpKey: 'systemContentReplacement',
-    bindKey: 'systemContentReplacement',
-  },
-  {
-    id: 'prompt.systemRoleReplacement',
-    type: 'select',
-    labelKey: 'systemRoleReplacement',
-    helpKey: 'systemRoleReplacement',
-    bindKey: 'systemRoleReplacement',
+  setting('text', 'systemContentReplacement'),
+  setting('select', 'systemRoleReplacement', {
     options: {
       selectOptions: [
         { value: 'user', label: 'User' },
         { value: 'assistant', label: 'Assistant' },
       ],
     },
-  },
+  }),
   {
     id: 'prompt.sendChatAsSystem',
     type: 'check',
@@ -127,13 +122,7 @@ export const promptPresetProcessingItems: SettingItem[] = [
 ]
 
 export const promptPresetCustomItems: SettingItem[] = [
-  {
-    id: 'prompt.moduleIntegration',
-    type: 'text',
-    labelKey: 'moduleIntergration',
-    helpKey: 'moduleIntergration',
-    bindKey: 'moduleIntergration',
-  },
+  setting('text', 'moduleIntergration'),
   {
     id: 'prompt.hypaIntegration',
     type: 'text',
@@ -145,13 +134,7 @@ export const promptPresetCustomItems: SettingItem[] = [
       applyHypaPresetIntegration(db)
     },
   },
-  {
-    id: 'prompt.customToggle',
-    type: 'textarea',
-    labelKey: 'customPromptTemplateToggle',
-    helpKey: 'customPromptTemplateToggle',
-    bindKey: 'customPromptTemplateToggle',
-  },
+  setting('textarea', 'customPromptTemplateToggle'),
   {
     id: 'prompt.defaultVariables',
     type: 'textarea',
@@ -169,28 +152,13 @@ export const promptPresetJsonSchemaItems: SettingItem[] = [
     helpKey: 'presetEnableJsonSchema',
     bindKey: 'jsonSchemaEnabled',
   },
-  {
-    id: 'prompt.jsonStrict',
-    type: 'check',
-    labelKey: 'strictJsonSchema',
-    helpKey: 'strictJsonSchema',
-    bindKey: 'strictJsonSchema',
+  setting('check', 'strictJsonSchema', {
     condition: ctx => ctx.db.jsonSchemaEnabled,
-  },
-  {
-    id: 'prompt.jsonSchema',
-    type: 'textarea',
-    labelKey: 'jsonSchema',
-    helpKey: 'jsonSchema',
-    bindKey: 'jsonSchema',
+  }),
+  setting('textarea', 'jsonSchema', {
     condition: ctx => ctx.db.jsonSchemaEnabled,
-  },
-  {
-    id: 'prompt.extractJson',
-    type: 'textarea',
-    labelKey: 'extractJson',
-    helpKey: 'extractJson',
-    bindKey: 'extractJson',
+  }),
+  setting('textarea', 'extractJson', {
     condition: ctx => ctx.db.jsonSchemaEnabled,
-  },
+  }),
 ]

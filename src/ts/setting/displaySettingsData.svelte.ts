@@ -1,8 +1,18 @@
+import ColorSchemeColor from 'src/lib/Setting/Pages/Display/ColorSchemeColor.svelte'
+import TextThemeColor from 'src/lib/Setting/Pages/Display/TextThemeColor.svelte'
+import NotificationToggle from 'src/lib/Setting/Pages/Display/NotificationToggle.svelte'
+import SoundSetting from 'src/lib/Setting/Pages/Sound/SoundSetting.svelte'
+import ColorSchemeSelect, { legacySchemes } from 'src/lib/Setting/Pages/Display/ColorSchemeSelect.svelte'
+import CustomBackgroundToggle from 'src/lib/Setting/Pages/Display/CustomBackgroundToggle.svelte'
+import NullableTextColorToggle from 'src/lib/Setting/Pages/Display/NullableTextColorToggle.svelte'
 import { settingGroup } from './boundSetting'
-import type { SettingContext, SettingItem, SettingMeta } from './types'
+import type { SettingContext, SettingItem } from './types'
 import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation'
 import { updateGuisize } from '../gui/guisize'
-import { updateTextThemeAndCSS } from '../gui/colorscheme'
+import { languageEnglish } from 'src/lang/en'
+import { changeColorSchemeType, updateTextThemeAndCSS } from '../gui/colorscheme'
+import { withPaletteUndo } from '../gui/paletteUndo'
+import type { TextThemeColors } from '../gui/textTheme'
 import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline'
 import { PRODUCT_BASE_NAME } from '../branding'
 import { localFontFamilies } from 'virtual:pocketrisu-local-font-families'
@@ -56,7 +66,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
   {
     id: 'display.customBackground',
     type: 'custom',
-    componentId: 'CustomBackgroundToggle',
+    component: CustomBackgroundToggle,
     labelKey: 'useCustomBackground',
     helpKey: 'customBackground',
     condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
@@ -67,13 +77,10 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     type: 'custom',
     labelKey: 'textBackgrounds',
     helpKey: 'textScreenColor',
-    componentId: 'NullableTextColorToggle',
+    component: NullableTextColorToggle,
     componentProps: {
       field: 'textScreenColor',
-      labelKey: 'textBackgrounds',
       defaultColor: DEFAULT_TEXT_SCREEN_COLOR,
-      helpKey: 'textScreenColor',
-      alwaysEnabled: true,
     },
     condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
     keywords: ['text', 'background', 'color'],
@@ -108,38 +115,90 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
   {
     id: 'display.colorScheme',
     type: 'custom',
-    componentId: 'ColorSchemeSelect',
+    component: ColorSchemeSelect,
     labelKey: 'colorScheme',
     helpKey: 'colorScheme',
     keywords: ['color', 'scheme', 'theme'],
   },
   {
-    id: 'display.customColorScheme',
-    type: 'custom',
-    componentId: 'CustomColorSchemeEditor',
+    id: 'display.legacyColorSchemes',
+    type: 'check',
+    labelKey: 'showLegacyColorSchemes',
+    getValue: () => legacySchemes.visible,
+    setValue: (_db, visible: boolean) => {
+      legacySchemes.visible = visible
+    },
+    condition: ({ db }) => db.colorSchemeName !== 'custom',
+  },
+  {
+    id: 'display.darkMode',
+    type: 'check',
     labelKey: 'darkMode',
     helpKey: 'darkMode',
-    keywords: ['custom', 'color', 'scheme'],
+    getValue: db => db.colorScheme?.type === 'dark',
+    setValue: (db, dark: boolean) =>
+      withPaletteUndo(() => {
+        db.colorSchemeName = 'custom'
+        changeColorSchemeType(dark ? 'dark' : 'light')
+      }),
   },
+  ...Object.keys(languageEnglish.colorSchemeLabels).map((color): SettingItem => ({
+    id: `display.color.${color}`,
+    type: 'custom',
+    labelKey: `colorSchemeLabels.${color}`,
+    component: ColorSchemeColor,
+    componentProps: { color },
+  })),
 ]
 
 export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
   {
     id: 'display.textTheme',
-    type: 'custom',
-    componentId: 'TextThemeSelect',
+    type: 'select',
     labelKey: 'textColor',
     helpKey: 'textColor',
+    getValue: db => db.textTheme,
+    setValue: (db, theme: string) =>
+      withPaletteUndo(() => {
+        db.textTheme = theme
+        updateTextThemeAndCSS()
+      }),
+    options: {
+      selectOptions: [
+        { value: 'standard', labelKey: 'classicRisu' },
+        { value: 'highcontrast', labelKey: 'highcontrast' },
+        { value: 'custom', label: 'Custom' },
+      ],
+    },
     keywords: ['text', 'color', 'theme'],
   },
-  {
-    id: 'display.customTextTheme',
+  ...Object.entries({
+    FontColorStandard: 'normalText',
+    FontColorItalic: 'italicText',
+    FontColorBold: 'boldText',
+    FontColorItalicBold: 'italicBoldText',
+    FontColorQuote1: 'singleQuoteText',
+    FontColorQuote2: 'doubleQuoteText',
+  } satisfies Record<keyof TextThemeColors, string>).map(([color, labelKey]): SettingItem => ({
+    id: `display.textColor.${color}`,
     type: 'custom',
-    componentId: 'CustomTextThemeEditor',
-    labelKey: 'normalText',
-    keywords: ['custom', 'text', 'color', 'theme', 'bold', 'italic', 'quote'],
-  },
+    labelKey,
+    component: TextThemeColor,
+    componentProps: { color },
+  })),
 ]
+
+const sizeStepItem = (key: 'textAreaTextSize' | 'sideBarSize', rest: Partial<SettingItem>) =>
+  setting('select', key, {
+    getValue: db => String(db[key]),
+    setValue: (db, step) => {
+      db[key] = Number(step)
+    },
+    options: {
+      selectOptions: ['×1.0', '×1.25', '×1.5', '×1.75'].map((label, step) => ({ value: String(step), label })),
+    },
+    ...rest,
+  })
 
 export const displaySizeSettingsItems: SettingItem[] = [
   {
@@ -168,45 +227,8 @@ export const displaySizeSettingsItems: SettingItem[] = [
     options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
     keywords: ['textarea', 'input', 'size'],
   }),
-  {
-    id: 'display.textAreaTextSize',
-    type: 'select',
-    labelKey: 'textAreaTextSize',
-    helpKey: 'textAreaTextSize',
-    getValue: db => String(db.textAreaTextSize),
-    setValue: (db, v) => {
-      db.textAreaTextSize = Number(v)
-    },
-    options: {
-      selectOptions: [
-        { value: '0', label: '×1.0' },
-        { value: '1', label: '×1.25' },
-        { value: '2', label: '×1.5' },
-        { value: '3', label: '×1.75' },
-      ],
-    },
-    keywords: ['textarea', 'text', 'size'],
-  },
-  {
-    id: 'display.sideBarSize',
-    type: 'select',
-    labelKey: 'sideBarSize',
-    helpKey: 'sideBarSize',
-    getValue: db => String(db.sideBarSize),
-    setValue: (db, v) => {
-      db.sideBarSize = Number(v)
-    },
-    onChange: () => updateGuisize(),
-    options: {
-      selectOptions: [
-        { value: '0', label: '×1.0' },
-        { value: '1', label: '×1.25' },
-        { value: '2', label: '×1.5' },
-        { value: '3', label: '×1.75' },
-      ],
-    },
-    keywords: ['sidebar', 'size'],
-  },
+  sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),
+  sizeStepItem('sideBarSize', { onChange: () => updateGuisize(), keywords: ['sidebar', 'size'] }),
   setting('slider', 'assetWidth', {
     onChange: invalidateDisplay,
     options: {
@@ -252,13 +274,11 @@ export const displayOtherChatItems: SettingItem[] = [
     type: 'custom',
     labelKey: 'textBorder',
     helpKey: 'textBorder',
-    componentId: 'NullableTextColorToggle',
+    component: NullableTextColorToggle,
     componentProps: {
       field: 'textBorderColor',
       toggleField: 'textBorder',
-      labelKey: 'textBorder',
       defaultColor: DEFAULT_TEXT_BORDER_COLOR,
-      helpKey: 'textBorder',
     },
     keywords: ['text', 'outline', 'shadow', 'color'],
   },
@@ -309,90 +329,65 @@ export const displayOtherQuoteItems: SettingItem[] = [
   setting('check', 'blockquoteStyling', { onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] }),
   setting('check', 'cornerBracketStyling', { onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] }),
   setting('check', 'customQuotes', { onChange: invalidateDisplay, keywords: ['custom', 'quotes'] }),
-  {
-    id: 'display.leadingDoubleQuote',
+  ...(
+    [
+      ['leadingDoubleQuote', 'customQuotesDoubleLeading', ['double', 'leading']],
+      ['trailingDoubleQuote', 'customQuotesDoubleTrailing', ['double', 'trailing']],
+      ['leadingSingleQuote', 'customQuotesSingleLeading', ['single', 'leading']],
+      ['trailingSingleQuote', 'customQuotesSingleTrailing', ['single', 'trailing']],
+    ] as const
+  ).map(([labelKey, helpKey, keywords], index): SettingItem => ({
+    id: `display.${labelKey}`,
     type: 'text',
-    labelKey: 'leadingDoubleQuote',
-    helpKey: 'customQuotesDoubleLeading',
-    condition: ctx => ctx.db.customQuotes,
-    getValue: db => db.customQuotesData?.[0] ?? '',
+    labelKey,
+    helpKey,
+    condition: ({ db }) => db.customQuotes,
+    getValue: db => db.customQuotesData?.[index] ?? '',
     setValue: (db, value: string) => {
       db.customQuotesData ??= ['"', '"', "'", "'"]
-      db.customQuotesData[0] = value
+      db.customQuotesData[index] = value
     },
     onChange: invalidateDisplay,
-    keywords: ['quote', 'double', 'leading'],
-  },
-  {
-    id: 'display.trailingDoubleQuote',
-    type: 'text',
-    labelKey: 'trailingDoubleQuote',
-    helpKey: 'customQuotesDoubleTrailing',
-    condition: ctx => ctx.db.customQuotes,
-    getValue: db => db.customQuotesData?.[1] ?? '',
-    setValue: (db, value: string) => {
-      db.customQuotesData ??= ['"', '"', "'", "'"]
-      db.customQuotesData[1] = value
-    },
-    onChange: invalidateDisplay,
-    keywords: ['quote', 'double', 'trailing'],
-  },
-  {
-    id: 'display.leadingSingleQuote',
-    type: 'text',
-    labelKey: 'leadingSingleQuote',
-    helpKey: 'customQuotesSingleLeading',
-    condition: ctx => ctx.db.customQuotes,
-    getValue: db => db.customQuotesData?.[2] ?? '',
-    setValue: (db, value: string) => {
-      db.customQuotesData ??= ['"', '"', "'", "'"]
-      db.customQuotesData[2] = value
-    },
-    onChange: invalidateDisplay,
-    keywords: ['quote', 'single', 'leading'],
-  },
-  {
-    id: 'display.trailingSingleQuote',
-    type: 'text',
-    labelKey: 'trailingSingleQuote',
-    helpKey: 'customQuotesSingleTrailing',
-    condition: ctx => ctx.db.customQuotes,
-    getValue: db => db.customQuotesData?.[3] ?? '',
-    setValue: (db, value: string) => {
-      db.customQuotesData ??= ['"', '"', "'", "'"]
-      db.customQuotesData[3] = value
-    },
-    onChange: invalidateDisplay,
-    keywords: ['quote', 'single', 'trailing'],
-  },
+    keywords: ['quote', ...keywords],
+  })),
 ]
 
-export const notificationItems: SettingMeta[] = [
-  { id: 'sound.notification', labelKey: 'browserNotification', helpKey: 'descBrowserNotification' },
-  { id: 'sound.message', labelKey: 'groupMessageNotification', helpKey: 'descMessageSound' },
-  { id: 'sound.translate', labelKey: 'groupTranslateNotification', helpKey: 'descTranslateSound' },
-]
-
-export const soundVolumeItems: SettingItem[] = [
+export const notificationItems: SettingItem[] = [
   {
-    id: 'sound.messageVolume',
-    type: 'slider',
+    id: 'sound.notification',
+    type: 'custom',
+    labelKey: 'browserNotification',
+    helpKey: 'descBrowserNotification',
+    component: NotificationToggle,
+  },
+  {
+    id: 'sound.message',
+    type: 'custom',
     labelKey: 'groupMessageNotification',
-    bindKey: 'messageSoundVolume',
-    options: { min: 0, max: 100, step: 1 },
+    helpKey: 'descMessageSound',
+    component: SoundSetting,
+    componentProps: { event: 'message' },
   },
   {
-    id: 'sound.translateVolume',
-    type: 'slider',
+    id: 'sound.translate',
+    type: 'custom',
     labelKey: 'groupTranslateNotification',
-    bindKey: 'translateSoundVolume',
-    options: { min: 0, max: 100, step: 1 },
-  },
-  {
-    id: 'sound.ttsVolume',
-    type: 'slider',
-    labelKey: 'ttsVoiceVolume',
-    bindKey: 'ttsVolume',
-    options: { min: 0, max: 100, step: 1 },
+    helpKey: 'descTranslateSound',
+    component: SoundSetting,
+    componentProps: { event: 'translate' },
   },
 ]
+
+export const soundVolumeItems = (
+  [
+    ['messageSoundVolume', 'groupMessageNotification'],
+    ['translateSoundVolume', 'groupTranslateNotification'],
+    ['ttsVolume', 'ttsVoiceVolume'],
+  ] as const
+).map(([bindKey, labelKey]): SettingItem => ({
+  id: `sound.${bindKey}`,
+  type: 'slider',
+  labelKey,
+  bindKey,
+  options: { min: 0, max: 100 },
+}))

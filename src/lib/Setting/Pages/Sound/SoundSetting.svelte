@@ -6,11 +6,9 @@
   import { PlayIcon, Music2Icon } from '@lucide/svelte'
   import SoundPickerModal from './SoundPickerModal.svelte'
 
-  interface Props {
-    sound?: string
-    volume?: number
-  }
-  let { sound = $bindable(''), volume = $bindable(100) }: Props = $props()
+  let { event }: { event: 'message' | 'translate' } = $props()
+  const sound = $derived(DBState.db[`${event}Sound`])
+  const volume = $derived(DBState.db[`${event}SoundVolume`])
   let pickerOpen = $state(false)
   const soundName = $derived.by(() => {
     if (!sound || sound === 'silent') return language.soundSilent
@@ -36,4 +34,4 @@
     <PlayIcon />
   </Button>
 </div>
-<SoundPickerModal bind:open={pickerOpen} bind:value={sound} {volume} />
+<SoundPickerModal bind:open={pickerOpen} bind:value={DBState.db[`${event}Sound`]} {volume} />

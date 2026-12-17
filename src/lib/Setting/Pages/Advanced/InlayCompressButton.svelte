@@ -1,7 +1,6 @@
 <script lang="ts">
   import { LoaderCircleIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import Button from 'src/lib/UI/components/Button.svelte'
   import { alertConfirm } from 'src/ts/alert.svelte'
   import { DBState } from 'src/ts/stores.svelte'
@@ -12,7 +11,7 @@
   } from 'src/ts/media/inlayCompression.svelte'
   const progress = $derived(
     inlayCompressionState.running
-      ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${language.inlaySizeChange} ${formatInlaySizeChange(inlayCompressionState.totalSaved)})`
+      ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${formatInlaySizeChange(inlayCompressionState.totalSaved)})`
       : '',
   )
   const compressing = $derived(inlayCompressionState.requesting || inlayCompressionState.running)
@@ -28,15 +27,7 @@
   }
 </script>
 
-<SettingLayout
-  variant="row"
-  title={language.inlayCompressAll}
-  description={progress ? `${language.help.inlayCompressAllDesc} ${progress}` : language.help.inlayCompressAllDesc}
->
-  {#snippet control()}
-    <Button variant="outline" size="sm" onclick={compressAll} disabled={compressing}>
-      {#if compressing}<LoaderCircleIcon class="animate-spin" size={16} />{/if}
-      {compressing ? language.inlayCompressing : language.inlayCompressAction}
-    </Button>
-  {/snippet}
-</SettingLayout>
+<Button variant="outline" size="sm" onclick={compressAll} disabled={compressing}>
+  {#if compressing}<LoaderCircleIcon class="animate-spin" size={16} />{/if}
+  {compressing ? progress || language.inlayCompressing : language.inlayCompressAction}
+</Button>

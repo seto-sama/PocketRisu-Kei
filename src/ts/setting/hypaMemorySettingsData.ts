@@ -17,7 +17,7 @@ export function embeddingProvider(model: string) {
   return ['voyage4large', 'voyageContext3', 'voyageContext4'].includes(model) ? 'voyage' : 'openai'
 }
 
-const active = ({ db, target }: SettingContext) => db.hypaV3 && !!target
+export const hypaActive = ({ db, target }: SettingContext) => db.hypaV3 && !!target
 const provider =
   (name: ReturnType<typeof embeddingProvider>) =>
   ({ db }: SettingContext) =>
@@ -46,7 +46,7 @@ export const hypaGeneralItems: Items = [
     labelKey: 'hypaV3Settings.alwaysToggleOnLabel',
     helpKey: 'hypaV3AlwaysToggleOn',
     bindPath: 'alwaysToggleOn',
-    condition: active,
+    condition: hypaActive,
   },
   { id: 'hypa.preset', labelKey: 'presets', helpKey: 'hypaV3Preset', condition: ({ db }) => db.hypaV3 },
   {
@@ -55,7 +55,7 @@ export const hypaGeneralItems: Items = [
     labelKey: 'summarizationPrompt',
     helpKey: 'summarizationPrompt',
     bindPath: 'summarizationPrompt',
-    condition: active,
+    condition: hypaActive,
     options: { placeholder: promptPlaceholder },
   },
   {
@@ -64,27 +64,25 @@ export const hypaGeneralItems: Items = [
     labelKey: 'reSummarizationPrompt',
     helpKey: 'reSummarizationPrompt',
     bindPath: 'reSummarizationPrompt',
-    condition: active,
+    condition: hypaActive,
     options: { placeholder: promptPlaceholder },
   },
 ]
 
 export const hypaMemoryItems: Items = [
-  { id: 'hypa.maxMemoryRatio', labelKey: 'hypaV3Settings.maxMemoryTokensRatioLabel', condition: active },
+  { id: 'hypa.maxMemoryRatio', labelKey: 'hypaV3Settings.maxMemoryTokensRatioLabel' },
   {
     id: 'hypa.memoryRatio',
     type: 'slider',
     labelKey: 'hypaV3Settings.memoryTokensRatioLabel',
     helpKey: 'hypaV3MemoryTokensRatio',
     bindPath: 'memoryTokensRatio',
-    condition: active,
     options: ratio,
   },
   {
     id: 'hypa.extraSummarizationRatio',
     labelKey: 'hypaV3Settings.extraSummarizationRatioLabel',
     helpKey: 'hypaV3ExtraSummarizationRatio',
-    condition: active,
   },
   {
     id: 'hypa.recentMemoryRatio',
@@ -92,20 +90,17 @@ export const hypaMemoryItems: Items = [
     labelKey: 'hypaV3Settings.recentMemoryRatioLabel',
     helpKey: 'hypaV3RecentMemoryRatio',
     bindPath: 'recentMemoryRatio',
-    condition: active,
     options: ratio,
   },
   {
     id: 'hypa.similarMemoryRatio',
     labelKey: 'hypaV3Settings.similarMemoryRatioLabel',
     helpKey: 'hypaV3SimilarMemoryRatio',
-    condition: active,
   },
   {
     id: 'hypa.randomMemoryRatio',
     labelKey: 'hypaV3Settings.randomMemoryRatioLabel',
     helpKey: 'hypaV3RandomMemoryRatio',
-    condition: active,
   },
   {
     id: 'hypa.preserveOrphanedMemory',
@@ -113,7 +108,6 @@ export const hypaMemoryItems: Items = [
     labelKey: 'hypaV3Settings.preserveOrphanedMemoryLabel',
     helpKey: 'hypaV3PreserveOrphanedMemory',
     bindPath: 'preserveOrphanedMemory',
-    condition: active,
   },
 ]
 
@@ -124,7 +118,6 @@ export const hypaSummaryItems: Items = [
     labelKey: 'hypaV3Settings.summarizationMaxConcurrentLabel',
     helpKey: 'hypaV3SummarizationMaxConcurrent',
     bindPath: 'summarizationMaxConcurrent',
-    condition: active,
     options: concurrency,
   },
   {
@@ -133,7 +126,6 @@ export const hypaSummaryItems: Items = [
     labelKey: 'hypaV3Settings.maxChatsPerSummaryLabel',
     helpKey: 'hypaV3MaxChatsPerSummary',
     bindPath: 'maxChatsPerSummary',
-    condition: active,
     options: chatCount,
   },
   {
@@ -142,7 +134,6 @@ export const hypaSummaryItems: Items = [
     labelKey: 'hypaV3Settings.doNotSummarizeUserMessageLabel',
     helpKey: 'hypaV3DoNotSummarizeUserMessage',
     bindPath: 'doNotSummarizeUserMessage',
-    condition: active,
   },
   {
     id: 'hypa.processRegexScript',
@@ -150,7 +141,6 @@ export const hypaSummaryItems: Items = [
     labelKey: 'hypaV3Settings.applyRegexScriptWhenRerollingLabel',
     helpKey: 'hypaV3ProcessRegexScript',
     bindPath: 'processRegexScript',
-    condition: active,
   },
 ]
 
@@ -161,7 +151,6 @@ export const hypaSearchItems: Items = [
     labelKey: 'hypaV3Settings.embeddingMaxConcurrentLabel',
     helpKey: 'hypaV3EmbeddingMaxConcurrent',
     bindPath: 'embeddingMaxConcurrent',
-    condition: active,
     options: concurrency,
   },
   {
@@ -170,7 +159,6 @@ export const hypaSearchItems: Items = [
     labelKey: 'hypaV3Settings.queryChatCountLabel',
     helpKey: 'hypaV3QueryChatCount',
     bindPath: 'queryChatCount',
-    condition: active,
     options: chatCount,
   },
   {
@@ -179,7 +167,6 @@ export const hypaSearchItems: Items = [
     labelKey: 'hypaV3Settings.summaryChunkSeparatorLabel',
     helpKey: 'hypaV3SummaryChunkSeparator',
     bindPath: 'summaryChunkSeparator',
-    condition: active,
   },
   {
     id: 'hypa.useExperimentalImpl',
@@ -187,7 +174,6 @@ export const hypaSearchItems: Items = [
     labelKey: 'hypaV3Settings.useExperimentalImplLabel',
     helpKey: 'hypaV3UseExperimentalImpl',
     bindPath: 'useExperimentalImpl',
-    condition: active,
   },
   {
     id: 'hypa.enableSimilarityCorrection',
@@ -195,7 +181,7 @@ export const hypaSearchItems: Items = [
     labelKey: 'hypaV3Settings.enableSimilarityCorrectionLabel',
     helpKey: 'hypaV3EnableSimilarityCorrection',
     bindPath: 'enableSimilarityCorrection',
-    condition: ctx => active(ctx) && !(ctx.target as ReturnType<typeof hypaPresetSettings>).useExperimentalImpl,
+    condition: ctx => !(ctx.target as ReturnType<typeof hypaPresetSettings>).useExperimentalImpl,
   },
 ]
 

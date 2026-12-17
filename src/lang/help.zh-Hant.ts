@@ -333,6 +333,8 @@ export const helpZhHant = {
   modelPresetDefaultMaxContext: '模型預設集未填寫上下文上限時使用的預設上下文長度。',
   modelPresetDefaultMaxResponse: '模型預設集未填寫輸出上限時使用的預設回應長度上限（Max Tokens）。',
   profileVisibilityLevel: '在目錄清單中隱藏過時或已棄用的模型設定檔。',
+  registryRefresh: '從 models.dev 重新下載最新模型目錄。',
+  modelProviderFilter: '選擇要在官方設定檔清單中顯示的 models.dev 供應商。Echo 和 Plugin 一律顯示。',
   maxResponseSize:
     '單次回應的最大輸出 Token。過低會截斷回應；過高會增加成本，也可能讓回應變得過於冗長。大多數情況 256–1024 即可',
   seed: '用於生成可重現輸出的 Seed。相同輸入加上相同 Seed，回應通常會近似一致；可用於比較提示詞時降低隨機差異。僅 OpenAI／反向代理／OpenRouter 模型支援',
@@ -371,6 +373,8 @@ export const helpZhHant = {
   ttsFishSpeechKey: 'Fish Audio（`https://fish.audio/`）API 金鑰。提供多種自然的說話者音色。',
   naiModel: '要使用的 NovelAI 圖片模型。較新的模型通常畫質更好，但會消耗稍多 Anlas（由您的訂閱方案扣除）',
   naiResolution: '使用針對 NAI 最佳化的預設解析度，或輸入自訂圖片解析度。超過「一般」尺寸會消耗 Anlas。',
+  naiEffort:
+    '「高」沿用原本的 V5 Full 模型。「中」是新模式，透過減少步數節省 Anlas，同時維持高畫質。「中」使用 14 步、Euler Ancestral 取樣器和 Heavy 負面內容預設。無法自訂負向提示詞或重新縮放引導強度，但仍可調整提示詞引導強度。',
   naiWidth: '圖片寬度。NAI 建議使用 832×1216 等預先定義的解析度',
   naiHeight: '圖片高度。NAI 建議使用 832×1216 等預先定義的解析度',
   naiSampler: '所選模型支援的 Sampler。各模型建議的 Sampler 請參考 NovelAI 官方說明',

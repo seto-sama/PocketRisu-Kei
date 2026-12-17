@@ -1,9 +1,10 @@
 import { language } from 'src/lang'
-import { getNAIImageBaseModel, getNAIImageFixedSettings, NAI_V5_FULL_MODELS } from '../imageGeneration/novelaiEffort'
+import { getNAIImageBaseModel, NAI_V5_FULL_MODELS } from '../imageGeneration/novelaiEffort'
 import type { NAIImageCoreSettings } from '../imageGeneration/presets'
 import type { Database } from '../storage/database.svelte'
 import { wideNumber } from './boundSetting'
 import type { SettingContext, SettingItem, SettingMeta } from './types'
+import { checkCondition } from './utils'
 
 type ImageSettings = Database['imageGenerationPresets'][number]['settings']
 
@@ -23,10 +24,7 @@ export const naiImageCoreItems: (SettingItem | SettingMeta)[] = [
   {
     id: 'image.effort',
     labelKey: 'imageSettings.effort',
-    description: ctx =>
-      getNAIImageFixedSettings(core(ctx).NAIImgModel)
-        ? `${language.imageSettings.effortHint} ${language.imageSettings.mediumEffortHint}`
-        : language.imageSettings.effortHint,
+    helpKey: 'naiEffort',
     condition: ctx => getNAIImageBaseModel(core(ctx).NAIImgModel) === NAI_V5_FULL_MODELS.high,
   },
   { id: 'image.resolution', labelKey: 'imageSettings.resolution', helpKey: 'naiResolution' },
@@ -100,7 +98,7 @@ export const imageItems: (SettingItem | SettingMeta)[] = [
   { id: 'image.novelaiModel', labelKey: 'model', helpKey: 'naiModel', condition: provider('novelai') },
   ...naiImageCoreItems.map(item => ({
     ...item,
-    condition: (ctx: SettingContext) => provider('novelai')(ctx) && (item.condition?.(ctx) ?? true),
+    condition: (ctx: SettingContext) => provider('novelai')(ctx) && checkCondition(item, ctx),
   })),
   {
     id: 'image.varietyPlus',
@@ -143,6 +141,8 @@ export const imageItems: (SettingItem | SettingMeta)[] = [
     helpKey: 'comfyWorkflow',
     bindPath: 'comfyConfig.workflow',
     condition: provider('comfyui'),
+    // Half-typed JSON must not be saved.
+    options: { commitMode: 'blur' },
   },
   { id: 'image.importWorkflow', labelKey: 'imageSettings.importWorkflow', condition: provider('comfyui') },
 ]

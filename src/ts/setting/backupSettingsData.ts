@@ -1,6 +1,6 @@
 import type { SettingContext, SettingMeta } from './types'
 
-const scheduleOn = ({ target }: SettingContext) => !!(target as { scheduleEnabled?: boolean })?.scheduleEnabled
+const scheduleOn = ({ target }: SettingContext) => !!(target as { enabled?: boolean } | undefined)?.enabled
 
 export const backupScheduleItems: SettingMeta[] = [
   { id: 'backup.now', labelKey: 'backupCreateNow' },

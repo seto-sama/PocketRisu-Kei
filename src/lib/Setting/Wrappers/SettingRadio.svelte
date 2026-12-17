@@ -2,7 +2,6 @@
   import type { SettingProps } from 'src/ts/setting/types'
   import { getLabel, getSettingValue, commitSettingValue } from 'src/ts/setting/utils'
   import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
-  import SettingItemRow from './SettingItemRow.svelte'
   let { item, ctx }: SettingProps = $props()
   let localValue = $derived(getSettingValue(item, ctx) as string)
 
@@ -17,8 +16,4 @@
   )
 </script>
 
-<SettingItemRow {item} {ctx} stacked>
-  {#snippet control()}
-    <ChoiceGroup bind:value={() => localValue, commitValue} options={processedOptions} />
-  {/snippet}
-</SettingItemRow>
+<ChoiceGroup bind:value={() => localValue, commitValue} options={processedOptions} />

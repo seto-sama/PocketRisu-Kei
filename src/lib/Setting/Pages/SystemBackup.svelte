@@ -466,7 +466,7 @@
   {/if}
 
   <div class="mb-3 [&>*:first-child]:border-t-0">
-    <SettingRenderer items={backupScheduleItems} target={{ scheduleEnabled }}>
+    <SettingRenderer items={backupScheduleItems} target={{ enabled: scheduleEnabled }}>
       {#snippet control(id)}
         {#if id === 'backup.now'}
           <div class="flex items-center gap-2 flex-wrap justify-end">
