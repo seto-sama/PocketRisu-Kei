@@ -23,8 +23,6 @@ interface PersistedModelsDevCache {
 }
 interface RemoteRegistryDb {
   modelProfileVisibleProviderIds?: string[]
-  modelProfileProviderFilterInitialized?: boolean
-  modelProfileHiddenProviderIds?: string[]
   modelProfileRegistryLastFetched?: number
 }
 export interface RemoteRegistryDependencies {
@@ -112,13 +110,8 @@ function adoptCatalog(
   const visibleProviderIds = resolveProviderFilterVisibleIds(
     providerIds,
     dependencies.db.modelProfileVisibleProviderIds,
-    dependencies.db.modelProfileProviderFilterInitialized === true,
-    dependencies.db.modelProfileHiddenProviderIds,
   )
   dependencies.db.modelProfileVisibleProviderIds = [...visibleProviderIds].sort()
-  // Hidden IDs can be discarded only after the current catalog supplies migration IDs.
-  delete dependencies.db.modelProfileHiddenProviderIds
-  dependencies.db.modelProfileProviderFilterInitialized = true
 
   // Persist only a reactive revision marker; the catalog belongs in the KV cache.
   dependencies.db.modelProfileRegistryLastFetched = Math.max(

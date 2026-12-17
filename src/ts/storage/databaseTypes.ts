@@ -265,10 +265,6 @@ export interface Database {
   modelProfileVisibilityLevel?: 'all' | 'hideDeprecated'
   // The allowlist keeps providers introduced by later catalogs off by default.
   modelProfileVisibleProviderIds?: string[]
-  // Legacy inverse representation, removed after catalog hydration.
-  modelProfileHiddenProviderIds?: string[]
-  // Distinguish first-run defaults from an intentional empty list ("hide all").
-  modelProfileProviderFilterInitialized?: boolean
   modelPresetDefaultMaxContext?: number
   modelPresetDefaultMaxResponse?: number
   modelPresetPromptPresetFirst?: boolean

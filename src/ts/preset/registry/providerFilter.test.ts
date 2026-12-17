@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
-import {
-  isProfileProviderVisible,
-  resolveProviderFilterHiddenIds,
-  resolveProviderFilterVisibleIds,
-} from './providerFilter'
+import { isProfileProviderVisible, resolveProviderFilterHiddenIds } from './providerFilter'
 
 function base(id: string, displayName: string, extra: Partial<BaseProviderDefinition> = {}): BaseProviderDefinition {
   return {
@@ -68,18 +64,8 @@ function registry(): RegistryCache {
 describe('provider filter', () => {
   test('starts providers added after initialization hidden', () => {
     expect(
-      resolveProviderFilterHiddenIds(
-        ['openai', 'existing-provider', 'new-provider'],
-        ['openai', 'existing-provider'],
-        true,
-      ),
+      resolveProviderFilterHiddenIds(['openai', 'existing-provider', 'new-provider'], ['openai', 'existing-provider']),
     ).toEqual(new Set(['new-provider']))
-  })
-
-  test('converts the legacy hidden list into a visible allowlist', () => {
-    expect(
-      resolveProviderFilterVisibleIds(['openai', 'existing-provider'], undefined, true, ['existing-provider']),
-    ).toEqual(new Set(['openai']))
   })
 
   test('hides selected provider groups but never hides Echo', () => {

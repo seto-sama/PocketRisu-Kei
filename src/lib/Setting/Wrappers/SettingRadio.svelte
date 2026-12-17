@@ -2,8 +2,6 @@
   import type { SettingProps } from 'src/ts/setting/types'
   import { getLabel, getSettingValue, commitSettingValue } from 'src/ts/setting/utils'
   import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
-  import Help from 'src/lib/Others/Help.svelte'
-  import { language } from 'src/lang'
   let { item, ctx }: SettingProps = $props()
   let localValue = $derived(getSettingValue(item, ctx) as string)
 
@@ -14,28 +12,8 @@
   let processedOptions = $derived(
     (item.options?.selectOptions ?? [])
       .filter(opt => !opt.condition || opt.condition(ctx))
-      .map(opt => ({
-        value: String(opt.value),
-        label: opt.labelKey ? language[opt.labelKey] : (opt.label ?? ''),
-        description: opt.descriptionKey ? language[opt.descriptionKey] : undefined,
-      })),
+      .map(opt => ({ value: opt.value, label: getLabel(opt) })),
   )
-  const helpText = $derived(item.helpKey ? language.help[item.helpKey] : undefined)
 </script>
 
-{#if ctx.layout === 'row'}
-  <!-- Radio groups are vertical, so they stay stacked even in row mode. -->
-  <div class="py-3 border-t border-darkborderc" data-setting-id={item.id}>
-    <div class="flex flex-col min-w-0">
-      <span class="text-sm text-maintext">{getLabel(item)}</span>
-      {#if helpText}<p class="text-xs text-subtext mt-0.5 risu-plain-text">{helpText}</p>{/if}
-    </div>
-    <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
-  </div>
-{:else}
-  <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
-    {getLabel(item)}
-    {#if item.helpKey}<Help key={item.helpKey} />{/if}
-  </span>
-  <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
-{/if}
+<ChoiceGroup bind:value={() => localValue, commitValue} options={processedOptions} />

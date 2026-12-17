@@ -578,8 +578,9 @@
       <div class="flex items-center gap-2 mb-3">
         <div class="flex items-center gap-1 text-maintext font-medium">
           <ListIcon size={16} />
-          <span>{language.usageEntries}</span>
-          <Help key="usageEntryTokens" />
+          <span class="inline-flex items-center">
+            {language.usageEntries}<Help key="usageEntryTokens" name={language.usageEntries} />
+          </span>
         </div>
       </div>
 

@@ -4,23 +4,21 @@
   import { language } from 'src/lang'
   import Dialog from '../UI/components/Dialog.svelte'
   import { DBState } from 'src/ts/stores.svelte'
-  import { navigateToSearchResult, searchSettings, type SettingSearchResult } from 'src/ts/setting/searchIndex'
-  import type { SettingContext } from 'src/ts/setting/types'
+  import { openSetting, searchSettings, type SettingSearchResult } from 'src/ts/setting/searchIndex'
 
   interface Props {
     open?: boolean
   }
   let { open = $bindable(false) }: Props = $props()
   let query = $state('')
-  let ctx: SettingContext = $derived({ db: DBState.db })
-  let results = $derived(searchSettings(query, ctx))
+  let results = $derived(searchSettings(query, DBState.db))
   $effect(() => {
     if (open) query = ''
   })
 
   function select(result: SettingSearchResult) {
     open = false
-    navigateToSearchResult(result)
+    openSetting(result)
   }
 
   function handleKeydown(event: KeyboardEvent) {

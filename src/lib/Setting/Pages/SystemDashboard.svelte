@@ -9,8 +9,8 @@
   import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
   import Switch from '../../UI/components/Switch.svelte'
   import Tooltip from '../../UI/components/Tooltip.svelte'
-  import { HardDriveIcon, UsersIcon, SparklesIcon, TriangleAlertIcon, InfoIcon, BlocksIcon } from '@lucide/svelte'
-  import { alertConfirm, alertMd, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+  import { HardDriveIcon, UsersIcon, SparklesIcon, TriangleAlertIcon, BlocksIcon } from '@lucide/svelte'
+  import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { uiState } from 'src/ts/stores.svelte'
@@ -19,6 +19,7 @@
   import { prepareUnusedHypaCleanup } from 'src/ts/process/memory/hypamemory'
   import { changeChar } from 'src/ts/characters'
   import { language } from 'src/lang'
+  import Help from 'src/lib/Others/Help.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import OrphanAssetCleanupCard from './OrphanAssetCleanupCard.svelte'
   import type { OrphanAssetStats } from 'src/ts/storage/orphanAssets'
@@ -242,7 +243,7 @@
     id: StorageCategory
     includes?: StorageCategory[]
     label: string
-    desc: string
+    helpKey: keyof typeof language.help
     size: number
     color: string
   }
@@ -253,56 +254,56 @@
       {
         id: 'mainData',
         label: language.storageRowMainData,
-        desc: language.help.storageRowMainDataDesc,
+        helpKey: 'storageRowMainDataDesc',
         color: 'bg-palette-5',
       },
       {
         id: 'pluginData',
         label: language.storageRowPluginData,
-        desc: language.help.storageRowPluginDataDesc,
+        helpKey: 'storageRowPluginDataDesc',
         color: 'bg-palette-4',
       },
       {
         id: 'assets',
         label: language.storageRowKvAssets,
-        desc: language.help.storageRowKvAssetsDesc,
+        helpKey: 'storageRowKvAssetsDesc',
         color: 'bg-palette-2',
       },
       {
         id: 'inlays',
         label: language.storageRowKvInlay,
-        desc: language.help.storageRowKvInlayDesc,
+        helpKey: 'storageRowKvInlayDesc',
         color: 'bg-palette-1',
       },
       {
         id: 'drive',
         label: language.storageRowDrive,
-        desc: language.help.storageRowDriveDesc,
+        helpKey: 'storageRowDriveDesc',
         color: 'bg-palette-6',
       },
       {
         id: 'logs',
         label: language.storageRowLogs,
-        desc: language.help.storageRowLogsDesc,
+        helpKey: 'storageRowLogsDesc',
         color: 'bg-palette-7',
       },
       {
         id: 'other',
         includes: ['journal', 'snapshots', 'hypaCache', 'translationCache'],
         label: language.storageRowKvUncategorized,
-        desc: language.help.storageRowKvUncategorizedDesc,
+        helpKey: 'storageRowKvUncategorizedDesc',
         color: 'bg-palette-8',
       },
       {
         id: 'reclaimable',
         label: language.storageRowReclaimablePages,
-        desc: language.help.storageRowReclaimablePagesDesc,
+        helpKey: 'storageRowReclaimablePagesDesc',
         color: 'bg-palette-3',
       },
       {
         id: 'fileBackups',
         label: language.storageRowFileBackups,
-        desc: language.help.storageRowFileBackupsDesc,
+        helpKey: 'storageRowFileBackupsDesc',
         color: 'bg-palette-9',
       },
     ]
@@ -346,9 +347,6 @@
   )
   const overheadUsed = $derived(Math.max(0, databaseBytes - totalReclaimable))
 
-  function openRowDetails(label: string, desc: string, size: number) {
-    alertMd(`### ${label}\n\n${formatBytes(size)}\n\n${desc}`)
-  }
   $effect(() => {
     loadStats()
   })
@@ -454,21 +452,10 @@
       {#each diskRows as row (row.id)}
         <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
           <span class={'inline-block size-3 rounded-sm shrink-0 ' + row.color}></span>
-          <span class="text-maintext text-sm flex-1 min-w-0 truncate">{row.label}</span>
-          <Tooltip className="max-w-70">
-            {#snippet trigger(props)}
-              <button
-                {...props}
-                type="button"
-                class="text-subtext risu-interactive-accent cursor-pointer shrink-0 leading-none"
-                aria-label={row.label}
-                onclick={() => openRowDetails(row.label, row.desc, row.size)}
-              >
-                <InfoIcon size={12} />
-              </button>
-            {/snippet}
-            {row.desc}
-          </Tooltip>
+          <div class="flex flex-1 min-w-0 items-center text-maintext text-sm">
+            <span class="truncate">{row.label}</span>
+            <Help key={row.helpKey} name={row.label} />
+          </div>
           <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
             {formatBytes(row.size)}
           </span>
@@ -477,22 +464,10 @@
       {#if showFullDisk && otherUsed != null && otherUsed > 0}
         <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
           <span class="inline-block size-3 rounded-sm shrink-0 bg-subtext/40"></span>
-          <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskOther}</span>
-          <Tooltip className="max-w-70">
-            {#snippet trigger(props)}
-              <button
-                {...props}
-                type="button"
-                class="text-subtext risu-interactive-accent cursor-pointer shrink-0 leading-none"
-                aria-label={language.storageDiskOther}
-                onclick={() =>
-                  openRowDetails(language.storageDiskOther, language.help.storageDiskOtherDesc, otherUsed ?? 0)}
-              >
-                <InfoIcon size={12} />
-              </button>
-            {/snippet}
-            {language.help.storageDiskOtherDesc}
-          </Tooltip>
+          <div class="flex flex-1 min-w-0 items-center text-maintext text-sm">
+            <span class="truncate">{language.storageDiskOther}</span>
+            <Help key="storageDiskOtherDesc" name={language.storageDiskOther} />
+          </div>
           <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
             {formatBytes(otherUsed)}
           </span>
@@ -502,7 +477,6 @@
         <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
           <span class="inline-block size-3 rounded-sm shrink-0 border border-darkborderc bg-lightbg"></span>
           <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskFree}</span>
-          <span class="size-3.5 shrink-0"></span>
           <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">
             {formatBytes(diskFree)}
           </span>

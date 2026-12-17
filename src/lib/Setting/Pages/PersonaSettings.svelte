@@ -197,13 +197,13 @@
       <div
         class="w-(--risu-control-width) shrink-0 grow md:w-auto md:min-w-0 md:shrink [&>div>*:first-child]:pt-0 [&>div>*:last-child]:pb-0"
       >
-        <SettingRenderer items={basicInfoItems} layout="row" compact />
+        <SettingRenderer items={basicInfoItems} compact />
       </div>
     </div>
   </SettingLayout>
 
   <div>
-    <SettingRenderer items={descriptionItems} layout="row" />
+    <SettingRenderer items={descriptionItems} />
   </div>
 
   <SettingLayout variant="section" title={language.personaManagement}>

@@ -206,16 +206,6 @@
       "count": 1
     }
   },
-  "src/lib/Setting/Wrappers/SettingLayout.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/Setting/Wrappers/SettingSelect.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/Setting/listedHypaV3Preset.svelte": {
     "svelte/require-each-key": {
       "count": 1

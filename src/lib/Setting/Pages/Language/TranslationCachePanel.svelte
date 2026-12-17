@@ -275,8 +275,12 @@
   <SettingLayout variant="panel" className="!mb-0">
     <div class="flex items-center gap-2 text-maintext font-medium mb-3">
       <SearchIcon size={16} />
-      <span>{language.translationCacheEntries}</span>
-      <Help key="translationCacheSearchLimit" />
+      <span class="inline-flex items-center">
+        {language.translationCacheEntries}<Help
+          key="translationCacheSearchLimit"
+          name={language.translationCacheEntries}
+        />
+      </span>
     </div>
 
     <SettingLayout variant="search">

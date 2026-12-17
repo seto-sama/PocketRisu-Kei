@@ -6,6 +6,7 @@
   import SystemLogsPanel from './SystemLogsPanel.svelte'
   import RequestLogsPanel from './RequestLogsPanel.svelte'
   import UsagePanel from './UsagePanel.svelte'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { settingsMenu } from 'src/ts/stores.svelte'
   import { notifyError } from 'src/ts/alert.svelte'
   import { getServerFetchLogs, setServerFetchLogLimit, type RequestLogStorage } from 'src/ts/globalApi.svelte'
@@ -86,16 +87,9 @@
 
 <SettingPage title={language.adminAndStats}>
   <SettingTabs
-    tabs={[
-      { label: language.systemLogs, value: 0 },
-      {
-        label: language.requestLogs,
-        value: 1,
-        contextMenu: requestLogSettings,
-        onContextMenuOpen: loadRequestStorage,
-      },
-      { label: language.usage, value: 2 },
-    ]}
+    tabs={settingTabs(settingsPages.adminStats).map(tab =>
+      tab.value === 1 ? { ...tab, contextMenu: requestLogSettings, onContextMenuOpen: loadRequestStorage } : tab,
+    )}
     bind:selected={settingsMenu.adminStats}
   />
 

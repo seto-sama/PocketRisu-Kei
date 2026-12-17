@@ -4,9 +4,6 @@
   import { untrack } from 'svelte'
   import Select from '../../UI/components/Select.svelte'
   import SelectOption from '../../UI/components/SelectOption.svelte'
-  import Help from 'src/lib/Others/Help.svelte'
-  import SettingItemRow from './SettingItemRow.svelte'
-  import { language } from 'src/lang'
   let { item, ctx }: SettingProps = $props()
   let localValue = $derived(getSettingValue(item, ctx) as string)
 
@@ -31,28 +28,8 @@
   })
 </script>
 
-{#snippet field(row: boolean)}
-  <Select
-    className={row ? 'w-(--risu-control-width)' : 'mt-2 mb-4'}
-    size={row ? 'sm' : undefined}
-    bind:value={() => localValue, commitValue}
-  >
-    {#each processedOptions as opt}
-      <SelectOption value={opt.value}>
-        {opt.labelKey ? language[opt.labelKey] : opt.label}
-      </SelectOption>
-    {/each}
-  </Select>
-{/snippet}
-
-{#if ctx.layout === 'row'}
-  <SettingItemRow {item} compact={ctx.compact}>
-    {#snippet control()}{@render field(true)}{/snippet}
-  </SettingItemRow>
-{:else}
-  <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
-    {getLabel(item)}
-    {#if item.helpKey}<Help key={item.helpKey} />{/if}
-  </span>
-  {@render field(false)}
-{/if}
+<Select className="w-(--risu-control-width)" size="sm" bind:value={() => localValue, commitValue}>
+  {#each processedOptions as option (option.value)}
+    <SelectOption value={option.value}>{getLabel(option)}</SelectOption>
+  {/each}
+</Select>

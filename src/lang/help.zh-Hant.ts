@@ -8,7 +8,8 @@ export const helpZhHant = {
   charFirstMessage: '角色的開局訊息，會大幅影響角色的回應方式',
   lorebook: 'Lorebook 是由使用者建立的條目資料庫。當上下文符合條目的啟用條件時，該條目的內容才會加入送給模型的提示詞',
   loreName: 'Lorebook 條目的名稱本身不會影響 AI 回應',
-  loreActivationKey: '當上下文中包含任一啟用關鍵字時，該條目會被啟用並送入提示詞。請以逗號分隔多個關鍵字',
+  loreActivationKey:
+    '當上下文中包含任一啟用關鍵字時，該條目會被啟用並送入提示詞。請以逗號分隔多個關鍵字。\n若要輸入次要關鍵字，請在鏈結圖示上按右鍵。',
   loreorder: '插入順序越高，對模型的影響力越大。在啟動大量條目時，也更不容易被截斷。',
   regexScript:
     '正規表達式（Regex Script）是一個自訂工具，用於將符合條件的字串由 IN 替換為 OUT。\n\n有四種類型選項：\n\n- **修改輸入（Modify Input）**：修改使用者的輸入內容\n\n- **修改輸出（Modify Output）**：修改角色的輸出內容\n\n- **修改發送資料（Modify Request Data）**：修改發送給AI的對話資料\n\n- **修改顯示（Modify Display）**：僅修改顯示的文字，不更改發送內容\n\nIN 必須是不含旗標（flags）的正規表達式，且開頭和結尾不包含斜線。\n\nOUT 是一個可以包含替換模式的字串。這些替換模式如下：\n\n- $$\n\n  - 插入符號「$」\n\n- $&\n\n  - 插入匹配到的子字串\n\n- $`\n\n  - 插入匹配子字串前的部分\n\n- $1\n\n  - 插入第一個匹配群組，可以替換為其他數字（例如 2、3...）\n\n- $(name)\n\n  - 插入命名群組\n\n針對旗標（flags），除了原生支援的旗標之外，還可以使用下列專為進階使用者設計的旗標：\n\n- `<inject>`：將結果注入目前字串中\n- `<move_top>`：將結果移到字串的頂部\n- `<move_bottom>`：將結果移到字串的底部\n- `<repeat_back>`：如果找不到匹配，則使用上一個匹配的結果\n- `<order n>`：設定結果的順序，數值越高顯示越靠前。「n」代表一個數字（例如 `<order 1>`）。如果未設定，預設為 0。\n- `<cbs>`：解析 IN 中的大括號語法\n\n若要與原生旗標結合使用，可以像這樣使用：`gi<cbs><move_top>`。',
@@ -187,7 +188,7 @@ export const helpZhHant = {
   disableMobileBackNavigation: '避免在行動裝置上因瀏覽器返回按鈕或手勢而誤離目前分頁。部分瀏覽器離開前會要求確認。',
   hypaV3SummaryChunkSeparator: '用來將摘要切成多個區塊、供相似度搜尋使用的 Regex',
   toggleHypaMemory:
-    '設定此對話是否使用 HypaMemory（長期記憶）。\n\n- 開啟後，上下文填滿時會自動將過往訊息摘要存入長期記憶，後續回應會取用相關摘要。\n- 關閉後，超出上下文視窗的訊息會直接截斷，不會傳送給模型。\n\n此設定按對話儲存，獨立於角色預設值，不影響同一角色的其他對話。摘要行為可在預設的 HypaV3 中調整。',
+    '設定此對話是否使用 HypaMemory（長期記憶）。\n\n- 開啟後，上下文填滿時會自動將過往訊息摘要存入長期記憶，後續回應會取用相關摘要。\n- 關閉後，超出上下文視窗的訊息會直接截斷，不會傳送給模型。\n\n此設定按對話儲存，獨立於角色預設值，不影響同一角色的其他對話。摘要行為可在{{setting}}中調整。',
   promptPresetParams:
     '此對話透過模型預設集發出主請求時，目前提示詞預設集的取樣參數（溫度、Top P、懲罰等）會覆寫模型預設集的參數。\n\n- 僅適用於此對話的主模型請求，不含子模型或輔助模型。\n- 僅覆寫模型預設集支援的參數。輸出 Token 上限與思考設定一律由模型預設集決定。\n- 在模型預設集的自訂本文或額外參數中明確指定的值仍有最高優先權。',
   confirmReroll: '重新生成訊息前先要求確認',
@@ -218,6 +219,7 @@ export const helpZhHant = {
   createFolderOnBranch: '從對話建立分支時自動建立資料夾，將原對話與分支對話歸在一起',
   hamburgerButtonBottom: '將漢堡選單按鈕移到側邊欄底部',
   hideLeftBarCollapseButton: '在窄螢幕上隱藏用於收合左側角色網格欄的按鈕。',
+  useGlobalLoreSettings: '使用{{setting}}中輸入的設定值。',
   loreBookDepth:
     '搜尋 Lorebook 啟用關鍵字時，從最新訊息往前檢查幾則訊息。`0` 代表停用搜尋；數值越高越能檢查較舊的訊息，但也可能啟用不必要的條目。（0–20）',
   loreBookToken: '單次回應中 Lorebook 條目可使用的 Token 上限。超過時會先刪減優先順序較低的條目。',
@@ -331,6 +333,8 @@ export const helpZhHant = {
   modelPresetDefaultMaxContext: '模型預設集未填寫上下文上限時使用的預設上下文長度。',
   modelPresetDefaultMaxResponse: '模型預設集未填寫輸出上限時使用的預設回應長度上限（Max Tokens）。',
   profileVisibilityLevel: '在目錄清單中隱藏過時或已棄用的模型設定檔。',
+  registryRefresh: '從 models.dev 重新下載最新模型目錄。',
+  modelProviderFilter: '選擇要在官方設定檔清單中顯示的 models.dev 供應商。Echo 和 Plugin 一律顯示。',
   maxResponseSize:
     '單次回應的最大輸出 Token。過低會截斷回應；過高會增加成本，也可能讓回應變得過於冗長。大多數情況 256–1024 即可',
   seed: '用於生成可重現輸出的 Seed。相同輸入加上相同 Seed，回應通常會近似一致；可用於比較提示詞時降低隨機差異。僅 OpenAI／反向代理／OpenRouter 模型支援',
@@ -369,6 +373,8 @@ export const helpZhHant = {
   ttsFishSpeechKey: 'Fish Audio（`https://fish.audio/`）API 金鑰。提供多種自然的說話者音色。',
   naiModel: '要使用的 NovelAI 圖片模型。較新的模型通常畫質更好，但會消耗稍多 Anlas（由您的訂閱方案扣除）',
   naiResolution: '使用針對 NAI 最佳化的預設解析度，或輸入自訂圖片解析度。超過「一般」尺寸會消耗 Anlas。',
+  naiEffort:
+    '「高」沿用原本的 V5 Full 模型。「中」是新模式，透過減少步數節省 Anlas，同時維持高畫質。「中」使用 14 步、Euler Ancestral 取樣器和 Heavy 負面內容預設。無法自訂負向提示詞或重新縮放引導強度，但仍可調整提示詞引導強度。',
   naiWidth: '圖片寬度。NAI 建議使用 832×1216 等預先定義的解析度',
   naiHeight: '圖片高度。NAI 建議使用 832×1216 等預先定義的解析度',
   naiSampler: '所選模型支援的 Sampler。各模型建議的 Sampler 請參考 NovelAI 官方說明',

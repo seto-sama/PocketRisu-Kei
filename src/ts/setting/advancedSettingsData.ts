@@ -1,3 +1,5 @@
+import BanCharacterSetSettings from 'src/lib/Setting/Pages/Advanced/BanCharacterSetSettings.svelte'
+import PrivacyGuardToggle from 'src/lib/Setting/Pages/Advanced/PrivacyGuardToggle.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { invalidateDisplay } from '../stores.svelte'
@@ -11,13 +13,15 @@ import {
 import { GENERATION_COUNT_MAX, GENERATION_COUNT_MIN } from '../process/automaticReroll'
 import { OUTPUT_REPETITION_MAX, OUTPUT_REPETITION_MIN } from '../process/request/repetitionDetector'
 const setting = settingGroup('adv')
-export const advancedSettingsItems: SettingItem[] = [
-  { type: 'header', id: 'adv.warn', labelKey: 'advancedSettingsWarn', options: { level: 'warning' } },
-  setting('number', 'loreBookDepth', { id: 'adv.lbDepth', options: { min: 0, max: 20 }, classes: 'mt-4' }),
+export const advancedLorebookItems: SettingItem[] = [
+  setting('number', 'loreBookDepth', { id: 'adv.lbDepth', options: { min: 0, max: 20 } }),
   setting('number', 'loreBookToken', { id: 'adv.lbToken', options: { min: 0 } }),
   setting('check', 'disableGlobalLorebookRecursiveScanning', { id: 'adv.disableLbRecursive' }),
   setting('check', 'localActivationInGlobalLorebook', { id: 'adv.localActivationInCharacterLorebook' }),
   setting('check', 'bulkEnabling', {}),
+]
+
+export const advancedRequestItems: SettingItem[] = [
   {
     id: 'adv.genTime',
     type: 'number',
@@ -48,17 +52,20 @@ export const advancedSettingsItems: SettingItem[] = [
     },
   },
   { id: 'adv.sayNothing', type: 'check', labelKey: 'sayNothing', bindKey: 'useSayNothing', helpKey: 'sayNothing' },
+  setting('check', 'automaticCachePoint', { id: 'adv.exp.cachePoint' }),
+  setting('check', 'rememberToolUsage', { id: 'adv.toolUsage' }),
+  setting('check', 'simplifiedToolUse', { id: 'adv.simpleTool' }),
   {
-    id: 'adv.pluginStorageWarning',
-    type: 'number',
-    labelKey: 'pluginMemoryWarningTitle',
-    helpKey: 'pluginStorageWarningThreshold',
-    getValue: () => getPluginStorageWarningMB(),
-    setValue: (_db, value) => setPluginStorageWarningMB(Number(value)),
-    options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
+    type: 'custom',
+    id: 'adv.banChar',
+    component: BanCharacterSetSettings,
+    labelKey: 'banCharacterset',
+    helpKey: 'banCharacterset',
+    options: { stacked: true },
   },
-  setting('check', 'automaticCachePoint', { id: 'adv.exp.cachePoint', showExperimental: true }),
-  setting('check', 'useServerDriveForFileImport', { id: 'adv.serverDriveFileImport' }),
+]
+
+export const advancedDataDisplayItems: SettingItem[] = [
   setting('check', 'requestInfoInsideChat', { id: 'adv.requestInfo' }),
   {
     id: 'adv.promptInfo',
@@ -68,10 +75,16 @@ export const advancedSettingsItems: SettingItem[] = [
     helpKey: 'promptInfoInsideChatDesc',
   },
   setting('check', 'returnCSSError', { id: 'adv.cssErr', onChange: invalidateDisplay }),
-  setting('check', 'rememberToolUsage', { id: 'adv.toolUsage' }),
-  setting('check', 'simplifiedToolUse', { id: 'adv.simpleTool' }),
-  { type: 'custom', id: 'adv.banChar', componentId: 'BanCharacterSetSettings' },
-  { type: 'custom', id: 'adv.privacyGuard', componentId: 'PrivacyGuardToggle', labelKey: 'privacyGuardMode' },
+]
+
+export const advancedLaboratoryItems: SettingItem[] = [
+  {
+    type: 'custom',
+    id: 'adv.privacyGuard',
+    component: PrivacyGuardToggle,
+    labelKey: 'privacyGuardMode',
+    helpKey: 'privacyGuardMode',
+  },
   {
     id: 'adv.privacyGuardIdleLock',
     type: 'number',
@@ -81,4 +94,14 @@ export const advancedSettingsItems: SettingItem[] = [
     options: { min: 1, max: 1440, suffix: () => language.minutesUnit, disableable: true, defaultValue: 10 },
     condition: () => isPrivacyGuardActive,
   },
+  {
+    id: 'adv.pluginStorageWarning',
+    type: 'number',
+    labelKey: 'pluginMemoryWarningTitle',
+    helpKey: 'pluginStorageWarningThreshold',
+    getValue: () => getPluginStorageWarningMB(),
+    setValue: (_db, value) => setPluginStorageWarningMB(Number(value)),
+    options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
+  },
+  setting('check', 'useServerDriveForFileImport', { id: 'adv.serverDriveFileImport' }),
 ]

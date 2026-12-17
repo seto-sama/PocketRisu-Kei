@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { DBState, overlayState, selIdState } from 'src/ts/stores.svelte'
+  import { openSettings, SettingsRoute } from 'src/ts/routing'
+  import { DBState, overlayState, selIdState, settingsMenu } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from 'src/ts/util'
   import { language } from 'src/lang'
@@ -22,6 +23,11 @@
   import Textarea from '../UI/components/Textarea.svelte'
   import Input from '../UI/components/Input.svelte'
   import Tooltip from '../UI/components/Tooltip.svelte'
+
+  function openMemorySettings() {
+    settingsMenu.otherBots = 0
+    openSettings(SettingsRoute.OtherBots)
+  }
   let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
   let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
   let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
@@ -226,9 +232,13 @@
   {@render toggles(groupedToggles)}
   {#if currentCharacter && DBState.db.hypaV3}
     <SettingsList variant="row" className="gap-0 px-0">
-      <span class="flex items-center gap-1 pl-1 pr-2">
+      <span class="flex items-center pl-1 pr-2">
         <span>{language.ToggleHypaMemory}</span>
-        <Help key="toggleHypaMemory" />
+        <Help
+          key="toggleHypaMemory"
+          name={language.ToggleHypaMemory}
+          settingLink={{ label: language.longTermMemory, open: openMemorySettings }}
+        />
       </span>
       <Switch
         checked={currentChat?.supaMemory ?? currentCharacter.supaMemory ?? false}

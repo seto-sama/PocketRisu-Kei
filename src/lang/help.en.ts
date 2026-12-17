@@ -33,7 +33,7 @@ export const helpEn = {
   loreActivationMode:
     'The chain icon uses activation keys normally. Left-click it to switch to the sun icon and keep this lore always active. Right-click it to switch to the moon icon and require matches from both Activation Keys and Secondary Keys. Click the active icon again to return to normal activation.',
   loreActivationKey:
-    'If one of the activation key exists in context, the lore will be activated and prompt will go in. seperated by commas.',
+    'If one of the activation key exists in context, the lore will be activated and prompt will go in. seperated by commas.\nTo enter secondary keys, right-click the chain icon.',
   loreorder:
     'In the normal lore block, higher values place entries later in the prompt. By default, higher values are also considered first for inclusion within the token budget; entries that do not fit may still be excluded.',
   regexScript:
@@ -236,7 +236,7 @@ export const helpEn = {
     'Whether to use HypaMemory (long-term memory) for this chat.\n\n' +
     '- When on, past messages are automatically summarized into long-term memory once the context fills up, and relevant summaries are pulled back into later responses.\n' +
     '- When off, messages beyond the context window are simply truncated and never reach the model.\n\n' +
-    'This setting is stored per-chat (independent of the character default), so other chats with the same character are unaffected. Tune the summarization behavior itself under HypaV3 in the preset.',
+    'This setting is stored per-chat (independent of the character default), so other chats with the same character are unaffected. Tune the summarization behavior itself under {{setting}}.',
   promptPresetParams:
     "When this chat sends its main request through a model preset, the sampling parameters of the currently applied prompt preset (Temperature, Top P, penalties, etc.) override the model preset's parameters.\n\n- Applies to this chat only, and only to the main model request (not sub/auxiliary models).\n- Only parameters the model preset actually supports are overridden. Output token caps (max tokens) and thinking settings are properties of the model, so the model preset always decides them.\n- Values you set explicitly in the model preset's custom body / additional parameters still take priority.",
   hypaV3SummarizationMaxConcurrent:
@@ -279,6 +279,7 @@ export const helpEn = {
     'Automatically create a folder when branching a chat, grouping the original and branched chats together.',
   hamburgerButtonBottom: 'Move the hamburger/menu button to the bottom of the sidebar.',
   hideLeftBarCollapseButton: 'Hide the toggle button that collapses the left character grid bar on narrow screens.',
+  useGlobalLoreSettings: 'Uses the values entered in {{setting}}.',
   loreBookDepth:
     'Number of previous messages to scan for lorebook activation keywords. `0` disables scanning; higher values can find older keywords but may activate unnecessary lore. (0-20)',
   loreBookToken:
@@ -434,6 +435,9 @@ export const helpEn = {
   modelPresetDefaultMaxResponse:
     'Default max response size (Max Tokens) to use when a model preset leaves its own output cap empty.',
   profileVisibilityLevel: 'Hide outdated or deprecated model profiles from the catalog list.',
+  registryRefresh: 'Re-download the latest model catalog from models.dev.',
+  modelProviderFilter:
+    'Choose which models.dev providers appear in the official profile list. Echo and Plugin are always shown.',
   maxResponseSize:
     'Maximum output tokens for a single response. Too low and replies get cut off; too high costs more and can let the model ramble. 256–1024 covers most cases.',
   seed: 'Seed for deterministic output. Same input + same seed ≈ same response. Use it to remove variance when comparing prompts. Only honored on OpenAI / reverse-proxy / OpenRouter models.',
@@ -485,6 +489,8 @@ export const helpEn = {
     'NovelAI image model to use. Newer models look better and cost slightly more (Anlas drawn from your subscription plan).',
   naiResolution:
     'Use a preset NAI-optimized resolution or enter a custom image resolution. Values larger than Normal incur an Anlas cost.',
+  naiEffort:
+    'High is the V5 Full model you have been using. Medium is a new mode that uses fewer steps to save Anlas while still producing high-quality images. Medium uses 14 steps, Euler Ancestral, and the Heavy undesired-content preset. Custom negative prompts and guidance rescale are disabled; prompt guidance remains adjustable.',
   naiWidth: 'Image width. NAI recommends predefined resolutions like 832×1216.',
   naiHeight: 'Image height. NAI recommends predefined resolutions like 832×1216.',
   naiSampler:

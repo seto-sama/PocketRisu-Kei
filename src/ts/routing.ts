@@ -25,7 +25,7 @@ export type AddonSettingsTabValue = (typeof AddonSettingsTab)[keyof typeof Addon
 export const StorageManagementTab = { Dashboard: 0, Backups: 1, PluginStorage: 2 } as const
 export type StorageManagementTabValue = (typeof StorageManagementTab)[keyof typeof StorageManagementTab]
 
-// Mirrors the tab order in AccessibilitySettings.svelte.
+// Mirrors the accessibility tab order in settingsMap.
 export const AccessibilityTab = { Editing: 0, Scroll: 1, Sidebar: 2, Others: 3 } as const
 export type AccessibilityTabValue = (typeof AccessibilityTab)[keyof typeof AccessibilityTab]
 export const ModelPresetTab = { Presets: 0, Keys: 1, Options: 2 } as const

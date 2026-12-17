@@ -1,12 +1,15 @@
-import type { SettingItem } from './types'
+import { applyHypaPresetIntegration } from '../storage/database.svelte'
+import { settingGroup } from './boundSetting'
+import type { Database } from '../storage/database.svelte'
+import type { SettingItem, SettingMeta } from './types'
 
-export const promptPresetPromptItems: SettingItem[] = [
-  {
-    id: 'promptPreset.editor',
-    type: 'custom',
-    componentId: 'PromptEditorSection',
-    keywords: ['mainPrompt', 'jailbreak', 'globalNote', 'formatingOrder', 'promptTemplate'],
-  },
+const setting = settingGroup('prompt')
+
+export const activePromptPreset = (db: Database) => db.botPresets?.find(preset => preset.id === db.activePromptPresetId)
+
+export const promptPresetBasicInfoItems: (SettingItem | SettingMeta)[] = [
+  { id: 'promptPreset.name', type: 'text', labelKey: 'name', bindPath: 'name', options: { defaultValue: '' } },
+  { id: 'promptPreset.icon', labelKey: 'icon' },
 ]
 
 /** Parameters stored by a prompt preset and optionally applied to a ModelPreset. */
@@ -41,7 +44,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topK',
     type: 'slider',
-    fallbackLabel: 'Top K',
+    label: () => 'Top K',
     helpKey: 'topK',
     bindKey: 'top_k',
     options: { min: 0, max: 100, step: 1, disableable: true, defaultValue: 0 },
@@ -50,7 +53,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topP',
     type: 'slider',
-    fallbackLabel: 'Top P',
+    label: () => 'Top P',
     helpKey: 'topP',
     bindKey: 'top_p',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 1 },
@@ -59,7 +62,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.minP',
     type: 'slider',
-    fallbackLabel: 'Min P',
+    label: () => 'Min P',
     helpKey: 'minP',
     bindKey: 'min_p',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 0 },
@@ -68,7 +71,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topA',
     type: 'slider',
-    fallbackLabel: 'Top A',
+    label: () => 'Top A',
     helpKey: 'topA',
     bindKey: 'top_a',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 0 },
@@ -78,21 +81,16 @@ export const promptPresetParameterItems: SettingItem[] = [
     id: 'promptPreset.params.repetitionPenalty',
     type: 'slider',
     labelKey: 'modelPresetRepetitionPenalty',
-    fallbackLabel: 'Repetition penalty',
+    label: () => 'Repetition penalty',
     helpKey: 'repetitionPenalty',
     bindKey: 'repetition_penalty',
     options: { min: 0, max: 2, step: 0.01, fixed: 2, disableable: true, defaultValue: 1 },
     keywords: ['repetition', 'penalty'],
   },
-  {
-    id: 'promptPreset.params.frequencyPenalty',
-    type: 'slider',
-    labelKey: 'frequencyPenalty',
-    helpKey: 'frequencyPenalty',
-    bindKey: 'frequencyPenalty',
+  setting('slider', 'frequencyPenalty', {
     options: { min: 0, max: 200, multiple: 0.01, fixed: 2, disableable: true, defaultValue: 70 },
     keywords: ['frequency', 'penalty', 'repetition'],
-  },
+  }),
   {
     id: 'promptPreset.params.presencePenalty',
     type: 'slider',
@@ -102,4 +100,65 @@ export const promptPresetParameterItems: SettingItem[] = [
     options: { min: 0, max: 200, multiple: 0.01, fixed: 2, disableable: true, defaultValue: 70 },
     keywords: ['presence', 'penalty'],
   },
+]
+
+export const promptPresetProcessingItems: SettingItem[] = [
+  setting('text', 'systemContentReplacement'),
+  setting('select', 'systemRoleReplacement', {
+    options: {
+      selectOptions: [
+        { value: 'user', label: 'User' },
+        { value: 'assistant', label: 'Assistant' },
+      ],
+    },
+  }),
+  {
+    id: 'prompt.sendChatAsSystem',
+    type: 'check',
+    labelKey: 'presetSendPastChatsAsSystem',
+    helpKey: 'presetSendPastChatsAsSystem',
+    bindPath: 'promptSettings.sendChatAsSystem',
+  },
+]
+
+export const promptPresetCustomItems: SettingItem[] = [
+  setting('text', 'moduleIntergration'),
+  {
+    id: 'prompt.hypaIntegration',
+    type: 'text',
+    labelKey: 'hypaPresetIntegration',
+    helpKey: 'hypaPresetIntegration',
+    getValue: db => db.hypaPresetIntegration ?? '',
+    setValue: (db, value: string) => {
+      db.hypaPresetIntegration = value
+      applyHypaPresetIntegration(db)
+    },
+  },
+  setting('textarea', 'customPromptTemplateToggle'),
+  {
+    id: 'prompt.defaultVariables',
+    type: 'textarea',
+    labelKey: 'defaultVariables',
+    helpKey: 'defaultVariables',
+    bindKey: 'templateDefaultVariables',
+  },
+]
+
+export const promptPresetJsonSchemaItems: SettingItem[] = [
+  {
+    id: 'prompt.jsonEnabled',
+    type: 'check',
+    labelKey: 'presetEnableJsonSchema',
+    helpKey: 'presetEnableJsonSchema',
+    bindKey: 'jsonSchemaEnabled',
+  },
+  setting('check', 'strictJsonSchema', {
+    condition: ctx => ctx.db.jsonSchemaEnabled,
+  }),
+  setting('textarea', 'jsonSchema', {
+    condition: ctx => ctx.db.jsonSchemaEnabled,
+  }),
+  setting('textarea', 'extractJson', {
+    condition: ctx => ctx.db.jsonSchemaEnabled,
+  }),
 ]

@@ -4,6 +4,7 @@
   import SettingTabs from '../../UI/components/SettingTabs.svelte'
   import PluginSettings from './PluginSettings.svelte'
   import ModuleSettings from './Module/ModuleSettings.svelte'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { settingsMenu } from 'src/ts/stores.svelte'
   let { embedded = false }: { embedded?: boolean } = $props()
   let moduleMode = $state(0)
@@ -16,14 +17,7 @@
 
 <SettingPage title={embedded ? undefined : moduleMode === 2 ? language.editModule : language.addons}>
   {#if moduleMode === 0}
-    <SettingTabs
-      tabs={[
-        { label: language.plugin, value: 0 },
-        { label: language.module.plural, value: 1 },
-        { label: 'MCP', value: 2 },
-      ]}
-      bind:selected={settingsMenu.addon}
-    />
+    <SettingTabs tabs={settingTabs(settingsPages.addon)} bind:selected={settingsMenu.addon} />
   {/if}
 
   {#if settingsMenu.addon === 0}

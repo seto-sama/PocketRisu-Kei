@@ -9,6 +9,7 @@
   import ImageOverlayButton from '../../UI/components/ImageOverlayButton.svelte'
   import Select from '../../UI/components/Select.svelte'
   import { language } from 'src/lang'
+  import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { settingsMenu } from 'src/ts/stores.svelte'
   import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import {
@@ -26,8 +27,7 @@
   import SettingPage from '../../UI/components/SettingPage.svelte'
   import SettingLayout from '../Wrappers/SettingLayout.svelte'
   import SettingTabs from '../../UI/components/SettingTabs.svelte'
-  import SettingRenderer from '../SettingRenderer.svelte'
-  import { inlayImageSettingsItems } from 'src/ts/setting/inlayImageSettingsData'
+  import SettingSections from '../SettingSections.svelte'
   import FullscreenImageViewer from '../../UI/components/FullscreenImageViewer.svelte'
   import AssetViewerActions from '../../UI/components/AssetViewerActions.svelte'
   import InlayViewerMetadata from '../../UI/components/InlayViewerMetadata.svelte'
@@ -314,19 +314,12 @@
 <div class="min-h-0 flex flex-col {settingsMenu.inlayGallery !== 2 ? 'h-full overflow-hidden' : ''}">
   <div class="shrink-0">
     <SettingPage title={language.inlayGallery.inlayImageGallery}>
-      <SettingTabs
-        tabs={[
-          { label: language.inlayGallery.inlayImageList, value: 0 },
-          { label: language.inlayGallery.inlayMediaList, value: 1 },
-          { label: language.settings, value: 2 },
-        ]}
-        bind:selected={settingsMenu.inlayGallery}
-      />
+      <SettingTabs tabs={settingTabs(settingsPages.inlayGallery)} bind:selected={settingsMenu.inlayGallery} />
     </SettingPage>
   </div>
 
   {#if settingsMenu.inlayGallery === 2}
-    <SettingRenderer items={inlayImageSettingsItems} layout="row" />
+    <SettingSections tab={settingsPages.inlayGallery.tabs[2]} />
   {:else}
     <header class="shrink-0 flex flex-col gap-3 bg-lightbg pb-2">
       {#if tabItems.length > 0}

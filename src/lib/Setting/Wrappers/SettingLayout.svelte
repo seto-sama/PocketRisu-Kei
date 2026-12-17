@@ -11,9 +11,8 @@
     variant,
     title,
     description,
+    settingId,
     first = false,
-    stacked = false,
-    framed = false,
     embedded = false,
     interactive = false,
     inlineRenameRow = false,
@@ -33,19 +32,16 @@
     onAction,
     actionDisabled = false,
     actionVariant = 'outline',
-    actionSize = 'sm',
     actionIcon,
     actionFilePicker = false,
-    actions = [],
     control,
     children,
   }: {
     variant: 'section' | 'row' | 'panel' | 'action' | 'search' | 'filter' | 'status' | 'list' | 'item'
     title?: string
     description?: string
+    settingId?: string
     first?: boolean
-    stacked?: boolean
-    framed?: boolean
     embedded?: boolean
     interactive?: boolean
     inlineRenameRow?: boolean
@@ -65,19 +61,9 @@
     onAction?: () => void | Promise<void>
     actionDisabled?: boolean
     actionVariant?: 'outline' | 'primary' | 'destructive'
-    actionSize?: 'default' | 'sm'
     actionIcon?: Component<{ size?: number }>
     /** Marks the action as a file picker so right-click opens the other file source. */
     actionFilePicker?: boolean
-    actions?: Array<{
-      label: string
-      onclick: () => void | Promise<void>
-      variant?: 'outline' | 'primary' | 'destructive'
-      size?: 'default' | 'sm'
-      disabled?: boolean
-      icon?: Component<{ size?: number }>
-      filePicker?: boolean
-    }>
     control?: Snippet
     children?: Snippet
   } = $props()
@@ -96,28 +82,10 @@
 {#snippet actionControl()}
   {#if control}
     {@render control()}
-  {:else if actions.length > 0}
-    <div class="flex items-center gap-2 flex-wrap justify-end">
-      {#each actions as action}
-        <Button
-          variant={action.variant ?? 'outline'}
-          size={action.size ?? 'sm'}
-          onclick={action.onclick}
-          disabled={action.disabled}
-          data-file-picker={action.filePicker || undefined}
-        >
-          {#if action.icon}
-            {const ActionIcon = $derived(action.icon)}
-            <ActionIcon />
-          {/if}
-          {action.label}
-        </Button>
-      {/each}
-    </div>
   {:else if actionLabel && onAction}
     <Button
       variant={actionVariant}
-      size={actionSize}
+      size="sm"
       onclick={onAction}
       disabled={actionDisabled}
       data-file-picker={actionFilePicker || undefined}
@@ -167,11 +135,7 @@
     {@render children?.()}
   </div>
 {:else if variant === 'status'}
-  <div
-    class="text-subtext text-xs flex items-center gap-2 {framed
-      ? 'px-3 py-2 border-b border-darkborderc/50 bg-darkbg/30'
-      : 'mb-2'} {className}"
-  >
+  <div class="text-subtext text-xs flex items-center gap-2 mb-2 {className}">
     {#if loading}
       <span>{loadingLabel ?? language.systemLogsLoading}</span>
     {:else if error}
@@ -207,13 +171,14 @@
     </Collapsible.Content>
   </Collapsible.Root>
 {:else if variant === 'search'}
-  <div class="flex gap-2 items-stretch {framed ? 'p-2 border-b border-darkborderc/50 bg-darkbg/30' : ''} {className}">
+  <div class="flex gap-2 items-stretch {className}">
     <div class="flex-1 min-w-0 [&>*]:w-full">{@render children?.()}</div>
     {#if control}<div class="flex items-center gap-2 shrink-0">{@render control()}</div>{/if}
   </div>
 {:else if variant === 'action'}
   <div
     class="flex items-center justify-between gap-3 p-3 border border-darkborderc/50 rounded-md bg-lightbg/50 {className}"
+    data-setting-id={settingId}
   >
     <div class="flex flex-col min-w-0 flex-1">
       <span class="text-maintext text-sm font-medium">{title}</span>
@@ -231,13 +196,5 @@
     {@render children?.()}
   </section>
 {:else}
-  <SettingRow {title} {description} {stacked} {className}>
-    {#snippet control()}
-      {#if stacked}
-        {@render children?.()}
-      {:else}
-        {@render actionControl()}
-      {/if}
-    {/snippet}
-  </SettingRow>
+  <SettingRow {title} {description} {className} control={actionControl} />
 {/if}

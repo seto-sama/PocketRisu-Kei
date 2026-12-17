@@ -7,14 +7,36 @@
   import { TriangleAlertIcon, CircleQuestionMarkIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
+  import { escapeHtml } from 'src/ts/util/html'
   import Tooltip from '../UI/components/Tooltip.svelte'
 
   interface Props {
     unrecommended?: boolean
     key: keyof typeof language.help
     name?: string
+    /** Replaces `{{setting}}` in the help text with a link to that setting. */
+    settingLink?: { label: string; open: () => void }
   }
-  let { unrecommended = false, key, name = '' }: Props = $props()
+  let { unrecommended = false, key, name = '', settingLink }: Props = $props()
+  const helpHtml = $derived.by(() => {
+    const html = parseMarkdownSafe(language.help[key])
+    if (!settingLink) return html
+    const link = `<button type="button" class="text-primary underline decoration-dotted underline-offset-2 cursor-pointer">${escapeHtml(settingLink.label)}</button>`
+    return html.replace('{{setting}}', () => link)
+  })
+
+  function linkToSetting(close: () => void) {
+    return (node: HTMLElement) => {
+      function handleClick(event: MouseEvent) {
+        if (!settingLink || !(event.target instanceof Element) || !event.target.closest('button')) return
+        // The sidebar stays mounted under the settings overlay, so a pinned tooltip would float above it.
+        close()
+        settingLink.open()
+      }
+      node.addEventListener('click', handleClick)
+      return () => node.removeEventListener('click', handleClick)
+    }
+  }
 </script>
 
 <Tooltip clickToOpen className={helpTooltipClass}>
@@ -36,5 +58,7 @@
       {/if}
     </button>
   {/snippet}
-  <div class="risu-rich-text">{@html parseMarkdownSafe(language.help[key])}</div>
+  {#snippet children(close)}
+    <div class="risu-rich-text" {@attach linkToSetting(close)}>{@html helpHtml}</div>
+  {/snippet}
 </Tooltip>

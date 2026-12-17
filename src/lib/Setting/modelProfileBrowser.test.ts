@@ -70,7 +70,6 @@ beforeEach(() => {
     language: 'en',
     modelPresets: [],
     modelProfileVisibleProviderIds: ['openai'],
-    modelProfileProviderFilterInitialized: true,
   } as typeof DBState.db
   overlayState.modelProfileReplaceTarget = null
   overlayState.modelPresetEditId = null

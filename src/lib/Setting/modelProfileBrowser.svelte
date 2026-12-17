@@ -89,8 +89,6 @@
     const hiddenProviderIds = resolveProviderFilterHiddenIds(
       providerGroups.map(provider => provider.id),
       DBState.db.modelProfileVisibleProviderIds,
-      DBState.db.modelProfileProviderFilterInitialized === true,
-      DBState.db.modelProfileHiddenProviderIds,
     )
     return [
       ...all.filter(

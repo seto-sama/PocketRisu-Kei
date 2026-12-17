@@ -293,7 +293,7 @@
     {#snippet control()}
       <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
         <Trash2Icon />
-        <span class="hidden sm:inline">{language.deleteAll}</span>
+        <span class="sr-only sm:not-sr-only">{language.deleteAll}</span>
       </Button>
     {/snippet}
   </SettingLayout>

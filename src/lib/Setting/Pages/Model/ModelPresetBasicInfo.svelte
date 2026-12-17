@@ -153,7 +153,7 @@
 
 <div>
   <SettingLayout variant="section" title={language.profileSection} first>
-    <SettingRenderer items={basicInfoItems} target={preset} layout="row" />
+    <SettingRenderer items={basicInfoItems} target={preset} />
 
     {#if hasInfoFields}
       <div class="border-t border-darkborderc">
@@ -169,7 +169,7 @@
     {/if}
 
     {#if streamingAvailable}
-      <SettingRenderer items={responseItems} target={preset} layout="row" hideFirstDivider={false} />
+      <SettingRenderer items={responseItems} target={preset} hideFirstDivider={false} />
     {/if}
   </SettingLayout>
 

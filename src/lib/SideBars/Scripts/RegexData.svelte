@@ -223,7 +223,7 @@
       <div data-disclosure-row>
         <span class="flex items-center text-sm text-maintext">
           {language.insertOrder}
-          <Help key="regexOrder" />
+          <Help key="regexOrder" name={language.insertOrder} />
         </span>
         <NumberInput
           className="w-(--risu-control-width) h-8 text-sm"

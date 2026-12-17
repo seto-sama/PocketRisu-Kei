@@ -3,7 +3,6 @@
   import { language } from 'src/lang'
   import Button from '../../../UI/components/Button.svelte'
   import Accordion from '../../../UI/components/Accordion.svelte'
-  import Help from 'src/lib/Others/Help.svelte'
   const characterSets = [
     'Latn',
     'Hani',
@@ -44,13 +43,12 @@
     Grek: 'ΑΒΓ',
     Hebr: 'אבג',
   }
+
+  const scriptNames = new Intl.DisplayNames([navigator.language, 'en'], { type: 'script' })
+  const scriptName = (set: string) => scriptNames.of(set)
 </script>
 
-{#snippet helpExtras()}
-  <Help key="banCharacterset" name={language.banCharacterset} />
-{/snippet}
-
-<Accordion name={language.banCharacterset} variant="card" class="mt-2" extras={helpExtras}>
+<Accordion name={DBState.db.banCharacterset.map(scriptName).join(', ') || language.none} variant="card">
   <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
     {#each characterSets as set (set)}
       <Button
@@ -65,7 +63,7 @@
           }
         }}
       >
-        {new Intl.DisplayNames([navigator.language, 'en'], { type: 'script' }).of(set)} ({characterSetsPreview[set]})
+        {scriptName(set)} ({characterSetsPreview[set]})
       </Button>
     {/each}
   </div>

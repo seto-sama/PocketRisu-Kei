@@ -40,7 +40,7 @@ function applyStatus({ running, current, total, compressed, skipped, totalSaved,
   if (error) notifyError(`Error: ${error}`)
   else {
     notifySuccess(
-      `${language.inlayCompressDone}: ${compressed}${language.inlayCompressCount}, ${language.inlaySizeChange} ${formatInlaySizeChange(totalSaved)}`,
+      `${language.inlayCompressDone}: ${compressed}${language.inlayCompressCount}, ${language.total} ${formatInlaySizeChange(totalSaved)}`,
     )
   }
 }

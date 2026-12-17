@@ -1,11 +1,13 @@
+import TranslatorPresetSettings from 'src/lib/Setting/Pages/Language/TranslatorPresetSettings.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { changeLanguage } from 'src/lang'
 import { sleep } from '../util'
+import { defaultTranslatorPrompt, syncCurrentTranslatorPresetToLegacyFields } from '../translator/presets'
 import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types'
 
 const setting = settingGroup('lang')
-export const languageSettingsItems: SettingItem[] = [
+export const languageAndDisplaySettingsItems: SettingItem[] = [
   {
     id: 'lang.uiLanguage',
     type: 'select',
@@ -64,6 +66,9 @@ export const languageSettingsItems: SettingItem[] = [
     keywords: ['translation', 'source', 'original', 'bilingual'],
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.translateBeforeHTMLFormatting,
   }),
+]
+
+export const translatorConfigurationItems: SettingItem[] = [
   setting('select', 'translatorType', {
     condition: ctx => !!ctx.db.translator,
     options: {
@@ -73,8 +78,24 @@ export const languageSettingsItems: SettingItem[] = [
   {
     id: 'lang.llmPresets',
     type: 'custom',
-    componentId: 'TranslatorPresetSettings',
+    component: TranslatorPresetSettings,
+    labelKey: 'presets',
+    helpKey: 'translatorPreset',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
+  },
+  {
+    id: 'lang.llmPrompt',
+    type: 'textarea',
+    labelKey: 'translatorPrompt',
+    helpKey: 'translatorPrompt',
+    getValue: db => db.translatorPresets[db.translatorPresetId].prompt,
+    setValue: (db, prompt: string) => {
+      db.translatorPresets[db.translatorPresetId].prompt = prompt
+      syncCurrentTranslatorPresetToLegacyFields(db)
+    },
+    condition: ({ db }) =>
+      !!db.translator && db.translatorType === 'llm' && !!db.translatorPresets?.[db.translatorPresetId],
+    options: { placeholder: defaultTranslatorPrompt },
   },
   {
     id: 'lang.googleSourceLang',
@@ -97,35 +118,32 @@ export const languageSettingsItems: SettingItem[] = [
       ],
     },
   },
+]
+
+export const translationBehaviorItems: SettingItem[] = [
   {
     id: 'lang.autoTranslate',
     type: 'check',
     labelKey: 'autoTranslation',
     bindKey: 'autoTranslate',
     helpKey: 'autoTranslation',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator,
   },
   setting('check', 'autoTranslateLastOutputOnly', {
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.autoTranslate,
   }),
   setting('check', 'autoTranslateCachedOnly', {
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.autoTranslate,
   }),
   setting('check', 'htmlTranslation', {
     id: 'lang.bergamotHtml',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'bergamot',
   }),
   setting('check', 'translateBeforeHTMLFormatting', {
     id: 'lang.translateBeforeHTML',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
   }),
   setting('check', 'combineTranslation', {
-    classes: 'mt-2',
     condition: ctx =>
       !!ctx.db.translator &&
       (ctx.db.translatorType === 'google' || (ctx.db.translatorType === 'bergamot' && !ctx.db.htmlTranslation)),
@@ -136,23 +154,6 @@ export const languageSettingsItems: SettingItem[] = [
     labelKey: 'useExperimentalGoogleTranslator',
     bindKey: 'useExperimentalGoogleTranslator',
     helpKey: 'unrecommendedNewGoogleTrans',
-    helpUnrecommended: true,
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'google',
   },
 ]
-
-const languageAndDisplayIds = new Set([
-  'lang.uiLanguage',
-  'lang.translatorLang',
-  'lang.showTranslationLoading',
-  'lang.showTranslationWithSource',
-])
-const translatorConfigurationIds = new Set(['lang.translatorType', 'lang.llmPresets', 'lang.googleSourceLang'])
-export const languageAndDisplaySettingsItems = languageSettingsItems.filter(item => languageAndDisplayIds.has(item.id))
-export const translatorConfigurationItems = languageSettingsItems.filter(item =>
-  translatorConfigurationIds.has(item.id),
-)
-export const translationBehaviorItems = languageSettingsItems.filter(
-  item => !languageAndDisplayIds.has(item.id) && !translatorConfigurationIds.has(item.id),
-)
