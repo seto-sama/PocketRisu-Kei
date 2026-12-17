@@ -18,12 +18,8 @@ import { DBState } from '../stores.svelte'
 import { setChatPage } from './chatSelection.svelte'
 
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: 0 } }))
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { realStorage: null },
-  downloadFile: () => {},
-  saveAsset: async () => '',
-}))
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
+vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, downloadFile: () => {}, saveAsset: async () => '' }))
+vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 

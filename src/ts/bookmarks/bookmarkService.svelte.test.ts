@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }))
 const dbState = vi.hoisted(() => ({ db: { bookmarkTags: [] as { id: string; name: string }[] } }))
 
-vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks } }))
+vi.mock('../storage/client', () => ({ forageStorage: mocks }))
 vi.mock('../stores.svelte', () => ({ DBState: dbState }))
 
 const catalog = {

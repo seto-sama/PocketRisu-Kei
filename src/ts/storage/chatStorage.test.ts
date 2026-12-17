@@ -25,7 +25,7 @@ import { isChatStub, type ChatStub } from './chatStub'
 
 const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))
 
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
+vi.mock('./client', () => ({ forageStorage: storageMocks }))
 
 function deferChatFetch() {
   let resolve!: (state: { chat: Chat }) => void

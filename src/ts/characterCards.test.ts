@@ -21,9 +21,7 @@ const mocks = vi.hoisted(() => ({
   sleep: vi.fn(async (_ms: number) => {}),
 }))
 
-vi.mock('./storage/autoStorage', () => ({
-  forageStorage: { Init: vi.fn(), realStorage: mocks.storage, getItems: mocks.getItems },
-}))
+vi.mock('./storage/client', () => ({ forageStorage: { ...mocks.storage, getItems: mocks.getItems } }))
 vi.mock('./globalApi.svelte', () => {
   class AppendableBuffer {
     private chunks: Uint8Array[] = []

@@ -26,15 +26,13 @@ const backend = vi.hoisted(() => ({
   version: 0,
   beforeSave: undefined as (() => Promise<void>) | undefined,
   beforeFetch: undefined as (() => Promise<void>) | undefined,
-  realStorage: {
-    exportChats: vi.fn(),
-    fetchChatState: vi.fn(),
-    fetchChatProjections: vi.fn(),
-    patchChatContent: vi.fn(),
-    getChatEtag: vi.fn(),
-  },
+  exportChats: vi.fn(),
+  fetchChatState: vi.fn(),
+  fetchChatProjections: vi.fn(),
+  patchChatContent: vi.fn(),
+  getChatEtag: vi.fn(),
 }))
-vi.mock('./autoStorage', () => ({ forageStorage: { Init: vi.fn(), realStorage: backend.realStorage } }))
+vi.mock('./client', () => ({ forageStorage: backend }))
 vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
 
 function deferred() {
@@ -78,13 +76,13 @@ beforeEach(() => {
   backend.version = 0
   backend.beforeSave = undefined
   backend.beforeFetch = undefined
-  backend.realStorage.fetchChatProjections.mockReset()
-  backend.realStorage.getChatEtag.mockReset().mockImplementation(() => `etag-${backend.version}`)
-  backend.realStorage.fetchChatState.mockReset().mockImplementation(async () => {
+  backend.fetchChatProjections.mockReset()
+  backend.getChatEtag.mockReset().mockImplementation(() => `etag-${backend.version}`)
+  backend.fetchChatState.mockReset().mockImplementation(async () => {
     await backend.beforeFetch?.()
     return { chat: structuredClone(backend.chat), etag: `etag-${backend.version}` }
   })
-  backend.realStorage.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
+  backend.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
     await backend.beforeSave?.()
     try {
       const next = applyDelta(backend.chat, request.changes)
@@ -120,14 +118,14 @@ describe('generation input without a cached baseline', () => {
     expect(JSON.stringify(commit!.changes)).not.toContain('synthetic history')
     const warm = await prepareGenerationCommit('character', local)
     expect(warm?.changes).toEqual(commit!.changes)
-    expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(1)
+    expect(backend.fetchChatState).toHaveBeenCalledTimes(1)
   })
 
   it('stops if the server history differs or the room is missing', async () => {
     const local = makeChat()
     local.message[0].data = 'different'
     expect(await prepareGenerationCommit('character', local)).toBeNull()
-    backend.realStorage.fetchChatState.mockResolvedValueOnce(null)
+    backend.fetchChatState.mockResolvedValueOnce(null)
     expect(await prepareGenerationCommit('character', local)).toBeNull()
   })
 })
@@ -175,8 +173,8 @@ describe('guarded chat saves', () => {
     const live = await fetchChatFromServer('character', 'room')
     live.savedToggleValues.toggle_prompt = 'C'
     markChatWorkingCopyDirty('character', 'room', 'etag-0')
-    const send = backend.realStorage.patchChatContent.getMockImplementation()!
-    backend.realStorage.patchChatContent.mockImplementationOnce(async (...args) => {
+    const send = backend.patchChatContent.getMockImplementation()!
+    backend.patchChatContent.mockImplementationOnce(async (...args) => {
       await send(...args)
       throw new TypeError('Failed to fetch')
     })
@@ -193,7 +191,7 @@ describe('guarded chat saves', () => {
     const live = await fetchChatFromServer('character', 'room')
     const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
     const gate = deferred()
-    backend.realStorage.fetchChatState.mockImplementationOnce(async () => {
+    backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.promise
       return old
     })
@@ -212,7 +210,7 @@ describe('guarded chat saves', () => {
   it('keeps the newer baseline when overlapping read responses arrive out of order', async () => {
     const gate = deferred()
     const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
-    backend.realStorage.fetchChatState.mockImplementationOnce(async () => {
+    backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.wait()
       return old
     })
@@ -335,13 +333,12 @@ describe('guarded chat saves', () => {
 describe('projected chat reads', () => {
   const placeholder = (id = 'room') => ({ ...makeChat(), id, message: [], _placeholder: true })
   const owner = (...chats: Chat[]) => ({ chaId: 'character', chats })
-  const storage = backend.realStorage
 
   it('streams unopened chats in place alongside local edits without installing their bodies', async () => {
     const first = { ...placeholder('first'), name: 'Renamed' }
     const live = { ...makeChat(), note: 'unsaved' }
     const last = placeholder('last')
-    storage.exportChats.mockImplementationOnce(async function* (targets: { chatId: string }[]) {
+    backend.exportChats.mockImplementationOnce(async function* (targets: { chatId: string }[]) {
       for (const { chatId } of targets) yield { ...makeChat(), id: chatId }
     })
     const rows = []
@@ -357,20 +354,20 @@ describe('projected chat reads', () => {
   it('batches unopened chats in order and preserves unsaved local summaries', async () => {
     const chats = Array.from({ length: 1000 }, (_, index) => placeholder(String(index)))
     const live = { ...makeChat(), hypaV3Data: { summaries: [{ text: 'unsaved' }] } } as Chat
-    storage.fetchChatProjections.mockImplementation(async (_, targets: { chatId: string }[]) =>
+    backend.fetchChatProjections.mockImplementation(async (_, targets: { chatId: string }[]) =>
       targets.map(target => [target.chatId]),
     )
     const texts = await collectChatValues([owner(chats[0], live, ...chats.slice(1))], 'hypaSummaries')
     expect(texts).toEqual(['0', 'unsaved', ...chats.slice(1).map(chat => chat.id)])
-    const batches = storage.fetchChatProjections.mock.calls
+    const batches = backend.fetchChatProjections.mock.calls
     expect(batches.length).toBeGreaterThan(1)
     expect(batches.length).toBeLessThan(chats.length)
     expect(batches.flatMap(([, targets]) => targets)).toHaveLength(chats.length)
-    expect(storage.fetchChatState).not.toHaveBeenCalled()
+    expect(backend.fetchChatState).not.toHaveBeenCalled()
   })
 
   it('fails closed if a summary batch is incomplete', async () => {
-    storage.fetchChatProjections.mockResolvedValueOnce([])
+    backend.fetchChatProjections.mockResolvedValueOnce([])
     await expect(collectChatValues([owner(placeholder())], 'hypaSummaries')).rejects.toThrow()
   })
 
@@ -381,11 +378,11 @@ describe('projected chat reads', () => {
     const before = structuredClone(backend.chat)
     const source = { ...emptyModelBinding(), main: 'new' }
     for (let i = 0; i < 2; i++) {
-      storage.fetchChatProjections.mockResolvedValueOnce([{ modelBinding: backend.chat!.modelBinding }])
+      backend.fetchChatProjections.mockResolvedValueOnce([{ modelBinding: backend.chat!.modelBinding }])
       await overwriteModelBindings([owner(placeholder(), live)], 'main', source, vi.fn())
     }
-    expect(storage.fetchChatState).not.toHaveBeenCalled()
-    expect(storage.patchChatContent).toHaveBeenCalledOnce()
+    expect(backend.fetchChatState).not.toHaveBeenCalled()
+    expect(backend.patchChatContent).toHaveBeenCalledOnce()
     expect(backend.chat).toEqual({ ...before, modelBinding: { ...binding, main: 'new' } })
     expect(live.modelBinding).toEqual(backend.chat!.modelBinding)
   })
@@ -394,12 +391,12 @@ describe('projected chat reads', () => {
     const character = owner(placeholder())
     const gate = deferred()
     backend.beforeSave = gate.wait
-    storage.fetchChatProjections.mockResolvedValueOnce([{}])
+    backend.fetchChatProjections.mockResolvedValueOnce([{}])
     const source = { ...emptyModelBinding(), sub: 'auxiliary', separateAux: true }
     const save = overwriteModelBindings([character], 'sub', source, vi.fn())
     await gate.started
     const opening = ensureChatHydrated(character, 0)
-    expect(storage.fetchChatState).not.toHaveBeenCalled()
+    expect(backend.fetchChatState).not.toHaveBeenCalled()
     gate.resolve()
     await save
     expect((await opening)?.modelBinding).toEqual(source)
@@ -408,7 +405,7 @@ describe('projected chat reads', () => {
   it('preserves a concurrent binding change when the user chooses the server', async () => {
     const current = { ...emptyModelBinding(), main: 'remote' }
     backend.chat!.modelBinding = current
-    storage.fetchChatProjections
+    backend.fetchChatProjections
       .mockResolvedValueOnce([{ modelBinding: emptyModelBinding() }])
       .mockResolvedValueOnce([{ modelBinding: current }])
     const pending = overwriteModelBindings([owner(placeholder())], 'main', { ...current, main: 'local' }, vi.fn())
@@ -416,6 +413,6 @@ describe('projected chat reads', () => {
     saveConflictState.current!.complete(['server'])
     await pending
     expect(backend.chat!.modelBinding).toEqual(current)
-    expect(storage.fetchChatState).not.toHaveBeenCalled()
+    expect(backend.fetchChatState).not.toHaveBeenCalled()
   })
 })

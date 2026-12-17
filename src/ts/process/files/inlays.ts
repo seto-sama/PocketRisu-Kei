@@ -10,7 +10,7 @@ import { getImageType } from 'src/ts/media'
 import { getDatabase } from '../../storage/database.svelte'
 import { getGenerationModelMetadata } from '../models/modelString'
 import { asBuffer } from '../../util'
-import { NodeStorage } from '../../storage/nodeStorage'
+import { forageStorage } from '../../storage/client'
 import { createVideoThumbnail } from './videoThumbnail'
 import { type InlayAssetMeta, buildInlayMeta, getInlayMeta } from './inlayMeta'
 
@@ -135,59 +135,6 @@ function lruDelete(id: string): void {
   }
 }
 
-class NodeInlayStorage {
-  private nodeStorage = new NodeStorage()
-  async encodeWebp(data: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
-    return await this.nodeStorage.encodeInlayWebp(data, options)
-  }
-  saveVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
-    return this.nodeStorage.saveInlayVideoThumbnail(id, thumbnail)
-  }
-  private serverKey(id: string): string {
-    return `${INLAY_PREFIX}${id}`
-  }
-  private async serializeAsset(asset: InlayAsset): Promise<Uint8Array> {
-    const { data, ...metadata } = asset
-    const bytes = new Uint8Array(await data.arrayBuffer())
-    return encodeInlayAsset({ ...metadata, mime: data.type }, bytes)
-  }
-  private deserializeAsset(buf: Uint8Array): InlayAsset {
-    const {
-      metadata: { mime, ...metadata },
-      bytes,
-    } = decodeInlayAsset(buf)
-    return { ...metadata, data: new Blob([asBuffer(bytes)], { type: mime }) }
-  }
-  async setItem(id: string, asset: InlayAsset): Promise<void> {
-    const bytes = await this.serializeAsset(asset)
-    await this.nodeStorage.setItem(this.serverKey(id), bytes)
-    lruSet(id, toCoreInlayAsset(asset))
-  }
-  async getItem<T>(id: string): Promise<T | null> {
-    const cached = lruGet(id)
-    if (cached) return cached as unknown as T
-    try {
-      const buf = await this.nodeStorage.getItem(this.serverKey(id))
-      if (!buf || buf.length === 0) return null
-      const asset = this.deserializeAsset(buf)
-      lruSet(id, toCoreInlayAsset(asset))
-      return asset as unknown as T
-    } catch {
-      return null
-    }
-  }
-  async removeItem(id: string): Promise<void> {
-    try {
-      await this.nodeStorage.removeItem(this.serverKey(id))
-      lruDelete(id)
-    } catch {}
-  }
-  async keys(): Promise<string[]> {
-    const allKeys = await this.nodeStorage.keys(INLAY_PREFIX)
-    return allKeys.map(k => k.replace(INLAY_PREFIX, ''))
-  }
-}
-
 function toCoreInlayAsset(asset: InlayAsset): InlayAsset {
   return {
     data: asset.data,
@@ -197,13 +144,6 @@ function toCoreInlayAsset(asset: InlayAsset): InlayAsset {
     type: asset.type,
     width: asset.width,
   }
-}
-
-let _nodeInlayStorage: NodeInlayStorage | null = null
-
-function getInlayStorage(): NodeInlayStorage {
-  if (!_nodeInlayStorage) _nodeInlayStorage = new NodeInlayStorage()
-  return _nodeInlayStorage
 }
 
 export { getInlayMeta } from './inlayMeta'
@@ -262,9 +202,7 @@ export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
   const thumbnail = await thumbnailPromise
   if (thumbnail) {
     // A preview failure must not undo the original upload.
-    await getInlayStorage()
-      .saveVideoThumbnail(id, thumbnail)
-      .catch(() => {})
+    await forageStorage.saveInlayVideoThumbnail(id, thumbnail).catch(() => {})
   }
   return id
 }
@@ -296,7 +234,7 @@ export async function writeInlayImage(source: Blob | string, arg: { name?: strin
   if (!pngBlob) throw new Error('Failed to encode inlay image')
   const imageBlob =
     compressionEnabled && ext === 'webp'
-      ? await getInlayStorage().encodeWebp(new Uint8Array(await pngBlob.arrayBuffer()), {
+      ? await forageStorage.encodeInlayWebp(new Uint8Array(await pngBlob.arrayBuffer()), {
           lossy: db.inlayImageLossy ?? true,
           quality: db.inlayImageQuality ?? 0.85,
         })
@@ -314,20 +252,31 @@ export async function writeInlayImage(source: Blob | string, arg: { name?: strin
 }
 
 export async function getInlayAsset(id: string) {
-  const img = await getInlayStorage().getItem<InlayAsset | null>(id)
-  if (img === null) return null
-  const data = await blobToBase64(img.data)
-  return { ...toCoreInlayAsset(img), data }
+  const img = await getInlayAssetBlob(id)
+  return img && { ...img, data: await blobToBase64(img.data) }
 }
 
-export async function getInlayAssetBlob(id: string) {
-  const img = await getInlayStorage().getItem<InlayAsset | null>(id)
-  if (img === null) return null
-  return toCoreInlayAsset(img)
+export async function getInlayAssetBlob(id: string): Promise<InlayAsset | null> {
+  const cached = lruGet(id)
+  if (cached) return { ...cached }
+  try {
+    const buf = await forageStorage.getItem(INLAY_PREFIX + id)
+    if (!buf?.length) return null
+    const {
+      metadata: { mime, ...metadata },
+      bytes,
+    } = decodeInlayAsset(buf)
+    const asset = toCoreInlayAsset({ ...metadata, data: new Blob([asBuffer(bytes)], { type: mime }) })
+    lruSet(id, asset)
+    return { ...asset }
+  } catch {
+    return null
+  }
 }
 
 export async function listInlayKeys(): Promise<string[]> {
-  return await getInlayStorage().keys()
+  const keys = await forageStorage.keys(INLAY_PREFIX)
+  return keys.map(key => key.slice(INLAY_PREFIX.length))
 }
 
 export function getCharacterChatIndex(): CharacterChatIndexItem[] {
@@ -390,12 +339,22 @@ export async function getInlayExplorerItemsBatch(ids: string[]): Promise<Record<
 export async function setInlayAsset(id: string, img: InlayAsset) {
   const existingMeta = await getInlayMeta(id)
   const nextMeta = buildInlayMeta(img.meta ?? existingMeta)
-  await getInlayStorage().setItem(id, { ...toCoreInlayAsset(img), meta: nextMeta })
+  const asset = toCoreInlayAsset(img)
+  const { data, ...metadata } = asset
+  const bytes = encodeInlayAsset(
+    { ...metadata, meta: nextMeta, mime: data.type },
+    new Uint8Array(await data.arrayBuffer()),
+  )
+  await forageStorage.setItem(INLAY_PREFIX + id, bytes)
+  lruSet(id, asset)
   _explorerItemsCache = null
 }
 
 export async function removeInlayAsset(id: string) {
-  await getInlayStorage().removeItem(id)
+  try {
+    await forageStorage.removeItem(INLAY_PREFIX + id)
+    lruDelete(id)
+  } catch {}
   _explorerItemsCache = null
 }
 export type InlayScanResult = { scannedAt: number; totalMessages: number; refCounts: Record<string, number> }

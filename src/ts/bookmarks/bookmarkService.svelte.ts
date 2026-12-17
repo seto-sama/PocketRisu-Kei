@@ -1,4 +1,4 @@
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { createEntityId } from '../id'
 import type { PresetTag } from '../preset/tags'
 import type { Chat } from '../storage/database.svelte'
@@ -45,7 +45,7 @@ export async function refreshBookmarkCatalog(options?: { queueIfBusy?: boolean }
     return catalogRequest
   }
   catalogLoading = true
-  catalogRequest = forageStorage.realStorage
+  catalogRequest = forageStorage
     .fetchBookmarkCatalog()
     .then(installCatalog)
     .finally(() => {
@@ -66,19 +66,19 @@ export function ensureBookmarkCatalog(): Promise<BookmarkCatalog> {
 }
 
 export async function createBookmark(target: BookmarkTarget, name: string): Promise<void> {
-  installCatalog(await forageStorage.realStorage.putBookmark({ ...target, name }))
+  installCatalog(await forageStorage.putBookmark({ ...target, name }))
 }
 
 export async function deleteBookmark(target: BookmarkTarget): Promise<void> {
-  installCatalog(await forageStorage.realStorage.deleteBookmark(target))
+  installCatalog(await forageStorage.deleteBookmark(target))
 }
 
 export async function renameBookmark(target: BookmarkTarget, name: string): Promise<void> {
-  installCatalog(await forageStorage.realStorage.patchBookmark(target, { name }))
+  installCatalog(await forageStorage.patchBookmark(target, { name }))
 }
 
 export async function assignBookmarkTags(target: BookmarkTarget, tagIds: string[]): Promise<void> {
-  installCatalog(await forageStorage.realStorage.patchBookmark(target, { tagIds }))
+  installCatalog(await forageStorage.patchBookmark(target, { tagIds }))
 }
 
 // Mirror tag deletion until the settings save reaches the server.
@@ -112,7 +112,7 @@ export function mergeBookmarkTagsForImport(tags: unknown): Record<string, string
 }
 
 export async function prepareBookmarkExport(characterId: string, chats: Chat[]) {
-  const compatibility = await forageStorage.realStorage.fetchBookmarkCompatibility(
+  const compatibility = await forageStorage.fetchBookmarkCompatibility(
     chats.map(chat => ({ characterId, chatId: chat.id })),
   )
   const compatibilityByChat = new Map(compatibility.entries.map(entry => [entry.chatId, entry.data]))

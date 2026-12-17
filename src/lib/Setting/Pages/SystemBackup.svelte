@@ -370,7 +370,7 @@
   function loadStats() {
     diskFree = diskTotal = estimatedBackupSize = null
     return loadStream('stats', async signal => {
-      const response = await forageStorage.realStorage.authFetch('/api/database/stats?scope=backup', {
+      const response = await forageStorage.authFetch('/api/database/stats?scope=backup', {
         signal,
         headers: { accept: 'application/x-ndjson' },
       })

@@ -1,14 +1,12 @@
-import { NodeStorage } from '../../storage/nodeStorage'
+import { forageStorage } from '../../storage/client'
 import type { InlayInfo } from '../../storage/inlayInfo'
 
 const PREFIX = 'inlay_info/'
-let storage: NodeStorage
-const getStorage = () => (storage ??= new NodeStorage())
 const decode = (value: Uint8Array) => JSON.parse(new TextDecoder().decode(value)) as InlayInfo
 
 export async function getInlayInfo(id: string): Promise<InlayInfo | null> {
   try {
-    const value = await getStorage().getItem(PREFIX + id)
+    const value = await forageStorage.getItem(PREFIX + id)
     return value?.length ? decode(value) : null
   } catch {
     return null
@@ -19,7 +17,7 @@ export async function getInlayInfosBatch(ids: string[]): Promise<Record<string, 
   if (!ids.length) return {}
   const result: Record<string, InlayInfo> = {}
   try {
-    for (const { key, value } of await getStorage().getItems(ids.map(id => PREFIX + id))) {
+    for (const { key, value } of await forageStorage.getItems(ids.map(id => PREFIX + id))) {
       try {
         result[key.slice(PREFIX.length)] = decode(value)
       } catch {
@@ -33,5 +31,5 @@ export async function getInlayInfosBatch(ids: string[]): Promise<Record<string, 
 }
 
 export async function updateInlayInfo(id: string, patch: Partial<InlayInfo>): Promise<void> {
-  await getStorage().setItem(PREFIX + id, new TextEncoder().encode(JSON.stringify(patch)))
+  await forageStorage.setItem(PREFIX + id, new TextEncoder().encode(JSON.stringify(patch)))
 }

@@ -48,22 +48,20 @@ const storage = vi.hoisted(() => {
       etag = undefined
       savedChat = undefined
     },
-    realStorage: {
-      patchChatContent: async (
-        _characterId: string,
-        _chatId: string,
-        request: { changes: ReturnType<typeof createChatCommitSnapshot>['changes'] },
-      ) => {
-        const next = applyDelta(savedChat, request.changes)
-        await beforeSave?.()
-        return { etag: persist(next) }
-      },
-      getChatEtag: () => etag,
+    patchChatContent: async (
+      _characterId: string,
+      _chatId: string,
+      request: { changes: ReturnType<typeof createChatCommitSnapshot>['changes'] },
+    ) => {
+      const next = applyDelta(savedChat, request.changes)
+      await beforeSave?.()
+      return { etag: persist(next) }
     },
+    getChatEtag: () => etag,
   }
 })
 
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storage.realStorage } }))
+vi.mock('./client', () => ({ forageStorage: storage }))
 vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
 
 beforeEach(() => {

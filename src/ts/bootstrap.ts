@@ -61,7 +61,6 @@ export async function loadData() {
       applyEarlyLanguage()
       let createdFreshDatabase = false
       {
-        await forageStorage.Init()
         LoadingStatusState.text = 'Loading Local Save File...'
         await configurePluginStartupMemoryGuard()
         const projection = await forageStorage.getBootstrapDatabase<Database>()

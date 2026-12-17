@@ -11,7 +11,7 @@ vi.mock('../alert.svelte', () => ({
   alertWait: vi.fn(),
 }))
 vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { realStorage: { authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init) } },
+  forageStorage: { authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init) },
   requestImmediateSave: mocks.requestImmediateSave,
 }))
 vi.mock('../util', () => ({ selectFileByDom: vi.fn() }))

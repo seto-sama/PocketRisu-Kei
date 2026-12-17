@@ -1,6 +1,6 @@
 import { PROXY_PATH } from '../../../shared/proxy.mjs'
 import { fetchWithRequestTimeout, requestIdleTimeoutMs } from '../../../shared/requestTimeout.mjs'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import type { ServerProviderAuth } from './transportTypes'
 
 export { PROXY_PATH, REALM_PROXY_PATH, getRealmProxyUrl } from '../../../shared/proxy.mjs'

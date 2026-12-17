@@ -68,7 +68,7 @@ const storageHarness = vi.hoisted(() => {
   return { values, control, forageStorage }
 })
 
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: storageHarness.forageStorage }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: storageHarness.forageStorage }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => ({}) }))
 
 function deferred() {

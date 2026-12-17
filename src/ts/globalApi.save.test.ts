@@ -67,17 +67,14 @@ vi.mock('./storage/database.svelte', () => ({
   normalizeChat: (chat: unknown) => chat,
 }))
 
-vi.mock('./storage/autoStorage', () => ({
+vi.mock('./storage/client', () => ({
   forageStorage: {
     getDbRevision: () => 0,
-    getDbEtag: () => null,
     setDbEtag() {},
     markBootstrapApplied: mocks.markBootstrapApplied,
     patchEntities: mocks.patchEntities,
-    realStorage: {
-      fetchBookmarkCompatibility: mocks.fetchBookmarkCompatibility,
-      fetchBookmarkCatalog: mocks.fetchBookmarkCatalog,
-    },
+    fetchBookmarkCompatibility: mocks.fetchBookmarkCompatibility,
+    fetchBookmarkCatalog: mocks.fetchBookmarkCatalog,
   },
 }))
 

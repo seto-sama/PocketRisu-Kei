@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCharacterByIndex, getCurrentCharacter, getDatabase } from './database.svelte'
 import { DBState, selectCharacter } from '../stores.svelte'
 
-vi.mock('../globalApi.svelte', () => ({ forageStorage: { realStorage: null }, saveAsset: async () => '' }))
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
+vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, saveAsset: async () => '' }))
+vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))
 vi.mock('../gui/breakpoints', () => ({ lgViewport: { current: false } }))

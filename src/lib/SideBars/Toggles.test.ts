@@ -10,7 +10,7 @@ import { risuChatParser } from 'src/ts/parser/cbsParser'
 import { applyToggleValues } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: null } }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: {} }))
 vi.mock('src/ts/alert.svelte', () => ({
   alertConfirm: async () => true,
   notifySuccess: () => {},

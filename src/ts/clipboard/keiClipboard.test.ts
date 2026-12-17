@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { DBState } from '../stores.svelte'
 import * as service from './keiClipboard.svelte'
 
@@ -28,10 +28,9 @@ function trustedPaste(osText: string) {
 
 let uninstall: () => void
 
-beforeEach(async () => {
-  await forageStorage.Init()
-  vi.spyOn(forageStorage.realStorage, 'fetchKeiClipboard').mockImplementation(mocks.fetchKeiClipboard)
-  vi.spyOn(forageStorage.realStorage, 'addKeiClipboardEntry').mockImplementation(mocks.addKeiClipboardEntry)
+beforeEach(() => {
+  vi.spyOn(forageStorage, 'fetchKeiClipboard').mockImplementation(mocks.fetchKeiClipboard)
+  vi.spyOn(forageStorage, 'addKeiClipboardEntry').mockImplementation(mocks.addKeiClipboardEntry)
   DBState.db.keiClipboard = true
   service.keiClipboard.entries = []
   localStorage.clear()

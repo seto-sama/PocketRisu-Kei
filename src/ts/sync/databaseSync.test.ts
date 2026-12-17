@@ -5,12 +5,12 @@ import { applyDelta, DeltaConflictError } from '../../../shared/guardedDelta.mjs
 const state = vi.hoisted(() => ({
   database: { characters: [] } as any,
   fetchChatState: vi.fn(),
-  getEntitySnapshot: vi.fn(),
+  getEntityBootstrap: vi.fn(),
   syncedDatabase: vi.fn(),
 }))
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.database, isChatStub: () => false }))
-vi.mock('../storage/autoStorage', () => ({
-  forageStorage: { getEntitySnapshot: state.getEntitySnapshot, realStorage: { fetchChatState: state.fetchChatState } },
+vi.mock('../storage/client', () => ({
+  forageStorage: { getEntityBootstrap: state.getEntityBootstrap, fetchChatState: state.fetchChatState },
 }))
 
 import { reconcileHydratedChats, reconcileServerDatabase, registerSyncedDatabaseHandler } from './databaseSync'
@@ -39,7 +39,7 @@ beforeEach(() => {
   discardAllChatGenerationProjections()
   pruneChatServerStates([])
   state.fetchChatState.mockReset()
-  state.getEntitySnapshot.mockReset()
+  state.getEntityBootstrap.mockReset()
   state.syncedDatabase.mockReset()
   registerSyncedDatabaseHandler(state.syncedDatabase)
 })
@@ -99,7 +99,7 @@ it('preserves live settings when a scoped entity read is merged into the sync da
     characters: [{ chaId: 'character', chats: [] }],
   }
   const target = { kind: 'character', id: 'character' }
-  state.getEntitySnapshot.mockResolvedValueOnce({
+  state.getEntityBootstrap.mockResolvedValueOnce({
     initialized: true,
     entries: [
       {
@@ -111,7 +111,7 @@ it('preserves live settings when a scoped entity read is merged into the sync da
     revision: 7,
   })
   await reconcileServerDatabase(new Set(), false, new Set(), { entities: [target] })
-  expect(state.getEntitySnapshot).toHaveBeenCalledWith([target])
+  expect(state.getEntityBootstrap).toHaveBeenCalledWith([target])
   expect(state.syncedDatabase).toHaveBeenCalledOnce()
   const [merged] = state.syncedDatabase.mock.calls[0]
   expect(merged).toMatchObject({
@@ -123,7 +123,7 @@ it('preserves live settings when a scoped entity read is merged into the sync da
 
 it('turns a chat-only invalidation into a character-scoped entity read', async () => {
   state.database = { characters: [{ chaId: 'character', chats: [] }] }
-  state.getEntitySnapshot.mockResolvedValueOnce({
+  state.getEntityBootstrap.mockResolvedValueOnce({
     initialized: true,
     entries: [
       {
@@ -135,14 +135,14 @@ it('turns a chat-only invalidation into a character-scoped entity read', async (
     revision: 8,
   })
   await reconcileServerDatabase(new Set(['character\u0000room']), false, new Set(), { entities: [] })
-  expect(state.getEntitySnapshot).toHaveBeenCalledWith([{ kind: 'character', id: 'character' }])
+  expect(state.getEntityBootstrap).toHaveBeenCalledWith([{ kind: 'character', id: 'character' }])
   expect(state.syncedDatabase).toHaveBeenCalledOnce()
 })
 
 it.each([true, false])('only fetches changed chat bodies already in use (placeholder %s)', async placeholder => {
   const stub = { id: 'room', name: 'Updated', _stub: true }
   state.database = database(placeholder ? { ...chat(), _placeholder: true, message: [] } : chat())
-  state.getEntitySnapshot.mockResolvedValueOnce({
+  state.getEntityBootstrap.mockResolvedValueOnce({
     initialized: true,
     entries: [{ target: { kind: 'character', id: 'character' }, value: database(stub).characters[0] }],
   })

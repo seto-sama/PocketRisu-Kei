@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { language } from 'src/lang'
-import { forageStorage } from 'src/ts/storage/autoStorage'
+import { forageStorage } from 'src/ts/storage/client'
 import { applyKeiClipboardChoice, keiClipboard, keiClipboardPicker } from 'src/ts/clipboard/keiClipboard.svelte'
 import KeiClipboardPicker from './KeiClipboardPicker.svelte'
 
@@ -18,11 +18,8 @@ let component: ReturnType<typeof mount> | null = null
 
 beforeEach(async () => {
   vi.clearAllMocks()
-  await forageStorage.Init()
-  vi.spyOn(forageStorage.realStorage, 'deleteKeiClipboardEntry').mockResolvedValue({ entries: [older] })
-  vi.spyOn(forageStorage.realStorage, 'pinKeiClipboardEntry').mockResolvedValue({
-    entries: [{ ...newest, pinned: true }, older],
-  })
+  vi.spyOn(forageStorage, 'deleteKeiClipboardEntry').mockResolvedValue({ entries: [older] })
+  vi.spyOn(forageStorage, 'pinKeiClipboardEntry').mockResolvedValue({ entries: [{ ...newest, pinned: true }, older] })
   keiClipboard.entries = [newest, older]
   keiClipboardPicker.open = true
   component = mount(KeiClipboardPicker, { target: document.body })

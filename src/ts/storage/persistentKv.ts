@@ -1,31 +1,23 @@
 import { cacheBatches, cacheDeleteBatchSize, hashedStorageKey } from '../../../shared/cacheStorage.mjs'
 import { Buffer } from 'buffer'
 import { sha256Hex } from 'src/ts/hash'
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import type { KeyPage, KeyPageOptions, KeySearch } from './nodeStorage'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-let initPromise: Promise<void> | null = null
-
-async function ensureStorageReady() {
-  if (!initPromise) initPromise = forageStorage.Init()
-  await initPromise
-}
 
 function encodeKeyComponent(value: string) {
   return Buffer.from(value, 'utf-8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
 export async function readPersistentJson<T>(storageKey: string): Promise<T | null> {
-  await ensureStorageReady()
   const data = await forageStorage.getItem(storageKey)
   if (!data) return null
   return JSON.parse(decoder.decode(data)) as T
 }
 
 export async function readPersistentJsonBatch<T>(storageKeys: string[]): Promise<Map<string, T>> {
-  await ensureStorageReady()
   if (storageKeys.length === 0) return new Map()
   const entries = await forageStorage.getItems(storageKeys)
   const values = new Map<string, T>()
@@ -40,7 +32,6 @@ export async function readPersistentJsonBatch<T>(storageKeys: string[]): Promise
 }
 
 export async function writePersistentJson<T>(storageKey: string, value: T): Promise<void> {
-  await ensureStorageReady()
   await forageStorage.setItem(storageKey, encoder.encode(JSON.stringify(value)))
 }
 
@@ -49,25 +40,21 @@ export async function removePersistentKeys<T>(
   keyOf: (item: T) => string,
   onRemoved?: (batch: T[], processed: number) => void,
 ) {
-  await ensureStorageReady()
   for (const { batch, processed } of cacheBatches(items, cacheDeleteBatchSize)) {
-    await forageStorage.realStorage.removeCacheKeys(batch.map(keyOf))
+    await forageStorage.removeCacheKeys(batch.map(keyOf))
     onRemoved?.(batch, processed)
   }
 }
 
 export async function removePersistentKey(storageKey: string): Promise<void> {
-  await ensureStorageReady()
   await forageStorage.removeItem(storageKey)
 }
 
 export async function listPersistentKeys(prefix = '', options?: Omit<KeyPageOptions, 'withBytes'>): Promise<string[]> {
-  await ensureStorageReady()
   return await forageStorage.keys(prefix, options)
 }
 
 export async function listPersistentKeyPage(prefix = '', options?: KeyPageOptions): Promise<KeyPage> {
-  await ensureStorageReady()
   return await forageStorage.keyPage(prefix, options)
 }
 

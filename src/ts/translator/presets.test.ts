@@ -8,7 +8,7 @@ vi.mock('src/ts/util', () => ({
   checkPersonaBinded: () => null,
 }))
 
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { decodeFile } }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: { decodeFile } }))
 
 import {
   createTranslatorPreset,

@@ -1,7 +1,7 @@
 import { sanitizeFileName } from './download'
 import { charXEntry, charXMetadata, isStoredCardAsset } from './storage/charx'
 import { CardAssetBatch, inspectCardAssets, readCardAssets } from './storage/cardAssets'
-import { forageStorage } from './storage/autoStorage'
+import { forageStorage } from './storage/client'
 import { JsonRecord, jsonObjectBlob } from './jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
@@ -910,7 +910,7 @@ export async function exportCharacterCard(
         delete extension.customScripts
         const module = await encodeModuleLegacy(md)
         if (serverZip) {
-          await forageStorage.realStorage.exportCharX(
+          await forageStorage.exportCharX(
             entries,
             card,
             module,

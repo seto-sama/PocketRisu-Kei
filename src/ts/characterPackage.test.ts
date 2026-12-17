@@ -43,7 +43,7 @@ vi.mock('./globalApi.svelte', () => ({
   },
 }))
 
-vi.mock('./storage/autoStorage', () => ({ forageStorage: { Init: vi.fn(), realStorage: mocks.storage } }))
+vi.mock('./storage/client', () => ({ forageStorage: mocks.storage }))
 
 import { exportCharacterPackage, importCharacterPackage } from './characterPackage'
 

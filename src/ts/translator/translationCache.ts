@@ -1,4 +1,4 @@
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
 import { language } from '../../lang'
 import { isUsableTranslationResult } from '../process/revenant/recovery/translationRecovery'
@@ -99,8 +99,7 @@ function invalidateTranslations() {
 }
 
 export async function clearLLMCache() {
-  await forageStorage.Init()
-  await forageStorage.realStorage.clearTranslations()
+  await forageStorage.clearTranslations()
   invalidateTranslations()
 }
 
@@ -125,8 +124,7 @@ export async function copyLLMCache(sourceKey: string, targetKey: string): Promis
 }
 
 export async function exportLLMCacheAsJSON(onProgress?: CacheProgress) {
-  await forageStorage.Init()
-  return forageStorage.realStorage.exportTranslations(onProgress)
+  return forageStorage.exportTranslations(onProgress)
 }
 
 export async function searchLLMCache(partialKey: string): Promise<LLMCacheEntry[]> {
@@ -174,9 +172,8 @@ async function removeLLMCacheStorageKeys(keys: string[], onProgress?: (processed
 }
 
 export async function importLLMCacheFromJSON(file: Blob, onProgress?: CacheProgress) {
-  await forageStorage.Init()
   try {
-    return await forageStorage.realStorage.importTranslations(file, onProgress)
+    return await forageStorage.importTranslations(file, onProgress)
   } finally {
     // A disconnected upload may already have committed some batches.
     invalidateTranslations()

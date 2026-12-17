@@ -13,7 +13,7 @@ const storage = vi.hoisted(() => ({
   getChatEtag: vi.fn(() => 'base'),
 }))
 
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: storage } }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: storage }))
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 

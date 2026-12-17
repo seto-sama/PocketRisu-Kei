@@ -15,6 +15,7 @@ vi.mock('src/ts/alert.svelte', () => ({
   notifySuccess: vi.fn(),
 }))
 vi.mock('src/ts/storage/nodeStorage', () => ({ getSyncClientId: () => 'fixture-client' }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: {} }))
 vi.mock('src/ts/stores.svelte', () => ({
   uiState: { settingsOpen: false },
   DBState: { db: { autoCleanAssets: false } },

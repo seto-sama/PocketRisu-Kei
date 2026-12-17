@@ -12,14 +12,14 @@ vi.mock('../stores.svelte', () => ({
 }))
 
 vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { realStorage: null, encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
+  forageStorage: { encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
   requestImmediateSave: vi.fn(async () => {}),
   saveAsset: () => Promise.resolve(''),
 }))
 
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
+vi.mock('./client', () => ({ forageStorage: {} }))
 
 vi.mock('../alert.svelte', () => ({
   notifySuccess: vi.fn(),

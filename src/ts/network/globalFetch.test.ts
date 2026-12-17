@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PROXY_PATH } from '../../../shared/proxy.mjs'
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), native: vi.fn() }))
-vi.mock('../storage/autoStorage', () => ({ forageStorage: { createAuth: mocks.auth } }))
+vi.mock('../storage/client', () => ({ forageStorage: { createAuth: mocks.auth } }))
 vi.mock('../stores.svelte', () => ({ bodyIntercepterStore: [] }))
 vi.mock('./nativeFetch', () => ({ fetchNative: mocks.native }))
 import { globalFetch } from './globalFetch'

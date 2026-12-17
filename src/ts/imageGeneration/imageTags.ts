@@ -1,7 +1,7 @@
 // Tag data source and license: server/imageTags.js.
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { language } from 'src/lang'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { INPUT_COMMIT_DEBOUNCE_MS } from '../inputCommit'
 import type { CompletionContent } from '../gui/completionContent'
 import { isImageTagBundleQuery, searchImageTagBundles, type ImageTagBundle } from './tagBundles'

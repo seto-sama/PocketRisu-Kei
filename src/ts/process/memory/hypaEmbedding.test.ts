@@ -17,8 +17,8 @@ import { getContextProvider } from './contextualEmbedding'
 const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
-const storage = vi.hoisted(() => ({ Init: vi.fn(), realStorage: { hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() } }))
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: storage }))
+const storage = vi.hoisted(() => ({ hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: storage }))
 vi.mock('src/ts/storage/persistentKv', async importOriginal => ({
   ...(await importOriginal<typeof import('src/ts/storage/persistentKv')>()),
   makeHashedStorageKey: vi.fn(async (_prefix: string, key: string) => key),
@@ -52,13 +52,13 @@ describe('Hypa embedding infrastructure', () => {
       hypaVectorCache.set(key, { content: key, embedding: [1, 0] })
       return { cacheKey: key, storageKey: key, content: key, bytes: 123 }
     })
-    storage.realStorage.hypaMetadata.mockReturnValueOnce([entries])
+    storage.hypaMetadata.mockReturnValueOnce([entries])
     const plan = await prepareUnusedHypaCleanup(['a kept fragment'])
     expect(plan).toMatchObject({ count: 1, bytes: entries[1].bytes })
-    expect(storage.realStorage.removeCacheKeys).not.toHaveBeenCalled()
+    expect(storage.removeCacheKeys).not.toHaveBeenCalled()
     expect(hypaVectorCache.size).toBe(2)
     await plan!.remove()
-    expect(storage.realStorage.removeCacheKeys).toHaveBeenCalledExactlyOnceWith(['unused'])
+    expect(storage.removeCacheKeys).toHaveBeenCalledExactlyOnceWith(['unused'])
     expect([...hypaVectorCache.keys()]).toEqual(['kept'])
   })
 

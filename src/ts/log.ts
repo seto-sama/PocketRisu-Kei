@@ -90,7 +90,7 @@ async function flush() {
   const batch = buffer.splice(0, Math.min(buffer.length, MAX_BUFFER))
   try {
     // Keep storage dependencies out of console-capture initialization.
-    const { forageStorage } = await import('./storage/autoStorage')
+    const { forageStorage } = await import('./storage/client')
     const auth = await forageStorage.createAuth()
     await fetch('/api/logs/system', {
       method: 'POST',

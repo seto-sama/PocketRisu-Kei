@@ -63,7 +63,7 @@ import { reconcilePendingChanges } from './storage/patchRebase'
 import { chooseEntitySaveConflict } from './storage/saveConflict.svelte'
 import { DeltaSave } from './storage/deltaSave'
 import { isClientWritableCharacterField, visitClientWritableRootValues } from './storage/persistenceShape'
-import { forageStorage } from './storage/autoStorage'
+import { forageStorage } from './storage/client'
 import { getAssetUrl } from './storage/assetTransport'
 import { registerSyncedDatabaseHandler, reconcileHydratedChats, type SyncedDatabaseOptions } from './sync/databaseSync'
 import { ConflictError, getSyncClientId } from './storage/nodeStorage'
@@ -146,8 +146,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
   let fileExtension: string = 'png'
   if (fileName) fileExtension = fileName.split('.').pop()
   const form = `assets/${id}.${fileExtension}`
-  const replacer = await forageStorage.setItem(form, data)
-  if (replacer) return replacer
+  await forageStorage.setItem(form, data)
   return form
 }
 

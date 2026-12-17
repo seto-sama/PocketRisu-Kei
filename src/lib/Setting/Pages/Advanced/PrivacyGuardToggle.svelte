@@ -7,7 +7,7 @@
     enableKeiClipboardForPrivacyGuard,
     restoreKeiClipboardAfterPrivacyGuard,
   } from 'src/ts/clipboard/keiClipboard.svelte'
-  import { forageStorage } from 'src/ts/storage/autoStorage'
+  import { forageStorage } from 'src/ts/storage/client'
   import Switch from '../../../UI/components/Switch.svelte'
   import SettingRow from '../../Wrappers/SettingRow.svelte'
   let checked = $state(isPrivacyGuardActive)
@@ -23,8 +23,7 @@
       if (enable) enableKeiClipboardForPrivacyGuard()
       // Save under the current projection before the server switches what this client may see.
       await requestImmediateSave({ requireSuccess: true })
-      await forageStorage.Init()
-      await forageStorage.realStorage.setPrivacyGuard(enable, enable ? undefined : password)
+      await forageStorage.setPrivacyGuard(enable, enable ? undefined : password)
       switched = true
       location.reload()
     } catch (error) {

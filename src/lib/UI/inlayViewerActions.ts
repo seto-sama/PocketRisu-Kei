@@ -1,6 +1,6 @@
 import { language } from 'src/lang'
 import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
-import { forageStorage } from 'src/ts/storage/autoStorage'
+import { forageStorage } from 'src/ts/storage/client'
 import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
 import { buildInlayReference, getInlayInfosBatch, getInlayDownloadFileName } from 'src/ts/process/files/inlays'
 

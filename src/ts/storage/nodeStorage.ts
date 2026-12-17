@@ -5,7 +5,12 @@ import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAs
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/binaryMessage'
-import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
+import {
+  databaseToEntities,
+  databaseToInitialEntities,
+  entitiesToDatabase,
+  type diffEntities,
+} from '../../../shared/entities.mjs'
 import { Packr, decode } from 'msgpackr/index-no-eval'
 import { createMessagePackEncoder } from '../../../shared/messagePack.mjs'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
@@ -211,6 +216,7 @@ export function getSyncClientId(): string {
 export class NodeStorage {
   // Each page needs its own id so sync broadcasts can skip the originating page.
   private static sessionId: string = createEntityId()
+  private bootstrapRevision: number | null = null
   _lastDbEtag: string | null = null
   _lastDbRevision: number | null = null
   private chatEtags = new Map<string, string>()
@@ -442,6 +448,21 @@ export class NodeStorage {
     if (Number.isSafeInteger(revision) && this._lastDbRevision !== null && revision! < this._lastDbRevision) return
     if (etag) this._lastDbEtag = etag
     if (Number.isSafeInteger(revision)) this._lastDbRevision = revision as number
+  }
+  async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
+    const snapshot = await this.getEntityBootstrap()
+    return { ...snapshot, database: snapshot.initialized ? (entitiesToDatabase(snapshot.entries) as T) : null }
+  }
+  getBootstrapRevision() {
+    return this.bootstrapRevision
+  }
+  markBootstrapApplied(revision: number) {
+    if (Number.isSafeInteger(revision) && (this.bootstrapRevision === null || revision >= this.bootstrapRevision)) {
+      this.bootstrapRevision = revision
+    }
+  }
+  getDbRevision(): number | null {
+    return this._lastDbRevision
   }
   async getEntityBootstrap(targets?: EntityTarget[]): Promise<EntitySnapshot> {
     const response = await this.authFetch(

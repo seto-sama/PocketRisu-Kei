@@ -1,7 +1,7 @@
 import { language } from 'src/lang'
 import { readImage } from '../globalApi.svelte'
 import { sha256Hex } from '../hash'
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import { cardBatchBytes, cardBatchCount, isStoredCardAsset } from './charx'
 
 function missingAssets(keys: string[], names: Map<string, string>) {
@@ -10,8 +10,7 @@ function missingAssets(keys: string[], names: Map<string, string>) {
 }
 
 export async function inspectCardAssets(stored: string[], names: Map<string, string>, compress = false) {
-  await forageStorage.Init()
-  const { sizes, needsCompression } = await forageStorage.realStorage.cardAssetInfo(stored, compress)
+  const { sizes, needsCompression } = await forageStorage.cardAssetInfo(stored, compress)
   // An avatar added only for the cover can fall back to the default image.
   const missing = stored.filter((key, i) => sizes[i] === null && names.has(key))
   if (missing.length) throw missingAssets(missing, names)
@@ -68,13 +67,12 @@ export class CardAssetBatch {
   }
   async flush() {
     if (!this.pending.size) return
-    await forageStorage.Init()
     const keys = [...this.pending.keys()]
-    const { sizes } = await forageStorage.realStorage.cardAssetInfo(keys)
+    const { sizes } = await forageStorage.cardAssetInfo(keys)
     const entries = keys
       .map(key => ({ key, value: this.pending.get(key)! }))
       .filter(({ value }, i) => sizes[i] !== value.length)
-    if (entries.length) await forageStorage.realStorage.saveCardAssets(entries)
+    if (entries.length) await forageStorage.saveCardAssets(entries)
     for (const key of keys) this.saved.add(key)
     this.pending.clear()
     this.bytes = 0

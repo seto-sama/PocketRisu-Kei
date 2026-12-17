@@ -2,7 +2,7 @@ import { chatProjectionBatchSize, chatProjections } from '../../../shared/chatPr
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { emptyModelBinding, type ModelBindingSet } from '../preset/types'
 import { TaskConcurrencyLimiter } from '../process/memory/taskConcurrencyLimiter'
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import { mergeHydratedChatWithMetadata, withChatCommitQueue } from './chatStorage'
 import type { Chat } from './database.svelte'
 import type { ChatProjection } from './nodeStorage'
@@ -37,7 +37,7 @@ function* chatBatches<T extends Target>(targets: T[]) {
 
 async function* projectedBatches<K extends keyof ChatProjection>(targets: Target[], field: K) {
   for (const { batch, missing, keys } of chatBatches(targets)) {
-    const rows = keys.length ? await forageStorage.realStorage.fetchChatProjections(field, keys) : []
+    const rows = keys.length ? await forageStorage.fetchChatProjections(field, keys) : []
     const projected = new Map(missing.map((target, index) => [target, rows[index]] as const))
     yield batch.map(target => ({ target, row: projected.get(target) }))
   }
@@ -45,9 +45,8 @@ async function* projectedBatches<K extends keyof ChatProjection>(targets: Target
 
 // Consume remote rows in order without installing them in the live chat database.
 export async function* exportChatRows<T extends Owner>(owners: T[]) {
-  await forageStorage.Init()
   for (const { batch, missing, keys } of chatBatches(chatTargets(owners))) {
-    const remote = keys.length ? forageStorage.realStorage.exportChats(keys) : null
+    const remote = keys.length ? forageStorage.exportChats(keys) : null
     let index = 0
     try {
       for (const target of batch) {
@@ -85,16 +84,15 @@ export async function collectChatValues(owners: Owner[], field: Exclude<keyof Ch
 type Binding = ChatProjection['modelBinding']
 
 async function patchBinding(chaId: string, chatId: string, name: string, base: Binding, edited: Binding) {
-  const storage = forageStorage.realStorage
   while (true) {
     const changes = createDelta(base, edited)
     if (!changes.length) return
     try {
-      await storage.patchChatContent(chaId, chatId, { changes })
+      await forageStorage.patchChatContent(chaId, chatId, { changes })
       return
     } catch (error) {
       if (!(error instanceof ConflictError)) throw error
-      const [current] = await storage.fetchChatProjections('modelBinding', [{ chaId, chatId }])
+      const [current] = await forageStorage.fetchChatProjections('modelBinding', [{ chaId, chatId }])
       edited = await chooseSaveConflict(base, changes, current, name)
       base = current
     }

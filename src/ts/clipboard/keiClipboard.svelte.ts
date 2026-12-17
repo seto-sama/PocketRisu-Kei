@@ -1,6 +1,6 @@
 import { language } from 'src/lang'
 import { notifyError, notifySuccess } from '../alert.svelte'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { DBState } from '../stores.svelte'
 import { isPrivacyGuardActive } from '../platform'
 import type { KeiClipboardCatalog, KeiClipboardEntry } from './keiClipboardTypes'
@@ -113,7 +113,7 @@ function reportFailure(error: unknown) {
 export function refreshKeiClipboard(): Promise<void> {
   queuedRefresh ??= enqueue(async () => {
     queuedRefresh = null
-    installCatalog(await forageStorage.realStorage.fetchKeiClipboard())
+    installCatalog(await forageStorage.fetchKeiClipboard())
   })
   return queuedRefresh
 }
@@ -131,7 +131,7 @@ export function addKeiClipboardText(text: string) {
   void enqueue(async () => {
     let catalog: KeiClipboardCatalog
     try {
-      catalog = await forageStorage.realStorage.addKeiClipboardEntry(text, copiedUnderGuard)
+      catalog = await forageStorage.addKeiClipboardEntry(text, copiedUnderGuard)
     } finally {
       pendingCopies.delete(text)
     }
@@ -140,17 +140,17 @@ export function addKeiClipboardText(text: string) {
 }
 
 export function pinKeiClipboardEntry(entry: KeiClipboardEntry, pinned: boolean) {
-  mutate(() => forageStorage.realStorage.pinKeiClipboardEntry(entry.id, pinned))
+  mutate(() => forageStorage.pinKeiClipboardEntry(entry.id, pinned))
 }
 
 export function removeKeiClipboardEntry(entry: KeiClipboardEntry) {
   keiClipboard.entries = keiClipboard.entries.filter(item => item.id !== entry.id)
-  mutate(() => forageStorage.realStorage.deleteKeiClipboardEntry(entry.id))
+  mutate(() => forageStorage.deleteKeiClipboardEntry(entry.id))
 }
 
 export function clearKeiClipboard() {
   keiClipboard.entries = keiClipboard.entries.filter(entry => entry.pinned)
-  mutate(() => forageStorage.realStorage.deleteKeiClipboardEntry())
+  mutate(() => forageStorage.deleteKeiClipboardEntry())
 }
 
 function selectedText(): string {

@@ -48,7 +48,7 @@ export const lastBackupSettings: Partial<BackupSettings> = {}
 const target = (snapshot: Pick<Snapshot, 'kind' | 'id'>) =>
   `snapshots/${snapshot.kind}/${encodeURIComponent(snapshot.id)}`
 const fetchBackup = (path: string, init: RequestInit = {}) =>
-  forageStorage.realStorage.authFetch('/api/backup/' + path, init, saveRequestPolicy())
+  forageStorage.authFetch('/api/backup/' + path, init, saveRequestPolicy())
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetchBackup(path, {

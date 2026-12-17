@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SandboxHost } from './factory'
 import { loadV3Plugins, resetAllPluginPermissions } from './v3.svelte'
 import { DBState } from '../../stores.svelte'
-import { forageStorage } from '../../storage/autoStorage'
+import { forageStorage } from '../../storage/client'
 import { applyKeiClipboardChoice, keiClipboard, keiClipboardPicker } from '../../clipboard/keiClipboard.svelte'
 import * as alerts from '../../alert.svelte'
 import { tick } from 'svelte'
@@ -175,8 +175,7 @@ describe('SandboxHost guest bridge', () => {
     DBState.db.keiClipboard = true
     DBState.db.hotkeys = [{ action: 'keiClipboard', key: 'v', ctrl: true, shift: true }]
     keiClipboard.entries = [entry]
-    await forageStorage.Init()
-    vi.spyOn(forageStorage.realStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [entry] })
+    vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [entry] })
     const { events, document: guestDocument, iframe } = await runPluginGuest()
     const field = guestDocument.createElement('textarea')
     field.value = 'before after'
@@ -325,9 +324,8 @@ describe('SandboxHost guest bridge', () => {
   })
 
   it('reports added and removed elements through plugin mutation callbacks', async () => {
-    await forageStorage.Init()
     vi.spyOn(forageStorage, 'getItem').mockResolvedValue(null)
-    vi.spyOn(forageStorage, 'setItem').mockResolvedValue(null)
+    vi.spyOn(forageStorage, 'setItem').mockResolvedValue(undefined)
     vi.spyOn(forageStorage, 'removeItem').mockResolvedValue(undefined)
     vi.spyOn(alerts, 'alertConfirm').mockResolvedValue(true)
     const target = document.createElement('div')

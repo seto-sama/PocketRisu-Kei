@@ -51,7 +51,7 @@ import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
-import { forageStorage } from '../../storage/autoStorage'
+import { forageStorage } from '../../storage/client'
 import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
 import * as triggerCodeLog from 'src/ts/triggerCodeLog'
 

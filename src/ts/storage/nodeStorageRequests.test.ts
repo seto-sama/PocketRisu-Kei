@@ -369,9 +369,7 @@ describe('storage request integration', () => {
             chat: { id: 'chat', name: 'renamed', note: 'before' },
             messages: [],
           }),
-          {
-            headers: cursorHeaders(3, true),
-          },
+          { headers: cursorHeaders(3, true) },
         ),
       )
     const first = await storage.fetchChatState('character', 'chat')
@@ -637,15 +635,20 @@ describe('NodeStorage entity transport', () => {
         },
       ),
     )
-    await expect(storage.getEntityBootstrap()).resolves.toEqual({
+    const snapshot = await storage.getBootstrapDatabase()
+    expect(snapshot).toEqual({
+      database: { language: 'ko', pluginCustomStorage, characters: [] },
       entries,
       initialized: true,
       etag: 'db-etag-4',
       revision: 4,
       updatedAt: 100,
     })
-    expect(storage._lastDbEtag).toBe('db-etag-4')
-    expect(storage._lastDbRevision).toBe(4)
+    expect(storage.getDbRevision()).toBe(4)
+    expect(storage.getBootstrapRevision()).toBeNull()
+    storage.markBootstrapApplied(snapshot.revision)
+    storage.markBootstrapApplied(3)
+    expect(storage.getBootstrapRevision()).toBe(4)
     expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/octet-stream')
   })

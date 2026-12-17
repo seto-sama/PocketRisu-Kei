@@ -5,7 +5,6 @@
     DriveMergePlan,
     DriveMergeResolution,
     DriveRenameResult,
-    NodeStorage,
   } from 'src/ts/storage/nodeStorage'
 
   type ClipboardOperation = 'move' | 'copy'
@@ -41,7 +40,7 @@
     XIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import { forageStorage } from 'src/ts/storage/autoStorage'
+  import { forageStorage as storage } from 'src/ts/storage/client'
   import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { apiErrorCodes } from 'src/ts/network/apiError'
   import { DBState } from 'src/ts/stores.svelte'
@@ -65,7 +64,6 @@
   import * as ContextMenu from '../UI/components/context-menu'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   let { open = $bindable(true), pick }: { open?: boolean; pick?: ServerDriveFileRequest } = $props()
-  let storage = $state.raw<NodeStorage>()
   let preview = $state.raw<{ entry: DriveEntry; file: File | null; importable: boolean } | null>(null)
   let currentPath = $state('')
   let entries = $state<DriveEntry[]>([])
@@ -222,9 +220,6 @@
     loading = true
     loadError = ''
     try {
-      await forageStorage.Init()
-      if (controller.signal.aborted) return
-      storage = forageStorage.realStorage
       const result = await storage.listDrive(path, controller.signal)
       if (controller.signal.aborted) return
       metadataController?.abort()

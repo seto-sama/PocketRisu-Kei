@@ -1,5 +1,5 @@
 import { decode, encode } from 'msgpackr/index-no-eval'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import type { PluginStorageNamespace, PluginStorageRequest, PluginStorageResponse } from '../storage/nodeStorage'
 import {
   decodeLocalPluginStorageValue,

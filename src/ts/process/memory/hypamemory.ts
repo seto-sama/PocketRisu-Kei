@@ -1,5 +1,5 @@
 import { hypaVectorCachePrefix } from '../../../../shared/cacheStorage.mjs'
-import { forageStorage } from 'src/ts/storage/autoStorage'
+import { forageStorage } from 'src/ts/storage/client'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { appendLastPath } from 'src/ts/util'
 import { getDatabase } from 'src/ts/storage/database.svelte'
@@ -21,10 +21,9 @@ export { hypaVectorCachePrefix }
 const MAX_CACHED_VECTORS = 512
 
 export async function prepareUnusedHypaCleanup(summaries: string[]) {
-  await forageStorage.Init()
   const unused: { storageKey: string; cacheKey?: string }[] = []
   let bytes = 0
-  for await (const page of forageStorage.realStorage.hypaMetadata()) {
+  for await (const page of forageStorage.hypaMetadata()) {
     for (const { storageKey, cacheKey, content, bytes: size } of page) {
       if (content && summaries.some(summary => summary.includes(content))) continue
       unused.push({ storageKey, cacheKey })

@@ -1,5 +1,5 @@
 import { getDatabase } from '../storage/database.svelte'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import type { PluginStorageNamespace } from '../storage/nodeStorage'
 
 export type PluginStorageBackend = 'includedInSave' | PluginStorageNamespace

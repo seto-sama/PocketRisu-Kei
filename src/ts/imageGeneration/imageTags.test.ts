@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { expect, it, vi } from 'vitest'
 import { createImageTagCompletionSource, getImageTagRange } from './imageTags'
 
-vi.mock('../storage/autoStorage', () => ({ forageStorage: { createAuth: vi.fn() } }))
+vi.mock('../storage/client', () => ({ forageStorage: { createAuth: vi.fn() } }))
 
 it('completes the typed prefix with a separator while preserving following text and weights', () => {
   for (const [marked, expected] of [

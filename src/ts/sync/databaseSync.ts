@@ -17,7 +17,7 @@ import {
   isChatWorkingCopyDirty,
   reconcileChatWorkingCopy,
 } from '../storage/chatWorkingCopy'
-import { forageStorage } from '../storage/autoStorage'
+import { forageStorage } from '../storage/client'
 import { sleep } from '../sleep'
 
 export type SyncChatTarget = {
@@ -91,7 +91,7 @@ export async function reconcileServerDatabase(
     const target = { kind: 'character', id }
     targets?.set(entityKey(target), target)
   }
-  const snapshot = await forageStorage.getEntitySnapshot(
+  const snapshot = await forageStorage.getEntityBootstrap(
     targets && !refresh.reconnect && !refreshAllChats ? [...targets.values()] : undefined,
   )
   if (!snapshot.initialized) return

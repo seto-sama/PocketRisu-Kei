@@ -139,7 +139,7 @@ export function getCurrentTranslatorPresetFromState<T extends TranslatorPresetSt
 }
 
 export async function decodeTranslatorPresetFile(data: Uint8Array): Promise<TranslatorPreset> {
-  const { forageStorage } = await import('../storage/autoStorage')
+  const { forageStorage } = await import('../storage/client')
   const parsedPreset: unknown = await forageStorage.decodeFile('translator', data)
   if (!isTranslatorPresetInput(parsedPreset)) throw new Error('Invalid translator preset file.')
   return createTranslatorPreset(parsedPreset.name.trim().length > 0 ? parsedPreset.name : 'Imported Preset', {
@@ -155,7 +155,7 @@ export async function encodeTranslatorPresetFile(preset: TranslatorPreset, maxRe
     preset.name.trim().length > 0 ? preset.name : 'Preset',
     preset,
   )
-  const { forageStorage } = await import('../storage/autoStorage')
+  const { forageStorage } = await import('../storage/client')
   return forageStorage.encodeFile('translator', { ...normalizedPreset, maxResponse })
 }
 

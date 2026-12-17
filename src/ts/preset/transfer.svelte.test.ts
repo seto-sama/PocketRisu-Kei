@@ -5,7 +5,6 @@ vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -
 const { forageStorage, assets, savedAssets } = vi.hoisted(() => {
   // Tag encrypted formats so round trips cannot hide a mismatched codec.
   const forageStorage = {
-    realStorage: null,
     encodeFile: vi.fn(async (format: string, value: unknown) =>
       new TextEncoder().encode(format === 'json' ? JSON.stringify(value, null, 2) : JSON.stringify({ format, value })),
     ),
@@ -28,7 +27,7 @@ vi.mock('../globalApi.svelte', () => ({
     return path
   }),
 }))
-vi.mock('../storage/autoStorage', () => ({ forageStorage }))
+vi.mock('../storage/client', () => ({ forageStorage }))
 vi.mock('../download', async importOriginal => ({
   ...(await importOriginal<object>()),
   downloadFile: vi.fn(async () => {}),

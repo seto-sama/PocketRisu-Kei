@@ -1,4 +1,4 @@
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import { getSyncClientId } from './nodeStorage'
 
 export interface OrphanAssetStats {

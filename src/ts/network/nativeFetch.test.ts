@@ -5,7 +5,7 @@ import { PROXY_PATH } from '../../../shared/proxy.mjs'
 const mocks = vi.hoisted(() => ({ generation: vi.fn(), auth: vi.fn() }))
 vi.mock('../process/revenant/transport', () => ({ fetchViaGenerationJob: mocks.generation }))
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, bodyIntercepterStore: [] }))
-vi.mock('../storage/autoStorage', () => ({ forageStorage: { createAuth: mocks.auth } }))
+vi.mock('../storage/client', () => ({ forageStorage: { createAuth: mocks.auth } }))
 import { fetchNative } from './nativeFetch'
 import { DBState } from '../stores.svelte'
 import { WORKFLOW_LLM_EXECUTION } from './transportTypes'

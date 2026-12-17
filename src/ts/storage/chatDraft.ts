@@ -1,4 +1,4 @@
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import { createDebouncedDraftWriter } from './draftPersistence'
 
 // Separate keys preserve drafts across unmounts without re-uploading chat content.

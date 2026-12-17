@@ -26,15 +26,13 @@ const idleCompressionStatus = {
   error: null,
 }
 
-vi.mock('./storage/autoStorage', () => ({
+vi.mock('./storage/client', () => ({
   forageStorage: {
     createAuth: vi.fn(async () => 'auth'),
     getBootstrapRevision: () => state.bootstrapRevision,
-    realStorage: {
-      fetchChatState: state.fetchChatState,
-      getChatEtag: state.getChatEtag,
-      patchChatContent: state.patchChatContent,
-    },
+    fetchChatState: state.fetchChatState,
+    getChatEtag: state.getChatEtag,
+    patchChatContent: state.patchChatContent,
   },
 }))
 vi.mock('./storage/database.svelte', () => ({ isChatStub: () => false }))

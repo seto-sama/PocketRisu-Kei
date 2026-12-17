@@ -10,7 +10,7 @@ const { mockStore, mockState } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./autoStorage', () => ({
+vi.mock('./client', () => ({
   forageStorage: {
     async keys(prefix = '') {
       return [...mockStore.keys()].filter(k => k.startsWith(prefix))

@@ -17,7 +17,7 @@ vi.mock('src/ts/stores.svelte', () => {
   }
 })
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
 const longHair = { name: 'long hair', category: 0, count: 100, description: '긴 머리, 장발' }
 

@@ -57,16 +57,13 @@ vi.mock('../process/modules', () => ({ getModuleRegexScripts: () => [] }))
 vi.mock('../process/scripts', () => ({ processScriptFull: vi.fn() }))
 vi.mock('../util', () => ({ getNodetextToSentence: vi.fn() }))
 vi.mock('../notificationSound', () => ({ playNotificationSound: vi.fn() }))
-vi.mock('../storage/autoStorage', () => ({
+vi.mock('../storage/client', () => ({
   forageStorage: {
-    Init: vi.fn(),
     keyPage: mocks.keyPage,
-    realStorage: {
-      importTranslations: mocks.importTranslations,
-      clearTranslations: mocks.clearTranslations,
-      removeCacheKeys: mocks.removeCacheKeys,
-      scanContentReferences: mocks.scanContentReferences,
-    },
+    importTranslations: mocks.importTranslations,
+    clearTranslations: mocks.clearTranslations,
+    removeCacheKeys: mocks.removeCacheKeys,
+    scanContentReferences: mocks.scanContentReferences,
   },
 }))
 vi.mock('../storage/persistentKv', async importOriginal => ({

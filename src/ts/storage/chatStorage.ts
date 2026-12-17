@@ -1,4 +1,4 @@
-import { forageStorage } from './autoStorage'
+import { forageStorage } from './client'
 import type { Chat, ChatStub, ChatOrStub, Message } from './database.svelte'
 import { isChatStub } from './chatStub'
 import { tick } from 'svelte'
@@ -91,7 +91,7 @@ export const chatPreviews: ReadonlyMap<string, ChatPreview> = previews
 export async function loadChatPreview(chaId: string, chatId: string, count: number): Promise<boolean> {
   const key = chatKey(chaId, chatId)
   if (!hydrationInFlight.has(key)) return false
-  const tail = await forageStorage.realStorage.fetchChatTail(chaId, chatId, count).catch(() => null)
+  const tail = await forageStorage.fetchChatTail(chaId, chatId, count).catch(() => null)
   // A tail covering the whole chat is no faster than the full read.
   if (!tail || tail.offset === 0 || !hydrationInFlight.has(key)) return false
   previews.set(key, tail)
@@ -107,7 +107,7 @@ function chatDeltaSave(chaId: string, chatId: string) {
   let save = chatDeltaSaves.get(key)
   if (!save) {
     save = new DeltaSave(
-      request => forageStorage.realStorage.patchChatContent(chaId, chatId, request),
+      request => forageStorage.patchChatContent(chaId, chatId, request),
       (snapshot, result) => acknowledgeChatCommit(snapshot, result.etag),
     )
     chatDeltaSaves.set(key, save)
@@ -147,7 +147,7 @@ export function withChatCommitQueue<T>(chaId: string, chatId: string, commit: ()
 
 export async function fetchChatFromServer(chaId: string, chatId: string): Promise<Chat | null> {
   let baseline = getChatServerState(chaId, chatId)
-  const state = await forageStorage.realStorage.fetchChatState(chaId, chatId, baseline)
+  const state = await forageStorage.fetchChatState(chaId, chatId, baseline)
   if (state) {
     // Keep a newer baseline accepted from a save or another read.
     if (baseline === getChatServerState(chaId, chatId)) {
@@ -195,7 +195,7 @@ export async function saveChatToServer(
         if (!local || local._placeholder) throw error
         const snapshot = createChatCommitSnapshot(chaId, local)
         const before = cloneChatValue(local)
-        const fetched = await forageStorage.realStorage.fetchChatState(chaId, chatId)
+        const fetched = await forageStorage.fetchChatState(chaId, chatId)
         if (!fetched) throw error
         const canonical = fetched.baseline ?? fetched.chat
         const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
@@ -233,7 +233,7 @@ export async function prepareGenerationCommit(characterId: string, chat: Chat) {
   const cached = getChatCommitBase(characterId, chat.id)
   if (!cached.baseChat || !cached.expectedEtag) {
     // Without a known revision, only a matching history plus local appends is safe.
-    const state = await forageStorage.realStorage.fetchChatState(characterId, chat.id)
+    const state = await forageStorage.fetchChatState(characterId, chat.id)
     if (!state?.etag) return null
     const base = state.baseline ?? state.chat
     const prefix = { ...chat, message: chat.message.slice(0, base.message.length) }
@@ -257,11 +257,11 @@ async function saveChatCommitToServer(snapshot: ChatCommitSnapshot): Promise<voi
 }
 
 export function getChatServerEtag(chaId: string, chatId: string): string | undefined {
-  return forageStorage.realStorage.getChatEtag(chaId, chatId)
+  return forageStorage.getChatEtag(chaId, chatId)
 }
 
 export function setChatServerEtag(chaId: string, chatId: string, etag: string): void {
-  forageStorage.realStorage.setChatEtag(chaId, chatId, etag)
+  forageStorage.setChatEtag(chaId, chatId, etag)
 }
 
 export function isHydrating(chaId: string, chatId: string): boolean {

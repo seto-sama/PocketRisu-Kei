@@ -9,7 +9,7 @@ import SystemBackup from './SystemBackup.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({
   forageStorage: {
-    realStorage: { authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init) },
+    authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init),
     listServerBackups: vi.fn().mockResolvedValue(undefined),
     saveServerBackup: vi.fn(),
     restoreServerBackup: vi.fn(),

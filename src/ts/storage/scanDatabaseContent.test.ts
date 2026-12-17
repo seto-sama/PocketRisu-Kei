@@ -7,9 +7,7 @@ const { database, scanServer } = vi.hoisted(() => ({
   scanServer: vi.fn(),
 }))
 vi.mock('./database.svelte', () => ({ getDatabase: () => database }))
-vi.mock('./autoStorage', () => ({
-  forageStorage: { Init: vi.fn(), realStorage: { scanContentReferences: scanServer } },
-}))
+vi.mock('./client', () => ({ forageStorage: { scanContentReferences: scanServer } }))
 beforeEach(() => {
   database.characters = []
   scanServer.mockReset()
