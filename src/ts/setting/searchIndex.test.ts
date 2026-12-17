@@ -17,7 +17,7 @@ describe('settings search', () => {
   })
 
   it('indexes declarative setting keywords with their tab target', () => {
-    const result = searchSettings('regenerate', { db: DBState.db }).find(entry => entry.itemId === 'acc.confirmReroll')
+    const result = searchSettings('regenerate', DBState.db).find(entry => entry.itemId === 'acc.confirmReroll')
     expect(result).toMatchObject({
       page: settingsPages.accessibility,
       subTab: 0,

@@ -3,7 +3,8 @@ import { languageEnglish } from 'src/lang/en'
 import { openSettings } from '../routing'
 import { settingsMenu } from '../stores.svelte'
 import { settingsPages, type SettingsPage } from './settingsMap'
-import type { SettingContext, SettingMeta } from './types'
+import type { Database } from '../storage/database.svelte'
+import type { SettingMeta } from './types'
 import { checkCondition, getLabel } from './utils'
 
 export interface SettingSearchResult {
@@ -18,6 +19,7 @@ export interface SettingSearchResult {
 }
 interface MappedItem {
   item: SettingMeta
+  target?: (db: Database) => object | undefined
   page: SettingsPage
   subTab: number
   path: string[]
@@ -30,8 +32,8 @@ function mappedItems(): MappedItem[] {
     (page.tabs ?? []).flatMap((tab, subTab) => {
       const path = [page.label(), tab.label()]
       return [
-        ...(tab.sections ?? []).flatMap(({ title, items }) =>
-          items.map(item => ({ item, page, subTab, path: title ? [...path, title()] : path })),
+        ...(tab.sections ?? []).flatMap(({ title, target, items }) =>
+          items.map(item => ({ item, target, page, subTab, path: title ? [...path, title()] : path })),
         ),
         ...(tab.rows ?? []).map(item => ({ item, page, subTab, path })),
       ]
@@ -43,7 +45,7 @@ function rankMatch(query: string, labels: string[], keywords: string[] = [], hel
   return [labels, keywords, helps].findIndex(texts => texts.some(text => text.toLowerCase().includes(query)))
 }
 
-export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSearchResult[] {
+export function searchSettings(rawQuery: string, db: Database): SettingSearchResult[] {
   const query = rawQuery.trim().toLowerCase()
   if (!query) return []
   const results: SettingSearchResult[] = []
@@ -64,9 +66,9 @@ export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSe
       )
     })
   }
-  for (const { item, page, subTab, path } of mappedItems()) {
+  for (const { item, target, page, subTab, path } of mappedItems()) {
     const label = getLabel(item)
-    if (!label || !checkCondition(item, ctx)) continue
+    if (!label || !checkCondition(item, { db, target: target?.(db) })) continue
     const help = item.helpKey && language.help[item.helpKey]
     add(
       { key: item.id, label, location: path.join(' · '), help, page, subTab, itemId: item.id },
@@ -95,7 +97,8 @@ export function openSetting({ page, subTab, itemId }: Pick<SettingSearchResult, 
 function scrollToSettingAnchor(itemId: string, attempt = 0): void {
   if (typeof document === 'undefined') return
   const escaped = globalThis.CSS?.escape ? CSS.escape(itemId) : itemId.replace(/["\\]/g, '\\$&')
-  const element = document.querySelector<HTMLElement>(`[data-setting-id="${escaped}"]`)
+  // Quick settings can show the same setting in the sidebar behind the settings window.
+  const element = document.querySelector<HTMLElement>(`.rs-setting-cont [data-setting-id="${escaped}"]`)
   if (element) {
     element.scrollIntoView({ block: 'center' })
     // Reading layout between the two restarts the glow when the same setting is opened again.

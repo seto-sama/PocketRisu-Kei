@@ -1,5 +1,6 @@
 import { language } from 'src/lang'
 import { SettingsRoute, type SettingsRouteValue } from '../routing'
+import type { Database } from '../storage/database.svelte'
 import type { SettingsSubmenuKey } from '../stores.svelte'
 import type { SettingItem, SettingMeta } from './types'
 import {
@@ -45,10 +46,13 @@ import {
   promptPresetParameterItems,
   promptPresetProcessingItems,
 } from './promptPresetSettingsData.svelte'
+import { ttsGeneralItems, ttsPresetItems, ttsPresetSettings } from './ttsSettingsData'
 
 export interface SettingsSection {
   title?: () => string
   warning?: () => string
+  // What the items bind to, when not the database root.
+  target?: (db: Database) => object | undefined
   // Items without a type get their control from the page.
   items: (SettingItem | SettingMeta)[]
 }
@@ -127,7 +131,14 @@ export const settingsPages = {
     menuKey: 'otherBots',
     tabs: [
       { label: () => language.longTermMemory, keywords: ['memory', 'hypa', 'embedding', '장기 기억', '메모리'] },
-      { label: () => 'TTS', keywords: ['tts', 'voice', 'speech', '음성', '보이스'] },
+      {
+        label: () => 'TTS',
+        keywords: ['tts', 'voice', 'speech', '음성', '보이스', 'fish audio', 'elevenlabs', 'gpt-sovits', 'voicevox'],
+        sections: [
+          { title: () => 'TTS', items: ttsGeneralItems },
+          { title: () => language.ttsSettings, target: ttsPresetSettings, items: ttsPresetItems },
+        ],
+      },
       { label: () => language.imageGeneration, keywords: ['image generation', 'stable diffusion', '이미지 생성'] },
       {
         label: () => language.imageSettings.imageReference,

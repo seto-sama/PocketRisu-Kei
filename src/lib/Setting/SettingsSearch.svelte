@@ -5,15 +5,13 @@
   import Dialog from '../UI/components/Dialog.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { openSetting, searchSettings, type SettingSearchResult } from 'src/ts/setting/searchIndex'
-  import type { SettingContext } from 'src/ts/setting/types'
 
   interface Props {
     open?: boolean
   }
   let { open = $bindable(false) }: Props = $props()
   let query = $state('')
-  let ctx: SettingContext = $derived({ db: DBState.db })
-  let results = $derived(searchSettings(query, ctx))
+  let results = $derived(searchSettings(query, DBState.db))
   $effect(() => {
     if (open) query = ''
   })
