@@ -51,7 +51,7 @@
 </script>
 
 <SettingLayout variant="section" title={language.modelPresetGroupRegistry} first>
-  <SettingRenderer items={modelPresetRegistryOptionsItems} layout="row" />
+  <SettingRenderer items={modelPresetRegistryOptionsItems} />
 </SettingLayout>
 
 <SettingLayout variant="section" title={language.modelPresetBindingGroup}>
@@ -69,7 +69,7 @@
     </div>
     <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.sub} />
   </div>
-  <SettingRenderer items={modelPresetBindingItems} target={defaultBinding} layout="row" hideFirstDivider={false} />
+  <SettingRenderer items={modelPresetBindingItems} target={defaultBinding} hideFirstDivider={false} />
   {#if defaultBinding.separateAux}
     {#each [{ label: language.axModelMemory, key: 'memory' as const }, { label: language.axModelTranslate, key: 'translate' as const }, { label: language.axModelOther, key: 'otherAx' as const }] as aux (aux.key)}
       <div class="flex items-center justify-between gap-3 py-3 pl-4 border-t border-darkborderc">
@@ -91,5 +91,5 @@
 </SettingLayout>
 
 <SettingLayout variant="section" title={language.modelPresetGroupOther}>
-  <SettingRenderer items={modelPresetOtherOptionsItems} layout="row" />
+  <SettingRenderer items={modelPresetOtherOptionsItems} />
 </SettingLayout>

@@ -6,15 +6,18 @@
   import Alert from '../../UI/components/Alert.svelte'
   import Dialog from '../../UI/components/Dialog.svelte'
   import Input from '../../UI/components/Input.svelte'
+  import NumberInput from '../../UI/components/NumberInput.svelte'
+  import Switch from '../../UI/components/Switch.svelte'
   import ServerBackupList from 'src/lib/Setting/ServerBackupList.svelte'
-  import SettingItemRow from 'src/lib/Setting/Wrappers/SettingItemRow.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import SettingRenderer from 'src/lib/Setting/SettingRenderer.svelte'
   import IconButton from '../../UI/components/IconButton.svelte'
   import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'
   import InlineRenameAction from '../../UI/components/InlineRenameAction.svelte'
   import BackupNoteEditor from 'src/lib/Setting/BackupNoteEditor.svelte'
-  import type { SettingItem } from 'src/ts/setting/types'
+  import { backupActions, backupScheduleItems } from 'src/ts/setting/backupSettingsData'
+  import type { SettingMeta } from 'src/ts/setting/types'
+  import { getLabel } from 'src/ts/setting/utils'
   import {
     CameraIcon,
     SaveIcon,
@@ -92,83 +95,7 @@
   let scheduleEnabled = $state(lastBackupSettings.schedule?.enabled ?? false)
   let scheduleServerDays = $state(lastBackupSettings.schedule?.serverDays ?? 0)
   let scheduleSnapshotDays = $state(lastBackupSettings.schedule?.snapshotDays ?? 0)
-  const backupScheduleTarget = {
-    get bootReminder() {
-      return bootReminder
-    },
-    set bootReminder(value: boolean) {
-      bootReminder = value
-      void saveBootReminder(value)
-    },
-    get enabled() {
-      return scheduleEnabled
-    },
-    set enabled(value: boolean) {
-      setScheduleEnabled(value)
-    },
-    get serverDays() {
-      return scheduleServerDays
-    },
-    set serverDays(value: number) {
-      scheduleServerDays = value
-    },
-    get snapshotDays() {
-      return scheduleSnapshotDays
-    },
-    set snapshotDays(value: number) {
-      scheduleSnapshotDays = value
-    },
-  }
-  const scheduleServerItem: SettingItem = {
-    id: 'backup.schedule.server',
-    type: 'number',
-    fallbackLabel: language.backupScheduleServer,
-    bindPath: 'serverDays',
-    condition: () => scheduleEnabled,
-    options: {
-      min: 0,
-      max: 365,
-      suffix: language.backupScheduleDaysSuffix,
-      disabled: () => !settingsReady || scheduleSaving,
-      onCommit: value => saveBackupSchedule({ serverDays: value }),
-    },
-  }
-  const scheduleSnapshotItem: SettingItem = {
-    id: 'backup.schedule.snapshot',
-    type: 'number',
-    fallbackLabel: language.backupScheduleSnapshot,
-    bindPath: 'snapshotDays',
-    condition: () => scheduleEnabled,
-    options: {
-      min: 0,
-      max: 365,
-      suffix: language.backupScheduleDaysSuffix,
-      disabled: () => !settingsReady || scheduleSaving,
-      onCommit: value => saveBackupSchedule({ snapshotDays: value }),
-    },
-  }
-  const backupNowItem = {
-    id: 'backup.create.now',
-    type: 'button' as const,
-    fallbackLabel: language.backupCreateNow,
-  }
-  const bootReminderItem: SettingItem = {
-    id: 'backup.boot.reminder',
-    type: 'check' as const,
-    fallbackLabel: language.backupBootReminder,
-    helpKey: 'bootBackupReminder' as const,
-    bindPath: 'bootReminder',
-    options: { disabled: () => !settingsReady || scheduleSaving },
-  }
-  const scheduleToggleItem: SettingItem = {
-    id: 'backup.schedule.enabled',
-    type: 'check' as const,
-    fallbackLabel: language.backupScheduleEnabled,
-    helpKey: 'autoBackupSchedule' as const,
-    bindPath: 'enabled',
-    options: { disabled: () => !settingsReady || scheduleSaving },
-  }
-  const backupScheduleItems = [bootReminderItem, scheduleToggleItem, scheduleServerItem, scheduleSnapshotItem]
+  const settingsLocked = $derived(!settingsReady || scheduleSaving)
 
   // Check free space on the backup destination, which may be on another mount than save/.
   let diskFree = $state<number | null>(null)
@@ -409,6 +336,13 @@
   }
 
   async function saveBackupSchedule(next: Partial<BackupSchedule>) {
+    // Show the new value first, so a failed save visibly reverts it.
+    applySchedule({
+      enabled: scheduleEnabled,
+      serverDays: scheduleServerDays,
+      snapshotDays: scheduleSnapshotDays,
+      ...next,
+    })
     scheduleSaving = true
     try {
       await updateSettings({ schedule: next })
@@ -419,11 +353,6 @@
     } finally {
       scheduleSaving = false
     }
-  }
-
-  function setScheduleEnabled(next: boolean) {
-    scheduleEnabled = next
-    saveBackupSchedule({ enabled: next })
   }
 
   function openCreateNoteEditor(target: 'snapshot' | 'server') {
@@ -480,6 +409,37 @@
   })
 </script>
 
+{#snippet daysInput(days: number, save: (days: number) => void)}
+  <div class="flex items-center gap-2">
+    <NumberInput
+      className="w-24"
+      size="sm"
+      min={0}
+      max={365}
+      value={days}
+      disabled={settingsLocked}
+      onCommit={value => value !== undefined && save(value)}
+    />
+    <span class="text-subtext text-xs shrink-0">{language.backupScheduleDaysSuffix}</span>
+  </div>
+{/snippet}
+
+{#snippet action(item: SettingMeta, Icon: typeof SaveIcon, label: string, run: () => unknown, picksFile = false)}
+  <SettingLayout
+    variant="action"
+    title={getLabel(item)}
+    description={item.helpKey && language.help[item.helpKey]}
+    settingId={item.id}
+  >
+    {#snippet control()}
+      <Button variant="outline" size="sm" onclick={run} data-file-picker={picksFile || undefined}>
+        <Icon />
+        {label}
+      </Button>
+    {/snippet}
+  </SettingLayout>
+{/snippet}
+
 <SettingLayout variant="panel" className="mt-2">
   <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
     <div class="flex items-center gap-2 text-maintext">
@@ -506,31 +466,44 @@
   {/if}
 
   <div class="mb-3 [&>*:first-child]:border-t-0">
-    <SettingItemRow item={backupNowItem}>
-      {#snippet control()}
-        <div class="flex items-center gap-2 flex-wrap justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            onclick={() => openCreateNoteEditor('snapshot')}
-            disabled={manualSnapshotSaving}
-          >
-            <CameraIcon />
-            {language.backupSnapshotShort}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onclick={() => openCreateNoteEditor('server')}
-            disabled={backupSaving || insufficientForBackup}
-          >
-            <SaveIcon />
-            {language.backupServer}
-          </Button>
-        </div>
+    <SettingRenderer items={backupScheduleItems} target={{ scheduleEnabled }}>
+      {#snippet control(id)}
+        {#if id === 'backup.now'}
+          <div class="flex items-center gap-2 flex-wrap justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onclick={() => openCreateNoteEditor('snapshot')}
+              disabled={manualSnapshotSaving}
+            >
+              <CameraIcon />
+              {language.backupSnapshotShort}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onclick={() => openCreateNoteEditor('server')}
+              disabled={backupSaving || insufficientForBackup}
+            >
+              <SaveIcon />
+              {language.backupServer}
+            </Button>
+          </div>
+        {:else if id === 'backup.bootReminder'}
+          <Switch bind:checked={bootReminder} disabled={settingsLocked} onCheckedChange={saveBootReminder} />
+        {:else if id === 'backup.schedule'}
+          <Switch
+            bind:checked={scheduleEnabled}
+            disabled={settingsLocked}
+            onCheckedChange={enabled => saveBackupSchedule({ enabled })}
+          />
+        {:else if id === 'backup.serverDays'}
+          {@render daysInput(scheduleServerDays, serverDays => saveBackupSchedule({ serverDays }))}
+        {:else}
+          {@render daysInput(scheduleSnapshotDays, snapshotDays => saveBackupSchedule({ snapshotDays }))}
+        {/if}
       {/snippet}
-    </SettingItemRow>
-    <SettingRenderer items={backupScheduleItems} target={backupScheduleTarget} layout="row" hideFirstDivider={false} />
+    </SettingRenderer>
     {#if settingsError}
       <Alert variant="destructive" className="mt-2">
         {#snippet icon()}<TriangleAlertIcon />{/snippet}
@@ -680,38 +653,14 @@
   <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupLocalDesc}</p>
 
   <div class="flex flex-col gap-3">
-    <SettingLayout
-      variant="action"
-      title={language.backupLocalDownload}
-      description={language.help.backupLocalDownloadDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={downloadLocal}>
-          <DownloadIcon />
-          {language.backupLocalDownload}
-        </Button>
-      {/snippet}
-    </SettingLayout>
-    <SettingLayout
-      variant="action"
-      title={language.savePartialLocalBackup}
-      description={language.help.migrationPartialBackupDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={SavePartialLocalBackup}>
-          <DownloadIcon />
-          {language.backupLocalPartialDownload}
-        </Button>
-      {/snippet}
-    </SettingLayout>
-    <SettingLayout variant="action" title={language.loadBackupLocal} description={language.help.backupLocalRestoreDesc}>
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={LoadLocalBackup} data-file-picker>
-          <UploadIcon />
-          {language.loadBackupLocal}
-        </Button>
-      {/snippet}
-    </SettingLayout>
+    {@render action(backupActions.download, DownloadIcon, language.backupLocalDownload, downloadLocal)}
+    {@render action(
+      backupActions.partialDownload,
+      DownloadIcon,
+      language.backupLocalPartialDownload,
+      SavePartialLocalBackup,
+    )}
+    {@render action(backupActions.restore, UploadIcon, language.loadBackupLocal, LoadLocalBackup, true)}
   </div>
 </SettingLayout>
 
@@ -723,54 +672,21 @@
   <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.migrationDesc}</p>
 
   <div class="flex flex-col gap-3">
-    <SettingLayout
-      variant="action"
-      title={language.backupSettingsOnly}
-      description={language.help.backupSettingsOnlyDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={SaveSettingsOnlyBackup}>
-          <SettingsIcon />
-          {language.backupSettingsOnly}
-        </Button>
-      {/snippet}
-    </SettingLayout>
-    <SettingLayout
-      variant="action"
-      title={language.saveBackupForUpstream}
-      description={language.help.migrationUpstreamExportDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={downloadUpstreamLocal}>
-          <DownloadIcon />
-          {language.migrationCompatBackupExportButton}
-        </Button>
-      {/snippet}
-    </SettingLayout>
-    <SettingLayout
-      variant="action"
-      title={language.migrationLoadUpstreamBackup}
-      description={language.help.migrationUpstreamRestoreDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={LoadLocalBackup} data-file-picker>
-          <UploadIcon />
-          {language.migrationCompatBackupImportButton}
-        </Button>
-      {/snippet}
-    </SettingLayout>
-    <SettingLayout
-      variant="action"
-      title={language.exportAsDataset}
-      description={language.help.migrationDatasetExportDesc}
-    >
-      {#snippet control()}
-        <Button variant="outline" size="sm" onclick={exportAsDataset}>
-          <DownloadIcon />
-          {language.migrationDatasetExportButton}
-        </Button>
-      {/snippet}
-    </SettingLayout>
+    {@render action(backupActions.settingsOnly, SettingsIcon, language.backupSettingsOnly, SaveSettingsOnlyBackup)}
+    {@render action(
+      backupActions.upstreamExport,
+      DownloadIcon,
+      language.migrationCompatBackupExportButton,
+      downloadUpstreamLocal,
+    )}
+    {@render action(
+      backupActions.upstreamRestore,
+      UploadIcon,
+      language.migrationCompatBackupImportButton,
+      LoadLocalBackup,
+      true,
+    )}
+    {@render action(backupActions.dataset, DownloadIcon, language.migrationDatasetExportButton, exportAsDataset)}
   </div>
 </SettingLayout>
 

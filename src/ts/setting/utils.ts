@@ -3,9 +3,23 @@ import type { SettingItem, SettingContext, SettingMeta } from './types'
 import { DBState } from '../stores.svelte'
 import { language } from 'src/lang'
 
-export function getLabel(item: SettingMeta, texts: object = language): string {
-  const label: unknown = item.labelKey?.split('.').reduce((value, key) => value?.[key], texts)
-  return typeof label === 'string' && label ? label : (item.fallbackLabel ?? '')
+export function getLabel(
+  item: { labelKey?: string; label?: string | (() => string) },
+  texts: object = language,
+): string {
+  const text: unknown = item.labelKey?.split('.').reduce((value, key) => value?.[key], texts)
+  return typeof text === 'string' && text ? text : (resolveText(item.label) ?? '')
+}
+
+export function resolveText(text: string | (() => string) | undefined): string | undefined {
+  return typeof text === 'function' ? text() : text
+}
+
+// Stored in place of a number the user switched off.
+export const DISABLED_NUMBER = -1000
+
+export function enabledNumber({ options }: SettingItem): number {
+  return Number(options?.defaultValue ?? options?.min ?? 0)
 }
 
 export function getSettingValue(item: SettingItem, ctx: SettingContext): unknown {
@@ -53,9 +67,4 @@ export function commitSettingValue(item: SettingItem, value: unknown, ctx: Setti
   untrack(() => {
     if (value !== getSettingValue(item, ctx)) setSettingValue(item, value, ctx)
   })
-}
-
-export function isSettingDisabled({ options }: SettingItem, ctx: SettingContext) {
-  const disabled = options?.disabled
-  return typeof disabled === 'function' ? disabled(ctx) : !!disabled
 }

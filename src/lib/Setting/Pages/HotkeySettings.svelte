@@ -147,7 +147,7 @@
 
   {#if settingsMenu.hotkey === 0}
     <SettingLayout variant="section" title={language.hotkeyChatInput} first>
-      <SettingRenderer items={hotkeyChatScreenItems} layout="row" />
+      <SettingRenderer items={hotkeyChatScreenItems} />
       {@render hotkeyRows(chatInputHotkeys, false)}
     </SettingLayout>
     <SettingLayout variant="section" title={language.hotkeyToolbar}>

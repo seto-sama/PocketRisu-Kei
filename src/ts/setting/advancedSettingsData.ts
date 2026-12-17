@@ -12,7 +12,7 @@ import { GENERATION_COUNT_MAX, GENERATION_COUNT_MIN } from '../process/automatic
 import { OUTPUT_REPETITION_MAX, OUTPUT_REPETITION_MIN } from '../process/request/repetitionDetector'
 const setting = settingGroup('adv')
 export const advancedLorebookItems: SettingItem[] = [
-  setting('number', 'loreBookDepth', { id: 'adv.lbDepth', options: { min: 0, max: 20 }, classes: 'mt-4' }),
+  setting('number', 'loreBookDepth', { id: 'adv.lbDepth', options: { min: 0, max: 20 } }),
   setting('number', 'loreBookToken', { id: 'adv.lbToken', options: { min: 0 } }),
   setting('check', 'disableGlobalLorebookRecursiveScanning', { id: 'adv.disableLbRecursive' }),
   setting('check', 'localActivationInGlobalLorebook', { id: 'adv.localActivationInCharacterLorebook' }),
@@ -50,7 +50,7 @@ export const advancedRequestItems: SettingItem[] = [
     },
   },
   { id: 'adv.sayNothing', type: 'check', labelKey: 'sayNothing', bindKey: 'useSayNothing', helpKey: 'sayNothing' },
-  setting('check', 'automaticCachePoint', { id: 'adv.exp.cachePoint', showExperimental: true }),
+  setting('check', 'automaticCachePoint', { id: 'adv.exp.cachePoint' }),
   setting('check', 'rememberToolUsage', { id: 'adv.toolUsage' }),
   setting('check', 'simplifiedToolUse', { id: 'adv.simpleTool' }),
   {

@@ -33,7 +33,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topK',
     type: 'slider',
-    fallbackLabel: 'Top K',
+    label: () => 'Top K',
     helpKey: 'topK',
     bindKey: 'top_k',
     options: { min: 0, max: 100, step: 1, disableable: true, defaultValue: 0 },
@@ -42,7 +42,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topP',
     type: 'slider',
-    fallbackLabel: 'Top P',
+    label: () => 'Top P',
     helpKey: 'topP',
     bindKey: 'top_p',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 1 },
@@ -51,7 +51,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.minP',
     type: 'slider',
-    fallbackLabel: 'Min P',
+    label: () => 'Min P',
     helpKey: 'minP',
     bindKey: 'min_p',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 0 },
@@ -60,7 +60,7 @@ export const promptPresetParameterItems: SettingItem[] = [
   {
     id: 'promptPreset.params.topA',
     type: 'slider',
-    fallbackLabel: 'Top A',
+    label: () => 'Top A',
     helpKey: 'topA',
     bindKey: 'top_a',
     options: { min: 0, max: 1, step: 0.01, fixed: 2, disableable: true, defaultValue: 0 },
@@ -70,7 +70,7 @@ export const promptPresetParameterItems: SettingItem[] = [
     id: 'promptPreset.params.repetitionPenalty',
     type: 'slider',
     labelKey: 'modelPresetRepetitionPenalty',
-    fallbackLabel: 'Repetition penalty',
+    label: () => 'Repetition penalty',
     helpKey: 'repetitionPenalty',
     bindKey: 'repetition_penalty',
     options: { min: 0, max: 2, step: 0.01, fixed: 2, disableable: true, defaultValue: 1 },

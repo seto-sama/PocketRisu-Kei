@@ -11,6 +11,7 @@
     variant,
     title,
     description,
+    settingId,
     first = false,
     stacked = false,
     framed = false,
@@ -43,6 +44,7 @@
     variant: 'section' | 'row' | 'panel' | 'action' | 'search' | 'filter' | 'status' | 'list' | 'item'
     title?: string
     description?: string
+    settingId?: string
     first?: boolean
     stacked?: boolean
     framed?: boolean
@@ -214,6 +216,7 @@
 {:else if variant === 'action'}
   <div
     class="flex items-center justify-between gap-3 p-3 border border-darkborderc/50 rounded-md bg-lightbg/50 {className}"
+    data-setting-id={settingId}
   >
     <div class="flex flex-col min-w-0 flex-1">
       <span class="text-maintext text-sm font-medium">{title}</span>

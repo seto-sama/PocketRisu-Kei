@@ -3,7 +3,7 @@ import type { SettingItem } from './types'
 
 const setting = settingGroup('inlay')
 export const inlayImageSettingsItems: SettingItem[] = [
-  setting('check', 'inlayImageCompression', { id: 'inlay.compression', classes: 'mt-4' }),
+  setting('check', 'inlayImageCompression', { id: 'inlay.compression' }),
   setting('select', 'inlayImageSize', {
     id: 'inlay.size',
     condition: ({ db }) => db.inlayImageCompression,

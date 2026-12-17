@@ -66,7 +66,7 @@
     <SettingLayout variant="section" title={language.basicInfo} first>
       <div class="[&>*:first-child]:border-t-0">
         {#if activePreset}
-          <SettingRenderer items={basicInfoItems} layout="row" target={activePreset} />
+          <SettingRenderer items={basicInfoItems} target={activePreset} />
         {/if}
         <SettingLayout variant="row" title={language.icon}>
           {#snippet control()}
@@ -101,7 +101,7 @@
       </div>
     </SettingLayout>
     <SettingLayout variant="section" title={language.parameters}>
-      <SettingRenderer items={promptPresetParameterItems} layout="row" />
+      <SettingRenderer items={promptPresetParameterItems} />
     </SettingLayout>
   {:else if settingsMenu.promptPreset === 1}
     <PromptSettings />

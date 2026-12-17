@@ -13,7 +13,6 @@ import { invalidateDisplay } from '../stores.svelte'
 const setting = settingGroup('display')
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
   setting('select', 'theme', {
-    classes: 'mt-4',
     options: {
       selectOptions: [
         { value: '', label: `${PRODUCT_BASE_NAME} Standard` },
@@ -149,7 +148,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
     labelKey: 'UISize',
     helpKey: 'UISize',
     bindKey: 'zoomsize',
-    classes: 'mt-4',
     options: { min: 50, max: 200 },
     keywords: ['ui', 'size', 'zoom'],
   },
@@ -323,7 +321,6 @@ export const displayOtherQuoteItems: SettingItem[] = [
       db.customQuotesData[0] = value
     },
     onChange: invalidateDisplay,
-    classes: 'mt-4',
     keywords: ['quote', 'double', 'leading'],
   },
   {

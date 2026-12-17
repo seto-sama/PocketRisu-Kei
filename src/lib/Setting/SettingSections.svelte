@@ -13,6 +13,6 @@
 {#each sections as section, index (section.items)}
   <SettingLayout variant="section" title={section.title?.()} first={index === 0} embedded={!section.title}>
     {#if section.warning}<span class="mb-2 text-xs text-danger">{section.warning()}</span>{/if}
-    <SettingRenderer items={section.items} layout="row" />
+    <SettingRenderer items={section.items} />
   </SettingLayout>
 {/each}

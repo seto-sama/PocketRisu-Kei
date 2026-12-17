@@ -21,5 +21,5 @@
 </script>
 
 <MiniSettingsPopup {trigger}>
-  <SettingNumber item={retentionSetting} ctx={{ db: DBState.db, layout: 'row' }} />
+  <SettingNumber item={retentionSetting} ctx={{ db: DBState.db }} />
 </MiniSettingsPopup>

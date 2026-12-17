@@ -1,47 +1,34 @@
 <script lang="ts">
-  import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+  import type { Snippet } from 'svelte'
+  import type { SettingItem, SettingContext, SettingMeta } from 'src/ts/setting/types'
   import { DBState } from 'src/ts/stores.svelte'
   import { settingRegistry } from 'src/ts/setting/settingRegistry'
   import { checkCondition } from 'src/ts/setting/utils'
+  import SettingItemRow from './Wrappers/SettingItemRow.svelte'
 
   interface Props {
-    items: SettingItem[]
+    items: (SettingItem | SettingMeta)[]
     target?: object
-    layout?: 'stacked' | 'row' | 'block'
     hideFirstDivider?: boolean
     compact?: boolean
+    // Draws the controls of items without a type.
+    control?: Snippet<[id: string]>
   }
-  let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props()
-  let ctx: SettingContext = $derived({
-    db: DBState.db,
-    target,
-    layout,
-    compact,
-  })
+  let { items, target, hideFirstDivider = true, compact = false, control: pageControl }: Props = $props()
+  let ctx: SettingContext = $derived({ db: DBState.db, target, compact })
 </script>
 
-{#snippet itemList()}
+<div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : undefined}>
   {#each items as item (item.id)}
     {#if checkCondition(item, ctx)}
-      {const Component = $derived(settingRegistry[item.type])}
-      {#if Component}
+      {#if 'type' in item}
+        {const Component = $derived(settingRegistry[item.type])}
         <Component {item} {ctx} />
       {:else}
-        <div class="text-danger text-xs mt-2">Unknown setting type: {item.type}</div>
+        <SettingItemRow {item} {ctx}>
+          {#snippet control()}{@render pageControl?.(item.id)}{/snippet}
+        </SettingItemRow>
       {/if}
     {/if}
   {/each}
-{/snippet}
-
-{#if layout === 'row'}
-  <!-- Custom items lack borders, so row dividers come from the following setting. -->
-  <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
-    {@render itemList()}
-  </div>
-{:else if layout === 'block'}
-  <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
-    {@render itemList()}
-  </div>
-{:else}
-  {@render itemList()}
-{/if}
+</div>

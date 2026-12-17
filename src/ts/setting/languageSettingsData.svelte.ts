@@ -111,29 +111,23 @@ export const translationBehaviorItems: SettingItem[] = [
     labelKey: 'autoTranslation',
     bindKey: 'autoTranslate',
     helpKey: 'autoTranslation',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator,
   },
   setting('check', 'autoTranslateLastOutputOnly', {
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.autoTranslate,
   }),
   setting('check', 'autoTranslateCachedOnly', {
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.autoTranslate,
   }),
   setting('check', 'htmlTranslation', {
     id: 'lang.bergamotHtml',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'bergamot',
   }),
   setting('check', 'translateBeforeHTMLFormatting', {
     id: 'lang.translateBeforeHTML',
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
   }),
   setting('check', 'combineTranslation', {
-    classes: 'mt-2',
     condition: ctx =>
       !!ctx.db.translator &&
       (ctx.db.translatorType === 'google' || (ctx.db.translatorType === 'bergamot' && !ctx.db.htmlTranslation)),
@@ -144,8 +138,6 @@ export const translationBehaviorItems: SettingItem[] = [
     labelKey: 'useExperimentalGoogleTranslator',
     bindKey: 'useExperimentalGoogleTranslator',
     helpKey: 'unrecommendedNewGoogleTrans',
-    helpUnrecommended: true,
-    classes: 'mt-2',
     condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'google',
   },
 ]

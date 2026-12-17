@@ -16,6 +16,7 @@ import {
   advancedLorebookItems,
   advancedRequestItems,
 } from './advancedSettingsData'
+import { backupActions, backupScheduleItems } from './backupSettingsData'
 import {
   displayOtherChatItems,
   displayOtherHomeItems,
@@ -48,14 +49,15 @@ import {
 export interface SettingsSection {
   title?: () => string
   warning?: () => string
-  items: SettingItem[]
+  // Items without a type get their control from the page.
+  items: (SettingItem | SettingMeta)[]
 }
 export interface SettingsTab {
   label: () => string
   // Only tabs with keywords are search results themselves; "Others" or "Settings" would be noise.
   keywords?: string[]
   sections?: SettingsSection[]
-  // Rows whose controls are written in the page.
+  // Settings the page lays out itself.
   rows?: SettingMeta[]
 }
 export interface SettingsPage {
@@ -287,14 +289,8 @@ export const settingsPages = {
       {
         label: () => language.systemBackups,
         keywords: ['backup', 'restore', 'export', '백업', '복원', '내보내기'],
-        rows: [
-          {
-            id: 'backup.settingsOnly',
-            labelKey: 'backupSettingsOnly',
-            helpKey: 'backupSettingsOnlyDesc',
-            keywords: ['settings export', 'settings backup', '설정 내보내기', '설정 백업'],
-          },
-        ],
+        sections: [{ title: () => language.backupCreateSection, items: backupScheduleItems }],
+        rows: Object.values(backupActions),
       },
       { label: () => language.pluginStorageTab, keywords: ['plugin storage', '플러그인 저장소'] },
     ],

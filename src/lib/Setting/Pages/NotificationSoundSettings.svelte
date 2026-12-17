@@ -27,5 +27,5 @@
 </SettingLayout>
 
 <SettingLayout variant="section" title={language.groupVolume}>
-  <SettingRenderer items={soundVolumeItems} layout="row" />
+  <SettingRenderer items={soundVolumeItems} />
 </SettingLayout>

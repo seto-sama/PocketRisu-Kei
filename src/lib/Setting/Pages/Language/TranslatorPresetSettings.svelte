@@ -39,7 +39,7 @@
 </div>
 
 {#if activePreset}
-  <SettingRenderer items={activePresetItems} target={activePreset} layout="row" hideFirstDivider={false} />
+  <SettingRenderer items={activePresetItems} target={activePreset} hideFirstDivider={false} />
 {/if}
 
 <TranslatorPresetPicker bind:open={pickerOpen} />
