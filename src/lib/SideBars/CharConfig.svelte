@@ -88,13 +88,19 @@
       placeholder={language.characterName}
       bind:value={DBState.db.characters[selIdState.selId].name}
     />
-    <span class="text-maintext flex min-h-7 items-center">{language.nickname}<Help key="nickname" /></span>
+    <span class="text-maintext flex min-h-7 items-center">
+      {language.nickname}<Help key="nickname" name={language.nickname} />
+    </span>
     <Input className="mt-2 mb-4" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].nickname} />
-    <span class="text-maintext flex min-h-7 items-center">{language.description}<Help key="charDesc" /></span>
+    <span class="text-maintext flex min-h-7 items-center">
+      {language.description}<Help key="charDesc" name={language.description} />
+    </span>
     <Textarea margin="both" bind:value={(DBState.db.characters[selIdState.selId] as character).desc}></Textarea>
     <TokenCount value={(DBState.db.characters[selIdState.selId] as character).desc} className="mb-4" />
   {/if}
-  <span class="text-maintext flex min-h-7 items-center">{language.authorNote}<Help key="chatNote" /></span>
+  <span class="text-maintext flex min-h-7 items-center">
+    {language.authorNote}<Help key="chatNote" name={language.authorNote} />
+  </span>
   <Textarea
     margin="both"
     bind:value={
@@ -108,7 +114,7 @@
   />
   {#if licensed !== 'private'}
     <span class="text-maintext flex min-h-7 items-center">
-      {language.firstMessage}<Help key="charFirstMessage" />
+      {language.firstMessage}<Help key="charFirstMessage" name={language.firstMessage} />
     </span>
     <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].firstMessage}></Textarea>
     <TokenCount value={DBState.db.characters[selIdState.selId].firstMessage} className="mb-4" />
@@ -329,13 +335,13 @@
       />
     {:else if viewSubMenu === 'settings'}
       <span class="text-maintext flex min-h-7 items-center">
-        {language.replaceGlobalNote}<Help key="replaceGlobalNote" />
+        {language.replaceGlobalNote}<Help key="replaceGlobalNote" name={language.replaceGlobalNote} />
       </span>
       <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].replaceGlobalNote}></Textarea>
 
       {#if DBState.db.characters[selIdState.selId].prebuiltAssetCommand}
         <span class="mt-4 text-maintext flex min-h-7 items-center">
-          {language.assetPrompt}<Help key="assetPrompt" />
+          {language.assetPrompt}<Help key="assetPrompt" name={language.assetPrompt} />
         </span>
         <Textarea
           margin="both"
@@ -368,12 +374,14 @@
 {:else if uiState.charConfigSubMenu === 4}
   {#if DBState.db.characters[selIdState.selId].type === 'character'}
     <span class="text-maintext flex min-h-7 items-center">
-      {language.backgroundHTML}<Help key="backgroundHTML" />
+      {language.backgroundHTML}<Help key="backgroundHTML" name={language.backgroundHTML} />
     </span>
     <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].backgroundHTML}></Textarea>
 
     <div class="mt-2 text-maintext">
-      <span class="flex min-h-7 items-center">{language.regexScript}<Help key="regexScript" /></span>
+      <span class="flex min-h-7 items-center">
+        {language.regexScript}<Help key="regexScript" name={language.regexScript} />
+      </span>
       <RegexList bind:value={DBState.db.characters[selIdState.selId].customscript} actionIconSize="default" />
       <ActionBar mode="footer">
         <IconButtonGroup>
@@ -421,7 +429,7 @@
     >
       {#snippet header()}
         <span class="text-maintext flex min-h-7 items-center">
-          {language.triggerScript}<Help key="triggerScript" />
+          {language.triggerScript}<Help key="triggerScript" name={language.triggerScript} />
         </span>
       {/snippet}
     </TriggerList>
@@ -451,7 +459,7 @@
   />
 
   <div class="flex min-h-7 w-full items-center justify-between text-maintext">
-    <span>{language.creatorNotes}<Help key="creatorQuotes" /></span>
+    <span>{language.creatorNotes}<Help key="creatorQuotes" name={language.creatorNotes} /></span>
     <IconButton
       title={language.add}
       onclick={() => {
@@ -556,16 +564,21 @@
     </div>
   {/if}
 {:else if uiState.charConfigSubMenu === 2}
-  <span class="text-maintext flex min-h-7 items-center">{language.translatorNote}<Help key="translatorNote" /></span>
+  <span class="text-maintext flex min-h-7 items-center">
+    {language.translatorNote}<Help key="translatorNote" name={language.translatorNote} />
+  </span>
   <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].translatorNote}></Textarea>
 
   <span class="text-maintext mt-2 flex min-h-7 items-center">
-    {language.customPromptTemplateToggle}<Help key="customPromptTemplateToggle" />
+    {language.customPromptTemplateToggle}<Help
+      key="customPromptTemplateToggle"
+      name={language.customPromptTemplateToggle}
+    />
   </span>
   <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].customModuleToggle}></Textarea>
 
   <span class="text-maintext mt-2 flex min-h-7 items-center">
-    {language.defaultVariables}<Help key="defaultVariables" />
+    {language.defaultVariables}<Help key="defaultVariables" name={language.defaultVariables} />
   </span>
   <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].defaultVariables}></Textarea>
 
@@ -605,27 +618,27 @@
     <Accordion name={language.legacySettings} extras={legacySettingsHelp}>
       <div class="flex flex-col">
         <span class="mt-2 text-maintext flex min-h-7 items-center">
-          {language.systemPrompt}<Help key="systemPrompt" />
+          {language.systemPrompt}<Help key="systemPrompt" name={language.systemPrompt} />
         </span>
         <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].systemPrompt}></Textarea>
 
         <span class="mt-2 text-maintext flex min-h-7 items-center">
-          {language.additionalText}<Help key="additionalText" />
+          {language.additionalText}<Help key="additionalText" name={language.additionalText} />
         </span>
         <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].additionalText}></Textarea>
 
         <span class="mt-2 text-maintext flex min-h-7 items-center">
-          {language.personality}<Help key="personality" unrecommended />
+          {language.personality}<Help key="personality" name={language.personality} unrecommended />
         </span>
         <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].personality}></Textarea>
 
         <span class="mt-2 text-maintext flex min-h-7 items-center">
-          {language.scenario}<Help key="scenario" unrecommended />
+          {language.scenario}<Help key="scenario" name={language.scenario} unrecommended />
         </span>
         <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].scenario}></Textarea>
 
         <span class="mt-2 text-maintext flex min-h-7 items-center">
-          {language.exampleMessage}<Help key="exampleMessage" />
+          {language.exampleMessage}<Help key="exampleMessage" name={language.exampleMessage} />
         </span>
         <Textarea margin="both" bind:value={DBState.db.characters[selIdState.selId].exampleMessage}></Textarea>
 

@@ -57,8 +57,7 @@
   </SettingItemRow>
 {:else}
   <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
-    {getLabel(item)}
-    {#if item.helpKey}<Help key={item.helpKey} />{/if}
+    {getLabel(item)}{#if item.helpKey}<Help key={item.helpKey} name={getLabel(item)} />{/if}
   </span>
   <NumberInput
     className="mt-2"

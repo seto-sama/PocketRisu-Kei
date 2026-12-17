@@ -23,6 +23,7 @@
   import InlineEditableName from '../../UI/components/InlineEditableName.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
   import Textarea from '../../UI/components/Textarea.svelte'
+  import Tooltip from '../../UI/components/Tooltip.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import LoreBookList from './LoreBookList.svelte'
   import DisclosureList from '../../UI/components/DisclosureList.svelte'
@@ -186,24 +187,30 @@
 </script>
 
 {#snippet alwaysActiveAction()}
-  <IconButton
-    active={value.alwaysActive || value.selective}
-    aria-label={value.alwaysActive
-      ? language.alwaysActive
-      : value.selective
-        ? language.selective
-        : language.activationKeys}
-    onclick={toggleActivation}
-    {@attach contextAction(toggleSelective)}
-  >
-    {#if value.alwaysActive}
-      <SunIcon />
-    {:else if value.selective}
-      <MoonIcon />
-    {:else}
-      <LinkIcon />
-    {/if}
-  </IconButton>
+  <Tooltip disabled={value.mode === 'folder'}>
+    {#snippet trigger(props)}
+      <IconButton
+        {...props}
+        active={value.alwaysActive || value.selective}
+        aria-label={value.alwaysActive
+          ? language.alwaysActive
+          : value.selective
+            ? language.selective
+            : language.activationKeys}
+        onclick={toggleActivation}
+        {@attach contextAction(toggleSelective)}
+      >
+        {#if value.alwaysActive}
+          <SunIcon />
+        {:else if value.selective}
+          <MoonIcon />
+        {:else}
+          <LinkIcon />
+        {/if}
+      </IconButton>
+    {/snippet}
+    {language.help.loreActivationMode}
+  </Tooltip>
 {/snippet}
 
 {#snippet mobileActions()}
@@ -317,7 +324,8 @@
     <div class="border-0 outline-hidden w-full flex flex-col">
       <div data-disclosure-field>
         <div data-disclosure-label class="justify-between">
-          <span>{language.name}<Help key="loreName" /></span>
+          <span>{language.name}<Help key="loreName" name={language.name} /></span>
+          <!-- Sits under the activation mode icon, whose tooltip touch cannot open: long press switches modes. -->
           <Help key="loreActivationMode" name={language.activationKeys} />
         </div>
         <div data-disclosure-control><Input bind:value={value.comment} /></div>
@@ -325,20 +333,24 @@
 
       {#if !value.alwaysActive}
         <div data-disclosure-field>
-          <div data-disclosure-label>{language.activationKeys}<Help key="loreActivationKey" /></div>
+          <div data-disclosure-label>
+            {language.activationKeys}<Help key="loreActivationKey" name={language.activationKeys} />
+          </div>
           <div data-disclosure-control><Input bind:value={value.key} /></div>
         </div>
 
         {#if value.selective}
           <div data-disclosure-field>
-            <div data-disclosure-label>{language.SecondaryKeys}<Help key="loreSelective" /></div>
+            <div data-disclosure-label>
+              {language.SecondaryKeys}<Help key="loreSelective" name={language.SecondaryKeys} />
+            </div>
             <div data-disclosure-control><Input bind:value={value.secondkey} /></div>
           </div>
         {/if}
       {/if}
 
       <div data-disclosure-field>
-        <div data-disclosure-label>{language.insertOrder}<Help key="loreorder" /></div>
+        <div data-disclosure-label>{language.insertOrder}<Help key="loreorder" name={language.insertOrder} /></div>
         <div data-disclosure-control><NumberInput bind:value={value.insertorder} min={0} max={1000} /></div>
       </div>
 
@@ -364,7 +376,7 @@
           <div class="flex items-center justify-between">
             <span class="flex items-center text-sm text-maintext">
               {language.useRegexLorebook}
-              <Help key="useRegexLorebook" />
+              <Help key="useRegexLorebook" name={language.useRegexLorebook} />
             </span>
             <Switch
               checked={value.useRegex}

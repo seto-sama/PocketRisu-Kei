@@ -10,8 +10,7 @@
 
 {#if withSectionLabel}
   <span class="text-maintext {item.classes ?? 'mt-4'}">
-    {getLabel(item)}
-    {#if item.helpKey}<Help key={item.helpKey} />{/if}
+    {getLabel(item)}{#if item.helpKey}<Help key={item.helpKey} name={getLabel(item)} />{/if}
   </span>
   <Button className="mt-2" onclick={item.options?.onClick}>
     {buttonText}

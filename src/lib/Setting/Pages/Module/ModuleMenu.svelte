@@ -86,14 +86,23 @@
 />
 
 {#if submenu === 0}
-  <span class="mt-2 text-maintext flex min-h-7 items-center">{language.name}<Help key="moduleName" /></span>
+  <span class="mt-2 text-maintext flex min-h-7 items-center">
+    {language.name}<Help key="moduleName" name={language.name} />
+  </span>
   <Input commitMode="blur" bind:value={currentModule.name} className="mt-2 mb-4" />
-  <span class="text-maintext flex min-h-7 items-center">{language.description}<Help key="moduleDescription" /></span>
+  <span class="text-maintext flex min-h-7 items-center">
+    {language.description}<Help key="moduleDescription" name={language.description} />
+  </span>
   <Input commitMode="blur" bind:value={currentModule.description} className="mt-2 mb-4" />
-  <span class="text-maintext flex min-h-7 items-center">{language.namespace}<Help key="namespace" /></span>
+  <span class="text-maintext flex min-h-7 items-center">
+    {language.namespace}<Help key="namespace" name={language.namespace} />
+  </span>
   <Input commitMode="blur" bind:value={currentModule.namespace} className="mt-2 mb-4" />
   <span class="text-maintext flex min-h-7 items-center">
-    {language.customPromptTemplateToggle}<Help key="customPromptTemplateToggle" />
+    {language.customPromptTemplateToggle}<Help
+      key="customPromptTemplateToggle"
+      name={language.customPromptTemplateToggle}
+    />
   </span>
   <Textarea commitMode="debounce" margin="both" bind:value={currentModule.customModuleToggle} />
   <SettingsList spacing="none">
@@ -142,12 +151,14 @@
 
 {#if submenu === 2 && currentModule.regex}
   <span class="mt-2 text-maintext flex min-h-7 items-center">
-    {language.backgroundHTML}<Help key="backgroundHTML" />
+    {language.backgroundHTML}<Help key="backgroundHTML" name={language.backgroundHTML} />
   </span>
   <Textarea commitMode="debounce" margin="both" bind:value={currentModule.backgroundEmbedding} />
 
   <div class="mt-2 text-maintext">
-    <span class="flex min-h-7 items-center">{language.regexScript}<Help key="regexScript" /></span>
+    <span class="flex min-h-7 items-center">
+      {language.regexScript}<Help key="regexScript" name={language.regexScript} />
+    </span>
     <RegexList bind:value={currentModule.regex} actionIconSize="default" />
     <ActionBar mode="footer">
       <IconButtonGroup>
@@ -179,7 +190,7 @@
   <TriggerList bind:value={currentModule.trigger} lowLevelAble={currentModule.lowLevelAccess}>
     {#snippet header()}
       <span class="text-maintext flex min-h-7 items-center">
-        {language.triggerScript}<Help key="triggerScript" />
+        {language.triggerScript}<Help key="triggerScript" name={language.triggerScript} />
       </span>
     {/snippet}
   </TriggerList>

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
+  import { openSettings, SettingsRoute } from 'src/ts/routing'
+  import { DBState, selIdState, settingsMenu } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { language } from '../../../lang'
   import { DownloadIcon, UploadIcon, PlusIcon, SunIcon, LinkIcon, FolderPlusIcon } from '@lucide/svelte'
   import { addLorebook, exportLoreBook, importLoreBook } from '../../../ts/process/lorebook.svelte'
+  import Help from '../../Others/Help.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
   import SettingsList from '../../UI/components/SettingsList.svelte'
   import Switch from '../../UI/components/Switch.svelte'
@@ -43,6 +45,12 @@
     if (submenu === 'character') deactivateLorebookEntries(currentLore, currentChat.localLore)
     currentLore.splice(0)
     openedRefs.clear()
+  }
+
+  // The request tab opens on the global lorebook section.
+  function openGlobalLoreSettings() {
+    settingsMenu.advanced = 0
+    openSettings(SettingsRoute.Advanced)
   }
 
   function setUseGlobalSettings(useGlobal: boolean) {
@@ -88,7 +96,13 @@
   {:else}
     <SettingsList spacing="none">
       <SettingsList variant="row">
-        <span class="min-w-0 text-maintext">{language.useGlobalSettings}</span>
+        <span class="min-w-0 text-maintext">
+          {language.useGlobalSettings}<Help
+            key="useGlobalLoreSettings"
+            name={language.useGlobalSettings}
+            settingLink={{ label: language.advancedSettings, open: openGlobalLoreSettings }}
+          />
+        </span>
         <Switch checked={!character.loreSettings} onCheckedChange={setUseGlobalSettings} />
       </SettingsList>
       {#if character.loreSettings}
@@ -101,11 +115,15 @@
           <Switch bind:checked={character.loreSettings.fullWordMatching} />
         </SettingsList>
         <SettingsList variant="row">
-          <span class="min-w-0 text-maintext">{language.loreBookDepth}</span>
+          <span class="min-w-0 text-maintext">
+            {language.loreBookDepth}<Help key="loreBookDepth" name={language.loreBookDepth} />
+          </span>
           <NumberInput size="sm" className="w-24" min={0} max={20} bind:value={character.loreSettings.scanDepth} />
         </SettingsList>
         <SettingsList variant="row">
-          <span class="min-w-0 text-maintext">{language.loreBookToken}</span>
+          <span class="min-w-0 text-maintext">
+            {language.loreBookToken}<Help key="loreBookToken" name={language.loreBookToken} />
+          </span>
           <NumberInput size="sm" className="w-24" min={0} max={4096} bind:value={character.loreSettings.tokenBudget} />
         </SettingsList>
       {/if}

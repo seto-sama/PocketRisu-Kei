@@ -9,7 +9,7 @@
 
   interface Props {
     trigger: Snippet<[Record<string, unknown>]>
-    children?: Snippet
+    children?: Snippet<[close: () => void]>
     className?: string
     delayDuration?: number
     sideOffset?: number
@@ -147,7 +147,7 @@
           }}
         >
           <div class={panelClass}>
-            {@render children?.()}
+            {@render children?.(close)}
           </div>
         </Tooltip.Content>
       </OverlayLayerRoot>

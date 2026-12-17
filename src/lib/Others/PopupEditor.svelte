@@ -412,10 +412,7 @@
   {#snippet title()}
     <span class:font-mono={popUpEditorStore.title !== ''} class:break-all={popUpEditorStore.title !== ''}>
       {popUpEditorStore.title || language.hotkeyDesc.popupEditor}
-    </span>
-    {#if popUpEditorStore.helpKey}
-      <Help key={popUpEditorStore.helpKey} name={popUpEditorStore.title} />
-    {/if}
+    </span>{#if popUpEditorStore.helpKey}<Help key={popUpEditorStore.helpKey} name={popUpEditorStore.title} />{/if}
   {/snippet}
 
   {#snippet headerActions()}
