@@ -15,9 +15,7 @@ function findElementEnd(source, tagName, from) {
     if (match[1]) {
       depth -= 1
       if (depth === 0) return tags.lastIndex
-    } else if (opensHtmlElement(match[2], match[3])) {
-      depth += 1
-    }
+    } else if (opensHtmlElement(match[2], match[3])) depth += 1
   }
   return null
 }
@@ -26,7 +24,6 @@ function findElementEnd(source, tagName, from) {
 export function maskTranslationSource(source) {
   // Cheap probe: full-history reference scans call this for every message.
   if (!notranslateHint.test(source)) return { source, segments: [] }
-
   const segments = []
   let masked = ''
   let copiedUntil = 0
@@ -43,6 +40,5 @@ export function maskTranslationSource(source) {
     tags.lastIndex = Math.max(end, match.index + openTag.length)
   }
   masked += source.slice(copiedUntil)
-
   return { source: masked, segments }
 }

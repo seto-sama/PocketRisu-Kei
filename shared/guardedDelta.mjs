@@ -123,12 +123,10 @@ function addValueChange(changes, path, beforeExists, before, afterExists, after,
 
 function diffValue(beforeExists, before, afterExists, after, path, changes, context) {
   if (beforeExists === afterExists && (!beforeExists || valuesEqual(before, after))) return
-
   if (!beforeExists || !afterExists) {
     addValueChange(changes, path, beforeExists, before, afterExists, after)
     return
   }
-
   if (isPlainObject(before) && isPlainObject(after)) {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)])
     for (const key of keys) {
@@ -143,7 +141,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
     }
     return
   }
-
   if (Array.isArray(before) && Array.isArray(after)) {
     const identity = detectIdentity(
       before,
@@ -155,7 +152,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
       addValueChange(changes, path, true, before, true, after)
       return
     }
-
     const ignored = identity === 'chatId' ? context.ignoredMessageIds : new Set()
     const beforeIds = before.map(item => identityFor(item, identity)).filter(id => id !== undefined && !ignored.has(id))
     const editedItems = after.filter(item => !ignored.has(identityFor(item, identity)))
@@ -164,7 +160,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
       before.filter(item => !ignored.has(identityFor(item, identity))).map(item => [identityFor(item, identity), item]),
     )
     const afterById = new Map(editedItems.map(item => [identityFor(item, identity), item]))
-
     for (const id of beforeIds) {
       const itemPath = pathWith(path, selector(identity, id))
       if (!afterById.has(id)) {
@@ -181,7 +176,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
         }
       }
     }
-
     const retained = new Set(beforeIds.filter(id => afterById.has(id)))
     const afterOrder = afterIds.filter(id => retained.has(id))
     const additions = []
@@ -212,7 +206,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
       )
       afterAnchor = id
     }
-
     const beforeOrder = beforeIds.filter(id => retained.has(id))
     if (!valuesEqual(beforeOrder, afterOrder)) {
       changes.push({
@@ -226,7 +219,6 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
     for (const addition of additions) changes.push(addition)
     return
   }
-
   addValueChange(changes, path, true, before, true, after)
 }
 
@@ -327,7 +319,6 @@ function validateChange(change) {
     }
     return
   }
-
   const allowed = new Set(['kind', 'path', 'identity', 'before', 'after'])
   if (Object.keys(change).some(key => !allowed.has(key))) validation('order change has unknown fields')
   if (!SELECTOR_KEYS.includes(change.identity) || change.path.length === 0) {
@@ -459,7 +450,6 @@ function applyOrder(root, change) {
     .filter(id => id !== undefined && present.has(id))
   if (valuesEqual(current, after)) return root
   if (!valuesEqual(current, before)) return { conflict: true, current }
-
   const orderedItems = new Map()
   for (const id of after) orderedItems.set(id, array[indices.get(id)])
   let nextIndex = 0
@@ -502,7 +492,6 @@ function applyArrayEdits(array, changes, conflicts) {
 export function applyDelta(current, changes) {
   if (!Array.isArray(changes)) validation('changes must be an array')
   for (const change of changes) validateChange(change)
-
   let result = current === undefined ? undefined : cloneJson(current)
   const conflicts = []
   for (let changeIndex = 0; changeIndex < changes.length; changeIndex++) {

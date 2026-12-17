@@ -141,9 +141,7 @@ function buildQueries(recipe) {
   const totalWeight = (queryChats.length * (queryChats.length + 1)) / 2
   return queryChats.flatMap((chat, chatIndex) => {
     const weight = (chatIndex + 1) / totalWeight
-    if (recipe.settings.queryMode === 'chat') {
-      return [{ content: String(chat.content), weight }]
-    }
+    if (recipe.settings.queryMode === 'chat') return [{ content: String(chat.content), weight }]
     const parts = String(chat.content)
       .split('\n\n')
       .map(value => value.trim())
@@ -167,7 +165,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
   const selectedSimilar = []
   const selectedRandom = []
   let available = recipe.availableMemoryTokens
-
   for (let index = 0; index < summaries.length; index++) {
     if (!summaries[index].isImportant) continue
     const tokens = await summaryTokens(index)
@@ -176,7 +173,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
     selectedImportant.push(index)
     available -= tokens
   }
-
   const randomRatio = 1 - settings.recentMemoryRatio - settings.similarMemoryRatio
   const recentBudget = Math.floor(available * settings.recentMemoryRatio)
   let recentUsed = 0
@@ -188,7 +184,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
     selectedRecent.push(index)
     recentUsed += tokens
   }
-
   let similarBudget = Math.floor(available * settings.similarMemoryRatio)
   if (randomRatio <= 0) similarBudget += recentBudget - recentUsed
   let similarUsed = 0
@@ -229,7 +224,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
       }
     }
   }
-
   const randomBudget = Math.floor(available * randomRatio) + (recentBudget - recentUsed) + (similarBudget - similarUsed)
   let randomUsed = 0
   if (randomRatio > 0) {
@@ -245,7 +239,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
       randomUsed += tokens
     }
   }
-
   const memoryText = wrapHypaMemoryPrompt(
     [...selected]
       .sort((a, b) => a - b)

@@ -58,7 +58,6 @@ export async function fetchWithRequestTimeout(request, options = {}) {
       signal.removeEventListener('abort', onAbort)
     }
   }
-
   const response = await waitFor(
     async () => {
       const received = await request(signal)
@@ -72,7 +71,6 @@ export async function fetchWithRequestTimeout(request, options = {}) {
     options.firstResponseTimeoutMs ?? options.idleTimeoutMs,
     'first response',
   )
-
   if (!options.idleTimeoutMs || !response.body) return response
   const reader = response.body.getReader()
   const body = new ReadableStream(

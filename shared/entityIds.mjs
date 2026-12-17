@@ -18,9 +18,7 @@ function collectIds(items, key, allowMissing, reservedIds = []) {
     }
     const id = item[key]
     if (allowMissing && (id == null || id === '')) continue
-    if (typeof id !== 'string' || !id) {
-      throw new EntityIdValidationError(`Entity ${key} must be a non-empty string`)
-    }
+    if (typeof id !== 'string' || !id) throw new EntityIdValidationError(`Entity ${key} must be a non-empty string`)
     if (ids.has(id)) throw new EntityIdValidationError(`Duplicate entity ID: ${id}`)
     ids.add(id)
   }

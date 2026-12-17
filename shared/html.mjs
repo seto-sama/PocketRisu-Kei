@@ -1,5 +1,4 @@
 export const htmlTagPattern = /<(\/?)([A-Za-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/
-
 const voidHtmlElements = new Set([
   'area',
   'base',

@@ -11,10 +11,8 @@ function hasSelectionFields(database) {
 // Numeric selection is interpreted at import boundaries, never during runtime normalization.
 export function normalizePromptPresetSelection(database) {
   if (!isDatabaseObject(database)) return database
-
   const hasPresets = Array.isArray(database.botPresets)
   if (!hasPresets && !hasSelectionFields(database)) return database
-
   const presets = hasPresets ? database.botPresets : []
   if (!Object.hasOwn(database, 'activePromptPresetId')) {
     database.activePromptPresetId = presets[0]?.id ?? ''
@@ -24,27 +22,22 @@ export function normalizePromptPresetSelection(database) {
   ) {
     database.activePromptPresetId = ''
   }
-
   delete database.botPresetsId
   return database
 }
 
 export function importPromptPresetSelection(database) {
   if (!isDatabaseObject(database) || !hasSelectionFields(database)) return database
-
   if (Array.isArray(database.botPresets)) ensureDatabasePresetIds(database)
-
   if (!Object.hasOwn(database, 'activePromptPresetId')) {
     const legacyIndex = database.botPresetsId
     database.activePromptPresetId = Number.isInteger(legacyIndex) ? (database.botPresets?.[legacyIndex]?.id ?? '') : ''
   }
-
   return normalizePromptPresetSelection(database)
 }
 
 export function exportPromptPresetSelection(database) {
   if (!isDatabaseObject(database) || !Object.hasOwn(database, 'activePromptPresetId')) return database
-
   const result = { ...database }
   const activeId = database.activePromptPresetId
   const index =
