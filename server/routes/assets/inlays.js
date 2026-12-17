@@ -2,12 +2,10 @@ import { binaryBodyParser } from '../../utils/binaryHttp.js'
 
 function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService }) {
   const { normalizeInlayImageSettings, encodeInlayImageBuffer, compressInlays } = inlayService
-
   app.get('/api/assets/inlays/compression', sessionAuthMiddleware, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.json(inlayService.getCompressionStatus())
   })
-
   app.post('/api/assets/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
     if (!requireSyncClientId(req, res)) return
     try {
@@ -28,7 +26,6 @@ function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, 
       return res.status(400).json({ error: error?.message || 'Image encoding failed' })
     }
   })
-
   app.put(
     '/api/assets/inlays/:id/video-thumbnail',
     sessionAuthMiddleware,
@@ -47,7 +44,6 @@ function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, 
       }
     },
   )
-
   app.post('/api/assets/inlays/compression', sessionAuthMiddleware, (req, res) => {
     if (!requireSyncClientId(req, res)) return
     if (inlayService.getCompressionStatus().running) {

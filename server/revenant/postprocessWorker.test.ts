@@ -16,7 +16,6 @@ function workflowContext(postprocess: any = {}) {
     },
   }
 }
-
 type Steps = Record<string, { status: string; metadata?: any }>
 
 // In-memory workflow repository for a single job whose steps live in `steps`.
@@ -114,7 +113,6 @@ describe('revenant postprocess worker', () => {
         onWorkflowUpdated,
         logger: { error: vi.fn() },
       })
-
       await worker.pump()
       expect(steps['message.materialize'].status).toBe('waiting_client')
       const action = steps['message.materialize'].metadata.action
@@ -123,8 +121,10 @@ describe('revenant postprocess worker', () => {
       await worker.pump()
       expect(materializeGeneration).toHaveBeenCalledOnce()
       expect(repository.finishGenerationWorkflow).not.toHaveBeenCalled()
-
-      steps['message.materialize'] = { status: 'pending', metadata: { responses: { [action.actionId]: choices } } }
+      steps['message.materialize'] = {
+        status: 'pending',
+        metadata: { responses: { [action.actionId]: choices } },
+      }
       await worker.pump()
       const terminal = choices === null ? 'failed' : 'completed'
       expect(onWorkflowUpdated).toHaveBeenLastCalledWith(expect.objectContaining({ status: terminal }))
@@ -161,9 +161,7 @@ describe('revenant postprocess worker', () => {
       executeImageAction,
       logger: { error: vi.fn() },
     })
-
     await worker.pump()
-
     expect(executeImageAction).toHaveBeenCalledWith(
       expect.objectContaining({
         workflow: expect.objectContaining({ workflowId: 'workflow-image' }),
@@ -215,10 +213,8 @@ describe('revenant postprocess worker', () => {
       materializeGeneration: vi.fn(),
       logger: { error: vi.fn() },
     })
-
     await worker.pump()
     await worker.pump()
-
     expect(transformOutput).toHaveBeenCalledOnce()
     expect(transformOutput).toHaveBeenCalledWith('result', expect.objectContaining({ schemaVersion: 1 }))
     expect(steps['output.transform'].metadata).toEqual({
@@ -246,9 +242,7 @@ describe('revenant postprocess worker', () => {
       }),
       logger: { error: vi.fn() },
     })
-
     await worker.pump()
-
     expect(steps['output.transform']).toEqual({
       status: 'failed',
       metadata: { schemaVersion: 1, error: 'transform failed' },
@@ -274,9 +268,7 @@ describe('revenant postprocess worker', () => {
       })),
       logger: { error: vi.fn() },
     })
-
     await worker.pump()
-
     expect(steps['trigger.output']).toEqual({
       status: 'failed',
       metadata: { schemaVersion: 1, error: 'invalid trigger regex' },
@@ -313,9 +305,7 @@ describe('revenant postprocess worker', () => {
       materializeGeneration,
       logger: { error: vi.fn() },
     })
-
     await worker.pump()
-
     expect(steps.postprocess).toMatchObject({
       status: 'waiting_client',
       metadata: {
@@ -334,7 +324,6 @@ describe('revenant postprocess worker', () => {
     })
     expect(materializeGeneration).not.toHaveBeenCalled()
     expect(repository.finishGenerationWorkflow).not.toHaveBeenCalled()
-
     const inlayChat = {
       ...chat,
       message: [{ role: 'char', data: 'final answer {{inlay::asset-id}}' }],
@@ -348,7 +337,6 @@ describe('revenant postprocess worker', () => {
       },
     }
     await worker.pump()
-
     expect(steps.postprocess).toMatchObject({
       status: 'completed',
       metadata: { chat: inlayChat },

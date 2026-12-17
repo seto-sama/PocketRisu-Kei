@@ -101,7 +101,6 @@ import { installDriveRoutes } from './routes/drive.js'
 const app = express()
 const isDevelopment = process.argv.includes('--dev')
 let viteDevServer = null
-
 let _vipsPromise = null
 // wasm-vips uses top-level await; a lazy import keeps the graph require()-able.
 const getVips = () => {
@@ -119,14 +118,12 @@ const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: create
 const outboundPolicy = createOutboundPolicy({
   getAllowedLocalUrls: createConfiguredLocalUrlProvider(appDataStore),
 })
-
 const bookmarkStore = createBookmarkStore(sqliteDb)
 const clipboardStore = createClipboardStore(sqliteDb)
 
 installProcessHandlers()
 
 let driveRoutes
-
 const databaseFiles = [
   { db: sqliteDb, schema: 'main' },
   { db: revenantDb, schema: 'main' },
@@ -164,7 +161,6 @@ const snapshots = createSnapshotService({
   syncTrashRetention: () => canonicalStorage.syncTrashRetention(),
 })
 const { scheduleBackupAndRotate } = snapshots
-
 const canonicalStorage = createCanonicalStorage({
   sqliteDb,
   kvGet,
@@ -194,24 +190,15 @@ const {
 
 function shouldCompress(req, res) {
   const url = req.originalUrl || req.url
-  if (res.locals.skipCompression || url.startsWith('/api/backup/export')) {
-    return false
-  }
-
+  if (res.locals.skipCompression || url.startsWith('/api/backup/export')) return false
   const contentType = String(res.getHeader('Content-Type') || '').toLowerCase()
-  if (contentType.includes('text/event-stream')) {
-    return false
-  }
+  if (contentType.includes('text/event-stream')) return false
   // gzip would buffer NDJSON keepalives until reverse proxies time out.
-  if (contentType.includes('application/x-ndjson')) {
-    return false
-  }
+  if (contentType.includes('application/x-ndjson')) return false
   if (contentType.startsWith('image/') || contentType.startsWith('video/') || contentType.startsWith('audio/')) {
     return false
   }
-  if (contentType.includes('application/octet-stream')) {
-    return true
-  }
+  if (contentType.includes('application/octet-stream')) return true
   return compression.filter(req, res)
 }
 
@@ -233,15 +220,12 @@ if (!isDevelopment) {
 }
 
 const savePath = getSaveDir()
-if (!existsSync(savePath)) {
-  mkdirSync(savePath)
-}
+if (!existsSync(savePath)) mkdirSync(savePath)
 
 const auth = createAuthService({ savePath })
 const { checkAuth, checkDownloadAuth, sessionAuthMiddleware } = auth
 const privacyGuard = createPrivacyGuard({ savePath })
 const isPrivacyGuardActive = () => privacyGuard.isEnabled()
-
 const tunnelState = {
   tunnelProcess: null,
   tunnelUrl: null,
@@ -296,7 +280,6 @@ const {
   publishChatCommitted,
   broadcastRevenantWorkflowUpdated,
 } = syncHub
-
 const providerJobs = createProviderJobRunner({
   repository: generationDb,
   outboundPolicy,
@@ -324,7 +307,6 @@ const generationWorkers = createGenerationWorkers({
   executeSummaryAction: input => executeServerProviderAction(input),
 })
 const { abortHypaWorkflowExecution, scheduleGenerationDispatch, scheduleHypaWorkflowExecution } = generationWorkers
-
 const canonicalChatService = createCanonicalChatService({
   queueStorageOperation,
   loadChat: loadCanonicalChat,
@@ -447,20 +429,17 @@ function setupGenerationWebSocket(server) {
         socket.destroy()
         return
       }
-
       if (!(await isAuthorizedUpgrade(req, reqUrl))) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
         socket.destroy()
         return
       }
-
       const jobId = decodeURIComponent(generationJournalMatch[1])
       if (!providerJobs.findJob(jobId)) {
         socket.write('HTTP/1.1 404 Not Found\r\n\r\n')
         socket.destroy()
         return
       }
-
       wsServer.handleUpgrade(req, socket, head, ws => {
         auth.trackSocket(ws, req.authSession)
         wsServer.emit('connection', ws, req, jobId)
@@ -470,9 +449,7 @@ function setupGenerationWebSocket(server) {
       socket.destroy()
     }
   })
-
   syncWsServer.on('connection', syncHub.handleSyncConnection)
-
   wsServer.on('connection', providerJobs.handleJournalConnection)
 }
 
@@ -687,9 +664,7 @@ driveRoutes = installDriveRoutes(app, {
   },
 })
 
-if (isDevelopment) {
-  app.use((req, res, next) => viteDevServer.middlewares(req, res, next))
-}
+if (isDevelopment) app.use((req, res, next) => viteDevServer.middlewares(req, res, next))
 
 app.use(expressErrorMiddleware)
 app.use((err, req, res, next) => {
@@ -714,13 +689,10 @@ async function getHttpsOptions() {
   const sslPath = await migrateCertificates(process.cwd())
   const keyPath = path.join(sslPath, 'server.key')
   const certPath = path.join(sslPath, 'server.crt')
-
   try {
     await fs.access(keyPath)
     await fs.access(certPath)
-
     const [key, cert] = await Promise.all([fs.readFile(keyPath), fs.readFile(certPath)])
-
     return { key, cert }
   } catch (error) {
     if (error.code === 'ENOENT') {
@@ -807,14 +779,11 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   scheduleGenerationDispatch()
   scheduleHypaWorkflowExecution()
   scheduleRevenantPostprocess()
-
   providerJobs.startGarbageCollection()
-
   await startServer()
 
   // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
   setInterval(() => checkpointDatabases(databaseFiles, 'TRUNCATE'), 5 * 60 * 1000)
-
   setInterval(
     () => {
       try {

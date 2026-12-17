@@ -17,7 +17,6 @@ describe('SSL certificate migration', () => {
     await mkdir(legacy, { recursive: true })
     const files = { 'server.key': 'private key', 'server.crt': 'certificate', 'ca.key': 'CA key' }
     for (const [name, data] of Object.entries(files)) await writeFile(join(legacy, name), data, { mode: 0o600 })
-
     const destination = await migrateCertificates(root)
     expect(destination).toBe(join(root, 'server/ssl/certificate'))
     for (const [name, data] of Object.entries(files)) expect(await readFile(join(destination, name), 'utf8')).toBe(data)
@@ -39,7 +38,6 @@ describe('SSL certificate migration', () => {
       await mkdir(directory, { recursive: true })
       await writeFile(join(directory, 'server.key'), contents)
     }
-
     await migrateCertificates(root)
     expect(await readFile(join(current, 'server.key'), 'utf8')).toBe('current key')
     expect(await readFile(join(legacy, 'server.key'), 'utf8')).toBe('legacy key')

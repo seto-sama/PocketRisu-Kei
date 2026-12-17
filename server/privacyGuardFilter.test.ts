@@ -15,10 +15,8 @@ describe('privacy guard filter', () => {
         },
       ],
     }
-
     const visible = filterHiddenFolders(local)
     expect(visible.characters.map((char: any) => char.chaId)).toEqual(['shown'])
-
     const merged = mergeHiddenFolders(local, visible)
     expect(merged.characters.map((char: any) => char.chaId)).toEqual(['shown', 'secret'])
   })
@@ -36,7 +34,6 @@ describe('privacy guard filter', () => {
         { chaId: 'other', chats: [] },
       ],
     }
-
     expect(mergeHiddenFolders(stored, filterHiddenFolders(stored))).toEqual(stored)
   })
 
@@ -52,7 +49,6 @@ describe('privacy guard filter', () => {
         },
       ],
     })
-
     expect(isHidden({ charId: 'secret' })).toBe(true)
     expect(isHidden({ chatId: 'secret-chat' })).toBe(true)
     expect(isHidden({ charId: 'shown', chatId: 'private-chat' })).toBe(true)

@@ -66,7 +66,6 @@ async function streamRevenantJournal(
   let offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0
   let providerStartedSent = false
   let headersSent = false
-
   while (isSocketOpen(ws)) {
     if (!providerStartedSent && job.providerStartedAt) {
       ws.send(
@@ -102,7 +101,6 @@ async function streamRevenantJournal(
       offset += replay.bytes.length
       continue
     }
-
     if (doneBeforeRead) {
       if (job.terminalEvent) sendRevenantJournalEvent(ws, job, job.terminalEvent)
       return

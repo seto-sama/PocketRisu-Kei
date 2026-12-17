@@ -71,9 +71,7 @@ function createServerImageActions(options) {
     const preset =
       database.imageGenerationPresets?.[database.imageGenerationPresetId] ?? database.imageGenerationPresets?.[0]
     const settings = preset?.settings
-    if (!settings || typeof settings !== 'object') {
-      throw new Error('Image generation preset is not configured')
-    }
+    if (!settings || typeof settings !== 'object') throw new Error('Image generation preset is not configured')
     const keyRef = settings.imageApiKeyRefs?.novelai
     const apiKey = String(database.apiKeyPool?.[keyRef]?.key ?? settings.NAIApiKey ?? '').trim()
     return {
@@ -251,9 +249,7 @@ function createServerImageActions(options) {
           const messageId = String(payload.messageId || '')
           if (projection === 'reroll') {
             const message = chat.message.find(item => item?.chatId === messageId)
-            if (!message || message.kind !== 'imageGeneration') {
-              throw new Error('Image reroll target no longer exists')
-            }
+            if (!message || message.kind !== 'imageGeneration') throw new Error('Image reroll target no longer exists')
             const swipes = message.swipes ?? [message.data]
             message.swipes = swipes.includes(reference) ? swipes : [...swipes, reference]
             message.swipeId = message.swipes.indexOf(reference)
@@ -303,7 +299,6 @@ function createServerImageActions(options) {
       onWorkflowUpdated(getGenerationWorkflow(workflowId))
     })()
   }
-
   return { executeServerImageAction, scheduleImageGenerationWorkflow }
 }
 

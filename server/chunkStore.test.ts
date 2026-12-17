@@ -99,7 +99,6 @@ describe('keySetUsage — 공유 데이터를 중복 없이 합산', () => {
     store.putValue('snapA', before)
     store.putValue('snapB', after)
     store.putValue('raw', seededBytes(500, 43))
-
     const expected =
       (db
         .prepare(
@@ -114,7 +113,6 @@ describe('keySetUsage — 공유 데이터를 중복 없이 합산', () => {
       bytes: expected,
       logicalBytes: before.length + after.length + 500,
     })
-
     db.prepare("UPDATE kv SET value = ? WHERE key = 'snapA'").run(Buffer.from('raw'))
     const snapBOnlyChunks = db
       .prepare(
@@ -141,7 +139,6 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
     expect(store.gc()).toBe(0)
     expect((store.getValue('snapA') as Buffer).equals(v0)).toBe(true)
     expect(store.reclaimableBytes()).toBe(0)
-
     store.dropValue('snapA')
     const reclaimable = store.reclaimableBytes()
     expect(reclaimable).toBeGreaterThan(0)

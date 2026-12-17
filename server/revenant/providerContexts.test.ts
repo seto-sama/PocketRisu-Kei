@@ -131,7 +131,6 @@ it('persists projected provider contexts through queue claim, request-log cleari
         { cwd: directory, encoding: 'utf8' },
       ),
     )
-
     const restarted = JSON.parse(
       execFileSync(
         process.execPath,
@@ -159,7 +158,6 @@ it('persists projected provider contexts through queue claim, request-log cleari
         { cwd: directory, encoding: 'utf8' },
       ),
     )
-
     expect(initial.metadataModels).toEqual(['gemini-2.5-pro', 'google/gemini-2.5-flash', 'direct/model'])
     expect(initial.payloadAvailability).toEqual([false, false, false])
     expect(initial.remainingRequestLogs).toBe(3)

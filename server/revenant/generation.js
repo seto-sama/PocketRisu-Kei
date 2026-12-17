@@ -4,15 +4,12 @@ import { REMOTE_HYPA_MODELS } from './hypaExecutor.js'
 
 const HYPA_CONCURRENT_REQUEST_MIN = 1
 const HYPA_CONCURRENT_REQUEST_MAX = 12
-
 const JOB_TYPES = new Set(['model', 'submodel', 'memory', 'otherAx', 'translate'])
-
 const OPERATION_JOB_TYPES = Object.freeze({
   translation: 'translate',
   'hypav3-summary': 'memory',
   'lua-llm': 'otherAx',
 })
-
 const WORKFLOW_STEP_STATUSES = new Set([
   'pending',
   'running',
@@ -195,9 +192,7 @@ function resolveRevenantWorkflowRequestBody(body, dependency, execution) {
   const memoryPrompt = execution.result.chatSequence
     .map(item => item?.chat)
     .find(chat => chat?.memo === 'supaMemory')?.content
-  if (typeof memoryPrompt !== 'string') {
-    throw new Error('HypaV3 workflow selection has no memory prompt')
-  }
+  if (typeof memoryPrompt !== 'string') throw new Error('HypaV3 workflow selection has no memory prompt')
   let requestBody
   try {
     requestBody = JSON.parse(Buffer.from(body).toString('utf8'))
@@ -218,9 +213,7 @@ function resolveRevenantWorkflowRequestBody(body, dependency, execution) {
     return value
   }
   const resolved = replacePlaceholder(requestBody)
-  if (replacements === 0) {
-    throw new Error('Dependent generation request has no HypaV3 placeholder')
-  }
+  if (replacements === 0) throw new Error('Dependent generation request has no HypaV3 placeholder')
   return Buffer.from(JSON.stringify(resolved), 'utf8')
 }
 

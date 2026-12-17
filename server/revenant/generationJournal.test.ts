@@ -27,7 +27,6 @@ describe('generation journal store', () => {
       writer.once('close', resolve)
       writer.once('error', reject)
     })
-
     expect(journalPath).toContain(path.join('workflow-1', 'job-1.journal'))
     expect(store.size('workflow-1', 'job-1')).toBe(14)
     expect(store.readAll('workflow-1', 'job-1').toString()).toBe('provider-bytes')
@@ -46,7 +45,6 @@ describe('generation journal store', () => {
     for (const file of [keptPath, orphanPath, eventsPath, `${eventsPath}.tmp`]) {
       fs.utimesSync(file, new Date(0), new Date(0))
     }
-
     expect(store.removeOrphans(new Set([store.journalKey('workflow-kept', 'kept')]), Date.now())).toBe(2)
     expect(store.size('workflow-kept', 'kept')).toBe(0)
     expect(fs.existsSync(eventsPath)).toBe(true)

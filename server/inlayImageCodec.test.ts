@@ -22,7 +22,6 @@ test('encodes image thumbnails as WebP and rejects non-image content', async () 
     Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
   ])
   expect((await encodeThumbnail(characterJpeg)).ext).toBe('webp')
-
   const svg = Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
   )

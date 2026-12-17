@@ -89,10 +89,8 @@ describe('Node image generation jobs', () => {
     const first = responseRecorder()
     await routes.get('POST /api/generation/images/kometes')!(request, first)
     await service.jobs.get(request.body.jobId).runPromise
-
     const second = responseRecorder()
     await routes.get('POST /api/generation/images/kometes')!(request, second)
-
     expect(upstream).toHaveBeenCalledTimes(1)
     const decoded = decodeBinaryMessage(second.body)
     expect([...decoded.bytes]).toEqual([1, 2, 3])
@@ -120,7 +118,6 @@ describe('Node image generation jobs', () => {
         NAIImgModel: 'nai-diffusion-4-5-full',
         NAIImgConfig: { width: 832, height: 1216, steps: 28 },
       }
-
       const result = await service.executeImageGeneration({
         jobId: 'workflow:image',
         settings,
@@ -130,7 +127,6 @@ describe('Node image generation jobs', () => {
         seed: 42,
         orientation,
       })
-
       expect([...result.image]).toEqual([9, 8, 7])
       expect(settings.NAIImgConfig).toEqual({ width: 832, height: 1216, steps: 28 })
       const request = JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
@@ -170,7 +166,6 @@ describe('Node image generation jobs', () => {
     })
     expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.workflow')
     expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.baseUrl')
-
     const submittedRoute = routes.get('POST /api/generation/images/kometes/:jobId/comfy/submitted')!
     const completeRoute = routes.get('POST /api/generation/images/kometes/:jobId/comfy/complete')!
     const wrongDevice = responseRecorder()
@@ -182,7 +177,6 @@ describe('Node image generation jobs', () => {
       wrongDevice,
     )
     expect(wrongDevice.statusCode).toBe(403)
-
     await submittedRoute(
       {
         params: { jobId: 'workflow:comfy' },
@@ -206,7 +200,6 @@ describe('Node image generation jobs', () => {
       },
       responseRecorder(),
     )
-
     expect([...(await result).image]).toEqual([9, 8, 7])
     expect(job.status).toBe('completed')
   })
@@ -232,7 +225,6 @@ describe('Node image generation jobs', () => {
     await routes.get('POST /api/generation/images/kometes')!(request, responseRecorder())
     service.abortAll()
     await service.jobs.get(request.body.jobId).runPromise
-
     expect(service.jobs.get(request.body.jobId).status).toBe('interrupted')
   })
 
@@ -246,9 +238,7 @@ describe('Node image generation jobs', () => {
       seed: 42,
       bridgeId: 'comfy-device-1',
     })
-
     await service.abortWorkflow('workflow-cancel')
-
     await expect(result).rejects.toThrow('Image generation workflow was terminated')
     expect(service.jobs.get('workflow-cancel:image').status).toBe('interrupted')
   })
@@ -337,7 +327,6 @@ describe('NovelAI image requests', () => {
         },
       },
     })
-
     const v45 = await requestFor('nai-diffusion-4-5-full', { prompt: '>>D7|red hair<<' })
     expect(v45.parameters.characterPrompts[0].center).toEqual({ x: 0.3, y: 0.7 })
   })
@@ -345,7 +334,12 @@ describe('NovelAI image requests', () => {
   it('uses fixed Medium settings, clears negatives and merges characters beyond the limit', async () => {
     const request = await requestFor('nai-diffusion-5-full-medium', {
       prompt: 'outdoors',
-      characters: Array.from({ length: 7 }, (_, index) => ({ prompt: `person ${index}`, negative: 'hat', x: 0, y: 0 })),
+      characters: Array.from({ length: 7 }, (_, index) => ({
+        prompt: `person ${index}`,
+        negative: 'hat',
+        x: 0,
+        y: 0,
+      })),
     })
     expect(request.model).toBe('nai-diffusion-5-full-medium')
     expect(request.parameters).toMatchObject({
@@ -449,7 +443,10 @@ describe('NovelAI image requests', () => {
         mode: 'reference',
         legacyI2I: true,
         preciseReferences: [
-          { config: { type: 'character', strength: 4.25, fidelity: 0.2, preferSameOutfit: true }, imageBase64: 'one' },
+          {
+            config: { type: 'character', strength: 4.25, fidelity: 0.2, preferSameOutfit: true },
+            imageBase64: 'one',
+          },
           { config: { type: 'outfit', strength: 2.5, fidelity: 0.8 }, imageBase64: 'two' },
           {
             config: { type: 'character&style', strength: -0.5, fidelity: 0.6, preferSameOutfit: false },
@@ -488,7 +485,6 @@ describe('NovelAI image requests', () => {
         },
       ],
     })
-
     expect(parameters).toMatchObject({
       director_reference_images: ['reference-image'],
       director_reference_descriptions: [{ caption: { base_caption: 'character&style' } }],
@@ -514,20 +510,14 @@ describe('NovelAI image requests', () => {
       {
         strength: 0.8,
         data: {
-          encodings: {
-            'v4-5full': {
-              only: { encoding: 'vibe-two', params: { information_extracted: 3 } },
-            },
-          },
+          encodings: { 'v4-5full': { only: { encoding: 'vibe-two', params: { information_extracted: 3 } } } },
         },
       },
       {
         strength: 0.5,
         data: {
           encodings: {
-            v4full: {
-              other: { encoding: 'vibe-other-model', params: { information_extracted: 1 } },
-            },
+            v4full: { other: { encoding: 'vibe-other-model', params: { information_extracted: 1 } } },
           },
         },
       },
@@ -538,7 +528,6 @@ describe('NovelAI image requests', () => {
       reference_image_multiple: ['vibe-one-1', 'vibe-two'],
       reference_strength_multiple: [0.35, 0.8],
     })
-
     const v5Request = await requestFor('nai-diffusion-5-full', references)
     expect(v5Request.parameters.reference_image_multiple).toEqual([])
     expect(v5Request.parameters.reference_strength_multiple).toEqual([])
@@ -553,7 +542,6 @@ describe('NovelAI image requests', () => {
       mode: 'reference',
       preciseReferences,
     })
-
     expect(request.parameters.director_reference_images).toHaveLength(16)
     expect(request.parameters.director_reference_images[15]).toBe('reference-15')
   })

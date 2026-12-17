@@ -30,7 +30,6 @@ describe('filterUpstreamResponseHeaders', () => {
         'Set-Cookie': 'session=upstream; Path=/',
       }),
     )
-
     expect(filtered).toEqual({
       'content-type': 'text/event-stream',
       'x-upstream': 'kept',
@@ -133,7 +132,6 @@ describe('executeEchoProviderRequest', () => {
       signal: controller.signal,
     })
     controller.abort(new Error('cancelled'))
-
     await expect(new Response(response.body).text()).rejects.toThrow('cancelled')
   })
 })
@@ -175,8 +173,14 @@ test('follows an HTTPS upgrade and GitHub asset hops without forwarding credenti
   const prepare = vi.fn(async (url: URL | string) => ({ url: String(url), dispatcher: {}, release }))
   const calls: { url: string; method: string; headers: Record<string, string>; body: unknown }[] = []
   const replies = [
-    new Response(null, { status: 301, headers: { location: 'https://api.github.com/repos/o/r/releases/assets/1' } }),
-    new Response(null, { status: 302, headers: { location: 'https://release-assets.githubusercontent.com/a?sig=1' } }),
+    new Response(null, {
+      status: 301,
+      headers: { location: 'https://api.github.com/repos/o/r/releases/assets/1' },
+    }),
+    new Response(null, {
+      status: 302,
+      headers: { location: 'https://release-assets.githubusercontent.com/a?sig=1' },
+    }),
     new Response('asset'),
   ]
   const response = await executeUpstreamRequest(
@@ -196,7 +200,6 @@ test('follows an HTTPS upgrade and GitHub asset hops without forwarding credenti
       return replies.shift()!
     },
   )
-
   expect(await new Response(response.body).text()).toBe('asset')
   expect(calls.map(({ url, method }) => [url, method])).toEqual([
     ['http://api.github.com/repos/o/r/releases/assets/1', 'POST'],

@@ -116,7 +116,9 @@ function createEntityService({ appDataStore: store }) {
                 Object.keys(chat).some(field => field !== '_stub' && !chatMetadataFields.includes(field)),
               )
             ) {
-              throw new EntityServiceError('Chat bodies use the chat content API', 409, { code: 'CHAT_GUARD_REJECTED' })
+              throw new EntityServiceError('Chat bodies use the chat content API', 409, {
+                code: 'CHAT_GUARD_REJECTED',
+              })
             }
             value = preserveOwned(characterToPersistentShape(value), canonical, serverOwnedCharacterFields)
             if (options.hideFolders && canonical) {
@@ -207,7 +209,6 @@ function createEntityService({ appDataStore: store }) {
       return { ...result, revision: store.getState().revision }
     })
   }
-
   return { read, apply, initialize }
 }
 

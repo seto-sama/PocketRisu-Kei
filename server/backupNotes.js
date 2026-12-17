@@ -20,9 +20,7 @@ function backupNoteKey(kind, id) {
 function readBackupNotes(directory) {
   try {
     const parsed = JSON.parse(readFileSync(notesPath(directory), 'utf-8'))
-    if (!parsed || parsed.version !== 1 || typeof parsed.notes !== 'object' || Array.isArray(parsed.notes)) {
-      return {}
-    }
+    if (!parsed || parsed.version !== 1 || typeof parsed.notes !== 'object' || Array.isArray(parsed.notes)) return {}
     const notes = {}
     for (const [key, value] of Object.entries(parsed.notes)) {
       const note = normalizeBackupNote(value)

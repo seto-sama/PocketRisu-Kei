@@ -83,7 +83,9 @@ describe('server outbound destination policy', () => {
       '[::ffff:127.0.0.1]',
       '[ff02::1]',
     ]) {
-      await expect(policy.prepare(`http://${host}/`), host).rejects.toMatchObject({ code: 'OUTBOUND_TARGET_BLOCKED' })
+      await expect(policy.prepare(`http://${host}/`), host).rejects.toMatchObject({
+        code: 'OUTBOUND_TARGET_BLOCKED',
+      })
     }
   })
 
@@ -120,7 +122,6 @@ describe('server outbound destination policy', () => {
     const first = await policy.prepare('https://provider.example/api')
     first.release()
     expect(getAllowedLocalUrls).not.toHaveBeenCalled()
-
     records.push({ address: '127.0.0.1', family: 4 })
     await expect(policy.prepare('https://provider.example/api')).rejects.toMatchObject({
       code: 'OUTBOUND_TARGET_BLOCKED',

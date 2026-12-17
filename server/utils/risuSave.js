@@ -33,7 +33,6 @@ const RisuSaveType = {
   PLUGIN_STORAGE: 11,
   UNSUPPORTED_KV: 12,
 }
-
 const gunzipAsync = promisify(gunzip)
 const inflateAsync = promisify(inflate)
 const inflateRawAsync = promisify(inflateRaw)
@@ -52,18 +51,13 @@ async function decompressBuffer(input) {
  */
 function checkHeader(data) {
   let header = 'raw'
-
-  if (data.length < magicHeader.length) {
-    return false
-  }
-
+  if (data.length < magicHeader.length) return false
   for (let i = 0; i < magicHeader.length; i++) {
     if (data[i] !== magicHeader[i]) {
       header = 'none'
       break
     }
   }
-
   if (header === 'none') {
     header = 'compressed'
     for (let i = 0; i < magicCompressedHeader.length; i++) {
@@ -73,7 +67,6 @@ function checkHeader(data) {
       }
     }
   }
-
   if (header === 'none') {
     header = 'stream'
     for (let i = 0; i < magicStreamCompressedHeader.length; i++) {
@@ -83,7 +76,6 @@ function checkHeader(data) {
       }
     }
   }
-
   if (header === 'none') {
     header = 'risusave'
     for (let i = 0; i < magicRisuSaveHeader.length; i++) {
@@ -93,7 +85,6 @@ function checkHeader(data) {
       }
     }
   }
-
   return header
 }
 
@@ -115,7 +106,6 @@ function attachSplitChats(characters, records) {
       })
     }
   }
-
   const attached = new Set()
   const seenOwners = new Set()
   for (const character of characters) {
@@ -123,7 +113,6 @@ function attachSplitChats(characters, records) {
     const split = marker?.__risuSplitChats === 1
     const rows = byOwner.get(character?.chaId) ?? []
     if (!split && !rows.length) continue
-
     const chats = Array.isArray(marker) ? marker : []
     if (split && Array.isArray(marker.ids)) {
       // Pop in file order, including repeated IDs. Duplicate owners need independent copies.
@@ -169,30 +158,25 @@ class RisuSaveDecoder {
     this.blocks = []
     this.skippedBlocks = skippedBlocks
   }
-
   async decode(data) {
     let offset = magicRisuSaveHeader.length
     let db = {}
     const chatRecords = []
-
     while (offset < data.length) {
       const type = data[offset]
       let name
       try {
         const compression = data[offset + 1] === 1
         offset += 2
-
         const nameLength = data[offset]
         offset += 1
         name = new TextDecoder().decode(data.subarray(offset, offset + nameLength))
         offset += nameLength
-
         const newArrayBuf = new ArrayBuffer(4)
         const lengthSubUint8Buf = data.slice(offset, offset + 4)
         new Uint8Array(newArrayBuf).set(lengthSubUint8Buf)
         const length = new Uint32Array(newArrayBuf)[0]
         offset += 4
-
         let blockData = data.subarray(offset, offset + length)
         offset += length
 
@@ -202,11 +186,7 @@ class RisuSaveDecoder {
           this.skippedBlocks.push(name)
           continue
         }
-
-        if (compression) {
-          blockData = await gunzipAsync(blockData)
-        }
-
+        if (compression) blockData = await gunzipAsync(blockData)
         this.blocks.push({
           name,
           type,
@@ -218,13 +198,11 @@ class RisuSaveDecoder {
         continue
       }
     }
-
     if (this.blocks.some(block => block.type === RisuSaveType.UNSUPPORTED_REMOTE)) {
       const error = new Error(apiErrorMessage(codes.UNSUPPORTED_REMOTE_SAVE))
       error.code = codes.UNSUPPORTED_REMOTE_SAVE
       throw error
     }
-
     for (let i = 0; i < this.blocks.length; i++) {
       const key = i
       try {
@@ -232,9 +210,7 @@ class RisuSaveDecoder {
           case RisuSaveType.ROOT: {
             const rootData = JSON.parse(this.blocks[key].content)
             for (const rootKey in rootData) {
-              if (!db[rootKey] && !rootKey.startsWith('__')) {
-                db[rootKey] = rootData[rootKey]
-              }
+              if (!db[rootKey] && !rootKey.startsWith('__')) db[rootKey] = rootData[rootKey]
             }
             break
           }
@@ -277,9 +253,7 @@ class RisuSaveDecoder {
             break
           }
           case RisuSaveType.PLUGIN_STORAGE: {
-            if (this.blocks[key].content) {
-              db.pluginCustomStorage = JSON.parse(this.blocks[key].content)
-            }
+            if (this.blocks[key].content) db.pluginCustomStorage = JSON.parse(this.blocks[key].content)
             break
           }
           case RisuSaveType.ROOT_COMPONENT: {
@@ -298,9 +272,7 @@ class RisuSaveDecoder {
         }
       }
     }
-    if (!Array.isArray(db.characters)) {
-      db.characters = []
-    }
+    if (!Array.isArray(db.characters)) db.characters = []
     attachSplitChats(db.characters, chatRecords)
     if (!Array.isArray(db.botPresets) || db.botPresets.length === 0) {
       delete db.botPresets

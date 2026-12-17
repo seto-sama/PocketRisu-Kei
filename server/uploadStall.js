@@ -18,7 +18,6 @@ function watchUploadStall(req, stallMs) {
     if (clientSent()) lastActivityAt = Date.now()
     return Date.now() - lastActivityAt >= stallMs
   }
-
   const timer = setInterval(
     () => {
       if (req.complete) {
@@ -35,7 +34,6 @@ function watchUploadStall(req, stallMs) {
     Math.min(stallMs, 10 * 1000),
   )
   timer.unref()
-
   return {
     stop: () => {
       stopped = true

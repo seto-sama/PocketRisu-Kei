@@ -6,9 +6,7 @@ import path from 'node:path'
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const SERVER_SCRIPT = path.join(PROJECT_ROOT, 'server', 'server.js')
-
 const TEST_PASSWORD = 'compat-test-pass'
-
 export interface ServerHandle {
   port: number
   password: string
@@ -32,7 +30,6 @@ async function getFreePort(): Promise<number> {
     srv.on('error', reject)
   })
 }
-
 export interface SpawnServerOptions {
   args?: string[]
   env?: Record<string, string>
@@ -46,32 +43,26 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
   await mkdir(path.join(tempDir, 'backups'), { recursive: true })
   await writeFile(path.join(tempDir, 'save', '__password'), TEST_PASSWORD, 'utf-8')
   if (opts.seedSave) await opts.seedSave(path.join(tempDir, 'save'))
-
   const port = await getFreePort()
-
   const child: ChildProcess = spawn(process.execPath, [SERVER_SCRIPT, ...(opts.args ?? [])], {
     cwd: tempDir,
     env: { ...process.env, PORT: String(port), NODE_ENV: 'test', ...opts.env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-
   let stderrBuf = ''
   child.stderr?.on('data', (chunk: Buffer) => {
     stderrBuf += chunk.toString()
   })
-
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error(`Server did not start within 10 s.\nstderr: ${stderrBuf}`))
     }, 10_000)
-
     child.stdout?.on('data', (chunk: Buffer) => {
       if (chunk.toString().includes('[Server]') && chunk.toString().includes('server is running')) {
         clearTimeout(timeout)
         resolve()
       }
     })
-
     child.on('error', err => {
       clearTimeout(timeout)
       reject(err)
@@ -81,12 +72,10 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
       reject(new Error(`Server exited early with code ${code}.\nstderr: ${stderrBuf}`))
     })
   })
-
   let exited = child.exitCode !== null
   child.on('exit', () => {
     exited = true
   })
-
   const cleanup = async () => {
     if (!exited) {
       child.kill('SIGTERM')
@@ -103,6 +92,5 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
     }
     await rm(tempDir, { recursive: true, force: true })
   }
-
   return { port, password: TEST_PASSWORD, cwd: tempDir, cleanup }
 }

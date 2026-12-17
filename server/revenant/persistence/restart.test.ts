@@ -58,9 +58,7 @@ describe('generation database restart policy', () => {
                 ('standalone-queued', NULL, NULL, 'memory', '{}', 'queued', NULL,
                     '{"targetUrl":"https://example.com"}', NULL, NULL, 1);
         `)
-
     recoverInterruptedGenerationWork(db, 123)
-
     expect(
       db
         .prepare(

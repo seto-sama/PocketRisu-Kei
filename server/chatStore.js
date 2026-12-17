@@ -124,9 +124,7 @@ function createCanonicalChatService(options) {
 
   async function commitGenerationResult({ job, workflow, chat, mutationPatch, isAlreadyCommitted, finalize }) {
     return queueStorageOperation(async () => {
-      if (isAlreadyCommitted?.()) {
-        return { success: true, alreadyCommitted: true }
-      }
+      if (isAlreadyCommitted?.()) return { success: true, alreadyCommitted: true }
       const current = await loadExistingChat(job.characterId, job.roomId)
       const baseChat = workflow ? getGenerationWorkflowInputChat(workflow.workflowId) : undefined
       if (!baseChat?.id || !Array.isArray(baseChat.message)) {
@@ -170,9 +168,7 @@ function createCanonicalChatService(options) {
   // Positional postprocess patches must use the submitting page's message order.
   async function restoreGenerationInput(characterId, chatId, { changes, baseEtag, metadata }) {
     const current = await loadExistingChat(characterId, chatId)
-    if (current.etag !== baseEtag) {
-      throw conflict('Chat content changed on another client', current.etag)
-    }
+    if (current.etag !== baseEtag) throw conflict('Chat content changed on another client', current.etag)
     try {
       const candidate = applyChatChanges(current.chat, changes, current.etag)
       assertChatIdentity(candidate, chatId)
@@ -215,7 +211,6 @@ function createCanonicalChatService(options) {
       return true
     })
   }
-
   return {
     restoreGenerationInput,
     commitDelta,

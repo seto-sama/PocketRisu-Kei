@@ -36,21 +36,12 @@ function createGenerationWorkflowService(options) {
   }
 
   async function terminateWorkflow(workflowId, status) {
-    if (status === 'completed') {
-      return {
-        changed: finishGenerationWorkflow(workflowId, status),
-        jobs: [],
-      }
-    }
-
+    if (status === 'completed') return { changed: finishGenerationWorkflow(workflowId, status), jobs: [] }
     const result = cancelGenerationWorkflow(workflowId, status)
     if (!result.changed) {
-      if (status === 'cancelled') {
-        await materializeCancelledWorkflow(workflowId)
-      }
+      if (status === 'cancelled') await materializeCancelledWorkflow(workflowId)
       return result
     }
-
     await Promise.allSettled([
       abortJobs(
         result.jobs,
@@ -72,9 +63,7 @@ function createGenerationWorkflowService(options) {
     ])
     if (status === 'cancelled') {
       await materializeCancelledWorkflow(workflowId)
-    } else if (status === 'failed') {
-      await publishCanonicalWorkflowChat(workflowId)
-    }
+    } else if (status === 'failed') await publishCanonicalWorkflowChat(workflowId)
     return result
   }
 
@@ -109,7 +98,6 @@ function createGenerationWorkflowService(options) {
       throw error
     }
   }
-
   return { terminateWorkflow, commitInput }
 }
 
@@ -133,7 +121,6 @@ function createGenerationJobCancellationService(options) {
         ...(result.changed ? {} : { alreadyFinished: true }),
       }
     }
-
     const runtimeJob = generationRuntimeJobs.get(jobId)
     if (runtimeJob && !runtimeJob.done) {
       runtimeJob.abortController.abort()
@@ -144,7 +131,6 @@ function createGenerationJobCancellationService(options) {
     repository.markGenerationMaterialized(jobId)
     return { success: true }
   }
-
   return { cancel }
 }
 

@@ -75,7 +75,6 @@ function installMaintenanceRoutes(
     }
     return failures
   }
-
   const databaseFilesSize = () =>
     databaseFiles.reduce((sum, { db, schema }) => sum + (statSafe(db.location(schema))?.size ?? 0), 0)
   const walFilesSize = () =>
@@ -126,7 +125,6 @@ function installMaintenanceRoutes(
     }
     return result
   }
-
   app.get('/api/database/stats', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     const output = createProgressiveJson(req, res)
@@ -142,7 +140,6 @@ function installMaintenanceRoutes(
         wal: walFilesSize(),
         shm: statSafe(dbFilePath + '-shm')?.size ?? 0,
       }
-
       const disk = await diskFreeStat(saveDir)
       // Backups on another filesystem don't count toward save/'s disk usage.
       let backupDisk
@@ -164,12 +161,10 @@ function installMaintenanceRoutes(
         await output.update(stats)
         return output.finish(stats)
       }
-
       const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX)
       const { kvRows, kvTotalBytes } = sqliteDb
         .prepare('SELECT COUNT(*) AS kvRows, COALESCE(SUM(LENGTH(value)), 0) AS kvTotalBytes FROM kv')
         .get()
-
       const orphan = { count: 0, totalSize: 0, available: false }
       if (appDataStore.getState().initialized) {
         const victims = findOrphanAssets(storedAssets, collectProtectedStoredAssetBasenames())
@@ -224,7 +219,10 @@ function installMaintenanceRoutes(
         sideDatabases: { bytes: side.bytes, reclaimable: side.reclaimable },
         storage,
         prefixes: {
-          [hypaVectorCachePrefix]: { totalSize: kvBytes(hypaVectorCachePrefix), count: kvCount(hypaVectorCachePrefix) },
+          [hypaVectorCachePrefix]: {
+            totalSize: kvBytes(hypaVectorCachePrefix),
+            count: kvCount(hypaVectorCachePrefix),
+          },
         },
         kvRows,
         kvTotalBytes,
@@ -236,7 +234,6 @@ function installMaintenanceRoutes(
       output.fail(error)
     }
   })
-
   app.get('/api/database/stats/characters', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     await ensureCanonicalStorage()
@@ -276,7 +273,6 @@ function installMaintenanceRoutes(
       }
       const chatBytes = stored.chatBytes
       const cardBytes = stored.cardBytes
-
       characters.push({
         chaId: cha.chaId || '',
         name: cha.name || '',
@@ -288,9 +284,7 @@ function installMaintenanceRoutes(
         totalBytes: cardBytes + imgBytes + chatBytes,
       })
     }
-
     const orphanAssets = findOrphanAssets(kvListWithSizes(STORED_ASSET_PREFIX), collectProtectedStoredAssetBasenames())
-
     characters.sort((a, b) => b.totalBytes - a.totalBytes)
     res.json({
       characters,
@@ -302,7 +296,6 @@ function installMaintenanceRoutes(
       etag: appDataStore.getState().projectionEtag,
     })
   })
-
   app.get('/api/database/stats/modules', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     await ensureCanonicalStorage()
@@ -311,18 +304,15 @@ function installMaintenanceRoutes(
       return
     }
     const list = appDataStore.listModuleStorage()
-
     const assetSize = new Map()
     for (const it of kvListWithSizes('assets/')) {
       assetSize.set(statsBasename(it.key), it.size)
     }
-
     const modules = []
     for (const stored of list) {
       const m = stored.module
       if (!m) continue
       const bodyBytes = stored.bodyBytes
-
       let assetBytes = 0
       const seen = new Set()
       if (Array.isArray(m.assets)) {
@@ -334,7 +324,6 @@ function installMaintenanceRoutes(
           if (sz != null) assetBytes += sz
         }
       }
-
       modules.push({
         id: m.id || m.namespace || m.name || '',
         name: m.name || m.namespace || '',
@@ -343,19 +332,15 @@ function installMaintenanceRoutes(
         totalBytes: bodyBytes + assetBytes,
       })
     }
-
     modules.sort((a, b) => b.totalBytes - a.totalBytes)
     res.json({ modules, etag: appDataStore.getState().projectionEtag })
   })
-
   app.post('/api/database/assets/purge-orphans', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     const result = await queueStorageOperation(async () => {
       // Decide from persisted bytes after queued writes land, not the dashboard estimate.
-      if (!appDataStore.getState().initialized) {
-        return { error: 'No relational database' }
-      }
+      if (!appDataStore.getState().initialized) return { error: 'No relational database' }
       const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX)
       const pluginAssetReferences = collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())
       const explicitAssetReferences = collectStoredAssetBasenames(appDataStore, { assetsOnly: true })
@@ -367,12 +352,10 @@ function installMaintenanceRoutes(
       for (const basename of pluginAssetReferences) {
         databaseReferences.add(basename)
       }
-
       const victims = findOrphanAssets(storedAssets, databaseReferences)
       withTransaction(sqliteDb, () => {
         for (const asset of victims) kvDel(asset.key)
       })
-
       const bytes = victims.reduce((sum, asset) => sum + asset.size, 0)
       if (victims.length > 0) {
         try {
@@ -383,12 +366,10 @@ function installMaintenanceRoutes(
       }
       return { ok: true, deleted: victims.length, bytes, scanned: storedAssets.length }
     })
-
     if (result.error) return res.status(400).json(result)
     logger.info(`[PurgeOrphans] removed ${result.deleted}/${result.scanned} assets (${result.bytes} bytes)`)
     res.json(result)
   })
-
   app.post('/api/database/optimize', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -398,7 +379,6 @@ function installMaintenanceRoutes(
     const requiredFreeBytes = estimateVacuumRequiredBytes(
       Math.max(statSafe(sqliteDb.location())?.size ?? 0, sideDatabaseUsage().largestLive),
     )
-
     const { free } = await diskFreeStat(saveDir)
     if (requiredFreeBytes > 0 && free != null && free < requiredFreeBytes) {
       return sendApiError(res, 507, codes.INSUFFICIENT_STORAGE, {
@@ -406,7 +386,6 @@ function installMaintenanceRoutes(
         free,
       })
     }
-
     const result = await queueStorageOperation(async () => {
       const t0 = Date.now()
       // Drop orphaned chunks first so VACUUM compacts their pages in the same pass.
@@ -433,12 +412,10 @@ function installMaintenanceRoutes(
     })
     res.json(result)
   })
-
   app.post('/api/database/wal-checkpoint', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     const preWalSize = walFilesSize()
-
     const result = await queueStorageOperation(async () => {
       const t0 = Date.now()
       const failures = logCheckpointFailures('WalCleanup', checkpointDatabases(databaseFiles, 'TRUNCATE'))

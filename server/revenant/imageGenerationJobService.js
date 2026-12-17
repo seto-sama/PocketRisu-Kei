@@ -37,7 +37,6 @@ function createImageGenerationJobService({
     return count
   }
   const currentProviderLoad = countActiveProviderJobs || countActiveJobs
-
   const publicJob = job => ({
     jobId: job.jobId,
     provider: job.provider,
@@ -55,18 +54,15 @@ function createImageGenerationJobService({
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   })
-
   const setProgress = (job, value, max, node) => {
     if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return
     job.progress = { value, max, ...(node ? { node: String(node) } : {}) }
     job.updatedAt = Date.now()
   }
-
   const clearJobTimer = job => {
     if (job.timeoutTimer) clearTimeout(job.timeoutTimer)
     job.timeoutTimer = undefined
   }
-
   const finishBridgeJob = (job, status, error) => {
     if (!['waiting_client', 'generating'].includes(job.status)) return false
     clearJobTimer(job)
@@ -76,7 +72,6 @@ function createImageGenerationJobService({
     job.resolveRun?.()
     return true
   }
-
   const pruneTerminalJobs = protectedJobId => {
     const cutoff = Date.now() - RETENTION_MS
     const terminal = [...jobs.values()]
@@ -170,9 +165,7 @@ function createImageGenerationJobService({
   function createJob({ jobId, provider, spec }) {
     const existing = jobs.get(jobId)
     if (existing) return existing
-    if (currentProviderLoad() >= capacity.maxActiveProviderJobs) {
-      throw createProviderCapacityError(capacity)
-    }
+    if (currentProviderLoad() >= capacity.maxActiveProviderJobs) throw createProviderCapacityError(capacity)
     const now = Date.now()
     const job = {
       jobId,
@@ -420,21 +413,17 @@ function createImageGenerationJobService({
     job.resolveRun?.()
     pruneTerminalJobs(job.jobId)
   }
-
   const pruneTimer = setInterval(() => {
     pruneTerminalJobs()
   }, 60_000)
   pruneTimer.unref()
-
   return {
     abortWorkflow: async workflowId => {
       const waits = []
       for (const job of jobs.values()) {
         if (!job.jobId.startsWith(`${workflowId}:`) || !ACTIVE_JOB_STATUSES.has(job.status)) continue
         job.abortController.abort()
-        if (job.provider === 'comfyui') {
-          finishBridgeJob(job, 'interrupted', 'Image generation workflow was terminated')
-        }
+        if (job.provider === 'comfyui') finishBridgeJob(job, 'interrupted', 'Image generation workflow was terminated')
         if (job.runPromise) waits.push(job.runPromise)
       }
       await Promise.allSettled(waits)
@@ -458,9 +447,7 @@ function createImageGenerationJobService({
     publicJob,
     releaseResult: jobId => {
       const job = jobs.get(jobId)
-      if (job && !ACTIVE_JOB_STATUSES.has(job.status)) {
-        job.result = undefined
-      }
+      if (job && !ACTIVE_JOB_STATUSES.has(job.status)) job.result = undefined
     },
     waitForJob,
     jobs,

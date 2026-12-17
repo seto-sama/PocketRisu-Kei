@@ -65,6 +65,5 @@ export function createInlayImageCodec(getVips) {
       getScale: getInlayThumbnailScale,
     })
   }
-
   return { normalizeInlayImageSettings, encodeInlayImageBuffer, encodeThumbnail }
 }

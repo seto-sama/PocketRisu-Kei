@@ -4,7 +4,6 @@ import { removeRuntimeCharacterFields } from '../persistenceShape.js'
 export function applyGenerationInputMetadata(database, characterId, now = Date.now()) {
   const character = database?.characters?.find(item => item?.chaId === characterId)
   if (!character) return undefined
-
   const currentMessages = Number(database?.statics?.messages)
   database.statics = {
     ...(database.statics && typeof database.statics === 'object' ? database.statics : {}),
@@ -13,7 +12,6 @@ export function applyGenerationInputMetadata(database, characterId, now = Date.n
   }
   character.lastInteraction = now
   removeRuntimeCharacterFields(character)
-
   return {
     messages: database.statics.messages,
     lastInteraction: now,

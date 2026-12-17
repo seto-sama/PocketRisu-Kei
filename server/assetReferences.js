@@ -31,7 +31,6 @@ function extractAssetReferences(value) {
     }
     if (seen.has(entry)) return
     seen.add(entry)
-
     if (entry instanceof Map) {
       for (const [key, value] of entry) {
         visit(key)
@@ -61,7 +60,6 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
     if (basename) references.add(basename)
   }
   if (!dbObj) return references
-
   add(dbObj.customBackground)
   add(dbObj.userIcon)
   add(dbObj.messageSound)
@@ -75,7 +73,6 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
       for (const reference of preset.preciseReferences) add(reference?.image)
     }
   }
-
   if (Array.isArray(dbObj.characters)) {
     for (const character of dbObj.characters) {
       if (!character) continue

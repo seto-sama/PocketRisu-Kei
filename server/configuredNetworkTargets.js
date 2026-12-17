@@ -8,9 +8,7 @@ function normalizeConfiguredHttpUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return undefined
   try {
     const url = new URL(raw)
-    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
-      return undefined
-    }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return undefined
     url.hash = ''
     return url.toString()
   } catch {
@@ -25,13 +23,11 @@ function addConfiguredUrl(targets, raw) {
 
 function addModelPresetTargets(targets, database) {
   if (!Array.isArray(database.modelPresets)) return
-
   for (const preset of database.modelPresets) {
     try {
       if (!preset || typeof preset !== 'object') continue
       const compiled = compileModelPreset(preset)
       if (compiled.backend !== 'http') continue
-
       const requestPreset = compiled.preset
       const credential = resolveModelPresetCredential(requestPreset, database.apiKeyPool ?? {})
       const serviceAccountJson = typeof credential?.apiKey === 'string' ? credential.apiKey : undefined
@@ -76,7 +72,6 @@ function addCurrentComfyTargets(targets, database) {
   const index = Number.isInteger(database.imageGenerationPresetId) ? database.imageGenerationPresetId : 0
   const preset = presets[index] ?? presets[0]
   if (preset?.settings?.sdProvider !== 'comfyui') return
-
   const base = preset.settings.comfyUiUrl
   if (typeof base !== 'string' || !base) return
   try {

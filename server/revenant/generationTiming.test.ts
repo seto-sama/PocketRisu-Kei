@@ -34,9 +34,7 @@ describe('Revenant generation timing', () => {
         { generationInfo: { generationId: 'generation-2' } },
       ],
     }
-
     applyRevenantStageTimingToMessage(message, workflow(), 8_000)
-
     expect(message.generationInfo.stageTiming).toEqual({
       stage1: 120,
       stage2: 0,

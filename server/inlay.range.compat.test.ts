@@ -36,21 +36,20 @@ describe('inlay asset byte ranges', () => {
     const sessionCookie = sessionResponse.headers.get('set-cookie')?.split(';', 1)[0]
     expect(sessionCookie).toBeTruthy()
     const fetchAsset = (headers?: HeadersInit) =>
-      fetch(`http://127.0.0.1:${srv.port}/api/assets/${assetKey}`, { headers: { cookie: sessionCookie!, ...headers } })
-
+      fetch(`http://127.0.0.1:${srv.port}/api/assets/${assetKey}`, {
+        headers: { cookie: sessionCookie!, ...headers },
+      })
     const rangeResponse = await fetchAsset({ range: 'bytes=4-7' })
     expect(rangeResponse.status).toBe(206)
     expect(rangeResponse.headers.get('accept-ranges')).toBe('bytes')
     expect(rangeResponse.headers.get('content-range')).toBe(`bytes 4-7/${media.length}`)
     expect(rangeResponse.headers.get('content-length')).toBe('4')
     expect(Buffer.from(await rangeResponse.arrayBuffer())).toEqual(media.subarray(4, 8))
-
     const fullResponse = await fetchAsset()
     expect(fullResponse.status).toBe(200)
     expect(fullResponse.headers.get('cache-control')).toContain('immutable')
     expect(fullResponse.headers.get('content-length')).toBe(String(media.length))
     expect(Buffer.from(await fullResponse.arrayBuffer())).toEqual(media)
-
     const thumbnailKey = Buffer.from('inlay_video_thumb/range-test', 'utf8').toString('hex')
     const thumbnailResponse = await fetch(`http://127.0.0.1:${srv.port}/api/assets/${thumbnailKey}`, {
       headers: { cookie: sessionCookie! },
@@ -59,7 +58,6 @@ describe('inlay asset byte ranges', () => {
     expect(thumbnailResponse.headers.get('content-type')).toContain('image/webp')
     expect(thumbnailResponse.headers.get('cache-control')).toContain('max-age=86400')
     expect(Buffer.from(await thumbnailResponse.arrayBuffer())).toEqual(Buffer.from('cached-thumbnail'))
-
     const invalidRangeResponse = await fetchAsset({ range: `bytes=${media.length}-` })
     expect(invalidRangeResponse.status).toBe(416)
     expect(invalidRangeResponse.headers.get('content-range')).toBe(`bytes */${media.length}`)
@@ -88,7 +86,6 @@ describe('inlay asset byte ranges', () => {
     const url = `/api/assets/${hex('inlay_video_thumb/video-upload')}`
     const fetchThumbnail = (headers?: HeadersInit) => client.fetch(url, { headers: { cookie, ...headers } })
     expect((await fetchThumbnail()).status).toBe(404)
-
     const saveThumbnail = (id: string, body: Buffer) =>
       client.fetch(`/api/assets/inlays/${id}/video-thumbnail`, {
         method: 'PUT',
@@ -107,7 +104,6 @@ describe('inlay asset byte ranges', () => {
     expect((await saveThumbnail('video-upload', png)).status).toBe(204)
     expect((await fetchThumbnail({ 'if-none-match': etag })).status).toBe(304)
     expect(Buffer.from(await (await fetchThumbnail()).arrayBuffer())).toEqual(preview)
-
     expect((await client.fetch(`/api/assets/${hex('inlay/video-upload')}`, { method: 'DELETE' })).status).toBe(200)
     expect((await fetchThumbnail()).status).toBe(404)
     expect((await saveThumbnail('video-upload', png)).status).toBe(400)

@@ -18,7 +18,6 @@ describe('tunnel installation', () => {
   let setTunnel: (req: any, res: any) => Promise<unknown>
   const start = (res = response()) => setTunnel({ body: { active: true } }, res)
   const spawn = childProcess.spawn
-
   const response = () => {
     const res = { status: vi.fn(), json: vi.fn() }
     res.status.mockReturnValue(res)
@@ -147,7 +146,6 @@ describe('tunnel installation', () => {
     const first = state.tunnelProcess
     first.stderr.emit('data', Buffer.from('https://first.trycloudflare.com'))
     expect(state.tunnelStatus).toBe('running')
-
     await setTunnel({ body: { active: false } }, response())
     await start()
     const second = state.tunnelProcess
@@ -155,7 +153,6 @@ describe('tunnel installation', () => {
     first.stderr.emit('data', Buffer.from('https://first.trycloudflare.com'))
     first.emit('error', new Error('old process error'))
     first.emit('exit', 0)
-
     expect(state.tunnelProcess).toBe(second)
     expect(state.tunnelStatus).toBe('starting')
     expect(state.tunnelUrl).toBeNull()

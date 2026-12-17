@@ -144,7 +144,6 @@ describe('log database migration', () => {
             process.stdout.write(JSON.stringify({ afterManualClear }));
         `,
     )
-
     expect(result.beforeRestart.logRows.map((row: { id: number }) => row.id)).toEqual([51, 7])
     expect(result.beforeRestart.requestOrder).toEqual(['req-second', 'req-first'])
     expect(result.beforeRestart.request).toMatchObject({
@@ -244,7 +243,6 @@ describe('log database migration', () => {
             stores.systemDb.close();
             process.stdout.write(JSON.stringify(result));
         `)
-
     expect(result.main.filter((name: string) => name.includes('metadata'))).toEqual([])
     expect(result.main).toContain('idx_requests_timestamp')
     expect(result.script).toEqual(['idx_request_payloads_timestamp', 'request_payloads'])
@@ -313,7 +311,6 @@ describe('log database migration', () => {
             process.stdout.write(JSON.stringify(result));
         `,
     )
-
     expect(result.originalWalBytes).toBeGreaterThan(32)
     expect(result.backupWalBytes).toBe(result.originalWalBytes)
     expect(result.detail).toMatchObject({
@@ -391,7 +388,6 @@ describe('log database migration', () => {
                 stateRemovedAtDeadline: !fs.existsSync(statePath),
             }));
         `)
-
     expect(result).toEqual({
       retentionMs: 24 * 60 * 60 * 1000,
       phase: 'complete',
@@ -453,7 +449,6 @@ describe('log database migration', () => {
                 tempRemoved: !fs.existsSync(path.join(save, 'migration', 'tmp', 'request-logs')),
             }));
         `)
-
     expect(result.error).toContain('Migration request-logs failed')
     expect(result.injectedFailure).toBe(true)
     expect(result.values).toEqual({
@@ -536,7 +531,6 @@ describe('log database migration', () => {
             }));
         `,
     )
-
     expect(result).toEqual({
       systemTarget: 'migrated logs',
       systemSourceRemoved: true,

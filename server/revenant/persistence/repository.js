@@ -9,7 +9,6 @@ import { REVENANT_CAPACITY, createWorkflowCapacityError } from '../capacity.js'
 
 const GENERATION_RETENTION_MS = 24 * 60 * 60 * 1000
 const CLIENT_ACTION_LEASE_MS = 5 * 60 * 1000
-
 const sql = db.createTagStore()
 const jsonOrNull = value => (value ? JSON.stringify(value) : null)
 
@@ -42,9 +41,7 @@ function encodeStepMetadata(step) {
   // Every checkpoint refers directly to the immutable input, never to a discarded earlier step.
   const edits = []
   for (let i = 0; i < chat.message.length; i++) {
-    if (i >= base.message.length || !valuesEqual(base.message[i], chat.message[i])) {
-      edits.push([i, chat.message[i]])
-    }
+    if (i >= base.message.length || !valuesEqual(base.message[i], chat.message[i])) edits.push([i, chat.message[i]])
   }
   if (edits.length === chat.message.length) return encodeSnapshot(step.metadata)
   const message = { inputLength: base.message.length, length: chat.message.length, edits }
@@ -315,15 +312,11 @@ function resolveGenerationWorkflowClientAction(workflowId, stepKey, actionId, cl
     const row = getWorkflowStepRow(workflowId, stepKey)
     if (!workflow || workflow.status !== 'active' || !row) return null
     const metadata = parseStepMetadata(row)
-    if (Object.prototype.hasOwnProperty.call(metadata.responses || {}, actionId)) {
-      return { alreadyResolved: true }
-    }
+    if (Object.prototype.hasOwnProperty.call(metadata.responses || {}, actionId)) return { alreadyResolved: true }
     if (row.status !== 'waiting_client' || metadata.action?.actionId !== actionId) return null
     const now = Date.now()
     const claim = metadata.clientClaim
-    if (!claim?.clientId || claim.clientId !== clientId) {
-      return { staleClaim: true, action: metadata.action, claim }
-    }
+    if (!claim?.clientId || claim.clientId !== clientId) return { staleClaim: true, action: metadata.action, claim }
     const responses = { ...(metadata.responses || {}), [actionId]: structuredClone(response) }
     const nextMetadata = { schemaVersion: 1, responses }
     updateWorkflowStep('pending', JSON.stringify(nextMetadata), now, workflowId, stepKey)
@@ -365,9 +358,7 @@ function createGenerationWorkflow(input) {
                 SELECT COUNT(*) AS count FROM zodiacs WHERE status = 'active'
             `?.count,
         ) || 0
-      if (activeCount >= REVENANT_CAPACITY.maxActiveWorkflows) {
-        throw createWorkflowCapacityError()
-      }
+      if (activeCount >= REVENANT_CAPACITY.maxActiveWorkflows) throw createWorkflowCapacityError()
       sql.run`
                 INSERT INTO zodiacs (
                     zodiac_id, character_id, room_id,
@@ -400,19 +391,11 @@ function createGenerationWorkflow(input) {
     })
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return {
-        busy: true,
-        workflow: getActiveGenerationWorkflow(input.characterId, input.roomId),
-      }
+      return { busy: true, workflow: getActiveGenerationWorkflow(input.characterId, input.roomId) }
     }
     throw error
   }
-  if (activeWorkflowId) {
-    return {
-      busy: true,
-      workflow: getGenerationWorkflow(activeWorkflowId),
-    }
-  }
+  if (activeWorkflowId) return { busy: true, workflow: getGenerationWorkflow(activeWorkflowId) }
   return { busy: false, workflow: getGenerationWorkflow(input.workflowId) }
 }
 
@@ -491,9 +474,7 @@ function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
     throw new Error(`Invalid workflow cancellation status: ${terminalStatus}`)
   }
   const workflow = getWorkflowRow(workflowId)
-  if (!workflow || workflow.status !== 'active') {
-    return { changed: false, jobs: [] }
-  }
+  if (!workflow || workflow.status !== 'active') return { changed: false, jobs: [] }
   const jobs = sql.all`
         SELECT komet_id, status FROM kometes
         WHERE zodiac_id = ${workflowId} AND status IN ('queued', 'generating')
@@ -770,7 +751,12 @@ function createSingleGenerationJob(input) {
       plan: [{ key: 'request.llm', kind: 'provider', order: 0, recoveryPolicy: 'replay_output', status: 'pending' }],
     })
     if (result.busy) throw new Error('Request workflow already exists')
-    return createGenerationJob({ ...input, workflowId, workflowStepKey: 'request.llm', stepExecutionId: input.jobId })
+    return createGenerationJob({
+      ...input,
+      workflowId,
+      workflowStepKey: 'request.llm',
+      stepExecutionId: input.jobId,
+    })
   })
 }
 
@@ -991,9 +977,7 @@ function finishGenerationJob(jobId, status, finishReason, error = null, rawBytes
       },
     })
     // The client may retry a job within the same step, so only an explicit cancellation is terminal here.
-    if (status === 'cancelled') {
-      cancelGenerationWorkflow(job.zodiac_id, 'cancelled')
-    }
+    if (status === 'cancelled') cancelGenerationWorkflow(job.zodiac_id, 'cancelled')
   }
   return true
 }

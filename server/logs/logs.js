@@ -7,7 +7,6 @@ const MAX_DESCRIPTION_BYTES = 10 * 1024
 const MAX_BATCH_SIZE = 1000
 // Rotating in batches amortizes the DELETE cost.
 const ROTATE_EVERY_N_ROWS = 100
-
 const sql = db.createTagStore()
 
 // Captured by console/error hooks rather than logger calls; kept in sync with SystemLogsPanel.svelte by hand.
@@ -54,7 +53,6 @@ function insertEntry(entry) {
   const platform = entry.platform ? String(entry.platform).slice(0, 128) : null
   const clientId = entry.clientId ? String(entry.clientId).slice(0, 64) : null
   const userAgent = entry.userAgent ? String(entry.userAgent).slice(0, 512) : null
-
   sql.run`
         INSERT INTO logs
             (timestamp, level, origin, message, description, source, count, platform, client_id, user_agent)
@@ -290,7 +288,6 @@ let handlersInstalled = false
 function installProcessHandlers() {
   if (handlersInstalled) return
   handlersInstalled = true
-
   process.on('uncaughtException', err => {
     try {
       addLog({
@@ -307,7 +304,6 @@ function installProcessHandlers() {
     // node:sqlite writes synchronously, so the log entry above is already on disk.
     process.exit(1)
   })
-
   process.on('unhandledRejection', reason => {
     try {
       const err = reason instanceof Error ? reason : null

@@ -159,7 +159,6 @@ describe('server route composition', () => {
     }
     if (directory) rmSync(directory, { recursive: true, force: true })
   })
-
   const chatPath = () => `${base}/api/chat-content/${characterId}/${chatId}`
 
   async function readEntityBootstrap({
@@ -205,14 +204,12 @@ describe('server route composition', () => {
       body: binary ? encode({ operations }) : JSON.stringify({ operations }),
     })
   }
-
   const project = (field: string, id = chatId) =>
     fetch(base + '/api/chat-content/project', {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ field, targets: [{ chaId: characterId, chatId: id }] }),
     })
-
   const exportRows = (id = chatId) =>
     fetch(base + '/api/chat-content/export', {
       method: 'POST',
@@ -225,7 +222,6 @@ describe('server route composition', () => {
     expect(response.status).toBe(200)
     return decode(new Uint8Array(await response.arrayBuffer()))
   }
-
   const patchChat = (before: any, after: any) =>
     fetch(chatPath(), {
       method: 'PATCH',
@@ -292,7 +288,10 @@ describe('server route composition', () => {
     })
     const original = await read()
     try {
-      const changed = await request({ bootReminder: true, schedule: { enabled: true, serverDays: 7, snapshotDays: 3 } })
+      const changed = await request({
+        bootReminder: true,
+        schedule: { enabled: true, serverDays: 7, snapshotDays: 3 },
+      })
       expect(changed.status, await changed.clone().text()).toBe(200)
       const independent = await Promise.all([
         request({ schedule: { serverDays: 14 } }),
@@ -493,7 +492,6 @@ describe('server route composition', () => {
   it('guards log resources and validates request log clearing and quota updates', async () => {
     const authOnly = { 'risu-auth': headers['risu-auth'] }
     expect((await fetch(base + '/api/logs/system')).status).toBe(401)
-
     const written = await fetch(base + '/api/logs/system', {
       method: 'POST',
       headers: { ...authOnly, 'content-type': 'application/json' },
@@ -508,10 +506,8 @@ describe('server route composition', () => {
       success: true,
       deleted: true,
     })
-
     expect((await fetch(base + '/api/logs/requests', { method: 'DELETE', headers })).status).toBe(400)
     expect((await fetch(base + '/api/logs/requests?scope=payload', { method: 'DELETE', headers })).status).toBe(200)
-
     const mebibyte = 1024 * 1024
     const limitUrl = base + '/api/logs/requests/limits'
     const storedLimit = async () =>
@@ -828,7 +824,6 @@ describe('server route composition', () => {
     })
     // Half the body, then silence: a client that vanished without closing.
     stalled.write(bytes.subarray(0, Math.floor(bytes.length / 2)))
-
     expect(await ended).toBe('closed')
     // The server finishes its staging cleanup after the socket closes.
     await vi.waitFor(
@@ -855,7 +850,6 @@ describe('server route composition', () => {
       activePromptPresetId: 'route-preset-b',
     }
     const save = async (database: any) => patchEntitySnapshot(initial, database)
-
     expect((await save(withPresets)).status).toBe(200)
     const exported = await fetch(base + '/api/backup/export', { headers })
     expect(exported.status).toBe(200)
@@ -864,7 +858,6 @@ describe('server route composition', () => {
     const portable = await decodeRisuSave(databaseEntry.data)
     expect(portable.botPresetsId).toBe(1)
     expect(portable).not.toHaveProperty('activePromptPresetId')
-
     const changed = await readEntityDatabase()
     expect(
       (
@@ -874,7 +867,6 @@ describe('server route composition', () => {
         })
       ).status,
     ).toBe(200)
-
     const restored = await fetch(base + '/api/backup/import', {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/octet-stream' },
@@ -916,7 +908,6 @@ describe('server route composition', () => {
     const headerDownload = await fetch(base + paths[1], { headers: { ...headers, cookie: 'risu-session=invalid' } })
     expect(headerDownload.status).toBe(200)
     await headerDownload.arrayBuffer()
-
     const assetPath = `/api/assets/${Buffer.from('inlay/download-test').toString('hex')}`
     const assetDownload = await fetch(base + assetPath + '?download=1&filename=' + encodeURIComponent('한글.png'), {
       headers: { cookie },
@@ -953,7 +944,6 @@ describe('server route composition', () => {
       code: 'AUTH_INVALID_PASSWORD',
       error: 'Wrong password.',
     })
-
     const restore = await fetch(base + '/api/backup/server/risu-backup-1.bin/restore', { method: 'POST', headers })
     expect(restore.status).toBe(404)
     expect(await restore.json()).toMatchObject({
@@ -1045,7 +1035,6 @@ describe('server route composition', () => {
     const initial = await readChat()
     const message = ['one', 'two', 'three'].map(data => ({ chatId: `tail-${data}`, role: 'user', data }))
     expect((await patchChat(initial, { ...initial, message })).status).toBe(200)
-
     const tail = await fetch(`${chatPath()}?tail=2`, { headers })
     expect(tail.status).toBe(200)
     expect(tail.headers.get('x-chat-message-offset')).toBe('1')
@@ -1073,7 +1062,6 @@ describe('server route composition', () => {
     expect(events.at(-2)).toMatchObject({ type: 'progress', stage: 'ready' })
     expect(events.at(-1).type).toBe('done')
     const url = events.at(-1).url
-
     const copyPath = join(directory, 'checkpointed.db')
     copyFileSync(join(directory, 'save/risuai.db'), copyPath)
     {
@@ -1081,7 +1069,6 @@ describe('server route composition', () => {
       const store = createAppDataStore(checkpointed)
       expect(store.getRootValue('globalNote')).toBe(globalNote)
     }
-
     const current = await readEntityDatabase()
     const updated = await patchEntitySnapshot(current, { ...current, globalNote: 'Changed after preparation' })
     expect(updated.status).toBe(200)
@@ -1118,23 +1105,19 @@ describe('server route composition', () => {
       const bootstrap = await readEntityBootstrap({ binary: true, extraHeaders })
       return { ...bootstrap, database: entitiesToDatabase(bootstrap.entries) }
     }
-
     const initial = await readBinaryEntities()
     expect(initial.database.pluginCustomStorage).toEqual({
       'transport-test/json-string': '{ "id": 9007199254740993, "prompt": "keep this JSON text" }\n',
       'transport-test/scalar': 17,
       'transport-test/object': { enabled: true, values: ['한글', 3] },
     })
-
     const masked = await readBinaryEntities({ 'x-risu-plugin-storage-exclusion': 'all' })
     expect(masked.database.pluginCustomStorage).toEqual({})
-
     const patchDatabase = (baseDatabase: any, afterDatabase: any, maskedWrite = false) =>
       patchEntitySnapshot(baseDatabase, afterDatabase, {
         binary: true,
         extraHeaders: maskedWrite ? { 'x-risu-plugin-storage-exclusion': 'all' } : {},
       })
-
     const maskedWrite = await patchDatabase(
       masked.database,
       {
@@ -1150,7 +1133,6 @@ describe('server route composition', () => {
       body: JSON.stringify({ targets: [{ kind: 'settings' }] }),
     })
     expect((await read.json()).entries[0].value.binaryTransportSetting).toBe('saved')
-
     const pluginCustomStorage = {
       ...initial.database.pluginCustomStorage,
       'transport-test/json-string': '{ "id": 9007199254740993, "updated": true }\n',
@@ -1159,13 +1141,11 @@ describe('server route composition', () => {
     }
     const pluginWrite = await patchDatabase(initial.database, { ...initial.database, pluginCustomStorage })
     expect(pluginWrite.status, await pluginWrite.clone().text()).toBe(200)
-
     const current = await readBinaryEntities()
     expect(current.database).toMatchObject({
       binaryTransportSetting: 'saved',
       pluginCustomStorage,
     })
-
     const exported = await fetch(base + '/api/backup/export', { headers })
     expect(exported.status, await exported.clone().text()).toBe(200)
     const backup = Buffer.from(await exported.arrayBuffer())
@@ -1211,18 +1191,22 @@ describe('server route composition', () => {
       await call(namespace, { op: 'set', key: 'shared', value: Buffer.from(value), owner: namespace })
       expect((await call(namespace, { op: 'get', key: 'shared' })).value).toEqual(Uint8Array.from(Buffer.from(value)))
     }
-    await call('localStorage', { op: 'import', entries: [{ key: 'shared', value: Buffer.from('old browser value') }] })
+    await call('localStorage', {
+      op: 'import',
+      entries: [{ key: 'shared', value: Buffer.from('old browser value') }],
+    })
     expect((await call('localStorage', { op: 'get', key: 'shared' })).value).toEqual(
       Uint8Array.from(Buffer.from('string')),
     )
-    expect(await call('localStorage', { op: 'list' })).toEqual({ entries: [{ key: 'shared', owner: 'localStorage' }] })
+    expect(await call('localStorage', { op: 'list' })).toEqual({
+      entries: [{ key: 'shared', owner: 'localStorage' }],
+    })
     await call('localStorage', { op: 'clear' })
     expect(await call('localStorage', { op: 'get', key: 'shared' })).toEqual({ value: null })
     expect((await call('localForage', { op: 'get', key: 'shared' })).value).toEqual(
       Uint8Array.from(Buffer.from('binary')),
     )
     await call('localForage', { op: 'remove', key: 'shared' })
-
     const unauthorized = await fetch(base + '/api/plugin-storage/localStorage', {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
@@ -1290,7 +1274,6 @@ describe('server route composition', () => {
         body: JSON.stringify({ enabled: false, password }),
       })
     expect(await listInlays()).toContain('inlay/guard-inlay')
-
     expect(
       (
         await fetch(base + '/api/privacy-guard', {
@@ -1307,7 +1290,6 @@ describe('server route composition', () => {
     expect(await listInlays()).not.toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('incorrect')
     expect(await listPrivateDrive()).toBe(404)
-
     expect((await disableGuard('wrong')).status).toBe(401)
     expect((await disableGuard(password)).status).toBe(200)
     expect(await visibleCharacters()).toEqual([characterId])

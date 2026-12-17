@@ -8,7 +8,6 @@ const defaultOutboundPolicy = createOutboundPolicy()
 const MAX_REDIRECTS = 5
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const BODY_HEADERS = ['content-type', 'content-length', 'content-encoding', 'content-language', 'content-location']
-
 const BLOCKED_REQUEST_HEADERS = new Set([
   'host',
   'connection',
@@ -130,9 +129,7 @@ function allowedRedirectUrl(source, location) {
   }
   if (next.protocol === 'https:' && isGitHubHost(source.hostname) && isGitHubHost(next.hostname)) return next
   const upgraded = source.protocol === 'http:' && next.protocol === 'https:'
-  if (upgraded ? source.port || next.port : next.protocol !== source.protocol || next.port !== source.port) {
-    return null
-  }
+  if (upgraded ? source.port || next.port : next.protocol !== source.protocol || next.port !== source.port) return null
   if (next.hostname !== source.hostname || next.search !== source.search) return null
   const path = source.pathname
   const slashMoved = next.pathname === `${path}/` || path === `${next.pathname}/`
@@ -247,12 +244,18 @@ async function executeEchoProviderRequest(arg) {
             const remainingMs = startedAt + (index * 1000) / tokensPerSecond - Date.now()
             if (remainingMs > 0) await abortableTimer(remainingMs, arg.signal)
             if (arg.signal?.aborted) throw arg.signal.reason || new Error('Aborted')
-            const content = decoder.decode(echoTokenizer.decode_single_token_bytes(tokens[index]), { stream: true })
+            const content = decoder.decode(echoTokenizer.decode_single_token_bytes(tokens[index]), {
+              stream: true,
+            })
             emit({ content })
           }
           const tail = decoder.decode()
           if (tail) emit({ content: tail })
-          emit({}, 'stop', { prompt_tokens: 0, completion_tokens: tokens.length, total_tokens: tokens.length })
+          emit({}, 'stop', {
+            prompt_tokens: 0,
+            completion_tokens: tokens.length,
+            total_tokens: tokens.length,
+          })
           controller.enqueue(Buffer.from('data: [DONE]\n\n'))
           controller.close()
           return

@@ -82,20 +82,17 @@ test('shares thumbnail builds, retries failures, and cleans up a build completed
     getMimeFromExt: () => 'image/png',
   })
   await service.writeInlayFile('image', 'png', image, { type: 'image' })
-
   expect(await Promise.all(Array.from({ length: 3 }, () => service.ensureThumbnail('image', 'image')))).toEqual([
     null,
     null,
     null,
   ])
   expect(getVips).toHaveBeenCalledTimes(1)
-
   const thumbnails = await Promise.all(Array.from({ length: 3 }, () => service.ensureThumbnail('image', 'image')))
   expect(thumbnails.every(thumbnail => thumbnail !== null)).toBe(true)
   const cached = await service.ensureThumbnail('image', 'image')
   expect(cached.filePath).toBe(thumbnails[0].filePath)
   expect(getVips).toHaveBeenCalledTimes(2)
-
   await service.writeInlayFile('image', 'png', image, { type: 'image' })
   const requests = Array.from({ length: 3 }, () => service.ensureThumbnail('image', 'image'))
   await started.promise
@@ -127,7 +124,6 @@ test('deletion queued during compression removes the image, sidecar, and cached 
   })
   await service.writeInlayFile('image', 'png', image, { type: 'image' })
   expect(await service.ensureThumbnail('image', 'image')).not.toBeNull()
-
   const compression = service.compressInlays(service.normalizeInlayImageSettings({ format: 'webp' }))
   await started.promise
   const deletion = service.deleteInlayFile('image')
@@ -136,7 +132,6 @@ test('deletion queued during compression removes the image, sidecar, and cached 
   expect(await readdir(path.join(directory, '.image-thumbnails'))).toEqual([])
   resume.resolve()
   const result = await compression
-
   expect(result).toMatchObject({ compressed: 0, skipped: 1 })
   expect(await service.listInlayFiles()).toEqual([])
   expect(await service.getInlayFileInfo('image')).toBeNull()
@@ -162,7 +157,6 @@ test('rejects a duplicate compression job and accepts a new one after completion
     getMimeFromExt: () => 'image/png',
   })
   await service.writeInlayFile('image', 'png', image, { type: 'image' })
-
   const toWebp = service.compressInlays(service.normalizeInlayImageSettings({ format: 'webp' }))
   await firstStarted.promise
   await expect(service.compressInlays(service.normalizeInlayImageSettings({ format: 'png' }))).rejects.toThrow(
@@ -171,7 +165,6 @@ test('rejects a duplicate compression job and accepts a new one after completion
   resumeFirst.resolve()
   const webpResult = await toWebp
   const pngResult = await service.compressInlays(service.normalizeInlayImageSettings({ format: 'png' }))
-
   expect(webpResult.compressed).toBe(1)
   expect(pngResult.compressed).toBe(1)
   const files = await service.listInlayFiles()
@@ -208,7 +201,6 @@ test('compresses the initial snapshot in parallel while allowing new uploads', a
   for (const id of ['first', 'second', 'third']) {
     await service.writeInlayFile(id, 'png', Buffer.from(id), { type: 'image' })
   }
-
   const compression = service.compressInlays(service.normalizeInlayImageSettings({ format: 'webp' }))
   await bothStarted.promise
   expect(started).toHaveLength(2)
@@ -250,7 +242,6 @@ test.each([
   } finally {
     rename.mockRestore()
   }
-
   expect(await fs.readFile(path.join(directory, 'image.png'))).toEqual(original)
   expect(JSON.parse((await service.readInlayInfoPayload('image')).toString()).ext).toBe('png')
   expect((await service.listInlayFiles()).map(({ id, ext }) => ({ id, ext }))).toEqual([{ id: 'image', ext: 'png' }])
@@ -267,17 +258,14 @@ test('hides unsupported file-backed assets', async () => {
   const image = Buffer.from('image-bytes')
   await service.writeInlayFile('file-signature', 'json', Buffer.from('opaque signature'), { type: 'signature' })
   await service.writeInlayFile('supported-image', 'png', image, { type: 'image' })
-
   expect((await service.listInlayFiles()).map(entry => entry.id)).toEqual(['supported-image'])
   expect(await service.getInlayFileInfo('file-signature')).toBeNull()
   expect(await service.readInlayAssetPayload('file-signature')).toBeNull()
   expect(await service.readInlayInfoPayload('file-signature')).toBeNull()
-
   const payload = await service.readInlayAssetPayload('supported-image')
   expect(payload).not.toBeNull()
   expect(decodeInlayAsset(payload).bytes).toEqual(image)
   expect(JSON.parse((await service.readInlayInfoPayload('supported-image')).toString()).type).toBe('image')
-
   await service.deleteInlayFile('file-signature')
   const remaining = await readdir(directory)
   expect(remaining).not.toContain('file-signature.json')

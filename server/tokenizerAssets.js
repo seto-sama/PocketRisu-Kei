@@ -20,7 +20,6 @@ export function tokenizerAssetMiddleware(directory = assetDirectory) {
   return (req, res, next) => {
     const file = req.url.split('?')[0].slice(1)
     if (!files.has(file) || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
-
     readTokenizerAsset(file, directory).then(body => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       res.setHeader('Content-Length', body.length)

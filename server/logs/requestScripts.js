@@ -15,7 +15,6 @@ function createScriptStore(db) {
       remove(row.id)
     }
   }
-
   return {
     trim,
     getStorage() {

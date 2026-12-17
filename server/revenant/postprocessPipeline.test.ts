@@ -33,13 +33,26 @@ function recipe() {
           conditions: [],
           lowLevelAccess: true,
           effect: [
-            { type: 'v2SetVar', operator: '=', var: 'trigger-output', value: 'once', valueType: 'value', indent: 0 },
+            {
+              type: 'v2SetVar',
+              operator: '=',
+              var: 'trigger-output',
+              value: 'once',
+              valueType: 'value',
+              indent: 0,
+            },
           ],
         },
       ],
     },
     chat: { id: 'room-1', message: [{ role: 'user', data: 'hello', chatId: 'user-1' }] },
-    database: { presetRegex: [], templateDefaultVariables: '', globalChatVariables: {}, username: 'Bob', personas: [] },
+    database: {
+      presetRegex: [],
+      templateDefaultVariables: '',
+      globalChatVariables: {},
+      username: 'Bob',
+      personas: [],
+    },
     modules: [],
     moduleRegexScripts: [],
     moduleTriggers: [],
@@ -55,7 +68,6 @@ describe('revenant terminal postprocess pipeline', () => {
       job: { completedAt: 123, generationInfo: { model: 'test' } },
       transformOutput: runRevenantOutputTransform,
     })
-
     expect(result.status).toBe('completed')
     expect(result.text).toBe('answer-final')
     expect(result.chat.message.at(-1)).toMatchObject({
@@ -77,7 +89,6 @@ describe('revenant terminal postprocess pipeline', () => {
         responses,
         transformOutput: runRevenantOutputTransform,
       })
-
     const waiting = await run()
     expect(waiting).toMatchObject({
       status: 'waiting_client',
@@ -99,7 +110,6 @@ describe('revenant terminal postprocess pipeline', () => {
       text: output.text,
       chat: output.chat,
     })
-
     expect(trigger.status).toBe('completed')
     expect(trigger.chat.scriptstate).toEqual({
       '$lua-output': 'once',
@@ -143,9 +153,7 @@ describe('revenant terminal postprocess pipeline', () => {
       job: {},
       transformOutput: runRevenantOutputTransform,
     })
-
     const trigger = await runRevenantTriggerStage({ recipe: input, text: output.text, chat: output.chat })
-
     expect(trigger.status).toBe('completed')
     expect(trigger.chat.message[1]).toMatchObject({
       data: 'edited answer',
@@ -173,7 +181,16 @@ describe('revenant terminal postprocess pipeline', () => {
         effect:
           source === 'lua'
             ? [{ type: 'triggerlua', code: 'function onOutput(id) removeChat(id, 1) end' }]
-            : [{ type: 'v2CutChat', indent: 0, start: '0', startType: 'value', end: '1', endType: 'value' }],
+            : [
+                {
+                  type: 'v2CutChat',
+                  indent: 0,
+                  start: '0',
+                  startType: 'value',
+                  end: '1',
+                  endType: 'value',
+                },
+              ],
       },
     ] as any
     const output = await runRevenantOutputStage({
@@ -182,9 +199,7 @@ describe('revenant terminal postprocess pipeline', () => {
       job: { completedAt: 20, generationInfo: { model: 'current model' } },
       transformOutput: runRevenantOutputTransform,
     })
-
     const trigger = await runRevenantTriggerStage({ recipe: input, text: output.text, chat: output.chat })
-
     expect(trigger.status).toBe('completed')
     expect(trigger.chat.message).toHaveLength(2)
     expect(trigger.chat.message[1]).toMatchObject(previous)
@@ -218,7 +233,6 @@ describe('revenant terminal postprocess pipeline', () => {
         { generationInfo: { generationId: 'generation-2', inputTokens: 200 } },
       ],
     })
-
     const result = await runRevenantOutputStage({
       text: 'new answer',
       recipe: input,
@@ -228,7 +242,6 @@ describe('revenant terminal postprocess pipeline', () => {
       },
       transformOutput: runRevenantOutputTransform,
     })
-
     expect(result.chat.message[1]).toMatchObject({
       data: 'new answer-final',
       swipeId: 1,

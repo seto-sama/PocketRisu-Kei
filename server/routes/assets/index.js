@@ -24,7 +24,6 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
     req.assetKey = decodeAssetKey(req.params.hexKey)
     next()
   }
-
   app.get('/api/assets', authenticated, async (req, res) => {
     const options = {}
     for (const name of ['prefix', 'order', 'limit', 'offset', 'q', 'field', 'caseSensitive', 'withBytes']) {
@@ -32,7 +31,6 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
     }
     res.set('Cache-Control', 'no-store').json(await assetStore.list(options))
   })
-
   app.get('/api/assets/translation-cache', authenticated, async (_req, res) => {
     const total = assetStore.translationCount()
     res.set('Cache-Control', 'private, no-store')
@@ -40,12 +38,10 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
     res.set('x-cache-count', String(total)).type('application/json')
     await pipeline(assetStore.exportTranslations(), res)
   })
-
   app.get('/api/assets/hypa-metadata', authenticated, async (_req, res) => {
     res.set('Cache-Control', 'private, no-store').type('application/x-ndjson')
     await pipeline(assetStore.hypaMetadata(), res)
   })
-
   app.put(
     '/api/assets/translation-cache',
     ...writable,
@@ -68,12 +64,10 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
       }
     },
   )
-
   app.delete('/api/assets/translation-cache', ...writable, async (_req, res) => {
     await assetStore.clearTranslations()
     res.sendStatus(204)
   })
-
   app.post('/api/assets/batch', authenticated, async (req, res) => {
     const entries = await assetStore.readMany(req.body)
     res
@@ -81,29 +75,24 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
       .type(BINARY_MESSAGE_CONTENT_TYPE)
       .send(Buffer.from(encodeAssetBatch(entries)))
   })
-
   app.delete('/api/assets/batch', ...writable, async (req, res) => {
     await assetStore.mutateCacheBatch({ remove: req.body })
     res.json({ count: req.body.length })
   })
-
   app.get('/api/assets/:hexKey/data', authenticated, assetKey, async (req, res) => {
     const value = await assetStore.read(req.assetKey)
     res.set('Cache-Control', 'no-store')
     if (value === null) return res.status(204).end()
     res.type('application/octet-stream').send(value)
   })
-
   app.put('/api/assets/:hexKey/data', ...writable, assetKey, binaryBodyParser('2gb'), async (req, res) => {
     await assetStore.write(req.assetKey, req.body)
     res.json({ success: true })
   })
-
   app.delete('/api/assets/:hexKey', ...writable, assetKey, async (req, res) => {
     await assetStore.remove(req.assetKey)
     res.json({ success: true })
   })
-
   installAssetMediaRoutes(app, { sessionAuthMiddleware, inlayService })
   installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService })
 }

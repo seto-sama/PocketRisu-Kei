@@ -70,10 +70,8 @@ describe('relational snapshot worker', () => {
       maxCount: 1,
       maxBytes: 1024 * 1024,
     }
-
     createRelationalSnapshot(options)
     const second = createRelationalSnapshot(options)
-
     using db = openDatabase(dbPath)
     const chunkStore = createChunkStore(db)
     const rows = db
@@ -108,9 +106,7 @@ describe('relational snapshot worker', () => {
     keys.forEach((key, index) => chunkStore.putValue(key, values[index]))
     const budget = chunkStore.keySetUsage(keys).bytes
     expect(budget).toBeLessThan(values[0].length)
-
     trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)
-
     keys.forEach((key, index) => expect(chunkStore.getValue(key)).toEqual(values[index]))
   })
 

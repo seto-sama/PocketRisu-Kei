@@ -6,9 +6,7 @@ import { recoverInterruptedGenerationWork } from './restart.js'
 import { getSaveDir } from '../../saveDir.js'
 
 const saveDir = getSaveDir()
-if (!fs.existsSync(saveDir)) {
-  fs.mkdirSync(saveDir, { recursive: true })
-}
+if (!fs.existsSync(saveDir)) fs.mkdirSync(saveDir, { recursive: true })
 
 const revenantDir = path.join(saveDir, 'revenant')
 fs.mkdirSync(revenantDir, { recursive: true })

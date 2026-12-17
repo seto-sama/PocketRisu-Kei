@@ -50,14 +50,12 @@ describe('settings backup', () => {
   it('module asset option never drops assets with another settings owner', () => {
     const withModules = createPlan(true)
     const withoutModules = createPlan(false)
-
     expect(withModules.includedAssets.map((asset: { key: string }) => asset.key)).toContain('assets/module-only.png')
     expect(new Set(withoutModules.includedAssets.map((asset: { key: string }) => asset.key))).toEqual(
       new Set(['assets/shared.png', 'assets/module-icon.png']),
     )
     expect(withModules.breakdown.moduleAssets.bytes).toBe(40)
     expect(withModules.breakdown.moduleAssets.count).toBe(1)
-
     const exportedDatabase = withoutModules.database
     expect(exportedDatabase.characters).toEqual([])
     expect(exportedDatabase.characterOrder).toEqual([])

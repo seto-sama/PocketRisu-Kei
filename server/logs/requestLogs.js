@@ -5,7 +5,6 @@ import { extractRequestModel } from './requestMetadata.js'
 import { setRequestLogMaxBytes as saveRequestLogMaxBytes } from './requestLogLimits.js'
 
 const REQUEST_LOG_LIST_LIMIT = 100
-
 const sql = db.createTagStore()
 
 function sanitize(value) {

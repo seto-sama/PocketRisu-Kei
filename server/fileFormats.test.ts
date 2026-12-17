@@ -37,7 +37,6 @@ async function makeLegacyFile(
   }
   const compressed = await gzipAsync(clientEncode(envelope))
   if (options.raw) return compressed
-
   const map = readFileSync('server/rpack_map.bin') as Buffer
   return Uint8Array.from(compressed, byte => map[byte])
 }
@@ -98,18 +97,15 @@ describe('server native file formats', () => {
       botPresets: [{ id: 'preset-a' }, { id: 'preset-b' }],
       activePromptPresetId: 'preset-b',
     }
-
     const encoded = await encodeFile('save', database)
     const portable = await decodeRisuSave(encoded)
     const imported = await decodeFile('save', encoded)
-
     expect(portable.botPresetsId).toBe(1)
     expect(portable).not.toHaveProperty('activePromptPresetId')
     expect(imported.activePromptPresetId).toBe('preset-b')
     expect(imported).not.toHaveProperty('botPresetsId')
     expect(database.activePromptPresetId).toBe('preset-b')
     expect(database).not.toHaveProperty('botPresetsId')
-
     imported.botPresets.reverse()
     const reordered = await decodeFile('save', await encodeFile('save', imported))
     expect(reordered.activePromptPresetId).toBe('preset-b')
@@ -124,7 +120,6 @@ describe('server native file formats', () => {
         botPresetsId: 1,
       }),
     )
-
     expect(imported.botPresets[1].id).toEqual(expect.any(String))
     expect(imported.activePromptPresetId).toBe(imported.botPresets[1].id)
     expect(imported).not.toHaveProperty('botPresetsId')
@@ -138,7 +133,6 @@ describe('server native file formats', () => {
         botPresetsId: index,
       }),
     )
-
     expect(imported.activePromptPresetId).toBe('')
     expect(imported.botPresets).toEqual([{ id: 'preset-a' }])
   })

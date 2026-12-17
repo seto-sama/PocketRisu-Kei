@@ -7,7 +7,6 @@ describe('generation input metadata', () => {
       statics: { messages: 4, imports: 2 },
       characters: [{ chaId: 'character', chatPage: 2, lastInteraction: 1 }],
     }
-
     expect(applyGenerationInputMetadata(database, 'character', 1234)).toEqual({
       messages: 5,
       lastInteraction: 1234,
@@ -22,7 +21,6 @@ describe('generation input metadata', () => {
     const database = { characters: [{ chaId: 'character' }] } as any
     expect(applyGenerationInputMetadata(database, 'missing', 1234)).toBeUndefined()
     expect(database.statics).toBeUndefined()
-
     applyGenerationInputMetadata(database, 'character', 1234)
     expect(database.statics).toEqual({ messages: 1, imports: 0 })
   })

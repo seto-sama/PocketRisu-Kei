@@ -25,7 +25,6 @@ describe('sqlite helpers', () => {
     databases.push(writer, contender)
     writer.exec('CREATE TABLE values_table (value TEXT)')
     writer.exec('BEGIN EXCLUSIVE')
-
     let error: unknown
     try {
       contender.prepare('INSERT INTO values_table VALUES (?)').run('value')
@@ -33,7 +32,6 @@ describe('sqlite helpers', () => {
       error = caught
     }
     expect(isBusyError(error)).toBe(true)
-
     writer.exec('ROLLBACK')
   })
 
@@ -42,7 +40,6 @@ describe('sqlite helpers', () => {
     databases.push(db)
     db.exec('CREATE TABLE items (name TEXT)')
     const insert = db.prepare('INSERT INTO items VALUES (?)')
-
     withTransaction(db, () => {
       insert.run('outer')
       expect(() =>
@@ -52,7 +49,6 @@ describe('sqlite helpers', () => {
         }),
       ).toThrow('inner failure')
     })
-
     expect(
       db
         .prepare('SELECT name FROM items')

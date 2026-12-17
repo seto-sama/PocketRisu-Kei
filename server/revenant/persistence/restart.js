@@ -30,7 +30,6 @@ function recoverInterruptedGenerationWork(db, restartAt = Date.now()) {
                 updated_at = ${restartAt}
             WHERE materialized_at IS NULL OR status IN ('queued', 'generating')
         `
-
     sql.run`
             UPDATE zodiac_steps
             SET status = 'failed',
@@ -45,7 +44,6 @@ function recoverInterruptedGenerationWork(db, restartAt = Date.now()) {
                   SELECT zodiac_id FROM zodiacs WHERE status = 'active'
               )
         `
-
     sql.run`
             UPDATE zodiac_step_executions
             SET status = 'failed', completed_at = COALESCE(completed_at, ${restartAt}), updated_at = ${restartAt}
@@ -54,7 +52,6 @@ function recoverInterruptedGenerationWork(db, restartAt = Date.now()) {
                   SELECT zodiac_id FROM zodiacs WHERE status = 'active'
               )
         `
-
     sql.run`
             UPDATE zodiac_executions
             SET status = 'failed', recipe = '{}', result = NULL,
@@ -64,7 +61,6 @@ function recoverInterruptedGenerationWork(db, restartAt = Date.now()) {
                   SELECT zodiac_id FROM zodiacs WHERE status = 'active'
               )
         `
-
     sql.run`
             UPDATE zodiacs
             SET status = 'failed', completed_at = COALESCE(completed_at, ${restartAt}), updated_at = ${restartAt}

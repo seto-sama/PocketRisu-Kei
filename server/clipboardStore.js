@@ -34,7 +34,6 @@ function createClipboardStore(db) {
       })),
     }
   }
-
   const pruneHistory = () => sql.run`
         DELETE FROM keiboard WHERE id IN (
             SELECT id FROM keiboard WHERE pinned = 0
@@ -71,7 +70,6 @@ function createClipboardStore(db) {
   const clearUnpinned = ({ guarded = false } = {}) => {
     sql.run`DELETE FROM keiboard WHERE pinned = 0 AND guard_visible >= ${minVisible(guarded)}`
   }
-
   return { list, add, setPinned, remove, clearUnpinned }
 }
 

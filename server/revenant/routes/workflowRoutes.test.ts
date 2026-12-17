@@ -104,7 +104,15 @@ describe('generation workflow routes', () => {
         characterId: 'synthetic',
         roomId: workflowId,
         context: { kind },
-        plan: [{ key: 'model.main', kind: 'provider', order: 0, recoveryPolicy: 'replay_output', status: 'pending' }],
+        plan: [
+          {
+            key: 'model.main',
+            kind: 'provider',
+            order: 0,
+            recoveryPolicy: 'replay_output',
+            status: 'pending',
+          },
+        ],
       })
     create('abandoned', 'chat-generation')
     create('image', 'image-generation')
@@ -135,7 +143,6 @@ describe('generation workflow routes', () => {
       },
       { send },
     )
-
     expect(getGenerationWorkflow('abandoned').status).toBe('failed')
     for (const id of ['image', 'recent', 'request.auxiliary']) {
       expect(getGenerationWorkflow(id).status).toBe('active')

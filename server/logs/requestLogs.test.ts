@@ -61,7 +61,6 @@ describe('request log persistence', () => {
             process.stdout.write(JSON.stringify({ afterReopen }));
         `,
     )
-
     expect(result.beforeReopen).toMatchObject({
       count: 3,
       order: ['tie-second', 'tie-first', 'older'],
@@ -222,13 +221,8 @@ describe('request log persistence', () => {
             process.stdout.write(JSON.stringify({ afterReopen, reopenedFile }));
         `,
     )
-
     const ids = Array.from({ length: 9 }, (_, index) => 'legacy-' + String(index).padStart(2, '0'))
-    const expectedMetadata = {
-      count: 9,
-      order: [...ids].reverse(),
-      afterNewest: ['legacy-07'],
-    }
+    const expectedMetadata = { count: 9, order: [...ids].reverse(), afterNewest: ['legacy-07'] }
     const verifyMigration = (migration: typeof result.afterMigration) => {
       expect(migration).toMatchObject(expectedMetadata)
       expect(migration.details).toHaveLength(9)
@@ -258,11 +252,7 @@ describe('request log persistence', () => {
         })
         if (detail.payloadAvailable) {
           const marker = String.fromCharCode(65 + index)
-          expect(detail).toMatchObject({
-            bodyLength: 256 * 1024,
-            marker,
-            lastMarker: marker,
-          })
+          expect(detail).toMatchObject({ bodyLength: 256 * 1024, marker, lastMarker: marker })
         } else {
           expect(detail).toMatchObject({ bodyLength: 0, marker: '', lastMarker: '' })
         }
@@ -385,7 +375,6 @@ describe('request log persistence', () => {
                 beforePayloadClearBytes, afterPayloadClear, afterPayloadClearInsert, afterClear,
             }));
         `)
-
     const mebibyte = 1024 * 1024
     const payloadBudget = 2 * mebibyte
     expect(result.boundary).toEqual({
@@ -419,10 +408,7 @@ describe('request log persistence', () => {
     })
     expect(result.deleted).toBe(true)
     expect(result.afterDelete).toBeNull()
-    expect(result.deleteFreedBudget).toEqual({
-      count: 33,
-      newPayloadAvailable: true,
-    })
+    expect(result.deleteFreedBudget).toEqual({ count: 33, newPayloadAvailable: true })
     expect(result.afterPayloadClear.count).toBe(33)
     expect(result.afterPayloadClear.metadataRemains).toBe(true)
     expect(result.afterPayloadClear.oldestPayloadAvailable).toBe(false)
@@ -504,7 +490,6 @@ describe('request log persistence', () => {
             process.stdout.write(JSON.stringify({ afterRestart, oneMiB, afterLowering, activeDatabaseBytes }));
         `,
     )
-
     const mebibyte = 1024 * 1024
     expect(result.twoMiB.maxBytes).toBe(2 * mebibyte)
     expect(result.twoMiBState).toMatchObject({

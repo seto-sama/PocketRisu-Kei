@@ -14,7 +14,6 @@ const REMOTE_HYPA_MODELS = new Set([
   'voyageContext3',
   'voyageContext4',
 ])
-
 const encodeWithTokenizer = createTokenEncoder({
   loadTiktoken: async () => getO200kEncoding(),
   loadTokenizerConfig,
@@ -46,9 +45,7 @@ function chunk(values, size) {
 }
 
 function createRemoteEmbedder(config, deps = {}) {
-  if (!REMOTE_HYPA_MODELS.has(config.model)) {
-    throw new Error(`Unsupported embedding model: ${config.model}`)
-  }
+  if (!REMOTE_HYPA_MODELS.has(config.model)) throw new Error(`Unsupported embedding model: ${config.model}`)
   const fetchImpl = deps.fetch || globalThis.fetch
   const sanitizeUrl = deps.sanitizeUrl || (value => value)
   const maxConcurrent = Number.isInteger(config.maxConcurrent) ? Math.max(1, config.maxConcurrent) : 1
@@ -154,7 +151,6 @@ function createRemoteEmbedder(config, deps = {}) {
     )
     return results.flat()
   }
-
   return {
     async documents(chunksWithParent) {
       if (!['voyageContext3', 'voyageContext4'].includes(config.model)) {

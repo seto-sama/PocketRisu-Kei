@@ -35,9 +35,7 @@ function canExecuteServerProviderAction(action) {
 function createServerProviderActionExecutor(options) {
   const { repository, scheduleGenerationDispatch, sanitizeGenerationTargetUrl, getSettings, readInlay, writeMedia } =
     options
-
   const tokenCache = options.tokenCache ?? createServerServiceAccountTokenCache()
-
   return async function executeProviderAction({
     workflow,
     action,
@@ -123,9 +121,7 @@ function createServerProviderActionExecutor(options) {
         if (!targetUrl) throw new Error('Invalid provider target URL')
         const jobId = randomUUID()
         let jobType = payload.mode === 'submodel' ? 'submodel' : 'otherAx'
-        if (action.kind === 'provider.axllm' && LUA_AX_LLM_MODES.includes(payload.mode)) {
-          jobType = payload.mode
-        }
+        if (action.kind === 'provider.axllm' && LUA_AX_LLM_MODES.includes(payload.mode)) jobType = payload.mode
         if (operationContext?.kind === 'hypav3-summary') jobType = 'memory'
         repository.createGenerationJob({
           jobId,

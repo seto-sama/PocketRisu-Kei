@@ -9,11 +9,8 @@ const saveDir = getSaveDir()
 fs.mkdirSync(saveDir, { recursive: true })
 const dbPath = path.join(saveDir, 'risuai.db')
 // Container /tmp is often tmpfs and Termux may lack it; a large VACUUM spills there.
-if (!process.env.SQLITE_TMPDIR) {
-  process.env.SQLITE_TMPDIR = saveDir
-}
+if (!process.env.SQLITE_TMPDIR) process.env.SQLITE_TMPDIR = saveDir
 const db = openDatabase(dbPath)
-
 const VACUUM_DISK_SPACE_MULTIPLIER = 2.2
 
 db.exec(`
@@ -33,7 +30,6 @@ db.exec(`
 `)
 
 const chunkStore = createChunkStore(db)
-
 const sql = db.createTagStore()
 const queryKvList = prepareKvPrefixQuery('SELECT key FROM kv', 'all')
 const queryKvPage = prepareKvPrefixQuery('SELECT key, value FROM kv', 'all', ' ORDER BY key LIMIT ?', 'key > ?')
@@ -67,7 +63,6 @@ function prepareKvPrefixQuery(query, method, suffix = '', where = '') {
   const and = where ? ` AND ${where}` : ''
   const range = db.prepare(`${query} WHERE key >= ? AND key < ?${and}${suffix}`)
   const like = db.prepare(`${query} WHERE key LIKE ? ESCAPE '\\'${and}${suffix}`)
-
   return (prefix, ...args) => {
     if (!prefix) return all[method](...args)
 

@@ -11,27 +11,20 @@ function installClipboardRoutes(
     broadcastClipboardInvalidated(req)
     res.json(clipboardStore.list(scope()))
   }
-
   app.get(CLIPBOARD_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     res.json(clipboardStore.list(scope()))
   })
-
   app.post(CLIPBOARD_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     const text = req.body?.text
-    if (typeof text !== 'string' || !text) {
-      return res.status(400).json({ error: 'Clipboard text is required' })
-    }
-    if (text.length > CLIPBOARD_TEXT_LIMIT) {
-      return res.status(413).json({ error: 'Clipboard text is too large' })
-    }
+    if (typeof text !== 'string' || !text) return res.status(400).json({ error: 'Clipboard text is required' })
+    if (text.length > CLIPBOARD_TEXT_LIMIT) return res.status(413).json({ error: 'Clipboard text is too large' })
     // Preserve copy-time visibility; another device may enable the guard before this POST arrives.
     clipboardStore.add(text, { guarded: isPrivacyGuardActive() && req.body?.copiedUnderGuard === true })
     respondChanged(req, res)
   })
-
   app.patch(`${CLIPBOARD_API_PATH}/:id`, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -40,14 +33,12 @@ function installClipboardRoutes(
     }
     respondChanged(req, res)
   })
-
   app.delete(`${CLIPBOARD_API_PATH}/:id`, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     clipboardStore.remove(req.params.id, scope())
     respondChanged(req, res)
   })
-
   app.delete(CLIPBOARD_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return

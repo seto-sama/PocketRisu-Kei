@@ -26,10 +26,8 @@ function temporaryDirectory() {
 describe('backup notes sidecar', () => {
   it('stores notes by backup kind and identifier', () => {
     const directory = temporaryDirectory()
-
     setBackupNote(directory, 'server', 'risu-backup-1.bin', '  before migration  ')
     setBackupNote(directory, 'manual', 'dbbackup-1.bin', 'manual checkpoint')
-
     const notes = readBackupNotes(directory)
     expect(getBackupNote(notes, 'server', 'risu-backup-1.bin')).toBe('before migration')
     expect(getBackupNote(notes, 'manual', 'dbbackup-1.bin')).toBe('manual checkpoint')
@@ -39,7 +37,6 @@ describe('backup notes sidecar', () => {
   it('clears blank notes and limits their length', () => {
     const directory = temporaryDirectory()
     const id = 'database/dbbackup-1.bin'
-
     expect(setBackupNote(directory, 'snapshot', id, 'x'.repeat(BACKUP_NOTE_MAX_LENGTH + 20))).toHaveLength(
       BACKUP_NOTE_MAX_LENGTH,
     )
@@ -51,9 +48,7 @@ describe('backup notes sidecar', () => {
     const directory = temporaryDirectory()
     setBackupNote(directory, 'server', 'risu-backup-1.bin', 'one')
     setBackupNote(directory, 'server', 'risu-backup-2.bin', 'two')
-
     deleteBackupNote(directory, 'server', 'risu-backup-1.bin')
-
     const notes = readBackupNotes(directory)
     expect(getBackupNote(notes, 'server', 'risu-backup-1.bin')).toBe('')
     expect(getBackupNote(notes, 'server', 'risu-backup-2.bin')).toBe('two')

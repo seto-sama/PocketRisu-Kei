@@ -18,7 +18,6 @@ it('keeps imported databases and journals outside the working save directory', (
       .filter(Boolean),
     journal.generationJournalStore.revenantDir,
   ]
-
   for (const path of paths) {
     expect(path).not.toBe(saveDirectory)
     expect(path.startsWith(saveDirectory + sep)).toBe(false)

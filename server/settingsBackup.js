@@ -24,7 +24,6 @@ function buildSettingsBackupPlan({ database, assetRows, includeModuleAssets = tr
   }
   const includedAssetNames = includeModuleAssets ? withModuleAssets : withoutModuleAssets
   const includedAssets = assetRows.filter(asset => includedAssetNames.has(assetBasename(asset.key)))
-
   let baseCount = 0
   let baseBytes = 0
   let moduleCount = 0
@@ -39,7 +38,6 @@ function buildSettingsBackupPlan({ database, assetRows, includeModuleAssets = tr
       moduleBytes += asset.size
     }
   }
-
   return {
     database: trimmed,
     includedAssets,

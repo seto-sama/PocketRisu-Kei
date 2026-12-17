@@ -11,20 +11,13 @@ import { installAuthRoutes } from './routes/auth.js'
 import { createAuthService } from './auth.js'
 import { createPrivacyGuard } from './privacyGuard.js'
 
-type Fixture = {
-  directory: string
-  base: string
-  setupToken: string
-  close(): Promise<void>
-}
-
+type Fixture = { directory: string; base: string; setupToken: string; close(): Promise<void> }
 const fixtures: Fixture[] = []
 
 async function startFixture(prepare?: (auth: ReturnType<typeof createAuthService>) => void): Promise<Fixture> {
   const directory = mkdtempSync(join(tmpdir(), 'risu-request-body-'))
   const auth = createAuthService({ savePath: directory })
   prepare?.(auth)
-
   const app = express()
   installAuthRoutes(app, {
     auth,
@@ -34,7 +27,6 @@ async function startFixture(prepare?: (auth: ReturnType<typeof createAuthService
   installAuthenticatedBodyParsing(app, { checkAuth: auth.checkDownloadAuth })
   app.post('/api/body-check', (req: any, res: any) => res.json({ body: req.body ?? null }))
   installProxyRoutes(app, { checkAuth: auth.checkAuth })
-
   const server = app.listen(0, '127.0.0.1')
   await new Promise<void>((resolve, reject) => {
     server.once('listening', resolve)
@@ -91,7 +83,6 @@ describe('authenticated request body parsing', () => {
       body: '{broken',
     })
     expect(malformed.status).toBe(401)
-
     const { gzipSync } = await import('node:zlib')
     const compressed = await fetch(`${fixture.base}/api/body-check`, {
       method: 'POST',
@@ -145,7 +136,6 @@ describe('authenticated request body parsing', () => {
         body,
       })
     const authorized = await login(fixture)
-
     const json = await send('/api/body-check', 'application/json', JSON.stringify({ value: 7 }), authorized)
     expect(await json.json()).toEqual({ body: { value: 7 } })
     const text = await send('/api/body-check', 'text/plain', 'plain body', authorized)
@@ -167,7 +157,6 @@ describe('authenticated request body parsing', () => {
         headers: { 'content-type': 'application/json' },
         body,
       })
-
     expect((await postJson('/api/auth/login', oversized)).status).toBe(413)
     expect((await postJson('/api/auth/set-password', oversized)).status).toBe(413)
     expect(
@@ -191,7 +180,6 @@ describe('authenticated request body parsing', () => {
         body: JSON.stringify(body),
       })
     const testAuth = async () => (await (await fetch(fixture.base + '/api/auth/test')).json()).status
-
     expect(fixture.setupToken).toMatch(/^[0-9a-f]{64}$/)
     const missing = await setPassword({ password: 'intruder-password' })
     expect(missing.status).toBe(403)
@@ -202,7 +190,6 @@ describe('authenticated request body parsing', () => {
     )
     expect((await setPassword({ password: '  ', setupToken: fixture.setupToken })).status).toBe(400)
     expect(await testAuth()).toBe('unset')
-
     expect((await setPassword({ password: 'chosen-password', setupToken: fixture.setupToken })).status).toBe(200)
     expect(await testAuth()).toBe('incorrect')
     const reused = await setPassword({ password: 'intruder-password', setupToken: fixture.setupToken })
@@ -232,11 +219,9 @@ describe('authenticated request body parsing', () => {
       body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
     })
     errorLog.mockRestore()
-
     expect(response.status).toBe(500)
     expect((await response.json()).code).toBe('AUTH_PASSWORD_SAVE_FAILED')
     expect((await (await fetch(`${fixture.base}/api/auth/test`)).json()).status).toBe('unset')
-
     rmSync(passwordPath, { recursive: true })
     const retry = await fetch(`${fixture.base}/api/auth/set-password`, {
       method: 'POST',
@@ -259,13 +244,11 @@ describe('authenticated request body parsing', () => {
     const session = await fetch(fixture.base + '/api/auth/session', { method: 'POST', headers })
     const cookie = session.headers.get('set-cookie')!.split(';')[0]
     const restore = async () => (await fetch(fixture.base + '/api/auth/test', { headers: { cookie } })).json()
-
     vi.setSystemTime(start + 6 * day)
     expect((await devices(headers)).status).toBe(200)
     const access = await devices({ ...headers, cookie })
     expect(access.headers.get('set-cookie')).toContain('Max-Age=604800')
     expect((await access.json()).devices).toMatchObject([{ createdAt: start, lastSeenAt: start + 6 * day }])
-
     vi.setSystemTime(start + 12 * day)
     const expired = await devices(headers)
     expect(expired.status).toBe(401)
@@ -274,7 +257,6 @@ describe('authenticated request body parsing', () => {
     expect(restored.expiresInMs).toBe(7 * day)
     const renewed = { 'risu-auth': restored.token }
     expect((await devices(renewed)).status).toBe(200)
-
     vi.setSystemTime(start + 19 * day)
     expect((await devices(renewed)).status).toBe(401)
     expect(await restore()).toEqual({ status: 'incorrect' })

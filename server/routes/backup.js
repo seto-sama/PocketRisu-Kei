@@ -70,22 +70,16 @@ function installBackupRoutes(
 ) {
   const { createBackupAndRotate } = snapshots
   const { backupState, BACKUP_FILENAME_REGEX } = backupLocation
-
   const BACKUP_IMPORT_MAX_BYTES = Number(process.env.RISU_BACKUP_IMPORT_MAX_BYTES ?? '0')
-
   const BACKUP_ENTRY_NAME_MAX_BYTES = 1024
-
   const PLUGIN_STORAGE_BACKUP_NAMESPACES = Object.freeze(['localStorage', 'localForage'])
   // Older and upstream backups omit this marker so restore preserves local plugin state.
   const PLUGIN_STORAGE_BACKUP_MANIFEST = 'plugin-storage/_manifest'
-
   const BACKUP_DISK_HEADROOM = 2
 
   // Request and socket timeouts are off during import, so a vanished client needs its own cutoff.
   const BACKUP_UPLOAD_STALL_MS = Number(process.env.RISU_BACKUP_UPLOAD_STALL_MS) || 2 * 60 * 1000
-
   const BACKUP_NDJSON_HEARTBEAT_MS = Math.max(100, Number(process.env.BACKUP_NDJSON_HEARTBEAT_MS ?? '5000') || 5000)
-
   let importInProgress = false
 
   async function checkDiskSpace(requiredBytes) {
@@ -119,7 +113,6 @@ function installBackupRoutes(
       res.write(JSON.stringify({ type: 'progress', ...progress }) + '\n')
     }
   }
-
   async function* generateBackupEntries(plan, onProgress) {
     let bytes = 0
     for (const entry of plan.entries) {
@@ -151,7 +144,6 @@ function installBackupRoutes(
       throw new TypeError('Imported database projection must be an object')
     }
     const { database, coldRestoreResult } = normalizeLegacyDatabaseProjection(decoded, context)
-
     return {
       coldStorageFailed: coldRestoreResult.characters.failed,
       pluginStorageColdFailed: coldRestoreResult.pluginStorage.failed,
@@ -172,7 +164,6 @@ function installBackupRoutes(
   function createPreReplacementSnapshot() {
     if (appDataStore.getState().initialized) createBackupAndRotate()
   }
-
   const { importBackupFromSource } = createBackupRestoreService({
     savePath,
     inlayDir,
@@ -219,7 +210,6 @@ function installBackupRoutes(
     const snapshot = await getDatabaseExportSnapshot(includePluginStorage)
     const database = snapshot?.database
     if (!database) return null
-
     const imageDatabase = {
       customBackground: database.customBackground,
       userIcon: database.userIcon,
@@ -239,7 +229,6 @@ function installBackupRoutes(
     const assetRows = kvListWithSizes(STORED_ASSET_PREFIX)
     const includedAssets = assetRows.filter(asset => pngNames.has(statsBasename(asset.key)))
     const includedNames = new Set(includedAssets.map(asset => statsBasename(asset.key)))
-
     return {
       database,
       includedAssets,
@@ -274,7 +263,6 @@ function installBackupRoutes(
         ),
       },
     ]
-
     for (const row of rows) {
       const encodedKey = Buffer.from(row.key, 'utf-8').toString('base64url')
       const backupName = `plugin-storage/${row.namespace}/${encodedKey}`
@@ -292,7 +280,6 @@ function installBackupRoutes(
         buffer,
       })
     }
-
     return entries.map(entry => ({
       ...entry,
       size: entry.buffer.length,
@@ -302,7 +289,6 @@ function installBackupRoutes(
   async function encodePortableDatabase(database, onCompress) {
     return encodeRisuSave(withExportColorSchemes(exportPromptPresetSelection(database)), onCompress)
   }
-
   app.get('/api/backup/export/settings-estimate', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     const plan = await createSettingsBackupPlan()
@@ -314,7 +300,6 @@ function installBackupRoutes(
     )
     res.json({ ...plan.breakdown, dbBytes: encodedDatabase.length, pluginStorageBytes })
   })
-
   const preparedExports = new Map()
   const PREPARED_EXPORT_TTL_MS = 60_000
   const MAX_PREPARED_EXPORTS = 4
@@ -333,11 +318,9 @@ function installBackupRoutes(
     if ((settingsOnly && !settingsPlan) || (partialOnly && !partialPlan)) {
       throw createApiError(API_ERROR_CODES.DATABASE_NOT_FOUND, 500)
     }
-
     const fullSnapshot = !settingsPlan && !partialPlan ? await getDatabaseExportSnapshot(target !== 'upstream') : null
     const database = settingsPlan?.database ?? partialPlan?.database ?? fullSnapshot?.database
     if (!database) throw createApiError(API_ERROR_CODES.DATABASE_NOT_FOUND, 500)
-
     onProgress?.({ stage: 'preparing' })
     const skipInlay = settingsOnly || partialOnly || target === 'upstream'
     const inlayFiles = skipInlay ? [] : await listInlayFiles()
@@ -402,7 +385,6 @@ function installBackupRoutes(
     )
     databaseEntry.size = databaseEntry.buffer.length
     const totalBytes = baseBytes + databaseEntry.size
-
     const filenameBase = settingsOnly ? 'risu-settings' : partialOnly ? 'risu-backup-partial' : 'risu-backup'
     const filenameSuffix = settingsOnly || partialOnly ? '' : target === 'upstream' ? '-upstream' : ''
     const plan = {
@@ -423,7 +405,6 @@ function installBackupRoutes(
     preparedExports.delete(id)
     return entry.plan
   }
-
   app.post('/api/backup/export/prepare', async (req, res, next) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -458,7 +439,6 @@ function installBackupRoutes(
       else if (!res.destroyed) endStreamWithError(res, error)
     }
   })
-
   app.get('/api/backup/export', async (req, res, next) => {
     if (!(await checkDownloadAuth(req, res))) return
     try {
@@ -474,21 +454,14 @@ function installBackupRoutes(
       if (!res.destroyed && !res.writableEnded) next(error)
     }
   })
-
   app.post('/api/backup/import/prepare', async (req, res) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
-    if (importInProgress) {
-      return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
-    }
-
+    if (importInProgress) return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
     const size = Number(req.body?.size ?? 0)
     if (BACKUP_IMPORT_MAX_BYTES > 0 && size > BACKUP_IMPORT_MAX_BYTES) {
       return sendApiError(res, 413, API_ERROR_CODES.BACKUP_TOO_LARGE, { maxBytes: BACKUP_IMPORT_MAX_BYTES })
     }
-
     if (size > 0) {
       const disk = await checkDiskSpace(size * BACKUP_DISK_HEADROOM)
       if (!disk.ok) {
@@ -498,21 +471,13 @@ function installBackupRoutes(
         })
       }
     }
-
     res.json({ ok: true })
   })
-
   app.post('/api/backup/import', async (req, res, next) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
-
-    if (importInProgress) {
-      return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
-    }
+    if (importInProgress) return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
     importInProgress = true
-
     const httpServer = req.socket.server
     const prevRequestTimeout = httpServer?.requestTimeout
     req.socket.setTimeout(0)
@@ -523,7 +488,6 @@ function installBackupRoutes(
     const wantsNdjson = String(req.headers['accept'] ?? '').includes('application/x-ndjson')
     let heartbeatTimer = null
     const stall = watchUploadStall(req, BACKUP_UPLOAD_STALL_MS)
-
     try {
       const contentType = String(req.headers['content-type'] ?? '')
       if (
@@ -534,12 +498,10 @@ function installBackupRoutes(
         res.status(415).json({ error: 'Unsupported backup content-type' })
         return
       }
-
       const contentLength = Number(req.headers['content-length'] ?? '0')
       if (BACKUP_IMPORT_MAX_BYTES > 0 && Number.isFinite(contentLength) && contentLength > BACKUP_IMPORT_MAX_BYTES) {
         return sendApiError(res, 413, API_ERROR_CODES.BACKUP_TOO_LARGE, { maxBytes: BACKUP_IMPORT_MAX_BYTES })
       }
-
       if (wantsNdjson) {
         res.setHeader('content-type', 'application/x-ndjson')
         res.setHeader('cache-control', 'no-cache, no-transform')
@@ -550,7 +512,6 @@ function installBackupRoutes(
         heartbeatTimer = setInterval(() => {
           if (!res.writableEnded) res.write('{"type":"heartbeat"}\n')
         }, BACKUP_NDJSON_HEARTBEAT_MS)
-
         let lastProgressWrite = 0
         const totalBytes = Number.isFinite(contentLength) ? contentLength : 0
         const result = await queueStorageOperation(() =>
@@ -586,23 +547,16 @@ function installBackupRoutes(
       stall.stop()
       if (heartbeatTimer) clearInterval(heartbeatTimer)
       importInProgress = false
-      if (httpServer && prevRequestTimeout !== undefined) {
-        httpServer.requestTimeout = prevRequestTimeout
-      }
+      if (httpServer && prevRequestTimeout !== undefined) httpServer.requestTimeout = prevRequestTimeout
     }
   })
-
   app.post('/api/backup/server', async (req, res, next) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
-
     res.setHeader('content-type', 'application/x-ndjson')
     res.setHeader('cache-control', 'no-store, no-transform')
     res.setHeader('x-accel-buffering', 'no')
     res.flushHeaders()
-
     let closed = !!res.destroyed
     let writeStream
     let pipelineActive = false
@@ -615,12 +569,10 @@ function installBackupRoutes(
       }
     }
     res.once('close', onResponseClose)
-
     const writeProgress = createBackupProgressWriter(res)
     try {
       const plan = await prepareBackupExport({}, writeProgress)
       if (closed || res.destroyed) return
-
       const estimate = plan.totalBytes
       const required = Math.ceil(estimate * 1.05)
       let free
@@ -634,7 +586,6 @@ function installBackupRoutes(
         throw createApiError(API_ERROR_CODES.INSUFFICIENT_STORAGE, 507, { required, free })
       }
       if (closed || res.destroyed) return
-
       const { filename, missingAssets } = plan
       const finalPath = path.join(backupState.backupsDir, filename)
       tmpPath = finalPath + '.tmp'
@@ -653,11 +604,9 @@ function installBackupRoutes(
       } finally {
         pipelineActive = false
       }
-
       if (closed || res.destroyed) throw new Error('Client disconnected during backup save')
       await fs.rename(tmpPath, finalPath)
       writeComplete = true
-
       const stat = await fs.stat(finalPath)
       const note = normalizeBackupNote(req.body?.note)
       if (note) setBackupNote(backupState.backupsDir, 'server', filename, note)
@@ -679,14 +628,11 @@ function installBackupRoutes(
       if (tmpPath && !writeComplete) await fs.unlink(tmpPath).catch(() => {})
       if (!res.headersSent) {
         next(error)
-      } else if (!closed && !res.destroyed && !res.writableEnded) {
-        endStreamWithError(res, error)
-      }
+      } else if (!closed && !res.destroyed && !res.writableEnded) endStreamWithError(res, error)
     } finally {
       res.removeListener('close', onResponseClose)
     }
   })
-
   app.get('/api/backup/server', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     const output = createProgressiveJson(req, res)
@@ -721,7 +667,6 @@ function installBackupRoutes(
       output.fail(error)
     }
   })
-
   app.patch('/api/backup/server/:filename', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -737,9 +682,7 @@ function installBackupRoutes(
   })
 
   function serverBackupPath(req, res) {
-    if (BACKUP_FILENAME_REGEX.test(req.params.filename)) {
-      return path.join(backupState.backupsDir, req.params.filename)
-    }
+    if (BACKUP_FILENAME_REGEX.test(req.params.filename)) return path.join(backupState.backupsDir, req.params.filename)
     sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME)
   }
 
@@ -747,9 +690,7 @@ function installBackupRoutes(
     return async (req, res, next) => {
       if (!(await checkAuth(req, res))) return
       if (!requireSyncClientId(req, res)) return
-      if (importInProgress) {
-        return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
-      }
+      if (importInProgress) return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS)
       importInProgress = true
       try {
         const filePath = serverBackupPath(req, res)
@@ -765,7 +706,6 @@ function installBackupRoutes(
       }
     }
   }
-
   app.post(
     '/api/backup/server/:filename/restore',
     restoreFromServerBackup(async (req, res, filePath, fileStat) => {
@@ -776,10 +716,8 @@ function installBackupRoutes(
           required: fileStat.size * BACKUP_DISK_HEADROOM,
         })
       }
-
       res.setHeader('content-type', 'application/x-ndjson')
       res.flushHeaders()
-
       let lastProgressWrite = 0
       const stream = createReadStream(filePath, { highWaterMark: 256 * 1024 })
       const result = await queueStorageOperation(() =>
@@ -799,7 +737,6 @@ function installBackupRoutes(
       res.end()
     }),
   )
-
   app.post(
     '/api/backup/server/:filename/restore-assets',
     restoreFromServerBackup(async (req, res, filePath) => {
@@ -813,10 +750,8 @@ function installBackupRoutes(
       }
       const currentBasenames = new Set(kvList('assets/').map(key => statsBasename(key)))
       const missingBasenames = new Set(Array.from(referencedBasenames).filter(name => !currentBasenames.has(name)))
-
       res.setHeader('content-type', 'application/x-ndjson')
       res.flushHeaders()
-
       let lastProgressWrite = 0
       const result = await restoreMissingAssetsFromBackupFile({
         db: sqliteDb,
@@ -833,11 +768,13 @@ function installBackupRoutes(
           const required = restoreBytes * BACKUP_DISK_HEADROOM
           const disk = await checkDiskSpace(required)
           if (!disk.ok) {
-            throw createApiError(API_ERROR_CODES.INSUFFICIENT_STORAGE, 507, { available: disk.available, required })
+            throw createApiError(API_ERROR_CODES.INSUFFICIENT_STORAGE, 507, {
+              available: disk.available,
+              required,
+            })
           }
         },
       })
-
       res.write(
         JSON.stringify({
           type: 'done',
@@ -850,30 +787,22 @@ function installBackupRoutes(
       res.end()
     }),
   )
-
   app.delete('/api/backup/server/:filename', async (req, res) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     const filePath = serverBackupPath(req, res)
     if (!filePath) return
     try {
       await fs.unlink(filePath)
     } catch (err) {
-      if (err.code === 'ENOENT') {
-        return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND)
-      }
+      if (err.code === 'ENOENT') return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND)
       throw err
     }
     deleteBackupNote(backupState.backupsDir, 'server', req.params.filename)
     res.json({ ok: true })
   })
-
   app.get('/api/backup/server/:filename', async (req, res, next) => {
-    if (!(await checkDownloadAuth(req, res))) {
-      return
-    }
+    if (!(await checkDownloadAuth(req, res))) return
     const filePath = serverBackupPath(req, res)
     if (!filePath) return
     const { filename } = req.params

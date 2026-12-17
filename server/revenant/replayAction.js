@@ -12,11 +12,7 @@ function resolveReplayAction(responses, rawActionId, kind, payload) {
   if (Object.prototype.hasOwnProperty.call(responses || {}, actionId)) {
     return { available: true, actionId, value: responses[actionId] }
   }
-  return {
-    available: false,
-    actionId,
-    action: { schemaVersion: 1, actionId, kind, payload },
-  }
+  return { available: false, actionId, action: { schemaVersion: 1, actionId, kind, payload } }
 }
 
 export { normalizeReplayActionId, resolveReplayAction }

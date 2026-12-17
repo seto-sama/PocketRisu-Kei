@@ -10,7 +10,6 @@ function installPluginStorageRoutes(
     await ensureCanonicalStorage()
     res.json(appDataStore.pluginStorageFootprint())
   })
-
   app.post(
     '/api/plugin-storage/:namespace',
     async (req, res, next) => {

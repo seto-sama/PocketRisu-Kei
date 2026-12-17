@@ -73,7 +73,6 @@ describe('provider context persistence', { concurrent: false }, () => {
         createdAt: 200,
       })
       const beforeModelChange = store.queryProviderContexts(['message-1'], 'google-gemini', 'gemini-2.5-pro')
-
       store.recordProviderContext({
         responseId: 'message-1',
         jobId: 'job-c',
@@ -92,7 +91,6 @@ describe('provider context persistence', { concurrent: false }, () => {
       oldModel: unknown[]
       newModel: Array<Record<string, unknown>>
     }
-
     expect(result.beforeModelChange).toEqual([
       {
         responseId: 'message-1',
@@ -143,7 +141,6 @@ describe('provider context persistence', { concurrent: false }, () => {
         rows: store.queryProviderContexts(responseIds, 'google-gemini', 'gemini'),
       }
     })) as { rows: Array<{ responseId: string; turns: unknown[] }> }
-
     expect(result.rows).toHaveLength(100)
     expect(result.rows[0].responseId).toBe('message-005')
     expect(result.rows.at(-1)).toEqual({

@@ -37,7 +37,6 @@ function buildBackupWithOrphanFolderId(): Buffer {
     image: '',
     type: 'character',
   }
-
   const database: Record<string, unknown> = {
     characters: [character],
     apiType: 'openai',
@@ -55,7 +54,6 @@ function buildBackupWithOrphanFolderId(): Buffer {
     moduleIntergration: [],
     selectedCharacter: 0,
   }
-
   const dbBin = encodeRisuSaveLegacy(database)
   return encodeBackup([{ name: 'database.risudat', data: dbBin }])
 }
@@ -70,22 +68,17 @@ describe('legacy backup folder normalization', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const seed = buildBackupWithOrphanFolderId()
     const importResult = await client.importBackup(seed)
     expect(importResult.ok).toBe(true)
-
     const exported = await client.exportBackup()
     const entries = decodeBackup(exported)
     const dbEntry = entries.find(e => e.name === 'database.risudat')
     expect(dbEntry).toBeDefined()
-
     const db = decodeRisuDat(dbEntry!.data) as any
     const character = db.characters.find((c: any) => c?.chaId === 'orphan-char-1')
     expect(character).toBeDefined()
-
     const chatById = (id: string) => character.chats.find((c: any) => c?.id === id)
-
     expect(chatById('c-valid').folderId).toBe('F1')
     expect(chatById('c-orphan').folderId == null).toBe(true)
     expect(chatById('c-nofolder').folderId == null).toBe(true)

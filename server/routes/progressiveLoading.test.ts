@@ -26,37 +26,30 @@ class CapturedResponse {
   jsonValue: unknown
   ended = false
   onWrite?: () => void
-
   get writableEnded() {
     return this.ended
   }
-
   write(chunk: string | Buffer) {
     this.chunks.push(String(chunk))
     this.onWrite?.()
     return true
   }
-
   end(chunk?: string | Buffer) {
     if (chunk !== undefined) this.chunks.push(String(chunk))
     this.ended = true
     return this
   }
-
   json(value: unknown) {
     this.jsonValue = JSON.parse(JSON.stringify(value))
     this.ended = true
     return this
   }
-
   setHeader() {
     return this
   }
-
   flushHeaders() {
     return this
   }
-
   records() {
     return this.chunks
       .join('')
@@ -101,9 +94,7 @@ it('reads backup policy even when snapshot usage is unavailable', () => {
   })
   const route = captureRoutes(app => installBackupStateRoutes(app, { backupSettings }))
   const response = new CapturedResponse()
-
   route('GET', '/api/backup/settings')(request('application/json', { scope: 'policy' }), response)
-
   expect(response.jsonValue).toEqual({
     bootReminder: false,
     schedule: { enabled: false, serverDays: 0, snapshotDays: 0 },
@@ -215,7 +206,6 @@ describe('progressive stats and backup lists', () => {
     const handler = routes('GET', '/api/database/stats')
     const streamed = new CapturedResponse()
     const pending = handler(request('application/x-ndjson', { scope: 'backup' }), streamed)
-
     await expect.poll(() => streamed.records()).toHaveLength(1)
     const first = streamed.records()[0]
     expect(first.type).toBe('update')
@@ -225,13 +215,11 @@ describe('progressive stats and backup lists', () => {
       backupDisk: expect.any(Object),
     })
     expect(streamed.ended).toBe(false)
-
     estimate.resolve()
     await pending
     const updates = streamed.records().filter(record => record.type === 'update')
     expect(streamed.records().at(-1)).toEqual({ type: 'done' })
     expect(updates.at(-1).data).toMatchObject({ estimatedBackupSize: expect.any(Number), inlayFsBytes: 17 })
-
     const json = new CapturedResponse()
     await handler(request('', { scope: 'backup' }), json)
     expect(updates.at(-1).data).toEqual(json.jsonValue)
@@ -244,7 +232,6 @@ describe('progressive stats and backup lists', () => {
     writeFileSync(newest, Buffer.alloc(3))
     writeFileSync(middle, Buffer.alloc(5))
     writeFileSync(vanished, Buffer.alloc(7))
-
     const statGate = deferred<void>()
     const secondStat = deferred<void>()
     const originalStat = fs.stat.bind(fs)
@@ -260,18 +247,15 @@ describe('progressive stats and backup lists', () => {
       }
       return originalStat(target, options)
     })
-
     const routes = makeBackupRouteCapture(layout.backupsDir)
     const handler = routes('GET', '/api/backup/server')
     const streamed = new CapturedResponse()
     const pending = handler(request(), streamed)
-
     await secondStat.promise
     const firstUpdate = streamed.records().find(record => record.type === 'update')
     expect(firstUpdate.data.backups).toHaveLength(1)
     expect(firstUpdate.data.backups[0].filename).toBe('risu-backup-300.bin')
     expect(streamed.ended).toBe(false)
-
     statGate.resolve()
     await pending
     const updates = streamed.records().filter(record => record.type === 'update')
@@ -280,7 +264,6 @@ describe('progressive stats and backup lists', () => {
       'risu-backup-200.bin',
     ])
     expect(streamed.records().at(-1)).toEqual({ type: 'done' })
-
     vi.mocked(fs.stat).mockRestore()
     const json = new CapturedResponse()
     await handler(request(''), json)

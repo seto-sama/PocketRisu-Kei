@@ -48,7 +48,6 @@ describe('asset storage routing', () => {
     expect(await store.readMany([...values.keys()])).toEqual([
       { key: 'assets/example', value: values.get('assets/example') },
     ])
-
     const media = Buffer.from('file payload')
     inlayService.readInlayAssetPayload.mockResolvedValueOnce(media)
     expect(await store.read('inlay/example')).toBe(media)

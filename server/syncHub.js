@@ -87,23 +87,18 @@ function createSyncHub({ getRevision = () => undefined } = {}) {
     clients.add(ws)
     syncClients.set(clientId, clients)
     ws.send(JSON.stringify({ type: 'sync-ready', revision: getRevision(), timestamp: Date.now() }))
-
     const pingTimer = setInterval(() => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }))
     }, 30_000)
-
     ws.on('close', () => {
       clearInterval(pingTimer)
       const current = syncClients.get(clientId)
       if (!current) return
       current.delete(ws)
-      if (current.size === 0) {
-        syncClients.delete(clientId)
-      }
+      if (current.size === 0) syncClients.delete(clientId)
     })
     ws.on('error', () => clearInterval(pingTimer))
   }
-
   return {
     isSyncClientConnected,
     broadcastDatabaseInvalidated,

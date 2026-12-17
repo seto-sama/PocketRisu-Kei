@@ -23,7 +23,6 @@ describe('generation route main-job race recovery', () => {
       ...request,
       status: 'generating',
     }
-
     expect(findReusableActiveMainJob([job], request)).toBe(job)
   })
 
@@ -63,7 +62,6 @@ describe('generation route main-job race recovery', () => {
         createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS,
       ),
     ).toBe(true)
-
     const registered = [{ jobType: 'model' }]
     expect(hasRegisteredMainJob(registered)).toBe(true)
     expect(

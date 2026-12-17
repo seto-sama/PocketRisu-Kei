@@ -54,7 +54,6 @@ const DEFAULT_THRESHOLD = 64 * 1024
 // The kv table must already exist; db.js owns its schema.
 function createChunkStore(db, opts = {}) {
   const threshold = opts.threshold ?? DEFAULT_THRESHOLD
-
   db.exec(`
         -- content-addressed chunks
         CREATE TABLE IF NOT EXISTS bones (
@@ -84,7 +83,6 @@ function createChunkStore(db, opts = {}) {
             SELECT 1, (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM bones), 0, 1
             WHERE NOT EXISTS (SELECT 1 FROM ossuary_stats WHERE id = 1);
     `)
-
   const sql = db.createTagStore()
   const markReclaimableDirty = () => sql.run`UPDATE ossuary_stats SET reclaimable_dirty = 1 WHERE id = 1`
   const cacheSize = (key, bytes) => sql.run`
@@ -163,7 +161,6 @@ function createChunkStore(db, opts = {}) {
   // bytes counts shared chunks once to match quota trimming; logicalBytes is the undeduplicated size.
   function keySetUsage(keys) {
     if (!Array.isArray(keys)) throw new TypeError('keys must be an array')
-
     let bytes = 0
     let logicalBytes = 0
     const chunkSizes = new Map()
@@ -213,7 +210,6 @@ function createChunkStore(db, opts = {}) {
       'IMMEDIATE',
     )
   }
-
   const selectStats = () => sql.get`
       SELECT reclaimable_bytes AS reclaimableBytes, reclaimable_dirty AS reclaimableDirty
       FROM ossuary_stats WHERE id = 1
@@ -233,7 +229,6 @@ function createChunkStore(db, opts = {}) {
     sql.run`UPDATE ossuary_stats SET reclaimable_bytes = ${bytes}, reclaimable_dirty = 0 WHERE id = 1`
     return bytes
   }
-
   return {
     putValue,
     prepareValue,

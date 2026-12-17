@@ -3,7 +3,6 @@ import { DatabaseSync } from 'node:sqlite'
 const SQLITE_BUSY = 5
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555
 const SQLITE_CONSTRAINT_UNIQUE = 2067
-
 let savepointSequence = 0
 
 // Limit retained WAL size after checkpoints so one-time growth does not persist.

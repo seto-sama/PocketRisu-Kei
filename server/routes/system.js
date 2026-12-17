@@ -46,10 +46,8 @@ async function checkForUpdate() {
     const release = await res.json()
     const tag = String(release?.tag_name || '').trim()
     if (!tag.toLowerCase().startsWith(RELEASE_TAG_PREFIX)) return noUpdate
-
     const latestVersion = tag.slice(RELEASE_TAG_PREFIX.length)
     if (compareVersions(latestVersion, currentVersion) <= 0) return noUpdate
-
     logger.info(`[Update] New version available: v${latestVersion} (current: v${currentVersion})`)
     return { currentVersion, latestVersion, hasUpdate: true, releaseNotes: release?.body || '' }
   } catch (e) {
@@ -72,7 +70,6 @@ function installSystemRoutes(app) {
       res.status(502).json({ error: 'fetch failed' })
     }
   })
-
   app.get('/api/system/update-check', async (req, res) => {
     res.json(await checkForUpdate())
   })

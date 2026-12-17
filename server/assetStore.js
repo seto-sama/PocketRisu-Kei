@@ -45,9 +45,7 @@ function createAssetStore({
   isPrivacyGuardActive,
 }) {
   function target(key) {
-    if (typeof key !== 'string' || !key || key.includes('\0')) {
-      throw createApiError(codes.INVALID_FILE_PATH, 400)
-    }
+    if (typeof key !== 'string' || !key || key.includes('\0')) throw createApiError(codes.INVALID_FILE_PATH, 400)
     for (const prefix of ['inlay/', 'inlay_info/']) {
       if (!key.startsWith(prefix)) continue
       const id = key.slice(prefix.length)
@@ -259,7 +257,6 @@ function createAssetStore({
       await setImmediate()
     }
   }
-
   async function* exportTranslations() {
     let first = true
     for await (const page of cachePages(llmTranslateCachePrefix)) {
@@ -273,7 +270,6 @@ function createAssetStore({
     }
     yield first ? '{}' : '}'
   }
-
   async function* hypaMetadata() {
     for await (const page of cachePages(hypaVectorCachePrefix)) {
       yield (
@@ -310,7 +306,6 @@ function createAssetStore({
     }
     return { count, failed: keys.length - count }
   }
-
   return {
     read,
     readMany,

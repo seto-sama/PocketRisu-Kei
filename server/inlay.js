@@ -75,7 +75,6 @@ function createInlayService({
       id !== '..'
     )
   }
-
   const resolvedInlayDir = path.resolve(inlayDir) + path.sep
 
   function assertInsideInlayDir(filePath) {
@@ -276,7 +275,6 @@ function createInlayService({
     } catch {}
     return total
   }
-
   const THUMB_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 
   async function ensureThumbnail(id, type, frameBuffer = null) {
@@ -284,22 +282,18 @@ function createInlayService({
     const pending = thumbnailJobs.get(jobKey)
     if (pending) return pending
     const canGenerate = type === 'image' || frameBuffer !== null
-
     const job = queueInlayOperation(id, async () => {
       const sidecar = await readInlaySidecar(id)
       if (sidecar?.type !== type) return null
       if (type === 'image' && !THUMB_IMAGE_EXTS.has(sidecar.ext)) return null
       const source = await getInlayFileInfo(id, sidecar)
       if (!source) return null
-
       const thumbnailPath = getThumbnailPath(id, type)
       try {
         const stat = await fs.stat(thumbnailPath)
         return { filePath: thumbnailPath, stat }
       } catch {}
-
       if (!canGenerate) return null
-
       try {
         const input = frameBuffer || (await fs.readFile(source.filePath))
         const thumbnail = await encodeThumbnail(input)
@@ -310,7 +304,6 @@ function createInlayService({
       }
     })
     if (!canGenerate) return job
-
     const trackedJob = job.finally(() => thumbnailJobs.delete(jobKey))
     thumbnailJobs.set(jobKey, trackedJob)
     return trackedJob
@@ -400,7 +393,6 @@ function createInlayService({
       updateCompressionStatus({ running: false, error })
     }
   }
-
   return {
     inlayDir,
     isSafeInlayId,

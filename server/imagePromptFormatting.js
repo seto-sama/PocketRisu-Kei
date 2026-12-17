@@ -46,7 +46,6 @@ function parseWeightedParenthesisAtStart(prompt, start) {
     if (prompt[index] !== ')') continue
     depth -= 1
     if (depth !== 0) continue
-
     const suffix = prompt.slice(start + 1, index).match(weightedContentSuffix)
     if (!suffix || !suffix[1].trim()) return null
     return {

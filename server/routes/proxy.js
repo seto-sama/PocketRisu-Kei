@@ -84,9 +84,7 @@ function installProxyRoutes(
     const methods = realm ? ['GET', 'HEAD'] : PROXY_METHODS
     if (!methods.includes(req.method)) return res.set('Allow', methods.join(', ')).sendStatus(405)
     if (realm) {
-      if (!res.locals.proxyRealmPath.startsWith('/')) {
-        return res.status(400).json({ error: 'Invalid Realm path' })
-      }
+      if (!res.locals.proxyRealmPath.startsWith('/')) return res.status(400).json({ error: 'Invalid Realm path' })
       return next()
     }
     if (await checkAuth(req, res)) return parseBody(req, res, next)
@@ -133,9 +131,7 @@ function installProxyRoutes(
         logger.error('[Realm Proxy] Error:', error)
         return res.status(502).json({ error: 'Proxy request failed: ' + error.message })
       }
-      if (error?.code === 'OUTBOUND_TARGET_BLOCKED') {
-        return res.status(403).json({ error: error.message })
-      }
+      if (error?.code === 'OUTBOUND_TARGET_BLOCKED') return res.status(403).json({ error: error.message })
       if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
         return res.status(504).json({
           error:
@@ -152,7 +148,6 @@ function installProxyRoutes(
       controller.cleanup()
     }
   }
-
   const router = express.Router()
   router.use(
     REALM_PROXY_PATH,

@@ -70,20 +70,14 @@ function createBackupRestoreService({
     }
     if (name.startsWith('inlay/')) {
       const parsed = parseInlayBackupName(name)
-      if (!parsed) {
-        throw new Error(`Invalid inlay backup entry name: ${name}`)
-      }
+      if (!parsed) throw new Error(`Invalid inlay backup entry name: ${name}`)
       return name
     }
     if (name.startsWith('inlay_sidecar/')) {
-      if (!parseInlaySidecarBackupName(name)) {
-        throw new Error(`Invalid inlay sidecar backup entry name: ${name}`)
-      }
+      if (!parseInlaySidecarBackupName(name)) throw new Error(`Invalid inlay sidecar backup entry name: ${name}`)
       return name
     }
-    if (name.startsWith('coldstorage/') || name.startsWith('coldstorage_')) {
-      return normalizeColdStorageStorageKey(name)
-    }
+    if (name.startsWith('coldstorage/') || name.startsWith('coldstorage_')) return normalizeColdStorageStorageKey(name)
     if (isInvalidBackupPathSegment(name) || name !== path.basename(name)) {
       throw new Error(`Invalid asset backup entry name: ${name}`)
     }
@@ -127,7 +121,6 @@ function createBackupRestoreService({
     const stagedInlayPaths = new Map()
     const sidecarMap = new Map()
     const legacyInlayMetadata = new Map()
-
     const stagingDir = path.join(savePath, 'inlays_import_staging')
     const backupInlayDir = path.join(savePath, 'inlays_import_backup')
     const stagingDatabasePath = path.join(savePath, 'backup_restore_stage.sqlite')
@@ -149,9 +142,7 @@ function createBackupRestoreService({
     let restoreCommitted = false
 
     async function restorePreviousInlays() {
-      if (stagedInlaysPromoted) {
-        await fs.rm(inlayDir, { recursive: true, force: true }).catch(() => {})
-      }
+      if (stagedInlaysPromoted) await fs.rm(inlayDir, { recursive: true, force: true }).catch(() => {})
       let previousInlaysRestored = !liveInlaysMoved
       if (liveInlaysMoved && fsSync.existsSync(backupInlayDir)) {
         try {
@@ -163,9 +154,7 @@ function createBackupRestoreService({
         }
       }
       await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
-      if (previousInlaysRestored) {
-        await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
-      }
+      if (previousInlaysRestored) await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
     }
 
     function stagingInlayFilePath(id, ext) {
@@ -186,7 +175,6 @@ function createBackupRestoreService({
     function writeStagingSidecarSync(id, info) {
       fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify(normalizeInlayInfo(id, info)))
     }
-
     try {
       stagingDb = openDatabase(stagingDatabasePath)
       // The staging file is disposable; skipping its journal avoids doubling a multi-GB backup.
@@ -217,26 +205,19 @@ function createBackupRestoreService({
       )
       for await (const chunk of dataSource) {
         bytesReceived += chunk.length
-        if (maxBytes > 0 && bytesReceived > maxBytes) {
-          throw createApiError(codes.BACKUP_TOO_LARGE, 413, { maxBytes })
-        }
+        if (maxBytes > 0 && bytesReceived > maxBytes) throw createApiError(codes.BACKUP_TOO_LARGE, 413, { maxBytes })
         onProgress?.(bytesReceived, totalBytes)
         pendingChunks.push(Buffer.from(chunk))
         pendingTotal += chunk.length
         if (pendingTotal < nextEntryThreshold) continue
-
         const buffer = pendingChunks.length === 1 ? pendingChunks[0] : Buffer.concat(pendingChunks, pendingTotal)
         pendingChunks = []
         pendingTotal = 0
-
         const remaining = parseBackupChunk(buffer, (name, data) => {
-          if (seenEntryNames.has(name)) {
-            throw new Error(`Duplicate backup entry: ${name}`)
-          }
+          if (seenEntryNames.has(name)) throw new Error(`Duplicate backup entry: ${name}`)
           seenEntryNames.add(name)
           const inlayRaw = parseInlayBackupName(name)
           const inlaySidecar = parseInlaySidecarBackupName(name)
-
           if (inlayRaw) {
             writeStagingInlayFileSync(inlayRaw.id, inlayRaw.ext, data)
             assetsRestored += 1
@@ -275,9 +256,7 @@ function createBackupRestoreService({
               throw new Error(`Invalid plugin storage backup entry name: ${name}`)
             }
             const encodedKey = parts[2]
-            if (!/^[A-Za-z0-9_-]*$/.test(encodedKey)) {
-              throw new Error(`Invalid plugin storage backup key: ${name}`)
-            }
+            if (!/^[A-Za-z0-9_-]*$/.test(encodedKey)) throw new Error(`Invalid plugin storage backup key: ${name}`)
             const keyBytes = Buffer.from(encodedKey, 'base64url')
             if (keyBytes.toString('base64url') !== encodedKey) {
               throw new Error(`Invalid plugin storage backup key: ${name}`)
@@ -314,15 +293,12 @@ function createBackupRestoreService({
             const storageValue = storageKey.startsWith('coldstorage/')
               ? normalizeColdStorageBackupBuffer(data, name)
               : data
-            if (seenStorageKeys.has(storageKey)) {
-              throw new Error(`Duplicate backup storage key: ${storageKey}`)
-            }
+            if (seenStorageKeys.has(storageKey)) throw new Error(`Duplicate backup storage key: ${storageKey}`)
             seenStorageKeys.add(storageKey)
             stageKv.run(storageKey, Buffer.from(storageValue))
             assetsRestored += 1
           }
         })
-
         if (remaining.length === 0) {
           nextEntryThreshold = 8
         } else {
@@ -342,13 +318,8 @@ function createBackupRestoreService({
           }
         }
       }
-
-      if (pendingTotal > 0) {
-        throw new Error('Backup stream ended with incomplete entry')
-      }
-      if (databaseRaw === null) {
-        throw new Error('Backup does not contain database.risudat')
-      }
+      if (pendingTotal > 0) throw new Error('Backup stream ended with incomplete entry')
+      if (databaseRaw === null) throw new Error('Backup does not contain database.risudat')
       if (!hasPluginStorageSnapshot && hasPluginStorageEntries) {
         throw new Error('Plugin storage backup entries require a manifest')
       }
@@ -373,9 +344,7 @@ function createBackupRestoreService({
       if (typeof prepareDatabaseProjection !== 'function') {
         throw new TypeError('prepareDatabaseProjection must be a function')
       }
-      if (encryptionMarker !== null) {
-        databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker)
-      }
+      if (encryptionMarker !== null) databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker)
       // install() is synchronous so relational writes share the replacement transaction.
       const preparedDatabase = await prepareDatabaseProjection(databaseRaw, {
         getStagedValue(key) {
@@ -408,7 +377,6 @@ function createBackupRestoreService({
       }
       await fs.rename(stagingDir, inlayDir)
       stagedInlaysPromoted = true
-
       withTransaction(sqliteDb, () => {
         kvDelPrefix('assets/')
         kvDelPrefix('drafts/')
@@ -440,11 +408,8 @@ function createBackupRestoreService({
       })
       restoreCommitted = true
       await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
-
       syncTrashRetention()
-
       const { coldStorageFailed = 0, pluginStorageColdFailed = 0, skippedSaveBlocks = [] } = preparedDatabase
-
       try {
         checkpointWal('TRUNCATE')
       } catch (checkpointError) {
@@ -474,7 +439,6 @@ function createBackupRestoreService({
       await fs.rm(`${stagingDatabasePath}-shm`, { force: true }).catch(() => {})
     }
   }
-
   return {
     importBackupFromSource,
   }
@@ -502,9 +466,7 @@ function validateHashedAsset(name, value) {
   const match = name.match(HASHED_ASSET_NAME)
   if (!match) return
   const actual = nodeCrypto.createHash('sha256').update(value).digest('hex')
-  if (actual !== match[1]) {
-    throw new Error(`Backup asset hash mismatch: ${name}`)
-  }
+  if (actual !== match[1]) throw new Error(`Backup asset hash mismatch: ${name}`)
 }
 
 // Scan the whole backup first so a malformed file adds no assets.
@@ -536,24 +498,17 @@ async function restoreMissingAssetsFromBackupFile({
     const stat = await handle.stat()
     const descriptors = new Map()
     let position = 0
-
     while (position < stat.size) {
-      if (position + 4 > stat.size) {
-        throw new Error('Backup stream ended with an incomplete entry')
-      }
+      if (position + 4 > stat.size) throw new Error('Backup stream ended with an incomplete entry')
       const nameLengthBuffer = Buffer.allocUnsafe(4)
       await readExactly(handle, nameLengthBuffer, position)
       const nameLength = nameLengthBuffer.readUInt32LE(0)
       if (nameLength === 0 || nameLength > maxEntryNameBytes) {
         throw new Error(`Invalid backup entry name length: ${nameLength}`)
       }
-
       const nameStart = position + 4
       const dataLengthPosition = nameStart + nameLength
-      if (dataLengthPosition + 4 > stat.size) {
-        throw new Error('Backup stream ended with an incomplete entry')
-      }
-
+      if (dataLengthPosition + 4 > stat.size) throw new Error('Backup stream ended with an incomplete entry')
       const nameBuffer = Buffer.allocUnsafe(nameLength)
       await readExactly(handle, nameBuffer, nameStart)
       const name = nameBuffer.toString('utf-8')
@@ -562,23 +517,16 @@ async function restoreMissingAssetsFromBackupFile({
       const dataLength = dataLengthBuffer.readUInt32LE(0)
       const dataPosition = dataLengthPosition + 4
       const nextPosition = dataPosition + dataLength
-      if (nextPosition > stat.size) {
-        throw new Error(`Truncated backup entry: ${name}`)
-      }
-
+      if (nextPosition > stat.size) throw new Error(`Truncated backup entry: ${name}`)
       if (targets.has(name)) {
-        if (descriptors.has(name)) {
-          throw new Error(`Duplicate backup asset entry: ${name}`)
-        }
+        if (descriptors.has(name)) throw new Error(`Duplicate backup asset entry: ${name}`)
         descriptors.set(name, { name, dataPosition, dataLength })
       }
       position = nextPosition
       onProgress?.(position, stat.size)
     }
-
     const restoreBytes = Array.from(descriptors.values()).reduce((sum, entry) => sum + entry.dataLength, 0)
     await beforeRestore?.(restoreBytes)
-
     const insert = db.prepare('INSERT OR IGNORE INTO kv (key, value, updated_at) VALUES (?, ?, ?)')
     const restored = withTransaction(db, () => {
       let assetsRestored = 0
@@ -596,7 +544,6 @@ async function restoreMissingAssetsFromBackupFile({
       }
       return { assetsRestored, restoredBytes }
     })
-
     return {
       referencedMissing: targets.size,
       assetsFound: descriptors.size,

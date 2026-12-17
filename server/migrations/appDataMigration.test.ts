@@ -65,9 +65,7 @@ describe('2.0.2 database blob migration', () => {
   it('installs the verified projection, keeps a recovery copy and removes the blob', async () => {
     const source = sampleDatabase()
     const harness = createHarness(source)
-
     await harness.migrate()
-
     expect(harness.appDataStore.exportProjection()).toEqual(source)
     expect(harness.kv.has(LEGACY_KEY)).toBe(false)
     const [backupKey] = [...harness.kv.keys()]
@@ -78,10 +76,11 @@ describe('2.0.2 database blob migration', () => {
   it('rolls back and keeps the blob when the installed rows do not match', async () => {
     const harness = createHarness(sampleDatabase())
     const store = harness.appDataStore
-    const mismatching = { ...store, exportProjection: () => ({ ...store.exportProjection(), language: 'mismatch' }) }
-
+    const mismatching = {
+      ...store,
+      exportProjection: () => ({ ...store.exportProjection(), language: 'mismatch' }),
+    }
     await expect(harness.migrate({ appDataStore: mismatching })).rejects.toThrow('did not match')
-
     expect(store.getState()).toMatchObject({ initialized: false, revision: 0 })
     expect(harness.kv.has(LEGACY_KEY)).toBe(true)
   })
@@ -90,9 +89,7 @@ describe('2.0.2 database blob migration', () => {
     const harness = createHarness(sampleDatabase('stale'))
     const canonical = sampleDatabase('relational')
     harness.appDataStore.replaceFromProjection(canonical)
-
     await harness.migrate()
-
     expect(harness.decodeLegacyBlob).not.toHaveBeenCalled()
     expect(harness.appDataStore.exportProjection()).toEqual(canonical)
     expect(harness.kv.size).toBe(0)
@@ -107,10 +104,8 @@ it('runs a data migration once and retries it after a failure', () => {
       throw new Error('interrupted')
     })
     .mockImplementation(() => {})
-
   expect(() => runOnce(db, 'step', migrate)).toThrow('interrupted')
   runOnce(db, 'step', migrate)
   runOnce(db, 'step', migrate)
-
   expect(migrate).toHaveBeenCalledTimes(2)
 })

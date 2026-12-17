@@ -112,7 +112,6 @@ describe('native entity service', () => {
     const target = { kind: 'settings' }
     const snapshot = service.read([target])
     const baseline = snapshot.entries[0].value
-
     expect(snapshot).toMatchObject({
       initialized: true,
       revision: expect.any(Number),
@@ -120,17 +119,13 @@ describe('native entity service', () => {
       updatedAt: expect.any(Number),
       entries: [{ target, value: baseline }],
     })
-
     const languageChange = operation(target, baseline, { ...baseline, language: 'ko' })
     service.apply({ operations: [languageChange] })
-
     const compactChange = operation(target, baseline, { ...baseline, compactMode: true })
     expect(service.apply({ operations: [compactChange] })).toMatchObject({ success: true, changed: true })
     expect(readValue(service, target)).toMatchObject({ language: 'ko', compactMode: true })
-
     const staleLanguageChange = operation(target, baseline, { ...baseline, language: 'ja' })
     expect(captureError(() => service.apply({ operations: [staleLanguageChange] }))).toMatchObject({ status: 409 })
-
     const revisionBeforeReplay = store.getState().revision
     expect(service.apply({ operations: [languageChange] })).toMatchObject({
       success: true,
@@ -145,9 +140,7 @@ describe('native entity service', () => {
     const target = { kind: 'settings' }
     const before = readValue(service, target)
     const after = { ...before, language: 'fr' }
-
     service.apply({ operations: [operation(target, before, after)] })
-
     expect(readValue(service, target)).toEqual({ ...before, language: 'fr' })
     expect(store.getEntity(target).futureSetting).toEqual({ enabled: true, source: 'synthetic' })
   })
@@ -161,9 +154,7 @@ describe('native entity service', () => {
       { id: 'preset-d', name: 'Delta', model: 'model-d' },
       before[0],
     ]
-
     service.apply({ operations: [operation(target, before, after)] })
-
     expect(readValue(service, target)).toEqual(after)
   })
 
@@ -174,9 +165,7 @@ describe('native entity service', () => {
     const after = structuredClone(before)
     after.name = 'Alpha updated'
     after.chats.find((chat: any) => chat.id === 'chat-open').name = 'Open chat updated'
-
     service.apply({ operations: [operation(target, before, after)] })
-
     expect(readValue(service, target)).toMatchObject({
       chaId: 'char-a',
       name: 'Alpha updated',
@@ -197,7 +186,6 @@ describe('native entity service', () => {
     const settingsAfter = { ...settingsBefore, language: 'ko' }
     const settingsOperation = operation(settingsTarget, settingsBefore, settingsAfter)
     const originalRevision = store.getState().revision
-
     const invalidTarget = captureError(() =>
       service.apply({
         operations: [settingsOperation, { target: { kind: 'collection', field: 'unknownCollection' }, changes: [] }],
@@ -205,12 +193,13 @@ describe('native entity service', () => {
     )
     expect(invalidTarget).toMatchObject({ status: 400 })
     expect(readValue(service, settingsTarget).language).toBe(settingsBefore.language)
-
     const characterTarget = { kind: 'character', id: 'char-a' }
     const characterBefore = readValue(service, characterTarget)
     const invalidCharacter = { ...characterBefore, chaId: 'different-id' }
     const invalidId = captureError(() =>
-      service.apply({ operations: [settingsOperation, operation(characterTarget, characterBefore, invalidCharacter)] }),
+      service.apply({
+        operations: [settingsOperation, operation(characterTarget, characterBefore, invalidCharacter)],
+      }),
     )
     expect(invalidId).toMatchObject({ status: 400 })
     expect(readValue(service, settingsTarget).language).toBe(settingsBefore.language)
@@ -230,13 +219,11 @@ describe('native entity service', () => {
     const visibleCharacterTarget = { kind: 'character', id: 'char-a' }
     const hiddenCharacterTarget = { kind: 'character', id: 'char-hidden' }
     const pluginTarget = { kind: 'plugin-storage' }
-
     const settings = readValue(service, settingsTarget, options)
     const index = readValue(service, indexTarget, options)
     const character = readValue(service, visibleCharacterTarget, options)
     const hiddenCharacter = readValue(service, hiddenCharacterTarget, options)
     const pluginStorage = readValue(service, pluginTarget, options)
-
     expect(settings.characterOrder).toEqual(['char-a', 'char-b'])
     expect(settings.pluginStorageMeta).toEqual({ small: { plugin: 'small-memory', updatedAt: 2 } })
     expect(index).toEqual([{ chaId: 'char-a' }, { chaId: 'char-b' }])
@@ -244,7 +231,6 @@ describe('native entity service', () => {
     expect(character.chats.map((chat: any) => chat.id)).toEqual(['chat-open'])
     expect(hiddenCharacter).toBeUndefined()
     expect(pluginStorage).toEqual({ small: { entries: ['small synthetic value'] } })
-
     const nextSettings = {
       ...settings,
       language: 'ko',
@@ -266,7 +252,6 @@ describe('native entity service', () => {
       },
       options,
     )
-
     expect(store.getEntity(settingsTarget).characterOrder).toEqual([
       'char-b',
       { id: 'private-folder', name: 'Private', localOnly: true, data: ['char-hidden'] },
@@ -333,7 +318,10 @@ describe('native entity service', () => {
     const settingsTarget = { kind: 'settings' }
     const characterTarget = { kind: 'character', id: 'char-a' }
     store.commitEntities([
-      { target: settingsTarget, value: { ...store.getEntity(settingsTarget), statics: { messages: 7, imports: 1 } } },
+      {
+        target: settingsTarget,
+        value: { ...store.getEntity(settingsTarget), statics: { messages: 7, imports: 1 } },
+      },
       { target: characterTarget, value: { ...store.getEntity(characterTarget), lastInteraction: 123 } },
     ])
     const settings = readValue(service, settingsTarget)
@@ -375,7 +363,6 @@ describe('native entity service', () => {
     const secondSnapshot = secondClient.read([{ kind: 'settings' }])
     expect(firstSnapshot).toMatchObject({ revision: 0, initialized: false })
     expect(secondSnapshot).toMatchObject({ revision: 0, initialized: false })
-
     const initialize = (language: string) => [
       { target: { kind: 'settings' }, value: { language } },
       { target: { kind: 'character-index' }, value: [] },

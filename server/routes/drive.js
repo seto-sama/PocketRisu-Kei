@@ -421,9 +421,7 @@ function installDriveRoutes(
       throw error
     })
     assertEntry(current)
-    if (!sameStat(current, node.stat)) {
-      throw changed()
-    }
+    if (!sameStat(current, node.stat)) throw changed()
     return current
   }
 
@@ -451,9 +449,7 @@ function installDriveRoutes(
     async function compare(sourceNode, targetAbsolutePath, targetRelativePath) {
       const targetStat = await lstatOrNull(targetAbsolutePath)
       observations.set(`destination:${targetRelativePath}`, statFingerprint(targetStat))
-      if (!targetStat) {
-        return { kind: 'move', source: sourceNode, targetAbsolutePath, targetRelativePath }
-      }
+      if (!targetStat) return { kind: 'move', source: sourceNode, targetAbsolutePath, targetRelativePath }
       assertEntry(targetStat)
       if (sourceNode.stat.isDirectory() && targetStat.isDirectory()) {
         const children = []
@@ -468,7 +464,6 @@ function installDriveRoutes(
         }
         return { kind: 'merge', source: sourceNode, targetAbsolutePath, targetRelativePath, children }
       }
-
       const target = await captureTree(targetAbsolutePath, targetRelativePath, 'destination', observations)
       const conflict = {
         path: targetRelativePath,
@@ -477,7 +472,6 @@ function installDriveRoutes(
       }
       return { kind: 'conflict', source: sourceNode, target, targetAbsolutePath, targetRelativePath, conflict }
     }
-
     const tree = await compare(source, destinationPath.absolutePath, destinationPath.relativePath)
     const conflicts = []
     function collectConflicts(node) {
@@ -637,7 +631,6 @@ function installDriveRoutes(
       }
       return
     }
-
     const source = await fs.open(
       node.absolutePath,
       constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0),
@@ -646,16 +639,12 @@ function installDriveRoutes(
     try {
       const current = await source.stat()
       assertEntry(current)
-      if (!sameStat(current, node.stat)) {
-        throw mergeConflict(plan)
-      }
+      if (!sameStat(current, node.stat)) throw mergeConflict(plan)
       target = await fs.open(targetPath, 'wx', node.stat.mode & 0o666)
       try {
         await pipeline(source.createReadStream({ autoClose: false }), target.createWriteStream())
         const after = await source.stat()
-        if (!sameStat(after, node.stat)) {
-          throw mergeConflict(plan)
-        }
+        if (!sameStat(after, node.stat)) throw mergeConflict(plan)
         await fs.utimes(targetPath, node.stat.atime, node.stat.mtime)
       } catch (error) {
         await target.close().catch(() => {})
@@ -747,7 +736,6 @@ function installDriveRoutes(
       if (!copy) emptiedDirectories.push(node)
     }
     await planOperations(plan.tree)
-
     let trashChanged = false
     try {
       for (const operation of operations) {
@@ -786,7 +774,6 @@ function installDriveRoutes(
           moves.push({ from: operation.source.relativePath, to: operation.targetRelativePath })
         }
       }
-
       for (const node of emptiedDirectories) {
         const current = await fs.lstat(node.source.absolutePath).catch(error => {
           if (error.code === 'ENOENT') throw mergeConflict(plan)
@@ -812,7 +799,6 @@ function installDriveRoutes(
       throw error
     }
     if (trashChanged) void scheduleTrashCleanup()
-
     const { stat } = await resolveEntry(destinationPath.relativePath)
     return copy
       ? { entry: metadata(destinationPath.relativePath, stat) }
@@ -903,17 +889,11 @@ function installDriveRoutes(
         throw createApiError(codes.INVALID_FILE_PATH, 400)
       }
     }
-
     const targetRelativePath = drivePath(destinationParent, name)
-    if (!copy && targetRelativePath === relativePath) {
-      return { entry: metadata(relativePath, source.stat), moves: [] }
-    }
-
+    if (!copy && targetRelativePath === relativePath) return { entry: metadata(relativePath, source.stat), moves: [] }
     const existing = await optionalEntry(targetRelativePath, destinationEntry.absolutePath)
     const mergeProvided = body?.merge !== undefined
-    if (mergeProvided && conflict !== 'overwrite') {
-      throw createApiError(codes.INVALID_FILE_PATH, 400)
-    }
+    if (mergeProvided && conflict !== 'overwrite') throw createApiError(codes.INVALID_FILE_PATH, 400)
     if (mergeProvided && (!source.stat.isDirectory() || (existing && !existing.stat.isDirectory()))) {
       throw createApiError(codes.DRIVE_NOT_FOUND, 404)
     }
@@ -936,7 +916,6 @@ function installDriveRoutes(
     if (existing && conflict === 'overwrite' && source.stat.isDirectory() !== existing.stat.isDirectory()) {
       throw createApiError(codes.DRIVE_ALREADY_EXISTS, 409)
     }
-
     let entry
     if (copy) {
       entry = source.stat.isFile()
@@ -956,7 +935,6 @@ function installDriveRoutes(
     const archiveChanged = () => createApiError(codes.DRIVE_UNAVAILABLE, 500)
     const abortController = new AbortController()
     const zip = new ZipWriter(Writable.toWeb(res), { useWebWorkers: false, zip64: true })
-
     const onClose = () => {
       if (res.writableFinished) return
       abortController.abort(new Error('Drive download aborted'))
@@ -976,9 +954,7 @@ function installDriveRoutes(
       const { file, stat } = await openFile(node.relativePath)
       let input
       try {
-        if (!sameStat(stat, node.stat)) {
-          throw archiveChanged()
-        }
+        if (!sameStat(stat, node.stat)) throw archiveChanged()
         input = file.createReadStream({ autoClose: false, highWaterMark: 64 * 1024 })
         let streamed = 0
         const readable = Readable.toWeb(input).pipeThrough(
@@ -997,9 +973,7 @@ function installDriveRoutes(
         })
         if (streamed !== node.stat.size) throw archiveChanged()
         const after = await file.stat()
-        if (!sameStat(node.stat, after)) {
-          throw archiveChanged()
-        }
+        if (!sameStat(node.stat, after)) throw archiveChanged()
       } finally {
         input?.destroy()
         await file.close()
@@ -1018,7 +992,6 @@ function installDriveRoutes(
         await addFile(node, archivePath)
       }
     }
-
     try {
       await addTree(tree, path.posix.basename(tree.relativePath))
       await zip.close()
@@ -1060,7 +1033,6 @@ function installDriveRoutes(
       }
     })
   }
-
   route('get', '/api/drive', async (req, res) => {
     const relativePath = req.query.path ?? ''
     const requestedParts = pathParts(relativePath)
@@ -1087,7 +1059,6 @@ function installDriveRoutes(
     entries.sort(compareDriveEntries)
     res.json({ path: relativePath, entries })
   })
-
   route('get', '/api/drive/metadata', async (req, res) => {
     const relativePath = req.query.path
     pathParts(relativePath)
@@ -1095,7 +1066,6 @@ function installDriveRoutes(
     const { stat } = await resolveEntry(relativePath)
     res.json(metadata(relativePath, stat))
   })
-
   route('post', '/api/drive/directory', async (req, res) => {
     const parent = req.body?.path ?? ''
     const name = validateName(req.body?.name)
@@ -1113,15 +1083,12 @@ function installDriveRoutes(
     })
     res.status(201).json({ entry })
   })
-
   route('patch', '/api/drive/rename', async (req, res) => {
     res.json(await mutate(() => transferEntry(req.body, false)))
   })
-
   route('post', '/api/drive/copy', async (req, res) => {
     res.json(await mutate(() => transferEntry(req.body, true)))
   })
-
   route('delete', '/api/drive/entry', async (req, res) => {
     const relativePath = req.body?.path
     const parts = pathParts(relativePath)
@@ -1134,7 +1101,6 @@ function installDriveRoutes(
     void scheduleTrashCleanup()
     res.json({ ok: true })
   })
-
   route('delete', '/api/drive/trash', async (_req, res) => {
     assertVisible([TRASH_NAME])
     await mutate(async () => {
@@ -1196,7 +1162,6 @@ function installDriveRoutes(
     void scheduleTrashCleanup()
     res.json({ entry })
   })
-
   route('delete', '/api/drive/trash/entry', async (req, res) => {
     const relativePath = req.body?.path
     const parts = trashEntryParts(relativePath)
@@ -1209,7 +1174,6 @@ function installDriveRoutes(
     void scheduleTrashCleanup()
     res.json({ ok: true })
   })
-
   route('put', '/api/drive/file', async (req, res) => {
     if (req.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/octet-stream') {
       res.status(415).json({ error: 'Upload requires application/octet-stream' })
@@ -1248,7 +1212,6 @@ function installDriveRoutes(
       await fs.rm(temporaryPath, { force: true })
     }
   })
-
   route(
     'get',
     '/api/drive/thumbnail',
@@ -1261,7 +1224,6 @@ function installDriveRoutes(
       res.set('Cache-Control', 'private, no-cache, no-transform')
       res.set('ETag', etag)
       if (req.fresh) return res.status(304).end()
-
       const build = thumbnailQueue.then(async () => {
         if (res.destroyed) return null
         const { file, stat: openedStat } = await openFile(relativePath)
@@ -1294,7 +1256,6 @@ function installDriveRoutes(
     },
     true,
   )
-
   route(
     'get',
     '/api/drive/download',
@@ -1324,7 +1285,6 @@ function installDriveRoutes(
     },
     true,
   )
-
   void runTrashCleanup()
   return { stopTrashCleanup, refreshTrashRetention }
 }

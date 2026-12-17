@@ -21,7 +21,6 @@ describe('generation normalized projection', () => {
       }),
     )
     const rebuilt = await projectGenerationJournal(openAi(false), journal)
-
     expect(rebuilt?.projection).toEqual({
       schemaVersion: 1,
       source: 'server',
@@ -52,16 +51,17 @@ describe('generation normalized projection', () => {
         ].join('\n'),
       ),
     )
-
     expect(rebuilt?.projection.content).toBe('<Thoughts>\nplan\n</Thoughts>\n\nsummary')
   })
 
   it('leaves generated images for the browser to store and post back', async () => {
     const rebuilt = await projectGenerationJournal(
-      { ...openAi(false), responseDecoder: { adapterKind: 'openai-compatible', stream: false, imageGeneration: true } },
+      {
+        ...openAi(false),
+        responseDecoder: { adapterKind: 'openai-compatible', stream: false, imageGeneration: true },
+      },
       Buffer.from(JSON.stringify({ data: [{ b64_json: 'aW1hZ2U=' }] })),
     )
-
     expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
   })
 
@@ -100,14 +100,12 @@ describe('generation normalized projection', () => {
     )
     const job = openAi(streaming)
     const projection = (await projectGenerationJournal(job, journal))?.projection
-
     expect(projection).toMatchObject({ content: '', awaitingProviderResult: true })
     expect(createProviderResultProjection({ ...job, projection }, 'Processed reply')).toMatchObject({
       source: 'provider',
       content: 'Processed reply',
       journalBytes: journal.length,
     })
-
     const followup = (
       await projectGenerationJournal(
         { ...openAi(false), projection },
@@ -142,7 +140,6 @@ describe('generation normalized projection', () => {
       },
       Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')),
     )
-
     expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
   })
 
@@ -159,7 +156,6 @@ describe('generation normalized projection', () => {
       },
       Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')),
     )
-
     expect(rebuilt?.projection.content).toBe('Generated reply')
     expect(rebuilt?.projection.awaitingProviderResult).toBeUndefined()
   })
@@ -171,7 +167,6 @@ describe('generation normalized projection', () => {
         { ...openAi(true), status },
         Buffer.from(['data: {"choices":[{"delta":{"content":"partial"}}]}', '', 'data: {"choices":['].join('\n')),
       )
-
       expect(rebuilt?.projection.content).toBe('partial')
     },
   )
@@ -190,14 +185,12 @@ describe('generation normalized projection', () => {
     )
     const first = Buffer.from('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n')
     const second = Buffer.from('data: {"choices":[{"delta":{"content":"lo"}}]}\n\n')
-
     const readable = once(writer, 'readable')
     journal.push(first)
     await readable
     expect(JSON.parse(writer.read().toString()).delta.textDelta).toBe('Hel')
     journal.push(second)
     const projection = await journal.finish(false)
-
     expect(JSON.parse(writer.read().toString()).delta.textDelta).toBe('lo')
     expect(projection).toMatchObject({ content: 'Hello', journalBytes: first.length + second.length })
   })

@@ -45,7 +45,6 @@ test('imports a plugin index and exports ordinary values for Original and Pocket
     coldStorageFailed: 0,
     pluginStorageColdFailed: 1,
   })
-
   for (const target of ['pocketrisu', 'upstream']) {
     const response = await client.fetch(`/api/backup/export?target=${target}`)
     expect(response.status).toBe(200)
@@ -64,7 +63,6 @@ describe('character cold storage migration', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const fullCharData = {
       character: {
         name: 'ColdChar',
@@ -109,16 +107,13 @@ describe('character cold storage migration', () => {
         chatFolders: [],
       },
     }
-
     const seed = createSeedBackup({
       characterCount: 1,
       coldStorageCharacters: [{ name: 'ColdChar', coldKey: 'cs-key-1', fullData: fullCharData }],
     })
-
     const result = await client.importBackup(seed)
     expect(result.ok).toBe(true)
     expect(result.coldStorageFailed ?? 0).toBe(0)
-
     {
       using db = openDatabase(join(srv.cwd, 'save', 'risuai.db'))
       expect(db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all()).toEqual([])
@@ -131,11 +126,9 @@ describe('character cold storage migration', () => {
     const backupStats = await client.fetch('/api/database/stats?scope=backup')
     expect(backupStats.status).toBe(200)
     expect((await backupStats.json()).estimatedBackupSize).toBeGreaterThan(0)
-
     const exportBin = await client.exportBackup()
     expect(decodeBackup(exportBin).some(entry => entry.name.startsWith('coldstorage'))).toBe(false)
     const { normalized, raw } = normalizeBackup(exportBin)
-
     const coldChar = normalized.characters.find(c => c.chaId === 'cold-char-cs-key-1')
     expect(coldChar).toBeDefined()
     expect(coldChar!.name).toBe('ColdChar')
@@ -151,20 +144,16 @@ describe('character cold storage migration', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const seed = createSeedBackup({
       characterCount: 1,
       coldStorageCharacters: [{ name: 'BrokenChar', coldKey: 'missing-key', fullData: null }],
     })
-
     const result = await client.importBackup(seed)
     expect(result.ok).toBe(true)
     expect(result.coldStorageFailed).toBe(1)
-
     const exportBin = await client.exportBackup()
     const { raw } = normalizeBackup(exportBin)
     const chars = raw.characters as any[]
-
     const brokenChar = chars.find((c: any) => c.chaId === 'cold-char-missing-key')
     expect(brokenChar).toBeDefined()
     expect(brokenChar.name).toBe('BrokenChar')

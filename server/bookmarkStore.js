@@ -116,7 +116,6 @@ function createBookmarkStore(db) {
   const clearAll = () => db.exec('DELETE FROM bookmark_tag_bindings; DELETE FROM bookmarks')
   const snapshotCatalog = snapshotKey =>
     sql.get`SELECT catalog_json FROM bookmark_snapshots WHERE snapshot_key = ${snapshotKey}`?.catalog_json
-
   const key = row => `${row.characterId}\0${row.chatId}\0${row.messageId}`
   const revision = () => Number(meta('revision') ?? 0) || 0
   const bump = () => setMeta('revision', String(revision() + 1))

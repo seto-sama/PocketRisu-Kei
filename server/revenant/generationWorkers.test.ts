@@ -171,11 +171,9 @@ describe('generation workers', () => {
       embeddingTimeoutMs: 100,
       selectMemory,
     })
-
     workers.scheduleHypaWorkflowExecution()
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(100)
-
     expect(selectMemory).toHaveBeenCalledOnce()
     expect(finishGenerationWorkflowExecution).toHaveBeenCalledWith(
       'workflow-1',

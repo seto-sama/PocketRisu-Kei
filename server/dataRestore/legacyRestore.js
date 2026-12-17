@@ -142,7 +142,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
     }
     return result
   }
-
   const isColdChat = chat =>
     typeof chat?.message?.[0]?.data === 'string' && chat.message[0].data.startsWith(COLD_STORAGE_HEADER)
 
@@ -190,7 +189,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
       return false
     }
   }
-
   return {
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,

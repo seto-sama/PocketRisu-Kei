@@ -146,7 +146,6 @@ function createGenerationJournalStore(options = {}) {
     }
     return deleted
   }
-
   return {
     revenantDir,
     journalKey,

@@ -125,7 +125,6 @@ function createRevenantPostprocessWorker(options) {
       const step = getStep(key)
       if (step?.status === 'completed') continue
       if (step?.status !== 'pending' || !claimGenerationWorkflowStep(workflowId, key)) return
-
       try {
         const { metadata } = step
         const responses = metadata?.responses
@@ -143,9 +142,7 @@ function createRevenantPostprocessWorker(options) {
           const { text, chat, mutations } = getStep('output.transform').metadata
           stage = stageRecipe(recipe, mutations)
           result = await runTriggerStage({ recipe: stage, text, chat, responses })
-          if (result.status !== 'waiting_client' && result.errors?.length) {
-            throw new Error(result.errors.join('\n'))
-          }
+          if (result.status !== 'waiting_client' && result.errors?.length) throw new Error(result.errors.join('\n'))
         } else {
           result = runForegroundStage(
             recipe.database,
@@ -154,7 +151,6 @@ function createRevenantPostprocessWorker(options) {
             responses,
           )
         }
-
         if (
           result.status === 'waiting_client' &&
           startServerAction(workflow, key, metadata, result.action, result.chat, stage)
@@ -244,7 +240,6 @@ function createRevenantPostprocessWorker(options) {
       }
     }
   }
-
   return { pump, schedule }
 }
 

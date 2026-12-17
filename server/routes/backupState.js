@@ -20,12 +20,10 @@ function installBackupStateRoutes(
       if (requireSyncClientId(req, res)) next()
     },
   ]
-
   app.get('/api/backup/settings', authenticated, (req, res) =>
     res.json(req.query.scope === 'policy' ? backupSettings.readPolicy() : backupSettings.read()),
   )
   app.patch('/api/backup/settings', ...writable, async (req, res) => res.json(await backupSettings.patch(req.body)))
-
   app.get('/api/backup/snapshots', authenticated, async (req, res) => {
     const output = createProgressiveJson(req, res)
     try {

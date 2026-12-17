@@ -19,7 +19,6 @@ beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'tokenizer-assets-'))
   await mkdir(dirname(join(directory, file)), { recursive: true })
   await writeFile(join(directory, file + '.zst'), zstdCompressSync(json))
-
   const app = express()
   app.use(compression())
   app.use(tokenizerAssetMiddleware(directory))
@@ -41,7 +40,6 @@ it('loads compressed JSON for server and HTTP clients', async () => {
   expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8')
   expect(response.headers.get('content-encoding')).toBe('gzip')
   expect(await response.json()).toEqual(config)
-
   const head = await fetch(`${base}/${file}`, { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } })
   expect(head.status).toBe(200)
   expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(json)))

@@ -37,7 +37,6 @@ describe('revenant headless Lua executor', () => {
     })
     expect(first.status).toBe('completed')
     expect(JSON.parse(first.chat.scriptstate.$__stack)).toEqual([{ chatIndex: 0 }])
-
     const second = await executeRevenantLua({ code, mode: 'output', recipe: input, chat: first.chat })
     expect(JSON.parse(second.chat.scriptstate.$__stack)).toEqual([{ chatIndex: 0 }, { chatIndex: 0 }])
     expect(second.chat.scriptstate.$__hidden).toBe(first.chat.scriptstate.$__hidden)
@@ -123,7 +122,6 @@ describe('revenant headless Lua executor', () => {
       recipe: recipe(),
       chat: recipe().chat,
     })
-
     expect(input.chat.scriptstate).toEqual({ $mode: 'input' })
     expect(start.chat.scriptstate).toEqual({ $mode: 'start' })
     expect(button.chat.scriptstate).toEqual({ $mode: 'button' })
@@ -145,7 +143,6 @@ describe('revenant headless Lua executor', () => {
       kind: 'ui.input',
       payload: { message: 'Preset name', defaultValue: 'Existing name' },
     })
-
     const replayed = await executeRevenantLua({
       code,
       mode: 'output',
@@ -204,7 +201,6 @@ describe('revenant headless Lua executor', () => {
       recipe: recipe(),
       chat: recipe().chat,
     })
-
     expect(result).toMatchObject({ status: 'completed', data: `${input}:3` })
   })
 
@@ -241,7 +237,6 @@ describe('revenant headless Lua executor', () => {
         payload: { backend: 'plugin', prompt: 'dynamic prompt' },
       },
     })
-
     const completed = await executeRevenantLua({
       code,
       mode: 'output',
@@ -272,7 +267,6 @@ describe('revenant headless Lua executor', () => {
         },
       ]),
     )
-
     for (const mode of modes) {
       const waiting = await executeRevenantLua({
         code: `
@@ -285,7 +279,6 @@ describe('revenant headless Lua executor', () => {
         recipe: input,
         chat: input.chat,
       })
-
       expect(waiting.action).toMatchObject({
         kind: 'provider.axllm',
         payload: {
@@ -313,7 +306,6 @@ describe('revenant headless Lua executor', () => {
       recipe: input,
       chat: input.chat,
     })
-
     expect(waiting.action).toMatchObject({
       kind: 'provider.axllm',
       payload: {
@@ -346,7 +338,6 @@ describe('revenant headless Lua executor', () => {
       expect(result.chat.scriptstate.$success).toBe('false')
       return result.chat.scriptstate.$result
     }
-
     await expect(runAndReadError("{ mode = 'invalid' }")).resolves.toBe('Error: Invalid axLLM mode: invalid')
     await expect(runAndReadError("{ mode = 'memory' }")).resolves.toBe(
       'Error: No auxiliary provider is configured for mode: memory',
@@ -373,7 +364,6 @@ describe('revenant headless Lua executor', () => {
       chat: input.chat,
       moduleId: 'module-1',
     })
-
     expect(waiting.action).toMatchObject({
       kind: 'provider.axllm',
       payload: {
@@ -412,7 +402,6 @@ describe('revenant headless Lua executor', () => {
         [waiting.action.actionId]: { success: true, result: 'memory reply' },
       },
     })
-
     expect(waiting.action.payload.mode).toBe('memory')
     expect(replayed.status).toBe('completed')
     expect(replayed.chat.scriptstate.$result).toBe('memory reply')
@@ -492,7 +481,6 @@ describe('revenant headless Lua executor', () => {
                 end
             end)
         `
-
     const waiting = await executeRevenantLua({
       code,
       mode: 'output',
@@ -507,7 +495,6 @@ describe('revenant headless Lua executor', () => {
         kind: 'provider.axllm',
       },
     })
-
     const completed = await executeRevenantLua({
       code,
       mode: 'output',
@@ -547,7 +534,6 @@ describe('revenant headless Lua executor', () => {
       recipe: input,
       chat: input.chat,
     })
-
     expect(result.chat.scriptstate).toMatchObject({
       '$first-before': 'first',
       '$last-char': 'old',
@@ -591,7 +577,6 @@ describe('revenant headless Lua executor', () => {
       kind: 'utility.tokenize',
       payload: { text: 'hello world' },
     })
-
     const completed = await executeRevenantLua({
       code,
       mode: 'output',

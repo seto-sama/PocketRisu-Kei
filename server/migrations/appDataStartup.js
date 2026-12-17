@@ -55,7 +55,6 @@ export async function migrateAppData({
     kvDelPrefix('coldstorage/')
     progress.finish()
   }
-
   await migrateLegacyDatabaseBlob({
     db: sqliteDb,
     appDataStore,

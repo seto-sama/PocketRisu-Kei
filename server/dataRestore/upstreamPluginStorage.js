@@ -7,7 +7,6 @@ function resolveUpstreamPluginStorage(storage, readCold) {
   const failures = []
   const entries = new Map()
   const fail = (key, error) => failures.push({ key, reason: String(error?.message || error) })
-
   if (hasOwn(storage, '_coldpluginIndex')) {
     const pointer = storage._coldpluginIndex
     try {
@@ -32,7 +31,6 @@ function resolveUpstreamPluginStorage(storage, readCold) {
       fail('_coldpluginIndex', error)
     }
   }
-
   if (hasOwn(storage, '_coldplugin')) {
     if (!isObject(storage._coldplugin)) {
       fail('_coldplugin', 'Invalid legacy plugin storage map')
@@ -42,7 +40,6 @@ function resolveUpstreamPluginStorage(storage, readCold) {
       }
     }
   }
-
   for (const [key, entry] of entries) {
     if (RESERVED_KEYS.includes(key) || hasOwn(storage, key)) continue
     try {
@@ -59,7 +56,6 @@ function resolveUpstreamPluginStorage(storage, readCold) {
       fail(key, error)
     }
   }
-
   return { values, failures }
 }
 

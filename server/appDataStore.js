@@ -133,13 +133,10 @@ function encodedEqual(left, right) {
 }
 
 function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
-  if (typeof db?.prepare !== 'function') {
-    throw new TypeError('createAppDataStore requires a SQLite database')
-  }
+  if (typeof db?.prepare !== 'function') throw new TypeError('createAppDataStore requires a SQLite database')
   const sql = db.createTagStore()
   const bookmarkStore = createBookmarkStore(db)
   const syncEpoch = crypto.randomUUID()
-
   db.exec(`
       CREATE TABLE IF NOT EXISTS data_state (
         id             INTEGER PRIMARY KEY CHECK (id = 1),
@@ -228,19 +225,16 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           REFERENCES chats(character_id, chat_id) ON DELETE CASCADE
       );
     `)
-
   if (!columnNames(db, 'messages').has('payload_revision')) {
     db.exec('ALTER TABLE messages ADD COLUMN payload_revision INTEGER NOT NULL DEFAULT 0')
     db.exec('UPDATE messages SET payload_revision = revision')
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_chat_payload_revision
       ON messages(character_id, chat_id, payload_revision)`)
-
   sql.run`
       INSERT OR IGNORE INTO data_state (id, revision, initialized, updated_at)
       VALUES (${STATE_ROW_ID}, 0, 0, ${Date.now()})
     `
-
   const readState = () => sql.get`
       SELECT revision, initialized, updated_at, metadata_revision
       FROM data_state WHERE id = ${STATE_ROW_ID}
@@ -252,7 +246,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           metadata_revision = metadata_revision + ${metadataChanged ? 1 : 0}
       WHERE id = ${STATE_ROW_ID}
     `
-
   const insertRootField = (field, position, kind, collection, payload, revision) => sql.run`
       INSERT INTO root_fields (field_key, position, field_kind, collection, payload, revision)
       VALUES (${field}, ${position}, ${kind}, ${collection}, ${payload}, ${revision})
@@ -266,7 +259,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         (character_id, chat_id, position, stub_payload, content_payload, content_etag, revision)
       VALUES (${characterId}, ${chatId}, ${position}, ${stub}, ${content}, ${etag}, ${revision})
     `
-
   const deleteAllProjectionRows = () =>
     db.exec(`
       DELETE FROM characters;
@@ -350,7 +342,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       const character = characters[position]
       const characterId = character.chaId
       insertCharacter(characterId, position, encodeValue(characterMetadata(character)), revision)
-
       const chats = Array.isArray(character.chats) ? character.chats : []
       for (let chatPosition = 0; chatPosition < chats.length; chatPosition++) {
         const chat = chats[chatPosition]
@@ -372,7 +363,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           computeChatEtag(canonicalChat),
           revision,
         )
-
         for (let messagePosition = 0; messagePosition < fullChat.message.length; messagePosition++) {
           const message = fullChat.message[messagePosition]
           sql.run`
@@ -385,14 +375,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       }
     }
   }
-
   const replaceFromProjection = (value, options = {}) =>
     withTransaction(db, () => {
       const projection = normalizedProjection(value, onTriggerCodeRemoved, ensureDatabaseIds)
       const state = assertExpectedRevision(options.expectedRevision)
       const revision = state.revision + 1
       deleteAllProjectionRows()
-
       const keys = Object.keys(projection)
       if (!keys.includes('characters')) keys.unshift('characters')
       for (let position = 0; position < keys.length; position++) {
@@ -402,7 +390,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           insertRootField(field, position, 'value', null, encodeValue(projection[field]), revision)
           continue
         }
-
         insertRootField(field, position, special.kind, special.collection ?? null, null, revision)
         if (special.kind === 'characters') {
           insertCharacterRows(projection.characters, revision)
@@ -412,12 +399,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           insertCollectionRows(special.kind, special.collection ?? null, projection[field], revision)
         }
       }
-
       const updatedAt = Date.now()
       saveState(revision, updatedAt, true)
       return { revision, updatedAt }
     })
-
   const pluginRows = collection => sql.all`
       SELECT payload FROM plugins WHERE collection = ${collection} ORDER BY position
     `
@@ -535,7 +520,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       ...(message ? { message } : {}),
     })
   }
-
   const chatSync = revision => ({ revision, epoch: syncEpoch })
 
   function readCharacters(includeMessages) {
@@ -710,7 +694,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     ]
     const insert = db.prepare(`INSERT INTO ${table} (${columns.join(', ')})
             VALUES (${columns.map(() => '?').join(', ')})`)
-
     return (scope, items, revision, currentRows = select.all(...scope)) => {
       const currentById = new Map(currentRows.map(row => [row.item_key, row]))
       const desiredIds = new Set(items.map(item => item.key))
@@ -727,9 +710,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           const item = items[index]
           const position = item.position ?? index
           const row = currentById.get(item.key)
-          if (row && row.position !== position) {
-            move.run(-row.position - 1, ...scope, row.item_key)
-          }
+          if (row && row.position !== position) move.run(-row.position - 1, ...scope, row.item_key)
         }
       }
       for (let index = 0; index < items.length; index++) {
@@ -750,7 +731,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       return changed
     }
   }
-
   const payloadRowSync = {
     presets: createPayloadRowSync('presets', 'item_key', ['collection']),
     modules: createPayloadRowSync('modules', 'item_key'),
@@ -800,7 +780,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       row => row.chat_id,
       chat => chat.id,
     )
-
     if (orderChanged && currentRows.length > 0) {
       sql.run`
                 UPDATE chats SET position = -position - 1 WHERE character_id = ${characterId}
@@ -813,7 +792,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                 `
       }
     }
-
     for (let position = 0; position < desiredChats.length; position++) {
       const stub = desiredChats[position]
       const currentRow = currentById.get(stub.id)
@@ -831,11 +809,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         )
         continue
       }
-
       const stubChanged = !encodedEqual(decodeValue(currentRow.stub_payload), stub)
       const positionChanged = currentRow.position !== position
       if (!stubChanged && !positionChanged && !orderChanged) continue
-
       let content = decodeValue(currentRow.content_payload)
       let etag = currentRow.content_etag
       if (stubChanged) {
@@ -912,7 +888,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       })),
     ]
   }
-
   const readEntities = targets =>
     withTransaction(db, () => {
       const characters = targets ? null : new Map(readCharacters(false).map(character => [character.chaId, character]))
@@ -924,7 +899,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         })),
       }
     })
-
   function* iterateEntities() {
     for (const target of listEntityTargets()) {
       if (target.kind !== 'character-index') yield { target, value: getEntity(target) }
@@ -951,7 +925,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     )
     if (special && special.kind !== 'characters') syncSpecialRows(special, value, revision)
   }
-
   const commitEntities = (updates, options = {}) =>
     withTransaction(db, () => {
       const state = getState()
@@ -1058,12 +1031,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         ...(bookmarksChanged ? { bookmarksChanged: true } : {}),
       }
     })
-
   const chatRow = (characterId, chatId) => sql.get`
       SELECT chat_id, stub_payload, content_payload, content_etag, position, revision
       FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
     `
-
   function* iterateMessages(characterId, chatId) {
     for (const row of sql.iterate`
             SELECT payload FROM messages WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position
@@ -1180,13 +1151,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return undefined
       }
       messageIds.add(target.value)
-      if (!change.before?.exists || !change.after?.exists) {
-        needsMessageOrder = true
-      }
+      if (!change.before?.exists || !change.after?.exists) needsMessageOrder = true
     }
     return { messageIds, needsMessageOrder }
   }
-
   const commitChatDelta = (characterId, chatId, changes, expectedEtag = undefined) =>
     withTransaction(db, () => {
       if (!characterId || !chatId) throw new TypeError('characterId and chatId are required')
@@ -1206,9 +1174,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         const candidate = applyChatChanges(current, changes, etag)
         return commitChat(characterId, chatId, candidate, etag)
       }
-      if (!currentRow) {
-        throw new CanonicalChatCommitError(404, 'Target chat not found')
-      }
+      if (!currentRow) throw new CanonicalChatCommitError(404, 'Target chat not found')
       const currentMetadata = assembleChatBody(currentRow)
       let orderedRows
       if (plan.needsMessageOrder) {
@@ -1218,7 +1184,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                 ORDER BY position
             `
       }
-
       const currentMessageRows = new Map()
       for (const messageId of plan.messageIds) {
         const row = sql.get`
@@ -1234,7 +1199,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           })
         }
       }
-
       const message = plan.needsMessageOrder
         ? orderedRows.map(({ message_key }) => currentMessageRows.get(message_key)?.value ?? { chatId: message_key })
         : Array.from(currentMessageRows.values())
@@ -1251,7 +1215,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           return row ? decodeValue(row.payload) : undefined
         },
       })
-
       const nextContent = chatContent(candidate)
       const currentContent = chatContent(decodeValue(currentRow.content_payload))
       const contentChanged = !encodedEqual(currentContent, nextContent)
@@ -1283,7 +1246,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           bookmarks,
         )
       }
-
       const etag = `r${revision}-${crypto.randomUUID()}`
       sql.run`
             UPDATE chats SET content_payload = ${contentChanged ? encodeValue(nextContent) : currentRow.content_payload},
@@ -1309,7 +1271,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   function hasChat(characterId, chatId) {
     return Boolean(sql.get`SELECT 1 FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}`)
   }
-
   const commitChat = (characterId, chatId, incoming, expectedEtag) =>
     withTransaction(db, () => {
       if (!characterId || !chatId) throw new TypeError('characterId and chatId are required')
@@ -1329,7 +1290,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       ) {
         throw new Error(`Character does not exist: ${characterId}`)
       }
-
       const revision = state.revision + 1
       const normalized = normalizeJSON(incoming ?? {})
       const bookmarks = prepareChatCommit(normalized, chatId)
@@ -1343,7 +1303,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       const content = { ...chatContent(normalized), id: chatId, message: messages }
       const canonical = mergeChatMetadata(stub, content)
       const etag = computeChatEtag(canonical)
-
       if (currentRow && encodedEqual(assembleChat(currentRow, characterId, true), canonical)) {
         return finishChatCommit(
           characterId,
@@ -1359,7 +1318,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
           bookmarks,
         )
       }
-
       if (currentRow) {
         sql.run`
                 UPDATE chats
@@ -1390,18 +1348,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       return finishChatCommit(
         characterId,
         chatId,
-        {
-          chat: canonical,
-          etag,
-          revision,
-          updatedAt,
-          changed: true,
-          projectionChanged: !currentRow,
-        },
+        { chat: canonical, etag, revision, updatedAt, changed: true, projectionChanged: !currentRow },
         bookmarks,
       )
     })
-
   const replaceSnapshot = snapshot =>
     withTransaction(db, () => {
       ensureDatabaseIds(snapshot.root)
@@ -1497,7 +1447,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     assertPluginStorageNamespace(namespace)
     sql.run`DELETE FROM plugin_storage WHERE namespace = ${namespace}`
   }
-
   function* exportPluginStorage() {
     for (const row of sql.iterate`
             SELECT namespace, storage_key AS key, payload AS value, owner
@@ -1506,7 +1455,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       yield { ...row, value: toBuffer(row.value) }
     }
   }
-
   const replacePluginStorage = entries =>
     withTransaction(db, () => {
       clearPluginStorage('localStorage')
@@ -1515,16 +1463,13 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         writePluginStorage(namespace, key, value, owner ?? undefined)
       }
     })
-
   const importPluginStorage = (namespace, entries) =>
     withTransaction(db, () => {
       for (const { key, value, owner } of entries) {
         writePluginStorage(namespace, key, value, owner, { ifAbsent: true })
       }
     })
-
   migrateLegacyPluginStorage(db, writePluginStorage)
-
   return {
     getEntity,
     listEntityTargets,

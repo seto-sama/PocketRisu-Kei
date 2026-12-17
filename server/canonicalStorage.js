@@ -51,7 +51,6 @@ function createCanonicalStorage({
 }) {
   const { normalizeColdStorageStorageKey, normalizeColdStorageBackupBuffer, restoreColdStorageInDb } =
     createLegacyRestoreService({ kvGet, logger })
-
   let appDataReadyPromise = null
   const logRemovedTriggerCode = createTriggerCodeLogger(logger)
 
@@ -65,7 +64,6 @@ function createCanonicalStorage({
     migrateDatabaseTriggers(normalized).forEach(logRemovedTriggerCode)
     return { database: normalized, coldRestoreResult }
   }
-
   let trashRetentionDays = normalizeTrashRetentionDays(undefined)
 
   function readTrashRetentionDays() {
@@ -111,7 +109,6 @@ function createCanonicalStorage({
 
   async function prepareDatabaseExport() {
     await ensureCanonicalStorage()
-
     const checkpoint = checkpointWal('FULL')
     if (!checkpoint || checkpoint.busy > 0 || checkpoint.log !== checkpoint.checkpointed) {
       throw createApiError(
@@ -143,9 +140,7 @@ function createCanonicalStorage({
     mutationPatch,
   }) {
     await ensureCanonicalStorage()
-    if (!appDataStore.getState().initialized) {
-      throw new Error('Canonical relational database is missing')
-    }
+    if (!appDataStore.getState().initialized) throw new Error('Canonical relational database is missing')
     let committed
     let metadata
     let entities
@@ -181,7 +176,6 @@ function createCanonicalStorage({
     }
     return { ...committed, metadata, entities }
   }
-
   return {
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,

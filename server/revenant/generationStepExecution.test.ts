@@ -58,10 +58,7 @@ describe('generation workflow step executions', () => {
         { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
         { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
       ])
-      expect(result.workflow.context).toEqual({
-        schemaVersion: 1,
-        kind: 'chat-generation',
-      })
+      expect(result.workflow.context).toEqual({ schemaVersion: 1, kind: 'chat-generation' })
     } finally {
       rmSync(workingDirectory, { recursive: true, force: true })
     }

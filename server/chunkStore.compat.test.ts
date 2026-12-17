@@ -72,13 +72,10 @@ describe('database backup round-trip and save-folder migration', () => {
   test('relational DB exports to standard .bin and round-trips into a fresh server', async () => {
     const { client } = await boot()
     await client.importBackup(oversizedSeed())
-
     const exported = await client.exportBackup()
-
     const { client: client2, srv: srv2 } = await boot()
     const r2 = await client2.importBackup(exported)
     expect(r2.ok).toBe(true)
-
     expectNoLiveDatabaseBlob(srv2)
     const charRes = await client2.fetch('/api/database/stats/characters')
     expect(charRes.status).toBe(200)
@@ -96,7 +93,6 @@ describe('database backup round-trip and save-folder migration', () => {
     })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     expectNoLiveDatabaseBlob(srv)
     expect(await exportedDatabaseContains(client, 'LEGACY-KV-BLOB')).toBe(true)
   })

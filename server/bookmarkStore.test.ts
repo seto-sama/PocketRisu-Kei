@@ -40,7 +40,6 @@ describe('SQLite bookmark store', () => {
   it('migrates legacy chat fields once and removes the duplicate source', () => {
     const store = createStore()
     const database = compatibleDatabase()
-
     expect(store.migrateLegacyRecords([database])).toEqual({ changed: true, migrated: true })
     expect(database.bookmarkTags).toEqual([{ id: 'tag-1', name: 'Favorites' }])
     expect(database.characters[0].chats[0]).not.toHaveProperty('bookmarks')
@@ -71,7 +70,6 @@ describe('SQLite bookmark store', () => {
   it('replaces canonical rows when a full compatible backup is imported', () => {
     const store = createStore()
     store.migrateLegacyRecords([{ characters: [] }])
-
     const imported = compatibleDatabase()
     expect(store.replaceDatabaseCompatibility(imported).importedChats).toBe(1)
     expect(store.compatibilityForTargets([{ characterId: 'character-1', chatId: 'chat-1' }])).toEqual({
@@ -100,7 +98,6 @@ describe('SQLite bookmark store', () => {
         },
       ],
     }
-
     store.projectDatabaseCompatibility(exported)
     expect(exported.characters[0].chats[0]).toEqual(
       expect.objectContaining({

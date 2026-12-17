@@ -35,7 +35,6 @@ describe('generation job creation route', () => {
       createdAt: 1234,
     })
     const runGenerationProviderJob = vi.fn().mockResolvedValue(undefined)
-
     const route = installRoutes({
       sanitizeGenerationTargetUrl: vi.fn((url: string) => url),
       normalizeForwardHeaders: vi.fn(() => ({})),
@@ -49,7 +48,6 @@ describe('generation job creation route', () => {
       createSingleGenerationJob: repository.createGenerationJob,
     })
     const send = vi.fn()
-
     await route('POST', '/api/generation/kometes')(
       {
         body: Buffer.from(
@@ -64,7 +62,6 @@ describe('generation job creation route', () => {
       { send, status: vi.fn() },
       vi.fn(),
     )
-
     expect([...runGenerationProviderJob.mock.calls[0][1].body]).toEqual([0, 255, 128, 10])
     expect(send).toHaveBeenCalledWith({
       jobId: 'job-1',
@@ -88,12 +85,10 @@ describe('generation journal snapshot route', () => {
     })
     const set = vi.fn()
     const send = vi.fn()
-
     await route('GET', '/api/generation/kometes/:jobId/journal/snapshot')(
       { params: { jobId: 'job-1' }, query: { format: 'events' } },
       { set, send, status: vi.fn() },
     )
-
     expect(readAll).toHaveBeenCalledWith('workflow-1', 'job-1', 'events')
     expect(set).toHaveBeenCalledWith('x-risu-journal-offset', String(bytes.length))
     expect(send).toHaveBeenCalledWith(bytes)
@@ -120,17 +115,14 @@ describe('generation job cancellation route', () => {
         }),
     )
     const notifyRevenantWorkflowUpdated = vi.fn()
-
     const route = installRoutes({
       terminateGenerationWorkflow,
       notifyRevenantWorkflowUpdated,
     })
-
     const send = vi.fn()
     const request = route('POST', '/api/generation/kometes/:jobId/cancel')({ params: { jobId: 'job-1' } }, { send })
     await Promise.resolve()
     expect(notifyRevenantWorkflowUpdated).not.toHaveBeenCalled()
-
     settleCancellation()
     await request
     expect(terminateGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'cancelled')
@@ -176,13 +168,10 @@ describe('generation job cancellation route', () => {
       workflowId: 'workflow-1',
       status: 'active',
     })
-
     const route = installRoutes()
-
     const send = vi.fn()
     const status = vi.fn(() => ({ send }))
     await route('POST', '/api/generation/kometes/:jobId/consume')({ params: { jobId: 'job-1' } }, { send, status })
-
     expect(status).toHaveBeenCalledWith(400)
     expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
   })
@@ -199,7 +188,6 @@ describe('provider result route', () => {
     })
     return { handler: route('PUT', '/api/generation/kometes/:jobId/provider-result'), scheduleRevenantPostprocess }
   }
-
   const pendingJob = {
     jobId: 'job-1',
     jobType: 'model',
@@ -219,10 +207,7 @@ describe('provider result route', () => {
   const providerWorkflow = {
     workflowId: 'workflow-1',
     status: 'active',
-    context: {
-      kind: 'chat-generation',
-      postprocess: { providerBackend: 'http' },
-    },
+    context: { kind: 'chat-generation', postprocess: { providerBackend: 'http' } },
   }
 
   it('waits for the final journal before persisting provider output and scheduling postprocessing', async () => {
@@ -238,15 +223,12 @@ describe('provider result route', () => {
     )
     const send = vi.fn()
     const response: any = { send, status: vi.fn(() => response) }
-
     const completion = handler({ params: { jobId: 'job-1' }, body: { content: 'final provider text' } }, response)
-
     await expect.poll(() => repository.getGenerationJob).toHaveBeenCalled()
     expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
     repository.getGenerationJob.mockReturnValue(pendingJob)
     finishProvider()
     await completion
-
     expect(repository.setGenerationJobProviderResult).toHaveBeenCalledWith('job-1', {
       schemaVersion: 1,
       source: 'provider',
@@ -270,9 +252,7 @@ describe('provider result route', () => {
     )
     const send = vi.fn()
     const response: any = { send, status: vi.fn(() => response) }
-
     await handler({ params: { jobId: 'job-1' }, body: { content: 'late provider text' } }, response)
-
     expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
     expect(scheduleRevenantPostprocess).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledWith({ success: true, ignored: true })

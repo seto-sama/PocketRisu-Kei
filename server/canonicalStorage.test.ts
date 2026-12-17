@@ -92,17 +92,16 @@ it('upgrades data written by earlier releases once: cold chats and numeric prese
   kv.putValue('coldstorage/orphan', gzipSync('[]'))
   kv.putValue('assets/kept', Buffer.from('untouched'))
   const countKeys = (prefix: string) => db.prepare('SELECT COUNT(*) AS n FROM kv WHERE key GLOB ?').get(`${prefix}*`).n
-
   await storage.ensureCanonicalStorage()
-
   expect(appDataStore.getChatState('c1', 'kept')?.chat.message).toMatchObject([{ data: 'restored' }])
   expect(appDataStore.getChatState('c1', 'lost')?.chat.message).toEqual([])
   expect(appDataStore.getChatState('c1', 'broken')?.chat.message).toEqual([])
-  expect(appDataStore.exportProjection({ includeMessages: false })).toMatchObject({ activePromptPresetId: 'preset-b' })
+  expect(appDataStore.exportProjection({ includeMessages: false })).toMatchObject({
+    activePromptPresetId: 'preset-b',
+  })
   expect(appDataStore.exportProjection({ includeMessages: false })).not.toHaveProperty('botPresetsId')
   expect(countKeys('coldstorage/')).toBe(0)
   expect(kv.getValue('assets/kept')).toEqual(Buffer.from('untouched'))
-
   const revision = appDataStore.getState().revision
   await openStorage(db).storage.ensureCanonicalStorage()
   expect(appDataStore.getState().revision).toBe(revision)
@@ -131,9 +130,7 @@ it('converts legacy blob triggers before verification and logs retired code once
       characters: [{ chaId: 'c1', name: 'Character', chats: [], triggerscript: [codeTrigger, legacyTrigger] }],
     }),
   )
-
   await storage.ensureCanonicalStorage()
-
   expect(appDataStore.exportProjection({ includeMessages: false }).characters[0].triggerscript).toMatchObject([
     { effect: [{ type: 'v2Header' }] },
     { comment: 'Legacy', effect: [{ type: 'v2StopPromptSending' }] },
@@ -172,7 +169,10 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
   }
   appDataStore.replaceFromProjection({
     characters: [
-      { chaId: 'c1', chats: [{ id: 'chat', message: [{ chatId: 'm1', role: 'user', data: 'Synthetic message' }] }] },
+      {
+        chaId: 'c1',
+        chats: [{ id: 'chat', message: [{ chatId: 'm1', role: 'user', data: 'Synthetic message' }] }],
+      },
       { chaId: 'c2', chats: [] },
     ],
     modules: [{ id: module.id }],
@@ -184,9 +184,7 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
   db.prepare('UPDATE modules SET payload = ? WHERE item_key = ?').run(packer.pack(module), module.id)
   runOnce(db, 'released-data-upgrade', () => {})
   const chatBefore = appDataStore.getChatState('c1', 'chat')
-
   await storage.ensureCanonicalStorage()
-
   const stored = appDataStore.exportProjection({ includeMessages: false })
   expect(stored.characters[0]).toMatchObject({
     customField: 'kept',
@@ -213,9 +211,7 @@ it('moves stored bookmark tag names into settings once and keeps their bindings'
         INSERT INTO bookmark_tags VALUES ('tag-2', 'Second', 1), ('tag-1', 'First', 0);
         INSERT INTO bookmarks VALUES ('c1', 'chat', 'm1', 0, NULL, 'Synthetic');
         INSERT INTO bookmark_tag_bindings VALUES ('c1', 'chat', 'm1', 'tag-1');`)
-
   await storage.ensureCanonicalStorage()
-
   expect(appDataStore.getRootValue('bookmarkTags')).toEqual([
     { id: 'tag-1', name: 'First' },
     { id: 'tag-2', name: 'Second' },
@@ -239,12 +235,10 @@ it('retries failed snapshot directory reads and imports legacy files during star
     const database = { characters: [{ chaId: 'synthetic-character', chats: [] }] }
     writeFileSync(file, encodeRisuSaveLegacy(database))
     const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
-
     const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
     await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
     directoryRead.mockRestore()
     await storage.ensureCanonicalStorage()
-
     appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))
     expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(database)
     expect(existsSync(file)).toBe(true)

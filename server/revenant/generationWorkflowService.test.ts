@@ -45,14 +45,12 @@ describe('generation workflow service', () => {
       abortWorkflowWork,
       materializeCancelledWorkflow,
     })
-
     let terminationSettled = false
     const termination = service.terminateWorkflow('workflow-1', 'cancelled').then(result => {
       terminationSettled = true
       return result
     })
     await Promise.resolve()
-
     expect(terminationSettled).toBe(false)
     expect(abortHypaWorkflowExecution).toHaveBeenCalledWith('workflow-1')
     expect(abortWorkflowWork).toHaveBeenCalledWith('workflow-1')
@@ -66,7 +64,6 @@ describe('generation workflow service', () => {
     })
     expect(markGenerationJobDone).toHaveBeenCalledWith(queued)
     expect(markGenerationJobDone).not.toHaveBeenCalledWith(running)
-
     settleRunning()
     expect((await termination).changed).toBe(true)
     expect(materializeCancelledWorkflow).toHaveBeenCalledWith('workflow-1')
@@ -81,7 +78,6 @@ describe('generation workflow service', () => {
       generationRuntimeJobs: new Map(),
       markGenerationJobDone: vi.fn(),
     })
-
     await expect(service.terminateWorkflow('workflow-1', 'completed')).resolves.toEqual({
       changed: true,
       jobs: [],
@@ -150,7 +146,6 @@ describe('generation workflow service', () => {
       roomId: 'room-1',
       steps: [{ key: 'input.commit', status: 'pending' }],
     }
-
     await expect(
       service.commitInput(workflow, {
         schemaVersion: 1,
@@ -188,7 +183,6 @@ describe('generation job cancellation service', () => {
       notifyRevenantWorkflowUpdated,
       isJobActive: () => true,
     })
-
     await expect(service.cancel('job-1')).resolves.toEqual({
       success: true,
       workflowId: 'workflow-1',
@@ -220,7 +214,6 @@ describe('generation job cancellation service', () => {
       terminateGenerationWorkflow: vi.fn(),
       isJobActive: () => true,
     })
-
     await expect(service.cancel('job-1')).resolves.toEqual({ success: true })
     expect(abort).toHaveBeenCalledOnce()
     expect(repository.finishGenerationJob).toHaveBeenCalledWith('job-1', 'cancelled', 'user_cancelled')

@@ -23,7 +23,6 @@ function trimSnapshots(db, chunkStore, prefix, maxCount, maxBytes) {
   let keptCount = 0
   let keptBytes = 0
   const remove = []
-
   for (const row of rows) {
     let addedBytes = Number(row.row_bytes ?? 0)
     const chunks = row.chunked
@@ -50,7 +49,6 @@ function trimSnapshots(db, chunkStore, prefix, maxCount, maxBytes) {
     keptBytes += addedBytes
     for (const chunk of chunks) keptHashes.add(chunk.hash)
   }
-
   withTransaction(db, () => {
     for (const key of remove) {
       chunkStore.dropValue(key)
@@ -69,11 +67,8 @@ function createRelationalSnapshot(options) {
       PRAGMA mmap_size = 268435456;
     `)
   migrateMainDatabase(db)
-
   const appDataStore = createAppDataStore(db)
-  if (!appDataStore.getState().initialized) {
-    throw new Error('Cannot create snapshot: relational database is missing')
-  }
+  if (!appDataStore.getState().initialized) throw new Error('Cannot create snapshot: relational database is missing')
   const bookmarkStore = createBookmarkStore(db)
   const chunkStore = createChunkStore(db)
   const value = withTransaction(db, () =>

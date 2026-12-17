@@ -55,29 +55,22 @@ describe('backup round-trip', () => {
     const srvA = await spawnServer()
     servers.push(srvA)
     const clientA = await createClient(srvA.port, srvA.password)
-
     const seed = createSeedBackup({ characterCount: 2, chatsPerCharacter: 2, messagesPerChat: 3, includeAssets: true })
     const fingerprints = fingerprintAssets(seed)
     expect(fingerprints).not.toHaveLength(0)
     const importResult = await clientA.importBackup(seed)
     expect(importResult.ok).toBe(true)
-
     const exportA = await clientA.exportBackup()
     expect(fingerprintAssets(exportA)).toEqual(fingerprints)
-
     const srvB = await spawnServer()
     servers.push(srvB)
     const clientB = await createClient(srvB.port, srvB.password)
-
     const importB = await clientB.importBackup(exportA)
     expect(importB.ok).toBe(true)
-
     const exportB = await clientB.exportBackup()
     expect(fingerprintAssets(exportB)).toEqual(fingerprints)
-
     const normA = normalizeBackup(exportA)
     const normB = normalizeBackup(exportB)
-
     expect(normB.normalized.characters).toEqual(normA.normalized.characters)
     expect(normB.normalized.personaCount).toBe(normA.normalized.personaCount)
     // Setting keys may gain defaults from the server, but seed keys must survive
@@ -94,7 +87,6 @@ describe('upstream-compatible backup export', () => {
     servers.push(sourceServer, targetServer)
     const source = await createClient(sourceServer.port, sourceServer.password)
     const target = await createClient(targetServer.port, targetServer.password)
-
     const includedPluginStorage = {
       'plugin-a/setting': '{"enabled":true}',
       'plugin-b/count': 3,
@@ -129,7 +121,6 @@ describe('upstream-compatible backup export', () => {
       { name: 'plugin-reference.png', data: Buffer.from('referenced image') },
     ])
     expect((await source.importBackup(seeded)).ok).toBe(true)
-
     const currentResponse = await source.fetch('/api/cosmos/bootstrap')
     expect(currentResponse.status).toBe(200)
     const current = (await currentResponse.json()) as { entries: Array<{ target: { kind: string }; value: any }> }
@@ -148,7 +139,6 @@ describe('upstream-compatible backup export', () => {
       }),
     })
     expect(storedPluginDatabase.status, await storedPluginDatabase.text()).toBe(200)
-
     const fullBackup = await source.exportBackup()
     const fullEntries = decodeBackup(fullBackup)
     const fullPluginEntries = fullEntries.filter(entry => entry.name.startsWith('plugin-storage/'))
@@ -163,7 +153,6 @@ describe('upstream-compatible backup export', () => {
     expect(
       decodeRisuDat(fullEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage,
     ).toEqual(includedPluginStorage)
-
     const invalidManifestBackup = encodeBackup([
       fullEntries.find(entry => entry.name === 'database.risudat')!,
       {
@@ -178,7 +167,6 @@ describe('upstream-compatible backup export', () => {
     expect(afterRejectedImport.map(entry => [entry.name, entry.data.toString('base64')])).toEqual(
       fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]),
     )
-
     const settingsEntries = decodeBackup(
       Buffer.from(await (await source.fetch('/api/backup/export?mode=settings')).arrayBuffer()),
     )
@@ -200,13 +188,11 @@ describe('upstream-compatible backup export', () => {
     const upstreamSettingsEntries = decodeBackup(Buffer.from(await upstreamSettings.arrayBuffer()))
     expect(upstreamSettingsEntries.map(entry => entry.name)).not.toContain('plugin-reference.png')
     expect(upstreamSettingsEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
-
     const partialEntries = decodeBackup(
       Buffer.from(await (await source.fetch('/api/backup/export?mode=partial')).arrayBuffer()),
     )
     expect(partialEntries.map(entry => entry.name)).toContain('plugin-reference.png')
     expect(partialEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
-
     expect((await target.importBackup(fullBackup)).ok).toBe(true)
     const targetEntries = decodeBackup(await target.exportBackup()).filter(entry =>
       entry.name.startsWith('plugin-storage/'),
@@ -214,7 +200,6 @@ describe('upstream-compatible backup export', () => {
     expect(targetEntries.map(entry => [entry.name, entry.data.toString('base64')])).toEqual(
       fullPluginEntries.map(entry => [entry.name, entry.data.toString('base64')]),
     )
-
     const upstreamResponse = await source.fetch('/api/backup/export?target=upstream')
     expect(upstreamResponse.status).toBe(200)
     const upstreamEntries = decodeBackup(Buffer.from(await upstreamResponse.arrayBuffer()))
@@ -222,7 +207,6 @@ describe('upstream-compatible backup export', () => {
     expect(
       decodeRisuDat(upstreamEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage,
     ).toEqual(includedPluginStorage)
-
     const saved = await source.fetch('/api/backup/server', { method: 'POST' })
     expect(saved.status).toBe(200)
     const saveEvents = (await saved.text())
@@ -252,7 +236,6 @@ describe('upstream-compatible backup export', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const seed = Buffer.concat([
       createSeedBackup({ characterCount: 1 }),
       encodeBackup([
@@ -286,10 +269,8 @@ describe('upstream-compatible backup export', () => {
         },
       ]),
     ])
-
     const importResult = await client.importBackup(seed)
     expect(importResult.ok).toBe(true)
-
     const exported = await client.exportBackup()
     const regularEntries = decodeBackup(exported)
     const regularNames = regularEntries.map(e => e.name)
@@ -320,19 +301,15 @@ describe('upstream-compatible backup export', () => {
       sidecar,
     )
     expect(restored.some(entry => entry.name.startsWith('inlay_meta/'))).toBe(false)
-
     const upstreamRes = await client.fetch('/api/backup/export?target=upstream')
     expect(upstreamRes.ok).toBe(true)
     expect(upstreamRes.headers.get('content-disposition')).toContain('-upstream.bin')
-
     const upstreamBackup = Buffer.from(await upstreamRes.arrayBuffer())
     const upstreamNames = decodeBackup(upstreamBackup).map(e => e.name)
-
     expect(upstreamNames).toContain('database.risudat')
     expect(upstreamNames.some(name => name.startsWith('inlay/'))).toBe(false)
     expect(upstreamNames.some(name => name.startsWith('inlay_sidecar/'))).toBe(false)
     expect(upstreamNames.some(name => name.startsWith('inlay_meta/'))).toBe(false)
-
     const regularDb = normalizeBackup(await client.exportBackup()).normalized
     const upstreamDb = normalizeBackup(upstreamBackup).normalized
     expect(upstreamDb).toEqual(regularDb)
@@ -362,7 +339,6 @@ async function importViaNdjson(
     body: JSON.stringify({ size: seed.byteLength }),
   })
   if (!prepRes.ok) throw new Error(`prepare failed: ${prepRes.status} ${await prepRes.text()}`)
-
   const response = await client.fetch('/api/backup/import', {
     method: 'POST',
     headers: {
@@ -376,7 +352,6 @@ async function importViaNdjson(
     .split('\n')
     .filter(line => line.length > 0)
     .map(line => JSON.parse(line) as NdjsonEvent)
-
   return {
     response,
     done: events.find((e): e is Extract<NdjsonEvent, { type: 'done' }> => e.type === 'done'),
@@ -390,13 +365,11 @@ describe('ndjson streaming import', () => {
     const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4, includeAssets: true })
     const fingerprints = fingerprintAssets(seed)
     expect(fingerprints).not.toHaveLength(0)
-
     const srvBaseline = await spawnServer()
     servers.push(srvBaseline)
     const clientBaseline = await createClient(srvBaseline.port, srvBaseline.password)
     await clientBaseline.importBackup(seed)
     const baselineExport = await clientBaseline.exportBackup()
-
     const srvNdjson = await spawnServer()
     servers.push(srvNdjson)
     const clientNdjson = await createClient(srvNdjson.port, srvNdjson.password)
@@ -414,7 +387,6 @@ describe('ndjson streaming import', () => {
     expect(counts).toEqual([...counts].sort((a, b) => a - b))
     expect(fingerprintAssets(baselineExport)).toEqual(fingerprints)
     expect(fingerprintAssets(ndjsonExport)).toEqual(fingerprints)
-
     const baseline = normalizeBackup(baselineExport)
     const fromNdjson = normalizeBackup(ndjsonExport)
     expect(fromNdjson.normalized.characters).toEqual(baseline.normalized.characters)
@@ -464,20 +436,16 @@ describe('ndjson streaming import', () => {
         chatFolders: [],
       },
     }
-
     const seed = createSeedBackup({
       characterCount: 1,
       coldStorageCharacters: [{ name: 'NdjsonColdChar', coldKey: 'ndjson-key', fullData: fullCharData }],
     })
-
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const ndjson = await importViaNdjson(client, seed)
     expect(ndjson.done?.ok).toBe(true)
     expect(ndjson.done?.coldStorageFailed ?? 0).toBe(0)
-
     const { normalized } = normalizeBackup(await client.exportBackup())
     const restored = normalized.characters.find(c => c.chaId === 'cold-char-ndjson-key')
     expect(restored).toBeDefined()
@@ -489,16 +457,13 @@ describe('ndjson streaming import', () => {
     const srv = await spawnServer({ env: { BACKUP_NDJSON_HEARTBEAT_MS: '100' } })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
-
     const prepRes = await client.fetch('/api/backup/import/prepare', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ size: seed.byteLength }),
     })
     expect(prepRes.ok).toBe(true)
-
     const chunkSize = Math.max(1, Math.ceil(seed.byteLength / 5))
     let offset = 0
     const body = new ReadableStream<Uint8Array>({
@@ -514,7 +479,6 @@ describe('ndjson streaming import', () => {
         controller.enqueue(chunk)
       },
     })
-
     const response = await client.fetch('/api/backup/import', {
       method: 'POST',
       headers: {
@@ -525,7 +489,6 @@ describe('ndjson streaming import', () => {
       body: body as unknown as BodyInit,
       duplex: 'half',
     } as RequestInit & { duplex: 'half' })
-
     const text = await response.text()
     const events: NdjsonEvent[] = text
       .split('\n')
@@ -533,7 +496,6 @@ describe('ndjson streaming import', () => {
       .map(line => JSON.parse(line) as NdjsonEvent)
     const done = events.find((e): e is Extract<NdjsonEvent, { type: 'done' }> => e.type === 'done')
     const heartbeats = events.filter(e => e.type === 'heartbeat')
-
     expect(done?.ok).toBe(true)
     expect(heartbeats.length).toBeGreaterThanOrEqual(1)
   })
@@ -555,7 +517,6 @@ describe('malformed import safety', () => {
       kind === 'truncated'
         ? valid.subarray(0, Math.floor(valid.length / 2))
         : encodeBackup([{ name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') }])
-
     if (format === 'ndjson') {
       const result = await importViaNdjson(client, invalid)
       expect(result.errors.length).toBeGreaterThanOrEqual(1)

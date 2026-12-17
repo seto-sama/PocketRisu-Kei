@@ -102,7 +102,6 @@ it('stores manual snapshots as chunks shared with earlier snapshots', async () =
   fixture.appDataStore.replaceFromProjection(syntheticDatabase('second'))
   const second = await fixture.create('kept')
   expect(await fixture.setNote('manual', second.id, 'updated')).toMatchObject({ note: 'updated' })
-
   const key = (snapshot: any) => `database/manual-${snapshot.id}`
   const single = snapshotSetUsage([key(first)]).bytes
   expect(snapshotSetUsage([key(first), key(second)]).bytes).toBeLessThan(single * 1.5)
@@ -118,14 +117,12 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
   const fixture = createServices()
   await fixture.migrateLegacySnapshots()
   expect([...fixture.list('manual')]).toEqual([])
-
   writeFileSync(file, await encodeRisuSave(syntheticDatabase('legacy', 1)))
   await fixture.migrateLegacySnapshots()
   expect([...fixture.list('manual')]).toMatchObject([{ id: 'dbbackup-123.bin', note: 'legacy note', timestamp: 12300 }])
   await fixture.restore('manual', 'dbbackup-123.bin')
   expect(fixture.appDataStore.exportProjection({ includeMessages: true })).toMatchObject(syntheticDatabase('legacy', 1))
   expect(existsSync(file)).toBe(true)
-
   const nextDirectory = mkdtempSync(join(tmpdir(), 'manual-snapshots-moved-'))
   try {
     mkdirSync(join(nextDirectory, 'snapshot'))
@@ -142,7 +139,6 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
   } finally {
     rmSync(nextDirectory, { recursive: true, force: true })
   }
-
   await fixture.remove('manual', 'dbbackup-123.bin')
   await fixture.migrateLegacySnapshots()
   expect([...fixture.list('manual')].map((snapshot: any) => snapshot.id)).toEqual(['dbbackup-234.bin'])
@@ -158,11 +154,9 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
   const [key] = kvList('database/dbbackup-')
   fixture.appDataStore.replaceFromProjection(syntheticDatabase('changed'))
   fixture.bookmarkStore.removeBookmarkEntry(target)
-
   await fixture.restore('automatic', key.slice('database/'.length))
   expect(fixture.appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
   expect(fixture.bookmarkStore.catalog().entries).toMatchObject([{ ...target, name: 'captured bookmark' }])
-
   fixture.bookmarkStore.removeBookmarkEntry(target)
   const snapshot = await fixture.setNote('automatic', key.slice('database/'.length), 'preserved')
   expect(kvGet(key)).toBeNull()
@@ -170,7 +164,6 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
   await fixture.restore('manual', snapshot.id)
   expect(fixture.appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
   expect(fixture.bookmarkStore.catalog().entries).toMatchObject([{ ...target, name: 'captured bookmark' }])
-
   await fixture.remove('manual', snapshot.id)
   gcChunks()
   expect(snapshotSetUsage([key, `database/manual-${snapshot.id}`]).bytes).toBe(0)
@@ -202,7 +195,6 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
   expect(kvGet(autoKey)).toEqual(legacy)
   fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
   expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
-
   fixture.createBackupAndRotate()
   const nativeKey = kvList('database/dbbackup-').find(key => key !== autoKey && key !== completedKey)!
   const nativeBody = kvGet(nativeKey)
@@ -213,7 +205,6 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
   fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(autoKey)))
   expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
   expect(fixture.bookmarkStore.getSnapshotCatalog(autoKey)).toBeDefined()
-
   reader.mockClear()
   await createServices(kvSetChunked, reader).migrateLegacySnapshots()
   expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)

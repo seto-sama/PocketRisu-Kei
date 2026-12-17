@@ -72,9 +72,7 @@ function installRevenantWorkflowRoutes(app, deps) {
       notifyRevenantWorkflowUpdated(getGenerationWorkflow(workflow.workflowId))
     }
   }
-
   const sendWorkflowNotFound = res => sendApiError(res, 404, codes.REVENANT_WORKFLOW_NOT_FOUND)
-
   app.post('/api/generation/zodiacs', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -85,7 +83,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     const invalid = () =>
       res.status(400).send({ error: 'characterId, roomId, plan, and workflow context are required' })
     if (!characterId || !roomId || !plan || !submitted) return invalid()
-
     const { inputCommit, ...context } = submitted
     let inputChat
     if (inputCommit) {
@@ -173,7 +170,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     }
     res.send({ workflow: clientWorkflow(result.workflow) })
   })
-
   app.get('/api/generation/zodiacs/active', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const characterId = typeof req.query?.characterId === 'string' ? req.query.characterId : ''
@@ -194,7 +190,6 @@ function installRevenantWorkflowRoutes(app, deps) {
         : clientWorkflow(workflow),
     })
   })
-
   app.get('/api/generation/zodiacs/:workflowId', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const workflow = getGenerationWorkflow(req.params.workflowId)
@@ -204,7 +199,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     }
     res.send({ workflow: clientWorkflow(workflow) })
   })
-
   app.get('/api/generation/zodiacs/:workflowId/request-status', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const workflow = getWorkflowRequestStatusWorkflow(req.params.workflowId, false)
@@ -232,7 +226,6 @@ function installRevenantWorkflowRoutes(app, deps) {
       jobs,
     })
   })
-
   app.patch('/api/generation/zodiacs/:workflowId/steps/:stepKey', async (req, res, next) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -256,7 +249,6 @@ function installRevenantWorkflowRoutes(app, deps) {
       next(error)
     }
   })
-
   app.post('/api/generation/zodiacs/:workflowId/steps/:stepKey/client-action/claim', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -284,7 +276,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     }
     res.send(result)
   })
-
   app.post('/api/generation/zodiacs/:workflowId/steps/:stepKey/client-action/resolve', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -352,7 +343,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     notifyRevenantWorkflowUpdated(getGenerationWorkflow(req.params.workflowId))
     res.send({ success: true, ...(result.changed ? {} : { alreadyFinished: true }) })
   })
-
   app.put('/api/generation/zodiacs/:workflowId/hypav3-execution', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -369,7 +359,6 @@ function installRevenantWorkflowRoutes(app, deps) {
     scheduleHypaWorkflowExecution()
     res.send({ execution })
   })
-
   app.get('/api/generation/zodiacs/:workflowId/hypav3-execution', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const execution = getGenerationWorkflowExecution(req.params.workflowId)

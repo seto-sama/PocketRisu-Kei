@@ -17,7 +17,6 @@ function createBackupLocation({ kvGet }) {
       return DEFAULT_BACKUPS_DIR
     }
   }
-
   const backupState = {
     backupsDir: readBackupsDirConfig(),
   }
@@ -29,7 +28,6 @@ function createBackupLocation({ kvGet }) {
       mkdirSync(backupState.backupsDir, { recursive: true })
     }
   }
-
   return {
     DEFAULT_BACKUPS_DIR,
     BACKUP_PATH_CONFIG_KEY,

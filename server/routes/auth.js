@@ -23,7 +23,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
   } = auth
   const parseAuthBody = express.json({ limit: '16kb' })
   const LOGIN_FAILURE_LIMIT = 10
-
   const LOGIN_LOCK_MS = 30 * 60 * 1000
 
   function loginClientKey(req) {
@@ -52,7 +51,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
     if (blockedUntil) loginBlockedUntil.delete(key)
     next()
   }
-
   const loginRouteLimiter = rateLimit({
     windowMs: LOGIN_FAILURE_WINDOW_MS,
     max: LOGIN_FAILURE_LIMIT,
@@ -76,7 +74,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
       expiresInMs: session.expiresAt - Date.now(),
     })
   }
-
   app.get('/api/auth/test', async (req, res) => {
     if (!authState.password) return res.json({ status: 'unset' })
     if (await checkAuth(req, res, true)) return sendLogin(res, req.authSession)
@@ -96,7 +93,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
     }
     sendApiError(res, 401, API_ERROR_CODES.AUTH_INVALID_PASSWORD)
   }
-
   app.post('/api/auth/login', rejectBlockedLogin, loginRouteLimiter, parseAuthBody, async (req, res) => {
     if (authState.password === '') {
       sendApiError(res, 400, API_ERROR_CODES.AUTH_PASSWORD_NOT_SET)
@@ -114,7 +110,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
     if (privacyGuard.setEnabled(enabled)) broadcastPrivacyGuardChanged(req)
     res.json({ enabled })
   }
-
   app.patch(
     '/api/privacy-guard',
     async (req, res, next) => {
@@ -135,13 +130,11 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
       else rejectInvalidPassword(req, res)
     },
   )
-
   app.post('/api/auth/session', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!res.hasHeader('Set-Cookie')) setCookie(res, req.authSession)
     res.json({ ok: true })
   })
-
   app.get('/api/auth/active-devices', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     res.json({
@@ -157,7 +150,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
         .sort((a, b) => Number(b.current) - Number(a.current) || b.createdAt - a.createdAt),
     })
   })
-
   app.delete('/api/auth/active-devices/:id', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     const { id } = req.params
@@ -166,7 +158,6 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
     if (id === req.authSession.id) res.clearCookie('risu-session')
     res.sendStatus(204)
   })
-
   app.post(
     '/api/auth/set-password',
     (req, res, next) => {

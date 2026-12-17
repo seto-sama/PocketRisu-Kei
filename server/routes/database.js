@@ -25,7 +25,6 @@ function installDatabaseSupportRoutes(
     })
     res.set('Cache-Control', 'no-store').json(result)
   })
-
   app.post('/api/database/flush', sessionAuthMiddleware, async (req, res) => {
     if (!requireSyncClientId(req, res)) return
     await queueStorageOperation(async () => {

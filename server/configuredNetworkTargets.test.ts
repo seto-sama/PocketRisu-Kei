@@ -53,7 +53,6 @@ describe('configured network targets', () => {
       again.release()
       expect(getRootValue).toHaveBeenCalledTimes(firstRootCalls)
       expect(getEntity).toHaveBeenCalledTimes(firstEntityCalls)
-
       embeddingUrl = 'http://127.0.0.1:8000/new'
       revision++
       await expect(policy.prepare('http://127.0.0.1:8000/old/embeddings')).rejects.toMatchObject({
@@ -85,7 +84,6 @@ describe('configured network targets', () => {
         { profileSnapshot: { adapterKind: 'unknown' } },
       ],
     })
-
     expect(urls).toContain(target)
     expect(urls).not.toContain('http://plugin-server:8080/generate')
     expect(urls).not.toContain('http://echo-server:8080/generate')
@@ -102,7 +100,6 @@ describe('configured network targets', () => {
       mapsTo: { target: 'custom', path: 'apiMode' },
     })
     preset.userValues = { openaiApiMode: 'responses' }
-
     expect(getConfiguredLocalUrls({ modelPresets: [preset] })).toEqual(['http://model-server:11434/v1/responses'])
   })
 
@@ -119,7 +116,6 @@ describe('configured network targets', () => {
         { settings: { sdProvider: 'comfyui', comfyUiUrl: 'http://comfy-server:8188/api' } },
       ],
     })
-
     expect(urls).toEqual([
       'http://embedding-server:8000/v1/embeddings',
       'http://voice-server:9880/tts',
@@ -134,7 +130,6 @@ describe('configured network targets', () => {
       imageGenerationPresetId: 0,
       imageGenerationPresets: [{ settings: { sdProvider: 'comfyui', comfyUiUrl: 'http://comfy-server:8188/comfy/' } }],
     })
-
     expect(urls).toEqual([
       'http://comfy-server:8188/prompt',
       'http://comfy-server:8188/history',
@@ -152,7 +147,6 @@ describe('configured network targets', () => {
         modelPreset('openai-compatible', 'http://user:secret@credentialed.example/v1'),
       ],
     })
-
     expect(urls).toEqual([localFqdn, 'https://api.example.com/v1/chat/completions'])
   })
 })

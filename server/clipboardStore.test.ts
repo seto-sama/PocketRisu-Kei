@@ -41,7 +41,6 @@ describe('Kei clipboard store', () => {
     store.setPinned(entries.at(-1).id, false)
     expect(store.list().entries).toHaveLength(CLIPBOARD_HISTORY_LIMIT)
     expect(texts(store)).not.toContain('keep')
-
     store.clearUnpinned()
     expect(texts(store)).toEqual([])
   })
@@ -51,7 +50,6 @@ describe('Kei clipboard store', () => {
     store.add('hidden chat quote')
     store.add('guarded copy', { guarded: true })
     expect(texts(store, { guarded: true })).toEqual(['guarded copy'])
-
     const hidden = store.list().entries.find((entry: { text: string }) => entry.text === 'hidden chat quote')
     expect(store.remove(hidden.id, { guarded: true })).toBe(false)
     store.clearUnpinned({ guarded: true })

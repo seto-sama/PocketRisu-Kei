@@ -48,7 +48,6 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
   ).toBe(200)
   const projection = (await (await client.fetch('/api/cosmos/bootstrap', { headers })).json()) as any
   expect(entitiesToDatabase(projection.entries).characters).toEqual([])
-
   const translationKey = `cache/llm-translate/${hash('sha256', secret)}.json`
   for (const [kind, candidate] of [
     ['translation-cache', translationKey],

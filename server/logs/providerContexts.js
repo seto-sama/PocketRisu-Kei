@@ -2,7 +2,6 @@ import { withTransaction } from '../sqlite.js'
 import { requestDb as db } from './logDatabases.js'
 
 const PROVIDER_CONTEXT_LIMIT = 100
-
 const sql = db.createTagStore()
 
 function requireIdentifier(value, name) {
@@ -13,9 +12,7 @@ function requireIdentifier(value, name) {
 }
 
 function requireLabel(value, name) {
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new TypeError(`${name} must be a nonempty string`)
-  }
+  if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} must be a nonempty string`)
   return value
 }
 
@@ -24,7 +21,6 @@ function recordProviderContext({ responseId, jobId, adapterKind, model, context,
   jobId = requireIdentifier(jobId, 'jobId')
   adapterKind = requireLabel(adapterKind, 'adapterKind')
   model = requireLabel(model, 'model')
-
   const timestamp = Number.isFinite(createdAt) ? Math.round(createdAt) : Date.now()
   withTransaction(
     db,
@@ -35,7 +31,6 @@ function recordProviderContext({ responseId, jobId, adapterKind, model, context,
         `
       const turns =
         existing?.adapterKind === adapterKind && existing.model === model ? JSON.parse(existing.turnsJson) : []
-
       const nextTurn = { jobId, createdAt: timestamp, context }
       const sameJobIndex = turns.findIndex(turn => turn.jobId === jobId)
       if (sameJobIndex >= 0) turns[sameJobIndex] = nextTurn
@@ -44,7 +39,6 @@ function recordProviderContext({ responseId, jobId, adapterKind, model, context,
         (left, right) =>
           left.createdAt - right.createdAt || (left.jobId < right.jobId ? -1 : left.jobId > right.jobId ? 1 : 0),
       )
-
       sql.run`
             INSERT INTO thought_signatures (response_id, adapter_kind, model, created_at, turns_json)
             VALUES (${responseId}, ${adapterKind}, ${model}, ${timestamp}, ${JSON.stringify(turns)})
@@ -69,10 +63,8 @@ function queryProviderContexts(responseIds, adapterKind, model) {
   if (!Array.isArray(responseIds)) return []
   adapterKind = requireLabel(adapterKind, 'adapterKind')
   model = requireLabel(model, 'model')
-
   const ids = [...new Set(responseIds.filter(id => typeof id === 'string' && id.length >= 1 && id.length <= 128))]
   if (ids.length === 0) return []
-
   const rows = sql.all`
         SELECT response_id AS responseId, adapter_kind AS adapterKind, model, turns_json AS turnsJson
         FROM thought_signatures
@@ -93,7 +85,6 @@ function queryProviderContexts(responseIds, adapterKind, model) {
       ]
     }),
   )
-
   return ids.map(id => rowsById.get(id)).filter(Boolean)
 }
 

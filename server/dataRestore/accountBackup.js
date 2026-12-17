@@ -20,7 +20,6 @@ async function decryptAccountBackup(database, marker, { fetchImpl = globalThis.f
   if (metadata?.type !== 'account' || !Number.isSafeInteger(metadata.time) || metadata.time <= 0) {
     throw backupError(codes.BACKUP_ENCRYPTION_METADATA_INVALID)
   }
-
   let keyString
   try {
     const url = new URL(ACCOUNT_BACKUP_KEY_URL)
@@ -50,7 +49,6 @@ async function decryptAccountBackup(database, marker, { fetchImpl = globalThis.f
       upstreamStatus ? { upstreamStatus: Number(upstreamStatus) } : undefined,
     )
   }
-
   try {
     const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(keyString))
     const key = await webcrypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['decrypt'])

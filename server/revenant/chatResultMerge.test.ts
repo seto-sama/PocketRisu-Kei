@@ -20,9 +20,7 @@ describe('generation chat result rebase', () => {
     const current = structuredClone(base)
     current.message[0].data = 'edited while streaming'
     current.scriptstate.$display = 'light'
-
     const merged = mergeGenerationChatResult(base, result, current, { messageChatId: 'generated' })
-
     expect(merged.scriptstate).toEqual({ $score: '13', $display: 'light' })
     expect(merged.message).toEqual([
       { chatId: 'old', role: 'char', data: 'edited while streaming' },
@@ -40,13 +38,20 @@ describe('generation chat result rebase', () => {
       id: 'room',
       message: deleted
         ? []
-        : [{ chatId: 'generated', role: 'char', data: 'rerolled', swipes: ['original', 'rerolled'], swipeId: 1 }],
+        : [
+            {
+              chatId: 'generated',
+              role: 'char',
+              data: 'rerolled',
+              swipes: ['original', 'rerolled'],
+              swipeId: 1,
+            },
+          ],
     }
     const current = {
       id: 'room',
       message: [{ chatId: 'target', role: 'char', data: 'manually edited' }],
     }
-
     expect(() =>
       mergeGenerationChatResult(base, result, current, {
         messageChatId: 'generated',
@@ -83,12 +88,10 @@ describe('generation chat result rebase', () => {
       const result = { id: 'room', message: [base.message[0], rerolled] }
       const current = structuredClone(base)
       current.message[0].data = 'edited old message'
-
       const merged = mergeGenerationChatResult(base, result, current, {
         messageChatId: 'generated',
         rerollSnapshot: { targetMessage: target, targetIndex: 1, trailingMessages: [] },
       })
-
       expect(merged.message[0].data).toBe('edited old message')
       expect(merged.message[1]).toEqual(rerolled)
     },
@@ -112,12 +115,10 @@ describe('generation chat result rebase', () => {
       const result = { id: 'room', message: keepEarlier ? [base.message[0]] : [] }
       const current = structuredClone(base)
       if (keepEarlier) current.message[0].data = 'edited question'
-
       const merged = mergeGenerationChatResult(base, result, current, {
         messageChatId: 'generated',
         rerollSnapshot: { targetMessage: target, targetIndex: 1, trailingMessages: [trailing] },
       })
-
       expect(merged.message).toEqual(keepEarlier ? [current.message[0]] : [])
       expect(merged.isStreaming).toBe(false)
     },

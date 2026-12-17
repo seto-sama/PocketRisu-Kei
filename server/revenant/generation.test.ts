@@ -306,7 +306,6 @@ describe('revenant journal stream', () => {
         return { offset, bytes: journal.subarray(offset) }
       },
     })
-
     await expect.poll(() => liveJob.journalWaiters).not.toHaveLength(0)
     journal = Buffer.from('later')
     liveJob.rawBytes = journal.length
@@ -315,7 +314,6 @@ describe('revenant journal stream', () => {
     liveJob.done = true
     notifyRevenantJournalWaiters(liveJob)
     await streaming
-
     const chunk = socket.messages.find(message => message.type === 'chunk')
     expect(Buffer.from(chunk.bytes).toString()).toBe('later')
     expect(socket.messages.at(-1)?.type).toBe('done')
@@ -336,7 +334,6 @@ describe('revenant journal stream', () => {
         return { offset, bytes }
       },
     })
-
     expect(
       socket.messages.filter(message => message.type === 'chunk').map(message => Buffer.from(message.bytes).toString()),
     ).toEqual(['final'])
@@ -507,7 +504,9 @@ describe('revenant workflow validation', () => {
     ).toBeUndefined()
     expect(
       normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: { ...recipe.tokenizer, tokenizer: 'gpt4' } }),
-    ).toMatchObject({ tokenizer: { tokenizer: 'gpt4' } })
+    ).toMatchObject({
+      tokenizer: { tokenizer: 'gpt4' },
+    })
     expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: undefined })).toBeUndefined()
   })
 })

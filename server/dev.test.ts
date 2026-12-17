@@ -27,14 +27,12 @@ it('serves Vite modules and backend startup APIs from the same origin without a 
   expect(html).toContain('globalThis.__NODE__ = true')
   expect(html).toContain('globalThis.__POCKETRISU_DEBUG__ = true')
   expect(html).toContain('/@vite/client')
-
   const auth = await client.fetch('/api/auth/test')
   expect(auth.headers.get('content-type')).toContain('application/json')
   expect(await auth.json()).toMatchObject({ status: 'success' })
   const database = await client.fetch('/api/cosmos/bootstrap')
   expect(database.status).toBe(200)
   expect(await database.json()).toHaveProperty('entries')
-
   for (const path of ['/src/main.ts', '/src/start.ts', '/src/App.svelte']) {
     const module = await fetch(base + path)
     expect(module.status, path + ': ' + (await module.text())).toBe(200)

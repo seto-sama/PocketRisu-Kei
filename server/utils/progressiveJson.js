@@ -10,7 +10,6 @@ function createProgressiveJson(req, res) {
     res.setHeader('x-accel-buffering', 'no')
     res.flushHeaders()
   }
-
   return {
     get closed() {
       return closed()

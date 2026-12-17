@@ -33,7 +33,6 @@ export function createMigrationProgress(label, total) {
       process.stderr.write(`[Migration] ${label}: ${processed}/${total} processed (${percent}%)${status}\n`)
     }
   }
-
   report()
   return {
     advance({ count = 1, failed: itemFailed = false } = {}) {

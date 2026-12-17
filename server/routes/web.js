@@ -8,7 +8,6 @@ function installWebRoutes(app, { isPrivacyGuardActive, getDevServer = () => null
     const clientIP = req.ip || 'Unknown IP'
     const timestamp = new Date().toISOString()
     console.log(`[Server] ${timestamp} | Connection from: ${clientIP}`)
-
     const devServer = getDevServer()
     let mainIndex = await fs.readFile(
       devServer ? path.join(devServer.config.root, 'index.html') : path.join(process.cwd(), 'dist', 'index.html'),
@@ -20,7 +19,6 @@ function installWebRoutes(app, { isPrivacyGuardActive, getDevServer = () => null
     head.innerHTML =
       `<script>globalThis.__NODE__ = true; globalThis.__PRIVACY_GUARD__ = ${isPrivacyGuardActive()}; globalThis.__POCKETRISU_DEBUG__ = ${logger.debug.enabled};</script>` +
       head.innerHTML
-
     res.set('Cache-Control', 'no-store')
     res.send(root.toString())
   })

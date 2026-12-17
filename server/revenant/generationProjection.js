@@ -11,7 +11,6 @@ import {
 import { decodeAdapterResponseBody, parseAdapterResponseDecoder } from '../../src/ts/preset/adapter/responseDecoder.ts'
 
 const PARTIAL_STATUSES = ['interrupted', 'cancelled', 'failed_partial']
-
 const NORMALIZED_PROJECTION_SCHEMA_VERSION = 1
 
 function createProjection(job, content, source, journalBytes) {
@@ -63,7 +62,6 @@ function createGenerationJournalDecoder(job, onEvent) {
       return error
     },
   )
-
   return {
     push(bytes) {
       journalBytes += bytes.length

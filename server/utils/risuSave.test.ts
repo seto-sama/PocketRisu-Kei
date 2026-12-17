@@ -63,7 +63,6 @@ describe('decodeRisuSave', () => {
     }
     const missing = await decodeRisuSave(encodeRisuSaveBlocks([owner]))
     expect(missing.characters[0]).toMatchObject({ chatPage: 0, chats: [{ id: 'x' }] })
-
     const { characters } = await decodeRisuSave(
       encodeRisuSaveBlocks([
         owner,
@@ -138,7 +137,6 @@ describe('decodeRisuSave', () => {
 
   it('leaves missing preset defaults to the client database normalizer', async () => {
     const decoded = await decodeRisuSave(encodeRisuSaveBlocks([{ type: 1, name: 'root', data: Buffer.from('{}') }]))
-
     expect(decoded.characters).toEqual([])
     expect(decoded).not.toHaveProperty('botPresets')
     expect(decoded.botPresetsId).toBe(0)
@@ -148,7 +146,6 @@ describe('decodeRisuSave', () => {
     const database = { characters: [], language: 'ko', globalNote: '백업 데이터'.repeat(100_000) }
     const progress: Array<[number, number]> = []
     const encoded = await encodeRisuSave(database, (bytes: number, total: number) => progress.push([bytes, total]))
-
     expect(Array.from(encoded.subarray(0, magicCompressedHeader.length))).toEqual(Array.from(magicCompressedHeader))
     expect(Array.from(encoded.subarray(magicCompressedHeader.length, magicCompressedHeader.length + 2))).toEqual([
       0x1f, 0x8b,

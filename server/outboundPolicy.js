@@ -24,34 +24,24 @@ function hostnameForAddress(hostname) {
 }
 
 function addressRange(address) {
-  if (typeof address !== 'string' || !ipaddr.isValid(address)) {
-    throw blocked('Invalid upstream IP address')
-  }
+  if (typeof address !== 'string' || !ipaddr.isValid(address)) throw blocked('Invalid upstream IP address')
   let parsed = ipaddr.parse(address)
-  if (parsed.kind() === 'ipv6' && parsed.isIPv4MappedAddress()) {
-    parsed = parsed.toIPv4Address()
-  }
+  if (parsed.kind() === 'ipv6' && parsed.isIPv4MappedAddress()) parsed = parsed.toIPv4Address()
   // EC2's IPv6 metadata endpoint belongs to ULA, unlike IPv4 IMDS's link-local range.
   if (parsed.kind() === 'ipv6' && parsed.toString() === 'fd00:ec2::254') return 'metadata'
   return parsed.range()
 }
 
 function parseHttpUrl(value, label = 'Outbound URL') {
-  if (typeof value !== 'string' && !(value instanceof URL)) {
-    throw blocked(`${label} must be an absolute HTTP(S) URL`)
-  }
+  if (typeof value !== 'string' && !(value instanceof URL)) throw blocked(`${label} must be an absolute HTTP(S) URL`)
   let parsed
   try {
     parsed = new URL(value)
   } catch {
     throw blocked(`${label} must be an absolute HTTP(S) URL`)
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw blocked(`${label} must use HTTP or HTTPS`)
-  }
-  if (parsed.username || parsed.password) {
-    throw blocked(`${label} must not contain credentials`)
-  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw blocked(`${label} must use HTTP or HTTPS`)
+  if (parsed.username || parsed.password) throw blocked(`${label} must not contain credentials`)
   parsed.hash = ''
   return parsed
 }
@@ -138,13 +128,9 @@ function createPinnedLookup(expectedHostname, records) {
       options = {}
     }
     const actual = hostnameForAddress(String(hostname)).toLowerCase().replace(/\.$/, '')
-    if (actual !== expected) {
-      return callback(blocked('Outbound dispatcher cannot be reused for another hostname'))
-    }
+    if (actual !== expected) return callback(blocked('Outbound dispatcher cannot be reused for another hostname'))
     const candidates = options?.family ? records.filter(record => record.family === options.family) : records
-    if (candidates.length === 0) {
-      return callback(blocked('Pinned outbound address does not match the requested family'))
-    }
+    if (candidates.length === 0) return callback(blocked('Pinned outbound address does not match the requested family'))
     if (options?.all) {
       callback(
         null,
@@ -218,7 +204,6 @@ function createOutboundPolicy({ getAllowedLocalUrls = () => [], lookup = dns.loo
     pools.delete(key)
     pools.set(key, entry)
     if (pools.size > POOL_CACHE_TARGET_SIZE) trimIdlePools()
-
     let released = false
     return {
       url: parsed.toString(),
@@ -241,7 +226,6 @@ function createOutboundPolicy({ getAllowedLocalUrls = () => [], lookup = dns.loo
     closed = true
     await Promise.all([...pools].map(([key, entry]) => closePool(key, entry)))
   }
-
   return { prepare, close }
 }
 

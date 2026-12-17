@@ -206,15 +206,12 @@ describe('ModelPreset v4 .bin round-trip', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const v4 = buildV4Fixture()
     const seed = buildBackupWithV4(v4)
     const importRes = await client.importBackup(seed)
     expect(importRes.ok).toBe(true)
-
     const exported = await client.exportBackup()
     const { raw } = normalizeBackup(exported)
-
     expect(raw.modelPresets).toBeTruthy()
     const presetsOut = raw.modelPresets as Array<Record<string, unknown>>
     expect(presetsOut).toHaveLength(v4.modelPresets.length)
@@ -224,17 +221,13 @@ describe('ModelPreset v4 .bin round-trip', () => {
       const got = presetById.get(expected.id as string)
       expect(got).toEqual(expected)
     }
-
     expect(raw.apiKeyPool).toEqual(v4.apiKeyPool)
-
     expect(raw.modelBinding).toEqual(v4.modelBinding)
     expect(raw.subModelBinding).toEqual(v4.subModelBinding)
     expect(raw.taskModelBindings).toEqual(v4.taskModelBindings)
-
     expect(raw.modelPresetMigrationVersion).toBe(v4.modelPresetMigrationVersion)
     expect(raw.modelPresetMigrationAppliedAt).toBe(v4.modelPresetMigrationAppliedAt)
     expect(raw.modelPresetMigrationReport).toEqual(v4.modelPresetMigrationReport)
-
     expect((raw as Record<string, unknown>).apiType).toBe('openai')
     expect(Array.isArray(raw.characters)).toBe(true)
     expect((raw.characters as unknown[]).length).toBe(1)
@@ -244,21 +237,17 @@ describe('ModelPreset v4 .bin round-trip', () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
-
     const v4 = buildV4Fixture()
     await client.importBackup(buildBackupWithV4(v4))
     const firstExport = await client.exportBackup()
-
     const srv2 = await spawnServer()
     servers.push(srv2)
     const client2 = await createClient(srv2.port, srv2.password)
     const importRes2 = await client2.importBackup(firstExport)
     expect(importRes2.ok).toBe(true)
     const secondExport = await client2.exportBackup()
-
     const { raw: rawA } = normalizeBackup(firstExport)
     const { raw: rawB } = normalizeBackup(secondExport)
-
     expect(rawB.modelPresets).toEqual(rawA.modelPresets)
     expect(rawB.apiKeyPool).toEqual(rawA.apiKeyPool)
     expect(rawB.modelBinding).toEqual(rawA.modelBinding)

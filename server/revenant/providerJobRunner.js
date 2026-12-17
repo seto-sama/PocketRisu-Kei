@@ -40,9 +40,7 @@ function normalizeForwardHeaders(input) {
 }
 
 function normalizeHeartbeatSec(heartbeatSec) {
-  if (!Number.isFinite(heartbeatSec)) {
-    return GENERATION_JOB_DEFAULT_HEARTBEAT_SEC
-  }
+  if (!Number.isFinite(heartbeatSec)) return GENERATION_JOB_DEFAULT_HEARTBEAT_SEC
   const parsed = Math.floor(heartbeatSec)
   return Math.min(GENERATION_JOB_HEARTBEAT_MAX_SEC, Math.max(GENERATION_JOB_HEARTBEAT_MIN_SEC, parsed))
 }
@@ -215,7 +213,6 @@ function createProviderJobRunner(options) {
       markGenerationJobDone(job)
       return
     }
-
     const headers = normalizeForwardHeaders(arg.headers)
     const bodyBuffer = arg.body?.length
       ? Buffer.from(arg.body.buffer, arg.body.byteOffset, arg.body.byteLength)
@@ -259,7 +256,6 @@ function createProviderJobRunner(options) {
         usageModelId: arg.usageModelId,
         usageServiceTier: arg.usageServiceTier,
       })
-
     try {
       await resolveProviderAuth(arg.serverProviderAuth, headers, job.abortController.signal)
       job.providerStartedAt ||= Date.now()
@@ -292,7 +288,6 @@ function createProviderJobRunner(options) {
           ? await executeEchoProviderRequest(providerRequest)
           : await executeUpstreamRequest(providerRequest)
       const filteredHeaders = upstreamResponse.headers
-
       setGenerationJobHeaders(job.id, upstreamResponse.status, filteredHeaders)
       job.responseStatus = upstreamResponse.status
       job.responseHeaders = filteredHeaders
@@ -304,7 +299,6 @@ function createProviderJobRunner(options) {
         })
       }
       notifyGenerationJob(job)
-
       if (upstreamResponse.body) {
         const iterator = upstreamResponse.body[Symbol.asyncIterator]()
         let upstreamDone = false
@@ -345,9 +339,7 @@ function createProviderJobRunner(options) {
             }
           }
         } finally {
-          if (!upstreamDone) {
-            await cancelUpstream(job.abortController.signal.reason)
-          }
+          if (!upstreamDone) await cancelUpstream(job.abortController.signal.reason)
           if (job.cancelUpstream === cancelUpstream) job.cancelUpstream = null
         }
       }
@@ -476,7 +468,6 @@ function createProviderJobRunner(options) {
       ws.close()
       return
     }
-
     const reqUrl = new URL(req.url, `http://${req.headers.host}`)
     ws.journalRecoverySubscriber = reqUrl.searchParams.get('recovery') === '1'
     job.clients.add(ws)
@@ -494,19 +485,16 @@ function createProviderJobRunner(options) {
         /* ignore */
       }
     })
-
     const pingTimer = setInterval(() => {
       if (ws.readyState !== ws.OPEN) return
       ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }))
     }, job.heartbeatSec * 1000)
-
     ws.on('close', () => {
       clearInterval(pingTimer)
       const currentJob = generationRuntimeJobs.get(jobId)
       if (!currentJob) return
       currentJob.clients.delete(ws)
     })
-
     ws.on('error', () => {
       clearInterval(pingTimer)
     })
@@ -561,11 +549,8 @@ function createProviderJobRunner(options) {
         setGenerationJobProjectionError(job.jobId, `Failed to rebuild normalized projection: ${error}`)
       }
     }
-    if (rebuilt > 0) {
-      logger.info(`[GenerationJob] Rebuilt ${rebuilt} normalized projection(s) from raw journals`)
-    }
+    if (rebuilt > 0) logger.info(`[GenerationJob] Rebuilt ${rebuilt} normalized projection(s) from raw journals`)
   }
-
   return {
     generationRuntimeJobs,
     countActiveJobs,

@@ -31,7 +31,6 @@ function createGenerationWorkers(options) {
     selectMemory = selectHypaMemory,
     executeSummaryAction,
   } = options
-
   let dispatchTimer = null
   let dispatchTimerAt = 0
   let dispatchRunning = false
@@ -99,7 +98,6 @@ function createGenerationWorkers(options) {
             continue
           }
         }
-
         let state = states.get(item.dispatchGroup)
         if (!state) {
           state = getGenerationDispatchState(item.dispatchGroup)
@@ -107,7 +105,6 @@ function createGenerationWorkers(options) {
         }
         // Running job completion explicitly wakes this worker.
         if (state.active >= item.maxConcurrent) continue
-
         const claimed = claimQueuedGenerationDispatch(item.job.jobId)
         if (!claimed) continue
         const request = workflowDependency ? preparedRequest : claimed.requestSpec
@@ -159,7 +156,6 @@ function createGenerationWorkers(options) {
       }
     }
   }
-
   let hypaTimer = null
   let hypaRunning = false
   let hypaRerunRequested = false
@@ -229,7 +225,11 @@ function createGenerationWorkers(options) {
                 action: {
                   actionId: `hypa.${request.operationId}`,
                   kind: 'provider.llm',
-                  payload: { modelPreset: recipe.summaryProvider, prompt: request.prompt, mode: 'memory' },
+                  payload: {
+                    modelPreset: recipe.summaryProvider,
+                    prompt: request.prompt,
+                    mode: 'memory',
+                  },
                 },
                 operationContext: {
                   kind: 'hypav3-summary',
@@ -281,7 +281,6 @@ function createGenerationWorkers(options) {
         ) {
           continue
         }
-
         const failed = jobs.find(job => job.status !== 'generated')
         if (failed) {
           const error = `Hypa summary ${failed.jobId} ended as ${failed.status}`
@@ -304,7 +303,6 @@ function createGenerationWorkers(options) {
           continue
         }
         if (!claimGenerationWorkflowExecution(item.workflowId)) continue
-
         const controller = new AbortController()
         let resolveSettled
         const settled = new Promise(resolve => {
@@ -365,15 +363,11 @@ function createGenerationWorkers(options) {
             metadata: { checkpoint: 'selection.remote', error: message },
           })
           scheduleGenerationDispatch()
-          if (message !== 'workflow_cancelled') {
-            logger.error(`[HypaWorkflow] ${item.workflowId} failed:`, error)
-          }
+          if (message !== 'workflow_cancelled') logger.error(`[HypaWorkflow] ${item.workflowId} failed:`, error)
         } finally {
           clearTimeout(timeout)
           resolveSettled()
-          if (hypaRuns.get(item.workflowId)?.controller === controller) {
-            hypaRuns.delete(item.workflowId)
-          }
+          if (hypaRuns.get(item.workflowId)?.controller === controller) hypaRuns.delete(item.workflowId)
         }
       }
     } catch (error) {
@@ -384,12 +378,9 @@ function createGenerationWorkers(options) {
       if (hypaRerunRequested) {
         hypaRerunRequested = false
         scheduleHypaWorkflowExecution()
-      } else if (retryDelayMs !== undefined) {
-        scheduleHypaWorkflowExecution(retryDelayMs)
-      }
+      } else if (retryDelayMs !== undefined) scheduleHypaWorkflowExecution(retryDelayMs)
     }
   }
-
   return {
     abortHypaWorkflowExecution,
     scheduleGenerationDispatch,

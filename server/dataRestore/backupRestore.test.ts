@@ -50,14 +50,8 @@ function freshDb() {
 async function fullRestoreHarness(
   prepareDatabaseProjection: (
     raw: Buffer,
-    context: {
-      getStagedValue(key: string): Buffer | null
-    },
-  ) => Promise<{
-    install(): unknown
-    coldStorageFailed?: number
-    pluginStorageColdFailed?: number
-  }>,
+    context: { getStagedValue(key: string): Buffer | null },
+  ) => Promise<{ install(): unknown; coldStorageFailed?: number; pluginStorageColdFailed?: number }>,
   overrides: Record<string, any> = {},
 ) {
   const root = await makeTemporaryDirectory('pocketrisu-full-restore-')
@@ -83,7 +77,6 @@ async function fullRestoreHarness(
     },
     logger,
   })
-
   const service = createBackupRestoreService({
     savePath,
     inlayDir,
@@ -129,16 +122,13 @@ describe('restoreMissingAssetsFromBackupFile', () => {
         backupEntry('database.risudat', Buffer.from('database')),
       ]),
     )
-
     const db = freshDb()
     db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 1)').run(`assets/${existingName}`, existingValue)
-
     const result = await restoreMissingAssetsFromBackupFile({
       db,
       filePath,
       missingBasenames: new Set([missingName, existingName, 'not-in-backup.png']),
     })
-
     expect(result).toEqual({
       referencedMissing: 3,
       assetsFound: 2,
@@ -167,7 +157,6 @@ describe('restoreMissingAssetsFromBackupFile', () => {
       Buffer.concat([backupEntry(goodName, goodValue), backupEntry(badName, Buffer.from('does not match'))]),
     )
     const db = freshDb()
-
     await expect(
       restoreMissingAssetsFromBackupFile({
         db,
@@ -186,7 +175,6 @@ describe('restoreMissingAssetsFromBackupFile', () => {
     const filePath = join(dir, 'risu-backup-3.bin')
     await writeFile(filePath, Buffer.concat([complete, Buffer.from([1, 2])]))
     const db = freshDb()
-
     await expect(
       restoreMissingAssetsFromBackupFile({
         db,
@@ -221,32 +209,19 @@ describe('createBackupRestoreService', () => {
       pluginStorageBackupEntry('localForage', '', Buffer.from('opaque-localforage-bytes')),
       backupEntry('database.risudat', Buffer.from('database')),
     ])
-
     async function* chunks(value: Buffer) {
       yield value
     }
     await harness.service.importBackupFromSource(chunks(backup))
     expect(restoredPluginStorage[0]).toEqual([
-      {
-        namespace: 'localStorage',
-        key: 'plugin/a:設定',
-        value: Buffer.from([0, 255, 12]),
-        owner: 'plugin-a',
-      },
-      {
-        namespace: 'localForage',
-        key: '',
-        value: Buffer.from('opaque-localforage-bytes'),
-      },
+      { namespace: 'localStorage', key: 'plugin/a:設定', value: Buffer.from([0, 255, 12]), owner: 'plugin-a' },
+      { namespace: 'localForage', key: '', value: Buffer.from('opaque-localforage-bytes') },
     ])
-
     const emptySnapshot = Buffer.concat([manifest, backupEntry('database.risudat', Buffer.from('database'))])
     await harness.service.importBackupFromSource(chunks(emptySnapshot))
     expect(restoredPluginStorage[1]).toEqual([])
-
     await harness.service.importBackupFromSource(chunks(backupEntry('database.risudat', Buffer.from('database'))))
     expect(restoredPluginStorage).toHaveLength(2)
-
     const incompleteSnapshot = Buffer.concat([
       backupEntry(
         'plugin-storage/_manifest',
@@ -262,7 +237,6 @@ describe('createBackupRestoreService', () => {
     await expect(harness.service.importBackupFromSource(chunks(incompleteSnapshot))).rejects.toThrow(
       'Unsupported plugin storage backup manifest',
     )
-
     const unmarkedEntry = Buffer.concat([
       pluginStorageBackupEntry('localStorage', 'new-key', Buffer.from('value')),
       backupEntry('database.risudat', Buffer.from('database')),
@@ -299,11 +273,9 @@ describe('createBackupRestoreService', () => {
       yield backup.subarray(7, 19)
       yield backup.subarray(19)
     }
-
     const result = await harness.service.importBackupFromSource(chunks(), {
       totalBytes: backup.length,
     })
-
     expect(result).toEqual({
       assetsRestored: 1,
       bytesReceived: backup.length,
@@ -437,12 +409,10 @@ describe('createBackupRestoreService', () => {
       backupEntry('coldstorage/unreferenced.json', Buffer.from(JSON.stringify({ unused: true }))),
       backupEntry('database.risudat', Buffer.from('database')),
     ])
-
     async function* chunks() {
       yield backup
     }
     const result = await harness.service.importBackupFromSource(chunks())
-
     expect(result.coldStorageFailed).toBe(0)
     expect(result.pluginStorageColdFailed).toBe(2)
     expect(result.assetsRestored).toBe(0)
@@ -616,12 +586,10 @@ describe('createBackupRestoreService', () => {
       backupEntry(`asset-${index}.bin`, Buffer.from([index % 251])),
     )
     const backup = Buffer.concat([...entries, ending])
-
     async function* chunks() {
       yield backup
     }
     await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow(expectedError)
-
     expect(
       harness.db
         .prepare('SELECT key, value FROM kv ORDER BY key')
@@ -658,7 +626,6 @@ describe('createLegacyRestoreService', () => {
     const result = service.restoreColdStorageInDb(database, {
       getStagedValue: (key: string) => staged.get(key) ?? null,
     })
-
     expect(result.pluginStorage.failed).toBe(1)
     expect(database).toEqual({ pluginCustomStorage: { existing: 'kept', legacy: false } })
   })
@@ -676,7 +643,6 @@ describe('createLegacyRestoreService', () => {
     })
     const id = '12345678-1234-1234-1234-123456789abc'
     expect(service.normalizeColdStorageStorageKey(`coldstorage_${id}.json`)).toBe(`coldstorage/${id}`)
-
     const coldData = {
       character: {
         name: 'Restored',
@@ -696,7 +662,6 @@ describe('createLegacyRestoreService', () => {
         },
       ],
     }
-
     service.restoreColdStorageInDb(database)
     expect(database.characters[0].name).toBe('Restored')
     expect(database.characters[0].coldstorage).toBeUndefined()

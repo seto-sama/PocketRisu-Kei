@@ -14,7 +14,6 @@ export interface RisuClient {
 export async function createClient(port: number, password: string): Promise<RisuClient> {
   const base = `http://127.0.0.1:${port}`
   const clientId = randomUUID()
-
   const loginRes = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -26,22 +25,17 @@ export async function createClient(port: number, password: string): Promise<Risu
   }
   const { token } = (await loginRes.json()) as { status: string; token: string }
   if (!token) throw new Error('Login succeeded but no token returned')
-
   const authFetch = (urlPath: string, init?: RequestInit): Promise<Response> => {
     const headers = new Headers(init?.headers)
     headers.set('risu-auth', token)
-    if (!headers.has('x-sync-client-id') && !headers.has('x-session-id')) {
-      headers.set('x-sync-client-id', clientId)
-    }
+    if (!headers.has('x-sync-client-id') && !headers.has('x-session-id')) headers.set('x-sync-client-id', clientId)
     return fetch(`${base}${urlPath}`, { ...init, headers })
   }
-
   const exportBackup = async (): Promise<Buffer> => {
     const res = await authFetch('/api/backup/export')
     if (!res.ok) throw new Error(`Export failed (${res.status}): ${await res.text()}`)
     return Buffer.from(await res.arrayBuffer())
   }
-
   const importBackup = async (data: Buffer) => {
     const prepRes = await authFetch('/api/backup/import/prepare', {
       method: 'POST',
@@ -59,8 +53,12 @@ export async function createClient(port: number, password: string): Promise<Risu
       headers: { 'content-type': 'application/x-risu-backup' },
       body: new Uint8Array(data),
     })
-    return (await impRes.json()) as { ok: boolean; assetsRestored?: number; coldStorageFailed?: number; error?: string }
+    return (await impRes.json()) as {
+      ok: boolean
+      assetsRestored?: number
+      coldStorageFailed?: number
+      error?: string
+    }
   }
-
   return { token, clientId, exportBackup, importBackup, fetch: authFetch }
 }

@@ -31,7 +31,6 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   const syncClient = (req, res, next) => {
     if (requireSyncClientId(req, res)) next()
   }
-
   router.get('/system', (req, res) => {
     const parseCsv = v => (typeof v === 'string' && v.length ? v.split(',').filter(Boolean) : undefined)
     const filterArgs = {
@@ -53,9 +52,7 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   router.post('/system', (req, res) => {
     const body = req.body
     const entries = Array.isArray(body) ? body : [body]
-    if (entries.length === 0) {
-      return res.send({ success: true, written: 0 })
-    }
+    if (entries.length === 0) return res.send({ success: true, written: 0 })
     if (entries.length > LOGS_POST_MAX_ENTRIES) {
       return res.status(413).send({ error: `too many entries (max ${LOGS_POST_MAX_ENTRIES})` })
     }
@@ -81,12 +78,9 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   })
   router.delete('/system/:id', syncClient, (req, res) => {
     const id = Number(req.params.id)
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).send({ error: 'invalid log id' })
-    }
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).send({ error: 'invalid log id' })
     res.send({ success: true, deleted: deleteLog(id) })
   })
-
   router.get('/requests', (req, res) => {
     const filter = { search: req.query.q, chatId: req.query.chat_id }
     res.send({
@@ -118,16 +112,13 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   })
   router.delete('/requests', syncClient, (req, res) => {
     const scope = req.query.scope
-    if (scope !== 'payload' && scope !== 'all') {
-      return res.status(400).send({ success: false })
-    }
+    if (scope !== 'payload' && scope !== 'all') return res.status(400).send({ success: false })
     clearRequestLogs(scope)
     res.send({ success: true })
   })
   router.delete('/requests/:id', syncClient, (req, res) => {
     res.send({ success: true, deleted: deleteRequestLog(req.params.id) })
   })
-
   router.get('/usage', (req, res) => {
     const range = { start: req.query.start, end: req.query.end, search: req.query.q }
     res.send({
@@ -164,7 +155,6 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   router.delete('/usage/:jobId', syncClient, (req, res) => {
     res.send({ success: true, deleted: deleteUsage(req.params.jobId) })
   })
-
   app.use('/api/logs', router)
 }
 

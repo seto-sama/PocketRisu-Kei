@@ -10,7 +10,6 @@ import { DRIVE_TRASH_DIRECTORY } from '../../shared/trashRetention.mjs'
 
 let guardActive = false
 const isPrivacyGuardActive = () => guardActive
-
 let directory: string
 let root: string
 let server: Server
@@ -124,7 +123,12 @@ it('hides the private folder and the trash under privacy guard, before filesyste
     { route: '/metadata?path=private/secret.txt', method: 'GET' },
     { route: '/download?path=private/secret.txt', method: 'GET' },
     { route: '/thumbnail?path=private/secret.txt', method: 'GET' },
-    { route: '/directory', method: 'POST', headers: json, body: JSON.stringify({ path: 'private', name: 'created' }) },
+    {
+      route: '/directory',
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ path: 'private', name: 'created' }),
+    },
     {
       route: '/rename',
       method: 'PATCH',
@@ -152,7 +156,6 @@ it('hides the private folder and the trash under privacy guard, before filesyste
       body: 'new contents',
     },
   ]
-
   guardActive = true
   for (const operation of operations) {
     const response = await requestDrive(operation.route, operation.method, operation.headers ?? {}, operation.body)
@@ -164,7 +167,6 @@ it('hides the private folder and the trash under privacy guard, before filesyste
   const rootListing = await requestDrive('', 'GET')
   expect(JSON.parse(rootListing.body).entries.map((entry: { name: string }) => entry.name)).toEqual(['existing.txt'])
   expect((await requestDrive('/download?path=existing.txt', 'GET')).body).toBe('visible')
-
   guardActive = false
   const privateListing = await requestDrive('?path=private', 'GET')
   expect(JSON.parse(privateListing.body).entries).toEqual([expect.objectContaining({ name: 'secret.txt' })])
@@ -186,13 +188,11 @@ it('revalidates thumbnails after file replacement and leaves unavailable preview
   const unchanged = await requestDrive('/thumbnail?path=portrait.PNG', 'GET', { 'if-none-match': etag })
   expect(unchanged.status).toBe(304)
   expect(encodeThumbnail).toHaveBeenCalledOnce()
-
   await upload('portrait.PNG', 'replacement image', '', 'overwrite')
   const replacement = await get('/thumbnail', { path: 'portrait.PNG' })
   expect(replacement.status).toBe(200)
   expect(replacement.headers.get('etag')).not.toBe(etag)
   expect(encodeThumbnail).toHaveBeenLastCalledWith(Buffer.from('replacement image'))
-
   await upload('missing-cover.charx', 'not an archive')
   const unavailable = await get('/thumbnail', { path: 'missing-cover.charx' })
   expect(unavailable.status).toBe(204)
@@ -243,7 +243,6 @@ it('copies folder merges through the existing conflict plan and retains the sour
   await upload('same.txt', 'source bytes', 'source')
   await upload('only-source.txt', 'kept in both', 'source')
   await upload('same.txt', 'target bytes', 'target')
-
   const conflict = await json('/copy', {
     path: 'source',
     name: 'target',
@@ -254,7 +253,6 @@ it('copies folder merges through the existing conflict plan and retains the sour
   const details = await conflict.json()
   expect(details.code).toBe('DRIVE_MERGE_CONFLICT')
   expect(details.details.conflicts).toEqual([expect.objectContaining({ path: 'target/same.txt' })])
-
   const copied = await json('/copy', {
     path: 'source',
     name: 'target',
@@ -269,7 +267,6 @@ it('copies folder merges through the existing conflict plan and retains the sour
   expect(await readFile(join(root, 'target', 'same (1).txt'), 'utf8')).toBe('source bytes')
   expect(await readFile(join(root, 'target', 'only-source.txt'), 'utf8')).toBe('kept in both')
   expect(await readdir(join(root, 'target', 'empty'))).toEqual([])
-
   await writeFile(join(root, 'target', 'only-source.txt'), 'changed copy')
   expect(await readFile(join(root, 'source', 'only-source.txt'), 'utf8')).toBe('kept in both')
 })
@@ -286,7 +283,6 @@ it('rejects a copy merge plan if the destination disappears before confirmation'
   })
   expect(first.status).toBe(409)
   const plan = await first.json()
-
   await rm(join(root, 'target'), { recursive: true })
   const stale = await json('/copy', {
     path: 'source',
@@ -309,7 +305,6 @@ it('streams directory downloads as ZIP files with nested files and empty directo
   await json('/directory', { path: 'archive', name: 'nested' })
   await upload('zero.bin', '', 'archive')
   await upload('data.txt', 'nested contents', 'archive/nested')
-
   const response = await get('/download', { path: 'archive' })
   expect(response.status).toBe(200)
   expect(response.headers.get('content-type')).toContain('application/zip')
@@ -329,7 +324,6 @@ it('streams directory downloads as ZIP files with nested files and empty directo
 it('stops a canceled ZIP download and serves the next download normally', async () => {
   await json('/directory', { name: 'archive' })
   await writeFile(join(root, 'archive', 'large.bin'), Buffer.alloc(8 * 1024 * 1024, 7))
-
   await new Promise<void>(resolve => {
     const client = request(
       `${base}/download?${new URLSearchParams({ path: 'archive' })}`,
@@ -343,7 +337,6 @@ it('stops a canceled ZIP download and serves the next download normally', async 
     client.on('error', resolve)
     client.end()
   })
-
   const completed = await get('/download', { path: 'archive' })
   expect(completed.status).toBe(200)
   expect((await completed.arrayBuffer()).byteLength).toBeGreaterThan(8 * 1024 * 1024)
@@ -357,7 +350,6 @@ it('rejects unsafe entries before starting a directory ZIP response', async () =
   expect(symbolic.status).toBe(403)
   expect(symbolic.headers.get('content-type')).toContain('application/json')
   expect(await symbolic.json()).toMatchObject({ code: 'DRIVE_UNSUPPORTED_ENTRY' })
-
   await rm(join(root, 'archive', 'link.txt'))
   await link(join(directory, 'outside.txt'), join(root, 'archive', 'hardlink.txt'))
   const hardlinked = await get('/download', { path: 'archive' })
@@ -387,18 +379,15 @@ it('numbers duplicate folders on create and rename while preserving the renamed 
   expect(firstFolder.status).toBe(201)
   expect(await firstFolder.json()).toMatchObject({ entry: { path: 'folder.name', type: 'directory' } })
   expect((await json('/directory', { name: 'folder.name' })).status).toBe(409)
-
   const keptBoth = await json('/directory', { name: 'folder.name', conflict: 'rename' })
   expect(keptBoth.status).toBe(201)
   expect(await keptBoth.json()).toMatchObject({
     entry: { path: 'folder.name (1)', name: 'folder.name (1)', type: 'directory' },
   })
-
   await json('/directory', { name: 'source' })
   await json('/directory', { path: 'source', name: 'nested' })
   await upload('inside.txt', 'contents', 'source/nested')
   await json('/directory', { name: 'destination.name' })
-
   const renamed = await json('/rename', { path: 'source', name: 'destination.name', conflict: 'rename' }, 'PATCH')
   expect(renamed.status).toBe(200)
   expect(await renamed.json()).toMatchObject({
@@ -412,22 +401,24 @@ it('numbers duplicate folders on create and rename while preserving the renamed 
 it('applies file rename conflict choices and returns the resulting entry', async () => {
   await upload('report.txt', 'original report')
   await upload('draft.txt', 'draft contents')
-
   const unchanged = await json('/rename', { path: 'draft.txt', name: 'draft.txt' }, 'PATCH')
   expect(unchanged.status).toBe(200)
   expect(await unchanged.json()).toMatchObject({
     entry: { path: 'draft.txt', name: 'draft.txt', type: 'file', size: Buffer.byteLength('draft contents') },
   })
   expect(await readFile(join(root, 'draft.txt'), 'utf8')).toBe('draft contents')
-
   const keptBoth = await json('/rename', { path: 'draft.txt', name: 'report.txt', conflict: 'rename' }, 'PATCH')
   expect(keptBoth.status).toBe(200)
   expect(await keptBoth.json()).toMatchObject({
-    entry: { path: 'report (1).txt', name: 'report (1).txt', type: 'file', size: Buffer.byteLength('draft contents') },
+    entry: {
+      path: 'report (1).txt',
+      name: 'report (1).txt',
+      type: 'file',
+      size: Buffer.byteLength('draft contents'),
+    },
   })
   expect(await readFile(join(root, 'report.txt'), 'utf8')).toBe('original report')
   expect(await readFile(join(root, 'report (1).txt'), 'utf8')).toBe('draft contents')
-
   await upload('replacement.txt', 'replacement contents')
   const overwritten = await json(
     '/rename',
@@ -436,7 +427,12 @@ it('applies file rename conflict choices and returns the resulting entry', async
   )
   expect(overwritten.status).toBe(200)
   expect(await overwritten.json()).toMatchObject({
-    entry: { path: 'report.txt', name: 'report.txt', type: 'file', size: Buffer.byteLength('replacement contents') },
+    entry: {
+      path: 'report.txt',
+      name: 'report.txt',
+      type: 'file',
+      size: Buffer.byteLength('replacement contents'),
+    },
   })
   expect(await readFile(join(root, 'report.txt'), 'utf8')).toBe('replacement contents')
   expect(await readdir(root)).not.toContain('replacement.txt')
@@ -449,7 +445,6 @@ it('moves files and folder subtrees across destination folders and reports moves
   await json('/directory', { path: 'source/folder', name: 'nested' })
   await upload('inside.txt', 'folder contents', 'source/folder/nested')
   await upload('same.txt', 'file contents', 'source')
-
   const noOp = await json(
     '/rename',
     {
@@ -462,7 +457,6 @@ it('moves files and folder subtrees across destination folders and reports moves
   expect(noOp.status).toBe(200)
   expect(await noOp.json()).toMatchObject({ entry: { path: 'source/same.txt' }, moves: [] })
   expect(await readFile(join(root, 'source', 'same.txt'), 'utf8')).toBe('file contents')
-
   const movedFile = await json(
     '/rename',
     {
@@ -478,7 +472,6 @@ it('moves files and folder subtrees across destination folders and reports moves
     moves: [{ from: 'source/same.txt', to: 'target/renamed.txt' }],
   })
   expect(await readFile(join(root, 'target', 'renamed.txt'), 'utf8')).toBe('file contents')
-
   const movedFolder = await json(
     '/rename',
     {
@@ -502,7 +495,6 @@ it('applies file numbering and overwrite choices in the destination folder', asy
   await json('/directory', { name: 'target' })
   await upload('report.txt', 'existing', 'target')
   await upload('draft.txt', 'draft')
-
   const keptBoth = await json(
     '/rename',
     {
@@ -520,7 +512,6 @@ it('applies file numbering and overwrite choices in the destination folder', asy
   })
   expect(await readFile(join(root, 'target', 'report.txt'), 'utf8')).toBe('existing')
   expect(await readFile(join(root, 'target', 'report (1).txt'), 'utf8')).toBe('draft')
-
   await upload('replacement.txt', 'replacement')
   const overwritten = await json(
     '/rename',
@@ -546,7 +537,6 @@ it('merges across destination folders while leaving skipped incoming conflicts a
   await writeFile(join(root, 'source-parent', 'folder', 'same.txt'), 'incoming')
   await writeFile(join(root, 'source-parent', 'folder', 'fresh.txt'), 'fresh')
   await writeFile(join(root, 'target-parent', 'folder', 'same.txt'), 'existing')
-
   const first = await json(
     '/rename',
     {
@@ -560,7 +550,6 @@ it('merges across destination folders while leaving skipped incoming conflicts a
   expect(first.status).toBe(409)
   const plan = await first.json()
   expect(plan.details.conflicts).toEqual([expect.objectContaining({ path: 'target-parent/folder/same.txt' })])
-
   const merged = await json(
     '/rename',
     {
@@ -621,7 +610,6 @@ it('preflights folder merge choices and leaves skipped conflicts in the source',
   await writeFile(join(root, 'destination', 'same.txt'), 'existing root')
   await writeFile(join(root, 'destination', 'nested', 'same.txt'), 'existing nested')
   await writeFile(join(root, 'destination', 'nested', 'destination-only.txt'), 'keep')
-
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   expect(first.status).toBe(409)
   const plan = await first.json()
@@ -640,7 +628,6 @@ it('preflights folder merge choices and leaves skipped conflicts in the source',
   expect(await readFile(join(root, 'destination', 'same.txt'), 'utf8')).toBe('existing root')
   expect(await readFile(join(root, 'destination', 'nested', 'same.txt'), 'utf8')).toBe('existing nested')
   expect((await readdir(join(root, 'source', 'nested'))).sort()).toEqual(['empty', 'same.txt'])
-
   const merged = await json(
     '/rename',
     {
@@ -678,7 +665,6 @@ it('rejects stale merge choices without changing either tree', async () => {
   await json('/directory', { name: 'destination' })
   await writeFile(join(root, 'source', 'same.txt'), 'incoming')
   await writeFile(join(root, 'destination', 'same.txt'), 'existing')
-
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
   await writeFile(join(root, 'source', 'same.txt'), 'changed after prompt')
@@ -708,7 +694,6 @@ it('revalidates pending merge plans after the source or destination changes type
   await writeFile(join(root, 'destination', 'same.txt'), 'existing')
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
-
   await rm(join(root, 'destination'), { recursive: true })
   const stale = await json(
     '/rename',
@@ -727,7 +712,6 @@ it('revalidates pending merge plans after the source or destination changes type
   expect(refreshed.details.conflicts).toEqual([])
   expect(await readFile(join(root, 'source', 'same.txt'), 'utf8')).toBe('incoming')
   expect((await readdir(root)).sort()).toEqual([DRIVE_TRASH_DIRECTORY, 'source'].sort())
-
   const confirmed = await json(
     '/rename',
     {
@@ -741,7 +725,6 @@ it('revalidates pending merge plans after the source or destination changes type
   expect(confirmed.status).toBe(200)
   expect(await readFile(join(root, 'destination', 'same.txt'), 'utf8')).toBe('incoming')
   expect((await readdir(root)).sort()).toEqual([DRIVE_TRASH_DIRECTORY, 'destination'].sort())
-
   await json('/directory', { name: 'source-again' })
   await json('/directory', { name: 'destination-again' })
   await writeFile(join(root, 'source-again', 'same.txt'), 'incoming again')
@@ -771,7 +754,6 @@ it('revalidates pending merge plans after the source or destination changes type
   expect(changedSource.status).toBe(404)
   expect(await readFile(join(root, 'source-again'), 'utf8')).toBe('source changed to a file')
   expect(await readFile(join(root, 'destination-again', 'same.txt'), 'utf8')).toBe('existing again')
-
   await json('/directory', { name: 'source-third' })
   await json('/directory', { name: 'destination-third' })
   await writeFile(join(root, 'source-third', 'same.txt'), 'incoming third')
@@ -810,7 +792,6 @@ it('rejects invalid merge choices without changing either tree', async () => {
   await writeFile(join(root, 'destination', 'same.txt'), 'existing')
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
-
   const invalid = await json(
     '/rename',
     {
@@ -839,7 +820,6 @@ it('replaces merged conflicts into trash and preserves displaced contents', asyn
   await writeFile(join(root, 'destination', 'kind-file', 'preserved.txt'), 'displaced directory')
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
-
   const merged = await json(
     '/rename',
     {
@@ -887,7 +867,6 @@ it('restores trash to where it was deleted from and deletes single trash entries
   await writeFile(join(trashPath(), 'legacy.txt'), 'from an older trash')
   const manifest = JSON.parse(await readFile(join(directory, 'drive-trash.json'), 'utf8'))
   await writeFile(join(directory, 'drive-trash.json'), JSON.stringify({ ...manifest, 'legacy.txt': Date.now() }))
-
   const restore = (path: string) => requestDrive('/trash/restore', 'POST', json, JSON.stringify({ path }))
   expect(JSON.parse((await restore(`${DRIVE_TRASH_DIRECTORY}/a.txt`)).body).entry).toMatchObject({
     path: 'docs/nested/a.txt',
@@ -897,7 +876,6 @@ it('restores trash to where it was deleted from and deletes single trash entries
   expect(JSON.parse((await restore(`${DRIVE_TRASH_DIRECTORY}/legacy.txt`)).body).entry).toMatchObject({
     path: 'legacy (1).txt',
   })
-
   expect(
     (await requestDrive('/trash/entry', 'DELETE', json, JSON.stringify({ path: `${DRIVE_TRASH_DIRECTORY}/b.txt` })))
       .status,
@@ -917,7 +895,6 @@ it('rolls back earlier merge moves when a later overwrite cannot enter trash', a
   await writeFile(join(root, 'destination', 'z-overwrite.txt'), 'existing')
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
-
   await rm(trashPath(), { recursive: true, force: true })
   await writeFile(trashPath(), 'cannot create trash directory')
   const merged = await json(
@@ -947,7 +924,6 @@ it('numbers both-choice conflicts around incoming siblings and existing names', 
   await writeFile(join(root, 'destination', 'item (2).txt'), 'already numbered')
   const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   const plan = await first.json()
-
   const merged = await json(
     '/rename',
     {
@@ -973,7 +949,6 @@ it('rejects unsafe entries before moving any part of a merged folder', async () 
   await writeFile(join(root, 'destination', 'existing.txt'), 'existing')
   await writeFile(join(directory, 'outside'), 'private')
   await symlink(join(directory, 'outside'), join(root, 'source', 'unsafe-link'))
-
   const response = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   expect(response.status).toBe(403)
   expect(await readFile(join(root, 'source', 'safe.txt'), 'utf8')).toBe('safe')
@@ -989,7 +964,6 @@ it('keeps top-level type collisions and existing directory creation unchanged', 
   expect(duplicate.status).toBe(201)
   expect(await duplicate.json()).toMatchObject({ entry: { path: 'existing-folder', type: 'directory' } })
   expect(await readFile(join(root, 'existing-folder', 'inside.txt'), 'utf8')).toBe('contents')
-
   await upload('existing-file', 'file contents')
   await json('/directory', { name: 'source-folder' })
   expect((await json('/directory', { name: 'existing-file', conflict: 'overwrite' })).status).toBe(409)
@@ -1030,7 +1004,6 @@ it('creates an empty trash at startup, keeps it after emptying, and preserves mo
   const emptyListing = await get('', { path: DRIVE_TRASH_DIRECTORY })
   expect(emptyListing.status).toBe(200)
   expect(await emptyListing.json()).toEqual({ path: DRIVE_TRASH_DIRECTORY, entries: [] })
-
   await upload('report.tar.gz', 'original')
   await deleteDriveEntry('report.tar.gz')
   await upload('report.tar.gz', 'second')
@@ -1039,9 +1012,7 @@ it('creates an empty trash at startup, keeps it after emptying, and preserves mo
   await json('/directory', { name: 'folder' })
   await json('/directory', { path: 'folder', name: 'nested' })
   await upload('inside.txt', 'contents', 'folder/nested')
-
   for (const path of ['empty', 'folder']) expect((await deleteDriveEntry(path)).status).toBe(200)
-
   expect(await readFile(join(trashPath(), 'report.tar.gz'), 'utf8')).toBe('original')
   expect(await readFile(join(trashPath(), 'report.tar (1).gz'), 'utf8')).toBe('second')
   expect(await readFile(join(trashPath(), 'folder', 'nested', 'inside.txt'), 'utf8')).toBe('contents')
@@ -1061,7 +1032,6 @@ it('preserves the source when the reserved trash directory cannot be created', a
   await rm(trashPath(), { recursive: true, force: true })
   await writeFile(join(root, DRIVE_TRASH_DIRECTORY), 'not a directory')
   await upload('preserve.txt', 'contents')
-
   const response = await deleteDriveEntry('preserve.txt')
   expect(response.status).toBe(500)
   expect(await readFile(join(root, 'preserve.txt'), 'utf8')).toBe('contents')
@@ -1071,7 +1041,6 @@ it('protects the reserved trash path and empties it without removing its folder'
   await get('', { path: DRIVE_TRASH_DIRECTORY })
   await writeFile(join(trashPath(), 'keep.txt'), 'contents')
   await upload('outside.txt', 'outside')
-
   expect((await deleteDriveEntry(DRIVE_TRASH_DIRECTORY)).status).toBe(400)
   expect((await deleteDriveEntry(`${DRIVE_TRASH_DIRECTORY}/keep.txt`)).status).toBe(400)
   expect((await json('/rename', { path: `${DRIVE_TRASH_DIRECTORY}/keep.txt`, name: 'renamed' }, 'PATCH')).status).toBe(
@@ -1083,7 +1052,6 @@ it('protects the reserved trash path and empties it without removing its folder'
   expect((await upload(DRIVE_TRASH_DIRECTORY, 'data')).status).toBe(400)
   await mkdir(join(trashPath(), 'nested', 'folder'), { recursive: true })
   await writeFile(join(trashPath(), 'nested', 'folder', 'inside.txt'), 'nested contents')
-
   expect((await emptyDriveTrash()).status).toBe(200)
   expect(await readdir(trashPath())).toEqual([])
   expect(await readFile(join(root, 'outside.txt'), 'utf8')).toBe('outside')
@@ -1094,7 +1062,6 @@ it('refuses to empty a trash tree containing an unsupported entry', async () => 
   await writeFile(join(directory, 'private'), 'secret')
   await writeFile(join(trashPath(), 'keep.txt'), 'contents')
   await symlink(join(directory, 'private'), join(trashPath(), 'link'))
-
   expect((await emptyDriveTrash()).status).toBe(403)
   expect(await readdir(trashPath())).toEqual(['keep.txt', 'link'])
   expect(await readFile(join(directory, 'private'), 'utf8')).toBe('secret')
@@ -1128,7 +1095,6 @@ it('expires entries from their recorded trash time and preserves missing or inva
       'unsupported-link': expiredAt,
     }),
   )
-
   const app = express()
   const stopCleanup = installDriveRoutes(app, {
     savePath,
@@ -1163,7 +1129,6 @@ it('expires entries after the server has been running for their retention period
   await mkdir(trashRoot, { recursive: true })
   await writeFile(join(trashRoot, 'running.txt'), 'will expire')
   await writeFile(join(savePath, 'drive-trash.json'), JSON.stringify({ 'running.txt': trashedAt }))
-
   const stopCleanup = installDriveRoutes(express(), {
     savePath,
     checkAuth: async () => true,
@@ -1194,7 +1159,6 @@ it('refreshes expiry when the shared retention setting changes and normalizes it
       'four-days.txt': now - 4 * day - 1000,
     }),
   )
-
   const drive = installDriveRoutes(express(), {
     savePath,
     checkAuth: async () => true,
@@ -1204,11 +1168,9 @@ it('refreshes expiry when the shared retention setting changes and normalizes it
   try {
     await drive.refreshTrashRetention()
     expect(await readdir(trashRoot)).toEqual(['two-days.txt'])
-
     retentionDays = 1
     await drive.refreshTrashRetention()
     expect(await readdir(trashRoot)).toEqual([])
-
     await writeFile(join(trashRoot, 'disabled.txt'), 'kept while disabled')
     await writeFile(
       join(savePath, 'drive-trash.json'),
@@ -1219,11 +1181,9 @@ it('refreshes expiry when the shared retention setting changes and normalizes it
     retentionDays = 0
     await drive.refreshTrashRetention()
     expect(await readdir(trashRoot)).toEqual(['disabled.txt'])
-
     retentionDays = 3
     await drive.refreshTrashRetention()
     expect(await readdir(trashRoot)).toEqual([])
-
     await writeFile(join(trashRoot, 'normalized.txt'), 'fractional retention')
     await writeFile(
       join(savePath, 'drive-trash.json'),

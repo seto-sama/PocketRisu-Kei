@@ -9,7 +9,6 @@ import { codes, sendApiError } from '../../utils/apiErrors.js'
 
 function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClientId, service }) {
   const { jobs, publicJob, createJob, setProgress, finishBridgeJob, completeBridgeJob } = service
-
   const sendJob = (req, res, job) => {
     if (req.query?.includeResult === '1') {
       res.set('content-type', BINARY_MESSAGE_CONTENT_TYPE)
@@ -20,7 +19,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
       res.send(publicJob(job))
     }
   }
-
   app.post('/api/generation/images/kometes', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const jobId = typeof req.body?.jobId === 'string' ? req.body.jobId : ''
@@ -59,7 +57,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
     const job = createJob({ jobId, provider, spec })
     sendJob(req, res, job)
   })
-
   app.get('/api/generation/images/kometes/:jobId', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     const job = jobs.get(req.params.jobId)
@@ -69,7 +66,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
     }
     sendJob(req, res, job)
   })
-
   const getBridgeJob = (req, res) => {
     const job = jobs.get(req.params.jobId)
     const bridgeId = typeof req.body?.bridgeId === 'string' ? req.body.bridgeId : ''
@@ -83,7 +79,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
     }
     return job
   }
-
   app.post('/api/generation/images/kometes/:jobId/comfy/submitted', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -108,7 +103,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
     job.updatedAt = Date.now()
     res.send(publicJob(job))
   })
-
   app.post('/api/generation/images/kometes/:jobId/comfy/progress', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
@@ -121,7 +115,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
     setProgress(job, Number(req.body?.value), Number(req.body?.max), req.body?.node)
     res.send(publicJob(job))
   })
-
   app.post(
     '/api/generation/images/kometes/:jobId/comfy/complete',
     binaryBodyParser(MAX_IMAGE_RESULT_MESSAGE_BYTES),
@@ -154,7 +147,6 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
       res.send(publicJob(job))
     },
   )
-
   app.post('/api/generation/images/kometes/:jobId/comfy/fail', async (req, res) => {
     if (!(await checkProxyAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return

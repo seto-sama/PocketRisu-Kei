@@ -15,9 +15,7 @@ function triggerVar(chat, recipe, key) {
   const defaults = `${recipe.character.defaultVariables || ''}\n${recipe.database.templateDefaultVariables || ''}`
   for (const line of defaults.split('\n')) {
     const separator = line.indexOf('=')
-    if (separator >= 0 && line.slice(0, separator).trim() === key) {
-      return line.slice(separator + 1).trim()
-    }
+    if (separator >= 0 && line.slice(0, separator).trim() === key) return line.slice(separator + 1).trim()
   }
   return 'null'
 }
@@ -62,7 +60,6 @@ async function executeRevenantOutputTriggers(options) {
     })),
     ...(recipe.moduleTriggers || []),
   ]
-
   const waitFor = (actionId, kind, payload) => {
     return resolveReplayAction(responses, actionId, kind, payload)
   }
@@ -80,11 +77,9 @@ async function executeRevenantOutputTriggers(options) {
       backend: recipe.providerBackend,
       modelPreset: recipe.modelPreset,
     }
-
   const activeRecipe = { ...recipe, character, database }
   let renderer
   const render = value => (renderer ??= createRevenantRenderer(activeRecipe, chat))(String(value ?? ''))
-
   for (const [triggerIndex, trigger] of triggers.entries()) {
     if (trigger.effect?.[0]?.type === 'v2Header') continue
     const lua = trigger.effect?.[0]?.type === 'triggerlua'
@@ -141,7 +136,6 @@ async function executeRevenantOutputTriggers(options) {
     let terminalOutcome
     const effectActionPrefix = ({ effectIndex, visit }) =>
       `${actionPrefix}.${triggerIndex}.${effectIndex}` + (visit === 1 ? '' : `.visit-${visit}`)
-
     await runRevenantTriggerProgram({
       effects,
       core: {
@@ -292,7 +286,6 @@ async function executeRevenantOutputTriggers(options) {
     })
     if (terminalOutcome) return terminalOutcome
   }
-
   return outcome('completed')
 }
 

@@ -57,7 +57,6 @@ function measureDatabasePages(db) {
     add(TABLE_CATEGORIES.get(table) ?? 'other', n)
     measured += n
   }
-
   const {
     page_count: pageCount,
     page_size: pageSize,

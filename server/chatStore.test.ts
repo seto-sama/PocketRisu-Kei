@@ -68,14 +68,15 @@ describe('canonical chat service', () => {
     const initial = room({ message: [{ chatId: 'message-1', role: 'user', data: 'hello' }] })
     const duplicate = { ...initial, message: [...initial.message, { ...initial.message[0], data: 'duplicate' }] }
     const harness = createServiceHarness(initial)
-
     await expect(
       harness.service.commitServerMutation({
         characterId: 'character-1',
         chatId: initial.id,
         mutate: () => duplicate,
       }),
-    ).rejects.toMatchObject({ httpStatus: 400 })
+    ).rejects.toMatchObject({
+      httpStatus: 400,
+    })
     expect(harness.stored()).toEqual(initial)
   })
 
@@ -178,7 +179,6 @@ describe('canonical chat service', () => {
 
   it('commits a server-owned image projection to canonical storage', async () => {
     const harness = createServiceHarness(room({ message: [{ chatId: 'image-1', data: 'old' }] }))
-
     const result = await harness.service.commitServerMutation({
       characterId: 'character-1',
       chatId: 'room-1',
@@ -187,7 +187,6 @@ describe('canonical chat service', () => {
         chat.message[0].data = '{{inlayed::generated-1}}'
       },
     })
-
     expect(result.chat.message[0].data).toBe('{{inlayed::generated-1}}')
     expect(harness.stored()).toEqual(result.chat)
   })
@@ -200,14 +199,12 @@ describe('canonical chat service', () => {
       message: [{ chatId: 'saved-1', role: 'user', data: 'saved' }],
     })
     const harness = createServiceHarness(initial)
-
     await harness.service.commitDelta({
       characterId: 'character-1',
       chatId: 'room-1',
       changes: createDelta(initial, submitted),
       originClientId: 'client-a',
     })
-
     expect(harness.stored()).toEqual({ ...submitted, name: 'canonical name', folderId: null })
   })
 
@@ -215,13 +212,11 @@ describe('canonical chat service', () => {
     const before = room()
     const alreadyCommitted = room({ message: [{ chatId: 'saved-1', role: 'user', data: 'saved' }] })
     const harness = createServiceHarness(alreadyCommitted)
-
     const result = await harness.service.commitDelta({
       characterId: 'character-1',
       chatId: 'room-1',
       changes: createDelta(before, alreadyCommitted),
     })
-
     expect(result.changed).toBe(false)
     expect(harness.stored()).toEqual(alreadyCommitted)
   })
@@ -248,7 +243,6 @@ describe('canonical chat service', () => {
     })
     const current = { ...prepared, scriptstate: { ...prepared.scriptstate, $display: 'compact' } }
     await harness.service.commitDelta({ ...target, changes: createDelta(prepared, current) })
-
     const result = await harness.service.commitGenerationResult({
       job: { characterId: 'character-1', roomId: input.id },
       workflow: {
@@ -257,7 +251,6 @@ describe('canonical chat service', () => {
       },
       chat: generated,
     })
-
     expect(result.chat.scriptstate).toEqual({ ...generated.scriptstate, $display: 'compact' })
     expect(harness.stored()).toEqual(result.chat)
     expect(result.chat.message).toEqual(generated.message)
@@ -290,13 +283,11 @@ describe('canonical chat service', () => {
       action: { kind: 'ui.resolve-conflict' },
     })
     expect(harness.stored()).toEqual(current)
-
     workflow.steps[0].metadata.responses = { [conflict.action.actionId]: ['local', 'server'] }
     harness.replaceStored({ ...current, scriptstate: { ...current.scriptstate, $score: '30' } })
     const changed = await commit().catch((error: any) => error)
     expect(changed).toMatchObject({ httpStatus: 409, action: { kind: 'ui.resolve-conflict' } })
     expect(harness.stored().scriptstate.$score).toBe('30')
-
     workflow.steps[0].metadata.responses[changed.action.actionId] = ['local', 'server']
     const resolved = await commit()
     expect(resolved.chat).toMatchObject({

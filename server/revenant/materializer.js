@@ -92,9 +92,7 @@ function createRevenantMaterializer(options) {
   }
 
   function cancellationOwnsEveryConflict(job, error, recipe) {
-    if (error?.status !== 409 || !Array.isArray(error.conflicts) || error.conflicts.length === 0) {
-      return false
-    }
+    if (error?.status !== 409 || !Array.isArray(error.conflicts) || error.conflicts.length === 0) return false
     const ownedPaths = new Set(
       [job.chatId, recipe?.rerollSnapshot?.targetMessage?.chatId].filter(Boolean).map(id => `/message/${id}`),
     )
@@ -118,9 +116,7 @@ function createRevenantMaterializer(options) {
 
   async function materialize(jobId, inputChat = undefined) {
     const job = getGenerationJob(jobId, false)
-    if (!job) {
-      throw new RevenantMaterializationError(404, apiErrorMessage(codes.REVENANT_JOB_NOT_FOUND))
-    }
+    if (!job) throw new RevenantMaterializationError(404, apiErrorMessage(codes.REVENANT_JOB_NOT_FOUND))
     if (job.materializedAt) return { success: true, alreadyMaterialized: true }
     if (!job.characterId || !job.roomId || !job.chatId) {
       throw new RevenantMaterializationError(400, 'Generation job has no chat target')
@@ -131,13 +127,10 @@ function createRevenantMaterializer(options) {
     // Cancelled workflows skip the postprocess queue, so a race can leave an older partial pending;
     // drain it before committing the newer response so room ordering progresses.
     await drainEarlierCancelledGenerations(job)
-
     const workflow = job.workflowId ? getGenerationWorkflow(job.workflowId, true, inputChat) : undefined
     const steps = new Map((workflow?.steps || []).map(step => [step.key, step]))
     const serverChat = completedServerChat(steps)
-    if (!serverChat) {
-      throw new RevenantMaterializationError(409, 'Server postprocess result is not ready')
-    }
+    if (!serverChat) throw new RevenantMaterializationError(409, 'Server postprocess result is not ready')
     const chat = { ...serverChat, message: serverChat.message.slice() }
     const mutationPatch = completedServerMutationPatch(steps)
     const messageIndex = chat.message.findIndex(message => message?.chatId === job.chatId)
@@ -155,7 +148,6 @@ function createRevenantMaterializer(options) {
       chat.hypaV3Data = structuredClone(hypaMemory)
     }
     chat.isStreaming = false
-
     const commit = await commitGenerationResult({
       job,
       workflow,
@@ -163,9 +155,7 @@ function createRevenantMaterializer(options) {
       mutationPatch,
       isAlreadyCommitted: () => !!getGenerationJob(jobId, false)?.materializedAt,
       finalize: () => {
-        if (!markGenerationMaterialized(jobId)) {
-          throw new Error('Failed to mark generation materialized')
-        }
+        if (!markGenerationMaterialized(jobId)) throw new Error('Failed to mark generation materialized')
       },
     })
     if (commit.alreadyCommitted) return { success: true, alreadyMaterialized: true }
@@ -179,7 +169,6 @@ function createRevenantMaterializer(options) {
     if (!inputChat?.id || !Array.isArray(inputChat.message) || !recipe?.chat) {
       throw new RevenantMaterializationError(409, 'Workflow has no durable cancellation input')
     }
-
     let projection = job.projection
     const rawResponse = readGenerationJobRaw(job.jobId)
     if (
@@ -200,7 +189,6 @@ function createRevenantMaterializer(options) {
     const partial = String(projection?.content || '')
     const chat = partial.trim() ? applyGeneratedMessage(recipe.chat, recipe, job, partial) : structuredClone(inputChat)
     chat.isStreaming = false
-
     let commit
     try {
       commit = await commitGenerationResult({
@@ -218,9 +206,7 @@ function createRevenantMaterializer(options) {
       if (!cancellationOwnsEveryConflict(job, error, recipe)) throw error
       // The user edited the reroll target during cancellation; their choice wins, and acking the partial
       // keeps a later generation from resurrecting it.
-      if (!markGenerationMaterialized(job.jobId)) {
-        throw new Error('Failed to discard superseded cancelled generation')
-      }
+      if (!markGenerationMaterialized(job.jobId)) throw new Error('Failed to discard superseded cancelled generation')
       await canonicalChatService.publishCurrent(job.characterId, job.roomId, 'generation-cancelled-discarded')
       return { success: true, discarded: true }
     }
@@ -234,12 +220,8 @@ function createRevenantMaterializer(options) {
 
   async function materializeCancellation(workflowId) {
     const workflow = getGenerationWorkflow(workflowId)
-    if (!workflow) {
-      throw new RevenantMaterializationError(404, apiErrorMessage(codes.REVENANT_WORKFLOW_NOT_FOUND))
-    }
-    if (workflow.status !== 'cancelled') {
-      return { success: true, notCancelled: true }
-    }
+    if (!workflow) throw new RevenantMaterializationError(404, apiErrorMessage(codes.REVENANT_WORKFLOW_NOT_FOUND))
+    if (workflow.status !== 'cancelled') return { success: true, notCancelled: true }
     const job = listGenerationWorkflowJobs(workflowId).find(
       candidate => candidate.jobType === 'model' && candidate.characterId && candidate.roomId && candidate.chatId,
     )
@@ -248,11 +230,9 @@ function createRevenantMaterializer(options) {
       return { success: true, noGenerationJob: true }
     }
     if (job.materializedAt) return { success: true, alreadyMaterialized: true }
-
     await drainEarlierCancelledGenerations(job)
     return materializeCancelledJob(workflow, job)
   }
-
   return { materialize, materializeCancellation }
 }
 

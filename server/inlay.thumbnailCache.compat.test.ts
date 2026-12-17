@@ -30,10 +30,8 @@ test('preserves the cached image preview through compression and removes it with
     })
     expect(upload.status).toBe(200)
   }
-
   const status = () => client.fetch('/api/assets/inlays/compression', { headers: { cookie } }).then(res => res.json())
   expect(await status()).toMatchObject({ running: false })
-
   const thumbnailUrl = `/api/assets/${hex(`inlay_thumb/${id}`)}`
   const first = await client.fetch(thumbnailUrl, { headers: { cookie } })
   expect(first.status).toBe(200)
@@ -43,7 +41,6 @@ test('preserves the cached image preview through compression and removes it with
   const etag = first.headers.get('etag')!
   const cachePath = path.join(server.cwd, 'save', 'inlays', '.image-thumbnails', `${id}.webp`)
   const before = (await stat(cachePath)).mtimeMs
-
   const compression = await client.fetch('/api/assets/inlays/compression', {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json' },
@@ -54,13 +51,11 @@ test('preserves the cached image preview through compression and removes it with
     .poll(status, { timeout: 10_000 })
     .toMatchObject({ running: false, current: 2, total: 2, compressed: 2, skipped: 0, error: null })
   expect((await stat(cachePath)).mtimeMs).toBe(before)
-
   const cached = await client.fetch(thumbnailUrl, { headers: { cookie, 'if-none-match': etag } })
   expect(cached.status).toBe(304)
   const repeat = await client.fetch(thumbnailUrl, { headers: { cookie } })
   expect(Buffer.from(await repeat.arrayBuffer())).toEqual(preview)
   expect((await stat(cachePath)).mtimeMs).toBe(before)
-
   expect((await client.fetch(`/api/assets/${hex(`inlay/${id}`)}`, { method: 'DELETE' })).status).toBe(200)
   await expect(access(cachePath)).rejects.toThrow()
   expect((await client.fetch(thumbnailUrl, { headers: { cookie } })).status).toBe(404)

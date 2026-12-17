@@ -62,7 +62,6 @@ function createAuthService({ savePath }) {
     jwtSecret = nodeCrypto.randomBytes(64).toString('hex')
     writeFileSync(jwtSecretPath, jwtSecret, 'utf-8')
   }
-
   const sessionFile = path.join(savePath, '__sessions')
   const sessions = new Map()
   if (authState.password && existsSync(sessionFile)) {
@@ -81,7 +80,6 @@ function createAuthService({ savePath }) {
       sessions.clear()
     }
   }
-
   const sockets = new Map()
   function removeSession(id) {
     sessions.delete(id)
@@ -131,9 +129,7 @@ function createAuthService({ savePath }) {
       session.expiresAt = now + SESSION_LIFETIME_MS
       saveSessions()
     }
-    if (res && !res.hasHeader('Set-Cookie') && parseSessionCookie(req) === session.token) {
-      setCookie(res, session)
-    }
+    if (res && !res.hasHeader('Set-Cookie') && parseSessionCookie(req) === session.token) setCookie(res, session)
   }
 
   function trackSocket(ws, session) {
@@ -154,7 +150,6 @@ function createAuthService({ savePath }) {
     })
     checkExpiry()
   }
-
   const loginBlockedUntil = new Map()
   const loginBlockCleanupTimer = setInterval(() => {
     const now = Date.now()
@@ -179,28 +174,17 @@ function createAuthService({ savePath }) {
 
   async function checkAuth(req, res, returnOnlyStatus = false) {
     const reject = code => {
-      if (!returnOnlyStatus) {
-        sendApiError(res, 401, code)
-      }
+      if (!returnOnlyStatus) sendApiError(res, 401, code)
       return false
     }
     try {
       const authHeader = req.headers['risu-auth']
-      if (!authHeader) {
-        return reject(API_ERROR_CODES.AUTH_REQUIRED)
-      }
-
+      if (!authHeader) return reject(API_ERROR_CODES.AUTH_REQUIRED)
       const [jsonHeaderB64, jsonPayloadB64, signatureB64] = authHeader.split('.')
       const jsonHeader = JSON.parse(Buffer.from(jsonHeaderB64, 'base64url').toString('utf-8'))
       const jsonPayload = JSON.parse(Buffer.from(jsonPayloadB64, 'base64url').toString('utf-8'))
-
-      if (jsonPayload.exp <= Math.floor(Date.now() / 1000)) {
-        return reject(API_ERROR_CODES.AUTH_TOKEN_EXPIRED)
-      }
-      if (jsonHeader.alg !== 'HS256') {
-        return reject(API_ERROR_CODES.AUTH_INVALID_TOKEN)
-      }
-
+      if (jsonPayload.exp <= Math.floor(Date.now() / 1000)) return reject(API_ERROR_CODES.AUTH_TOKEN_EXPIRED)
+      if (jsonHeader.alg !== 'HS256') return reject(API_ERROR_CODES.AUTH_INVALID_TOKEN)
       const expectedSig = nodeCrypto
         .createHmac('sha256', jwtSecret)
         .update(`${jsonHeaderB64}.${jsonPayloadB64}`)
@@ -224,7 +208,6 @@ function createAuthService({ savePath }) {
   async function checkDownloadAuth(req, res) {
     return !!cookieSession(req, res) || (await checkAuth(req, res))
   }
-
   return {
     authState,
     passwordPath,

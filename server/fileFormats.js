@@ -10,7 +10,6 @@ import { exportPromptPresetSelection, importPromptPresetSelection } from '../sha
 const gzipAsync = promisify(gzip)
 const rpackMapPath = path.resolve(import.meta.dirname, 'rpack_map.bin')
 let rpackMaps
-
 const presetFormats = {
   preset: {
     versionKey: 'presetVersion',
@@ -95,7 +94,6 @@ async function encodeFile(format, value) {
   if (format === 'save') return encodeRisuSave(exportPromptPresetSelection(value))
   const config = Object.hasOwn(presetFormats, format) ? presetFormats[format] : undefined
   if (!config) throw new Error(`Unsupported file format: ${format}`)
-
   const envelope = {
     [config.versionKey]: config.version,
     type: config.type,
@@ -106,21 +104,15 @@ async function encodeFile(format, value) {
 
 async function decodeFile(format, data) {
   if (format === 'json') return JSON.parse(Buffer.from(data).toString('utf8'))
-  if (format === 'save') {
-    return importPromptPresetSelection(await decodeRisuSave(data))
-  }
+  if (format === 'save') return importPromptPresetSelection(await decodeRisuSave(data))
   const config = Object.hasOwn(presetFormats, format) ? presetFormats[format] : undefined
   if (!config) throw new Error(`Unsupported file format: ${format}`)
-
   const envelope = await decodeCompressedContainer(data)
   if (!envelope || envelope.type !== config.type || !config.acceptedVersions.includes(envelope[config.versionKey])) {
     throw new Error(`Invalid ${format} file`)
   }
-
   const encrypted = envelope[config.valueKey] ?? envelope[config.legacyValueKey]
-  if (!toBuffer(encrypted)) {
-    throw new Error(`Invalid ${format} file`)
-  }
+  if (!toBuffer(encrypted)) throw new Error(`Invalid ${format} file`)
   return decode(decrypt(encrypted, config.password))
 }
 

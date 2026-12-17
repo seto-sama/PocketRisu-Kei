@@ -34,9 +34,7 @@ async function exchangeGoogleServiceAccountToken(input) {
     return errorResponse(400, 'service account missing client_email / private_key')
   }
   // SSRF / signed-JWT exfiltration guard: only Google's documented endpoint.
-  if (tokenUri !== GOOGLE_OAUTH_TOKEN_URI) {
-    return errorResponse(400, 'unsupported token_uri')
-  }
+  if (tokenUri !== GOOGLE_OAUTH_TOKEN_URI) return errorResponse(400, 'unsupported token_uri')
   const nowSec = Math.floor((input.now ?? Date.now)() / 1000)
   const header = { alg: 'RS256', typ: 'JWT' }
   if (typeof kid === 'string' && kid.length > 0) header.kid = kid
@@ -54,7 +52,6 @@ async function exchangeGoogleServiceAccountToken(input) {
     return errorResponse(400, 'failed to sign with the provided private key')
   }
   const assertion = `${signingInput}.${signature}`
-
   let googleRes
   try {
     googleRes = await (input.fetchImpl ?? globalThis.fetch)(tokenUri, {
@@ -62,10 +59,7 @@ async function exchangeGoogleServiceAccountToken(input) {
       signal: input.abortSignal
         ? AbortSignal.any([input.abortSignal, AbortSignal.timeout(60_000)])
         : AbortSignal.timeout(60_000),
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
         assertion,
@@ -74,7 +68,6 @@ async function exchangeGoogleServiceAccountToken(input) {
   } catch {
     return errorResponse(502, 'OAuth token endpoint unreachable')
   }
-
   return googleRes
 }
 

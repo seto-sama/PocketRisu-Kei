@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import Vips from 'wasm-vips'
 import { createServerImageActions } from './serverImageAction.js'
 
-type PreciseReferencePayload = {
-  config: { type: string; strength: number }
-  imageBase64: string
-}
+type PreciseReferencePayload = { config: { type: string; strength: number }; imageBase64: string }
 
 function createEntityStore({ settings = {}, collections = {}, characters = [] }: any) {
   const getEntity = vi.fn((target: any) => {
@@ -51,7 +48,6 @@ describe('server image actions', () => {
       kvGet: vi.fn(),
       onWorkflowUpdated: vi.fn(),
     })
-
     const result = await executeServerImageAction({
       workflow: {
         workflowId: 'workflow-1',
@@ -70,7 +66,6 @@ describe('server image actions', () => {
         },
       },
     })
-
     expect(writeInlayFile).toHaveBeenCalledWith(
       expect.any(String),
       'webp',
@@ -177,12 +172,10 @@ describe('server image actions', () => {
       getVips: async () => vips,
       kvGet: (key: string) => assets[key],
     })
-
     await executeServerImageAction({
       workflow: { workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1' },
       action: { actionId: 'image', payload: { prompt: 'portrait' } },
     })
-
     const [{ references }] = generate.mock.calls[0]
     expect(references.preciseReferences).toMatchObject([
       { config: { type: 'character', strength: 1 } },

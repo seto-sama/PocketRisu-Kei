@@ -16,7 +16,6 @@ function createPrivacyGuard({ savePath }) {
     enabled = value
     return true
   }
-
   return { isEnabled, setEnabled }
 }
 

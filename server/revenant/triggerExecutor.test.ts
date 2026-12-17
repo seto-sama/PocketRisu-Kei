@@ -67,13 +67,11 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
     const waiting = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
       text: 'answer',
     })
-
     expect(waiting).toMatchObject({
       status: 'waiting_client',
       action: {
@@ -115,20 +113,10 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
-    const waiting = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-    })
-
+    const waiting = await executeRevenantOutputTriggers({ recipe: input, chat: input.chat, text: 'answer' })
     expect(waiting.action).toMatchObject({
       kind: 'provider.axllm',
-      payload: {
-        mode: 'memory',
-        backend: 'plugin',
-        modelPreset: { id: 'module-preset' },
-      },
+      payload: { mode: 'memory', backend: 'plugin', modelPreset: { id: 'module-preset' } },
     })
   })
 
@@ -211,13 +199,11 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
     const result = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
       text: 'answer',
     })
-
     expect(result.errors).toEqual([])
     expect(result.chat.scriptstate).toEqual({
       $passed: 'yes',
@@ -259,22 +245,10 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
-    const result = await executeRevenantOutputTriggers({
-      recipe: input,
-      chat: input.chat,
-      text: 'answer',
-    })
-
+    const result = await executeRevenantOutputTriggers({ recipe: input, chat: input.chat, text: 'answer' })
     expect(result.mutations).toMatchObject({
-      character: {
-        desc: 'new description',
-        globalLore: [{ comment: 'Entry', key: 'key', content: 'content' }],
-      },
-      database: {
-        personaPrompt: 'new persona',
-        personas: [{ personaPrompt: 'new persona' }],
-      },
+      character: { desc: 'new description', globalLore: [{ comment: 'Entry', key: 'key', content: 'content' }] },
+      database: { personaPrompt: 'new persona', personas: [{ personaPrompt: 'new persona' }] },
     })
   })
 
@@ -306,13 +280,11 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
     const waiting = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
       text: 'answer',
     })
-
     expect(waiting).toMatchObject({
       status: 'waiting_client',
       action: {
@@ -355,14 +327,12 @@ describe('revenant output trigger executor', () => {
     ] as any
     const firstActionId = 'trigger.1.1.provider.llm'
     const secondActionId = 'trigger.1.1.visit-2.provider.llm'
-
     const first = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
       text: 'answer',
     })
     expect(first.action.actionId).toBe(firstActionId)
-
     const second = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
@@ -370,7 +340,6 @@ describe('revenant output trigger executor', () => {
       responses: { [firstActionId]: { success: true, result: 'first' } },
     })
     expect(second.action.actionId).toBe(secondActionId)
-
     const completed = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
@@ -406,13 +375,11 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
     const waiting = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
       text: 'answer',
     })
-
     expect(waiting.action).toMatchObject({
       actionId: 'trigger.1.0.provider.llm',
       kind: 'provider.llm',
@@ -422,7 +389,6 @@ describe('revenant output trigger executor', () => {
         modelPreset: { id: 'sub-preset' },
       },
     })
-
     const completed = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,
@@ -446,7 +412,6 @@ describe('revenant output trigger executor', () => {
         ],
       },
     ] as any
-
     const result = await executeRevenantOutputTriggers({
       recipe: input,
       chat: input.chat,

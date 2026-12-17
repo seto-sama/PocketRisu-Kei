@@ -169,7 +169,6 @@ describe('proxy routes', () => {
         targetContentType: 'application/vnd.example.raw-payload',
       },
     ] as const
-
     for (const testCase of cases) {
       const received = Promise.withResolvers<{ contentType: string | undefined; body: number[] }>()
       handleUpstream = (req, res) => {
@@ -183,7 +182,6 @@ describe('proxy routes', () => {
           res.writeHead(200, { 'content-type': 'text/plain' }).end('received')
         })
       }
-
       const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -192,7 +190,6 @@ describe('proxy routes', () => {
         },
         body: testCase.body,
       })
-
       expect(response.status).toBe(200)
       expect(await received.promise).toEqual({
         contentType: testCase.targetContentType,
@@ -214,11 +211,9 @@ describe('proxy routes', () => {
           serviceAccountJson,
         }),
       )
-
     const ok = await fetch(url, { headers: { 'risu-provider-auth': providerAuth('valid') } })
     expect(ok.status).toBe(200)
     expect(seen).toHaveBeenCalledWith('Bearer server-token')
-
     seen.mockClear()
     const rejected = await fetch(url, { headers: { 'risu-provider-auth': providerAuth('broken') } })
     expect(rejected.status).toBe(401)
@@ -282,7 +277,6 @@ describe('proxy routes', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(response.headers.has('cdn-cache-control')).toBe(false)
     expect(response.headers.get('etag')).toBe('"kept"')
-
     const missing = await fetch(url.replace(/\?url=.*$/, ''))
     expect(missing.status).toBe(400)
     expect(missing.headers.get('cache-control')).toBe('private, no-store')
@@ -385,7 +379,9 @@ describe('proxy routes', () => {
       }),
     )
     try {
-      const response = await clientFetch(new URL(getRealmProxyUrl('/resource/image'), url), { redirect: 'manual' })
+      const response = await clientFetch(new URL(getRealmProxyUrl('/resource/image'), url), {
+        redirect: 'manual',
+      })
       expect(response.status).toBe(302)
       expect(response.headers.get('location')).toBe('http://127.0.0.1/private')
       expect(upstreamFetch).toHaveBeenCalledOnce()

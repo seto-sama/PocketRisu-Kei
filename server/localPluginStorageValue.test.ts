@@ -6,7 +6,6 @@ describe('local plugin storage value codec', () => {
   it('writes binary values and continues reading legacy JSON', async () => {
     const value = { prompt: 'hello', values: [1, true, null] }
     const bytes = await encodeLocalPluginStorageValue(value)
-
     expect(bytes).toBeInstanceOf(Uint8Array)
     expect(() => JSON.parse(new TextDecoder().decode(bytes))).toThrow()
     expect(decodeLocalPluginStorageValue(bytes)).toEqual(value)
@@ -35,9 +34,7 @@ describe('local plugin storage value codec', () => {
       sharedTwo: shared,
     }
     value.self = value
-
     const decoded = decodeLocalPluginStorageValue(await encodeLocalPluginStorageValue(value))
-
     expect(decoded.date).toEqual(value.date)
     expect(decoded.bigint).toBe(value.bigint)
     expect(decoded.regexp).toEqual(value.regexp)
@@ -75,9 +72,7 @@ describe('local plugin storage value codec', () => {
     })
     const value: any = { blob, blobAlias: blob, file }
     value.self = value
-
     const decoded = decodeLocalPluginStorageValue(await encodeLocalPluginStorageValue(value))
-
     expect(decoded.self).toBe(decoded)
     expect(decoded.blob).toBeInstanceOf(Blob)
     expect(decoded.blobAlias).toBe(decoded.blob)
@@ -96,7 +91,6 @@ describe('local plugin storage value codec', () => {
     const pending = encodeLocalPluginStorageValue(value)
     value.text = 'after'
     value.nested.count = 2
-
     const decoded = decodeLocalPluginStorageValue(await pending)
     expect(decoded.text).toBe('before')
     expect(decoded.nested.count).toBe(1)
@@ -115,7 +109,6 @@ describe('local plugin storage value codec', () => {
   it('keeps stored bytes readable after a decoded view is transferred', async () => {
     const bytes = await encodeLocalPluginStorageValue({ view: new Uint8Array([4, 5, 6]) })
     const decoded = decodeLocalPluginStorageValue(bytes)
-
     structuredClone(decoded.view.buffer, { transfer: [decoded.view.buffer] })
     expect(Array.from(decodeLocalPluginStorageValue(bytes).view)).toEqual([4, 5, 6])
   })

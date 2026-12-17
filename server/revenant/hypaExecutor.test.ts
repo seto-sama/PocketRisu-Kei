@@ -32,7 +32,10 @@ function embeddingResponse(init: RequestInit) {
     JSON.stringify({
       data: body.input.map((_: string, index: number) => ({ embedding: [index, 1] })),
     }),
-    { status: 200, headers: { 'content-type': 'application/json' } },
+    {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    },
   )
 }
 
@@ -46,7 +49,6 @@ describe('server HypaV3 selection executor', () => {
       tokenizer,
       chatAdditionalTokens: 3,
     })
-
     expect(await countTokens(text)).toBe(expected)
   })
 
@@ -66,7 +68,6 @@ describe('server HypaV3 selection executor', () => {
         queries: async () => [[1, 0]],
       },
     })
-
     expect(result.currentTokens).toBe(7)
     expect(result.memory.metrics.lastImportantSummaries).toEqual([0])
     expect(result.memory.metrics.lastSimilarSummaries).toEqual([1])
@@ -94,7 +95,6 @@ describe('server HypaV3 selection executor', () => {
         embedder: { documents: async () => [[1, 0]], queries },
       },
     )
-
     expect(queries).toHaveBeenCalledWith(['greeting', 'first paragraph\n\nsecond paragraph', 'query summary'])
   })
 
@@ -114,10 +114,8 @@ describe('server HypaV3 selection executor', () => {
       { model: 'openai3large', apiKey: 'openai-key' },
       { fetch: fetchMock, signal: controller.signal },
     )
-
     await embedder.documents([{ content: 'doc', summaryIndex: 0 }])
     await embedder.queries(['query'])
-
     expect(fetchMock).toHaveBeenCalledTimes(2)
     for (const [url, init] of fetchMock.mock.calls) {
       expect(url).toBe('https://api.openai.com/v1/embeddings')
@@ -141,14 +139,12 @@ describe('server HypaV3 selection executor', () => {
       { model: 'openai3small', apiKey: 'key', maxConcurrent: 2 },
       { fetch: fetchMock },
     )
-
     await embedder.documents(
       Array.from({ length: 151 }, (_, index) => ({
         content: `doc-${index}`,
         summaryIndex: index,
       })),
     )
-
     expect(fetchMock).toHaveBeenCalledTimes(4)
     expect(peak).toBe(2)
   })

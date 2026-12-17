@@ -5,7 +5,6 @@ function installAuthenticatedBodyParsing(app, { checkAuth }) {
   const authenticate = async (req, res, next) => {
     if (await checkAuth(req, res)) next()
   }
-
   app.use(
     '/api',
     (req, res, next) => {

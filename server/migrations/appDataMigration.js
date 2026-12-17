@@ -41,7 +41,6 @@ async function migrateLegacyDatabaseBlob({
     // Keep the exact pre-relational bytes for recovery.
     const backupKey = `migration-backup/pre-relational-${sha256(blob).slice(0, 16)}.bin`
     if (!kvGet(backupKey)) kvSetChunked(backupKey, blob)
-
     const projection = normalizeProjection(await decodeLegacyBlob(new Uint8Array(blob)))
     const expectedHash = semanticProjectionHash(projection)
     withTransaction(db, () => {

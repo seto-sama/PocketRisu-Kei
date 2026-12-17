@@ -32,7 +32,6 @@ it('upgrades a released journal: backfills decoders, drops retired columns, rena
                 ('plugin', 'plugin', 1, 'generated', 1, 1);
         `)
     legacy.close()
-
     const rows = JSON.parse(
       execFileSync(
         process.execPath,
@@ -51,7 +50,6 @@ it('upgrades a released journal: backfills decoders, drops retired columns, rena
         { cwd: directory, encoding: 'utf8' },
       ),
     )
-
     expect(rows.columns).not.toContain('streaming')
     expect(rows.columns).not.toContain('is_continuation')
     expect(rows.columns).not.toContain('dispatch_requests_per_minute')

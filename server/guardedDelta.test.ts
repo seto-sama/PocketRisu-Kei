@@ -13,7 +13,6 @@ describe('guarded JSON deltas', () => {
         { chatId: 'image', data: 'generated' },
       ],
     }
-
     expect(applyDelta(current, changes)).toEqual({
       message: [{ chatId: 'image', data: 'generated' }],
     })
@@ -31,12 +30,10 @@ describe('guarded JSON deltas', () => {
     const changes = createDelta(base, edited)
     const concurrent = structuredClone(base)
     concurrent.message[1].data = 'new two'
-
     expect(applyDelta(concurrent, changes).message).toEqual([
       { chatId: 'one', data: 'new one', role: 'user' },
       { chatId: 'two', data: 'new two', role: 'assistant' },
     ])
-
     const sameMessageConcurrent = structuredClone(base)
     sameMessageConcurrent.message[0].role = 'assistant'
     expect(() => applyDelta(sameMessageConcurrent, changes)).toThrow(DeltaConflictError)
@@ -46,7 +43,6 @@ describe('guarded JSON deltas', () => {
     const base = { toggles: { first: 'A', second: 'off' } }
     const edited = { toggles: { first: 'B', second: 'off' } }
     const changes = createDelta(base, edited)
-
     expect(applyDelta({ toggles: { first: 'A', second: 'on' } }, changes)).toEqual({
       toggles: { first: 'B', second: 'on' },
     })
@@ -66,12 +62,13 @@ describe('guarded JSON deltas', () => {
     const base = { prompt: 'before' }
     const changes = createDelta(base, { prompt: 'after' })
     const first = applyDelta(base, changes)
-
     expect(applyDelta(first, changes)).toEqual(first)
   })
 
   it('clears a large history while retaining concurrent additions and conflicting on edited deletions', () => {
-    const base = { message: Array.from({ length: 2_000 }, (_, index) => ({ chatId: String(index), data: 'before' })) }
+    const base = {
+      message: Array.from({ length: 2_000 }, (_, index) => ({ chatId: String(index), data: 'before' })),
+    }
     const changes = createDelta(base, { message: [] })
     const image = { chatId: 'image', data: 'new image' }
     const current = { message: [...base.message, image] }
@@ -109,7 +106,6 @@ describe('guarded JSON deltas', () => {
         { chatId: 'c', data: 'c' },
       ],
     }
-
     expect(applyDelta(current, changes).message.map((message: any) => message.chatId)).toEqual([
       'c',
       'server',
@@ -124,7 +120,6 @@ describe('guarded JSON deltas', () => {
     const changes = createDelta(base, edited)
     const current = { first: 'server', second: 'old' }
     const original = structuredClone(current)
-
     expect(() => applyDelta(current, changes)).toThrow(DeltaConflictError)
     expect(current).toEqual(original)
   })
@@ -143,7 +138,6 @@ describe('guarded JSON deltas', () => {
     const edited = { characterOrder: ['c', 'new', 'a', { ...folder, data: ['b', 'd'] }] }
     const changes = createDelta(base, edited)
     expect(changes.every((change: any) => change.path.length > 1 || change.kind === 'order')).toBe(true)
-
     const unseen = { id: 'f2', name: 'Unseen', data: ['z'] }
     expect(applyDelta({ characterOrder: ['a', folder, 'c', unseen] }, changes)).toEqual({
       characterOrder: ['c', 'new', 'a', { ...folder, data: ['b', 'd'] }, unseen],
@@ -161,7 +155,6 @@ describe('guarded JSON deltas', () => {
         },
       ]),
     ).toThrow(DeltaValidationError)
-
     expect(() =>
       applyDelta({}, [
         {
@@ -172,7 +165,6 @@ describe('guarded JSON deltas', () => {
         },
       ]),
     ).toThrow(DeltaValidationError)
-
     expect(() =>
       applyDelta({ items: [] }, [
         {

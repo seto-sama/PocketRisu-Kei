@@ -44,7 +44,6 @@ function convergeReleasedSchema(db) {
       DROP INDEX IF EXISTS idx_manifest_hash;
       DROP INDEX IF EXISTS idx_kei_clipboard_created;
     `)
-
   const pluginStorageColumns = columnNames(db, 'app_plugin_storage')
   if (pluginStorageColumns.size && !pluginStorageColumns.has('namespace')) {
     db.exec(`
@@ -54,7 +53,6 @@ function convergeReleasedSchema(db) {
           DROP TABLE app_plugin_storage;
         `)
   }
-
   if (tableExists(db, 'app_data_state')) {
     const stateColumns = columnNames(db, 'app_data_state')
     if (!stateColumns.has('metadata_revision')) {
@@ -62,7 +60,6 @@ function convergeReleasedSchema(db) {
     }
     if (stateColumns.has('schema_version')) db.exec('ALTER TABLE app_data_state DROP COLUMN schema_version')
   }
-
   for (const [from, to] of TABLE_RENAMES) renameTable(db, from, to)
   if (columnNames(db, 'ossuary_stats').has('chunk_count')) db.exec('ALTER TABLE ossuary_stats DROP COLUMN chunk_count')
   compressStoredChunks(db)

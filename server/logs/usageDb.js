@@ -8,7 +8,6 @@ const USAGE_LIST_LIMIT = 100
 
 // Listing, counting, and summaries read the `reported_usage` view (see logDatabases.js).
 const sql = db.createTagStore()
-
 const camelCase = name => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())
 const toUsage = ({ seq, usage_json, komet_id, ...row }) => ({
   jobId: komet_id,
@@ -91,7 +90,6 @@ function mergeUsage(target, raw) {
       if (normalized !== null) target[key] = normalized
     }
   }
-
   assign('promptTokens', raw.promptTokens, raw.prompt_tokens, raw.input_tokens, raw.promptTokenCount)
   assign('completionTokens', raw.completionTokens, raw.completion_tokens, raw.output_tokens, raw.candidatesTokenCount)
   assign('totalTokens', raw.totalTokens, raw.total_tokens, raw.totalTokenCount)
@@ -205,9 +203,7 @@ function recordGenerationUsage(arg) {
       const estimatedCompletionTokens = estimateOpenAICompletionTokens(arg.outputText, model)
       if (estimatedCompletionTokens !== null) {
         usage.completionTokens = estimatedCompletionTokens
-        if (usage.promptTokens !== undefined) {
-          usage.totalTokens = usage.promptTokens + estimatedCompletionTokens
-        }
+        if (usage.promptTokens !== undefined) usage.totalTokens = usage.promptTokens + estimatedCompletionTokens
         usage.rawUsage.push({
           estimated_completion_tokens: estimatedCompletionTokens,
           estimation_source: 'local_tiktoken',

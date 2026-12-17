@@ -102,7 +102,6 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
   }
   const merged = { ...currentChat }
   const conflicts = []
-
   const topLevelKeys = new Set([...Object.keys(baseChat), ...Object.keys(resultChat)])
   topLevelKeys.delete('message')
   topLevelKeys.delete('isStreaming')
@@ -128,7 +127,6 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
       conflicts.push(`/${key}`)
     }
   }
-
   const baseMessages = baseChat.message
   const resultMessages = resultChat.message
   const currentMessages = currentChat.message
@@ -147,7 +145,6 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
     resultMessages.filter(message => message?.chatId).map(message => [message.chatId, message]),
   )
   const generated = resultById.get(messageChatId)
-
   for (const before of baseMessages) {
     if (!before?.chatId || (generated && ownedIds.has(before.chatId))) continue
     const after = resultById.get(before.chatId)
@@ -161,11 +158,8 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
       }
     } else if (isDeepStrictEqual(current, before)) {
       mergedById.set(before.chatId, after)
-    } else if (!isDeepStrictEqual(current, after)) {
-      conflicts.push(`/message/${before.chatId}`)
-    }
+    } else if (!isDeepStrictEqual(current, after)) conflicts.push(`/message/${before.chatId}`)
   }
-
   const mergedMessages = []
   for (const message of currentMessages) {
     const retained = mergedById.get(message.chatId)
@@ -178,16 +172,11 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
     if (!current) {
       insertByResultOrder(mergedMessages, resultMessages, resultIndex, added)
       mergedById.set(added.chatId, added)
-    } else if (!isDeepStrictEqual(current, added)) {
-      conflicts.push(`/message/${added.chatId}`)
-    }
+    } else if (!isDeepStrictEqual(current, added)) conflicts.push(`/message/${added.chatId}`)
   }
-
   if (generated) {
     let targetIndex = messageIndexById(mergedMessages, messageChatId)
-    if (targetIndex < 0 && ownedBaseId) {
-      targetIndex = messageIndexById(mergedMessages, ownedBaseId)
-    }
+    if (targetIndex < 0 && ownedBaseId) targetIndex = messageIndexById(mergedMessages, ownedBaseId)
     if (
       targetIndex < 0 &&
       operation?.rerollSnapshot &&
@@ -211,7 +200,6 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
       insertByResultOrder(mergedMessages, resultMessages, resultMessages.indexOf(generated), generated)
     }
   }
-
   if (conflicts.length > 0) throw new ChatResultMergeConflict([...new Set(conflicts)])
   merged.message = mergedMessages
   merged.isStreaming = false

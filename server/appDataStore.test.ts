@@ -90,7 +90,6 @@ describe('plugin storage namespaces', () => {
     kvWrite.run(`cache/plugin-storage/${key}.json`, raw)
     kvWrite.run(`cache/plugin-storage-meta/${key}.json`, Buffer.from('{"plugin":"owner"}'))
     kvWrite.run('cache/unrelated/value', Buffer.from('keep'))
-
     migrateMainDatabase(sqlite)
     const store = createAppDataStore(sqlite)
     expect(store.getState()).toMatchObject({ revision: 8, projectionEtag: 'm0' })
@@ -102,7 +101,6 @@ describe('plugin storage namespaces', () => {
     expect(store.getPluginStorage('localForage', 'shared')).toEqual(raw)
     expect(store.listPluginStorage('localForage')).toEqual([{ key: 'shared', owner: 'owner' }])
     expect(sqlite.prepare('SELECT key FROM kv').all()).toEqual([{ key: 'cache/unrelated/value' }])
-
     store.writePluginStorage('localForage', 'shared', Buffer.from('new'))
     kvWrite.run(`cache/plugin-storage/${key}.json`, raw)
     const reloaded = createAppDataStore(sqlite)
@@ -117,7 +115,6 @@ describe('plugin storage namespaces', () => {
     store.writePluginStorage('localForage', 'zero', Buffer.from('binary'), 'second')
     expect(store.getState().projectionEtag).toBe(before)
     expect(store.exportProjection().pluginCustomStorage.zero).toBe(0)
-
     const changed = sampleDatabase()
     changed.pluginCustomStorage.zero = 7
     store.commitEntities([{ target: { kind: 'plugin-storage' }, value: changed.pluginCustomStorage }])
@@ -174,7 +171,6 @@ describe('relational app data projection', () => {
         ],
       }).changed,
     ).toBe(false)
-
     sqlite.prepare('UPDATE characters SET payload = ?').run(packr.pack({ ...metadata, chatPage: 2 }))
     expect(store.exportProjection().characters[0]).not.toHaveProperty('chatPage')
     expect(store.exportProjection({ includeMessages: false }).characters[0]).not.toHaveProperty('chatPage')
@@ -251,7 +247,6 @@ describe('relational app data projection', () => {
       { chatId: 'same', data: 'a' },
       { chatId: 'same', data: 'b' },
     ]
-
     expect(() => store.commitChat('character-1', 'chat-1', { ...current, message } as any, beforeChat.etag)).toThrow()
     expect(store.getChatState('character-1', 'chat-1')).toEqual(beforeChat)
     expect(store.getState()).toEqual(beforeState)
@@ -261,13 +256,11 @@ describe('relational app data projection', () => {
     const { store } = createStore()
     const source = sampleDatabase()
     delete source.characters[0].chats[0].message[0].chatId
-
     store.replaceFromProjection(source)
     const chat = store.getChatState('character-1', 'chat-1')?.chat
     expect(chat.message[0]).toMatchObject(source.characters[0].chats[0].message[0])
     expect(chat.message[0].chatId).toEqual(expect.any(String))
     expect(chat.message[0].chatId).not.toBe('')
-
     store.commitEntities([])
     expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
   })
@@ -355,9 +348,7 @@ describe('relational app data projection', () => {
   it('round-trips a full compatibility projection without losing unknown fields or order', () => {
     const { store } = createStore()
     const source = sampleDatabase()
-
     const result = store.replaceFromProjection(source)
-
     expect(result.revision).toBe(1)
     expect(store.exportProjection()).toEqual(source)
     expect(store.getState()).toMatchObject({
@@ -381,9 +372,7 @@ describe('relational app data projection', () => {
       zero: { plugin: 'missing-plugin', updatedAt: 1 },
     }
     store.replaceFromProjection(source)
-
     const stats = store.pluginStorageFootprint()
-
     expect(stats.plugins).toEqual([
       expect.objectContaining({ name: 'memory-v3', displayName: 'Memory V3' }),
       expect.objectContaining({ name: 'small-v3', displayName: 'Small V3' }),
@@ -419,9 +408,7 @@ describe('relational app data projection', () => {
         },
       ],
     })
-
     store.replaceFromProjection(database)
-
     const stored = store.exportProjection({ includeMessages: false })
     expect(stored.characters[0].triggerscript).toEqual([trigger('triggerlua', 'lua')])
     expect(stored.modules[0].trigger).toMatchObject([
@@ -437,9 +424,7 @@ describe('relational app data projection', () => {
   it('exports a message-free compatibility projection containing chat stubs', () => {
     const { store } = createStore()
     store.replaceFromProjection(sampleDatabase())
-
     const compatibilityExport = store.exportProjection({ includeMessages: false })
-
     expect(compatibilityExport.characters[0].chats[0]).toEqual({
       id: 'chat-1',
       name: '첫 채팅',
@@ -453,9 +438,7 @@ describe('relational app data projection', () => {
     const { store } = createStore()
     const source = sampleDatabase()
     source.characters[0].chats.push({ id: 'chat-2', name: '스텁', _stub: true, localLore: 'leaked' } as any)
-
     store.replaceFromProjection(source)
-
     expect(store.exportProjection({ includeMessages: false }).characters[0].chats[1]).toEqual({
       id: 'chat-2',
       name: '스텁',
@@ -466,7 +449,6 @@ describe('relational app data projection', () => {
   it('reports projection, character, and module storage sizes', () => {
     const { store } = createStore()
     store.replaceFromProjection(sampleDatabase())
-
     expect(store.estimateProjectionBytes()).toBeGreaterThan(0)
     expect(store.listCharacterStorage()).toEqual([
       expect.objectContaining({
@@ -490,11 +472,9 @@ describe('relational app data projection', () => {
   it('uses revision compare-and-swap for destructive projection replacement', () => {
     const { store } = createStore()
     store.replaceFromProjection(sampleDatabase())
-
     expect(() => store.replaceFromProjection({ characters: [], language: 'en' }, { expectedRevision: 0 })).toThrow(
       AppDataConflictError,
     )
-
     expect(store.exportProjection()).toEqual(sampleDatabase())
     const committed = store.replaceFromProjection({ characters: [], language: 'en' }, { expectedRevision: 1 })
     expect(committed.revision).toBe(2)
@@ -509,11 +489,9 @@ describe('relational app data projection', () => {
         { chaId: '@0', name: 'collision', chats: [] },
       ],
     })
-
     const first = store.exportProjection()
     const second = store.exportProjection()
     const characterIds = first.characters.map((character: any) => character.chaId)
-
     expect(new Set(characterIds).size).toBe(2)
     expect(first.characters[0].chats[0].id).toBeTruthy()
     expect(second).toEqual(first)
@@ -540,7 +518,11 @@ describe('entity metadata synchronization', () => {
       incoming.compactMode = true
     })
     expect(result).toMatchObject({ changed: true, revision: 2 })
-    expect(store.getEntity({ kind: 'settings' })).toMatchObject({ language: 'en', compactMode: true, enabled: false })
+    expect(store.getEntity({ kind: 'settings' })).toMatchObject({
+      language: 'en',
+      compactMode: true,
+      enabled: false,
+    })
     expect(store.getEntity({ kind: 'settings' })).not.toHaveProperty('unknownFutureRoot')
     expect(store.getChatState('character-1', 'chat-1')).toEqual(before)
   })
@@ -583,7 +565,11 @@ describe('entity metadata synchronization', () => {
     })
     expect(store.getChatState('character-1', 'chat-1')).toBeUndefined()
     expect(store.getChatState('character-1', 'chat-2')?.chat.message[0].data).toBe('kept body')
-    expect(store.getChatState('character-1', 'chat-3')?.chat).toMatchObject({ id: 'chat-3', name: 'New', message: [] })
+    expect(store.getChatState('character-1', 'chat-3')?.chat).toMatchObject({
+      id: 'chat-3',
+      name: 'New',
+      message: [],
+    })
   })
 
   it('reconciles metadata and ETags without replacing message content', () => {
@@ -647,13 +633,11 @@ describe('relational chat content CAS', () => {
     changed.message[1].data = 'two edited'
     store.commitChatDelta('character-1', 'chat-1', createDelta(initial, changed))
     const editedBase = store.getChatState('character-1', 'chat-1')
-
     const reordered = {
       ...changed,
       message: [changed.message[2], changed.message[1], { chatId: 'message-4', data: 'four' }],
     }
     store.commitChatDelta('character-1', 'chat-1', createDelta(changed, reordered))
-
     const delta = readChatBody(store, base?.sync)
     expect(delta).toMatchObject({
       delta: true,
@@ -670,7 +654,6 @@ describe('relational chat content CAS', () => {
     expect(readChatBody(store, editedBase?.sync).value.messages).toEqual([{ chatId: 'message-4', data: 'four' }])
     const latest = store.getChatState('character-1', 'chat-1')
     expect(readChatBody(store, latest?.sync).value).toEqual({ chat: delta.value.chat, messages: [] })
-
     const afterRestart = readChatBody(createAppDataStore(sqlite), base?.sync)
     expect(afterRestart.delta).toBeUndefined()
     expect(afterRestart.value.message).toEqual(reordered.message)
@@ -703,7 +686,6 @@ describe('relational chat content CAS', () => {
       characters: [{ chaId: 'character-1', chats: [{ id: 'chat-1', name: 'Chat', message }] }],
     })
     const unpack = (body: Buffer) => new Unpackr({ useRecords: false }).unpack(body)
-
     const tail = store.getChatTailBody('character-1', 'chat-1', 2)!
     expect(tail.offset).toBe(3)
     expect(unpack(tail.body).message).toEqual(message.slice(3))
@@ -725,7 +707,6 @@ describe('relational chat content CAS', () => {
     store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initial] }] })
     const before = store.getChatState('character-1', 'chat-1')
     sqlite.exec('DROP INDEX idx_messages_chat_payload_revision; ALTER TABLE messages DROP COLUMN payload_revision')
-
     const migrated = createAppDataStore(sqlite)
     const after = migrated.getChatState('character-1', 'chat-1')
     const delta = readChatBody(migrated, { revision: 0, epoch: after!.sync.epoch })
@@ -739,9 +720,7 @@ describe('relational chat content CAS', () => {
     store.replaceFromProjection(sampleDatabase())
     const { chat, etag } = store.getChatState('character-1', 'chat-1')
     const before = store.getState()
-
     const result = store.commitChat('character-1', 'chat-1', chat, etag)
-
     expect(result).toMatchObject({ changed: false, projectionChanged: false, revision: before.revision })
     expect(store.getState()).toEqual(before)
   })
@@ -764,9 +743,7 @@ describe('relational chat content CAS', () => {
         },
       ],
     }
-
     const committed = store.commitChat('character-1', 'chat-1', incoming, etag)
-
     expect(committed.chat.name).toBe('첫 채팅')
     expect(committed.projectionChanged).toBe(false)
     expect(committed.chat.folderId).toBeNull()
@@ -789,9 +766,7 @@ describe('relational chat content CAS', () => {
     delete stub.lastDate
     delete stub.folderId
     delete stub.modules
-
     store.commitEntities([{ target: { kind: 'character', id: 'character-1' }, value: startup.characters[0] }])
-
     const hydrated = store.getChatState('character-1', 'chat-1')?.chat
     expect(hydrated).not.toHaveProperty('lastDate')
     expect(hydrated).not.toHaveProperty('folderId')
@@ -805,7 +780,6 @@ describe('relational chat content CAS', () => {
     const { chat: original, etag: staleEtag } = store.getChatState('character-1', 'chat-1')
     store.commitChat('character-1', 'chat-1', { ...original, note: 'another writer' }, staleEtag)
     const current = store.getChatState('character-1', 'chat-1')?.chat
-
     expect(() =>
       store.commitChat(
         'character-1',
@@ -814,7 +788,6 @@ describe('relational chat content CAS', () => {
         staleEtag,
       ),
     ).toThrow(AppDataConflictError)
-
     expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(current)
   })
 
@@ -832,7 +805,6 @@ describe('relational chat content CAS', () => {
     store.replaceFromProjection(source)
     const { chat: first, etag: firstEtag } = store.getChatState('character-1', 'chat-1')
     const { chat: second, etag: secondEtag } = store.getChatState('character-1', 'chat-2')
-
     store.commitChat(
       'character-1',
       'chat-1',
@@ -845,7 +817,6 @@ describe('relational chat content CAS', () => {
       { ...second, message: [...second.message, { chatId: 'message-b', data: 'two' }] },
       secondEtag,
     )
-
     expect(store.getChatState('character-1', 'chat-1')?.chat.message.at(-1).data).toBe('one')
     expect(store.getChatState('character-1', 'chat-2')?.chat.message.at(-1).data).toBe('two')
   })
@@ -855,7 +826,6 @@ describe('relational chat content CAS', () => {
     store.replaceFromProjection(sampleDatabase())
     const { chat, etag } = store.getChatState('character-1', 'chat-1')
     const initial = store.getState().projectionEtag
-
     store.commitChat(
       'character-1',
       'chat-1',
@@ -866,7 +836,6 @@ describe('relational chat content CAS', () => {
       etag,
     )
     expect(store.getState().projectionEtag).toBe(initial)
-
     store.commitChat('character-1', 'chat-2', { id: 'chat-2', name: 'new', message: [] }, undefined)
     expect(store.getState().projectionEtag).not.toBe(initial)
   })

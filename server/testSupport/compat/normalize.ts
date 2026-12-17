@@ -5,13 +5,10 @@ import { decodeBackup } from './decode.js'
 
 const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
 const MAGIC_COMPRESSED = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8])
-
 const unpackr = new Unpackr({ int64AsType: 'number', useRecords: false })
 
 export function decodeRisuDat(buf: Buffer): Record<string, unknown> {
-  if (buf.subarray(0, MAGIC_RAW.length).equals(MAGIC_RAW)) {
-    return unpackr.decode(buf.subarray(MAGIC_RAW.length))
-  }
+  if (buf.subarray(0, MAGIC_RAW.length).equals(MAGIC_RAW)) return unpackr.decode(buf.subarray(MAGIC_RAW.length))
   if (buf.subarray(0, MAGIC_COMPRESSED.length).equals(MAGIC_COMPRESSED)) {
     const compressed = buf.subarray(MAGIC_COMPRESSED.length)
     let decompressed: Buffer
@@ -24,7 +21,6 @@ export function decodeRisuDat(buf: Buffer): Record<string, unknown> {
   }
   return unpackr.decode(buf)
 }
-
 export interface NormalizedDb {
   characterCount: number
   characters: Array<{
@@ -41,7 +37,6 @@ export interface NormalizedDb {
 
 export function normalizeDatabase(db: Record<string, unknown>): NormalizedDb {
   const chars = Array.isArray(db.characters) ? db.characters : []
-
   const characters = chars
     .filter((c: any) => c && typeof c === 'object')
     .map((c: any) => ({
@@ -65,13 +60,10 @@ export function normalizeDatabase(db: Record<string, unknown>): NormalizedDb {
         : [],
     }))
     .sort((a, b) => a.chaId.localeCompare(b.chaId))
-
   const personas = Array.isArray((db as any).personas) ? (db as any).personas : []
-
   const settingKeys = Object.keys(db)
     .filter(k => k !== 'characters')
     .sort()
-
   return {
     characterCount: characters.length,
     characters,
@@ -87,7 +79,6 @@ export function normalizeBackup(bin: Buffer): { raw: Record<string, unknown>; no
   const raw = decodeRisuDat(dbEntry.data)
   return { raw, normalized: normalizeDatabase(raw) }
 }
-
 export interface AssetFingerprint {
   name: string
   hash: string

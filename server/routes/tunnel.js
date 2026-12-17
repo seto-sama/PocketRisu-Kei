@@ -11,7 +11,6 @@ const execFileAsync = promisify(execFile)
 
 function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
   const TUNNEL_DISABLED = process.env.RISU_TUNNEL_DISABLED === 'true'
-
   const CLOUDFLARED_ASSETS = {
     'darwin-arm64': {
       url: 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-arm64.tgz',
@@ -56,13 +55,10 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
     const key = `${process.platform}-${process.arch}`
     const asset = CLOUDFLARED_ASSETS[key]
     if (!asset) throw new Error(`Unsupported platform: ${key}`)
-
     const ext = process.platform === 'win32' ? '.exe' : ''
     const binDir = path.join(process.cwd(), 'bin')
     const dest = path.join(binDir, 'cloudflared' + ext)
-
     await fs.mkdir(binDir, { recursive: true })
-
     console.log(`[Tunnel] Downloading cloudflared for ${key}...`)
     const downloadDir = await fs.mkdtemp(path.join(binDir, '.cloudflared-'))
     const binaryPath = path.join(downloadDir, 'cloudflared' + ext)
@@ -83,7 +79,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
     console.log('[Tunnel] cloudflared downloaded successfully.')
     return dest
   }
-
   app.get('/api/tunnel/status', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     res.json({
@@ -94,7 +89,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
       platform: process.platform,
     })
   })
-
   app.put('/api/tunnel/status', async (req, res) => {
     if (!(await checkAuth(req, res))) return
     const active = req.body?.active
@@ -111,12 +105,10 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
     ) {
       return res.status(409).json({ error: 'Tunnel is already ' + tunnelState.tunnelStatus })
     }
-
     tunnelState.tunnelStatus = 'starting'
     tunnelState.tunnelError = null
     tunnelState.tunnelUrl = null
     let cfPath = await findCloudflaredBinary()
-
     if (!cfPath) {
       tunnelState.tunnelStatus = 'downloading'
       res.json({ status: 'downloading' })
@@ -138,7 +130,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
   function startTunnelProcess(cfPath) {
     const port = process.env.PORT || 6001
     tunnelState.tunnelStatus = 'starting'
-
     try {
       const originScheme = tunnelState.serverIsHttps ? 'https' : 'http'
       const args = ['tunnel', '--url', `${originScheme}://localhost:${port}`]
@@ -147,7 +138,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
         stdio: ['ignore', 'pipe', 'pipe'],
       })
       tunnelState.tunnelProcess = child
-
       child.stderr.on('data', chunk => {
         if (tunnelState.tunnelProcess !== child) return
         const text = chunk.toString()
@@ -162,7 +152,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
           console.log(`[Tunnel] Quick tunnel URL: ${tunnelState.tunnelUrl}`)
         }
       })
-
       child.on('error', err => {
         if (tunnelState.tunnelProcess !== child) return
         logger.error('[Tunnel] Process error:', err.message)
@@ -175,7 +164,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
           tunnelState.tunnelStartTimeout = null
         }
       })
-
       child.on('exit', code => {
         if (tunnelState.tunnelProcess !== child) return
         if (tunnelState.tunnelStatus === 'running' || tunnelState.tunnelStatus === 'starting') {
@@ -190,7 +178,6 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
           tunnelState.tunnelStartTimeout = null
         }
       })
-
       tunnelState.tunnelStartTimeout = setTimeout(() => {
         if (tunnelState.tunnelStatus === 'starting') {
           tunnelState.tunnelStatus = 'error'

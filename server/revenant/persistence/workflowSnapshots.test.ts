@@ -51,7 +51,6 @@ it('compresses the input and latest checkpoint while retaining earlier step resu
         .map(step => step.key),
     ).toEqual([key])
   }
-
   const rawBytes = Buffer.byteLength(JSON.stringify(chat))
   const sizes = db
     .prepare(
@@ -66,7 +65,6 @@ it('compresses the input and latest checkpoint while retaining earlier step resu
   expect(sizes.checkpoints).toBeLessThan(rawBytes)
   expect(repo.getGenerationWorkflowInputChat(id)).toEqual(chat)
   expect(steps().at(-1)?.metadata.chat).toEqual(chat)
-
   repo.finishGenerationWorkflow(id, 'completed')
   expect(repo.getGenerationWorkflowInputChat(id)).toBeUndefined()
   expect(steps().map(step => step.metadata)).toEqual(keys.map(text => ({ text })))

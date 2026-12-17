@@ -38,7 +38,6 @@ function installChatsRoutes(
     res.setHeader('Cache-Control', 'private, no-store')
     next()
   }
-
   app.post('/api/chat-content/export', chatBatch, async (req, res) => {
     const { targets } = req.body
     if (targets.some(({ chaId, chatId }) => !appDataStore.hasChat(chaId, chatId))) return sendChatNotFound(res)
@@ -53,7 +52,6 @@ function installChatsRoutes(
     res.type('application/x-ndjson')
     await pipeline(rows(), res)
   })
-
   app.post('/api/chat-content/project', chatBatch, (req, res) => {
     const { field, targets } = req.body
     if (typeof field !== 'string' || !Object.hasOwn(chatProjections, field)) {
@@ -67,13 +65,9 @@ function installChatsRoutes(
     }
     res.json(results)
   })
-
   app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     const { chaId, chatId } = req.params
-
     await ensureCanonicalStorage()
     if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res)
     res.setHeader('Cache-Control', 'private, no-store')
@@ -103,22 +97,14 @@ function installChatsRoutes(
     if (current.delta) res.setHeader('x-chat-delta', '1')
     res.send(current.body)
   })
-
   app.patch('/api/chat-content/:chaId/:chatId', async (req, res, next) => {
-    if (!(await checkAuth(req, res))) {
-      return
-    }
+    if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
     try {
       const { chaId, chatId } = req.params
       const changes = req.body?.changes
-
-      if (!Array.isArray(changes)) {
-        return res.status(400).json({ error: 'Chat changes required' })
-      }
-
+      if (!Array.isArray(changes)) return res.status(400).json({ error: 'Chat changes required' })
       if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res)
-
       const commit = await canonicalChatService.commitDelta({
         characterId: chaId,
         chatId,

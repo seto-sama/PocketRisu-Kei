@@ -6,7 +6,6 @@ export interface ColdStorageCharacterSpec {
   // Null omits the KV entry to simulate restore failure.
   fullData: Record<string, unknown> | null
 }
-
 export interface SeedOptions {
   characterCount?: number
   chatsPerCharacter?: number
@@ -23,7 +22,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
     includeAssets = false,
     coldStorageCharacters = [],
   } = opts
-
   const characters = Array.from({ length: characterCount }, (_, ci) => {
     const chaId = `test-char-${ci}`
     const chats = Array.from({ length: chatsPerCharacter }, (_, chatIdx) => ({
@@ -38,7 +36,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
       scriptstate: {},
       note: '',
     }))
-
     return {
       name: `TestCharacter${ci}`,
       chaId,
@@ -50,7 +47,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
       type: 'character',
     }
   })
-
   const database: Record<string, unknown> = {
     characters,
     apiType: 'openai',
@@ -68,7 +64,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
     moduleIntergration: [],
     selectedCharacter: 0,
   }
-
   for (const cs of coldStorageCharacters) {
     characters.push({
       name: cs.name,
@@ -81,11 +76,8 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
       coldstorage: cs.coldKey,
     })
   }
-
   const dbBin = encodeRisuSaveLegacy(database)
-
   const entries: Array<{ name: string; data: Buffer }> = [{ name: 'database.risudat', data: dbBin }]
-
   for (const cs of coldStorageCharacters) {
     if (cs.fullData !== null) {
       entries.push({
@@ -94,7 +86,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
       })
     }
   }
-
   if (includeAssets) {
     for (let i = 0; i < characterCount; i++) {
       // Asset entry names have no prefix — server prepends 'assets/' on import
@@ -102,6 +93,5 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
       entries.push({ name: hexKey, data: Buffer.from(`fake-png-data-${i}`) })
     }
   }
-
   return encodeBackup(entries)
 }

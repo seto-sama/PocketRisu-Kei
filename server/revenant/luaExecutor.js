@@ -28,9 +28,7 @@ import {
   resolveLuaAxLlmMode,
   serializeLuaLlmResult,
 } from '../../src/ts/process/luaLlmCore.ts'
-
 const luaLlmError = message => JSON.stringify(luaLlmResult(false, message, true))
-
 let factoryPromise
 
 async function getFactory() {
@@ -91,7 +89,6 @@ async function executeRevenantLua(options) {
   const addEffect = (name, handler) => {
     effectHandlers[name] = handler
   }
-
   registerLuaCoreApis(declare, () => ({
     canSetVariable: () => true,
     canMutate: () => true,
@@ -115,7 +112,6 @@ async function executeRevenantLua(options) {
     canUseLowLevelApi: () => lowLevelAccess,
     invoke: (name, args) => effectHandlers[name](...args),
   }))
-
   addEffect('alertError', (_id, value) => {
     foregroundEffects.push({ kind: 'alert', level: 'error', message: String(value) })
   })
@@ -167,9 +163,7 @@ async function executeRevenantLua(options) {
       return luaLlmError(error instanceof Error ? error.message : String(error))
     }
     const provider = providerFor(mode)
-    if (!provider?.modelPreset) {
-      return luaLlmError(`No auxiliary provider is configured for mode: ${mode}`)
-    }
+    if (!provider?.modelPreset) return luaLlmError(`No auxiliary provider is configured for mode: ${mode}`)
     const result = action('provider.axllm', {
       backend: provider.backend,
       modelPreset: provider.modelPreset,
@@ -235,7 +229,6 @@ async function executeRevenantLua(options) {
     action('utility.lua-load-lorebooks', { reserve: Number(reserve) || 0 }),
   )
   addEffect('hash', async (_id, value) => crypto.createHash('sha256').update(String(value)).digest('hex'))
-
   try {
     await prepareLuaEngine(engine, apis)
     await runLuaSource(engine, wrapRevenantLua(code))

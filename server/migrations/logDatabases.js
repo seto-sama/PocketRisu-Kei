@@ -119,7 +119,6 @@ function validateDatabase(db, schema = 'main') {
 
 export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDatabase }) {
   recoverFileMigrations(saveDir)
-
   if (fs.existsSync(path.join(saveDir, 'logs.db'))) {
     runFileMigration({
       saveDir,
@@ -148,7 +147,6 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
       },
     })
   }
-
   const requestSources = ['request-logs.db', 'usage.db']
   const requestTargets = ['request-metadata.db', 'request-script.db']
   if (requestSources.some(filename => fs.existsSync(path.join(saveDir, filename)))) {

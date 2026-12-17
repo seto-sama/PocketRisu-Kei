@@ -30,7 +30,6 @@ describe('asset references', () => {
       imageReferencePresets: [{ preciseReferences: [{ image: 'assets/nai.png' }, {}] }],
       pluginCustomStorage: { nested: { path: 'assets/plugin-db.webp' } },
     })
-
     expect(references).toEqual(
       new Set([
         'nai.png',
@@ -76,7 +75,6 @@ describe('asset references', () => {
     try {
       const store = createAppDataStore(sqlite)
       store.replaceFromProjection(database)
-
       expect(collectStoredAssetBasenames(store)).toEqual(collectDatabaseAssetBasenames(database))
       expect(collectStoredAssetBasenames(store, { assetsOnly: true })).toEqual(
         collectDatabaseAssetBasenames(database, { assetsOnly: true }),
@@ -112,7 +110,6 @@ describe('asset references', () => {
       ],
       protectedAssets,
     )
-
     expect(orphans).toEqual([{ key: 'assets/orphan.png', size: 20 }])
   })
 
@@ -126,13 +123,8 @@ describe('asset references', () => {
     value.map.get('assets/map-key.webp').cycle = value
     value.set.add(value)
     const protectedAssets = collectPersistentPluginAssetBasenames([
-      {
-        namespace: 'localForage',
-        key: 'plugin-rich-value',
-        value: await encodeLocalPluginStorageValue(value),
-      },
+      { namespace: 'localForage', key: 'plugin-rich-value', value: await encodeLocalPluginStorageValue(value) },
     ])
-
     expect([...protectedAssets].sort()).toEqual(['array.png', 'map-key.webp', 'map-value.jpg', 'object.png', 'set.gif'])
     expect(
       findOrphanAssets(
@@ -154,7 +146,6 @@ describe('asset references', () => {
         value: await encodeLocalPluginStorageValue(value),
       },
     ])
-
     expect([...protectedAssets]).toEqual([])
     expect(
       findOrphanAssets(assetRows('typed-array.png', 'blob.png'), protectedAssets).map((asset: any) => asset.key),

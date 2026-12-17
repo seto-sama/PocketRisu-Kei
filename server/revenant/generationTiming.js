@@ -17,7 +17,6 @@ function resolveRevenantStageTiming(workflow, generationInfo = {}, modelComplete
       ? modelCompletedAt - modelStep.startedAt
       : stepDuration(workflow, 'model.main')
   const otherDuration = POSTPROCESS_STEPS.reduce((total, stepKey) => total + (stepDuration(workflow, stepKey) || 0), 0)
-
   return {
     stage1: previous.stage1 || 0,
     stage2: memoryDuration ?? previous.stage2 ?? 0,
@@ -32,7 +31,6 @@ function applyRevenantStageTimingToMessage(message, workflow, modelCompletedAt) 
     ...message.generationInfo,
     stageTiming: resolveRevenantStageTiming(workflow, message.generationInfo, modelCompletedAt),
   }
-
   const metadata = Array.isArray(message.swipeMetadata) ? message.swipeMetadata[message.swipeId] : undefined
   if (metadata) metadata.generationInfo = structuredClone(message.generationInfo)
 }

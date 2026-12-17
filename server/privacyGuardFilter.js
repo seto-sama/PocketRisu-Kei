@@ -48,9 +48,7 @@ function filterHiddenFolders(dbObj) {
   if (Array.isArray(filtered.characterOrder)) {
     filtered.characterOrder = filtered.characterOrder
       .map(entry => {
-        if (typeof entry === 'string') {
-          return hiddenCharacterIds.has(entry) ? null : entry
-        }
+        if (typeof entry === 'string') return hiddenCharacterIds.has(entry) ? null : entry
         if (!entry || typeof entry !== 'object') return entry
         if (isLocalOnlyFolder(entry)) return null
         return {
@@ -60,13 +58,11 @@ function filterHiddenFolders(dbObj) {
       })
       .filter(Boolean)
   }
-
   if (Array.isArray(filtered.characters)) {
     filtered.characters = filtered.characters
       .filter(char => char?.chaId && !hiddenCharacterIds.has(char.chaId))
       .map(visibleCharacter)
   }
-
   return filtered
 }
 

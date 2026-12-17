@@ -38,7 +38,6 @@ it('renames a released layout in place, drops duplicate indexes, and compresses 
       INSERT INTO chunk_store_stats VALUES (1, 3, 4099, 0, 0);
     `)
   db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
-
   migrateMainDatabase(db)
   expect(output).toHaveBeenCalledWith(expect.stringMatching(/Stored chunk compression: 3\/3 processed.*complete/))
   expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Application schema: 1\/1 processed.*complete/))
@@ -47,7 +46,6 @@ it('renames a released layout in place, drops duplicate indexes, and compresses 
   expect(output).not.toHaveBeenCalled()
   const chunkStore = createChunkStore(db)
   const store = createAppDataStore(db)
-
   const objects = db
     .prepare("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name")
     .all()
@@ -70,7 +68,6 @@ it('renames a released layout in place, drops duplicate indexes, and compresses 
     reclaimable_bytes: 0,
     reclaimable_dirty: 1,
   })
-
   db.exec("DELETE FROM characters WHERE character_id = 'c1'")
   expect(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n).toBe(0)
 })

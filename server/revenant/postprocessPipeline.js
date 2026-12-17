@@ -50,7 +50,6 @@ function applyGeneratedMessage(chat, recipe, job, text) {
   const result = { ...chat, message: chat.message.slice() }
   const snapshot = recipe.rerollSnapshot
   let targetIndex = result.message.findIndex(message => message?.chatId === recipe.messageChatId)
-
   if (snapshot) {
     const previousSwipes = Array.isArray(snapshot.targetMessage?.swipes)
       ? [...snapshot.targetMessage.swipes]
@@ -99,7 +98,6 @@ async function runRevenantOutputStage(options) {
   const foregroundEffects = []
   const errors = []
   const mutations = {}
-
   const outcome = (status, result) => ({
     status,
     foregroundEffects,
@@ -107,7 +105,6 @@ async function runRevenantOutputStage(options) {
     ...result,
     ...(Object.keys(mutations).length ? { mutations } : {}),
   })
-
   for (const script of outputLuaScripts(recipe)) {
     try {
       const result = await executeRevenantLua({
@@ -123,9 +120,7 @@ async function runRevenantOutputStage(options) {
       })
       foregroundEffects.push(...result.foregroundEffects)
       mergeStageMutations(mutations, result.mutations, recipe)
-      if (result.status === 'waiting_client') {
-        return outcome('waiting_client', { action: result.action })
-      }
+      if (result.status === 'waiting_client') return outcome('waiting_client', { action: result.action })
       text = result.data
       chat = result.chat
     } catch (error) {
@@ -139,7 +134,6 @@ async function runRevenantOutputStage(options) {
     if (!plugin.available) return outcome('waiting_client', { action: plugin.action })
     if (typeof plugin.value === 'string') text = plugin.value
   }
-
   const transformed = await options.transformOutput(text, recipe, chat)
   errors.push(...transformed.errors)
   chat = applyGeneratedMessage(transformed.chat, recipe, options.job, transformed.text)
@@ -153,7 +147,6 @@ function runForegroundStage(database, output, trigger, responses) {
   if (text && database?.notification) effects.push({ kind: 'notification', text })
   if (text && database?.ttsEnabled && database.ttsAutoSpeech) effects.push({ kind: 'tts', text })
   if (trigger.resend === true) effects.push({ kind: 'chat.resend' })
-
   const { available, action, value } = resolveReplayAction(responses, UI_EFFECTS_ACTION, 'ui.effects', {
     effects,
     chat,

@@ -117,9 +117,7 @@ function createSnapshotService({
 
   function storageKey(kind, id) {
     validateKind(kind)
-    if (typeof id !== 'string' || !SNAPSHOT_ID.test(id)) {
-      throw createApiError(codes.INVALID_SNAPSHOT_KEY, 400)
-    }
+    if (typeof id !== 'string' || !SNAPSHOT_ID.test(id)) throw createApiError(codes.INVALID_SNAPSHOT_KEY, 400)
     return SNAPSHOT_PREFIXES[kind] + id
   }
 
@@ -157,7 +155,6 @@ function createSnapshotService({
     record.bookmarks ??= bookmarkStore.getSnapshotCatalog(key)
     return record
   }
-
   function* list(kind) {
     const kinds = kind === undefined ? Object.keys(SNAPSHOT_PREFIXES) : [kind]
     const entries = kinds
@@ -249,11 +246,8 @@ function createSnapshotService({
 
   function createBackupAndRotate() {
     const now = Date.now()
-    if (lastBackupTime && now - lastBackupTime < BACKUP_INTERVAL_MS) {
-      return
-    }
+    if (lastBackupTime && now - lastBackupTime < BACKUP_INTERVAL_MS) return
     lastBackupTime = now
-
     withTransaction(sqliteDb, () => {
       if (!appDataStore.getState().initialized) {
         throw new Error('Cannot create snapshot: relational database is missing')
@@ -304,7 +298,6 @@ function createSnapshotService({
       })
     })
   }
-
   return {
     getSnapshotLimits,
     limitSettings,

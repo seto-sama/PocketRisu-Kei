@@ -38,16 +38,12 @@ export const defaultColorScheme = {
  * @returns {ColorScheme | null}
  */
 export function normalizeColorScheme(input) {
-  if (input == null || typeof input !== 'object') {
-    return null
-  }
-
+  if (input == null || typeof input !== 'object') return null
   const source = /** @type {Record<string, unknown>} */ (input)
   const read = key => {
     const value = source[key] ?? source[legacyAliases[key]]
     return typeof value === 'string' ? value : undefined
   }
-
   const lightbg = read('lightbg')
   const darkbg = read('darkbg')
   const lightborderc = read('lightborderc')
@@ -58,7 +54,6 @@ export function normalizeColorScheme(input) {
   const subtext = read('subtext')
   const danger = read('danger')
   const type = source.type
-
   if (
     lightbg == null ||
     darkbg == null ||
@@ -73,7 +68,6 @@ export function normalizeColorScheme(input) {
   ) {
     return null
   }
-
   return {
     lightbg,
     darkbg,

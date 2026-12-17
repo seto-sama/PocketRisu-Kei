@@ -6,7 +6,6 @@ import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { decompressFile } from './decompressFile.js'
 const execFileAsync = promisify(execFile)
-
 let tempRoot = ''
 
 afterEach(async () => {
@@ -24,9 +23,7 @@ it('extracts a tar.gz when archive and destination paths contain spaces and quot
   await mkdir(destination)
   await writeFile(join(source, 'payload.bin'), expected)
   await execFileAsync('tar', ['-czf', archivePath, '-C', source, 'payload.bin'])
-
   await decompressFile(archivePath, destination)
-
   expect(await readFile(join(destination, 'payload.bin'))).toEqual(expected)
 })
 
@@ -36,6 +33,5 @@ it('rejects a corrupt tar.gz archive', async () => {
   const archivePath = join(tempRoot, "corrupt archive's copy.tar.gz")
   await mkdir(destination)
   await writeFile(archivePath, 'not a gzip archive')
-
   await expect(decompressFile(archivePath, destination)).rejects.toBeDefined()
 })

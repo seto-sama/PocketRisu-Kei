@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { createRevenantMaterializer } from './materializer.js'
 import { computeChatEtag } from '../chatStore.js'
 
+function cancelledReroll() {
+  const original = { role: 'char', data: 'original', chatId: 'original-message', swipes: ['original'], swipeId: 0 }
+  const inputChat = { id: 'room-1', message: [{ role: 'user', data: 'hello', chatId: 'user-message' }, original] }
+  const rerollSnapshot = { targetMessage: original, targetIndex: 1, trailingMessages: [] }
+  return { inputChat, rerollSnapshot }
+}
+
 describe('revenant canonical materializer', () => {
   it('materializes earlier cancellations in order before a newer response', async () => {
     const inputChat = {
@@ -72,9 +79,7 @@ describe('revenant canonical materializer', () => {
         {
           workflowId: 'workflow-1',
           status: 'cancelled',
-          context: {
-            postprocess: { chatPatch: [], messageChatId: 'message-1', character: {} },
-          },
+          context: { postprocess: { chatPatch: [], messageChatId: 'message-1', character: {} } },
           steps: [],
         },
       ],
@@ -83,9 +88,7 @@ describe('revenant canonical materializer', () => {
         {
           workflowId: 'workflow-2',
           status: 'cancelled',
-          context: {
-            postprocess: { chatPatch: [], messageChatId: 'message-2', character: {} },
-          },
+          context: { postprocess: { chatPatch: [], messageChatId: 'message-2', character: {} } },
           steps: [],
         },
       ],
@@ -94,16 +97,8 @@ describe('revenant canonical materializer', () => {
         {
           workflowId: 'workflow-3',
           status: 'active',
-          context: {
-            postprocess: { chatPatch: [], messageChatId: 'message-3', character: {} },
-          },
-          steps: [
-            {
-              key: 'postprocess',
-              status: 'completed',
-              metadata: { chat: newerChat },
-            },
-          ],
+          context: { postprocess: { chatPatch: [], messageChatId: 'message-3', character: {} } },
+          steps: [{ key: 'postprocess', status: 'completed', metadata: { chat: newerChat } }],
         },
       ],
     ])
@@ -143,9 +138,7 @@ describe('revenant canonical materializer', () => {
         }),
       },
     })
-
     await service.materialize('job-3')
-
     expect(materializationOrder).toEqual(['job-1', 'job-2', 'job-3'])
     expect(jobs.get('standalone-job').materializedAt).toBeUndefined()
   })
@@ -177,13 +170,7 @@ describe('revenant canonical materializer', () => {
       }),
       getGenerationWorkflow: () => ({
         workflowId: 'workflow-1',
-        context: {
-          postprocess: {
-            chatPatch: [],
-            character: {},
-            messageChatId: 'message-1',
-          },
-        },
+        context: { postprocess: { chatPatch: [], character: {}, messageChatId: 'message-1' } },
         steps: [
           {
             key: 'postprocess',
@@ -213,9 +200,7 @@ describe('revenant canonical materializer', () => {
       repository,
       canonicalChatService: { commitGenerationResult },
     })
-
     const result = await service.materialize('job-1')
-
     if (removed) {
       expect(result.message).toBeUndefined()
     } else {
@@ -236,22 +221,7 @@ describe('revenant canonical materializer', () => {
   })
 
   it('rebuilds a server projection behind the journal before materializing cancellation', async () => {
-    const original = {
-      role: 'char',
-      data: 'original',
-      chatId: 'original-message',
-      swipes: ['original'],
-      swipeId: 0,
-    }
-    const inputChat = {
-      id: 'room-1',
-      message: [{ role: 'user', data: 'hello', chatId: 'user-message' }, original],
-    }
-    const rerollSnapshot = {
-      targetMessage: original,
-      targetIndex: 1,
-      trailingMessages: [],
-    }
+    const { inputChat, rerollSnapshot } = cancelledReroll()
     const job = {
       jobId: 'job-1',
       workflowId: 'workflow-1',
@@ -323,9 +293,7 @@ describe('revenant canonical materializer', () => {
         publishCurrent: vi.fn(),
       },
     })
-
     const result = await service.materializeCancellation('workflow-1')
-
     expect(result.message).toMatchObject({
       chatId: 'partial-message',
       data: 'before refresh after refresh',
@@ -351,22 +319,7 @@ describe('revenant canonical materializer', () => {
   })
 
   it('keeps a user deletion that wins the cancelled reroll target race', async () => {
-    const original = {
-      role: 'char',
-      data: 'original',
-      chatId: 'original-message',
-      swipes: ['original'],
-      swipeId: 0,
-    }
-    const inputChat = {
-      id: 'room-1',
-      message: [{ role: 'user', data: 'hello', chatId: 'user-message' }, original],
-    }
-    const rerollSnapshot = {
-      targetMessage: original,
-      targetIndex: 1,
-      trailingMessages: [],
-    }
+    const { inputChat, rerollSnapshot } = cancelledReroll()
     const job = {
       jobId: 'job-1',
       workflowId: 'workflow-1',
@@ -420,7 +373,6 @@ describe('revenant canonical materializer', () => {
         publishCurrent,
       },
     })
-
     await expect(service.materializeCancellation('workflow-1')).resolves.toEqual({
       success: true,
       discarded: true,
