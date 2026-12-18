@@ -5,18 +5,18 @@ import { downloadFile } from '../download'
 type PresetExportData = Parameters<typeof downloadFile>[1]
 
 export function showExportAssetProgress(completed: number, total: number): void {
-    if (total === 0) return
-    alertProgress(language.exportAssetsPreparing, (completed / total) * 100, {
-        title: language.export,
-        detail: `${completed.toLocaleString()} / ${total.toLocaleString()}`,
-    })
+  if (total === 0) return
+  alertProgress(language.exportAssetsPreparing, (completed / total) * 100, {
+    title: language.export,
+    detail: `${completed.toLocaleString()} / ${total.toLocaleString()}`,
+  })
 }
 
 export async function exportPresetFile(
-    name: string,
-    data: PresetExportData | Promise<PresetExportData>,
-    successMessage: unknown = language.browserDownloadStarted,
+  name: string,
+  data: PresetExportData | Promise<PresetExportData>,
+  successMessage: unknown = language.browserDownloadStarted,
 ): Promise<void> {
-    await downloadFile(name, await data)
-    notifySuccess(successMessage)
+  await downloadFile(name, await data)
+  notifySuccess(successMessage)
 }

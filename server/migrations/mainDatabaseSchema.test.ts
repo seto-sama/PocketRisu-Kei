@@ -6,15 +6,15 @@ import { createAppDataStore } from '../appDataStore.js'
 import { CHUNK_MARKER, createChunkStore } from '../chunkStore.js'
 
 afterEach(() => {
-    vi.restoreAllMocks()
-    vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 it('renames a released layout in place, drops duplicate indexes, and compresses chunks', () => {
-    vi.stubEnv('TERM', 'dumb')
-    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-    using db = openDatabase(':memory:')
-    db.exec(`
+  vi.stubEnv('TERM', 'dumb')
+  const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  using db = openDatabase(':memory:')
+  db.exec(`
       CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE app_data_state (id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL,
         revision INTEGER NOT NULL, initialized INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -37,36 +37,37 @@ it('renames a released layout in place, drops duplicate indexes, and compresses 
         chunk_bytes INTEGER NOT NULL, reclaimable_bytes INTEGER NOT NULL, reclaimable_dirty INTEGER NOT NULL);
       INSERT INTO chunk_store_stats VALUES (1, 3, 4099, 0, 0);
     `)
-    db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
-
-    migrateMainDatabase(db)
-    expect(output).toHaveBeenCalledWith(expect.stringMatching(/Stored chunk compression: 3\/3 processed.*complete/))
-    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Application schema: 1\/1 processed.*complete/))
-    output.mockClear()
-    migrateMainDatabase(db)
-    expect(output).not.toHaveBeenCalled()
-    const chunkStore = createChunkStore(db)
-    const store = createAppDataStore(db)
-
-    const objects = db.prepare("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all()
-        .map(row => `${row.type}:${row.name}`)
-    expect(objects).toContain('table:bones')
-    expect(objects).toContain('index:idx_skeletons_hash')
-    expect(objects.filter(name => /app_|chunks|manifest/.test(name))).toEqual([])
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(1)
-    expect(store.getState()).toMatchObject({ revision: 5, initialized: true })
-    expect(chunkStore.getValue('backup')).toEqual(Buffer.concat([Buffer.from([1, 2, 3]), Buffer.alloc(4096)]))
-    expect(chunkStore.sizeValue('backup')).toBe(4099)
-    expect(db.prepare("SELECT codec, LENGTH(data) < 4096 AS smaller FROM bones WHERE hash = 'h3'").get())
-        .toEqual({ codec: 1, smaller: 1 })
-    expect(db.prepare('SELECT chat_id FROM chats').all()).toEqual([{ chat_id: 'chat1' }])
-    expect(db.prepare('SELECT * FROM ossuary_stats').get()).toEqual({
-        id: 1,
-        chunk_bytes: db.prepare('SELECT SUM(LENGTH(data)) AS n FROM bones').get().n,
-        reclaimable_bytes: 0,
-        reclaimable_dirty: 1,
-    })
-
-    db.exec("DELETE FROM characters WHERE character_id = 'c1'")
-    expect(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n).toBe(0)
+  db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
+  migrateMainDatabase(db)
+  expect(output).toHaveBeenCalledWith(expect.stringMatching(/Stored chunk compression: 3\/3 processed.*complete/))
+  expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Application schema: 1\/1 processed.*complete/))
+  output.mockClear()
+  migrateMainDatabase(db)
+  expect(output).not.toHaveBeenCalled()
+  const chunkStore = createChunkStore(db)
+  const store = createAppDataStore(db)
+  const objects = db
+    .prepare("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map(row => `${row.type}:${row.name}`)
+  expect(objects).toContain('table:bones')
+  expect(objects).toContain('index:idx_skeletons_hash')
+  expect(objects.filter(name => /app_|chunks|manifest/.test(name))).toEqual([])
+  expect(db.prepare('PRAGMA user_version').get().user_version).toBe(1)
+  expect(store.getState()).toMatchObject({ revision: 5, initialized: true })
+  expect(chunkStore.getValue('backup')).toEqual(Buffer.concat([Buffer.from([1, 2, 3]), Buffer.alloc(4096)]))
+  expect(chunkStore.sizeValue('backup')).toBe(4099)
+  expect(db.prepare("SELECT codec, LENGTH(data) < 4096 AS smaller FROM bones WHERE hash = 'h3'").get()).toEqual({
+    codec: 1,
+    smaller: 1,
+  })
+  expect(db.prepare('SELECT chat_id FROM chats').all()).toEqual([{ chat_id: 'chat1' }])
+  expect(db.prepare('SELECT * FROM ossuary_stats').get()).toEqual({
+    id: 1,
+    chunk_bytes: db.prepare('SELECT SUM(LENGTH(data)) AS n FROM bones').get().n,
+    reclaimable_bytes: 0,
+    reclaimable_dirty: 1,
+  })
+  db.exec("DELETE FROM characters WHERE character_id = 'c1'")
+  expect(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n).toBe(0)
 })

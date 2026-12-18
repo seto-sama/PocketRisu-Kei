@@ -1,7 +1,7 @@
 {
   "name": "pocketrisu-kei",
   "private": true,
-  "version": "2.5.2",
+  "version": "2.5.3",
   "homepage": "https://github.com/seto-sama/PocketRisu-Kei",
   "repository": {
     "type": "git",
@@ -22,8 +22,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "lint": "eslint src",
-    "lint:fix": "eslint src --fix",
+    "lint": "eslint src server shared scripts",
+    "lint:fix": "eslint src server shared scripts --fix",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "check:help": "node scripts/check-help-keys.mjs",

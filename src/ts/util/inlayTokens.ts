@@ -3,18 +3,17 @@ import { inlayTokenRegex } from '../../../shared/contentReferences.mjs'
 export { inlayTokenRegex }
 export const INLAY_VIEWER_ID_ATTRIBUTE = 'data-inlay-viewer-id'
 export const INLAY_ID_ATTRIBUTE = 'data-inlay-id'
-
 const firstInlayTokenRegex = new RegExp(inlayTokenRegex.source)
 
 export function getFirstInlayId(value: string): string | undefined {
-    return firstInlayTokenRegex.exec(value)?.[2]
+  return firstInlayTokenRegex.exec(value)?.[2]
 }
 
 export { getInlayIds } from '../../../shared/contentReferences.mjs'
 
 /** Canonicalize newly saved legacy display-only references without migrating stored chats. */
 export function canonicalizeInlayTokens(value: string): string {
-    return value.replace(inlayTokenRegex, (token, type: string, id: string) =>
-        type === 'inlay' ? `{{inlayed::${id}}}` : token,
-    )
+  return value.replace(inlayTokenRegex, (token, type: string, id: string) =>
+    type === 'inlay' ? `{{inlayed::${id}}}` : token,
+  )
 }

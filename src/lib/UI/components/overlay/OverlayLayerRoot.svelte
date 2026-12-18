@@ -1,23 +1,22 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte'
-    import { getOverlayLayer, hasOverlayLayer, overlayLayerMinimum } from 'src/ts/gui/overlayStack'
+  import type { Snippet } from 'svelte'
+  import { getOverlayLayer, hasOverlayLayer, overlayLayerMinimum } from 'src/ts/gui/overlayStack'
 
-    interface Props {
-        interactive?: boolean
-        children: Snippet
-    }
-
-    const { interactive = false, children }: Props = $props()
-    const overlayLayer = hasOverlayLayer() ? getOverlayLayer() : undefined
-    const zIndex = $derived(overlayLayer?.() ?? overlayLayerMinimum)
+  interface Props {
+    interactive?: boolean
+    children: Snippet
+  }
+  const { interactive = false, children }: Props = $props()
+  const overlayLayer = hasOverlayLayer() ? getOverlayLayer() : undefined
+  const zIndex = $derived(overlayLayer?.() ?? overlayLayerMinimum)
 </script>
 
 <!-- Zero-size fixed layer anchors children without intercepting outside clicks. -->
 <div
-    data-risu-overlay-layer={zIndex}
-    data-risu-dialog-interactive={interactive || undefined}
-    class:pointer-events-auto={interactive}
-    style="position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: {zIndex}; --risu-overlay-z: {zIndex};"
+  data-risu-overlay-layer={zIndex}
+  data-risu-dialog-interactive={interactive || undefined}
+  class:pointer-events-auto={interactive}
+  style="position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: {zIndex}; --risu-overlay-z: {zIndex};"
 >
-    {@render children()}
+  {@render children()}
 </div>

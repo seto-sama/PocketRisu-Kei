@@ -1,105 +1,65 @@
 <script lang="ts">
-    import SettingRenderer from '../../SettingRenderer.svelte'
-    import { alertClear, alertConfirm, alertProgress, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-    import { language } from 'src/lang'
-    import { DBState } from 'src/ts/stores.svelte'
-    import { emptyModelBinding, type ModelBindingSet } from 'src/ts/preset/types'
-    import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
-    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-    import { requestImmediateSave } from 'src/ts/globalApi.svelte'
-    import {
-        modelPresetOtherOptionsItems,
-        modelPresetRegistryOptionsItems,
-    } from 'src/ts/setting/modelPresetOptionsData'
-    import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
+  import { alertClear, alertConfirm, alertProgress, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+  import { language } from 'src/lang'
+  import { DBState } from 'src/ts/stores.svelte'
+  import { emptyModelBinding, type ModelBindingSet } from 'src/ts/preset/types'
+  import Button from 'src/lib/UI/components/Button.svelte'
+  import SettingSections from '../../SettingSections.svelte'
+  import { settingsPages } from 'src/ts/setting/settingsMap'
+  import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
+  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
 
-    function ensureDefaultBinding(): ModelBindingSet {
-        DBState.db.defaultModelBinding ??= emptyModelBinding()
-        const binding = DBState.db.defaultModelBinding
-        binding.main ??= ''
-        binding.sub ??= ''
-        binding.separateAux ??= false
-        binding.aux ??= { memory: '', translate: '', otherAx: '' }
-        binding.aux.memory ??= ''
-        binding.aux.translate ??= ''
-        binding.aux.otherAx ??= ''
-        return binding
+  function ensureDefaultBinding(): ModelBindingSet {
+    DBState.db.defaultModelBinding ??= emptyModelBinding()
+    const binding = DBState.db.defaultModelBinding
+    binding.main ??= ''
+    binding.sub ??= ''
+    binding.separateAux ??= false
+    binding.aux ??= { memory: '', translate: '', otherAx: '' }
+    binding.aux.memory ??= ''
+    binding.aux.translate ??= ''
+    binding.aux.otherAx ??= ''
+    return binding
+  }
+  const defaultBinding = ensureDefaultBinding()
+
+  async function overwriteChatBindings(scope: 'main' | 'sub') {
+    if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return
+    const source = $state.snapshot(ensureDefaultBinding())
+    let count = 0
+    try {
+      await overwriteModelBindings(DBState.db.characters, scope, source, (done, total) => {
+        count = done
+        alertProgress(
+          `${language.modelPresetOverwriteProgress} ${done}/${total}`,
+          total > 0 ? (done / total) * 100 : 100,
+        )
+      })
+      notifySuccess(language.modelPresetOverwriteSuccess.replace('{count}', String(count)))
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      if (count > 0) void requestImmediateSave()
+      alertClear()
     }
-
-    const defaultBinding = ensureDefaultBinding()
-    const separateAuxItems = [
-        {
-            id: 'modelPreset.defaultBinding.separateAux',
-            type: 'check' as const,
-            labelKey: 'seperateModelsForAxModels',
-            helpKey: 'modelPresetGlobalAuxBindingHelp' as const,
-            bindPath: 'separateAux',
-        },
-    ]
-
-    async function overwriteChatBindings(scope: 'main' | 'sub') {
-        if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return
-
-        const source = $state.snapshot(ensureDefaultBinding())
-        let count = 0
-        try {
-            await overwriteModelBindings(DBState.db.characters, scope, source, (done, total) => {
-                count = done
-                alertProgress(
-                    `${language.modelPresetOverwriteProgress} ${done}/${total}`,
-                    total > 0 ? (done / total) * 100 : 100,
-                )
-            })
-            notifySuccess(language.modelPresetOverwriteSuccess.replace('{count}', String(count)))
-        } catch (error) {
-            notifyError(error)
-        } finally {
-            if (count > 0) void requestImmediateSave()
-            alertClear()
-        }
-    }
+  }
 </script>
 
-<SettingLayout variant="section" title={language.modelPresetGroupRegistry} first>
-    <SettingRenderer items={modelPresetRegistryOptionsItems} layout="row" />
-</SettingLayout>
-
-<SettingLayout variant="section" title={language.modelPresetBindingGroup}>
-    <div class="flex items-center justify-between gap-3 py-3">
-        <div class="flex flex-col gap-0.5 min-w-0">
-            <span class="text-sm text-maintext">{language.modelPresetGlobalBinding}</span>
-            <span class="text-xs text-subtext">{language.help.modelPresetGlobalBindingHelp}</span>
-        </div>
-        <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.main} />
-    </div>
-    <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-        <div class="flex flex-col gap-0.5 min-w-0">
-            <span class="text-sm text-maintext">{language.modelPresetGlobalSubBinding}</span>
-            <span class="text-xs text-subtext">{language.help.modelPresetGlobalSubBindingHelp}</span>
-        </div>
-        <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.sub} />
-    </div>
-    <SettingRenderer items={separateAuxItems} target={defaultBinding} layout="row" hideFirstDivider={false} />
-    {#if defaultBinding.separateAux}
-        {#each [{ label: language.axModelMemory, key: 'memory' as const }, { label: language.axModelTranslate, key: 'translate' as const }, { label: language.axModelOther, key: 'otherAx' as const }] as aux (aux.key)}
-            <div class="flex items-center justify-between gap-3 py-3 pl-4 border-t border-darkborderc">
-                <span class="text-sm text-maintext">{aux.label}</span>
-                <ModelPresetList compact blankable bind:value={defaultBinding.aux[aux.key]} />
-            </div>
-        {/each}
+<SettingSections tab={settingsPages.modelPreset.tabs[2]}>
+  {#snippet control(id)}
+    {#if id === 'modelPreset.binding.main'}
+      <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.main} />
+    {:else if id === 'modelPreset.binding.sub'}
+      <ModelPresetList compact warnIfEmpty bind:value={defaultBinding.sub} />
+    {:else if id === 'modelPreset.binding.overwrite'}
+      <div class="flex items-center gap-2 flex-wrap justify-end">
+        <Button variant="outline" size="sm" onclick={() => overwriteChatBindings('main')}>{language.model}</Button>
+        <Button variant="outline" size="sm" onclick={() => overwriteChatBindings('sub')}>{language.submodel}</Button>
+      </div>
+    {:else}
+      {@const aux = id.slice('modelPreset.binding.'.length) as keyof typeof defaultBinding.aux}
+      <ModelPresetList compact blankable bind:value={defaultBinding.aux[aux]} />
     {/if}
-
-    <SettingLayout
-        variant="row"
-        title={language.modelPresetOverwriteTitle}
-        description={language.help.modelPresetOverwriteDesc}
-        actions={[
-            { label: language.model, onclick: () => overwriteChatBindings('main') },
-            { label: language.submodel, onclick: () => overwriteChatBindings('sub') },
-        ]}
-    />
-</SettingLayout>
-
-<SettingLayout variant="section" title={language.modelPresetGroupOther}>
-    <SettingRenderer items={modelPresetOtherOptionsItems} layout="row" />
-</SettingLayout>
+  {/snippet}
+</SettingSections>

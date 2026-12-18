@@ -6,15 +6,14 @@ import { localFontsPlugin } from './vite.localFonts.ts'
 import { resolve } from 'node:path'
 import { tokenizerAssetMiddleware } from './server/tokenizerAssets.js'
 
-const browserCompatibleNodeImporters = [
-  '/node_modules/@browsermt/bergamot-translator/',
-  '/node_modules/wasmoon/',
-]
+const browserCompatibleNodeImporters = ['/node_modules/@browsermt/bergamot-translator/', '/node_modules/wasmoon/']
 
 function isExpectedBrowserExternalization(warning: { message: string }) {
   const message = warning.message.replaceAll('\\', '/')
-  return message.includes('has been externalized for browser compatibility')
-    && browserCompatibleNodeImporters.some(importer => message.includes(importer))
+  return (
+    message.includes('has been externalized for browser compatibility') &&
+    browserCompatibleNodeImporters.some(importer => message.includes(importer))
+  )
 }
 
 const rolldownOptions = {

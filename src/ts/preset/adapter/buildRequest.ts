@@ -4,196 +4,174 @@ import { applyAdditionalParameters, parseAdditionalParametersText } from '../run
 import { appendQuery, applyAuth } from './auth.ts'
 import { buildCloudflareAiEndpointUrl, CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID } from './cloudflareEndpoint.ts'
 import {
-    BEDROCK_CUSTOM_PATH_REGION,
-    buildBedrockConverseEndpointUrl,
-    buildBedrockMantleEndpointUrl,
+  BEDROCK_CUSTOM_PATH_REGION,
+  buildBedrockConverseEndpointUrl,
+  buildBedrockMantleEndpointUrl,
 } from './bedrockEndpoint.ts'
 import { ModelPresetAdapterError } from './error.ts'
 import type { AdapterPreparedRequest, AdapterRequestContext } from './types.ts'
 import { applyCustomRequestValues, resolvePresetAuth } from './customPreset.ts'
 import {
-    buildVertexGeminiEndpointUrl,
-    buildVertexOpenAIEndpointUrl,
-    resolveVertexProject,
-    VERTEX_CUSTOM_PATH_LOCATION,
-    type VertexEndpointInput,
+  buildVertexGeminiEndpointUrl,
+  buildVertexOpenAIEndpointUrl,
+  resolveVertexProject,
+  VERTEX_CUSTOM_PATH_LOCATION,
+  type VertexEndpointInput,
 } from './vertexEndpoint.ts'
-
 const VERTEX_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Request-Type'
 const VERTEX_SHARED_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Shared-Request-Type'
 
 // Refreshed profiles remove Budget, but saved presets may retain it.
 const RETIRED_BUDGET_MESSAGE =
-    'Reasoning Effort "Budget" is no longer supported. ' +
-    'Choose another Reasoning Effort, or set a thinking budget in Additional Parameters, ' +
-    'e.g. thinking=json::{"type":"enabled","budget_tokens":4096} for Claude or ' +
-    'generationConfig.thinkingConfig.thinkingBudget=json::4096 for Gemini.'
+  'Reasoning Effort "Budget" is no longer supported. ' +
+  'Choose another Reasoning Effort, or set a thinking budget in Additional Parameters, ' +
+  'e.g. thinking=json::{"type":"enabled","budget_tokens":4096} for Claude or ' +
+  'generationConfig.thinkingConfig.thinkingBudget=json::4096 for Gemini.'
 
 export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPreparedRequest {
-    const snapshot = ctx.preset.profileSnapshot
-    const baseUrl = resolveEndpointUrl(snapshot, ctx.preset.userValues, ctx.serviceAccountJson)
+  const snapshot = ctx.preset.profileSnapshot
+  const baseUrl = resolveEndpointUrl(snapshot, ctx.preset.userValues, ctx.serviceAccountJson)
+  const body: Record<string, unknown> = structuredClone({
+    ...(snapshot.defaults ?? {}),
+    ...(snapshot.bodyTemplate ?? {}),
+  })
+  const headers: Record<string, string> = { ...(snapshot.headerTemplate ?? {}) }
+  const queryAdditions: Array<[string, string]> = []
+  for (const field of snapshot.schema) {
+    if (!field.mapsTo) continue
+    const effective = getEffectivePresetValue(ctx.preset, field.key)
+    // Providers may reject cleared fields sent as ''.
+    if (effective === undefined || effective === '') continue
+    if (field.semantic === 'reasoningEffort' && effective === 'budget') {
+      throw new ModelPresetAdapterError('invalid-request', RETIRED_BUDGET_MESSAGE)
+    }
+    switch (field.mapsTo.target) {
+      case 'body':
+        setNested(body, field.mapsTo.path, effective)
+        break
+      case 'header':
+        headers[field.mapsTo.path] = String(effective)
+        break
+      case 'query':
+        queryAdditions.push([field.mapsTo.path, String(effective)])
+        break
+      case 'auth':
+      case 'custom':
+        break
+    }
+  }
 
-    const body: Record<string, unknown> = structuredClone({
-        ...(snapshot.defaults ?? {}),
-        ...(snapshot.bodyTemplate ?? {}),
-    })
-    const headers: Record<string, string> = { ...(snapshot.headerTemplate ?? {}) }
-    const queryAdditions: Array<[string, string]> = []
-
-    for (const field of snapshot.schema) {
-        if (!field.mapsTo) continue
-        const effective = getEffectivePresetValue(ctx.preset, field.key)
-        // Providers may reject cleared fields sent as ''.
-        if (effective === undefined || effective === '') continue
-        if (field.semantic === 'reasoningEffort' && effective === 'budget') {
-            throw new ModelPresetAdapterError('invalid-request', RETIRED_BUDGET_MESSAGE, {
-                retryable: false,
-                fallbackEligible: false,
-            })
-        }
-        switch (field.mapsTo.target) {
-            case 'body':
-                setNested(body, field.mapsTo.path, effective)
-                break
-            case 'header':
-                headers[field.mapsTo.path] = String(effective)
-                break
-            case 'query':
-                queryAdditions.push([field.mapsTo.path, String(effective)])
-                break
-            case 'auth':
-            case 'custom':
-                break
-        }
-    }
-
-    // Vertex routing requires the companion request-type header for shared tiers.
-    if (snapshot.endpoint.kind === 'vertex-gemini' && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]) {
-        headers[VERTEX_REQUEST_TYPE_HEADER] = 'shared'
-    }
-
-    if (ctx.generatedBodyDefaults) {
-        Object.assign(body, structuredClone(ctx.generatedBodyDefaults))
-    }
-    if (ctx.preset.customBody) {
-        Object.assign(body, structuredClone(ctx.preset.customBody))
-    }
-    if (ctx.preset.customHeaders) {
-        Object.assign(headers, ctx.preset.customHeaders)
-    }
-    applyCustomRequestValues(ctx.preset, body, headers)
-    // User overrides follow customBody but cannot override auth headers.
-    const additionalText = ctx.preset.additionalParamsText
-    if (typeof additionalText === 'string' && additionalText.trim().length > 0) {
-        applyAdditionalParameters(body, headers, parseAdditionalParametersText(additionalText))
-    }
-
-    let url = baseUrl
-    for (const [k, v] of queryAdditions) {
-        url = appendQuery(url, k, v)
-    }
-
-    const prepared: AdapterPreparedRequest = {
-        method: 'POST',
-        url,
-        headers,
-        body,
-    }
-    return applyAuth(prepared, resolvePresetAuth(ctx.preset), ctx.credential)
+  // Vertex routing requires the companion request-type header for shared tiers.
+  if (snapshot.endpoint.kind === 'vertex-gemini' && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]) {
+    headers[VERTEX_REQUEST_TYPE_HEADER] = 'shared'
+  }
+  if (ctx.generatedBodyDefaults) Object.assign(body, structuredClone(ctx.generatedBodyDefaults))
+  if (ctx.preset.customBody) Object.assign(body, structuredClone(ctx.preset.customBody))
+  if (ctx.preset.customHeaders) Object.assign(headers, ctx.preset.customHeaders)
+  applyCustomRequestValues(ctx.preset, body, headers)
+  // User overrides follow customBody but cannot override auth headers.
+  const additionalText = ctx.preset.additionalParamsText
+  if (typeof additionalText === 'string' && additionalText.trim().length > 0) {
+    applyAdditionalParameters(body, headers, parseAdditionalParametersText(additionalText))
+  }
+  let url = baseUrl
+  for (const [k, v] of queryAdditions) {
+    url = appendQuery(url, k, v)
+  }
+  const prepared: AdapterPreparedRequest = {
+    method: 'POST',
+    url,
+    headers,
+    body,
+  }
+  return applyAuth(prepared, resolvePresetAuth(ctx.preset), ctx.credential)
 }
 
 export function resolveEndpointUrl(
-    snapshot: ResolvedModelProfileSnapshot,
-    userValues: Record<string, unknown>,
-    serviceAccountJson?: string,
+  snapshot: ResolvedModelProfileSnapshot,
+  userValues: Record<string, unknown>,
+  serviceAccountJson?: string,
 ): string {
-    // Vertex assembles URLs for blank overrides; custom endpoints have no fallback.
-    const overrideOptional = snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
-    const override = pickEndpointOverride(snapshot, userValues)
-    if (override !== undefined && !(overrideOptional && override.trim().length === 0)) {
-        if (override.length === 0) {
-            throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL override is empty', { retryable: false })
-        }
-        return override
+  // Vertex assembles URLs for blank overrides; custom endpoints have no fallback.
+  const overrideOptional = snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
+  const override = pickEndpointOverride(snapshot, userValues)
+  if (override !== undefined && !(overrideOptional && override.trim().length === 0)) {
+    if (override.length === 0) throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL override is empty')
+    return override
+  }
+  if (snapshot.endpoint.kind === 'static') {
+    if (!snapshot.endpoint.url) {
+      throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL is missing in profile snapshot')
     }
-    if (snapshot.endpoint.kind === 'static') {
-        if (!snapshot.endpoint.url) {
-            throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL is missing in profile snapshot', {
-                retryable: false,
-            })
-        }
-        return snapshot.endpoint.url
-    }
-    if (snapshot.endpoint.kind === 'cloudflare-ai') {
-        return buildCloudflareAiEndpointUrl(
-            pickCustomString(snapshot, userValues, CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID),
-            snapshot.endpoint.path,
-        )
-    }
-    if (snapshot.endpoint.kind === 'amazon-bedrock') {
-        return buildBedrockConverseEndpointUrl(
-            pickCustomString(snapshot, userValues, BEDROCK_CUSTOM_PATH_REGION),
-            snapshot.modelId,
-        )
-    }
-    if (snapshot.endpoint.kind === 'amazon-bedrock-mantle') {
-        return buildBedrockMantleEndpointUrl(
-            pickCustomString(snapshot, userValues, BEDROCK_CUSTOM_PATH_REGION),
-            snapshot.endpoint.path,
-        )
-    }
-    if (snapshot.endpoint.kind === 'vertex-openai') {
-        return buildVertexOpenAIEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
-    }
-    if (snapshot.endpoint.kind === 'vertex-gemini') {
-        return buildVertexGeminiEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
-    }
-    throw new ModelPresetAdapterError(
-        'unsupported',
-        `Endpoint kind '${snapshot.endpoint.kind}' is not supported by the shared request builder yet`,
-        { retryable: false },
+    return snapshot.endpoint.url
+  }
+  if (snapshot.endpoint.kind === 'cloudflare-ai') {
+    return buildCloudflareAiEndpointUrl(
+      pickCustomString(snapshot, userValues, CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID),
+      snapshot.endpoint.path,
     )
+  }
+  if (snapshot.endpoint.kind === 'amazon-bedrock') {
+    return buildBedrockConverseEndpointUrl(
+      pickCustomString(snapshot, userValues, BEDROCK_CUSTOM_PATH_REGION),
+      snapshot.modelId,
+    )
+  }
+  if (snapshot.endpoint.kind === 'amazon-bedrock-mantle') {
+    return buildBedrockMantleEndpointUrl(
+      pickCustomString(snapshot, userValues, BEDROCK_CUSTOM_PATH_REGION),
+      snapshot.endpoint.path,
+    )
+  }
+  if (snapshot.endpoint.kind === 'vertex-openai') {
+    return buildVertexOpenAIEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
+  }
+  if (snapshot.endpoint.kind === 'vertex-gemini') {
+    return buildVertexGeminiEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
+  }
+  throw new ModelPresetAdapterError(
+    'unsupported',
+    `Endpoint kind '${snapshot.endpoint.kind}' is not supported by the shared request builder yet`,
+  )
 }
 
 // The project comes only from the selected credential; location is a setting.
 function resolveVertexEndpointInput(
-    snapshot: ResolvedModelProfileSnapshot,
-    userValues: Record<string, unknown>,
-    credentialServiceAccountJson?: string,
+  snapshot: ResolvedModelProfileSnapshot,
+  userValues: Record<string, unknown>,
+  credentialServiceAccountJson?: string,
 ): VertexEndpointInput {
-    const rawLocation = pickCustomString(snapshot, userValues, VERTEX_CUSTOM_PATH_LOCATION)
-    const location = typeof rawLocation === 'string' && rawLocation.trim().length > 0 ? rawLocation : 'global'
-    const project = resolveVertexProject(credentialServiceAccountJson)
-    return { project, location }
+  const rawLocation = pickCustomString(snapshot, userValues, VERTEX_CUSTOM_PATH_LOCATION)
+  const location = typeof rawLocation === 'string' && rawLocation.trim().length > 0 ? rawLocation : 'global'
+  const project = resolveVertexProject(credentialServiceAccountJson)
+  return { project, location }
 }
 
 function pickEndpointOverride(
-    snapshot: ResolvedModelProfileSnapshot,
-    userValues: Record<string, unknown>,
+  snapshot: ResolvedModelProfileSnapshot,
+  userValues: Record<string, unknown>,
 ): string | undefined {
-    return pickCustomString(snapshot, userValues, 'endpointUrl')
+  return pickCustomString(snapshot, userValues, 'endpointUrl')
 }
 
 function pickCustomString(
-    snapshot: ResolvedModelProfileSnapshot,
-    userValues: Record<string, unknown>,
-    path: string,
+  snapshot: ResolvedModelProfileSnapshot,
+  userValues: Record<string, unknown>,
+  path: string,
 ): string | undefined {
-    const value = getEffectiveMappedValue({ profileSnapshot: snapshot, userValues }, 'custom', path)
-    return typeof value === 'string' ? value : undefined
+  const value = getEffectiveMappedValue({ profileSnapshot: snapshot, userValues }, 'custom', path)
+  return typeof value === 'string' ? value : undefined
 }
 
 function setNested(obj: Record<string, unknown>, path: string, value: unknown): void {
-    if (path.length === 0) return
-    const parts = path.split('.')
-    let cur: Record<string, unknown> = obj
-    for (let i = 0; i < parts.length - 1; i++) {
-        const part = parts[i]
-        const next = cur[part]
-        if (typeof next !== 'object' || next === null || Array.isArray(next)) {
-            cur[part] = {}
-        }
-        cur = cur[part] as Record<string, unknown>
-    }
-    cur[parts[parts.length - 1]] = value
+  if (path.length === 0) return
+  const parts = path.split('.')
+  let cur: Record<string, unknown> = obj
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i]
+    const next = cur[part]
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) cur[part] = {}
+    cur = cur[part] as Record<string, unknown>
+  }
+  cur[parts[parts.length - 1]] = value
 }

@@ -7,13 +7,13 @@ import { getModuleLorebooks, getModules } from '../process/modules'
 import { getGenerationModelMetadata, getGenerationModelString } from '../process/models/modelString'
 import { registerCBSMatchers, type RegisterCallback } from '../cbs'
 import {
-    dateTimeFormat,
-    makeArray,
-    parseArray,
-    parseCbs,
-    parseDict,
-    type CbsParserArg,
-    type CbsParserEnv,
+  dateTimeFormat,
+  makeArray,
+  parseArray,
+  parseCbs,
+  parseDict,
+  type CbsParserArg,
+  type CbsParserEnv,
 } from './cbsCore'
 import { getChatPage } from '../storage/chatSelection.svelte'
 
@@ -21,47 +21,47 @@ let matcherInitialized = false
 const matcherMap = new Map<string, RegisterCallback>()
 
 function initMatcher() {
-    if (matcherInitialized) return
-    registerCBSMatchers(matcherMap, {
-        getDatabase,
-        getChatPage,
-        getUserName,
-        getTriggerId: () => triggerRuntime.currentTriggerId,
-        getPersonaPrompt,
-        risuChatParser,
-        makeArray,
-        structuredClone,
-        parseArray,
-        parseDict,
-        getChatVar,
-        setChatVar,
-        getGlobalChatVar,
-        calcString,
-        dateTimeFormat,
-        getModules,
-        getModuleLorebooks,
-        pickHashRand,
-        getSelectedCharID: () => selIdState.selId,
-        getGenerationModelString,
-        getGenerationModelMetadata,
-        callInternalFunction: () => '',
-        isNodeServer: true,
-        isMobile: false,
-        pocketKeiVer,
-    })
-    matcherInitialized = true
+  if (matcherInitialized) return
+  registerCBSMatchers(matcherMap, {
+    getDatabase,
+    getChatPage,
+    getUserName,
+    getTriggerId: () => triggerRuntime.currentTriggerId,
+    getPersonaPrompt,
+    risuChatParser,
+    makeArray,
+    structuredClone,
+    parseArray,
+    parseDict,
+    getChatVar,
+    setChatVar,
+    getGlobalChatVar,
+    calcString,
+    dateTimeFormat,
+    getModules,
+    getModuleLorebooks,
+    pickHashRand,
+    getSelectedCharID: () => selIdState.selId,
+    getGenerationModelString,
+    getGenerationModelMetadata,
+    callInternalFunction: () => '',
+    isNodeServer: true,
+    isMobile: false,
+    pocketKeiVer,
+  })
+  matcherInitialized = true
 }
 
 const browserCbsEnv: CbsParserEnv = {
-    matchers: matcherMap,
-    ensureMatchers: initMatcher,
-    calcString,
-    getChatVar,
-    getGlobalChatVar,
-    getDatabase: () => DBState.db,
-    getSelectedCharacter: db => db.characters[selIdState.selId],
+  matchers: matcherMap,
+  ensureMatchers: initMatcher,
+  calcString,
+  getChatVar,
+  getGlobalChatVar,
+  getDatabase: () => DBState.db,
+  getSelectedCharacter: db => db.characters[selIdState.selId],
 }
 
 export function risuChatParser(da: string, arg: CbsParserArg = {}): string {
-    return parseCbs(da, arg, browserCbsEnv)
+  return parseCbs(da, arg, browserCbsEnv)
 }

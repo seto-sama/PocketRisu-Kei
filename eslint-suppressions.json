@@ -206,16 +206,6 @@
       "count": 1
     }
   },
-  "src/lib/Setting/Wrappers/SettingLayout.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/Setting/Wrappers/SettingSelect.svelte": {
-    "svelte/require-each-key": {
-      "count": 2
-    }
-  },
   "src/lib/Setting/listedHypaV3Preset.svelte": {
     "svelte/require-each-key": {
       "count": 1
@@ -238,7 +228,7 @@
   },
   "src/lib/SideBars/LoreBook/LoreBookList.svelte": {
     "svelte/require-each-key": {
-      "count": 3
+      "count": 1
     }
   },
   "src/lib/SideBars/OnboardingEditor.svelte": {
@@ -391,11 +381,6 @@
       "count": 1
     }
   },
-  "src/lib/_dev/DevPanel.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/ts/bookmarks/bookmarkService.svelte.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -428,10 +413,7 @@
   },
   "src/ts/gui/deepTouch.svelte.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "no-self-assign": {
-      "count": 1
+      "count": 2
     }
   },
   "src/ts/interchangeability.test.ts": {
@@ -456,7 +438,7 @@
   },
   "src/ts/plugins/apiV3/lifecycle.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 15
+      "count": 11
     }
   },
   "src/ts/plugins/apiV3/risuai.d.ts": {
@@ -474,12 +456,12 @@
   },
   "src/ts/preset/apiKeyPool.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "src/ts/preset/transfer.svelte.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 6
     }
   },
   "src/ts/preset/undo.test.ts": {
@@ -529,12 +511,7 @@
   },
   "src/ts/process/revenant/chatGeneration.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/ts/process/revenant/jobStatus.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 3
     }
   },
   "src/ts/process/scriptings.test.ts": {
@@ -549,7 +526,7 @@
   },
   "src/ts/settingsUndo.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     }
   },
   "src/ts/storage/botPresetId.test.ts": {

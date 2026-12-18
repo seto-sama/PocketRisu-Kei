@@ -8,122 +8,122 @@
 
 /* Apply hover utilities to keyboard focus as well as pointer hover. */
 @custom-variant hover {
-    &:focus-visible {
-        @slot;
-    }
+  &:focus-visible {
+    @slot;
+  }
 
-    @media (hover: hover) {
-        &:hover {
-            @slot;
-        }
+  @media (hover: hover) {
+    &:hover {
+      @slot;
     }
+  }
 }
 
 @utility duration-* {
-    --tw-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
-    transition-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
+  --tw-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
+  transition-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
 }
 
 @theme static {
-    --breakpoint-md: 48rem;
-    --breakpoint-lg: 64rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
 }
 
 @theme {
-    --default-transition-duration: var(--risu-duration-fast);
-    --color-lightbg: var(--risu-theme-lightbg);
-    --color-darkbg: var(--risu-theme-darkbg);
-    --color-lightborderc: var(--risu-theme-lightborderc);
-    --color-selected: var(--risu-theme-selected);
-    --color-danger: var(--risu-theme-danger);
-    --color-maintext: var(--risu-theme-maintext);
-    --color-subtext: var(--risu-theme-subtext);
-    --color-themewhite: var(--risu-theme-white);
-    --color-themeblack: var(--risu-theme-black);
-    --color-on-primary: var(--risu-theme-on-primary);
-    --color-darkborderc: var(--risu-theme-darkborderc);
-    --color-button: var(--risu-theme-button);
+  --default-transition-duration: var(--risu-duration-fast);
+  --color-lightbg: var(--risu-theme-lightbg);
+  --color-darkbg: var(--risu-theme-darkbg);
+  --color-lightborderc: var(--risu-theme-lightborderc);
+  --color-selected: var(--risu-theme-selected);
+  --color-danger: var(--risu-theme-danger);
+  --color-maintext: var(--risu-theme-maintext);
+  --color-subtext: var(--risu-theme-subtext);
+  --color-themewhite: var(--risu-theme-white);
+  --color-themeblack: var(--risu-theme-black);
+  --color-on-primary: var(--risu-theme-on-primary);
+  --color-darkborderc: var(--risu-theme-darkborderc);
+  --color-button: var(--risu-theme-button);
 
-    /* Legacy utility aliases for plugins and custom markup. */
-    --color-bgcolor: var(--risu-theme-lightbg);
-    --color-borderc: var(--risu-theme-lightborderc);
-    --color-darkbutton: var(--risu-theme-button);
-    --color-textcolor: var(--risu-theme-maintext);
-    --color-textcolor2: var(--risu-theme-subtext);
-    --color-draculared: var(--risu-theme-danger);
-    --color-success: var(--risu-theme-success);
-    --color-primary: var(--risu-theme-primary);
-    --color-warning: var(--risu-theme-warning);
-    --color-scoped: var(--risu-theme-scoped);
-    --color-highlight: var(--risu-theme-highlight);
-    --color-accent: var(--risu-theme-accent);
+  /* Legacy utility aliases for plugins and custom markup. */
+  --color-bgcolor: var(--risu-theme-lightbg);
+  --color-borderc: var(--risu-theme-lightborderc);
+  --color-darkbutton: var(--risu-theme-button);
+  --color-textcolor: var(--risu-theme-maintext);
+  --color-textcolor2: var(--risu-theme-subtext);
+  --color-draculared: var(--risu-theme-danger);
+  --color-success: var(--risu-theme-success);
+  --color-primary: var(--risu-theme-primary);
+  --color-warning: var(--risu-theme-warning);
+  --color-scoped: var(--risu-theme-scoped);
+  --color-highlight: var(--risu-theme-highlight);
+  --color-accent: var(--risu-theme-accent);
 
-    /* Keep palette order aligned with the theme editor. */
-    --color-palette-1: var(--risu-theme-danger);
-    --color-palette-2: var(--risu-theme-highlight);
-    --color-palette-3: var(--risu-theme-warning);
-    --color-palette-4: var(--risu-theme-success);
-    --color-palette-5: var(--risu-theme-primary);
-    --color-palette-6: var(--risu-theme-accent);
-    --color-palette-7: var(--risu-theme-scoped);
-    --color-palette-8: var(--risu-theme-lightborderc);
-    --color-palette-9: var(--risu-theme-darkborderc);
+  /* Keep palette order aligned with the theme editor. */
+  --color-palette-1: var(--risu-theme-danger);
+  --color-palette-2: var(--risu-theme-highlight);
+  --color-palette-3: var(--risu-theme-warning);
+  --color-palette-4: var(--risu-theme-success);
+  --color-palette-5: var(--risu-theme-primary);
+  --color-palette-6: var(--risu-theme-accent);
+  --color-palette-7: var(--risu-theme-scoped);
+  --color-palette-8: var(--risu-theme-lightborderc);
+  --color-palette-9: var(--risu-theme-darkborderc);
 
-    --color-syntax-comment: var(--risu-theme-subtext);
-    --color-syntax-type: var(--risu-theme-primary);
-    --color-syntax-keyword: var(--risu-theme-accent);
-    --color-syntax-variable: var(--risu-theme-highlight);
-    --color-syntax-literal: var(--risu-theme-scoped);
+  --color-syntax-comment: var(--risu-theme-subtext);
+  --color-syntax-type: var(--risu-theme-primary);
+  --color-syntax-keyword: var(--risu-theme-accent);
+  --color-syntax-variable: var(--risu-theme-highlight);
+  --color-syntax-literal: var(--risu-theme-scoped);
 
-    --min-width-2: 0.5rem;
-    --min-width-5: 1.25rem;
-    --min-width-6: 1.5rem;
-    --min-width-8: 2rem;
-    --min-width-12: 3rem;
-    --min-width-14: 3.5rem;
-    --min-width-20: 5rem;
-    --min-width-96: 24rem;
-    --min-width-110: 28rem;
-    --min-width-124: 32rem;
-    --min-width-138: 36rem;
-    --min-width-half: 50%;
+  --min-width-2: 0.5rem;
+  --min-width-5: 1.25rem;
+  --min-width-6: 1.5rem;
+  --min-width-8: 2rem;
+  --min-width-12: 3rem;
+  --min-width-14: 3.5rem;
+  --min-width-20: 5rem;
+  --min-width-96: 24rem;
+  --min-width-110: 28rem;
+  --min-width-124: 32rem;
+  --min-width-138: 36rem;
+  --min-width-half: 50%;
 
-    --container-14: 3.5rem;
-    --container-24: 6rem;
-    --container-36: 9rem;
-    --container-half: 50%;
-    --container-80p: 80%;
-    --container-80vw: 80vw;
-    --container-100vw: 100vw;
+  --container-14: 3.5rem;
+  --container-24: 6rem;
+  --container-36: 9rem;
+  --container-half: 50%;
+  --container-80p: 80%;
+  --container-80vw: 80vw;
+  --container-100vw: 100vw;
 
-    --border-width-1: 1px;
+  --border-width-1: 1px;
 
-    --width-110: 28rem;
-    --width-124: 32rem;
-    --width-138: 36rem;
-    --width-2xl: 48rem;
-    --width-3xl: 72rem;
-    --width-4xl: var(--container-4xl);
-    --width-7xl: 1280px;
+  --width-110: 28rem;
+  --width-124: 32rem;
+  --width-138: 36rem;
+  --width-2xl: 48rem;
+  --width-3xl: 72rem;
+  --width-4xl: var(--container-4xl);
+  --width-7xl: 1280px;
 
-    --min-height-2: 0.5rem;
-    --min-height-4: 0.75rem;
-    --min-height-5: 1.25rem;
-    --min-height-8: 2rem;
-    --min-height-14: 3.5rem;
-    --min-height-20: 5rem;
-    --min-height-32: 9rem;
-    --min-height-96: 24rem;
-    --min-height-110: 28rem;
-    --min-height-124: 32rem;
-    --min-height-138: 36rem;
+  --min-height-2: 0.5rem;
+  --min-height-4: 0.75rem;
+  --min-height-5: 1.25rem;
+  --min-height-8: 2rem;
+  --min-height-14: 3.5rem;
+  --min-height-20: 5rem;
+  --min-height-32: 9rem;
+  --min-height-96: 24rem;
+  --min-height-110: 28rem;
+  --min-height-124: 32rem;
+  --min-height-138: 36rem;
 
-    --height-96: 24rem;
-    --height-110: 28rem;
-    --height-124: 32rem;
-    --height-138: 36rem;
+  --height-96: 24rem;
+  --height-110: 28rem;
+  --height-124: 32rem;
+  --height-138: 36rem;
 
-    --default-ring-color: var(--color-lightborderc);
+  --default-ring-color: var(--color-lightborderc);
 }
 
 /*
@@ -131,68 +131,68 @@
   static overlay value is only a fallback for layout-scoped UI.
 */
 :root {
-    --risu-z-step: 10;
-    --risu-z-sticky: var(--risu-z-step);
-    --risu-z-composer: calc(var(--risu-z-sticky) + var(--risu-z-step));
-    --risu-z-chrome: calc(var(--risu-z-composer) + var(--risu-z-step));
-    --risu-z-overlay: calc(var(--risu-z-chrome) + var(--risu-z-step));
-    --risu-z-blocking: calc(var(--risu-z-overlay) + var(--risu-z-step));
+  --risu-z-step: 10;
+  --risu-z-sticky: var(--risu-z-step);
+  --risu-z-composer: calc(var(--risu-z-sticky) + var(--risu-z-step));
+  --risu-z-chrome: calc(var(--risu-z-composer) + var(--risu-z-step));
+  --risu-z-overlay: calc(var(--risu-z-chrome) + var(--risu-z-step));
+  --risu-z-blocking: calc(var(--risu-z-overlay) + var(--risu-z-step));
 
-    --risu-z-local-content: 0;
-    --risu-z-local-focus: 1;
-    --risu-z-local-control: var(--risu-z-step);
-    --risu-z-local-popover: calc(var(--risu-z-local-control) + var(--risu-z-step));
+  --risu-z-local-content: 0;
+  --risu-z-local-focus: 1;
+  --risu-z-local-control: var(--risu-z-step);
+  --risu-z-local-popover: calc(var(--risu-z-local-control) + var(--risu-z-step));
 }
 
 :root {
-    --risu-control-width: min(12rem, 40vw);
+  --risu-control-width: min(12rem, 40vw);
 }
 
 @utility risu-layer-sticky {
-    z-index: var(--risu-z-sticky);
+  z-index: var(--risu-z-sticky);
 }
 
 @utility risu-layer-composer {
-    z-index: var(--risu-z-composer);
+  z-index: var(--risu-z-composer);
 }
 
 @utility risu-layer-chrome {
-    z-index: var(--risu-z-chrome);
+  z-index: var(--risu-z-chrome);
 }
 
 @utility risu-layer-overlay {
-    z-index: var(--risu-overlay-z, var(--risu-z-overlay));
+  z-index: var(--risu-overlay-z, var(--risu-z-overlay));
 }
 
 @utility risu-layer-blocking {
-    z-index: var(--risu-z-blocking);
+  z-index: var(--risu-z-blocking);
 }
 
 @utility risu-local-stack {
-    isolation: isolate;
-    z-index: var(--risu-z-local-content);
+  isolation: isolate;
+  z-index: var(--risu-z-local-content);
 }
 
 @utility risu-local-stack-focus {
-    &:focus-within {
-        z-index: var(--risu-z-local-focus);
-    }
+  &:focus-within {
+    z-index: var(--risu-z-local-focus);
+  }
 }
 
 @utility risu-layer-local-content {
-    z-index: var(--risu-z-local-content);
+  z-index: var(--risu-z-local-content);
 }
 
 @utility risu-layer-local-focus {
-    z-index: var(--risu-z-local-focus);
+  z-index: var(--risu-z-local-focus);
 }
 
 @utility risu-layer-local-control {
-    z-index: var(--risu-z-local-control);
+  z-index: var(--risu-z-local-control);
 }
 
 @utility risu-layer-local-popover {
-    z-index: var(--risu-z-local-popover);
+  z-index: var(--risu-z-local-popover);
 }
 
 /*
@@ -201,767 +201,812 @@
   already turned into tags and would otherwise break twice.
 */
 @utility risu-plain-text {
-    white-space: pre-line;
+  white-space: pre-line;
 }
 
 @utility risu-rich-text {
-    white-space: normal;
+  white-space: normal;
 }
 
 @utility risu-interactive-accent {
-    @apply hover:text-primary;
+  @apply hover:text-primary;
 }
 
 @utility risu-interactive-foreground {
-    @apply hover:text-maintext;
+  @apply hover:text-maintext;
 }
 
 @utility risu-interactive-danger {
-    @apply hover:text-danger;
+  @apply hover:text-danger;
 }
 
 /* The flat gradient overlays component backgrounds without a positioned pseudo-element. */
 @utility risu-interactive-surface {
-    @apply bg-linear-to-b from-transparent to-transparent transition-colors;
+  @apply bg-linear-to-b from-transparent to-transparent transition-colors;
 
-    @variant hover {
-        @apply from-selected/30 to-selected/30;
-    }
+  @variant hover {
+    @apply from-selected/30 to-selected/30;
+  }
 
-    /* An inline action taking keyboard focus must still show which row it acts on. */
-    &:has(:focus-visible) {
-        @apply from-selected/30 to-selected/30;
-    }
+  /* An inline action taking keyboard focus must still show which row it acts on. */
+  &:has(:focus-visible) {
+    @apply from-selected/30 to-selected/30;
+  }
 
-    &[data-selected='true'] {
-        @apply from-selected to-selected;
-    }
+  &[data-selected='true'] {
+    @apply from-selected to-selected;
+  }
 }
 
 @utility risu-folder-header {
-    @apply flex min-h-8 min-w-0 items-center rounded-md px-2 py-0.5;
+  @apply flex min-h-8 min-w-0 items-center rounded-md px-2 py-0.5;
 }
 
 @utility risu-list-action-scroll-root {
-    --list-action-bar-footer-offset: -1.5rem;
+  --list-action-bar-footer-offset: -1.5rem;
 }
 
 @utility risu-surface-dark {
-    --risu-surface-background: var(--risu-theme-darkbg);
-    background-color: var(--risu-surface-background);
+  --risu-surface-background: var(--risu-theme-darkbg);
+  background-color: var(--risu-surface-background);
 }
 
 @utility risu-surface-light {
-    --risu-surface-background: var(--risu-theme-lightbg);
-    background-color: var(--risu-surface-background);
+  --risu-surface-background: var(--risu-theme-lightbg);
+  background-color: var(--risu-surface-background);
 }
 
 .risu-folder-section {
-    --risu-folder-color: var(--risu-theme-subtext);
+  --risu-folder-color: var(--risu-theme-subtext);
 }
 
 .risu-folder-icon {
-    color: var(--risu-folder-color);
+  color: var(--risu-folder-color);
 }
 
 .risu-folder-children {
-    --risu-tree-indent: 0.625rem;
-    margin-left: 1rem;
-    padding-left: var(--risu-tree-indent);
-    min-width: 0;
+  --risu-tree-indent: 0.625rem;
+  margin-left: 1rem;
+  padding-left: var(--risu-tree-indent);
+  min-width: 0;
 }
 
 [data-tree-item] {
-    position: relative;
+  position: relative;
 }
 
 /* Use live DOM placement while Sortable moves rows before committing data.
    Drop pads/hidden markers are not tree items; floating drag clones do not
    participate in the tree. Expanded final rows end at their bottom controls. */
 .risu-tree-list > [data-tree-item]:not(.sortable-fallback)::after {
-    content: '';
-    position: absolute;
-    pointer-events: none;
-    left: calc(-1 * var(--risu-tree-indent));
-    top: calc(-1 * var(--risu-tree-gap, 0.25rem) - 2 * var(--risu-tree-item-border, 0px));
-    bottom: 0;
-    width: calc(var(--risu-tree-indent) - 0.25rem);
-    border-left: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: calc(-1 * var(--risu-tree-indent));
+  top: calc(-1 * var(--risu-tree-gap, 0.25rem) - 2 * var(--risu-tree-item-border, 0px));
+  bottom: 0;
+  width: calc(var(--risu-tree-indent) - 0.25rem);
+  border-left: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
 }
 
 .risu-tree-list > :nth-last-child(1 of [data-tree-item]:not(.sortable-fallback))::after {
-    bottom: auto;
-    height: 1.25rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
-    border-bottom-left-radius: 0.4rem;
+  bottom: auto;
+  height: 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
+  border-bottom-left-radius: 0.4rem;
 }
 
 .risu-tree-list > :nth-last-child(1 of [data-tree-item]:not(.sortable-fallback))[data-tree-expanded='true']::after {
-    height: auto;
-    bottom: 1.5rem;
+  height: auto;
+  bottom: 1.5rem;
 }
 
 .risu-tree-list.risu-tree-list-centered > :nth-last-child(1 of [data-tree-item]:not(.sortable-fallback))::after {
-    height: auto;
-    bottom: 50%;
+  height: auto;
+  bottom: 50%;
 }
 
 .risu-completion-list,
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    width: var(--risu-completion-width, var(--risu-dialog-default-body-width));
-    min-width: 0;
-    max-width: var(--risu-dialog-default-body-width);
-    height: auto;
-    padding: 0.25rem;
-    border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 0.375rem;
-    background: var(--risu-theme-darkbg);
-    color: var(--risu-theme-maintext);
-    font-family: var(--risu-font-family);
-    font-size: 0.875rem;
-    white-space: normal;
-    box-shadow:
-        0 10px 15px -3px rgb(0 0 0 / 0.1),
-        0 4px 6px -4px rgb(0 0 0 / 0.1);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: var(--risu-completion-width, var(--risu-dialog-default-body-width));
+  min-width: 0;
+  max-width: var(--risu-dialog-default-body-width);
+  height: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--risu-theme-darkborderc);
+  border-radius: 0.375rem;
+  background: var(--risu-theme-darkbg);
+  color: var(--risu-theme-maintext);
+  font-family: var(--risu-font-family);
+  font-size: 0.875rem;
+  white-space: normal;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
 }
 
 .risu-completion-scroll,
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup > ul {
-    min-height: 0;
-    min-width: 0;
-    max-width: none;
-    height: auto;
-    max-height: 18rem;
-    overflow-y: auto;
-    padding: 0;
-    font-family: inherit;
-    white-space: normal;
-    overscroll-behavior: contain;
+  min-height: 0;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0;
+  font-family: inherit;
+  white-space: normal;
+  overscroll-behavior: contain;
 }
 
 .risu-completion-option,
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup > ul > li.risu-completion-option {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    padding: 0.375rem 0.5rem;
-    border-radius: 0.25rem;
-    font-family: var(--risu-font-family);
-    font-size: 0.875rem;
-    line-height: 1.5;
-    text-align: left;
-    color: var(--risu-theme-maintext);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.25rem;
+  font-family: var(--risu-font-family);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--risu-theme-maintext);
 }
 
 .risu-completion-content {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  min-width: 0;
 }
 
 .risu-completion-option:is(:hover, [aria-selected='true']),
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup
-    > ul
-    > li.risu-completion-option:is(:hover, [aria-selected='true']) {
-    background-color: var(--risu-theme-selected);
+  > ul
+  > li.risu-completion-option:is(:hover, [aria-selected='true']) {
+  background-color: var(--risu-theme-selected);
 }
 
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup .cm-completionLabel,
 .cm-tooltip.cm-tooltip-autocomplete.risu-completion-popup .cm-completionDetail {
-    display: none;
+  display: none;
 }
 
 .risu-completion-label {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .risu-completion-detail {
-    grid-column: 2;
-    margin-left: 0.5rem;
-    max-width: 16rem;
-    overflow: hidden;
-    color: var(--risu-theme-subtext);
-    font-size: 0.75rem;
-    font-style: normal;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  grid-column: 2;
+  margin-left: 0.5rem;
+  max-width: 16rem;
+  overflow: hidden;
+  color: var(--risu-theme-subtext);
+  font-size: 0.75rem;
+  font-style: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .risu-completion-description {
-    grid-column: 1 / -1;
-    color: var(--risu-theme-subtext);
-    font-size: 0.75rem;
-    line-height: 1.5;
-    white-space: normal;
-    overflow-wrap: anywhere;
+  grid-column: 1 / -1;
+  color: var(--risu-theme-subtext);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @utility risu-interactive-primary {
-    @apply hover:bg-primary/90;
+  @apply hover:bg-primary/90;
 }
 
 @utility risu-interactive-primary-soft {
-    @apply hover:bg-primary/20;
+  @apply hover:bg-primary/20;
 }
 
 @utility risu-interactive-border {
-    @apply hover:border-lightborderc;
+  @apply hover:border-lightborderc;
 }
 
 @utility risu-interactive-border-subtle {
-    @apply hover:border-lightborderc/30;
+  @apply hover:border-lightborderc/30;
 }
 
 @utility risu-interactive-reveal {
-    @apply hover:opacity-100;
+  @apply hover:opacity-100;
 }
 
 @utility risu-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    background-color: var(--risu-black-50);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background-color: var(--risu-black-50);
 }
 
 @utility risu-modal-content-viewport {
-    top: 50vh;
-    top: 50dvh;
-    max-height: calc(100vh - var(--risu-dialog-viewport-inset));
-    max-height: calc(100dvh - var(--risu-dialog-viewport-inset));
+  top: 50vh;
+  top: 50dvh;
+  max-height: calc(100vh - var(--risu-dialog-viewport-inset));
+  max-height: calc(100dvh - var(--risu-dialog-viewport-inset));
 }
 
 @layer base {
-    *,
-    ::after,
-    ::before,
-    ::backdrop,
-    ::file-selector-button {
-        border-color: var(--risu-theme-darkborderc);
-    }
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--risu-theme-darkborderc);
+  }
 
-    button:not(:disabled),
-    [role='button']:not(:disabled) {
-        cursor: pointer;
-    }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
 
-    input::placeholder,
-    textarea::placeholder {
-        color: var(--risu-theme-subtext);
-    }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--risu-theme-subtext);
+  }
 
-    /* The empty composer is sized for one line; keep its placeholder from wrapping and clipping. */
-    textarea.text-input-area {
-        text-overflow: ellipsis;
-    }
-    textarea.text-input-area::placeholder {
-        white-space: nowrap;
-    }
+  /* The empty composer is sized for one line; keep its placeholder from wrapping and clipping. */
+  textarea.text-input-area {
+    text-overflow: ellipsis;
+  }
+  textarea.text-input-area::placeholder {
+    white-space: nowrap;
+  }
 
-    dialog {
-        margin: auto;
-    }
+  dialog {
+    margin: auto;
+  }
 }
 
 :focus-visible {
-    outline: none;
+  outline: none;
 }
 
 /* Long-press surfaces: keep iOS callouts and text selection from cancelling the press. */
 @media (pointer: coarse) {
-    [data-tooltip-trigger],
-    [data-context-action] {
-        -webkit-touch-callout: none;
-        user-select: none;
-    }
+  [data-tooltip-trigger],
+  [data-context-action] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
 }
 
 @media (forced-colors: active) {
-    :focus-visible {
-        outline: 2px solid CanvasText;
-        outline-offset: 2px;
-    }
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 
 body {
-    margin: 0;
-    padding: 0;
-    margin-top: 0px;
-    background-color: var(--risu-theme-lightbg);
-    overflow-y: hidden;
-    overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+  margin-top: 0px;
+  background-color: var(--risu-theme-lightbg);
+  overflow-y: hidden;
+  overflow-x: hidden;
 }
 
 :root {
-    --FontColorStandard: #fafafa;
-    --FontColorBold: #e5e5e5;
-    --FontColorItalic: #8c8d93;
-    --FontColorItalicBold: #8c8d93;
-    --FontColorQuote1: #8c8d93;
-    --FontColorQuote2: #8c8d93;
-    --risu-animation-duration-multiplier: 1;
-    --risu-duration-fast: calc(150ms * var(--risu-animation-duration-multiplier));
-    --risu-theme-lightbg: #282a36;
-    --risu-theme-darkbg: #21222c;
-    --risu-theme-lightborderc: #6272a4;
-    --risu-theme-selected: #44475a;
-    --risu-theme-darkborderc: #4b5563;
-    --risu-theme-button: #374151;
-    --risu-theme-maintext: #f5f5f5;
-    --risu-theme-subtext: #64748b;
-    --risu-theme-bgcolor: var(--risu-theme-lightbg);
-    --risu-theme-borderc: var(--risu-theme-lightborderc);
-    --risu-theme-darkbutton: var(--risu-theme-button);
-    --risu-theme-textcolor: var(--risu-theme-maintext);
-    --risu-theme-textcolor2: var(--risu-theme-subtext);
-    --risu-theme-draculared: var(--risu-theme-danger);
-    --risu-theme-white: #ffffff;
-    --risu-theme-black: #000000;
-    --risu-theme-on-primary: var(--risu-theme-white);
-    --risu-theme-danger: #ef4444;
-    --risu-theme-highlight: #f59e0b;
-    --risu-theme-warning: #ffca1e;
-    --risu-theme-success: #4ade80;
-    /* Fallback for the boot window before updateColorScheme() applies the theme. */
-    --risu-theme-primary: #3b82f6;
-    --risu-theme-accent: #7581ff;
-    --risu-theme-scoped: #a470ff;
-    --risu-black-50: rgb(0 0 0 / 50%);
-    --risu-status-danger-bg: color-mix(in srgb, var(--risu-theme-danger) 15%, var(--risu-theme-darkbg));
-    --risu-status-danger-border: color-mix(in srgb, var(--risu-theme-danger) 45%, var(--risu-theme-darkborderc));
-    --risu-status-warning-bg: color-mix(in srgb, var(--risu-theme-warning) 15%, var(--risu-theme-darkbg));
-    --risu-status-warning-border: color-mix(in srgb, var(--risu-theme-warning) 45%, var(--risu-theme-darkborderc));
-    --risu-status-info-bg: color-mix(in srgb, var(--risu-theme-accent) 15%, var(--risu-theme-darkbg));
-    --risu-status-info-border: color-mix(in srgb, var(--risu-theme-accent) 45%, var(--risu-theme-darkborderc));
-    --risu-status-success-bg: color-mix(in srgb, var(--risu-theme-success) 15%, var(--risu-theme-darkbg));
-    --risu-status-success-border: color-mix(in srgb, var(--risu-theme-success) 45%, var(--risu-theme-darkborderc));
-    --risu-font-family: Arial, sans-serif, serif;
-    --risu-dialog-default-width: var(--container-md);
-    --risu-dialog-viewport-inset: 2rem;
-    --risu-dialog-padding: calc(4 * var(--spacing));
-    --risu-dialog-border-width: 1px;
-    --risu-dialog-default-body-width: calc(
-        min(var(--risu-dialog-default-width), calc(100vw - var(--risu-dialog-viewport-inset))) - 2 *
-            var(--risu-dialog-padding) - 2 * var(--risu-dialog-border-width)
-    );
+  --FontColorStandard: #fafafa;
+  --FontColorBold: #e5e5e5;
+  --FontColorItalic: #8c8d93;
+  --FontColorItalicBold: #8c8d93;
+  --FontColorQuote1: #8c8d93;
+  --FontColorQuote2: #8c8d93;
+  --risu-animation-duration-multiplier: 1;
+  --risu-glow-gradient: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--risu-theme-primary) 16%, transparent) 0%,
+    color-mix(in srgb, var(--risu-theme-primary) 7%, transparent) 45%,
+    transparent 100%
+  );
+  --risu-duration-fast: calc(150ms * var(--risu-animation-duration-multiplier));
+  --risu-theme-lightbg: #282a36;
+  --risu-theme-darkbg: #21222c;
+  --risu-theme-lightborderc: #6272a4;
+  --risu-theme-selected: #44475a;
+  --risu-theme-darkborderc: #4b5563;
+  --risu-theme-button: #374151;
+  --risu-theme-maintext: #f5f5f5;
+  --risu-theme-subtext: #64748b;
+  --risu-theme-bgcolor: var(--risu-theme-lightbg);
+  --risu-theme-borderc: var(--risu-theme-lightborderc);
+  --risu-theme-darkbutton: var(--risu-theme-button);
+  --risu-theme-textcolor: var(--risu-theme-maintext);
+  --risu-theme-textcolor2: var(--risu-theme-subtext);
+  --risu-theme-draculared: var(--risu-theme-danger);
+  --risu-theme-white: #ffffff;
+  --risu-theme-black: #000000;
+  --risu-theme-on-primary: var(--risu-theme-white);
+  --risu-theme-danger: #ef4444;
+  --risu-theme-highlight: #f59e0b;
+  --risu-theme-warning: #ffca1e;
+  --risu-theme-success: #4ade80;
+  /* Fallback for the boot window before updateColorScheme() applies the theme. */
+  --risu-theme-primary: #3b82f6;
+  --risu-theme-accent: #7581ff;
+  --risu-theme-scoped: #a470ff;
+  --risu-black-50: rgb(0 0 0 / 50%);
+  --risu-status-danger-bg: color-mix(in srgb, var(--risu-theme-danger) 15%, var(--risu-theme-darkbg));
+  --risu-status-danger-border: color-mix(in srgb, var(--risu-theme-danger) 45%, var(--risu-theme-darkborderc));
+  --risu-status-warning-bg: color-mix(in srgb, var(--risu-theme-warning) 15%, var(--risu-theme-darkbg));
+  --risu-status-warning-border: color-mix(in srgb, var(--risu-theme-warning) 45%, var(--risu-theme-darkborderc));
+  --risu-status-info-bg: color-mix(in srgb, var(--risu-theme-accent) 15%, var(--risu-theme-darkbg));
+  --risu-status-info-border: color-mix(in srgb, var(--risu-theme-accent) 45%, var(--risu-theme-darkborderc));
+  --risu-status-success-bg: color-mix(in srgb, var(--risu-theme-success) 15%, var(--risu-theme-darkbg));
+  --risu-status-success-border: color-mix(in srgb, var(--risu-theme-success) 45%, var(--risu-theme-darkborderc));
+  --risu-font-family: Arial, sans-serif, serif;
+  --risu-dialog-default-width: var(--container-md);
+  --risu-dialog-viewport-inset: 2rem;
+  --risu-dialog-padding: calc(4 * var(--spacing));
+  --risu-dialog-border-width: 1px;
+  --risu-dialog-default-body-width: calc(
+    min(var(--risu-dialog-default-width), calc(100vw - var(--risu-dialog-viewport-inset))) - 2 *
+      var(--risu-dialog-padding) - 2 * var(--risu-dialog-border-width)
+  );
 }
 
 :root[data-color-scheme='light'] {
-    --risu-theme-on-primary: var(--risu-theme-black);
+  --risu-theme-on-primary: var(--risu-theme-black);
 }
 
 .risu-status-danger {
-    background: var(--risu-status-danger-bg);
-    border-color: var(--risu-status-danger-border);
-    color: var(--risu-theme-danger);
+  background: var(--risu-status-danger-bg);
+  border-color: var(--risu-status-danger-border);
+  color: var(--risu-theme-danger);
 }
 
 .risu-status-warning {
-    background: var(--risu-status-warning-bg);
-    border-color: var(--risu-status-warning-border);
-    color: var(--risu-theme-warning);
+  background: var(--risu-status-warning-bg);
+  border-color: var(--risu-status-warning-border);
+  color: var(--risu-theme-warning);
 }
 
 .risu-status-info {
-    background: var(--risu-status-info-bg);
-    border-color: var(--risu-status-info-border);
-    color: var(--risu-theme-accent);
+  background: var(--risu-status-info-bg);
+  border-color: var(--risu-status-info-border);
+  color: var(--risu-theme-accent);
 }
 
 .risu-status-success {
-    background: var(--risu-status-success-bg);
-    border-color: var(--risu-status-success-border);
-    color: var(--risu-theme-success);
+  background: var(--risu-status-success-bg);
+  border-color: var(--risu-status-success-border);
+  color: var(--risu-theme-success);
 }
 
 .risu-toaster {
-    --normal-bg: var(--risu-theme-darkbg) !important;
-    --normal-text: var(--risu-theme-maintext) !important;
-    --normal-border: var(--risu-theme-darkborderc) !important;
-    --success-bg: var(--risu-status-success-bg) !important;
-    --success-text: var(--risu-theme-success) !important;
-    --success-border: var(--risu-status-success-border) !important;
-    --info-bg: var(--risu-status-info-bg) !important;
-    --info-text: var(--risu-theme-accent) !important;
-    --info-border: var(--risu-status-info-border) !important;
-    --warning-bg: var(--risu-status-warning-bg) !important;
-    --warning-text: var(--risu-theme-warning) !important;
-    --warning-border: var(--risu-status-warning-border) !important;
-    --error-bg: var(--risu-status-danger-bg) !important;
-    --error-text: var(--risu-theme-danger) !important;
-    --error-border: var(--risu-status-danger-border) !important;
-    font-family: inherit;
-    /* bits-ui dialogs disable pointer events on body while modal. Sonner is a
+  --normal-bg: var(--risu-theme-darkbg) !important;
+  --normal-text: var(--risu-theme-maintext) !important;
+  --normal-border: var(--risu-theme-darkborderc) !important;
+  --success-bg: var(--risu-status-success-bg) !important;
+  --success-text: var(--risu-theme-success) !important;
+  --success-border: var(--risu-status-success-border) !important;
+  --info-bg: var(--risu-status-info-bg) !important;
+  --info-text: var(--risu-theme-accent) !important;
+  --info-border: var(--risu-status-info-border) !important;
+  --warning-bg: var(--risu-status-warning-bg) !important;
+  --warning-text: var(--risu-theme-warning) !important;
+  --warning-border: var(--risu-status-warning-border) !important;
+  --error-bg: var(--risu-status-danger-bg) !important;
+  --error-text: var(--risu-theme-danger) !important;
+  --error-border: var(--risu-status-danger-border) !important;
+  font-family: inherit;
+  /* bits-ui dialogs disable pointer events on body while modal. Sonner is a
      sibling portal, so explicitly keep its interaction surface available. */
-    pointer-events: auto;
+  pointer-events: auto;
 }
 
 .risu-toast {
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
 }
 
 .risu-toast-title {
-    font-weight: 500;
+  font-weight: 500;
 }
 
 .x-risu-language-json {
-    overflow-x: hidden;
-    white-space: pre-wrap;
+  overflow-x: hidden;
+  white-space: pre-wrap;
 }
 
 html,
 body {
-    height: 100%;
-    height: 100dvh;
+  height: 100%;
+  height: 100dvh;
 }
 
 .chattext p {
-    color: var(--FontColorStandard);
+  color: var(--FontColorStandard);
 }
 
 .chattext2 pre {
-    background-color: var(--risu-theme-lightbg);
-    padding: 0.5rem;
-    overflow-x: auto;
+  background-color: var(--risu-theme-lightbg);
+  padding: 0.5rem;
+  overflow-x: auto;
 }
 
 .chattext em {
-    color: var(--FontColorItalic);
+  color: var(--FontColorItalic);
 }
 
 .chattext strong {
-    color: var(--FontColorBold);
+  color: var(--FontColorBold);
 }
 
 .chattext strong em {
-    color: var(--FontColorItalicBold);
+  color: var(--FontColorItalicBold);
 }
 
 .chattext em strong {
-    color: var(--FontColorItalicBold);
+  color: var(--FontColorItalicBold);
 }
 
 .chattext x-em {
-    color: var(--FontColorItalicBold);
-    font-style: italic;
-    font-weight: bold;
+  color: var(--FontColorItalicBold);
+  font-style: italic;
+  font-weight: bold;
 }
 
 .chattext mark[risu-mark='quote1'] {
-    background-color: transparent;
-    color: var(--FontColorQuote1);
+  background-color: transparent;
+  color: var(--FontColorQuote1);
 }
 
 .chattext mark[risu-mark='quote2'] {
-    background-color: transparent;
-    color: var(--FontColorQuote2);
+  background-color: transparent;
+  color: var(--FontColorQuote2);
 }
 
 .chattext mark[risu-mark='blockquote1'] {
-    display: block;
-    box-sizing: border-box;
-    border-left: 4px solid var(--FontColorQuote1);
-    background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote1) 10%);
-    padding: 0.6em 1em 0.6em 1.2em;
-    margin: 1em 0;
-    border-radius: 0 4px 4px 0;
-    font-weight: 500;
-    line-height: 1.5;
-    color: var(--FontColorQuote1);
+  display: block;
+  box-sizing: border-box;
+  border-left: 4px solid var(--FontColorQuote1);
+  background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote1) 10%);
+  padding: 0.6em 1em 0.6em 1.2em;
+  margin: 1em 0;
+  border-radius: 0 4px 4px 0;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--FontColorQuote1);
 }
 
 .chattext mark[risu-mark='blockquote2'] {
-    display: block;
-    box-sizing: border-box;
-    border-left: 4px solid var(--FontColorQuote2);
-    background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote2) 10%);
-    padding: 0.6em 1em 0.6em 1.2em;
-    margin: 1em 0;
-    border-radius: 0 4px 4px 0;
-    font-weight: 500;
-    line-height: 1.5;
-    color: var(--FontColorQuote2);
+  display: block;
+  box-sizing: border-box;
+  border-left: 4px solid var(--FontColorQuote2);
+  background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote2) 10%);
+  padding: 0.6em 1em 0.6em 1.2em;
+  margin: 1em 0;
+  border-radius: 0 4px 4px 0;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--FontColorQuote2);
 }
 
 .chattext mark[risu-mark='cornerbracket2'] {
-    background-color: transparent;
-    color: var(--FontColorBold);
-    display: inline;
-    font-style: italic;
-    font-weight: 500;
-    text-shadow: 0 0 12px color-mix(in srgb, transparent 70%, var(--FontColorBold) 30%);
+  background-color: transparent;
+  color: var(--FontColorBold);
+  display: inline;
+  font-style: italic;
+  font-weight: 500;
+  text-shadow: 0 0 12px color-mix(in srgb, transparent 70%, var(--FontColorBold) 30%);
 }
 
 ::-webkit-scrollbar-track {
-    background: transparent;
+  background: transparent;
 }
 
 /* Using visibility/opacity on WebKit thumbs makes Chrome fall back to the
    system gray bar instead of hiding it, so change background-color instead. */
 ::-webkit-scrollbar-thumb {
-    background-color: transparent;
-    border-radius: 9999px;
-    transition: background-color calc(0.3s * var(--risu-animation-duration-multiplier)) linear;
+  background-color: transparent;
+  border-radius: 9999px;
+  transition: background-color calc(0.3s * var(--risu-animation-duration-multiplier)) linear;
 }
 
 *:hover::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--color-subtext) 35%, transparent);
+  background-color: color-mix(in srgb, var(--color-subtext) 35%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in srgb, var(--color-subtext) 55%, transparent);
+  background-color: color-mix(in srgb, var(--color-subtext) 55%, transparent);
 }
 
 html {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--color-subtext) 35%, transparent) transparent;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-subtext) 35%, transparent) transparent;
 }
 
 * {
-    font-family: var(--risu-font-family);
+  font-family: var(--risu-font-family);
 }
 
 .chattext p:first-child {
-    margin-top: 0.3rem;
+  margin-top: 0.3rem;
 }
 
 .chattext {
-    paint-order: stroke fill;
-    -webkit-text-stroke: var(--risu-chat-text-stroke, 0 transparent);
-    text-shadow: var(--risu-chat-text-shadow, none);
+  paint-order: stroke fill;
+  -webkit-text-stroke: var(--risu-chat-text-stroke, 0 transparent);
+  text-shadow: var(--risu-chat-text-shadow, none);
 }
 
 .chattext.prose {
-    --tw-prose-body: var(--FontColorStandard);
-    --tw-prose-headings: var(--FontColorBold);
-    --tw-prose-lead: var(--risu-theme-subtext);
-    --tw-prose-links: var(--risu-theme-primary);
-    --tw-prose-bold: var(--FontColorBold);
-    --tw-prose-counters: var(--risu-theme-subtext);
-    --tw-prose-bullets: var(--risu-theme-darkborderc);
-    --tw-prose-hr: var(--risu-theme-darkborderc);
-    --tw-prose-quotes: var(--FontColorStandard);
-    --tw-prose-quote-borders: var(--risu-theme-lightborderc);
-    --tw-prose-captions: var(--risu-theme-subtext);
-    --tw-prose-kbd: var(--risu-theme-maintext);
-    --tw-prose-kbd-shadows: color-mix(in srgb, var(--risu-theme-maintext) 10%, transparent);
-    --tw-prose-code: var(--risu-theme-maintext);
-    --tw-prose-pre-code: var(--risu-theme-maintext);
-    --tw-prose-pre-bg: var(--risu-theme-darkbg);
-    --tw-prose-th-borders: var(--risu-theme-lightborderc);
-    --tw-prose-td-borders: var(--risu-theme-darkborderc);
+  --tw-prose-body: var(--FontColorStandard);
+  --tw-prose-headings: var(--FontColorBold);
+  --tw-prose-lead: var(--risu-theme-subtext);
+  --tw-prose-links: var(--risu-theme-primary);
+  --tw-prose-bold: var(--FontColorBold);
+  --tw-prose-counters: var(--risu-theme-subtext);
+  --tw-prose-bullets: var(--risu-theme-darkborderc);
+  --tw-prose-hr: var(--risu-theme-darkborderc);
+  --tw-prose-quotes: var(--FontColorStandard);
+  --tw-prose-quote-borders: var(--risu-theme-lightborderc);
+  --tw-prose-captions: var(--risu-theme-subtext);
+  --tw-prose-kbd: var(--risu-theme-maintext);
+  --tw-prose-kbd-shadows: color-mix(in srgb, var(--risu-theme-maintext) 10%, transparent);
+  --tw-prose-code: var(--risu-theme-maintext);
+  --tw-prose-pre-code: var(--risu-theme-maintext);
+  --tw-prose-pre-bg: var(--risu-theme-darkbg);
+  --tw-prose-th-borders: var(--risu-theme-lightborderc);
+  --tw-prose-td-borders: var(--risu-theme-darkborderc);
 }
 
 #app {
-    width: 100%;
-    height: 100%;
+  width: 100%;
+  height: 100%;
 }
 
 .risu-field-border {
-    border: 1px solid var(--risu-theme-darkborderc);
-    transition: border-color calc(200ms * var(--risu-animation-duration-multiplier)) ease;
+  border: 1px solid var(--risu-theme-darkborderc);
+  transition: border-color calc(200ms * var(--risu-animation-duration-multiplier)) ease;
 }
 
 .risu-field-border:focus-within {
-    border-color: var(--risu-theme-lightborderc);
+  border-color: var(--risu-theme-lightborderc);
 }
 
 .risu-field-border.risu-chat-composer-field:focus-within {
-    border-color: var(--risu-theme-primary);
+  border-color: var(--risu-theme-primary);
 }
 
 .x-risu-risu-file {
-    padding: 1rem;
-    border: 1px solid var(--risu-theme-selected);
-    border-radius: 0.5rem;
-    color: var(--FontColorStandard);
-    min-width: 0;
-    max-width: 20rem;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  padding: 1rem;
+  border: 1px solid var(--risu-theme-selected);
+  border-radius: 0.5rem;
+  color: var(--FontColorStandard);
+  min-width: 0;
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .x-risu-button-default {
-    @apply border text-maintext rounded-md shadow-xs transition-colors duration-200 border-darkborderc px-4 py-2 bg-button hover:bg-lightborderc;
+  @apply border text-maintext rounded-md shadow-xs transition-colors duration-200 border-darkborderc px-4 py-2 bg-button hover:bg-lightborderc;
 }
 
 .loadmove {
-    animation: spin 1s linear infinite;
-    border-radius: 50%;
-    border: 0.4rem solid transparent;
-    width: 1rem;
-    height: 1rem;
-    border-top: 0.4rem solid var(--risu-theme-lightborderc);
-    border-left: 0.4rem solid var(--risu-theme-lightborderc);
-    transition: border-color calc(0.5s * var(--risu-animation-duration-multiplier));
+  animation: spin 1s linear infinite;
+  border-radius: 50%;
+  border: 0.4rem solid transparent;
+  width: 1rem;
+  height: 1rem;
+  border-top: 0.4rem solid var(--risu-theme-lightborderc);
+  border-left: 0.4rem solid var(--risu-theme-lightborderc);
+  transition: border-color calc(0.5s * var(--risu-animation-duration-multiplier));
 }
 
 .x-risu-risu-comment {
-    @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
+  @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
 }
 
 .prose pre {
-    background-color: var(--tw-prose-pre-bg);
-    color: var(--tw-prose-pre-code);
+  background-color: var(--tw-prose-pre-bg);
+  color: var(--tw-prose-pre-code);
 }
 
 .prose :where(pre code) * {
-    font-family: inherit;
+  font-family: inherit;
 }
 
 .prose :where(code):not(:where([class~='not-prose'], [class~='not-prose'] *))::before {
-    content: '';
+  content: '';
 }
 
 .prose :where(code):not(:where([class~='not-prose'], [class~='not-prose'] *))::after {
-    content: '';
+  content: '';
 }
 
 .prose :where(code):not(:where([class~='not-prose'], [class~='not-prose'] *)):not(pre code) {
-    background-color: var(--tw-prose-pre-bg);
-    border-radius: 0.25rem;
-    color: var(--tw-prose-pre-code);
-    padding: 0.125rem 0.25rem;
+  background-color: var(--tw-prose-pre-bg);
+  border-radius: 0.25rem;
+  color: var(--tw-prose-pre-code);
+  padding: 0.125rem 0.25rem;
 }
 
 @keyframes risu-fade-in {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .x-risu-risu-inlay-placeholder {
-    min-height: 1px;
+  min-height: 1px;
 }
 
 .x-risu-risu-inlay-image {
-    @apply w-full flex justify-center;
-    margin-block: 0;
+  @apply w-full flex justify-center;
+  margin-block: 0;
 }
 
 :is(.x-risu-risu-inlay-image img, .x-risu-asset-prompt-image) {
-    filter: drop-shadow(0 0 0.5rem var(--risu-black-50));
-    border-radius: 0.5rem;
+  filter: drop-shadow(0 0 0.5rem var(--risu-black-50));
+  border-radius: 0.5rem;
 }
 
 .x-risu-risu-inlay-image img {
-    @apply max-w-80 w-full;
-    margin: 0;
-    max-width: 100%;
-    cursor: zoom-in;
+  @apply max-w-80 w-full;
+  margin: 0;
+  max-width: 100%;
+  cursor: zoom-in;
 }
 
 .x-risu-risu-inlay-image img:focus-visible {
-    outline: 2px solid var(--risu-theme-primary);
-    outline-offset: 3px;
+  outline: 2px solid var(--risu-theme-primary);
+  outline-offset: 3px;
+}
+
+/* Marks the setting a search result or link jumped to, glowing up from its bottom divider. */
+[data-setting-highlight] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-setting-highlight]::after {
+  content: '';
+  position: absolute;
+  /* The visible divider is the next row's top border. */
+  inset: 0 0 -1px;
+  z-index: -1;
+  pointer-events: none;
+  border-bottom: 2px solid var(--risu-theme-primary);
+  background: var(--risu-glow-gradient) bottom / 100% 100% no-repeat;
+  box-shadow: inset 0 -8px 12px -8px color-mix(in srgb, var(--risu-theme-primary) 38%, transparent);
+  animation: risu-setting-glow calc(2s * var(--risu-animation-duration-multiplier)) ease-out both;
+}
+
+@keyframes risu-setting-glow {
+  0% {
+    opacity: 0;
+    background-size: 100% 0%;
+  }
+  8%,
+  55% {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+  100% {
+    opacity: 0;
+    background-size: 100% 100%;
+  }
 }
 
 /* Hidden-image SVGs have no intrinsic size; zero-specificity defaults yield to card dimensions. */
 :where(img[data-risu-hidden-image]) {
-    max-width: 100%;
-    aspect-ratio: 16 / 9;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
 }
 
 :where(img[data-risu-hidden-image]:not([width])) {
-    width: 30rem;
+  width: 30rem;
 }
 
 :where(img[data-risu-hidden-image]:not([height])) {
-    height: auto;
+  height: auto;
 }
 
 .x-risu-risu-inlay-image video {
-    @apply rounded-lg max-w-80 w-full;
+  @apply rounded-lg max-w-80 w-full;
 }
 
 .x-risu-risu-inlay-image audio {
-    @apply rounded-lg max-w-80 w-full;
+  @apply rounded-lg max-w-80 w-full;
 }
 
 .x-risu-risu-inlay-image + .x-risu-risu-inlay-image {
-    margin-block-start: 1.25rem;
+  margin-block-start: 1.25rem;
 }
 
 .x-risu-risu-image-notice {
-    @apply inline-flex items-center justify-center text-center align-middle rounded-[10px] border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
-    width: 20rem;
-    max-width: 100%;
-    aspect-ratio: 16 / 9;
+  @apply inline-flex items-center justify-center text-center align-middle rounded-[10px] border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
+  container-type: inline-size;
+  width: 20rem;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
 }
 
 .x-risu-risu-image-notice-body {
-    @apply flex flex-col items-center gap-4 max-w-full;
+  @apply flex flex-col items-center gap-4 max-w-full;
 }
 
 .x-risu-risu-image-notice-icon {
-    @apply size-10 shrink-0;
+  @apply size-10 max-w-full shrink-0;
 }
 
 .x-risu-risu-image-notice-caption {
-    @apply flex flex-col items-center gap-0.5 max-w-full;
+  @apply flex flex-col items-center gap-0.5 max-w-full;
+}
+
+/* Cards can shrink the box to an avatar, where only the icon fits. */
+@container (max-width: 6rem) {
+  .x-risu-risu-image-notice-caption {
+    display: none;
+  }
 }
 
 .x-risu-risu-image-notice-text {
-    @apply text-xs text-subtext;
+  @apply text-xs text-subtext;
 }
 
 .x-risu-risu-image-notice-link {
-    @apply underline underline-offset-2 text-primary cursor-pointer;
-    background: none;
-    border: 0;
-    padding: 0;
-    font: inherit;
+  @apply underline decoration-dotted underline-offset-2 text-primary cursor-pointer;
 }
 
 .x-risu-risu-image-notice-detail {
-    @apply text-xs text-subtext opacity-70 break-all;
+  @apply text-xs text-subtext opacity-70 break-all;
 }
 
 .saving-animation {
-    animation: saving-anime 1s infinite;
-    background-size: 200% auto;
+  animation: saving-anime 1s infinite;
+  background-size: 200% auto;
 }
 
 .risu-saving-gradient {
-    @apply from-primary to-scoped;
+  @apply from-primary to-scoped;
 }
 
 @keyframes saving-anime {
-    0% {
-        background-position: 0 0;
-    }
-    50% {
-        background-position: 100% 100%;
-    }
-    100% {
-        background-position: 0 0;
-    }
+  0% {
+    background-position: 0 0;
+  }
+  50% {
+    background-position: 100% 100%;
+  }
+  100% {
+    background-position: 0 0;
+  }
 }
 
 .flexium {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-start;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
 }
 .chat-width {
-    max-width: calc(100% - 0.5rem);
-    word-break: normal;
-    overflow-wrap: anywhere;
+  max-width: calc(100% - 0.5rem);
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /*
@@ -973,54 +1018,54 @@ html {
 .risu-chat[data-risu-custom-html-visible='false'] *,
 .risu-chat[data-risu-custom-html-visible='false'] *::before,
 .risu-chat[data-risu-custom-html-visible='false'] *::after {
-    animation-play-state: paused !important;
+  animation-play-state: paused !important;
 }
 
 .x-risu-bilingual-source {
-    opacity: 0.6;
+  opacity: 0.6;
 }
 
 .x-risu-bilingual-line {
-    display: block;
-    margin-bottom: 0.25em;
+  display: block;
+  margin-bottom: 0.25em;
 }
 
 .x-risu-bilingual-stack {
-    display: inline-flex;
-    flex-direction: column;
+  display: inline-flex;
+  flex-direction: column;
 }
 
 [data-chat-translation-loading] {
-    filter: blur(3px);
-    opacity: 0.6;
-    pointer-events: none;
-    user-select: none;
+  filter: blur(3px);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
 }
 
 .x-risu-tool-call {
-    @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
+  @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
 }
 
 .x-risu-asset-prompt-image {
-    display: block;
-    margin-left: auto;
-    margin-right: auto;
-    width: calc(100% - 1rem);
-    max-width: 20rem;
-    height: auto;
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  width: calc(100% - 1rem);
+  max-width: 20rem;
+  height: auto;
 }
 
 .x-risu-asset-prompt-image-dynamic {
-    max-height: 14rem;
-    transition: max-height calc(0.5s * var(--risu-animation-duration-multiplier)) ease;
-    object-fit: cover;
-    object-position: top;
+  max-height: 14rem;
+  transition: max-height calc(0.5s * var(--risu-animation-duration-multiplier)) ease;
+  object-fit: cover;
+  object-position: top;
 }
 
 .x-risu-asset-prompt-image-dynamic:hover {
-    max-height: 30rem;
+  max-height: 30rem;
 }
 
 annotation {
-    display: none;
+  display: none;
 }

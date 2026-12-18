@@ -1,90 +1,42 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
-    import { untrack } from 'svelte'
-    import NumberInput from '../../UI/components/NumberInput.svelte'
-    import Switch from '../../UI/components/Switch.svelte'
-    import Help from 'src/lib/Others/Help.svelte'
-    import SettingItemRow from './SettingItemRow.svelte'
+  import type { SettingProps } from 'src/ts/setting/types'
+  import {
+    commitSettingValue,
+    DISABLED_NUMBER,
+    enabledNumber,
+    getSettingValue,
+    resolveText,
+  } from 'src/ts/setting/utils'
+  import NumberInput from '../../UI/components/NumberInput.svelte'
+  import Switch from '../../UI/components/Switch.svelte'
+  let { item, ctx }: SettingProps = $props()
+  let localValue = $derived(getSettingValue(item, ctx) as number)
+  const suffix = $derived(resolveText(item.options?.suffix))
 
-    interface Props {
-        item: SettingItem
-        ctx: SettingContext
-    }
-
-    let { item, ctx }: Props = $props()
-
-    let localValue = $derived(getSettingValue(item, ctx) as number)
-    let disabled = $derived(
-        typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
-    )
-    let numberEnabled = $derived(typeof localValue === 'number' && localValue !== -1000)
-
-    function commitValue(val: number | undefined) {
-        const nextValue = val === undefined && item.options?.disableable ? -1000 : val
-        if (nextValue === undefined) return
-        localValue = nextValue
-        untrack(() => {
-            if (nextValue !== getSettingValue(item, ctx)) {
-                setSettingValue(item, nextValue, ctx)
-            }
-        })
-        void item.options?.onCommit?.(nextValue, ctx)
-    }
-
-    function setNumberEnabled(on: boolean) {
-        const defaultValue = item.options?.defaultValue
-        const enabledValue =
-            typeof defaultValue === 'number' && Number.isFinite(defaultValue) ? defaultValue : (item.options?.min ?? 0)
-        commitValue(on ? enabledValue : undefined)
-    }
+  function commitValue(value: number | undefined) {
+    if (value === undefined && item.options?.disableable) value = DISABLED_NUMBER
+    if (value === undefined) return
+    localValue = value
+    commitSettingValue(item, value, ctx)
+  }
 </script>
 
-{#if ctx.layout === 'row' || ctx.layout === 'block'}
-    <!-- Number fields reuse the row layout because they need no full-width editor. -->
-    <SettingItemRow {item} compact={ctx.compact}>
-        {#snippet control()}
-            {#if !item.options?.disableable || numberEnabled}
-                <div class="flex items-center gap-2">
-                    <NumberInput
-                        className={item.options?.inputClassName ?? 'w-24'}
-                        size="sm"
-                        padding={true}
-                        min={item.options?.min}
-                        max={item.options?.max}
-                        allowEmpty={item.options?.disableable}
-                        placeholder={item.options?.placeholder}
-                        {disabled}
-                        bind:value={localValue}
-                        commitMode={item.options?.commitMode ?? 'blur'}
-                        debounceMs={item.options?.debounceMs}
-                        onCommit={commitValue}
-                    />
-                    {#if item.options?.suffix}<span class="text-subtext text-xs shrink-0">
-                            {typeof item.options.suffix === 'function' ? item.options.suffix() : item.options.suffix}
-                        </span>{/if}
-                </div>
-            {:else}
-                <Switch checked={false} onCheckedChange={setNumberEnabled} />
-            {/if}
-        {/snippet}
-    </SettingItemRow>
+{#if item.options?.disableable && (typeof localValue !== 'number' || localValue === DISABLED_NUMBER)}
+  <Switch checked={false} onCheckedChange={() => commitValue(enabledNumber(item))} />
 {:else}
-    <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
-        {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey} />{/if}
-    </span>
+  <div class="flex items-center gap-2">
     <NumberInput
-        className="mt-2"
-        marginBottom={true}
-        min={item.options?.min}
-        max={item.options?.max}
-        allowEmpty={item.options?.disableable}
-        placeholder={item.options?.placeholder}
-        {disabled}
-        bind:value={localValue}
-        commitMode={item.options?.commitMode ?? 'blur'}
-        debounceMs={item.options?.debounceMs}
-        onCommit={commitValue}
+      className={item.options?.inputClassName ?? 'w-24'}
+      size="sm"
+      padding
+      min={item.options?.min}
+      max={item.options?.max}
+      allowEmpty={item.options?.disableable}
+      placeholder={resolveText(item.options?.placeholder)}
+      bind:value={localValue}
+      commitMode="blur"
+      onCommit={commitValue}
     />
+    {#if suffix}<span class="text-subtext text-xs shrink-0">{suffix}</span>{/if}
+  </div>
 {/if}

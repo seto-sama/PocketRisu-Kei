@@ -64,7 +64,7 @@ function assertBlocked(result) {
   assert.match(result.stderr, /Privacy guard blocked potentially private files:/)
 }
 
-test('safe staged source passes', async (t) => {
+test('safe staged source passes', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/feature.mjs', 'export const value = 1\n')
   stageAll(root)
@@ -72,7 +72,7 @@ test('safe staged source passes', async (t) => {
   assertPass(runGuard(root, ['--staged']))
 })
 
-test('staged private file classes are rejected', async (t) => {
+test('staged private file classes are rejected', async t => {
   const cases = [
     ['save directory', 'save/slot.json'],
     ['renamed database sidecar', 'exports/renamed.db-shm'],
@@ -82,7 +82,7 @@ test('staged private file classes are rejected', async (t) => {
   ]
 
   for (const [label, relativePath] of cases) {
-    await t.test(label, async (subtest) => {
+    await t.test(label, async subtest => {
       const root = await makeRepo(subtest)
       await put(root, '.gitignore', 'save/\n')
       await put(root, relativePath)
@@ -94,7 +94,7 @@ test('staged private file classes are rejected', async (t) => {
   }
 })
 
-test('ignored untracked save is outside the staged Git input', async (t) => {
+test('ignored untracked save is outside the staged Git input', async t => {
   const root = await makeRepo(t)
   await put(root, '.gitignore', 'save/\n')
   await put(root, 'save/ignored.json', 'synthetic ignored data\n')
@@ -103,7 +103,7 @@ test('ignored untracked save is outside the staged Git input', async (t) => {
   assertPass(runGuard(root, ['--staged']))
 })
 
-test('an unstaged private file does not affect a safe index', async (t) => {
+test('an unstaged private file does not affect a safe index', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/feature.mjs', 'export const value = 1\n')
   stageAll(root)
@@ -113,7 +113,7 @@ test('an unstaged private file does not affect a safe index', async (t) => {
   assertPass(runGuard(root, ['--staged']))
 })
 
-test('range scan catches a prohibited file added and deleted before the head', async (t) => {
+test('range scan catches a prohibited file added and deleted before the head', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/feature.mjs', 'export const value = 1\n')
   stageAll(root)
@@ -129,7 +129,7 @@ test('range scan catches a prohibited file added and deleted before the head', a
   assertBlocked(runGuard(root, ['--range', base, head]))
 })
 
-test('pre-push checks multiple refs, skips deletions, and catches an intermediate commit', async (t) => {
+test('pre-push checks multiple refs, skips deletions, and catches an intermediate commit', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/base.mjs', 'export const base = true\n')
   stageAll(root)
@@ -152,11 +152,12 @@ test('pre-push checks multiple refs, skips deletions, and catches an intermediat
   ].join('\n')
 
   assertBlocked(runGuard(root, ['--pre-push', 'origin'], input))
-  assertBlocked(runGuard(root, ['--pre-push', 'origin'],
-    `refs/heads/new-topic ${mainHead} refs/heads/new-topic ${zeroOid}\n`))
+  assertBlocked(
+    runGuard(root, ['--pre-push', 'origin'], `refs/heads/new-topic ${mainHead} refs/heads/new-topic ${zeroOid}\n`),
+  )
 })
 
-test('new-branch CI excludes other origin baselines but scans this branch history', async (t) => {
+test('new-branch CI excludes other origin baselines but scans this branch history', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/base.mjs', 'export const base = true\n')
   stageAll(root)
@@ -175,14 +176,16 @@ test('new-branch CI excludes other origin baselines but scans this branch histor
   git(root, ['update-ref', 'refs/remotes/origin/topic', head])
   git(root, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/topic'])
 
-  assertBlocked(runGuard(root, ['--ci'], undefined, {
-    BASE_SHA: '',
-    GITHUB_REF: 'refs/heads/topic',
-    HEAD_SHA: head,
-  }))
+  assertBlocked(
+    runGuard(root, ['--ci'], undefined, {
+      BASE_SHA: '',
+      GITHUB_REF: 'refs/heads/topic',
+      HEAD_SHA: head,
+    }),
+  )
 })
 
-test('--tree scans committed files without reading dirty worktree paths', async (t) => {
+test('--tree scans committed files without reading dirty worktree paths', async t => {
   const root = await makeRepo(t)
   await put(root, 'src/feature.mjs', 'export const value = 1\n')
   stageAll(root)
@@ -192,7 +195,7 @@ test('--tree scans committed files without reading dirty worktree paths', async 
   assertPass(runGuard(root, ['--tree', head]))
 })
 
-test('changed bytes at a pinned binary fixture path are rejected', async (t) => {
+test('changed bytes at a pinned binary fixture path are rejected', async t => {
   const root = await makeRepo(t)
   await put(
     root,

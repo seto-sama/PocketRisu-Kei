@@ -1,49 +1,50 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
-    import { DBState } from 'src/ts/stores.svelte'
-    import { settingRegistry } from 'src/ts/setting/settingRegistry'
-    import { checkCondition } from 'src/ts/setting/utils'
+  import type { Component, Snippet } from 'svelte'
+  import type { SettingItem, SettingMeta } from 'src/ts/setting/types'
+  import { language } from 'src/lang'
+  import { DBState } from 'src/ts/stores.svelte'
+  import { settingRegistry } from 'src/ts/setting/settingRegistry'
+  import { checkCondition, getLabel } from 'src/ts/setting/utils'
+  import SettingRow from './Wrappers/SettingRow.svelte'
 
-    interface Props {
-        items: SettingItem[]
-        target?: object
-        layout?: 'stacked' | 'row' | 'block'
-        hideFirstDivider?: boolean
-        compact?: boolean
-    }
+  interface Props {
+    items: (SettingItem | SettingMeta)[]
+    target?: object
+    hideFirstDivider?: boolean
+    compact?: boolean
+    // Draws the controls of items without a type.
+    control?: Snippet<[id: string]>
+  }
+  let { items, target, hideFirstDivider = true, compact, control: pageControl }: Props = $props()
+  const ctx = $derived({ db: DBState.db, target })
 
-    let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props()
-
-    let ctx: SettingContext = $derived({
-        db: DBState.db,
-        target,
-        layout,
-        compact,
-    })
+  const isStacked = (item: SettingItem | SettingMeta) =>
+    'type' in item && (item.type === 'textarea' || item.type === 'radio' || item.options?.stacked)
 </script>
 
-{#snippet itemList()}
-    {#each items as item (item.id)}
-        {#if checkCondition(item, ctx)}
-            {const Component = $derived(settingRegistry[item.type])}
-            {#if Component}
-                <Component {item} {ctx} />
-            {:else}
-                <div class="text-danger text-xs mt-2">Unknown setting type: {item.type}</div>
-            {/if}
-        {/if}
-    {/each}
-{/snippet}
-
-{#if layout === 'row'}
-    <!-- Custom items lack borders, so row dividers come from the following setting. -->
-    <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
-        {@render itemList()}
-    </div>
-{:else if layout === 'block'}
-    <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
-        {@render itemList()}
-    </div>
-{:else}
-    {@render itemList()}
-{/if}
+<div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : undefined}>
+  {#each items as item (item.id)}
+    {#if checkCondition(item, ctx)}
+      <SettingRow
+        title={getLabel(item)}
+        description={item.helpKey && language.help[item.helpKey]}
+        helpKey={item.helpKey}
+        settingId={item.id}
+        stacked={isStacked(item)}
+        {compact}
+      >
+        {#snippet control()}
+          {#if !('type' in item)}
+            {@render pageControl?.(item.id)}
+          {:else if item.type === 'custom'}
+            {const Control = $derived(item.component as unknown as Component<Record<string, unknown>>)}
+            <Control {...item.componentProps} />
+          {:else}
+            {const Control = $derived(settingRegistry[item.type])}
+            <Control {item} {ctx} />
+          {/if}
+        {/snippet}
+      </SettingRow>
+    {/if}
+  {/each}
+</div>

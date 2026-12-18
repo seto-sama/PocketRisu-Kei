@@ -11,601 +11,486 @@ import { language } from '../lang'
 
 export { sleep } from './sleep'
 
-export function createFrameScheduler(callback: () => void) {
-    let frame: number | null = null
-    return {
-        schedule() {
-            if (frame !== null) return
-            frame = requestAnimationFrame(() => {
-                frame = null
-                callback()
-            })
-        },
-        cancel() {
-            if (frame === null) return
-            cancelAnimationFrame(frame)
-            frame = null
-        },
-    }
-}
-
+export { createFrameScheduler } from './util/frameScheduler'
 export { checkNullish } from './util/nullish'
 
 export async function selectSingleFile(ext: string[]): Promise<{ name: string; data: Uint8Array } | null> {
-    const v = await selectFileByDom(ext, 'single')
-    const file = v[0]
-    if (!file) {
-        return null
-    }
-    return { name: file.name, data: await readFileAsUint8Array(file) }
+  const v = await selectFileByDom(ext, 'single')
+  const file = v[0]
+  if (!file) return null
+  return { name: file.name, data: await readFileAsUint8Array(file) }
 }
 
 export async function selectMultipleFile(ext: string[]) {
-    const v = await selectFileByDom(ext, 'multiple')
-    const arr: { name: string; data: Uint8Array }[] = []
-    for (const file of v) {
-        arr.push({ name: file.name, data: await readFileAsUint8Array(file) })
-    }
-    return arr
+  const v = await selectFileByDom(ext, 'multiple')
+  const arr: { name: string; data: Uint8Array }[] = []
+  for (const file of v) {
+    arr.push({ name: file.name, data: await readFileAsUint8Array(file) })
+  }
+  return arr
 }
 
 export function selectSingleImportFile() {
-    return selectSingleFile(['*'])
+  return selectSingleFile(['*'])
 }
 
 export function selectMultipleImportFiles() {
-    return selectMultipleFile(['*'])
+  return selectMultipleFile(['*'])
 }
 
 export const GENERAL_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif']
 
 export function selectSingleImageFile() {
-    return selectSingleFile(GENERAL_IMAGE_EXTENSIONS)
+  return selectSingleFile(GENERAL_IMAGE_EXTENSIONS)
 }
 
 export function checkPersonaBinded() {
-    const db = getDatabase()
-    const character = db.characters?.[selIdState.selId]
-    return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
+  const db = getDatabase()
+  const character = db.characters?.[selIdState.selId]
+  return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
 }
 
 export function getUserName() {
-    const bindedPersona = checkPersonaBinded()
-    if (bindedPersona) {
-        return bindedPersona.name
-    }
-    const db = getDatabase()
-    return db.username ?? 'User'
+  const bindedPersona = checkPersonaBinded()
+  if (bindedPersona) return bindedPersona.name
+  const db = getDatabase()
+  return db.username ?? 'User'
 }
 
 export function getUserIcon() {
-    const bindedPersona = checkPersonaBinded()
-    if (bindedPersona) {
-        return bindedPersona.icon
-    }
-    const db = getDatabase()
-    return db.userIcon ?? ''
+  const bindedPersona = checkPersonaBinded()
+  if (bindedPersona) return bindedPersona.icon
+  const db = getDatabase()
+  return db.userIcon ?? ''
 }
 
 export function getPersonaPrompt() {
-    const bindedPersona = checkPersonaBinded()
-    if (bindedPersona) {
-        return bindedPersona.personaPrompt
-    }
-    const db = getDatabase()
-    return db.personaPrompt ?? ''
+  const bindedPersona = checkPersonaBinded()
+  if (bindedPersona) return bindedPersona.personaPrompt
+  const db = getDatabase()
+  return db.personaPrompt ?? ''
 }
 
 export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple' | 'single' = 'single') {
-    if (shouldPickFromServerDrive()) {
-        return pickServerDriveFiles(allowedExtensions[0] === '*' ? [] : allowedExtensions, multiple === 'multiple')
+  if (shouldPickFromServerDrive()) {
+    return pickServerDriveFiles(allowedExtensions[0] === '*' ? [] : allowedExtensions, multiple === 'multiple')
+  }
+  return new Promise<File[]>(resolve => {
+    const fileInput = document.createElement('input')
+    const finish = (files: File[]) => {
+      fileInput.remove()
+      resolve(files)
     }
-    return new Promise<File[]>(resolve => {
-        const fileInput = document.createElement('input')
-        const finish = (files: File[]) => {
-            fileInput.remove()
-            resolve(files)
-        }
-        fileInput.type = 'file'
-        fileInput.multiple = multiple === 'multiple'
-        const acceptAll = isIOS() || allowedExtensions[0] === '*'
-        if (!acceptAll) {
-            if (allowedExtensions && allowedExtensions.length) {
-                fileInput.accept = allowedExtensions.map(ext => `.${ext}`).join(',')
-            }
-        }
-        fileInput.addEventListener('change', _event => {
-            if (fileInput.files.length === 0) {
-                finish([])
-                return
-            }
-
-            const selectedFiles = Array.from(fileInput.files)
-            const files = acceptAll
-                ? selectedFiles
-                : selectedFiles.filter(file => {
-                      const fileExtension = file.name.split('.').pop().toLowerCase()
-                      return !allowedExtensions || allowedExtensions.includes(fileExtension)
-                  })
-
-            if (files.length < selectedFiles.length) {
-                notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
-            }
-
-            finish(files)
-        })
-        fileInput.addEventListener('cancel', () => finish([]), { once: true })
-
-        document.body.appendChild(fileInput)
-        fileInput.click()
-        fileInput.style.display = 'none'
+    fileInput.type = 'file'
+    fileInput.multiple = multiple === 'multiple'
+    const acceptAll = isIOS() || allowedExtensions[0] === '*'
+    if (!acceptAll) {
+      if (allowedExtensions && allowedExtensions.length) {
+        fileInput.accept = allowedExtensions.map(ext => `.${ext}`).join(',')
+      }
+    }
+    fileInput.addEventListener('change', _event => {
+      if (fileInput.files.length === 0) {
+        finish([])
+        return
+      }
+      const selectedFiles = Array.from(fileInput.files)
+      const files = acceptAll
+        ? selectedFiles
+        : selectedFiles.filter(file => {
+            const fileExtension = file.name.split('.').pop().toLowerCase()
+            return !allowedExtensions || allowedExtensions.includes(fileExtension)
+          })
+      if (files.length < selectedFiles.length) {
+        notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
+      }
+      finish(files)
     })
+    fileInput.addEventListener('cancel', () => finish([]), { once: true })
+    document.body.appendChild(fileInput)
+    fileInput.click()
+    fileInput.style.display = 'none'
+  })
 }
 
 function readFileAsUint8Array(file: File) {
-    return new Promise<Uint8Array>((resolve, reject) => {
-        const reader = new FileReader()
-
-        reader.onload = event => {
-            const buffer = event.target.result
-            const uint8Array = new Uint8Array(buffer as ArrayBuffer)
-            resolve(uint8Array)
-        }
-
-        reader.onerror = () => {
-            reject(new Error('Failed to read file', { cause: reader.error }))
-        }
-
-        reader.readAsArrayBuffer(file)
-    })
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = event => {
+      const buffer = event.target.result
+      const uint8Array = new Uint8Array(buffer as ArrayBuffer)
+      resolve(uint8Array)
+    }
+    reader.onerror = () => {
+      reject(new Error('Failed to read file', { cause: reader.error }))
+    }
+    reader.readAsArrayBuffer(file)
+  })
 }
 
 export function findCharacterbyId(id: string) {
-    const db = getDatabase()
-    for (const char of db.characters) {
-        if (char.chaId === id) {
-            return char
-        }
-    }
-    const unknown = createBlankChar()
-    unknown.name = 'Unknown Character'
-    return unknown
+  const db = getDatabase()
+  for (const char of db.characters) {
+    if (char.chaId === id) return char
+  }
+  const unknown = createBlankChar()
+  unknown.name = 'Unknown Character'
+  return unknown
 }
 
 export function getCharacterIndexObject() {
-    const db = getDatabase()
-    let i = 0
-    const result: { [key: string]: number } = {}
-    for (const char of db.characters) {
-        result[char.chaId] = i
-        i += 1
-    }
-    return result
+  const db = getDatabase()
+  let i = 0
+  const result: { [key: string]: number } = {}
+  for (const char of db.characters) {
+    result[char.chaId] = i
+    i += 1
+  }
+  return result
 }
 
 export function getAuthorNoteDefaultText() {
-    const db = getDatabase()
-    const template = db.promptTemplate
-    for (const v of template) {
-        if (v.type === 'authornote') {
-            return v.defaultText ?? ''
-        }
-    }
-    return ''
+  const db = getDatabase()
+  const template = db.promptTemplate
+  for (const v of template) {
+    if (v.type === 'authornote') return v.defaultText ?? ''
+  }
+  return ''
 }
 
 export function BufferToText(data: Uint8Array) {
-    if (!TextDecoder) {
-        return Buffer.from(data).toString('utf-8')
-    }
-    return new TextDecoder().decode(data)
+  if (!TextDecoder) return Buffer.from(data).toString('utf-8')
+  return new TextDecoder().decode(data)
 }
 
 export function encodeMultilangString(data: { [code: string]: string }) {
-    let result = ''
-    if (data.xx) {
-        result = data.xx
-    }
-    for (const key in data) {
-        result = `${result}\n# \`${key}\`\n${data[key]}`
-    }
-    return result
+  let result = ''
+  if (data.xx) result = data.xx
+  for (const key in data) {
+    result = `${result}\n# \`${key}\`\n${data[key]}`
+  }
+  return result
 }
 
 export function parseMultilangString(data: string) {
-    const result: { [code: string]: string } = {}
-    const regex = /# `(.+?)`\n([\s\S]+?)(?=\n# `|$)/g
-    let m: RegExpExecArray
-    while ((m = regex.exec(data)) !== null) {
-        if (m.index === regex.lastIndex) {
-            regex.lastIndex++
-        }
-        result[m[1]] = m[2]
-    }
-    result.xx = data.replace(regex, '')
-    return result
+  const result: { [code: string]: string } = {}
+  const regex = /# `(.+?)`\n([\s\S]+?)(?=\n# `|$)/g
+  let m: RegExpExecArray
+  while ((m = regex.exec(data)) !== null) {
+    if (m.index === regex.lastIndex) regex.lastIndex++
+    result[m[1]] = m[2]
+  }
+  result.xx = data.replace(regex, '')
+  return result
 }
 
 export const toLangName = (code: string) => {
-    try {
-        switch (code) {
-            case 'xx': {
-                return 'Unknown Language'
-            }
-            default: {
-                return new Intl.DisplayNames([code, 'en'], { type: 'language' }).of(code)
-            }
-        }
-    } catch {
-        return code
+  try {
+    switch (code) {
+      case 'xx': {
+        return 'Unknown Language'
+      }
+      default: {
+        return new Intl.DisplayNames([code, 'en'], { type: 'language' }).of(code)
+      }
     }
-}
-
-export function blobToUint8Array(data: Blob) {
-    return new Promise<Uint8Array>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => {
-            if (reader.result instanceof ArrayBuffer) {
-                resolve(new Uint8Array(reader.result))
-            } else {
-                reject(new Error('reader.result is not ArrayBuffer'))
-            }
-        }
-        reader.onerror = () => {
-            reject(reader.error)
-        }
-        reader.readAsArrayBuffer(data)
-    })
+  } catch {
+    return code
+  }
 }
 
 export const languageCodes = [
-    'af',
-    'ak',
-    'am',
-    'an',
-    'ar',
-    'as',
-    'ay',
-    'az',
-    'be',
-    'bg',
-    'bh',
-    'bm',
-    'bn',
-    'br',
-    'bs',
-    'ca',
-    'co',
-    'cs',
-    'cy',
-    'da',
-    'de',
-    'dv',
-    'ee',
-    'el',
-    'en',
-    'eo',
-    'es',
-    'et',
-    'eu',
-    'fa',
-    'fi',
-    'fo',
-    'fr',
-    'fy',
-    'ga',
-    'gd',
-    'gl',
-    'gn',
-    'gu',
-    'ha',
-    'he',
-    'hi',
-    'hr',
-    'ht',
-    'hu',
-    'hy',
-    'ia',
-    'id',
-    'ig',
-    'is',
-    'it',
-    'iu',
-    'ja',
-    'jv',
-    'ka',
-    'kk',
-    'km',
-    'kn',
-    'ko',
-    'ku',
-    'ky',
-    'la',
-    'lb',
-    'lg',
-    'ln',
-    'lo',
-    'lt',
-    'lv',
-    'mg',
-    'mi',
-    'mk',
-    'ml',
-    'mn',
-    'mr',
-    'ms',
-    'mt',
-    'my',
-    'nb',
-    'ne',
-    'nl',
-    'nn',
-    'no',
-    'ny',
-    'oc',
-    'om',
-    'or',
-    'pa',
-    'pl',
-    'ps',
-    'pt',
-    'qu',
-    'rm',
-    'ro',
-    'ru',
-    'rw',
-    'sa',
-    'sd',
-    'si',
-    'sk',
-    'sl',
-    'sm',
-    'sn',
-    'so',
-    'sq',
-    'sr',
-    'st',
-    'su',
-    'sv',
-    'sw',
-    'ta',
-    'te',
-    'tg',
-    'th',
-    'ti',
-    'tk',
-    'tl',
-    'tn',
-    'to',
-    'tr',
-    'ts',
-    'tt',
-    'tw',
-    'ug',
-    'uk',
-    'ur',
-    'uz',
-    'vi',
-    'wa',
-    'wo',
-    'xh',
-    'yi',
-    'yo',
-    'zh',
-    'zu',
+  'af',
+  'ak',
+  'am',
+  'an',
+  'ar',
+  'as',
+  'ay',
+  'az',
+  'be',
+  'bg',
+  'bh',
+  'bm',
+  'bn',
+  'br',
+  'bs',
+  'ca',
+  'co',
+  'cs',
+  'cy',
+  'da',
+  'de',
+  'dv',
+  'ee',
+  'el',
+  'en',
+  'eo',
+  'es',
+  'et',
+  'eu',
+  'fa',
+  'fi',
+  'fo',
+  'fr',
+  'fy',
+  'ga',
+  'gd',
+  'gl',
+  'gn',
+  'gu',
+  'ha',
+  'he',
+  'hi',
+  'hr',
+  'ht',
+  'hu',
+  'hy',
+  'ia',
+  'id',
+  'ig',
+  'is',
+  'it',
+  'iu',
+  'ja',
+  'jv',
+  'ka',
+  'kk',
+  'km',
+  'kn',
+  'ko',
+  'ku',
+  'ky',
+  'la',
+  'lb',
+  'lg',
+  'ln',
+  'lo',
+  'lt',
+  'lv',
+  'mg',
+  'mi',
+  'mk',
+  'ml',
+  'mn',
+  'mr',
+  'ms',
+  'mt',
+  'my',
+  'nb',
+  'ne',
+  'nl',
+  'nn',
+  'no',
+  'ny',
+  'oc',
+  'om',
+  'or',
+  'pa',
+  'pl',
+  'ps',
+  'pt',
+  'qu',
+  'rm',
+  'ro',
+  'ru',
+  'rw',
+  'sa',
+  'sd',
+  'si',
+  'sk',
+  'sl',
+  'sm',
+  'sn',
+  'so',
+  'sq',
+  'sr',
+  'st',
+  'su',
+  'sv',
+  'sw',
+  'ta',
+  'te',
+  'tg',
+  'th',
+  'ti',
+  'tk',
+  'tl',
+  'tn',
+  'to',
+  'tr',
+  'ts',
+  'tt',
+  'tw',
+  'ug',
+  'uk',
+  'ur',
+  'uz',
+  'vi',
+  'wa',
+  'wo',
+  'xh',
+  'yi',
+  'yo',
+  'zh',
+  'zu',
 ]
 
 export function appendLastPath(url, lastPath) {
-    url = url.replace(/\/$/, '')
-    lastPath = lastPath.replace(/^\//, '')
-    return url + '/' + lastPath
+  url = url.replace(/\/$/, '')
+  lastPath = lastPath.replace(/^\//, '')
+  return url + '/' + lastPath
 }
 
 export function getNodetextToSentence(node: Node): string {
-    let result = ''
-    for (const child of node.childNodes) {
-        if (child.nodeType === Node.TEXT_NODE) {
-            result += child.textContent
-        } else if (child.nodeType === Node.ELEMENT_NODE) {
-            if (child.nodeName === 'BR') {
-                result += '\n'
-                continue
-            }
-
-            const childStyle = (child as HTMLElement)?.style
-            if (childStyle?.cssText !== '') {
-                result += getNodetextToSentence(child)
-                continue
-            }
-
-            if (child.nodeName === 'DEL') {
-                result += '~' + getNodetextToSentence(child) + '~'
-            } else if (child.nodeName === 'STRONG' || child.nodeName === 'B') {
-                result += '**' + getNodetextToSentence(child) + '**'
-            } else if (child.nodeName === 'EM' || child.nodeName === 'I') {
-                result += '*' + getNodetextToSentence(child) + '*'
-            } else {
-                result += getNodetextToSentence(child)
-            }
-        }
+  let result = ''
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      result += child.textContent
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      if (child.nodeName === 'BR') {
+        result += '\n'
+        continue
+      }
+      const childStyle = (child as HTMLElement)?.style
+      if (childStyle?.cssText !== '') {
+        result += getNodetextToSentence(child)
+        continue
+      }
+      if (child.nodeName === 'DEL') {
+        result += '~' + getNodetextToSentence(child) + '~'
+      } else if (child.nodeName === 'STRONG' || child.nodeName === 'B') {
+        result += '**' + getNodetextToSentence(child) + '**'
+      } else if (child.nodeName === 'EM' || child.nodeName === 'I') {
+        result += '*' + getNodetextToSentence(child) + '*'
+      } else {
+        result += getNodetextToSentence(child)
+      }
     }
-    return result
+  }
+  return result
 }
 
 export const isKnownUri = (uri: string) => {
-    return (
-        uri.startsWith('http://') ||
-        uri.startsWith('https://') ||
-        uri.startsWith('ccdefault:') ||
-        uri.startsWith('embeded://')
-    )
+  return (
+    uri.startsWith('http://') ||
+    uri.startsWith('https://') ||
+    uri.startsWith('ccdefault:') ||
+    uri.startsWith('embeded://')
+  )
 }
 
 export { parseKeyValue } from './util/keyValue'
 
 export {
-    parseToggleSyntax,
-    type sidebarToggle,
-    type sidebarToggleGroup,
-    type sidebarToggleGroupEnd,
+  parseToggleSyntax,
+  type sidebarToggle,
+  type sidebarToggleGroup,
+  type sidebarToggleGroupEnd,
 } from './util/toggleSyntax'
 
 export const sortableOptions = {
-    delay: 300,
-    delayOnTouchOnly: true,
-    filter: '.no-sort',
-    // Touch ghosts are fixed; a transformed/translated ancestor (e.g. Dialog) would offset and clip them.
-    fallbackOnBody: true,
-    onMove: event => {
-        return event.related.className.indexOf('no-sort') === -1
-    },
+  delay: 300,
+  delayOnTouchOnly: true,
+  filter: '.no-sort',
+  // Touch ghosts are fixed; a transformed/translated ancestor (e.g. Dialog) would offset and clip them.
+  fallbackOnBody: true,
+  onMove: event => {
+    return event.related.className.indexOf('no-sort') === -1
+  },
 } as const
 
 export { pickHashRand, sfc32 } from './util/hashRand'
 
 export async function replaceAsync(
-    string: string,
-    regexp: RegExp,
-    replacerFunction: (...args: string[]) => Promise<string>,
+  string: string,
+  regexp: RegExp,
+  replacerFunction: (...args: string[]) => Promise<string>,
 ) {
-    const replacements = await Promise.all(
-        Array.from(string.matchAll(regexp), match => replacerFunction(...(match as string[]))),
-    )
-    let i = 0
-    return string.replace(regexp, () => replacements[i++])
+  const replacements = await Promise.all(
+    Array.from(string.matchAll(regexp), match => replacerFunction(...(match as string[]))),
+  )
+  let i = 0
+  return string.replace(regexp, () => replacements[i++])
 }
-
 interface JsonSchema {
-    type?: string | string[]
-    properties?: Record<string, JsonSchema>
-    items?: JsonSchema
-    anyOf?: JsonSchema[]
-    required?: string[]
-    enum?: unknown[]
-    format?: string
-    nullable?: boolean
-    minLength?: number
-    maxLength?: number
-    minProperties?: number
-    maxProperties?: number
-    description?: string
+  type?: string | string[]
+  properties?: Record<string, JsonSchema>
+  items?: JsonSchema
+  anyOf?: JsonSchema[]
+  required?: string[]
+  enum?: unknown[]
+  format?: string
+  nullable?: boolean
+  minLength?: number
+  maxLength?: number
+  minProperties?: number
+  maxProperties?: number
+  description?: string
 }
 export function simplifySchema(
-    schema: JsonSchema,
-    args: {
-        upperType?: boolean
-    } = {},
+  schema: JsonSchema,
+  args: {
+    upperType?: boolean
+  } = {},
 ) {
-    if (!schema || typeof schema !== 'object') {
-        console.error('Schema is not an object', schema)
-        return schema
+  if (!schema || typeof schema !== 'object') {
+    console.error('Schema is not an object', schema)
+    return schema
+  }
+  if (Array.isArray(schema.type)) {
+    if (schema.type.includes('null')) schema.nullable = true
+    schema.type = (schema.type as string[]).filter(v => v !== 'null')[0]
+  }
+  const result: JsonSchema = {}
+  if (schema.type) result.type = (schema.type as string)?.toLowerCase()
+  if (schema.type === 'object') {
+    result.properties = {}
+    for (const key in schema.properties) {
+      result.properties[key] = simplifySchema(schema.properties[key], args)
     }
-
-    if (Array.isArray(schema.type)) {
-        if (schema.type.includes('null')) {
-            schema.nullable = true
-        }
-        schema.type = (schema.type as string[]).filter(v => v !== 'null')[0]
-    }
-
-    const result: JsonSchema = {}
-
-    if (schema.type) {
-        result.type = (schema.type as string)?.toLowerCase()
-    }
-    if (schema.type === 'object') {
-        result.properties = {}
-        for (const key in schema.properties) {
-            result.properties[key] = simplifySchema(schema.properties[key], args)
-        }
-        if (schema.required && schema.required.length > 0) {
-            result.required = schema.required
-        }
-    }
-    if (schema.type === 'array') {
-        result.items = simplifySchema(schema.items, args)
-    }
-
-    if (schema.type === 'string' && schema.enum && schema.enum.length > 0) {
-        result.enum = schema.enum
-    }
-
-    if (schema.type === 'string' && schema.format) {
-        result.format = schema.format
-    }
-
-    if (schema.nullable) {
-        result.nullable = true
-    }
-
-    if (schema.maxLength !== undefined && schema.maxLength !== null) {
-        result.maxLength = schema.maxLength
-    }
-
-    if (schema.minLength !== undefined && schema.minLength !== null) {
-        result.minLength = schema.minLength
-    }
-
-    if (schema.minProperties !== undefined && schema.minProperties !== null) {
-        result.minProperties = schema.minProperties
-    }
-
-    if (schema.maxProperties !== undefined && schema.maxProperties !== null) {
-        result.maxProperties = schema.maxProperties
-    }
-
-    if (schema.description) {
-        result.description = schema.description
-    }
-
-    if (schema.anyOf && schema.anyOf.length > 0) {
-        result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
-    }
-
-    return result
+    if (schema.required && schema.required.length > 0) result.required = schema.required
+  }
+  if (schema.type === 'array') result.items = simplifySchema(schema.items, args)
+  if (schema.type === 'string' && schema.enum && schema.enum.length > 0) result.enum = schema.enum
+  if (schema.type === 'string' && schema.format) result.format = schema.format
+  if (schema.nullable) result.nullable = true
+  if (schema.maxLength !== undefined && schema.maxLength !== null) result.maxLength = schema.maxLength
+  if (schema.minLength !== undefined && schema.minLength !== null) result.minLength = schema.minLength
+  if (schema.minProperties !== undefined && schema.minProperties !== null) result.minProperties = schema.minProperties
+  if (schema.maxProperties !== undefined && schema.maxProperties !== null) result.maxProperties = schema.maxProperties
+  if (schema.description) result.description = schema.description
+  if (schema.anyOf && schema.anyOf.length > 0) result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
+  return result
 }
 
 export const jsonOutputTrimmer = (data: string) => {
-    data = data.replace(/<Thoughts>(.+?)<\/Thoughts>/gms, '').trim()
-    if (data.startsWith('```json') && data.endsWith('```')) {
-        data = data.slice(7, -3).trim()
-    }
-    return data.trim()
+  data = data.replace(/<Thoughts>(.+?)<\/Thoughts>/gms, '').trim()
+  if (data.startsWith('```json') && data.endsWith('```')) data = data.slice(7, -3).trim()
+  return data.trim()
 }
 
 export function asBuffer(arr: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer>
 export function asBuffer(arr: ArrayBufferLike): ArrayBuffer
 
 export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Uint8Array<ArrayBuffer> | ArrayBuffer {
-    if (arr instanceof Uint8Array) {
-        return arr as unknown as Uint8Array<ArrayBuffer>
-    } else {
-        return arr as unknown as ArrayBuffer
-    }
+  if (arr instanceof Uint8Array) {
+    return arr as unknown as Uint8Array<ArrayBuffer>
+  } else {
+    return arr as unknown as ArrayBuffer
+  }
 }
 
 let agoFormatter: Intl.RelativeTimeFormat | null = null
 
 export function makeAgoText(time: number): string {
-    if (time === 0) {
-        return 'Unknown'
-    }
-    agoFormatter ??= new Intl.RelativeTimeFormat(navigator.languages as string[], { style: 'short' })
-    const diff = Date.now() - time
-    if (diff < 3600000) {
-        return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
-    }
-    if (diff < 86400000) {
-        return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
-    }
-    if (diff < 604800000) {
-        return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
-    }
-    if (diff < 2592000000) {
-        return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
-    }
-    if (diff < 31536000000) {
-        return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
-    }
-    return agoFormatter.format(-Math.floor(diff / 31536000000), 'year')
+  if (time === 0) return 'Unknown'
+  agoFormatter ??= new Intl.RelativeTimeFormat(navigator.languages as string[], { style: 'short' })
+  const diff = Date.now() - time
+  if (diff < 3600000) return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
+  if (diff < 86400000) return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
+  if (diff < 604800000) return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
+  if (diff < 2592000000) return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
+  if (diff < 31536000000) return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
+  return agoFormatter.format(-Math.floor(diff / 31536000000), 'year')
 }

@@ -1,34 +1,36 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { ModelPresetTab, openSettings, SettingsRoute } from '../routing'
-import { DBState, settingsMenu, uiState } from '../stores.svelte'
-import { navigateToSearchResult, searchSettings } from './searchIndex'
+import { lastBackupSettings } from '../drive/backupSettings'
+import { DBState } from '../stores.svelte'
+import { settingsPages, type SettingsPage } from './settingsMap'
+import type { SettingMeta } from './types'
+import { getLabel } from './utils'
+import { searchSettings } from './searchIndex'
 
 describe('settings search', () => {
-    it('indexes declarative setting keywords with their tab target', () => {
-        const result = searchSettings('regenerate', { db: DBState.db }).find(
-            entry => entry.itemId === 'acc.confirmReroll',
-        )
+  it('maps every setting once under a label that exists', () => {
+    const items: SettingMeta[] = Object.values<SettingsPage>(settingsPages)
+      .flatMap(page => page.tabs ?? [])
+      .flatMap(tab => tab.sections ?? [])
+      .flatMap(section => section.items)
+    expect(items.filter(item => !getLabel(item)).map(item => item.id)).toEqual([])
+    const ids = items.map(item => item.id)
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([])
+  })
 
-        expect(result).toMatchObject({
-            route: SettingsRoute.Accessibility,
-            subTab: 0,
-            rank: 1,
-        })
+  it('indexes declarative setting keywords with their tab target', () => {
+    const result = searchSettings('regenerate', DBState.db).find(entry => entry.itemId === 'acc.confirmReroll')
+    expect(result).toMatchObject({
+      page: settingsPages.accessibility,
+      subTab: 0,
+      rank: 1,
     })
+  })
 
-    it('opens settings on the sub-tab of a manifest search result', () => {
-        navigateToSearchResult(searchSettings('translation cache', { db: DBState.db })[0])
-
-        expect(uiState.settingsOpen).toBe(true)
-        expect(settingsMenu.index).toBe(SettingsRoute.Language)
-        expect(settingsMenu.language).toBe(1)
-    })
-
-    it('deep-links to model preset options through the shared router', () => {
-        openSettings(SettingsRoute.ModelPreset, undefined, undefined, ModelPresetTab.Options)
-
-        expect(settingsMenu.index).toBe(SettingsRoute.ModelPreset)
-        expect(settingsMenu.modelPresetTab).toBe(ModelPresetTab.Options)
-    })
+  it('finds backup schedule options once the loaded schedule is on', () => {
+    const found = () => searchSettings('snapshot', DBState.db).some(entry => entry.itemId === 'backup.snapshotDays')
+    expect(found()).toBe(false)
+    lastBackupSettings.schedule = { enabled: true, serverDays: 1, snapshotDays: 1 }
+    expect(found()).toBe(true)
+  })
 })

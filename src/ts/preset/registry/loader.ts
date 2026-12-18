@@ -8,36 +8,33 @@ import { MODELS_DEV_REGISTRY_ID } from './modelsDev'
 let cachedRegistry: RegistryCache | undefined
 
 function buildSpecialRegistry(): RegistryCache {
-    const provider = developerProvider as BaseProviderDefinition
-    const customProvider = developerCustomProvider as BaseProviderDefinition
-    const echo = echoProfile as ModelProfile
-    const custom = customProfile as ModelProfile
-
-    return {
-        schemaVersion: 4,
-        registries: {
-            [MODELS_DEV_REGISTRY_ID]: {
-                fetchedAt: 0,
-                baseProviders: {
-                    [provider.id]: provider,
-                    [customProvider.id]: customProvider,
-                },
-                profiles: {
-                    [echo.id]: echo,
-                    [custom.id]: custom,
-                },
-            },
+  const provider = developerProvider as BaseProviderDefinition
+  const customProvider = developerCustomProvider as BaseProviderDefinition
+  const echo = echoProfile as ModelProfile
+  const custom = customProfile as ModelProfile
+  return {
+    schemaVersion: 4,
+    registries: {
+      [MODELS_DEV_REGISTRY_ID]: {
+        fetchedAt: 0,
+        baseProviders: {
+          [provider.id]: provider,
+          [customProvider.id]: customProvider,
         },
-    }
+        profiles: {
+          [echo.id]: echo,
+          [custom.id]: custom,
+        },
+      },
+    },
+  }
 }
 
 export function loadSpecialRegistry(): RegistryCache {
-    if (!cachedRegistry) {
-        cachedRegistry = buildSpecialRegistry()
-    }
-    return cachedRegistry
+  if (!cachedRegistry) cachedRegistry = buildSpecialRegistry()
+  return cachedRegistry
 }
 
 export function getOfficialRegistryId(): string {
-    return MODELS_DEV_REGISTRY_ID
+  return MODELS_DEV_REGISTRY_ID
 }

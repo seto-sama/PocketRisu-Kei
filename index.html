@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -6,7 +6,7 @@
       // This cache prevents a default-palette flash while the loading screen is
       // visible; the database remains authoritative.
       try {
-        const cachedTheme = JSON.parse(localStorage.getItem('risu-early-color-scheme') || 'null');
+        const cachedTheme = JSON.parse(localStorage.getItem('risu-early-color-scheme') || 'null')
         const themeProperties = {
           lightbg: '--risu-theme-lightbg',
           darkbg: '--risu-theme-darkbg',
@@ -25,23 +25,23 @@
           primary: '--risu-theme-primary',
           accent: '--risu-theme-accent',
           scoped: '--risu-theme-scoped',
-        };
+        }
 
         if (cachedTheme && typeof cachedTheme === 'object') {
           for (const [key, property] of Object.entries(themeProperties)) {
-            const value = cachedTheme[key];
+            const value = cachedTheme[key]
             if (typeof value === 'string' && CSS.supports('color', value)) {
-              document.documentElement.style.setProperty(property, value);
+              document.documentElement.style.setProperty(property, value)
             }
           }
           if (cachedTheme.type === 'light' || cachedTheme.type === 'dark') {
-            document.documentElement.dataset.colorScheme = cachedTheme.type;
+            document.documentElement.dataset.colorScheme = cachedTheme.type
           }
           if (typeof cachedTheme.lightbg === 'string' && CSS.supports('color', cachedTheme.lightbg)) {
-            const themeColor = document.createElement('meta');
-            themeColor.name = 'theme-color';
-            themeColor.content = cachedTheme.lightbg;
-            document.head.append(themeColor);
+            const themeColor = document.createElement('meta')
+            themeColor.name = 'theme-color'
+            themeColor.content = cachedTheme.lightbg
+            document.head.append(themeColor)
           }
         }
       } catch (_) {
@@ -55,10 +55,15 @@
     <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/styles/pocketrisu-standard.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
-    <meta name="description" content="PocketRisu Kei — a nightly self-hosted AI roleplay chat frontend.">
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css"
+      integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew"
+      crossorigin="anonymous"
+    />
+    <meta name="description" content="PocketRisu Kei — a nightly self-hosted AI roleplay chat frontend." />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link href="https://fonts.googleapis.com/css2?family=Tilt+Prism&family=Yellowtail&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Tilt+Prism&family=Yellowtail&display=swap" rel="stylesheet" />
     <title>PocketRisu Kei</title>
   </head>
 
@@ -71,13 +76,21 @@
         </div>
       </noscript>
     </div>
-    <div id="preloading" class="w-full h-full flex justify-center items-center text-textcolor text-xl bg-bgcolor flex-col absolute top-0 left-0 z-50">
+    <div
+      id="preloading"
+      class="w-full h-full flex justify-center items-center text-textcolor text-xl bg-bgcolor flex-col absolute top-0 left-0 z-50"
+    >
       <div class="flex flex-row items-center">
-          <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-textcolor" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-          </svg>
-          <span>Loading...</span>
+        <svg
+          class="animate-spin -ml-1 mr-3 h-5 w-5 text-textcolor"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+        >
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span>Loading...</span>
       </div>
       <span class="text-sm mt-2 text-textcolor2">Loading PocketRisu Kei...</span>
     </div>
