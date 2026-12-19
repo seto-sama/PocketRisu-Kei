@@ -148,14 +148,9 @@ function createBackupRestoreService({
     }
     const stagingSidecarPath = id => stagingInlayFilePath(id, 'meta.json')
     function writeStagingInlayFileSync(id, ext, buffer) {
-      const normalizedExt = normalizeInlayExt(ext)
-      const filePath = stagingInlayFilePath(id, normalizedExt)
+      const filePath = stagingInlayFilePath(id, ext)
       fsSync.writeFileSync(filePath, Buffer.from(buffer))
       stagedInlayPaths.set(id, filePath)
-      writeStagingSidecarSync(id, { ext: normalizedExt })
-    }
-    function writeStagingSidecarSync(id, info) {
-      fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify(normalizeInlayInfo(id, info)))
     }
     try {
       stagingDb = openDatabase(stagingDatabasePath)
@@ -265,22 +260,22 @@ function createBackupRestoreService({
       if (!hasPluginStorageSnapshot && hasPluginStorageEntries) {
         throw new Error('Plugin storage backup entries require a manifest')
       }
-      for (const id of new Set([...sidecarMap.keys(), ...legacyInlayMetadata.keys()])) {
+      const inlayIds = new Set([...stagedInlayPaths.keys(), ...sidecarMap.keys(), ...legacyInlayMetadata.keys()])
+      for (const id of inlayIds) {
         const filePath = stagedInlayPaths.get(id)
-        const sidecar = sidecarMap.get(id)
-        const info = normalizeInlayInfo(id, {
-          ext: filePath ? path.extname(filePath).slice(1) : 'bin',
-          ...sidecar,
-          meta: normalizeInlayMeta(sidecar?.meta) ?? legacyInlayMetadata.get(id),
-        })
-        if (!isInlayMediaType(info?.type ?? 'image')) {
-          if (filePath) {
-            fsSync.rmSync(filePath, { force: true })
-            assetsRestored -= 1
-          }
-          fsSync.rmSync(stagingSidecarPath(id), { force: true })
-        } else {
-          writeStagingSidecarSync(id, info)
+        const info = normalizeInlayInfo(
+          id,
+          {
+            ext: filePath ? path.extname(filePath).slice(1) : 'bin',
+            ...sidecarMap.get(id),
+          },
+          legacyInlayMetadata.get(id),
+        )
+        if (isInlayMediaType(info.type)) {
+          fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify(info))
+        } else if (filePath) {
+          fsSync.rmSync(filePath, { force: true })
+          assetsRestored -= 1
         }
       }
       if (encryptionMarker !== null) databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker)

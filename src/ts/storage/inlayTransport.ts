@@ -1,16 +1,8 @@
 import { decodeBinaryMessage, encodeBinaryMessage } from '../network/binaryMessage.ts'
 import { isInlayMediaType } from '../../../shared/inlayTypes.mjs'
-import type { InlayAssetMeta } from './inlayInfo'
+import type { InlayInfo } from './inlayInfo'
 
-export interface InlayMetadata {
-  ext: string
-  name: string
-  type: 'image' | 'video' | 'audio'
-  height?: number
-  width?: number
-  mime: string
-  meta?: InlayAssetMeta
-}
+export type InlayMetadata = InlayInfo & { mime: string }
 
 export function encodeInlayAsset(metadata: InlayMetadata, bytes: Uint8Array) {
   return encodeBinaryMessage({ ...metadata }, bytes)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { getInlayMeta, setInlayMeta } from './inlayMeta'
-import { getInlayInfosBatch } from './inlayInfo'
+import { getInlayInfo, getInlayInfosBatch } from './inlayInfo'
 
 const { storage } = vi.hoisted(() => ({
   storage: new Map<string, Uint8Array>(),
@@ -29,6 +29,18 @@ beforeEach(() => {
 })
 
 describe('inlay image generation metadata', () => {
+  test('decodes the same legacy fields in single and batch reads and skips malformed neighbors', async () => {
+    const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+    storage.set('inlay_info/clip', encode({ ext: '.MP4', type: 'video', meta: { createdAt: 5, chatId: 9 } }))
+    storage.set('inlay_info/bad', encode({ type: 'unsupported' }))
+    storage.set('inlay_info/broken', new Uint8Array([123]))
+    const clip = await getInlayInfo('clip')
+    expect(clip).toMatchObject({ name: 'clip', ext: 'mp4', type: 'video', meta: { createdAt: 5, updatedAt: 5 } })
+    expect(clip.meta.chatId).toBeUndefined()
+    expect(await getInlayInfosBatch(['bad', 'broken', 'clip'])).toEqual({ clip })
+    expect(await getInlayInfo('bad')).toBeNull()
+  })
+
   test('preserves generation seed and hidden preset metadata in single and batch reads', async () => {
     const meta = {
       createdAt: 1,

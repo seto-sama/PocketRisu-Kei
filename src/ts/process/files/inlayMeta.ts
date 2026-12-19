@@ -1,6 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { getCurrentCharacter } from '../../storage/database.svelte'
-import { normalizeInlayMeta, type InlayAssetMeta } from '../../storage/inlayInfo'
+import type { InlayAssetMeta } from '../../storage/inlayInfo'
 import { getInlayInfo, updateInlayInfo } from './inlayInfo'
 export type { ImagePresetMetadata, InlayAssetMeta } from '../../storage/inlayInfo'
 
@@ -9,7 +9,7 @@ export async function setInlayMeta(id: string, meta: InlayAssetMeta): Promise<vo
 }
 
 export async function getInlayMeta(id: string): Promise<InlayAssetMeta | null> {
-  return normalizeInlayMeta((await getInlayInfo(id))?.meta) ?? null
+  return (await getInlayInfo(id))?.meta ?? null
 }
 
 export function buildInlayMeta(existingMeta?: InlayAssetMeta | null): InlayAssetMeta {

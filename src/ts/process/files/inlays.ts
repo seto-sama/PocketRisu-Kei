@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
-import { encodeInlayAsset, decodeInlayAsset, type InlayMetadata } from '../../storage/inlayTransport'
+import { encodeInlayAsset, decodeInlayAsset } from '../../storage/inlayTransport'
 import { getAssetUrl } from '../../storage/assetTransport'
-import { normalizeInlayMeta, type InlayInfo } from '../../storage/inlayInfo'
+import type { InlayInfo } from '../../storage/inlayInfo'
 import { getInlayInfosBatch } from './inlayInfo'
 export { getInlayInfosBatch } from './inlayInfo'
 import { scanDatabaseContent } from '../../storage/scanDatabaseContent'
@@ -14,16 +14,7 @@ import { forageStorage } from '../../storage/client'
 import { createVideoThumbnail } from './videoThumbnail'
 import { type InlayAssetMeta, buildInlayMeta, getInlayMeta } from './inlayMeta'
 
-export type InlayAsset = {
-  ext: string
-  height?: number
-  name: string
-  width?: number
-  type: InlayMetadata['type']
-  data: Blob
-  meta?: InlayAssetMeta
-}
-export type InlayExplorerInfo = InlayInfo
+export type InlayAsset = InlayInfo & { data: Blob }
 export type InlayExplorerItem = {
   ext: string
   hasMeta: boolean
@@ -159,7 +150,8 @@ function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
-function buildExplorerItem(id: string, info: InlayExplorerInfo | null, meta: InlayAssetMeta | null): InlayExplorerItem {
+function buildExplorerItem(id: string, info?: InlayInfo): InlayExplorerItem {
+  const meta = info?.meta ?? null
   return {
     ext: info?.ext ?? '',
     hasMeta: meta !== null,
@@ -329,11 +321,8 @@ export async function listInlayExplorerItems(forceRefresh = false): Promise<Inla
 }
 
 export async function getInlayExplorerItemsBatch(ids: string[]): Promise<Record<string, InlayExplorerItem>> {
-  if (!Array.isArray(ids) || ids.length === 0) return {}
   const infos = await getInlayInfosBatch(ids)
-  return Object.fromEntries(
-    ids.map(id => [id, buildExplorerItem(id, infos[id] ?? null, normalizeInlayMeta(infos[id]?.meta) ?? null)]),
-  )
+  return Object.fromEntries(ids.map(id => [id, buildExplorerItem(id, infos[id])]))
 }
 
 export async function setInlayAsset(id: string, img: InlayAsset) {
