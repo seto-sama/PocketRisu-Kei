@@ -43,9 +43,7 @@ export function changeLanguage(lang: string) {
   } catch {}
 }
 
-// BCP 47 locale for Intl APIs. Risu uses its own short codes internally
-// (e.g. 'cn'/'zh-Hant') which are not valid IETF tags, so map to canonical
-// forms when passing to Intl.RelativeTimeFormat / Intl.DateTimeFormat.
+// Intl needs BCP 47 tags; Risu's own codes such as 'cn' and 'zh-Hant' are not, so map them first.
 const LOCALE_MAP: Record<string, string> = {
   en: 'en',
   ko: 'ko',

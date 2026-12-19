@@ -5,6 +5,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 import ts from 'typescript-eslint'
 import svelteConfig from './svelte.config.js'
+import commentLines from './eslint-rules/commentLines.js'
 
 const preferConst = ['error', { destructuring: 'all', ignoreReadBeforeAssign: true }]
 
@@ -63,5 +64,12 @@ export default defineConfig(
     // eslint-config-prettier turns curly off, so this must stay after it.
     files: ['{src,server,shared,scripts}/**/*.{js,mjs,ts,svelte}'],
     rules: { curly: ['error', 'multi-line'] },
+  },
+  {
+    // Plugin API declarations are the public docs for plugin authors.
+    files: ['{src,server,shared,scripts}/**/*.{js,mjs,ts,svelte}'],
+    ignores: ['**/*.d.ts'],
+    plugins: { kei: { rules: { 'comment-lines': commentLines } } },
+    rules: { 'kei/comment-lines': 'error' },
   },
 )
