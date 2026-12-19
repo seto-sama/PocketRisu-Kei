@@ -47,7 +47,6 @@ vi.mock('../revenant', () => ({
   createRevenantOperation: (value: unknown) => value,
   isRevenantHypaV3SummaryOperation: () => true,
 }))
-vi.mock('./hypamemory', () => ({ HypaProcesser: class {} }))
 vi.mock('./contextualEmbedding', () => ({ isContextModel: () => true, getContextProvider: vi.fn() }))
 vi.mock('./hypaSelectionEmbedder', () => ({
   createClientHypaEmbedder: () => ({

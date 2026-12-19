@@ -4,7 +4,6 @@ import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from './util'
 import { tick, untrack } from 'svelte'
-import streamSaver from 'streamsaver'
 import {
   setDatabase,
   type Chat,
@@ -895,6 +894,8 @@ export function openURL(url: string) {
 export class LocalWriter {
   writer: WritableStreamDefaultWriter
   async init(fileName: string): Promise<boolean> {
+    // streamsaver touches document on import; load it only when a download starts.
+    const { default: streamSaver } = await import('streamsaver')
     const writableStream = streamSaver.createWriteStream(fileName)
     this.writer = writableStream.getWriter()
     return true

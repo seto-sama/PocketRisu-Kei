@@ -2,7 +2,6 @@ import type { OpenAIChat } from './index.svelte'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
-vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 const state = vi.hoisted(() => ({
   db: {} as any,
   selection: { selId: 0 },
@@ -31,20 +30,8 @@ vi.mock('../stores.svelte', () => ({
   triggerRuntime: { currentTriggerId: null },
 }))
 vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
-vi.mock('../util', () => ({
-  parseKeyValue: (text = '') =>
-    text
-      .split('\n')
-      .filter(Boolean)
-      .map(line => line.split('=')),
-}))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
-vi.mock('../tokenizer', () => ({}))
 vi.mock('./modules', () => ({ getModuleTriggers: () => [], getModuleLorebooks: () => state.moduleLorebooks }))
-vi.mock('./files/inlays', () => ({}))
-vi.mock('./lorebook.svelte', () => ({}))
-vi.mock('./command', () => ({ processMultiCommand: vi.fn() }))
-vi.mock('./revenant', async () => import('./revenant/types'))
 vi.mock('./revenant/auxiliary', () => ({
   findRecoverableAuxiliaryGeneration: async (predicate: (job: any) => boolean) => state.jobs.find(predicate),
   listRecoverableAuxiliaryGenerations: async () => state.jobs,
@@ -53,18 +40,6 @@ vi.mock('./revenant/auxiliary', () => ({
   consumeRecoverableAuxiliaryGeneration: state.consume,
 }))
 vi.mock('./revenant/workflow/imageWorkflow', () => ({ generateImageThroughWorkflow: state.image }))
-vi.mock('./revenant/postprocess', async () => import('./revenant/postprocess/luaWrapper'))
-vi.mock('./memory/hypamemory', () => ({
-  HypaProcesser: class {
-    async addText() {}
-    async similaritySearch() {
-      return [
-        ['second', 0.9],
-        ['first', 0.4],
-      ]
-    }
-  },
-}))
 vi.mock('./request/request', () => ({
   requestChatData: state.request,
 }))

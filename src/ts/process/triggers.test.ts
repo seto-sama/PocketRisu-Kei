@@ -1,30 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Chat, character } from '../storage/database.svelte'
 import type { triggerEffectV2, triggerscript } from './triggerTypes'
+import { triggerRuntime } from '../stores.svelte'
 
 const state = vi.hoisted(() => ({
   db: { characters: [] as character[] } as Record<string, unknown> & { characters: character[] },
-  runtime: { currentTriggerId: null as string | null },
 }))
-vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.db }))
-vi.mock('./triggerOrigin', () => ({
-  resolveTriggerOrigin: () => ({ character: state.db.characters[0], chat: state.db.characters[0].chats[0] }),
-}))
-vi.mock('../stores.svelte', () => ({
-  invalidateDisplay: vi.fn(),
-  invalidateChatMessageRender: vi.fn(),
-  triggerRuntime: state.runtime,
-}))
-vi.mock('../tokenizer', () => ({ tokenize: async (text: string) => text.length }))
-vi.mock('../util', () => ({ parseKeyValue: () => [], sleep: async () => {} }))
-vi.mock('../alert.svelte', () => ({}))
-vi.mock('./memory/hypamemory', () => ({}))
-vi.mock('./modules', () => ({ getModuleTriggers: () => [] }))
-vi.mock('./command', () => ({ processMultiCommand: vi.fn() }))
-vi.mock('./request/request', () => ({ requestChatData: vi.fn() }))
-vi.mock('./scriptings', () => ({ runScripted: vi.fn() }))
-vi.mock('./revenant/workflow/imageWorkflow', () => ({ generateImageThroughWorkflow: vi.fn() }))
 
 function setup(type: triggerscript['type'], effect: triggerEffectV2[]) {
   const chat = { id: 'room', message: [], scriptstate: {} } as unknown as Chat
@@ -39,7 +21,7 @@ function setup(type: triggerscript['type'], effect: triggerEffectV2[]) {
 }
 
 beforeEach(() => {
-  state.runtime.currentTriggerId = null
+  triggerRuntime.currentTriggerId = null
 })
 
 it('edits request prompts and rejects unknown roles', async () => {
@@ -99,9 +81,9 @@ it('restores the trigger id when a display-only effect aborts an ordinary run', 
     { type: 'v2GetDisplayState', outputVar: 'display', indent: 0 },
     { type: 'v2SetVar', var: 'after', value: 'yes', valueType: 'value', operator: '=', indent: 0 },
   ])
-  state.runtime.currentTriggerId = 'outer'
+  triggerRuntime.currentTriggerId = 'outer'
   await expect(runTriggerFor(character, 'output', { chat, triggerId: 'inner' })).resolves.toBeUndefined()
-  expect(state.runtime.currentTriggerId).toBe('outer')
+  expect(triggerRuntime.currentTriggerId).toBe('outer')
   expect(chat.scriptstate).toEqual({})
 })
 
