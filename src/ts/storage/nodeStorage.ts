@@ -16,7 +16,8 @@ import { createMessagePackEncoder } from '../../../shared/messagePack.mjs'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from 'src/lang'
 import { alertPassword } from '../alert.svelte'
-import { normalizeChat, type Chat, type Message } from './database.svelte'
+import type { Chat, Message } from './chatTypes'
+import { normalizeChat, normalizeChatFields } from './chatNormalization'
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
@@ -1025,9 +1026,10 @@ export class NodeStorage {
     const buffer = new Uint8Array(await da.arrayBuffer())
     let decoded = decode(buffer)
     const sync = readChatSyncCursor(da.headers)
-    if (da.headers.get('x-chat-delta') === '1') decoded = applyChatReadDelta(base, decoded)
+    const isDelta = da.headers.get('x-chat-delta') === '1'
+    if (isDelta) decoded = applyChatReadDelta(base, decoded)
     const baseline = cloneChatValue(decoded)
-    const chat = normalizeChat(decoded)
+    const chat = isDelta ? normalizeChatFields(decoded) : normalizeChat(decoded)
     if (etag) this.chatEtags.set(chatKey(chaId, chatId), etag)
     return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
   }

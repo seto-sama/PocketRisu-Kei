@@ -13,7 +13,6 @@ import {
   pocketKeiVer,
   getCurrentCharacter,
   loadTogglesFromChat,
-  normalizeChat,
 } from './storage/database.svelte'
 import {
   DBState,
@@ -1092,8 +1091,9 @@ export async function createPersistedChatCopy(
   prepare?: (copy: Chat) => void,
 ): Promise<Chat> {
   const compatible = await prepareBookmarkCompatibleChats(character.chaId, [source])
-  const copy = normalizeChat(compatible.chats[0])
-  const sourceMessageIds = copy.message.map(message => message.chatId)
+  const copy = compatible.chats[0]
+  const sourceMessageIds =
+    prepare && copy.hypaV3Data?.summaries ? copy.message.map(message => message.chatId) : undefined
   copy.name = createChatCopyName(copy.name, type, character.chats)
   prepare?.(copy)
   reissueChatIds(copy, sourceMessageIds)

@@ -1,5 +1,4 @@
 import { Buffer } from 'buffer'
-import { createEntityId } from 'src/ts/id'
 import { readImage } from '../globalApi.svelte'
 import type { character, Message } from '../storage/database.svelte'
 import { getMessagePromptIdentity } from '../storage/messageIdentity'
@@ -23,7 +22,6 @@ export async function buildChatPromptMessage(
     index,
     { chatRole: msg.role },
   )
-  if (!msg.chatId) msg.chatId = createEntityId()
 
   // Character messages show their display inlays; only inlayeddata is sent to the model.
   const inlays = extractLuaLlmInlays({ role: msg.role === 'char' ? 'assistant' : 'user', content: rendered.data })

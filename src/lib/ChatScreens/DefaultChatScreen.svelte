@@ -247,7 +247,7 @@
     }
     const character = currentCharacter
     const chat = currentChatSlot
-    const messageId = ensureMessageId(message).chatId
+    const messageId = message.chatId
     imageRerollingTarget = { roomId: chat.id, messageId }
     try {
       const inlayId = getFirstInlayId(message.data)

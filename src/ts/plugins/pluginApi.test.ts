@@ -60,6 +60,25 @@ beforeEach(() => {
 })
 
 describe('plugin API database writes', () => {
+  it('assigns missing chat identities and rejects duplicate messages before installing lightweight writes', () => {
+    const api = createApi()
+    state.db.characters = []
+    api.setDatabaseLite({ characters: [{ chats: [{ message: [{ data: 'one' }] }] }] as any })
+    expect(state.db.characters).toMatchObject([
+      { chaId: expect.any(String), chats: [{ id: expect.any(String), message: [{ chatId: expect.any(String) }] }] },
+    ])
+    const previous = state.db.characters
+    const characters = [{ chats: [{ message: [{ chatId: 'm' }, { chatId: 'm' }] }] }]
+    expect(() => api.setDatabaseLite({ characters: characters as any })).toThrow('Duplicate entity ID')
+    expect(state.db.characters).toBe(previous)
+  })
+
+  it('keeps unloaded chats unloaded on metadata-only plugin writes', () => {
+    state.db.characters = [{ chaId: 'c', chats: [{ id: 'room', _placeholder: true, message: [] }] }]
+    createApi().setDatabaseLite({ characters: [{ chaId: 'c', chats: [{ id: 'room', name: 'Renamed' }] }] as any })
+    expect(state.db.characters).toMatchObject([{ chats: [{ id: 'room', name: 'Renamed', _placeholder: true }] }])
+  })
+
   it('normalizes tag memberships on lightweight collection writes', () => {
     createApi().setDatabaseLite({ modules: [{ folderId: 'a' }], personas: [{ tagIds: ['b', 'b', ''] }] })
     expect(state.db.modules).toEqual([{ tagIds: ['a'] }])

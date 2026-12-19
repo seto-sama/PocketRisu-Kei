@@ -24,7 +24,6 @@ vi.mock('./storage/database.svelte', () => ({
     return options?.omitChats ? { ...char, chats: [] } : char
   },
   setDatabase: vi.fn(),
-  normalizeChat: (chat: unknown) => chat,
 }))
 vi.mock('./characterCards', () => ({
   importCharacterProcess: vi.fn(async () => ({ chaId: 'imported', name: 'Imported', chats: [] })),

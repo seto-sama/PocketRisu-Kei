@@ -4,8 +4,8 @@ import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } fro
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
 import { checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
-import { type character, getCharacterByIndex, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
-import type { Chat, ChatFolder } from './storage/database.svelte'
+import { type character, getCharacterByIndex, getDatabase, setDatabase } from './storage/database.svelte'
+import type { Chat } from './storage/database.svelte'
 import { collectChatValues } from './storage/chatProjections'
 import { allChatsBlob } from './storage/chatExport'
 import { selectSingleImportFile } from './util'
@@ -17,11 +17,10 @@ import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch, reencodeImage } f
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
 import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
 import { buildPersonaPng, readPersonaPng, type PersonaCard } from './media/personaPng'
-import { remapBookmarkTags } from './bookmarks/bookmarkData'
-import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmarks/bookmarkService.svelte'
+import { finalizeImportedBookmarks } from './bookmarks/bookmarkService.svelte'
 import { readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
-import { reissueChatIds } from './chatClone'
+import { prepareChatImport } from './chatImport'
 
 interface PackageManifest {
   type: 'risuCharacterPackage'
@@ -186,37 +185,19 @@ async function importChatsToCharacter(
   const chatsBytes = unzipped[manifest.chats.file]
   if (!chatsBytes) return []
   const chatsJson = JSON.parse(new TextDecoder().decode(chatsBytes))
-  if (chatsJson.type !== 'risuAllChats' || chatsJson.ver !== 2 || !Array.isArray(chatsJson.data)) return []
-  const importedChats: Chat[] = chatsJson.data
-  const bookmarkTagIdMap = mergeBookmarkTagsForImport(chatsJson.bookmarkTags)
+  if (chatsJson?.type !== 'risuAllChats' || !Array.isArray(chatsJson.data)) return []
+  const imported = prepareChatImport(chatsJson, mode === 'append' ? targetChar.chatFolders : [])
+  if (!imported) return []
+  const { chats: importedChats, folders } = imported
   for (const chat of importedChats) {
     if (chat.bindedPersona && personaIdMap[chat.bindedPersona]) chat.bindedPersona = personaIdMap[chat.bindedPersona]
-    remapBookmarkTags(chat, bookmarkTagIdMap)
-    reissueChatIds(normalizeChat(chat))
   }
   if (mode === 'append') {
-    if (chatsJson.folders && Array.isArray(chatsJson.folders)) {
-      const importedFolders = chatsJson.folders as ChatFolder[]
-      const existingFolders = targetChar.chatFolders ?? []
-      const folderIdMap: Record<string, string> = {}
-      for (const folder of importedFolders) {
-        if (existingFolders.some(f => f.id === folder.id)) {
-          const newId = createEntityId()
-          folderIdMap[folder.id] = newId
-          folder.id = newId
-        } else {
-          folderIdMap[folder.id] = folder.id
-        }
-      }
-      for (const chat of importedChats) {
-        if (chat.folderId && folderIdMap[chat.folderId]) chat.folderId = folderIdMap[chat.folderId]
-      }
-      targetChar.chatFolders = [...importedFolders, ...existingFolders]
-    }
+    if (folders) targetChar.chatFolders = [...folders, ...(targetChar.chatFolders ?? [])]
     targetChar.chats.unshift(...importedChats)
   } else {
     targetChar.chats = importedChats
-    if (chatsJson.folders && Array.isArray(chatsJson.folders)) targetChar.chatFolders = chatsJson.folders
+    if (folders) targetChar.chatFolders = folders
     setChatPage(targetChar, 0)
   }
   return importedChats

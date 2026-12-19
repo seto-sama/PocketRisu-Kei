@@ -26,7 +26,6 @@
     GeneratedInlayAssetError,
   } from 'src/ts/imageGeneration/addInlayToCharacter'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
-  import { ensureMessageId } from 'src/ts/storage/messageIdentity'
   import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte'
   import { getUserName } from 'src/ts/util'
   import { closePopupMenu } from '../UI/PopupMenuHost.svelte'
@@ -121,11 +120,7 @@
     const sender = selected.role === 'user' ? getUserName() : name
     await ensureBookmarkCatalog()
     if (chat.message[idx] !== selected) return
-    const assignedId = !selected.chatId
-    const target = { characterId, chatId: chat.id, messageId: ensureMessageId(selected).chatId }
-    if (assignedId) {
-      await requestImmediateSave({ characterIds: [characterId], chatTargets: [{ characterId, chatId: chat.id }] })
-    }
+    const target = { characterId, chatId: chat.id, messageId: selected.chatId }
     if (bookmarkState.keys.has(bookmarkKey(target))) {
       await deleteBookmark(target)
     } else {

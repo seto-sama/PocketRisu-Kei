@@ -1,11 +1,13 @@
 import type { character, Database } from '../storage/database.svelte'
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
+import { ensureDatabaseIds } from '../id'
+import { normalizeCharacterChats } from '../storage/chatNormalization'
 import { normalizePresetTags } from '../preset/tags'
 import { mergeWithConflictChoices } from '../storage/patchRebase'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
 import { markChatWorkingCopyDirty, cloneChatValue } from '../storage/chatWorkingCopy'
-import { getChatServerEtag, mergeHydratedChatWithMetadata } from '../storage/chatStorage'
+import { getChatServerEtag, mergeHydratedChatWithMetadata, stubToPlaceholder, chatToStub } from '../storage/chatStorage'
 import { initializeChatSelection, withChatSelection } from '../storage/chatSelection.svelte'
 import { fetchNative, globalFetch, readImage, saveAsset } from '../globalApi.svelte'
 import { DBState, selIdState } from '../stores.svelte'
@@ -59,7 +61,9 @@ function mergePluginCharacters(baseline: character[] | null, incoming: character
       ...character,
       chats: (character.chats ?? []).map(chat => {
         const hydrated = chats.get(chat.id)
-        return hydrated && !hydrated._placeholder ? mergeHydratedChatWithMetadata(hydrated, chat) : chat
+        if (!hydrated) return chat
+        if (!hydrated._placeholder) return mergeHydratedChatWithMetadata(hydrated, chat)
+        return Array.isArray(chat.message) ? chat : stubToPlaceholder(chatToStub(chat))
       }),
     }
   })
@@ -82,22 +86,24 @@ function markPluginChatChanges(currentCharacters: Map<string, character>, nextCh
   }
 }
 
-function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null) {
-  newDb.characters?.forEach(character => initializeChatSelection(character, true))
+function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null, lite = false) {
   const db = getDatabase()
-  db.pluginCustomStorage ??= {}
-  const currentCharacters = new Map((db.characters ?? []).map(character => [character.chaId, character]))
-  for (const key of Object.keys(newDb)) {
-    if (allowedDbKeys.includes(key)) {
-      db[key] =
-        key === 'characters'
-          ? mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters ?? []))
-          : newDb[key]
-    } else {
-      db.pluginCustomStorage[key] = newDb[key]
+  if (Object.hasOwn(newDb, 'characters')) {
+    for (const character of newDb.characters) initializeChatSelection(character, true)
+    const current = new Map(db.characters.map(character => [character.chaId, character] as const))
+    const characters = mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters))
+    if (lite) {
+      ensureDatabaseIds({ characters })
+      for (const character of characters) normalizeCharacterChats(character)
     }
+    markPluginChatChanges(current, characters)
+    db.characters = characters
   }
-  if (Object.hasOwn(newDb, 'characters')) markPluginChatChanges(currentCharacters, db.characters)
+  for (const key of Object.keys(newDb)) {
+    if (key === 'characters') continue
+    if (allowedDbKeys.includes(key)) db[key] = newDb[key]
+    else (db.pluginCustomStorage ??= {})[key] = newDb[key]
+  }
   return db
 }
 
@@ -212,7 +218,7 @@ export const createPluginApis = (pluginName: string) => {
     setDatabaseLite: (newDb: PluginDatabase) => {
       normalizePresetTags(newDb.modules)
       normalizePresetTags(newDb.personas)
-      DBState.db = applyDatabaseWrite(newDb, characterSnapshot)
+      DBState.db = applyDatabaseWrite(newDb, characterSnapshot, true)
     },
     setDatabase: async (newDb: PluginDatabase) => {
       if (Object.hasOwn(newDb, 'plugins')) {

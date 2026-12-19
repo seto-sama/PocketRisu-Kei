@@ -6,15 +6,6 @@ const mocks = vi.hoisted(() => ({
   finalizeBookmarks: vi.fn(),
 }))
 
-vi.mock('./storage/database.svelte', () => ({
-  normalizeChat: (chat: Record<string, any>) => {
-    chat.message ??= []
-    chat.note ??= ''
-    chat.name ??= ''
-    chat.localLore ??= []
-    return chat
-  },
-}))
 vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: mocks.save }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({
   mergeBookmarkTagsForImport: mocks.mergeTags,
@@ -42,7 +33,7 @@ describe('JSON chat import', () => {
       ver: 2,
       data: [
         { id: 'exported-id', name: 'Saved chat', message: [{ chatId: 'exported-message', data: 'body' }] },
-        { name: 'Unopened chat', message: [] },
+        { name: 'Unopened chat', message: [{ data: 'legacy' }] },
       ],
     })
     await importRisuChats(payload(), target)
@@ -52,7 +43,8 @@ describe('JSON chat import', () => {
     expect(new Set(ids).size).toBe(4)
     expect(ids).not.toContain('exported-id')
     const messageIds = target.chats.flatMap((chat: any) => chat.message.map((message: any) => message.chatId))
-    expect(new Set(messageIds).size).toBe(2)
+    expect(messageIds.every(Boolean)).toBe(true)
+    expect(new Set(messageIds).size).toBe(4)
     expect(messageIds).not.toContain('exported-message')
     expect(target.chats[0].message[0].data).toBe('body')
     const savedChatTargets = mocks.save.mock.calls.map(([options]) => options.chatTargets)
@@ -60,6 +52,20 @@ describe('JSON chat import', () => {
       firstImportIds.map((chatId: string) => ({ characterId: 'character-1', chatId })),
       target.chats.slice(0, 2).map((chat: any) => ({ characterId: 'character-1', chatId: chat.id })),
     ])
+  })
+
+  it('rejects ambiguous message IDs before installing folders, tags or chats', async () => {
+    const target = makeCharacter()
+    const data = {
+      type: 'risuChat',
+      ver: 2,
+      folders: [{ id: 'folder' }],
+      data: { message: [{ chatId: 'duplicate' }, { chatId: 'duplicate' }] },
+    }
+    await expect(importRisuChats(data, target)).rejects.toThrow('Duplicate entity ID')
+    expect(target).toEqual(makeCharacter())
+    expect(mocks.mergeTags).not.toHaveBeenCalled()
+    expect(mocks.save).not.toHaveBeenCalled()
   })
 
   it('remaps imported folders and bookmark tags', async () => {

@@ -164,16 +164,9 @@ function buildExplorerItem(id: string, info?: InlayInfo): InlayExplorerItem {
   }
 }
 
-function getSafeChatName(name: unknown, fallbackId: string, index: number): string {
-  if (typeof name === 'string' && name.trim().length > 0) return name
-  if (fallbackId.trim().length > 0) return fallbackId
-  return `Chat ${index + 1}`
-}
-
-function getSafeCharacterName(name: unknown, fallbackId: string, index: number): string {
-  if (typeof name === 'string' && name.trim().length > 0) return name
-  if (fallbackId.trim().length > 0) return fallbackId
-  return `Character ${index + 1}`
+function displayName(name: unknown, id: string, fallback: string) {
+  if (typeof name === 'string' && name.trim()) return name
+  return id.trim() ? id : fallback
 }
 
 export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
@@ -272,30 +265,14 @@ export async function listInlayKeys(): Promise<string[]> {
 }
 
 export function getCharacterChatIndex(): CharacterChatIndexItem[] {
-  const db = getDatabase()
-  const characters = Array.isArray(db?.characters) ? db.characters : []
-  const result: CharacterChatIndexItem[] = []
-  for (let i = 0; i < characters.length; i++) {
-    const char = characters[i]
-    const chaId = typeof char?.chaId === 'string' ? char.chaId : ''
-    if (!chaId) continue
-    const chats = Array.isArray(char?.chats) ? char.chats : []
-    result.push({
-      chaId,
-      chats: chats
-        .map((chat, chatIndex) => {
-          const id = typeof chat?.id === 'string' ? chat.id : ''
-          if (!id) return null
-          return {
-            id,
-            name: getSafeChatName(chat?.name, id, chatIndex),
-          }
-        })
-        .filter((chat): chat is CharacterChatIndexItem['chats'][number] => chat !== null),
-      name: getSafeCharacterName(char?.name, chaId, i),
-    })
-  }
-  return result
+  return getDatabase().characters.map(({ chaId, name, chats }, index) => ({
+    chaId,
+    name: displayName(name, chaId, `Character ${index + 1}`),
+    chats: chats.map(({ id, name }, chatIndex) => ({
+      id,
+      name: displayName(name, id, `Chat ${chatIndex + 1}`),
+    })),
+  }))
 }
 
 // Cache metadata to avoid repeating the gallery's batch reads on re-entry.

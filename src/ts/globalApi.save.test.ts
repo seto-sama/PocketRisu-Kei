@@ -64,7 +64,6 @@ vi.mock('./storage/database.svelte', () => ({
   getCurrentCharacter: () => mocks.dbState.db.characters[0],
   pocketKeiVer: 'test',
   loadTogglesFromChat() {},
-  normalizeChat: (chat: unknown) => chat,
 }))
 
 vi.mock('./storage/client', () => ({
