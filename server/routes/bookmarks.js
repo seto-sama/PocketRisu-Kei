@@ -1,5 +1,5 @@
 import { filterHiddenFolders } from '../privacyGuardFilter.js'
-import { normalizePreview } from '../bookmarkStore.js'
+import { chatKey } from '../../shared/chatShape.mjs'
 import { codes, sendApiError } from '../utils/apiErrors.js'
 
 function installBookmarksRoutes(
@@ -26,14 +26,14 @@ function installBookmarksRoutes(
     const visible = new Set()
     for (const character of visibleDatabase?.characters ?? []) {
       for (const chat of character?.chats ?? []) {
-        if (character?.chaId && chat?.id) visible.add(`${character.chaId}\u0000${chat.id}`)
+        if (character?.chaId && chat?.id) visible.add(chatKey(character.chaId, chat.id))
       }
     }
     return visible
   }
 
   function isVisibleBookmarkTarget(visible, characterId, chatId) {
-    return !visible || visible.has(`${characterId}\u0000${chatId}`)
+    return !visible || visible.has(chatKey(characterId, chatId))
   }
 
   function filterBookmarkCatalogForVisibleChats(catalog, visible) {
@@ -52,20 +52,13 @@ function installBookmarksRoutes(
   app.put(BOOKMARKS_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
     if (!requireSyncClientId(req, res)) return
-    const { characterId, chatId, messageId } = req.body ?? {}
+    const { characterId, chatId, messageId, name, tagIds } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
     if (!isVisibleBookmarkTarget(visible, characterId, chatId)) return sendBookmarkNotFound(res)
     const chat = (await loadCanonicalChat(characterId, chatId))?.chat
     const message = chat?.message?.find(value => value?.chatId === messageId)
-    if (!chat || !message) return sendBookmarkNotFound(res)
-    bookmarkStore.upsertBookmarkEntry({
-      characterId,
-      chatId,
-      messageId,
-      name: typeof req.body?.name === 'string' ? req.body.name.trim() : '',
-      preview: normalizePreview(message.data, messageId),
-      tagIds: Array.isArray(req.body?.tagIds) ? req.body.tagIds : [],
-    })
+    if (!message) return sendBookmarkNotFound(res)
+    bookmarkStore.upsertBookmarkEntry({ characterId, chatId, messageId, name, preview: message.data, tagIds })
     broadcastBookmarksInvalidated(req)
     res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
   })
@@ -76,14 +69,8 @@ function installBookmarksRoutes(
     const { characterId, chatId, messageId } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
     if (!isVisibleBookmarkTarget(visible, characterId, chatId)) return sendBookmarkNotFound(res)
-    const patch = {}
-    if (Object.prototype.hasOwnProperty.call(req.body ?? {}, 'name')) {
-      patch.name = typeof req.body.name === 'string' ? req.body.name.trim() : ''
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body ?? {}, 'tagIds')) {
-      patch.tagIds = Array.isArray(req.body.tagIds) ? req.body.tagIds : []
-    }
-    if (!bookmarkStore.patchBookmarkEntry({ characterId, chatId, messageId }, patch)) return sendBookmarkNotFound(res)
+    if (!bookmarkStore.patchBookmarkEntry({ characterId, chatId, messageId }, req.body))
+      return sendBookmarkNotFound(res)
     broadcastBookmarksInvalidated(req)
     res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
   })
@@ -106,7 +93,10 @@ function installBookmarksRoutes(
     const visible = await visibleBookmarkChatKeys()
     res.json(
       bookmarkStore.compatibilityForTargets(
-        targets.filter(target => isVisibleBookmarkTarget(visible, target?.characterId, target?.chatId)),
+        targets.filter(
+          target =>
+            target?.characterId && target.chatId && isVisibleBookmarkTarget(visible, target.characterId, target.chatId),
+        ),
       ),
     )
   })
