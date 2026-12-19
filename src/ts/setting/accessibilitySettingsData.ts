@@ -1,3 +1,4 @@
+import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte'
@@ -49,10 +50,16 @@ export const accessibilityScrollItems: SettingItem[] = [
   }),
   setting('check', 'fixedChatTextarea', { keywords: ['fixed', 'chat', 'textarea', 'input'] }),
   setting('slider', 'chatLoadInitialPages', {
+    setValue: (db, value) => {
+      db.chatLoadInitialPages = initialChatLoadPages(value)
+    },
     options: { min: 10, max: 60, step: 1 },
     keywords: ['chat', 'load', 'initial', 'pages', 'scroll', 'message', 'count'],
   }),
   setting('slider', 'chatLoadAdditionalPages', {
+    setValue: (db, value) => {
+      db.chatLoadAdditionalPages = additionalChatLoadPages(value)
+    },
     options: { min: 5, max: 30, step: 1 },
     keywords: ['chat', 'load', 'additional', 'pages', 'scroll', 'message', 'count'],
   }),

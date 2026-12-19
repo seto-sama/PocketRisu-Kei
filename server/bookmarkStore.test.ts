@@ -67,11 +67,23 @@ describe('SQLite bookmark store', () => {
     expect(store.catalog().entries).toEqual([])
   })
 
+  it('retains omitted bookmark fields and clears explicitly empty ones', () => {
+    const store = createStore()
+    const target = { characterId: 'character', chatId: 'chat', messageId: 'message' }
+    store.upsertBookmarkEntry({ ...target, name: ' Name ', preview: '  one   two ', tagIds: [' tag ', 'tag'] })
+    store.patchBookmarkEntry(target, { name: '' })
+    expect(store.catalog().entries[0]).toMatchObject({ name: 'one two', tagIds: ['tag'] })
+    store.patchBookmarkEntry(target, { tagIds: [] })
+    expect(store.compatibilityForTargets([target]).entries[0].data).toEqual({ bookmarks: ['message'] })
+  })
+
   it('replaces canonical rows when a full compatible backup is imported', () => {
     const store = createStore()
     store.migrateLegacyRecords([{ characters: [] }])
     const imported = compatibleDatabase()
+    imported.characters[0].chats[0].bookmarkTagIds['message-1'] = [' tag-1 ', '', 'tag-1']
     expect(store.replaceDatabaseCompatibility(imported).importedChats).toBe(1)
+    expect(store.projectDatabaseCompatibility(imported)).toEqual(compatibleDatabase())
     expect(store.compatibilityForTargets([{ characterId: 'character-1', chatId: 'chat-1' }])).toEqual({
       entries: [
         {

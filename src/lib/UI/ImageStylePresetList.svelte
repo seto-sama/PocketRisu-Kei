@@ -83,7 +83,7 @@
   const selectedItemIndex = $derived(presets.findIndex(item => item.id === DBState.db.imageStylePresetId))
   const selectedPreset = $derived(presets[selectedItemIndex])
   const selectedModuleTarget = $derived(viewMode === 'module' ? parseModuleGroupId(selectedGroup) : undefined)
-  const imageGenerationPresets = $derived(DBState.db.imageGenerationPresets ?? [])
+  const imageGenerationPresets = $derived(DBState.db.imageGenerationPresets)
   const boundImageGenerationPresetIndex = $derived(
     imageGenerationPresets.findIndex(preset => preset.id === editorImageGenerationPresetId),
   )

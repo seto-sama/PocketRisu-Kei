@@ -5,6 +5,7 @@ import {
   clonePresetWithNewId,
   duplicatePresetItem,
   movePresetItem,
+  normalizePresetIndex,
   removePresetItem,
 } from '../preset/collection'
 import { createEntityId } from '../id'
@@ -261,12 +262,11 @@ export function normalizeImageGenerationPresetState(
     )
   }
   db.imageGenerationPresetTags ??= []
-  const selectedIndex = Number.isInteger(db.imageGenerationPresetId) ? db.imageGenerationPresetId : 0
-  db.imageGenerationPresetId = Math.min(Math.max(selectedIndex, 0), db.imageGenerationPresets.length - 1)
+  db.imageGenerationPresetId = normalizePresetIndex(db.imageGenerationPresetId, db.imageGenerationPresets)
 }
 
 export function getCurrentImageGenerationPreset(
   db: Pick<Database, 'imageGenerationPresets' | 'imageGenerationPresetId'>,
 ): ImageGenerationPreset {
-  return db.imageGenerationPresets[db.imageGenerationPresetId] ?? db.imageGenerationPresets[0]
+  return db.imageGenerationPresets[db.imageGenerationPresetId]
 }

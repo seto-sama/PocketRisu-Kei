@@ -74,7 +74,14 @@ export const themePresetTemplate: themePreset = {
 export const themePresetFields = presetSettingKeys(themePresetTemplate)
 type ThemeFields = Partial<Record<(typeof themePresetFields)[number], unknown>>
 
-export function normalizeThemeSettings(data: Pick<themePreset, 'theme' | 'textTheme' | 'colorScheme'>) {
+export function normalizeAnimationDurationMultiplier(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(2, Math.max(0, value)) : 1
+}
+
+export function normalizeThemeSettings(
+  data: Pick<themePreset, 'theme' | 'textTheme' | 'colorScheme' | 'animationDurationMultiplier'>,
+) {
+  data.animationDurationMultiplier = normalizeAnimationDurationMultiplier(data.animationDurationMultiplier)
   data.theme = normalizeTheme(data.theme)
   data.textTheme = normalizeTextTheme(data.textTheme)
   data.colorScheme = normalizeColorScheme(data.colorScheme) ?? structuredClone(defaultColorScheme)

@@ -9,7 +9,13 @@ export function createEntityId() {
   return globalThis.crypto.randomUUID()
 }
 
-function collectIds(items, key, allowMissing, reservedIds = []) {
+function registerId(ids, key, id) {
+  if (typeof id !== 'string' || !id) throw new EntityIdValidationError(`Entity ${key} must be a non-empty string`)
+  if (ids.has(id)) throw new EntityIdValidationError(`Duplicate entity ID: ${id}`)
+  ids.add(id)
+}
+
+function collectIds(items, key, missing, reservedIds) {
   if (!Array.isArray(items)) throw new EntityIdValidationError('Expected an entity array')
   const ids = new Set(reservedIds)
   for (const item of items) {
@@ -17,27 +23,30 @@ function collectIds(items, key, allowMissing, reservedIds = []) {
       throw new EntityIdValidationError('Expected an entity object')
     }
     const id = item[key]
-    if (allowMissing && (id == null || id === '')) continue
-    if (typeof id !== 'string' || !id) throw new EntityIdValidationError(`Entity ${key} must be a non-empty string`)
-    if (ids.has(id)) throw new EntityIdValidationError(`Duplicate entity ID: ${id}`)
-    ids.add(id)
+    if (missing && (id == null || id === '')) missing.push(item)
+    else registerId(ids, key, id)
   }
+  return ids
 }
 
-export function assertUniqueEntityIds(items, key = 'id') {
-  collectIds(items, key, false)
+export function assertUniqueEntityIds(items, key = 'id', { allowMissing = false } = {}) {
+  collectIds(items, key, allowMissing ? [] : null)
 }
 
 export function ensureUniqueEntityIds(items, createId = createEntityId, key = 'id', reservedIds = []) {
-  collectIds(items, key, true, reservedIds)
-  let changed = false
-  for (const item of items) {
-    if (!item[key]) {
-      item[key] = createId()
-      changed = true
-    }
-  }
-  return changed
+  const missing = []
+  const ids = collectIds(items, key, missing, reservedIds)
+  if (!missing.length) return false
+  // Check generated IDs against existing and reserved ones before mutating any item.
+  const assigned = missing.map(() => {
+    const id = createId()
+    registerId(ids, key, id)
+    return id
+  })
+  missing.forEach((item, index) => {
+    item[key] = assigned[index]
+  })
+  return true
 }
 
 const presetCollections = [

@@ -7,7 +7,6 @@ vi.mock('../alert.svelte', () => ({
   alertInput: vi.fn(),
   alertPassword,
 }))
-vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 afterEach(() => {
   vi.unstubAllGlobals()

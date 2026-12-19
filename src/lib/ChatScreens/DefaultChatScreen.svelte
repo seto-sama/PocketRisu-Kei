@@ -26,7 +26,6 @@
   import { onDestroy, tick, untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import Chat from './Chat.svelte'
-  import { getAdditionalChatLoadPages, getInitialChatLoadPages } from 'src/ts/chatLoadPages'
   import { loadTogglesFromChat, type Chat as ChatData, type Message } from '../../ts/storage/database.svelte'
   import { ensureMessageId } from 'src/ts/storage/messageIdentity'
   import { getCharImage } from '../../ts/characters'
@@ -113,7 +112,7 @@
   let composer = $state<ReturnType<typeof ChatComposer>>()
   let onboardingOpen = $state(false)
   let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
-  let loadPages = $state(getInitialChatLoadPages(DBState.db))
+  let loadPages = $state(DBState.db.chatLoadInitialPages)
   let fileInput: string[] = $state([])
   let showNewMessageButton = $state(false)
   let showScrollNav = $state(false)
@@ -248,7 +247,7 @@
     }
     const character = currentCharacter
     const chat = currentChatSlot
-    const messageId = ensureMessageId(message).chatId
+    const messageId = message.chatId
     imageRerollingTarget = { roomId: chat.id, messageId }
     try {
       const inlayId = getFirstInlayId(message.data)
@@ -297,7 +296,7 @@
     if (loadPagesRoomKey === currentChatRoomKey) return
     loadPagesRoomKey = currentChatRoomKey
     viewerTarget = null
-    loadPages = getInitialChatLoadPages(DBState.db)
+    loadPages = DBState.db.chatLoadInitialPages
     historyLoadToken = null
     historyInlayPreload = null
   })
@@ -579,7 +578,7 @@
       if (currentChatRoomKey !== roomKey || loadPages !== previousLoadPages) return
       const release = chatScrollController?.preserveViewportPosition({ followLayout: true })
       try {
-        loadPages = Math.min(currentChat.length, loadPages + getAdditionalChatLoadPages(DBState.db))
+        loadPages = Math.min(currentChat.length, loadPages + DBState.db.chatLoadAdditionalPages)
         // Wait twice for message wrappers and child layouts to mount.
         await tick()
         await tick()
@@ -615,7 +614,7 @@
       return historyInlayPreload.promise
     }
     const { start: currentStart } = getLoadedHistoryRange(previousLoadPages)
-    const nextStart = Math.max(0, currentStart - getAdditionalChatLoadPages(DBState.db))
+    const nextStart = Math.max(0, currentStart - DBState.db.chatLoadAdditionalPages)
     const promise = preloadInlayAssets(getHistoryInlaySources(nextStart, currentStart))
     historyInlayPreload = { roomKey, loadPages: previousLoadPages, promise }
     return promise

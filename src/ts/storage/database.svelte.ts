@@ -2,14 +2,14 @@ import { getEnabledModules } from '../process/moduleSelection'
 import { parseToggleSyntax } from '../util/toggleSyntax'
 import { getChatPage, initializeChatSelection } from './chatSelection.svelte'
 import { emptyModelBinding } from '../preset/types'
-import { isChatStub } from './chatStub'
+import { normalizeCharacterChats } from './chatNormalization'
 import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection'
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs'
 import { migrateDatabaseTriggers } from '../process/triggerDeprecatedV2Migration'
 import { logRemovedTriggerCode } from '../triggerCodeLog'
 import { DBState, selIdState } from '../stores.svelte'
 import { changeLanguage } from '../../lang'
-import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from '../id'
+import { ensureDatabaseIds } from '../id'
 import { normalizePresetTagState } from '../preset/tags'
 import type { Database, botPreset } from './databaseTypes'
 import type { Chat, character, folder } from './chatTypes'
@@ -19,7 +19,8 @@ import { applyThemePreset, saveThemePreset } from './themePresets'
 
 export type * from './databaseTypes'
 export type * from './chatTypes'
-export { isChatStub }
+export { isChatStub } from './chatStub'
+export { normalizeChat } from './chatNormalization'
 export { pocketKeiVer } from '../version'
 export { normalizePersonaSelection } from './databaseDefaults'
 export {
@@ -57,20 +58,9 @@ function installDatabase(data: Database, full: boolean) {
   normalizePromptPresetSelection(data)
   for (const character of data.characters ?? []) {
     initializeChatSelection(character)
-    for (const chat of character.chats ?? []) {
-      if (!isChatStub(chat)) normalizeChat(chat)
-    }
+    normalizeCharacterChats(character)
   }
   DBState.db = data
-}
-
-export function normalizeChat(chat: Partial<Chat>): Chat {
-  if (!Array.isArray(chat.message)) chat.message = []
-  ensureUniqueEntityIds(chat.message, createEntityId, 'chatId')
-  if (typeof chat.note !== 'string') chat.note = ''
-  if (typeof chat.name !== 'string') chat.name = ''
-  if (!Array.isArray(chat.localLore)) chat.localLore = []
-  return chat as Chat
 }
 
 export function purgeUnsupportedGroupChats(db: Database): number {
@@ -107,9 +97,7 @@ export function getCharacterByIndex(
   index: number,
   options: GetDatabaseOptions & { omitChats?: boolean } = {},
 ): character {
-  const db = getDatabase()
-  db.characters ??= []
-  const char = db.characters[index]
+  const char = getDatabase().characters?.[index]
   if (!options.snapshot || !char) return char
   return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
 }

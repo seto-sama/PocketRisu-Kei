@@ -374,10 +374,7 @@ async function checkNewFormat(): Promise<string[]> {
   checkCharOrder()
   const validDraftKeys = new Set<string>()
   for (const char of db.characters) {
-    if (!char?.chaId) continue
-    for (const chat of char.chats ?? []) {
-      if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
-    }
+    for (const chat of char.chats) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
   }
   void sweepOrphanDrafts(validDraftKeys)
   return chatless.map(character => character.chaId)

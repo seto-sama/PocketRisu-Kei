@@ -283,8 +283,8 @@ export interface Database {
   // Ownership stays separate so existing plugin storage values keep their shape.
   pluginStorageMeta?: { [key: string]: { plugin: string; updatedAt: number } }
   showInputActionBar?: boolean
-  chatLoadInitialPages?: number
-  chatLoadAdditionalPages?: number
+  chatLoadInitialPages: number
+  chatLoadAdditionalPages: number
   settingsCloseButtonSize: number
   promptDiffPrefs: PromptDiffPrefs
   hideAllImages?: boolean

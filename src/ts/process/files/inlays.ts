@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
-import { encodeInlayAsset, decodeInlayAsset, type InlayMetadata } from '../../storage/inlayTransport'
+import { encodeInlayAsset, decodeInlayAsset } from '../../storage/inlayTransport'
 import { getAssetUrl } from '../../storage/assetTransport'
-import { normalizeInlayMeta, type InlayInfo } from '../../storage/inlayInfo'
+import type { InlayInfo } from '../../storage/inlayInfo'
 import { getInlayInfosBatch } from './inlayInfo'
 export { getInlayInfosBatch } from './inlayInfo'
 import { scanDatabaseContent } from '../../storage/scanDatabaseContent'
@@ -14,16 +14,7 @@ import { forageStorage } from '../../storage/client'
 import { createVideoThumbnail } from './videoThumbnail'
 import { type InlayAssetMeta, buildInlayMeta, getInlayMeta } from './inlayMeta'
 
-export type InlayAsset = {
-  ext: string
-  height?: number
-  name: string
-  width?: number
-  type: InlayMetadata['type']
-  data: Blob
-  meta?: InlayAssetMeta
-}
-export type InlayExplorerInfo = InlayInfo
+export type InlayAsset = InlayInfo & { data: Blob }
 export type InlayExplorerItem = {
   ext: string
   hasMeta: boolean
@@ -159,7 +150,8 @@ function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
-function buildExplorerItem(id: string, info: InlayExplorerInfo | null, meta: InlayAssetMeta | null): InlayExplorerItem {
+function buildExplorerItem(id: string, info?: InlayInfo): InlayExplorerItem {
+  const meta = info?.meta ?? null
   return {
     ext: info?.ext ?? '',
     hasMeta: meta !== null,
@@ -172,16 +164,9 @@ function buildExplorerItem(id: string, info: InlayExplorerInfo | null, meta: Inl
   }
 }
 
-function getSafeChatName(name: unknown, fallbackId: string, index: number): string {
-  if (typeof name === 'string' && name.trim().length > 0) return name
-  if (fallbackId.trim().length > 0) return fallbackId
-  return `Chat ${index + 1}`
-}
-
-function getSafeCharacterName(name: unknown, fallbackId: string, index: number): string {
-  if (typeof name === 'string' && name.trim().length > 0) return name
-  if (fallbackId.trim().length > 0) return fallbackId
-  return `Character ${index + 1}`
+function displayName(name: unknown, id: string, fallback: string) {
+  if (typeof name === 'string' && name.trim()) return name
+  return id.trim() ? id : fallback
 }
 
 export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
@@ -280,30 +265,14 @@ export async function listInlayKeys(): Promise<string[]> {
 }
 
 export function getCharacterChatIndex(): CharacterChatIndexItem[] {
-  const db = getDatabase()
-  const characters = Array.isArray(db?.characters) ? db.characters : []
-  const result: CharacterChatIndexItem[] = []
-  for (let i = 0; i < characters.length; i++) {
-    const char = characters[i]
-    const chaId = typeof char?.chaId === 'string' ? char.chaId : ''
-    if (!chaId) continue
-    const chats = Array.isArray(char?.chats) ? char.chats : []
-    result.push({
-      chaId,
-      chats: chats
-        .map((chat, chatIndex) => {
-          const id = typeof chat?.id === 'string' ? chat.id : ''
-          if (!id) return null
-          return {
-            id,
-            name: getSafeChatName(chat?.name, id, chatIndex),
-          }
-        })
-        .filter((chat): chat is CharacterChatIndexItem['chats'][number] => chat !== null),
-      name: getSafeCharacterName(char?.name, chaId, i),
-    })
-  }
-  return result
+  return getDatabase().characters.map(({ chaId, name, chats }, index) => ({
+    chaId,
+    name: displayName(name, chaId, `Character ${index + 1}`),
+    chats: chats.map(({ id, name }, chatIndex) => ({
+      id,
+      name: displayName(name, id, `Chat ${chatIndex + 1}`),
+    })),
+  }))
 }
 
 // Cache metadata to avoid repeating the gallery's batch reads on re-entry.
@@ -329,11 +298,8 @@ export async function listInlayExplorerItems(forceRefresh = false): Promise<Inla
 }
 
 export async function getInlayExplorerItemsBatch(ids: string[]): Promise<Record<string, InlayExplorerItem>> {
-  if (!Array.isArray(ids) || ids.length === 0) return {}
   const infos = await getInlayInfosBatch(ids)
-  return Object.fromEntries(
-    ids.map(id => [id, buildExplorerItem(id, infos[id] ?? null, normalizeInlayMeta(infos[id]?.meta) ?? null)]),
-  )
+  return Object.fromEntries(ids.map(id => [id, buildExplorerItem(id, infos[id])]))
 }
 
 export async function setInlayAsset(id: string, img: InlayAsset) {

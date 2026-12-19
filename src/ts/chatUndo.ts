@@ -12,7 +12,6 @@ import {
   markChatWorkingCopyDirty,
   type ChatWorkingCopyTarget,
 } from './storage/chatWorkingCopy'
-import { ensureMessageId } from './storage/messageIdentity'
 import { setMessageContent } from './storage/messageContent'
 import { removeActiveSwipe } from './storage/messageSwipes'
 
@@ -46,8 +45,6 @@ function showChat(target: ChatWorkingCopyTarget) {
 export function deleteMessages(character: character, chat: Chat, index: number, count = 1): void {
   const target = { characterId: character.chaId, chatId: chat.id }
   findChat(target)
-  // Adjacent messages need stable IDs to preserve insertion order on undo.
-  chat.message.slice(Math.max(0, index - 1), index + count + 1).forEach(ensureMessageId)
   const messages = cloneChatValue(chat.message.slice(index, index + count))
   const before = chat.message[index - 1]?.chatId
   const after = chat.message[index + messages.length]?.chatId
@@ -171,7 +168,7 @@ const swipeKeys = [
 export function editMessageWithUndo(character: character, chat: Chat, message: Message, content: string) {
   if (message.data === content) return
   const target = { characterId: character.chaId, chatId: chat.id }
-  const before = pick(ensureMessageId(message), contentKeys)
+  const before = pick(message, contentKeys)
   markChatWorkingCopyDirty(target.characterId, target.chatId)
   setMessageContent(message, content)
   recordMessageUndo(target, message, contentKeys, before, [message.chatId], language.messageEdited)
@@ -179,7 +176,7 @@ export function editMessageWithUndo(character: character, chat: Chat, message: M
 
 export function deleteSwipeWithUndo(character: character, chat: Chat, message: Message): boolean {
   const target = { characterId: character.chaId, chatId: chat.id }
-  const previousId = ensureMessageId(message).chatId
+  const previousId = message.chatId
   const before = pick(message, swipeKeys)
   if (!removeActiveSwipe(message)) return false
   markChatWorkingCopyDirty(target.characterId, target.chatId)
