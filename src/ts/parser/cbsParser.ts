@@ -1,10 +1,17 @@
-import { getDatabase, pocketKeiVer } from '../storage/database.svelte'
+import { getDatabase, pocketKeiVer, type Chat, type character } from '../storage/database.svelte'
 import { DBState, selIdState, triggerRuntime } from '../stores.svelte'
-import { getChatVar, getGlobalChatVar, setChatVar } from './chatVar.svelte'
+import { getChatVar, getChatVarOf, getGlobalChatVar, setChatVar, setChatVarOf } from './chatVar.svelte'
 import { calcString } from '../process/infunctions'
+import { calculateExpression } from '../process/calculate'
+import { createChatScopedCbs } from './cbsScoped'
 import { getPersonaPrompt, getUserName, pickHashRand } from '../util'
 import { getModuleLorebooks, getModules } from '../process/modules'
-import { getGenerationModelMetadata, getGenerationModelString } from '../process/models/modelString'
+import {
+  getGenerationModelMetadata,
+  getGenerationModelPreset,
+  getGenerationModelString,
+  type GenerationModelMode,
+} from '../process/models/modelString'
 import { registerCBSMatchers, type RegisterCallback } from '../cbs'
 import {
   dateTimeFormat,
@@ -17,39 +24,39 @@ import {
 } from './cbsCore'
 import { getChatPage } from '../storage/chatSelection.svelte'
 
-let matcherInitialized = false
 const matcherMap = new Map<string, RegisterCallback>()
 
+// Built on use: reading the imported functions at module load breaks partial module mocks.
+const browserMatcherDeps = (): Parameters<typeof registerCBSMatchers>[1] => ({
+  getDatabase,
+  getChatPage,
+  getUserName,
+  getTriggerId: () => triggerRuntime.currentTriggerId,
+  getPersonaPrompt,
+  risuChatParser,
+  makeArray,
+  structuredClone,
+  parseArray,
+  parseDict,
+  getChatVar,
+  setChatVar,
+  getGlobalChatVar,
+  calcString,
+  dateTimeFormat,
+  getModules,
+  getModuleLorebooks,
+  pickHashRand,
+  getSelectedCharID: () => selIdState.selId,
+  getGenerationModelString,
+  getGenerationModelMetadata,
+  callInternalFunction: () => '',
+  isNodeServer: true,
+  isMobile: false,
+  pocketKeiVer,
+})
+
 function initMatcher() {
-  if (matcherInitialized) return
-  registerCBSMatchers(matcherMap, {
-    getDatabase,
-    getChatPage,
-    getUserName,
-    getTriggerId: () => triggerRuntime.currentTriggerId,
-    getPersonaPrompt,
-    risuChatParser,
-    makeArray,
-    structuredClone,
-    parseArray,
-    parseDict,
-    getChatVar,
-    setChatVar,
-    getGlobalChatVar,
-    calcString,
-    dateTimeFormat,
-    getModules,
-    getModuleLorebooks,
-    pickHashRand,
-    getSelectedCharID: () => selIdState.selId,
-    getGenerationModelString,
-    getGenerationModelMetadata,
-    callInternalFunction: () => '',
-    isNodeServer: true,
-    isMobile: false,
-    pocketKeiVer,
-  })
-  matcherInitialized = true
+  if (!matcherMap.size) registerCBSMatchers(matcherMap, browserMatcherDeps())
 }
 
 const browserCbsEnv: CbsParserEnv = {
@@ -64,4 +71,33 @@ const browserCbsEnv: CbsParserEnv = {
 
 export function risuChatParser(da: string, arg: CbsParserArg = {}): string {
   return parseCbs(da, arg, browserCbsEnv)
+}
+
+function isOpenChat(character: character, chat: Chat) {
+  const open = DBState.db.characters[selIdState.selId]
+  return !!open && open.chaId === character.chaId && open.chats[getChatPage(open)] === chat
+}
+
+/** CBS for `chat`, checked on every call: a Lua run or server action can outlive a room switch. */
+export function chatCbsParser(character: character, chat: Chat | undefined) {
+  if (!chat) return risuChatParser
+  const getChatVar = (key: string) => getChatVarOf(chat, key, character.defaultVariables)
+  const deps = () => ({
+    ...browserMatcherDeps(),
+    getUserName: () => getUserName(chat),
+    getPersonaPrompt: () => getPersonaPrompt(chat),
+    getChatVar,
+    setChatVar: (key: string, value: string) => void setChatVarOf(chat, key, value),
+    calcString: (text: string) => calculateExpression(text, { chat: getChatVar, global: getGlobalChatVar }),
+    getModules: () => getModules(character, chat),
+    getModuleLorebooks: () => getModuleLorebooks(character, chat),
+    getGenerationModelString: () => getGenerationModelPreset('model', chat)?.name ?? '',
+    getGenerationModelMetadata: (mode?: GenerationModelMode) => getGenerationModelMetadata(mode, chat),
+  })
+  let scoped: typeof risuChatParser | undefined
+  return (text: string, arg?: CbsParserArg) => {
+    if (isOpenChat(character, chat)) return risuChatParser(text, arg)
+    scoped ??= createChatScopedCbs(DBState.db, character, chat, deps)
+    return scoped(text, arg)
+  }
 }

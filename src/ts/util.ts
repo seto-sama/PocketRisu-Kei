@@ -1,7 +1,7 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
-import { getDatabase } from './storage/database.svelte'
+import { getDatabase, type Chat } from './storage/database.svelte'
 import { selIdState } from './stores.svelte'
 import { createBlankChar } from './blankCharacter'
 import { isIOS } from 'src/ts/platform'
@@ -44,31 +44,28 @@ export function selectSingleImageFile() {
   return selectSingleFile(GENERAL_IMAGE_EXTENSIONS)
 }
 
-export function checkPersonaBinded() {
-  const db = getDatabase()
-  const character = db.characters?.[selIdState.selId]
-  return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
+function openChat() {
+  const character = getDatabase().characters?.[selIdState.selId]
+  return character?.chats?.[getChatPage(character)]
 }
 
-export function getUserName() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.name
-  const db = getDatabase()
-  return db.username ?? 'User'
+export function checkPersonaBinded(chat: Chat | undefined = openChat()) {
+  return getChatBoundPersona(getDatabase(), chat)
 }
 
-export function getUserIcon() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.icon
-  const db = getDatabase()
-  return db.userIcon ?? ''
+export function getUserName(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.name : (getDatabase().username ?? 'User')
 }
 
-export function getPersonaPrompt() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.personaPrompt
-  const db = getDatabase()
-  return db.personaPrompt ?? ''
+export function getUserIcon(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.icon : (getDatabase().userIcon ?? '')
+}
+
+export function getPersonaPrompt(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.personaPrompt : (getDatabase().personaPrompt ?? '')
 }
 
 export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple' | 'single' = 'single') {

@@ -2,7 +2,7 @@ import type { LuaApiHandler } from './luaCore.ts'
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatVarOf, getGlobalChatVar, setChatVarOf } from '../parser/chatVar.svelte'
 import type { simpleCharacterArgument } from '../parser/types'
-import { risuChatParser } from '../parser/cbsParser'
+import { chatCbsParser, risuChatParser } from '../parser/cbsParser'
 import { sha256Hex } from 'src/ts/hash'
 import { LuaEngine, LuaFactory } from 'wasmoon'
 import luaWasmUrl from 'wasmoon/dist/glue.wasm?url'
@@ -16,24 +16,24 @@ import {
 } from '../storage/database.svelte'
 import { invalidateChatMessageRender, invalidateDisplay } from '../stores.svelte'
 import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from '../alert.svelte'
-import { HypaProcesser } from './memory/hypamemory'
+import { rankBySimilarity } from './memory/similarity'
 import { generateImageThroughWorkflow } from './revenant/workflow/imageWorkflow'
 import { parseImageGenerationOptions } from '../imageGeneration/options'
 import { attachLuaLlmMultimodals } from './luaLlmMultimodal'
-import { assetToInlay } from './files/assetInlay'
+import { assetImageInlay } from './files/assetInlay'
 import type { OpenAIChat } from './index.svelte'
 import { requestChatData, type StreamResponseChunk } from './request/request'
 import { createEntityId } from 'src/ts/id'
 import { getModuleLorebooks, getModuleTriggers } from './modules'
 import { tokenize } from '../tokenizer'
-import { fetchNative } from '../globalApi.svelte'
+import { runLuaRequest } from './luaRequest'
 import {
   consumeRecoverableAuxiliaryGeneration,
   findRecoverableAuxiliaryGeneration,
   listRecoverableAuxiliaryGenerations,
   resolveRecoverableAuxiliaryGenerations,
 } from './revenant/auxiliary'
-import { loadLoreBookV3Prompt } from './lorebook.svelte'
+import { loadLuaLoreBooks } from './lorebook.svelte'
 import { getPersonaPrompt, getUserName, getUserIcon } from '../util'
 import { prepareLuaReplayChat, trackLuaMessages } from './revenant/recovery/luaMessages'
 import { commitTriggerChat, resolveTriggerOrigin } from './triggerOrigin'
@@ -56,6 +56,8 @@ import {
   type LuaEffectApiName,
   luaLoreBooksResult,
   luaMayListenForEditMode,
+  upsertLuaLocalLore,
+  type LuaLocalLoreOptions,
 } from './luaCore'
 import {
   luaLlmResult,
@@ -67,8 +69,6 @@ import {
 } from './luaLlmCore'
 
 let luaFactoryPromise: Promise<LuaFactory> | undefined
-let lastRequestResetTime = 0
-let lastRequestsCount = 0
 interface LuaInvocation {
   chat: Chat
   character: character | simpleCharacterArgument
@@ -124,7 +124,7 @@ interface ScriptArgs {
   char?: character | simpleCharacterArgument
   chat?: Chat
   data?: string | OpenAIChat[]
-  setVar?: (key: string, value: string) => void
+  setVar?: (key: string, value: string | undefined) => boolean
   getVar?: (key: string) => string
   lowLevelAccess?: boolean
   meta?: object
@@ -157,7 +157,8 @@ async function executeScript(
       : requestedCharacter
   const data = arg.data ?? ''
   const setVar = arg.setVar ?? ((key, value) => setChatVarOf(chat, key, value))
-  const getVar = arg.getVar ?? (key => getChatVarOf(chat, key, char.type === 'simple' ? '' : char.defaultVariables))
+  const getVar =
+    arg.getVar ?? (key => getChatVarOf(chat, key, char.type === 'simple' ? '' : char.defaultVariables, 'null'))
   const meta = arg.meta ?? {}
   let stopSending = false
   const lowLevelAccess = arg.lowLevelAccess ?? false
@@ -194,6 +195,9 @@ async function executeScript(
   let accessKey: string | undefined
   const state = cached ?? (await createScriptEngine())
   const messageTracker = execution && !execution.messageWrites ? trackLuaMessages() : undefined
+  const getCharacter = () =>
+    getDatabase().characters.find(character => character.chaId === char.chaId) ?? (char as character)
+  let render: typeof risuChatParser | undefined
   state.current = {
     character: char,
     chat,
@@ -208,17 +212,18 @@ async function executeScript(
       canMutate: key => mode !== 'editDisplay' && key === accessKey,
       getChat: () => chat,
       trackMessageWrite: messageTracker?.trackMessageWrite,
-      getCharacter: () => {
-        const db = getDatabase()
-        return db.characters.find(character => character.chaId === char.chaId) ?? (char as character)
-      },
+      getCharacter,
       getVar,
       setVar,
-      getGlobalVar: getGlobalChatVar,
+      getGlobalVar: key => getGlobalChatVar(key, 'null'),
       stop: () => {
         stopSending = true
       },
-      render: value => risuChatParser(value, { chara: char.type === 'character' ? char : undefined }),
+      // Manual triggers pass a copy, but Lua setters edit the live character.
+      render(value) {
+        render ??= char.type === 'character' ? chatCbsParser(getCharacter(), chat) : risuChatParser
+        return render(value)
+      },
     },
   }
   let scriptCompleted = false
@@ -312,42 +317,8 @@ async function initializeScript(state: ScriptEngine, code: string) {
   addEffect('reloadChat', (id: string, index: number) => {
     invalidateChatMessageRender(index)
   })
-  addEffect('similarity', async (id: string, source: string, value: string[]) => {
-    const processer = new HypaProcesser()
-    await processer.addText(value)
-    return await processer.similaritySearch(source)
-  })
-  addEffect('request', async (id: string, url: string) => {
-    if (lastRequestResetTime + 60000 < Date.now()) {
-      lastRequestsCount = 0
-      lastRequestResetTime = Date.now()
-    }
-    if (lastRequestsCount > 5) {
-      return JSON.stringify({ status: 429, data: 'Too many requests. you can request 5 times per minute' })
-    }
-    lastRequestsCount++
-    try {
-      if (url.length > 120) return JSON.stringify({ status: 413, data: 'URL to large. max is 120 characters' })
-      if (!url.startsWith('https://')) return JSON.stringify({ status: 400, data: 'Only https requests are allowed' })
-      const bannedURL = ['https://realm.risuai.net', 'https://risuai.net', 'https://risuai.xyz']
-      for (const burl of bannedURL) {
-        if (url.startsWith(burl)) return JSON.stringify({ status: 400, data: 'request to ' + url + ' is not allowed' })
-      }
-      const d = await fetchNative(url, {
-        method: 'GET',
-      })
-      const text = await d.text()
-      return JSON.stringify({
-        status: d.status,
-        data: text,
-      })
-    } catch {
-      return JSON.stringify({
-        status: 400,
-        data: 'internal error',
-      })
-    }
-  })
+  addEffect('similarity', (id: string, source: string, value: string[]) => rankBySimilarity(source, value))
+  addEffect('request', (id: string, url: string) => runLuaRequest(String(url)))
   addEffect('generateImage', async (id: string, value: string, negValue: string = '', rawOptions?: unknown) => {
     let options
     try {
@@ -371,13 +342,11 @@ async function initializeScript(state: ScriptEngine, code: string) {
     }
   })
 
-  // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
-  const assetImageInlay = (asset: string | undefined) => assetToInlay(asset, asset)
   addEffect('getCharacterImageMain', async () => {
     const character = state.current!.character
     return assetImageInlay(character?.type === 'character' ? character.image : undefined)
   })
-  addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
+  addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(state.current!.chat)))
   addEffect('hash', async (id: string, value: string) => {
     return await sha256Hex(new TextEncoder().encode(value))
   })
@@ -515,8 +484,8 @@ async function initializeScript(state: ScriptEngine, code: string) {
     await completeRevenantLuaCall(revenantCall.operationContext)
     return luaLlmResult(true, result.result)
   })
-  addEffect('getPersonaName', () => getUserName())
-  addEffect('getPersonaDescription', () => state.current!.core.render(getPersonaPrompt()))
+  addEffect('getPersonaName', () => getUserName(state.current!.chat))
+  addEffect('getPersonaDescription', () => state.current!.core.render(getPersonaPrompt(state.current!.chat)))
   addEffect('getLoreBooksMain', (_id, search: string, asTable) => {
     const { character, chat, core } = state.current!
     if (character.type !== 'character') return
@@ -528,53 +497,13 @@ async function initializeScript(state: ScriptEngine, code: string) {
     )
   })
 
-  type upsertLoreBookOptions = {
-    alwaysActive?: boolean
-    insertOrder?: number
-    key?: string
-    secondKey?: string
-    regex?: boolean
-  }
-  addEffect('upsertLocalLoreBook', (id: string, name: string, content: string, options: upsertLoreBookOptions) => {
-    const activeCharacter = state.current!.character
-    if (activeCharacter?.type !== 'character') return
-    const { alwaysActive = false, insertOrder = 100, key = '', regex = false, secondKey = '' } = options
-    const chat = state.current!.chat
-    const newLocalLoreBooks = (chat.localLore ?? []).filter(book => book.comment !== name)
-    newLocalLoreBooks.push({
-      alwaysActive,
-      comment: name,
-      content: content,
-      insertorder: insertOrder,
-      mode: 'normal',
-      key,
-      secondkey: secondKey,
-      selective: !!secondKey,
-      useRegex: regex,
-    })
-    chat.localLore = newLocalLoreBooks
+  addEffect('upsertLocalLoreBook', (id: string, name: string, content: string, options?: LuaLocalLoreOptions) => {
+    if (state.current!.character?.type === 'character') upsertLuaLocalLore(state.current!.chat, name, content, options)
   })
-  addEffect('loadLoreBooksMain', async (id: string, reserve: number) => {
-    const db = getDatabase()
-    const selectedChar = state.current!.character
-    if (selectedChar.type !== 'character') return
-    const fullLoreBooks = (await loadLoreBookV3Prompt({ character: selectedChar, chat: state.current!.chat })).actives
-    const maxContext = db.maxContext - reserve
-    if (maxContext < 0) return JSON.stringify([])
-    let totalTokens = 0
-    const loreBooks = []
-    for (const book of fullLoreBooks) {
-      const parsed = risuChatParser(book.prompt, { chara: selectedChar }).trim()
-      if (parsed.length === 0) continue
-      const tokens = await tokenize(parsed)
-      if (totalTokens + tokens > maxContext) break
-      totalTokens += tokens
-      loreBooks.push({
-        data: parsed,
-        role: book.role === 'assistant' ? 'char' : book.role,
-      })
-    }
-    return JSON.stringify(loreBooks)
+  addEffect('loadLoreBooksMain', async (id: string, reserve: unknown) => {
+    const { character, chat, core } = state.current!
+    if (character.type !== 'character') return
+    return JSON.stringify(await loadLuaLoreBooks(character, chat, reserve, core.render))
   })
   addEffect(
     'axLLMMain',

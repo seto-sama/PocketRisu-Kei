@@ -7,16 +7,19 @@ import { LuaFactory } from 'wasmoon'
 import { resolveReplayAction } from './replayAction.js'
 
 import { wrapRevenantLua } from '../../src/ts/process/revenant/postprocess/luaWrapper.ts'
+import { setChatVarOf } from '../../src/ts/parser/chatVarCore.ts'
 import {
   createRevenantRenderer,
   revenantChatVariable,
   revenantGlobalVariable,
+  revenantBoundPersona,
 } from '../../src/ts/process/revenant/postprocess/headlessParser.ts'
 import {
   invokeLuaMode,
   luaLoreBooksResult,
   registerLuaCoreApis,
   registerLuaEffectApis,
+  upsertLuaLocalLore,
 } from '../../src/ts/process/luaCore.ts'
 import { mountLuaModule, patchLuaMarshaling, prepareLuaEngine, runLuaSource } from '../../src/ts/process/luaBytecode.ts'
 import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts'
@@ -65,11 +68,6 @@ async function executeRevenantLua(options) {
     pendingClientAction ||= result.action
     throw new Error('Revenant action requires client execution')
   }
-  const chatVar = key => revenantChatVariable(recipe, chat, key)
-  const setChatVar = (key, value) => {
-    chat.scriptstate ||= {}
-    chat.scriptstate[`$${key}`] = String(value)
-  }
   const mainProvider = {
     backend: recipe.providerBackend,
     modelPreset: recipe.modelPreset,
@@ -94,9 +92,9 @@ async function executeRevenantLua(options) {
     canMutate: () => true,
     getChat: () => chat,
     getCharacter: () => recipe.character,
-    getVar: chatVar,
-    setVar: setChatVar,
-    getGlobalVar: key => revenantGlobalVariable(recipe, key),
+    getVar: key => revenantChatVariable(recipe, chat, key, 'null'),
+    setVar: (key, value) => setChatVarOf(chat, key, value),
+    getGlobalVar: key => revenantGlobalVariable(recipe, key, 'null'),
     stop: () => {
       stopped = true
     },
@@ -127,7 +125,7 @@ async function executeRevenantLua(options) {
   addEffect('alertSelect', (_id, values) => action('ui.select', { options: [...values] }))
   addEffect('alertConfirm', (_id, value) => action('ui.confirm', { message: String(value) }))
   addEffect('getTokens', async (_id, value) => action('utility.tokenize', { text: String(value) }))
-  addEffect('sleep', async (_id, time) => delay(Math.min(5000, Math.max(0, Number(time) || 0))))
+  addEffect('sleep', (_id, time) => delay(Math.max(0, Number(time) || 0), true))
   addEffect('logMain', value => {
     foregroundEffects.push({ kind: 'log', value: String(value) })
   })
@@ -199,8 +197,11 @@ async function executeRevenantLua(options) {
   })
   addEffect('getCharacterImageMain', async () => action('asset.character-image', {}))
   addEffect('getPersonaImageMain', async () => action('asset.persona-image', {}))
-  addEffect('getPersonaName', () => recipe.database.username ?? 'User')
-  addEffect('getPersonaDescription', () => render(recipe.database.personaPrompt ?? ''))
+  // Unbound chats read the live persona fields, as the browser's getUserName/getPersonaPrompt do.
+  addEffect('getPersonaName', () => revenantBoundPersona(recipe, chat)?.name ?? recipe.database.username ?? 'User')
+  addEffect('getPersonaDescription', () =>
+    render(revenantBoundPersona(recipe, chat)?.personaPrompt ?? recipe.database.personaPrompt ?? ''),
+  )
   addEffect('getLoreBooksMain', (_id, search, asTable) =>
     luaLoreBooksResult(
       [chat.localLore ?? [], recipe.character.globalLore ?? [], ...recipe.modules.map(module => module.lorebook ?? [])],
@@ -210,24 +211,9 @@ async function executeRevenantLua(options) {
     ),
   )
   addEffect('upsertLocalLoreBook', (_id, name, content, options) => {
-    const { alwaysActive = false, insertOrder = 100, key = '', regex = false, secondKey = '' } = options ?? {}
-    chat.localLore = (chat.localLore ?? []).filter(book => book.comment !== name)
-    chat.localLore.push({
-      alwaysActive,
-      comment: name,
-      content,
-      insertorder: insertOrder,
-      mode: 'normal',
-      key,
-      secondkey: secondKey,
-      selective: !!secondKey,
-      useRegex: regex,
-    })
-    return true
+    upsertLuaLocalLore(chat, name, content, options)
   })
-  addEffect('loadLoreBooksMain', async (_id, reserve = 0) =>
-    action('utility.lua-load-lorebooks', { reserve: Number(reserve) || 0 }),
-  )
+  addEffect('loadLoreBooksMain', async (_id, reserve) => action('utility.lua-load-lorebooks', { reserve }))
   addEffect('hash', async (_id, value) => crypto.createHash('sha256').update(String(value)).digest('hex'))
   try {
     await prepareLuaEngine(engine, apis)

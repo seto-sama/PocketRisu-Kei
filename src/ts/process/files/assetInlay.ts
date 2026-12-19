@@ -19,3 +19,8 @@ export async function assetToInlay(assetId: string | undefined, id?: string): Pr
     return ''
   }
 }
+
+// The asset ID doubles as the inlay ID, so repeated Lua image calls reuse one inlay.
+export function assetImageInlay(assetId: string | undefined): Promise<string> {
+  return assetToInlay(assetId, assetId)
+}

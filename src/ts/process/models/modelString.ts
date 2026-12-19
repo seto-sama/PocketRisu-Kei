@@ -1,4 +1,4 @@
-import { getCurrentChat } from 'src/ts/storage/database.svelte'
+import { getCurrentChat, type Chat } from 'src/ts/storage/database.svelte'
 import { compileModelPreset, type CompiledModelPreset } from 'src/ts/preset/runtime/compilePreset'
 import { getPresetModelIdValue } from 'src/ts/preset/runtime/effectiveConfig'
 import { modelPresetSupportsPrefill } from 'src/ts/preset/adapter/openaiCompatible'
@@ -21,8 +21,11 @@ export interface GenerationModelMetadata {
   videoInput: boolean
 }
 
-export function getGenerationModelPreset(mode: GenerationModelMode = 'model'): ModelPreset | undefined {
-  const binding = resolveChatModelBinding(getCurrentChat(), mode)
+export function getGenerationModelPreset(
+  mode: GenerationModelMode = 'model',
+  chat: Chat | undefined = getCurrentChat(),
+): ModelPreset | undefined {
+  const binding = resolveChatModelBinding(chat, mode)
   return binding.kind === 'modelPreset' ? binding.preset : undefined
 }
 
@@ -60,9 +63,8 @@ function stringifyModelId(value: unknown): string {
   }
 }
 
-export function getGenerationModelMetadata(mode: GenerationModelMode = 'model'): GenerationModelMetadata {
-  const preset = getGenerationModelPreset(mode)
-  return getModelPresetMetadata(preset)
+export function getGenerationModelMetadata(mode: GenerationModelMode = 'model', chat?: Chat): GenerationModelMetadata {
+  return getModelPresetMetadata(getGenerationModelPreset(mode, chat))
 }
 
 export function getModelPresetMetadata(preset: ModelPreset | undefined): GenerationModelMetadata {

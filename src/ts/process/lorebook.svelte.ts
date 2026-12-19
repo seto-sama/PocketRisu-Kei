@@ -14,11 +14,27 @@ import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
 import { getModuleLorebooks } from './modules'
 import { CCardLib } from '@risuai/ccardlib'
 import { createEntityId } from 'src/ts/id'
-import { countLorebookPromptTokens, selectLorebookPromptsWithinBudget } from './lorebookPrompt'
+import {
+  countLorebookPromptTokens,
+  selectLorebookPromptsWithinBudget,
+  takeLorebookPromptsInOrder,
+} from './lorebookPrompt'
 
 type LorebookSearchText = { data: string; normalized?: { data: string; words?: Set<string>; compact?: string } }
 export type LorebookMatch = { keyword: string; source: string }
 type LorebookSearchEntry = { source: string; text: LorebookSearchText }
+
+/** Lua loadLoreBooks. Upstream: an omitted reserve leaves the budget NaN, so every active book is returned. */
+export async function loadLuaLoreBooks(
+  character: character,
+  chat: Chat | undefined,
+  reserve: unknown,
+  render: (content: string) => string,
+) {
+  const budget = DBState.db.maxContext - Number(reserve)
+  if (budget < 0) return []
+  return takeLorebookPromptsInOrder((await loadLoreBookV3Prompt({ character, chat })).actives, budget, render)
+}
 
 export function addLorebook(
   entries: loreBook[],

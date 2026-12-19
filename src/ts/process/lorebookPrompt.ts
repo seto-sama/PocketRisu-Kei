@@ -37,3 +37,22 @@ export async function selectLorebookPromptsWithinBudget<T extends LorebookPrompt
   }
   return selected.sort((a, b) => b.order - a.order)
 }
+
+/** Lua loadLoreBooks keeps prompt order and stops at the first book over budget, unlike the prompt selection above. */
+export async function takeLorebookPromptsInOrder(
+  prompts: readonly { prompt: string; role: string }[],
+  tokenBudget: number,
+  render: (content: string) => string,
+): Promise<{ data: string; role: string }[]> {
+  const taken: { data: string; role: string }[] = []
+  let usedTokens = 0
+  for (const { prompt, role } of prompts) {
+    const data = render(prompt).trim()
+    if (!data) continue
+    const tokens = await tokenize(data)
+    if (usedTokens + tokens > tokenBudget) break
+    usedTokens += tokens
+    taken.push({ data, role: role === 'assistant' ? 'char' : role })
+  }
+  return taken
+}

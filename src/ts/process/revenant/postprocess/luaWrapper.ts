@@ -11,6 +11,10 @@ function getFullChat(id)
     return getFullChatMain(id, true)
 end
 
+function getRecentChats(id, count)
+    return getRecentChatsMain(id, count, true)
+end
+
 function setFullChat(id, value)
     setFullChatMain(id, json.encode(value))
 end
@@ -75,6 +79,10 @@ end
 
 function setState(id, name, value)
     setChatVar(id, '__'..name, json.encode(value))
+end
+
+function setStateChanged(id, name, value)
+    return setChatVarChanged(id, '__'..name, json.encode(value))
 end
 
 function async(callback)

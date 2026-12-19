@@ -2,10 +2,10 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { createEntityId } from 'src/ts/id'
 import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
-import { fetchNative } from '../../../globalApi.svelte'
+import { runLuaRequest } from '../../luaRequest'
 import { parseChatML } from '../../../parser/chatML'
 import type { ModelPreset } from '../../../preset/types'
-import { getDatabase, type Chat, type character } from '../../../storage/database.svelte'
+import type { Chat, character } from '../../../storage/database.svelte'
 import { chooseConflictComparison, SaveConflictCancelledError } from '../../../storage/saveConflict.svelte'
 import { presentSaveConflict } from '../../../gui/saveConflictPresentation'
 import type { MergeConflict } from '../../../storage/patchRebase'
@@ -14,15 +14,15 @@ import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.
 import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
 import { runPluginEditHandlers } from '../../scripts'
-import { assetToInlay } from '../../files/assetInlay'
+import { assetImageInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
 import { LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
 import { attachLuaLlmMultimodals } from '../../luaLlmMultimodal'
 import { sayTTS } from '../../tts'
-import { loadLoreBookV3Prompt } from '../../lorebook.svelte'
-import { risuChatParser } from '../../../parser/cbsParser'
-import { HypaProcesser } from '../../memory/hypamemory'
+import { loadLuaLoreBooks } from '../../lorebook.svelte'
+import { chatCbsParser } from '../../../parser/cbsParser'
+import { rankBySimilarity } from '../../memory/similarity'
 import { tokenize } from '../../../tokenizer'
 import type { OpenAIChat } from '../../index.svelte'
 import type { RevenantClientAction, RevenantWorkflow, RevenantWorkflowDependency } from '../types'
@@ -31,6 +31,11 @@ import { coordinateRevenantGeneration } from './coordinator'
 import { claimRevenantWorkflowClientAction, resolveRevenantWorkflowClientAction } from './workflow'
 
 const runningActions = new Set<string>()
+
+// The workflow's room, which may no longer be the open chat.
+function workflowChat(workflow: RevenantWorkflow, character: character): Chat | undefined {
+  return character.chats.find(chat => chat.id === workflow.roomId)
+}
 
 function actionPayload(action: RevenantClientAction): Record<string, unknown> {
   return action.payload && typeof action.payload === 'object' ? action.payload : {}
@@ -50,7 +55,7 @@ async function executeProviderAction(
   signal?: AbortSignal,
 ): Promise<{ success: boolean; result: unknown }> {
   const payload = actionPayload(action)
-  const currentChat = character.chats.find(chat => chat.id === workflow.roomId)
+  const currentChat = workflowChat(workflow, character)
   const preset = payload.modelPreset as ModelPreset | undefined
   if (!preset || typeof preset !== 'object') return { success: false, result: 'Error: Missing delegated model preset' }
   const prompt =
@@ -225,14 +230,8 @@ async function executeClientAction(
       }
       return resultChat ? { chat: resultChat } : true
     }
-    case 'network.request': {
-      const url = String(payload.url ?? '')
-      if (url.length > 120 || !url.startsWith('https://')) {
-        return JSON.stringify({ status: 400, data: 'Only HTTPS URLs up to 120 characters are allowed' })
-      }
-      const response = await fetchNative(url, { method: 'GET' })
-      return JSON.stringify({ status: response.status, data: await response.text() })
-    }
+    case 'network.request':
+      return runLuaRequest(String(payload.url ?? ''))
     case 'plugin.edit-output': {
       const text = String(payload.text ?? '')
       // A rejected action is never resolved, which would park the workflow in waiting_client.
@@ -242,41 +241,20 @@ async function executeClientAction(
       })
     }
     case 'asset.character-image':
-      return assetToInlay(character.image)
+      return assetImageInlay(character.image)
     case 'asset.persona-image':
-      return assetToInlay(getUserIcon())
+      return assetImageInlay(getUserIcon(workflowChat(workflow, character)))
     case 'utility.tokenize':
       return await tokenize(String(payload.text ?? ''))
-    case 'utility.similarity': {
-      const values = Array.isArray(payload.values) ? payload.values.map(String) : []
-      const processer = new HypaProcesser()
-      await processer.addText(values)
-      return (await processer.similaritySearch(String(payload.source ?? ''))).join('§')
-    }
+    case 'utility.similarity':
     case 'utility.similarity-list': {
       const values = Array.isArray(payload.values) ? payload.values.map(String) : []
-      const processer = new HypaProcesser()
-      await processer.addText(values)
-      return await processer.similaritySearch(String(payload.source ?? ''))
+      const ranked = await rankBySimilarity(String(payload.source ?? ''), values)
+      return action.kind === 'utility.similarity' ? ranked.join('§') : ranked
     }
     case 'utility.lua-load-lorebooks': {
-      const reserve = Math.max(0, Number(payload.reserve) || 0)
-      const maximum = Math.max(0, getDatabase().maxContext - reserve)
-      const active = (await loadLoreBookV3Prompt()).actives
-      const result: Array<{ data: string; role: string }> = []
-      let total = 0
-      for (const book of active) {
-        const data = risuChatParser(book.prompt, { chara: character }).trim()
-        if (!data) continue
-        const tokens = await tokenize(data)
-        if (total + tokens > maximum) break
-        total += tokens
-        result.push({
-          data,
-          role: book.role === 'assistant' ? 'char' : book.role,
-        })
-      }
-      return JSON.stringify(result)
+      const chat = workflowChat(workflow, character)
+      return JSON.stringify(await loadLuaLoreBooks(character, chat, payload.reserve, chatCbsParser(character, chat)))
     }
     default:
       throw new Error(`Unsupported Revenant client action: ${action.kind}`)

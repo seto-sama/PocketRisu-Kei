@@ -15,8 +15,9 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('../storage/database.svelte', () => ({
   getDatabase: () => state.db,
-  getCurrentChat: () => state.db.characters[0].chats[0],
+  getCurrentChat: () => state.db.characters[state.selection.selId].chats[0],
   normalizeChat: (chat: unknown) => chat,
+  pocketKeiVer: 'test',
 }))
 vi.mock('../stores.svelte', () => ({
   DBState: {
@@ -31,7 +32,11 @@ vi.mock('../stores.svelte', () => ({
 }))
 vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
-vi.mock('./modules', () => ({ getModuleTriggers: () => [], getModuleLorebooks: () => state.moduleLorebooks }))
+vi.mock('./modules', () => ({
+  getModules: () => [],
+  getModuleTriggers: () => [],
+  getModuleLorebooks: () => state.moduleLorebooks,
+}))
 vi.mock('./revenant/auxiliary', () => ({
   findRecoverableAuxiliaryGeneration: async (predicate: (job: any) => boolean) => state.jobs.find(predicate),
   listRecoverableAuxiliaryGenerations: async () => state.jobs,
@@ -53,6 +58,7 @@ afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(() => {
   state.db = { characters: [], templateDefaultVariables: '', globalChatVariables: {} }
+  state.selection.selId = 0
   state.jobs = []
   state.moduleLorebooks = []
   vi.clearAllMocks()
@@ -113,14 +119,22 @@ it.each(['button', 'manual'])(
   'keeps %s Lua variables, lore and character mutations on the starting chat',
   async mode => {
     const { runLuaInteractionTrigger } = await import('./scriptings')
-    const origin = { id: 'origin', message: [], localLore: [], scriptstate: { $value: 'origin' } }
+    const origin = {
+      id: 'origin',
+      modelBinding: { main: 'primary' },
+      message: [],
+      localLore: [],
+      scriptstate: { $value: 'origin' },
+    }
     const other = { id: 'other', message: [], localLore: [], scriptstate: { $value: 'other' } }
     const callback = mode === 'button' ? 'onButtonClick' : 'run'
     const code = `${callback} = async(function(id)
         alertInput(id, 'wait'):await()
         setChatVar(id, 'value', getChatVar(id, 'value') .. '-changed')
+        setChatVar(id, 'rendered', cbs('{{getvar::value}}'))
         upsertLocalLoreBook(id, 'local', 'content', {})
         setName(id, 'Updated')
+        setChatVar(id, 'context', cbs('{{char}}/{{model}}/{{metadata::modelname}}'))
     end)`
     const character = {
       chaId: 'character',
@@ -132,7 +146,7 @@ it.each(['button', 'manual'])(
     }
     const another = { chaId: 'another', type: 'character', name: 'Another', chats: [other] }
     state.db.characters = [character, another]
-    state.selection.selId = 0
+    state.db.modelPresets = [{ id: 'primary', name: 'Main', profileSnapshot: { modelId: 'first', schema: [] } }]
     let opened!: () => void
     let resume!: (value: string) => void
     const waiting = new Promise<void>(resolve => {
@@ -160,6 +174,8 @@ it.each(['button', 'manual'])(
     expect(result.chat.scriptstate.$value).toBe('origin-changed')
     expect(result.chat.localLore).toMatchObject([{ comment: 'local', content: 'content' }])
     expect(origin.scriptstate.$value).toBe('origin-changed')
+    expect(result.chat.scriptstate.$rendered).toBe('origin-changed')
+    expect(result.chat.scriptstate.$context).toBe('Updated/first/Main')
     expect(other.scriptstate.$value).toBe('other')
     expect(other.localLore).toEqual([])
     expect(character.name).toBe('Updated')

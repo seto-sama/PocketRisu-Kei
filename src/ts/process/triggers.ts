@@ -1,6 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { parseChatML } from '../parser/chatML'
 import { risuChatParser } from '../parser/cbsParser'
+import { resolveChatVar, setChatVarOf } from '../parser/chatVarCore'
 import { getDatabase, type Chat, type character } from '../storage/database.svelte'
 import { tokenize } from '../tokenizer'
 import { getModuleTriggers } from './modules'
@@ -11,7 +12,7 @@ import { parseKeyValue, sleep } from '../util'
 import { alertInput, alertNormal, alertSelect, notifyError } from '../alert.svelte'
 import type { OpenAIChat } from './index.svelte'
 import type { additonalSysPrompt, triggerEffect, triggerscript } from './triggerTypes'
-import { HypaProcesser } from './memory/hypamemory'
+import { rankBySimilarity } from './memory/similarity'
 import { requestChatData } from './request/request'
 import { collectStreamingText } from './request/shared'
 import { generateImageThroughWorkflow } from './revenant/workflow/imageWorkflow'
@@ -133,28 +134,26 @@ export async function runTrigger(
   function getVar(key: string) {
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) return localVars[localIndent][key]
-    const state = chat.scriptstate?.['$' + key]
-    if (state !== undefined && state !== null) return state.toString()
-    const fallback = defaultVariables.find(([name]) => name === key)
-    if (fallback) return fallback[1]
-    return arg.displayMode ? (tempVars[key] ?? 'null') : 'null'
+    return resolveChatVar(chat, key, () => defaultVariables, arg.displayMode ? (tempVars[key] ?? 'null') : 'null')
   }
 
-  function setVar(key: string, value: string) {
+  function setVar(key: string, value: string | undefined): boolean {
     if (arg.displayMode) {
+      if (tempVars[key] === value) return false
       tempVars[key] = value
-      return
+      return true
     }
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) {
+      if (localVars[localIndent][key] === (value ?? 'null')) return false
       localVars[localIndent][key] = value ?? 'null'
-      return
+      return true
     }
+    if (!setChatVarOf(chat, key, value)) return false
     varChanged = true
-    chat.scriptstate ??= {}
-    chat.scriptstate['$' + key] = value
     const currentChat = resolveTriggerOrigin(origin)?.chat
     if (currentChat) currentChat.scriptstate = chat.scriptstate
+    return true
   }
 
   function runDisplayOnlyEffect(effect: triggerEffect) {
@@ -325,11 +324,11 @@ export async function runTrigger(
           case 'utility.wait':
             await sleep(Number(payload.durationMs) || 0)
             break
-          case 'utility.similarity': {
-            const processer = new HypaProcesser()
-            await processer.addText(Array.isArray(payload.values) ? payload.values.map(String) : [])
-            return processer.similaritySearch(String(payload.source ?? ''))
-          }
+          case 'utility.similarity':
+            return rankBySimilarity(
+              String(payload.source ?? ''),
+              Array.isArray(payload.values) ? payload.values.map(String) : [],
+            )
           case 'utility.tokenize':
             return tokenize(String(payload.text ?? ''))
           case 'image.generate': {
