@@ -42,7 +42,6 @@ import {
   setChatServerEtag,
   mergeHydratedChatWithMetadata,
 } from './storage/chatStorage'
-import { getInitialChatLoadPages } from './chatLoadPages'
 import {
   type ChatWorkingCopyTarget,
   acknowledgeProjectionOnlyChatConflict,
@@ -1041,7 +1040,7 @@ export function hydrateSelectedChat(char: character, index: number, source: stri
     .finally(() => {
       if (!cancelled) releaseOverlay()
     })
-  void loadChatPreview(capturedCharacterId, capturedChatId, getInitialChatLoadPages(DBState.db)).then(shown => {
+  void loadChatPreview(capturedCharacterId, capturedChatId, DBState.db.chatLoadInitialPages).then(shown => {
     if (shown && !cancelled) releaseOverlay()
   })
 }

@@ -13,6 +13,16 @@ function initializeDatabase(settings: Record<string, unknown> = {}) {
 }
 
 describe('theme presets', () => {
+  it('bounds animation speed on database load and theme switch', () => {
+    const db = initializeDatabase({
+      animationDurationMultiplier: 5,
+      themePresets: [{ id: 'still', animationDurationMultiplier: -1 }],
+    })
+    expect(db.animationDurationMultiplier).toBe(2)
+    changeToThemePreset(0, false)
+    expect(db.animationDurationMultiplier).toBe(0)
+  })
+
   it('resets fields missing from an older preset to template defaults', () => {
     const db = initializeDatabase({
       animationDurationMultiplier: 1.5,

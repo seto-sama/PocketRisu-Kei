@@ -11,7 +11,7 @@
     type: 'number',
     labelKey: 'trashAutoDeleteSchedule',
     helpKey: 'trashAutoDeleteSchedule',
-    getValue: db => normalizeTrashRetentionDays(db.trashRetentionDays),
+    bindKey: 'trashRetentionDays',
     setValue: (db, value) => {
       db.trashRetentionDays = normalizeTrashRetentionDays(value)
     },

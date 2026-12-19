@@ -26,6 +26,11 @@ beforeEach(() => {
   DBState.db = {} as Database
 })
 
+it('normalizes legacy page counts before chat views use them', () => {
+  setDatabase({ chatLoadInitialPages: '12.7', chatLoadAdditionalPages: 0 } as unknown as Database)
+  expect(DBState.db).toMatchObject({ chatLoadInitialPages: 12, chatLoadAdditionalPages: 15 })
+})
+
 describe('persona module toggles', () => {
   it('uses the selected persona modules while chat binding is hidden', () => {
     const database = {

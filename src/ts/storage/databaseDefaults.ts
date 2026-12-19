@@ -1,10 +1,6 @@
 import { normalizeTrashRetentionDays } from '../trashRetention'
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
-import {
-  DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-  DEFAULT_CHAT_LOAD_INITIAL_PAGES,
-  normalizeChatLoadPages,
-} from '../chatLoadPages'
+import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
 import { createHypaV3Preset, normalizeHypaV3Settings } from '../process/memory/hypav3Preset'
 import { normalizeTranslatorPresetState } from '../translator/presets'
 import { isSupportedTranslatorType } from '../translator/types'
@@ -179,7 +175,6 @@ function applyAppearanceDefaults(data: Database) {
   data.showFirstMessagePages ??= false
   data.classicMaxWidth ??= false
   data.assetWidth ??= -1
-  data.animationDurationMultiplier ??= 1
   data.colorSchemeName ??= 'default'
   data.textAreaSize ??= 0
   data.sideBarSize ??= 0
@@ -311,11 +306,8 @@ export function applyDatabaseDefaults(data: Database) {
   data.autoCleanAssets ??= false
   data.keiClipboard ??= true
   data.showInputActionBar ??= true
-  data.chatLoadInitialPages = normalizeChatLoadPages(data.chatLoadInitialPages, DEFAULT_CHAT_LOAD_INITIAL_PAGES)
-  data.chatLoadAdditionalPages = normalizeChatLoadPages(
-    data.chatLoadAdditionalPages,
-    DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-  )
+  data.chatLoadInitialPages = initialChatLoadPages(data.chatLoadInitialPages)
+  data.chatLoadAdditionalPages = additionalChatLoadPages(data.chatLoadAdditionalPages)
   data.fixedChatTextarea ??= true
   applyModelPresetDefaults(data)
   data.translationDialogModelPresetId ??= data.defaultModelBinding?.aux?.translate ?? ''
