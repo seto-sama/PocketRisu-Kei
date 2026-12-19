@@ -12,7 +12,8 @@ import {
 const BOTTOM_EPSILON = 1
 const SCROLL_PHASE_EPSILON = 1 / 120
 const MESSAGE_NAVIGATION_THRESHOLD = 30
-const LAYOUT_ELEMENT_SELECTOR = '.chat-message-container, .risu-chat'
+const MESSAGE_SELECTOR = '.risu-chat'
+const LAYOUT_ELEMENT_SELECTOR = `.chat-message-container, ${MESSAGE_SELECTOR}`
 const NATIVE_BOTTOM_ANCHOR_ATTRIBUTE = 'data-chat-scroll-anchor'
 const SCROLL_PHASE_ATTRIBUTE = 'data-chat-scroll-phase'
 const DIRECT_MANIPULATION_ATTRIBUTE = 'data-chat-direct-manipulation'
@@ -369,10 +370,13 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   let resizeObserver: ResizeObserver | null = null
   const refreshResizeObservations = () => {
     if (!resizeObserver) return
+    // Observing the wrappers as well would feed padding changes back into ResizeObserver.
     const nextElements = new Set<Element>([
       container,
-      ...Array.from(container.children).filter(element => !element.hasAttribute(SCROLL_PHASE_ATTRIBUTE)),
-      ...container.querySelectorAll(LAYOUT_ELEMENT_SELECTOR),
+      ...Array.from(container.children).filter(
+        element => !element.hasAttribute(SCROLL_PHASE_ATTRIBUTE) && !element.hasAttribute('data-chat-message-list'),
+      ),
+      ...container.querySelectorAll(MESSAGE_SELECTOR),
     ])
     for (const element of observedElements) {
       if (nextElements.has(element)) continue
@@ -611,8 +615,16 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     return preserveElementPosition(element, options)
   }
   const handleObservedLayout = (entries?: ResizeObserverEntry[]) => {
+    if (destroyed) return
+    // Keep following messages on the same device pixel rows as earlier content streams.
+    for (const { target, contentRect } of entries ?? []) {
+      if (target instanceof HTMLElement && target.matches(MESSAGE_SELECTOR)) {
+        const padding = normalizeScrollPhaseHeight(-contentRect.height, globalThis.devicePixelRatio)
+        target.style.paddingBottom = padding > SCROLL_PHASE_EPSILON ? `${padding}px` : ''
+      }
+    }
     // Browser chrome can resize the viewport mid-gesture; do not fight touch scrolling.
-    if (destroyed || pointerActive || (touchActive && !holdsDuringTouch())) return
+    if (pointerActive || (touchActive && !holdsDuringTouch())) return
     const viewport = entries?.find(entry => entry.target === container)
     if (viewport) {
       const width = viewport.borderBoxSize[0]?.inlineSize ?? viewport.contentRect.width

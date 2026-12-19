@@ -120,14 +120,18 @@ function createFractionalLayout() {
   const container = document.createElement('div')
   const phase = document.createElement('div')
   const target = document.createElement('article')
+  const following = document.createElement('article')
+  target.className = 'risu-chat'
+  following.className = 'risu-chat'
   const end = document.createElement('div')
   phase.setAttribute('data-chat-scroll-phase', '')
   end.setAttribute('data-chat-scroll-anchor', '')
-  container.append(phase, target, end)
-  const layout = { above: 0, reply: 200 }
+  container.append(phase, target, following, end)
+  const layout = { above: 0, reply: 200, below: 0 }
   const spacer = () => parseFloat(phase.style.height || '0')
   const top = () => layout.above + spacer()
-  const bottom = () => top() + layout.reply
+  const height = () => layout.reply + parseFloat(target.style.paddingBottom || '0')
+  const bottom = () => top() + height() + layout.below
   setScrollMetrics(container, {
     clientHeight: 200,
     get scrollHeight() {
@@ -140,11 +144,39 @@ function createFractionalLayout() {
   }) as typeof container.scrollTo
   container.getBoundingClientRect = () => new DOMRect(0, 0, 100, 200)
   phase.getBoundingClientRect = () => new DOMRect(0, 0, 100, spacer())
-  target.getBoundingClientRect = () => new DOMRect(0, top() - container.scrollTop, 100, layout.reply)
+  target.getBoundingClientRect = () => new DOMRect(0, top() - container.scrollTop, 100, height())
+  following.getBoundingClientRect = () => new DOMRect(0, top() + height() - container.scrollTop, 100, layout.below)
   end.getBoundingClientRect = () => new DOMRect(0, bottom() - container.scrollTop - 1, 100, 1)
   const controller = createController(container)
   observers.flushFrames()
-  return { observers, container, target, end, layout, controller }
+  const resizeReply = (contentHeight: number) => {
+    layout.reply = contentHeight
+    observers.notifyResize([
+      {
+        target,
+        borderBoxSize: [{ inlineSize: 100, blockSize: height() }],
+        contentRect: new DOMRect(0, 0, 100, contentHeight),
+        contentBoxSize: [],
+        devicePixelContentBoxSize: [],
+      },
+    ])
+  }
+  return { observers, container, target, following, end, layout, controller, resizeReply }
+}
+
+function createFractionalHistory(scrollTop: number) {
+  const room = createFractionalLayout()
+  room.layout.above = 800
+  room.layout.below = 400
+  room.resizeReply(100)
+  room.container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
+  room.container.scrollTo({ top: scrollTop })
+  return room
+}
+
+function expectPhysicalPixelOffset(cssPixels: number) {
+  const offset = cssPixels * devicePixelRatio
+  expect(offset).toBeCloseTo(Math.round(offset))
 }
 
 function createRerenderLayout() {
@@ -255,19 +287,33 @@ describe('forward chat scroll controller', () => {
   })
 
   it('aligns the bottom before paint when a message reflows and the room first overflows', () => {
-    const { observers, container, target, layout, end, controller } = createFractionalLayout()
-    layout.reply = 999.7
-    observers.notifyResize([
-      {
-        target,
-        borderBoxSize: [{ inlineSize: 90, blockSize: layout.reply }],
-        contentRect: new DOMRect(0, 0, 90, layout.reply),
-        contentBoxSize: [],
-        devicePixelContentBoxSize: [],
-      },
-    ])
+    const { container, layout, end, controller, resizeReply } = createFractionalLayout()
+    layout.above = 0.5
+    resizeReply(999.2)
     expect(container.scrollTop * devicePixelRatio).toBeCloseTo(1000)
     expect(end.getBoundingClientRect().bottom).toBeCloseTo(200)
+    controller.destroy()
+  })
+
+  it('keeps later messages on the same device pixel rows while a visible translation streams', () => {
+    const { container, target, following, controller, resizeReply } = createFractionalHistory(840)
+    controller.preserveVisibleElement(target, { followLayout: true })()
+    const initialTop = following.getBoundingClientRect().top
+    for (const height of [119.5, 139, 158.5, 140.2]) {
+      resizeReply(height)
+      expect(following.getBoundingClientRect().top).toBeCloseTo(initialTop)
+      expectPhysicalPixelOffset(container.scrollTop)
+    }
+    controller.destroy()
+  })
+
+  it('lets a wheel gesture continue while an earlier message grows above the viewport', () => {
+    const { container, following, observers, controller, resizeReply } = createFractionalHistory(940)
+    resizeReply(119.5)
+    container.scrollTo({ top: 920 })
+    observers.flushFrames()
+    expect(container.scrollTop).toBe(920)
+    expectPhysicalPixelOffset(following.getBoundingClientRect().top)
     controller.destroy()
   })
 
@@ -770,21 +816,18 @@ describe('forward chat scroll controller', () => {
   })
 
   it('pins a growing reply on the device grid until the reader takes over', () => {
-    const { observers, container, layout, target, end, controller } = createFractionalLayout()
+    const { observers, container, layout, target, end, controller, resizeReply } = createFractionalLayout()
     layout.above = 800.3
     layout.reply = 100
     controller.scrollToElement(target, { behavior: 'instant', followLayout: true })
     const release = controller.preserveVisibleElement(target)
-    layout.reply = 125.5
-    observers.notifyResize()
+    resizeReply(125.5)
     expect(end.getBoundingClientRect().bottom).toBeCloseTo(200)
     const expectPinned = () => {
       expect(target.getBoundingClientRect().top).toBeCloseTo(0)
-      const deviceOffset = container.scrollTop * devicePixelRatio
-      expect(deviceOffset).toBeCloseTo(Math.round(deviceOffset))
+      expectPhysicalPixelOffset(container.scrollTop)
     }
-    layout.reply = 256.2
-    observers.notifyResize()
+    resizeReply(256.2)
     expectPinned()
     release()
     layout.above += 19.5
