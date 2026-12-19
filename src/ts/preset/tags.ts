@@ -27,18 +27,14 @@ export function normalizePresetTagFields<T extends object>(value: T): T & Preset
   return fields
 }
 
-function addPresetTag(tagIds: string[] | undefined, tagId: string | undefined): string[] | undefined {
-  if (!tagId) return undefined
-  return normalizeTagIds([...(tagIds ?? []), tagId])
-}
-
 export function removePresetTag(tagIds: string[] | undefined, tagId: string): string[] | undefined {
-  return normalizeTagIds((tagIds ?? []).filter(id => id !== tagId))
+  const next = tagIds?.filter(id => id !== tagId)
+  return next?.length ? next : undefined
 }
 
 export function togglePresetTag(tagIds: string[] | undefined, tagId: string | undefined): string[] | undefined {
   if (!tagId) return undefined
-  return tagIds?.includes(tagId) ? removePresetTag(tagIds, tagId) : addPresetTag(tagIds, tagId)
+  return tagIds?.includes(tagId) ? removePresetTag(tagIds, tagId) : [...(tagIds ?? []), tagId]
 }
 
 export function toggleItemTag<T extends PresetTagFields>(items: T[], index: number, tagId: string | undefined): T[] {
@@ -73,6 +69,13 @@ const LEGACY_TAG_COLLECTIONS = [
   ['moduleTags', 'moduleFolders'],
 ] as const
 
+export function normalizePresetTags(collection: unknown) {
+  if (!Array.isArray(collection)) return
+  for (const item of collection) {
+    if (item && typeof item === 'object') normalizePresetTagFields(item)
+  }
+}
+
 export function normalizePresetTagState(value: object): void {
   const target = value as Record<string, unknown>
   for (const [tagKey, folderKey] of LEGACY_TAG_COLLECTIONS) {
@@ -81,21 +84,8 @@ export function normalizePresetTagState(value: object): void {
     target[tagKey] = Array.isArray(current) ? current : Array.isArray(legacy) ? legacy : []
     delete target[folderKey]
   }
-  for (const key of [
-    'botPresets',
-    'themePresets',
-    'imageGenerationPresets',
-    'translatorPresets',
-    'hypaV3Presets',
-    'modelPresets',
-    'personas',
-    'modules',
-  ]) {
-    const collection = target[key]
-    if (!Array.isArray(collection)) continue
-    for (const item of collection) {
-      if (item && typeof item === 'object') normalizePresetTagFields(item)
-    }
+  for (const key of ['botPresets', 'themePresets', 'hypaV3Presets', 'modelPresets', 'personas', 'modules']) {
+    normalizePresetTags(target[key])
   }
   target.imageStylePresetTagBindings = normalizePresetTagBindings(
     target.imageStylePresetTagBindings ?? target.imageStylePresetFolderBindings,

@@ -29,7 +29,7 @@
   }
   let { open = $bindable(false), selectedIndex, onSelect, onAdded, onDeleted, configure }: Props = $props()
   let selectedFolder = $state('all')
-  const presets = $derived(DBState.db.translatorPresets ?? [])
+  const presets = $derived(DBState.db.translatorPresets)
 
   function select(index: number) {
     if (!presets[index]) return
@@ -42,9 +42,7 @@
   }
 
   function create() {
-    const preset = createTranslatorPreset()
-    preset.tagIds = undefined
-    select(appendTranslatorPreset(DBState.db, preset))
+    select(appendTranslatorPreset(DBState.db, createTranslatorPreset()))
   }
 
   function duplicate(index: number) {

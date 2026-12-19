@@ -248,6 +248,27 @@ beforeEach(() => {
 })
 
 describe('preset transfer', () => {
+  function importReferences(preciseReferences: unknown[]) {
+    const file = { type: 'risu-image-reference-preset', data: { preciseReferences } }
+    DBState.db = reactive({ imageReferencePresets: [] }) as any
+    return importPresets('imageReference', [
+      { name: 'refs.json', data: new TextEncoder().encode(JSON.stringify(file)) },
+    ])
+  }
+
+  it('only writes embedded images retained by the reference limit', async () => {
+    const preset = await importReferences(
+      Array.from({ length: 17 }, (_, i) => ({ imageData: 'AQ==', imageName: i + '.png' })),
+    )
+    expect(preset?.preciseReferences).toHaveLength(16)
+    expect(savedAssets.size).toBe(16)
+  })
+
+  it('rejects malformed reference entries before writing any images', async () => {
+    expect(await importReferences([{ imageData: 'AQ==' }, null])).toBeUndefined()
+    expect(savedAssets.size).toBe(0)
+  })
+
   it('imports a PocketRisu theme with its color names and width key', async () => {
     DBState.db = reactive({ themePresetsId: 0, themePresets: [] }) as any
     const pocketRisuTheme = {

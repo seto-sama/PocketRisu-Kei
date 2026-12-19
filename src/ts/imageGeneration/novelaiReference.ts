@@ -130,10 +130,14 @@ export function getConfiguredNAIVibeReferences(references: NAIVibeReference[] | 
   return (references ?? []).filter(reference => !!getNAIVibeEncoding(reference, model))
 }
 
-export function countNAIReferencePresetEntries(preset: NAIReferencePreset, model: string) {
+function configuredReferences(preset: NAIReferencePreset, model: string) {
   return preset.mode === 'vibe'
-    ? getConfiguredNAIVibeReferences(preset.vibeReferences, model).length
-    : getConfiguredNAIPreciseReferences(preset.preciseReferences).length
+    ? { mode: preset.mode, entries: getConfiguredNAIVibeReferences(preset.vibeReferences, model) }
+    : { mode: preset.mode, entries: getConfiguredNAIPreciseReferences(preset.preciseReferences) }
+}
+
+export function countNAIReferencePresetEntries(preset: NAIReferencePreset, model: string) {
+  return configuredReferences(preset, model).entries.length
 }
 
 export function getEnabledNAIReferencePresetIds(globalIds: unknown, chatIds: unknown): string[] {
@@ -163,13 +167,13 @@ export function resolveNAIReferencePresets(
   for (const id of enabledIds) {
     const preset = byId.get(id)
     if (!preset || !supportsNAIReferenceMode(preset.mode, model)) continue
-    const count = countNAIReferencePresetEntries(preset, model)
-    if (count === 0 || (result.mode && result.mode !== preset.mode)) continue
-    if (result.count + count > MAX_NAI_REFERENCES) continue
-    result.mode = preset.mode
-    if (preset.mode === 'vibe') {
-      result.vibeReferences.push(...getConfiguredNAIVibeReferences(preset.vibeReferences, model))
-    } else result.preciseReferences.push(...getConfiguredNAIPreciseReferences(preset.preciseReferences))
+    if (result.mode && result.mode !== preset.mode) continue
+    const configured = configuredReferences(preset, model)
+    const count = configured.entries.length
+    if (!count || result.count + count > MAX_NAI_REFERENCES) continue
+    result.mode = configured.mode
+    if (configured.mode === 'vibe') result.vibeReferences.push(...configured.entries)
+    else result.preciseReferences.push(...configured.entries)
     result.appliedIds.push(id)
     result.count += count
   }

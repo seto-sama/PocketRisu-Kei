@@ -27,7 +27,7 @@
   let visiblePresetIndexes = $state<number[]>([])
   let elevenLabsKeyMode = $state<ApiKeyInputMode>('direct')
   let fishAudioKeyMode = $state<ApiKeyInputMode>('direct')
-  const ttsPresets = $derived(DBState.db.ttsPresets ?? [])
+  const ttsPresets = $derived(DBState.db.ttsPresets)
   const ttsPreset = $derived(ttsPresets[DBState.db.ttsPresetId])
   const settings = $derived(ttsPreset.settings)
   const allKeys = $derived.by(() => {

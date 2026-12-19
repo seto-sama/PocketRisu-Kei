@@ -1,5 +1,6 @@
 import type { character, Database } from '../storage/database.svelte'
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
+import { normalizePresetTags } from '../preset/tags'
 import { mergeWithConflictChoices } from '../storage/patchRebase'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
@@ -209,6 +210,8 @@ export const createPluginApis = (pluginName: string) => {
       },
     },
     setDatabaseLite: (newDb: PluginDatabase) => {
+      normalizePresetTags(newDb.modules)
+      normalizePresetTags(newDb.personas)
       DBState.db = applyDatabaseWrite(newDb, characterSnapshot)
     },
     setDatabase: async (newDb: PluginDatabase) => {

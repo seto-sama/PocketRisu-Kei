@@ -15,10 +15,11 @@ describe('TTS presets', () => {
       ttsPresets: [createTTSPreset('Voice', settings)],
       ttsPresetId: 0,
     }
+    state.ttsPresets[0].settings = new Proxy(state.ttsPresets[0].settings, {})
     duplicateTTSPreset(state, 0, 'Copy')
-    state.ttsPresets![1].settings.gptSoVits.temperature = 0.8
-    expect(state.ttsPresets![0].settings.gptSoVits.temperature).toBe(0.4)
-    expect(getBoundTTSPreset(state, state.ttsPresets![0].id)?.name).toBe('Voice')
+    state.ttsPresets[1].settings.gptSoVits.temperature = 0.8
+    expect(state.ttsPresets[0].settings.gptSoVits.temperature).toBe(0.4)
+    expect(getBoundTTSPreset(state, state.ttsPresets[0].id)?.name).toBe('Voice')
     expect(getBoundTTSPreset(state, 'missing')).toBeUndefined()
   })
 })

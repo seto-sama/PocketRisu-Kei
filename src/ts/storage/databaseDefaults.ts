@@ -151,7 +151,7 @@ function applyTranslationDefaults(data: Database) {
   data.combineTranslation ??= false
   data.translatorInputLanguage ??= 'auto'
   normalizeTranslatorPresetState(data)
-  data.translationDialogPromptPresetId ??= data.translatorPresets[data.translatorPresetId]?.id ?? ''
+  data.translationDialogPromptPresetId ??= data.translatorPresets[data.translatorPresetId].id
   data.useExperimentalGoogleTranslator ??= false
 }
 

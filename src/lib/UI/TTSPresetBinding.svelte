@@ -9,7 +9,7 @@
   let { value = $bindable() }: { value?: string } = $props()
   let open = $state(false)
   let visibleItemIndexes = $state<number[]>([])
-  const presets = $derived(DBState.db.ttsPresets ?? [])
+  const presets = $derived(DBState.db.ttsPresets)
   const selectedIndex = $derived(presets.findIndex(preset => preset.id === value))
   const selectedPreset = $derived(selectedIndex >= 0 ? presets[selectedIndex] : undefined)
 

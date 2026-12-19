@@ -8,7 +8,9 @@ import {
   appendImageGenerationPreset,
   decodeImageGenerationPresetFile,
   encodeImageGenerationPresetFile,
+  getCurrentImageGenerationPreset,
 } from '../imageGeneration/presets'
+import type { NAIPreciseReference } from '../imageGeneration/novelaiReference'
 import { appendNAIReferencePreset, normalizeNAIReferencePreset } from '../imageGeneration/referencePresets'
 import {
   createImageStylePreset,
@@ -34,6 +36,7 @@ import { selectMultipleImportFiles, selectSingleImportFile } from '../util'
 import { appendPresetItem } from './collection'
 import { exportPresetFile } from './export'
 import { type PresetImportFile, readPromptPresetFiles, readThemePresetFile } from './presetFiles'
+import { isRecord } from '../util/isRecord'
 import { normalizeTagIds } from './tags'
 import { cloneChatValue } from '../storage/chatWorkingCopy'
 
@@ -57,6 +60,16 @@ function readJson(file: PresetImportFile): Record<string, unknown> & { data?: Re
 
 function invalidPresetFile(): Error {
   return new Error(language.invalidPresetFile)
+}
+
+type FileReference = NAIPreciseReference & { imageData?: string; imageName?: string }
+
+function isFileReference(value: unknown) {
+  return (
+    isRecord(value) &&
+    (value.imageName == null || typeof value.imageName === 'string') &&
+    (value.imageData == null || typeof value.imageData === 'string')
+  )
 }
 
 const IMAGE_REFERENCE_FILE_TYPE = 'risu-image-reference-preset'
@@ -90,7 +103,7 @@ const presetTransfers = {
     encode: preset => forageStorage.encodeFile('preset', preset),
     async import(db, files) {
       const preset = await readPromptPresetFiles(files)
-      db.botPresets = appendPresetItem(db.botPresets ?? [], preset).items
+      db.botPresets = appendPresetItem(db.botPresets, preset).items
       return preset
     },
     multipleFiles: true,
@@ -167,7 +180,7 @@ const presetTransfers = {
     fileName: preset => `${preset.name}_image_generation.json`,
     encode: preset => encodeImageGenerationPresetFile(preset),
     async import(db, [file]) {
-      const current = db.imageGenerationPresets[db.imageGenerationPresetId] ?? db.imageGenerationPresets[0]
+      const current = getCurrentImageGenerationPreset(db)
       const preset = decodeImageGenerationPresetFile(file.data, current.settings, language.invalidPresetFile)
       appendImageGenerationPreset(db, preset)
       return preset
@@ -199,22 +212,20 @@ const presetTransfers = {
     },
     async import(db, [file]) {
       const container = readJson(file)
-      const data = container?.data
-      if (container?.type !== IMAGE_REFERENCE_FILE_TYPE || !data || typeof data !== 'object' || Array.isArray(data)) {
-        throw invalidPresetFile()
-      }
-      const preciseReferences = await Promise.all(
-        (Array.isArray(data.preciseReferences) ? data.preciseReferences : []).map(
-          async ({ imageData, imageName, ...reference }) =>
-            typeof imageData === 'string'
-              ? {
-                  ...reference,
-                  image: await saveAsset(new Uint8Array(Buffer.from(imageData, 'base64')), '', imageName ?? ''),
-                }
-              : reference,
-        ),
+      if (container?.type !== IMAGE_REFERENCE_FILE_TYPE) throw invalidPresetFile()
+      const data = container.data
+      const entries = data?.preciseReferences
+      if (entries != null && (!Array.isArray(entries) || !entries.every(isFileReference))) throw invalidPresetFile()
+      const preset = normalizeNAIReferencePreset(data, language.imageReferencePresetNew)
+      if (!preset) throw invalidPresetFile()
+      preset.preciseReferences = await Promise.all(
+        preset.preciseReferences.map(async ({ imageData, imageName, ...reference }: FileReference) => {
+          if (imageData != null) {
+            reference.image = await saveAsset(new Uint8Array(Buffer.from(imageData, 'base64')), '', imageName ?? '')
+          }
+          return reference
+        }),
       )
-      const preset = normalizeNAIReferencePreset({ ...data, preciseReferences }, language.imageReferencePresetNew)!
       preset.id = createEntityId()
       appendNAIReferencePreset(db, preset)
       return preset

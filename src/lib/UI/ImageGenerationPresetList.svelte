@@ -28,7 +28,7 @@
   let editingPresetId = $state('')
   let editorName = $state('')
   let editorSettings = $state<NAIImageCoreSettings>()
-  const presets = $derived(DBState.db.imageGenerationPresets ?? [])
+  const presets = $derived(DBState.db.imageGenerationPresets)
   const selectedItemIndex = $derived(DBState.db.imageGenerationPresetId)
   const selectedPreset = $derived(presets[selectedItemIndex])
 

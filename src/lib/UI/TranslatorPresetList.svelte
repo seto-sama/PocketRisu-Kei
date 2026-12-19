@@ -22,7 +22,7 @@
     open = $bindable(false),
     onConfigure = () => {},
   }: Props = $props()
-  const presets = $derived(DBState.db.translatorPresets ?? [])
+  const presets = $derived(DBState.db.translatorPresets)
   const selectedItemIndex = $derived(presets.findIndex(preset => preset.id === value))
   const selectedPreset = $derived(selectedItemIndex >= 0 ? presets[selectedItemIndex] : undefined)
 

@@ -10,6 +10,10 @@ export interface PresetCollectionInsertResult<T> extends PresetCollectionResult<
   item?: T
 }
 
+export function normalizePresetIndex(index: number | undefined, items: readonly unknown[]): number {
+  return Number.isInteger(index) ? Math.max(0, Math.min(index, items.length - 1)) : 0
+}
+
 function presetIdentity<T>(item: T): unknown {
   if (item && typeof item === 'object' && 'id' in item) {
     const id = (item as { id?: unknown }).id

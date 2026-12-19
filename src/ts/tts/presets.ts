@@ -1,4 +1,12 @@
-import { appendPresetItem, duplicatePresetItem, movePresetItem, removePresetItem } from '../preset/collection'
+import {
+  appendPresetItem,
+  duplicatePresetItem,
+  movePresetItem,
+  normalizePresetIndex,
+  removePresetItem,
+} from '../preset/collection'
+import { cloneStoredValue } from '../storage/cloneStoredValue'
+import type { Database } from '../storage/databaseTypes'
 import { createEntityId } from '../id'
 
 export type TTSProvider = 'fishspeech' | 'elevenlab' | 'gptsovits' | 'VOICEVOX' | 'webspeech'
@@ -37,10 +45,7 @@ export interface TTSPreset {
   name: string
   settings: TTSPresetSettings
 }
-export interface TTSPresetState {
-  ttsPresets?: TTSPreset[]
-  ttsPresetId?: number
-}
+export type TTSPresetState = Pick<Database, 'ttsPresets' | 'ttsPresetId'>
 
 function normalizeProvider(value: unknown): TTSProvider {
   return value === 'fishspeech' ||
@@ -84,28 +89,29 @@ export function createDefaultTTSSettings(provider: TTSProvider = 'fishspeech'): 
 }
 
 function normalizeSettings(value: Partial<TTSPresetSettings> | undefined, legacyProvider?: unknown): TTSPresetSettings {
-  const defaults = createDefaultTTSSettings(normalizeProvider(value?.provider ?? legacyProvider))
+  const settings: Partial<TTSPresetSettings> = cloneStoredValue(value ?? {})
+  const defaults = createDefaultTTSSettings(normalizeProvider(settings.provider ?? legacyProvider))
   return {
     ...defaults,
-    ...structuredClone(value ?? {}),
-    provider: normalizeProvider(value?.provider ?? legacyProvider),
-    apiKeyRefs: structuredClone(value?.apiKeyRefs ?? {}),
-    voicevox: { ...defaults.voicevox, ...structuredClone(value?.voicevox ?? {}) },
-    gptSoVits: { ...defaults.gptSoVits, ...structuredClone(value?.gptSoVits ?? {}) },
+    ...settings,
+    provider: defaults.provider,
+    apiKeyRefs: settings.apiKeyRefs ?? defaults.apiKeyRefs,
+    voicevox: { ...defaults.voicevox, ...settings.voicevox },
+    gptSoVits: { ...defaults.gptSoVits, ...settings.gptSoVits },
     fishAudio: {
       ...defaults.fishAudio,
-      ...structuredClone(value?.fishAudio ?? {}),
-      model: { ...defaults.fishAudio.model, ...structuredClone(value?.fishAudio?.model ?? {}) },
+      ...settings.fishAudio,
+      model: { ...defaults.fishAudio.model, ...settings.fishAudio?.model },
     },
   }
 }
 
 export function createTTSPreset(name: string, settings: TTSPresetSettings): TTSPreset {
-  return { id: createEntityId(), name, settings: structuredClone(settings) }
+  return { id: createEntityId(), name, settings: cloneStoredValue(settings) }
 }
 
 export function normalizeTTSPresetState(
-  state: TTSPresetState,
+  state: Partial<TTSPresetState>,
   labels: { defaultName: string; fallbackName: (index: number) => string },
 ): void {
   if (!Array.isArray(state.ttsPresets) || state.ttsPresets.length === 0) {
@@ -120,28 +126,27 @@ export function normalizeTTSPresetState(
       }
     })
   }
-  const selectedIndex = Number.isInteger(state.ttsPresetId) ? (state.ttsPresetId as number) : 0
-  state.ttsPresetId = Math.min(Math.max(selectedIndex, 0), state.ttsPresets.length - 1)
+  state.ttsPresetId = normalizePresetIndex(state.ttsPresetId, state.ttsPresets)
 }
 
-export function getActiveTTSPreset(state: TTSPresetState): TTSPreset | undefined {
-  return state.ttsPresets?.[state.ttsPresetId ?? 0] ?? state.ttsPresets?.[0]
+export function getActiveTTSPreset(state: TTSPresetState): TTSPreset {
+  return state.ttsPresets[state.ttsPresetId]
 }
 
 export function getBoundTTSPreset(state: TTSPresetState, presetId?: string): TTSPreset | undefined {
   if (!presetId) return undefined
-  return state.ttsPresets?.find(preset => preset.id === presetId)
+  return state.ttsPresets.find(preset => preset.id === presetId)
 }
 
 export function appendTTSPreset(state: TTSPresetState, preset: TTSPreset): number {
-  const result = appendPresetItem(state.ttsPresets ?? [], preset)
+  const result = appendPresetItem(state.ttsPresets, preset)
   state.ttsPresets = result.items
   state.ttsPresetId = result.selectedIndex
   return state.ttsPresetId
 }
 
 export function duplicateTTSPreset(state: TTSPresetState, index: number, copyLabel: string): boolean {
-  const result = duplicatePresetItem(state.ttsPresets ?? [], index, source =>
+  const result = duplicatePresetItem(state.ttsPresets, index, source =>
     createTTSPreset(`${source.name} ${copyLabel}`, source.settings),
   )
   if (!result.changed) return false
@@ -151,7 +156,7 @@ export function duplicateTTSPreset(state: TTSPresetState, index: number, copyLab
 }
 
 export function removeTTSPreset(state: TTSPresetState, index: number): boolean {
-  const result = removePresetItem(state.ttsPresets ?? [], state.ttsPresetId ?? 0, index)
+  const result = removePresetItem(state.ttsPresets, state.ttsPresetId, index)
   if (!result.changed) return false
   state.ttsPresets = result.items
   state.ttsPresetId = result.selectedIndex
@@ -159,7 +164,7 @@ export function removeTTSPreset(state: TTSPresetState, index: number): boolean {
 }
 
 export function moveTTSPreset(state: TTSPresetState, fromIndex: number, toIndex: number): boolean {
-  const result = movePresetItem(state.ttsPresets ?? [], state.ttsPresetId ?? 0, fromIndex, toIndex)
+  const result = movePresetItem(state.ttsPresets, state.ttsPresetId, fromIndex, toIndex)
   if (!result.changed) return false
   state.ttsPresets = result.items
   state.ttsPresetId = result.selectedIndex

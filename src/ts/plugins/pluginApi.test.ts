@@ -60,6 +60,12 @@ beforeEach(() => {
 })
 
 describe('plugin API database writes', () => {
+  it('normalizes tag memberships on lightweight collection writes', () => {
+    createApi().setDatabaseLite({ modules: [{ folderId: 'a' }], personas: [{ tagIds: ['b', 'b', ''] }] })
+    expect(state.db.modules).toEqual([{ tagIds: ['a'] }])
+    expect(state.db.personas).toEqual([{ tagIds: ['b'] }])
+  })
+
   it('preserves installed plugins and order while applying ordinary allowed settings writes', async () => {
     const installed = [
       { name: 'first', version: '3.0', script: 'first source', enabled: true, realArg: { token: 'one' } },

@@ -13,6 +13,7 @@ vi.mock('src/ts/storage/client', () => ({ forageStorage: { decodeFile } }))
 import {
   createTranslatorPreset,
   duplicateTranslatorPreset,
+  getCurrentTranslatorPresetFromState,
   normalizeTranslatorPresetState,
   type TranslatorPresetStateLike,
 } from './presets'
@@ -56,6 +57,11 @@ describe('normalizeTranslatorPresetState', () => {
 })
 
 describe('translator preset collection operations', () => {
+  it('reads the current preset without mutating legacy fields', () => {
+    const state = normalizeTranslatorPresetState({ translatorPrompt: 'legacy' })
+    expect(getCurrentTranslatorPresetFromState(Object.freeze(state)).prompt).toBe('legacy')
+  })
+
   it('duplicates translator fields with a new stable id and syncs legacy fields', () => {
     const first = createTranslatorPreset('First', { prompt: 'first', tagIds: ['tag-a'] })
     const state = {

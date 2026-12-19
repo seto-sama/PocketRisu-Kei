@@ -45,7 +45,7 @@
     itemActions,
   }: Props = $props()
   let selectedFolder = $state('all')
-  const presets = $derived(DBState.db.imageGenerationPresets ?? [])
+  const presets = $derived(DBState.db.imageGenerationPresets)
 
   function select(index: number) {
     if (!presets[index]) return
@@ -55,8 +55,7 @@
   }
 
   function create() {
-    const base = presets[DBState.db.imageGenerationPresetId] ?? presets[0]
-    if (!base) return
+    const base = presets[DBState.db.imageGenerationPresetId]
     select(
       appendImageGenerationPreset(
         DBState.db,
