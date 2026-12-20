@@ -72,6 +72,21 @@ describe('deleted messages and chats', () => {
     expect(chat.message[0].data).toBe('edited later')
   })
 
+  it('restores a reviewed deletion once, keeping later messages and consuming its undo entry', async () => {
+    const character = mocks.DBState.db.characters[0]
+    const chat = character.chats[0]
+    const original = structuredClone(chat.message)
+    const restore = deleteMessages(character, chat, 1)
+    chat.message.unshift({ role: 'user', chatId: 'earlier', data: 'earlier' })
+    expect(restore()).toBe(true)
+    expect(chat.message.slice(1)).toEqual(original)
+    expect(canUndo()).toBe(false)
+    const again = deleteMessages(character, chat, 2)
+    expect(await undoLastAction()).toBe(true)
+    expect(again()).toBe(false)
+    expect(chat.message.slice(1)).toEqual(original)
+  })
+
   it('hydrates a deleted room and restores its identity, position and body after navigation', async () => {
     const character = mocks.DBState.db.characters[0]
     const original = room('room-2')
