@@ -93,6 +93,9 @@ import { installLogsRoutes } from './routes/logs.js'
 import { installBackupRoutes } from './routes/backup.js'
 import { installBookmarksRoutes } from './routes/bookmarks.js'
 import { installClipboardRoutes } from './routes/clipboard.js'
+import { installAssistantRoutes } from './routes/assistant.js'
+import { createChatgptAuth } from './assistant/chatgptAuth.js'
+import { createSessionStore } from './assistant/sessions.js'
 import { installChatsRoutes } from './routes/chats.js'
 import { installMaintenanceRoutes } from './routes/maintenance.js'
 import { installSystemRoutes } from './routes/system.js'
@@ -226,6 +229,7 @@ if (!existsSync(savePath)) mkdirSync(savePath)
 const auth = createAuthService({ savePath })
 const { checkAuth, checkDownloadAuth, sessionAuthMiddleware } = auth
 const privacyGuard = createPrivacyGuard({ savePath })
+const assistantAuth = createChatgptAuth({ savePath })
 const isPrivacyGuardActive = () => privacyGuard.isEnabled()
 const tunnelState = {
   tunnelProcess: null,
@@ -614,6 +618,8 @@ installBookmarksRoutes(app, {
   loadCanonicalChat,
   broadcastBookmarksInvalidated,
 })
+
+installAssistantRoutes(app, { checkAuth, assistantAuth, sessions: createSessionStore({ savePath }) })
 
 installClipboardRoutes(app, {
   checkAuth,
