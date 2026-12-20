@@ -31,6 +31,13 @@ it('normalizes legacy page counts before chat views use them', () => {
   expect(DBState.db).toMatchObject({ chatLoadInitialPages: 12, chatLoadAdditionalPages: 15 })
 })
 
+it('keeps distinct drive shortcuts in order, including private folders', () => {
+  setDatabase({ serverDriveShortcuts: ['Notes', '', 7, 'private/Notes', 'Notes'] } as unknown as Database)
+  expect(DBState.db.serverDriveShortcuts).toEqual(['Notes', 'private/Notes'])
+  setDatabase({ serverDriveShortcuts: 'Notes' } as unknown as Database)
+  expect(DBState.db.serverDriveShortcuts).toEqual([])
+})
+
 describe('persona module toggles', () => {
   it('uses the selected persona modules while chat binding is hidden', () => {
     const database = {

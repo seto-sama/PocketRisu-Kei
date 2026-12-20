@@ -1,5 +1,6 @@
 import { chatKey } from '../../../shared/chatShape.mjs'
 import type { CharXEntry } from './charx'
+import type { ConflictSelection } from './saveConflict.svelte'
 import type { chatProjections } from '../../../shared/chatProjections.mjs'
 import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
@@ -191,7 +192,6 @@ export interface DriveEntry {
   modifiedAt: number
 }
 export type DriveConflict = 'error' | 'overwrite' | 'rename'
-export type DriveMergeChoice = 'server' | 'local' | 'both' | null
 export interface DriveMergeConflict {
   path: string
   existing: DriveEntry
@@ -203,7 +203,7 @@ export interface DriveMergePlan {
 }
 export interface DriveMergeResolution {
   revision: string
-  choices: Record<string, DriveMergeChoice>
+  choices: Record<string, ConflictSelection>
 }
 export interface DriveRenameResult {
   entry: DriveEntry
@@ -732,18 +732,18 @@ export class NodeStorage {
     if (!response.ok) throw await apiRequestError(response)
     await response.arrayBuffer()
   }
-  private async driveRequest<T>(url: string, init?: RequestInit): Promise<T> {
-    return this.jsonRequest('drive', `/api/drive${url}`, init)
+  private driveRequest<T>(url: string, init?: RequestInit): Promise<T> {
+    return this.jsonRequest<T>('drive', `/api/drive${url}`, init)
   }
   private async jsonRequest<T>(operation: string, path: string, init?: RequestInit): Promise<T> {
     const response = await this.authFetch(path, init)
     if (!response.ok) throw await storageRequestError(operation, response)
     return response.json()
   }
-  async listDrive(path = '', signal?: AbortSignal): Promise<{ path: string; entries: DriveEntry[] }> {
+  listDrive(path = '', signal?: AbortSignal): Promise<{ path: string; entries: DriveEntry[] }> {
     return this.driveRequest(`?${new URLSearchParams({ path })}`, { signal })
   }
-  async driveMetadata(path: string, signal?: AbortSignal): Promise<DriveEntry> {
+  driveMetadata(path: string, signal?: AbortSignal): Promise<DriveEntry> {
     return this.driveRequest(`/metadata?${new URLSearchParams({ path })}`, { signal })
   }
   async createDriveDirectory(path: string, name: string, conflict: DriveConflict = 'error'): Promise<DriveEntry> {
@@ -753,7 +753,7 @@ export class NodeStorage {
     )
     return result.entry
   }
-  async renameDriveEntry(
+  renameDriveEntry(
     path: string,
     name: string,
     conflict: DriveConflict = 'error',
@@ -805,14 +805,17 @@ export class NodeStorage {
     )
     return result.entry
   }
-  async downloadDriveFile(path: string): Promise<void> {
-    await this.startCookieDownload(`/api/drive/download?${new URLSearchParams({ path })}`)
+  private driveDownloadUrl(path: string) {
+    return `/api/drive/download?${new URLSearchParams({ path })}`
+  }
+  downloadDriveFile(path: string): Promise<void> {
+    return this.startCookieDownload(this.driveDownloadUrl(path))
   }
   driveThumbnailUrl(entry: DriveEntry): string {
     return `/api/drive/thumbnail?${new URLSearchParams({ path: entry.path, v: `${entry.modifiedAt}:${entry.size}` })}`
   }
   async readDriveFile(path: string, signal?: AbortSignal): Promise<File> {
-    const response = await this.authFetch(`/api/drive/download?${new URLSearchParams({ path })}`, { signal })
+    const response = await this.authFetch(this.driveDownloadUrl(path), { signal })
     if (!response.ok) throw await apiRequestError(response)
     const blob = await response.blob()
     return new File([blob], path.split('/').pop(), { type: blob.type })

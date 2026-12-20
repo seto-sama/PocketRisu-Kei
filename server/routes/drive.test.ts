@@ -90,92 +90,43 @@ const upload = (name: string, body: BodyInit = 'contents', path = '', conflict =
     body,
   })
 
-const requestDrive = (route: string, method: string, extraHeaders: Record<string, string> = {}, body = '') =>
-  new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request(base + route, {
-      method,
-      headers: { ...auth, ...extraHeaders, 'content-length': Buffer.byteLength(body) },
-    })
-    req.on('error', reject)
-    req.on('response', response => {
-      let responseBody = ''
-      response.setEncoding('utf8')
-      response.on('data', chunk => {
-        responseBody += chunk
-      })
-      response.on('end', () => resolve({ status: response.statusCode ?? 0, body: responseBody }))
-    })
-    req.end(body)
-  })
+const restore = (path: string) => json('/trash/restore', { path })
+const deletePermanently = (path: string) => json('/trash/entry', { path }, 'DELETE')
 
 it('hides the private folder and the trash under privacy guard, before filesystem operations', async () => {
   await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
-  expect((await requestDrive('?path=private', 'GET')).status).toBe(200)
+  expect((await get('', { path: 'private' })).status).toBe(200)
   await writeFile(join(root, 'private', 'secret.txt'), 'hidden')
   await writeFile(join(root, 'existing.txt'), 'visible')
   await writeFile(join(trashPath(), 'deleted-secret.txt'), 'trash may hold private files')
-  const beforePrivate = await readdir(join(root, 'private'))
-  const beforeTrash = await readdir(trashPath())
-  const json = { 'content-type': 'application/json' }
-  const operations: { route: string; method: string; headers?: Record<string, string>; body?: string }[] = [
-    { route: '?path=private', method: 'GET' },
-    { route: `?path=${DRIVE_TRASH_DIRECTORY}`, method: 'GET' },
-    { route: '/metadata?path=private/secret.txt', method: 'GET' },
-    { route: '/download?path=private/secret.txt', method: 'GET' },
-    { route: '/thumbnail?path=private/secret.txt', method: 'GET' },
-    {
-      route: '/directory',
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ path: 'private', name: 'created' }),
-    },
-    {
-      route: '/rename',
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ path: 'private/secret.txt', name: 'secret.txt', destination: '' }),
-    },
-    {
-      route: '/rename',
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ path: 'existing.txt', name: 'existing.txt', destination: 'private' }),
-    },
-    {
-      route: '/copy',
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ path: 'private/secret.txt', name: 'copied.txt', destination: '' }),
-    },
-    { route: '/entry', method: 'DELETE', headers: json, body: JSON.stringify({ path: 'private/secret.txt' }) },
-    { route: '/trash', method: 'DELETE', headers: json, body: '{}' },
-    {
-      route: '/file?path=private&name=created.txt',
-      method: 'PUT',
-      headers: { 'content-type': 'application/octet-stream' },
-      body: 'new contents',
-    },
-  ]
   guardActive = true
-  for (const operation of operations) {
-    const response = await requestDrive(operation.route, operation.method, operation.headers ?? {}, operation.body)
-    expect(response.status, `${operation.method} ${operation.route}`).toBe(404)
-    expect(JSON.parse(response.body)).toMatchObject({ code: 'DRIVE_NOT_FOUND' })
+  const secret = { path: 'private/secret.txt' }
+  for (const response of await Promise.all([
+    get('', { path: 'private' }),
+    get('', { path: DRIVE_TRASH_DIRECTORY }),
+    get('/metadata', secret),
+    get('/download', secret),
+    get('/thumbnail', secret),
+    json('/directory', { path: 'private', name: 'created' }),
+    json('/rename', { ...secret, name: 'secret.txt', destination: '' }, 'PATCH'),
+    json('/rename', { path: 'existing.txt', name: 'existing.txt', destination: 'private' }, 'PATCH'),
+    json('/copy', { ...secret, name: 'copied.txt', destination: '' }),
+    deleteDriveEntry(secret.path),
+    emptyDriveTrash(),
+    upload('created.txt', 'new contents', 'private'),
+  ])) {
+    expect(response.status, response.url).toBe(404)
+    expect(await response.json()).toMatchObject({ code: 'DRIVE_NOT_FOUND' })
   }
-  expect(await readdir(join(root, 'private'))).toEqual(beforePrivate)
-  expect(await readdir(trashPath())).toEqual(beforeTrash)
-  const rootListing = await requestDrive('', 'GET')
-  expect(JSON.parse(rootListing.body).entries.map((entry: { name: string }) => entry.name)).toEqual(['existing.txt'])
-  expect((await requestDrive('/download?path=existing.txt', 'GET')).body).toBe('visible')
+  expect(await readdir(join(root, 'private'))).toEqual(['secret.txt'])
+  expect(await readdir(trashPath())).toEqual(['deleted-secret.txt'])
+  expect((await (await get()).json()).entries.map(entry => entry.name)).toEqual(['existing.txt'])
+  expect(await (await get('/download', { path: 'existing.txt' })).text()).toBe('visible')
   guardActive = false
-  const privateListing = await requestDrive('?path=private', 'GET')
-  expect(JSON.parse(privateListing.body).entries).toEqual([expect.objectContaining({ name: 'secret.txt' })])
-  for (const reserved of [
-    requestDrive('/entry', 'DELETE', json, JSON.stringify({ path: 'private' })),
-    requestDrive('/directory', 'POST', json, JSON.stringify({ name: 'Private' })),
-  ]) {
-    expect((await reserved).status).toBe(400)
-  }
+  const privateListing = await get('', { path: 'private' })
+  expect((await privateListing.json()).entries).toEqual([expect.objectContaining({ name: 'secret.txt' })])
+  expect((await deleteDriveEntry('private')).status).toBe(400)
+  expect((await json('/directory', { name: 'Private' })).status).toBe(400)
 })
 
 it('revalidates thumbnails after file replacement and leaves unavailable previews uncached', async () => {
@@ -185,7 +136,10 @@ it('revalidates thumbnails after file replacement and leaves unavailable preview
   expect(thumbnail.headers.get('content-type')).toContain('image/webp')
   expect(await thumbnail.text()).toBe('thumbnail')
   const etag = thumbnail.headers.get('etag')!
-  const unchanged = await requestDrive('/thumbnail?path=portrait.PNG', 'GET', { 'if-none-match': etag })
+  const unchanged = await fetch(base + '/thumbnail?path=portrait.PNG', {
+    headers: { ...auth, 'if-none-match': etag },
+    cache: 'no-cache',
+  })
   expect(unchanged.status).toBe(304)
   expect(encodeThumbnail).toHaveBeenCalledOnce()
   await upload('portrait.PNG', 'replacement image', '', 'overwrite')
@@ -363,6 +317,13 @@ it('applies file rename conflict choices and returns the resulting entry', async
   expect(await readdir(root)).not.toContain('replacement.txt')
 })
 
+it('moves a file into the private folder before it has been opened', async () => {
+  await upload('note.txt')
+  const moved = await json('/rename', { path: 'note.txt', name: 'note.txt', destination: 'private' }, 'PATCH')
+  expect(moved.status).toBe(200)
+  expect(await readFile(join(root, 'private', 'note.txt'), 'utf8')).toBe('contents')
+})
+
 it('moves files and folder subtrees across destination folders and reports moves', async () => {
   await json('/directory', { name: 'source' })
   await json('/directory', { name: 'target' })
@@ -486,22 +447,22 @@ it('preflights folder merge choices and leaves skipped conflicts in the source',
   expect(await readFile(join(root, 'destination', 'same.txt'), 'utf8')).toBe('existing root')
   expect(await readFile(join(root, 'destination', 'nested', 'same.txt'), 'utf8')).toBe('existing nested')
   expect((await readdir(join(root, 'source', 'nested'))).sort()).toEqual(['empty', 'same.txt'])
-  const merged = await json(
-    '/rename',
-    {
-      path: 'source',
-      name: 'destination',
-      conflict: 'overwrite',
-      merge: {
-        revision: plan.details.revision,
-        choices: {
-          'destination/nested/same.txt': null,
-          'destination/same.txt': 'server',
+  const merge = (choice: string) =>
+    json(
+      '/rename',
+      {
+        path: 'source',
+        name: 'destination',
+        conflict: 'overwrite',
+        merge: {
+          revision: plan.details.revision,
+          choices: { 'destination/nested/same.txt': null, 'destination/same.txt': choice },
         },
       },
-    },
-    'PATCH',
-  )
+      'PATCH',
+    )
+  expect((await merge('invalid')).status).toBe(409)
+  const merged = await merge('server')
   expect(merged.status).toBe(200)
   const result = await merged.json()
   expect(result.entry).toMatchObject({ path: 'destination', type: 'directory' })
@@ -583,45 +544,35 @@ it('replaces merged conflicts into trash and preserves displaced contents', asyn
   expect(await readFile(join(trashPath(), 'same.txt'), 'utf8')).toBe('displaced')
   expect(await readFile(join(trashPath(), 'kind-directory'), 'utf8')).toBe('displaced file')
   expect(await readFile(join(trashPath(), 'kind-file', 'preserved.txt'), 'utf8')).toBe('displaced directory')
-  const restored = await requestDrive(
-    '/trash/restore',
-    'POST',
-    { 'content-type': 'application/json' },
-    JSON.stringify({ path: `${DRIVE_TRASH_DIRECTORY}/same.txt` }),
-  )
-  expect(JSON.parse(restored.body).entry).toMatchObject({ path: 'destination/same (1).txt' })
+  const restored = await restore(`${DRIVE_TRASH_DIRECTORY}/same.txt`)
+  expect((await restored.json()).entry).toMatchObject({ path: 'destination/same (1).txt' })
   expect(await readFile(join(root, 'destination', 'same (1).txt'), 'utf8')).toBe('displaced')
 })
 
 it('restores trash to where it was deleted from and deletes single trash entries for good', async () => {
-  const json = { 'content-type': 'application/json' }
   await mkdir(join(root, 'docs', 'nested'), { recursive: true })
   await writeFile(join(root, 'docs', 'nested', 'a.txt'), 'first')
   await writeFile(join(root, 'docs', 'b.txt'), 'second')
   for (const path of ['docs/nested/a.txt', 'docs/b.txt']) {
-    expect((await requestDrive('/entry', 'DELETE', json, JSON.stringify({ path }))).status).toBe(200)
+    expect((await deleteDriveEntry(path)).status).toBe(200)
   }
   await rm(join(root, 'docs'), { recursive: true })
   await writeFile(join(trashPath(), 'legacy.txt'), 'from an older trash')
   const manifest = JSON.parse(await readFile(join(directory, 'drive-trash.json'), 'utf8'))
   await writeFile(join(directory, 'drive-trash.json'), JSON.stringify({ ...manifest, 'legacy.txt': Date.now() }))
-  const restore = (path: string) => requestDrive('/trash/restore', 'POST', json, JSON.stringify({ path }))
-  expect(JSON.parse((await restore(`${DRIVE_TRASH_DIRECTORY}/a.txt`)).body).entry).toMatchObject({
+  expect((await (await restore(`${DRIVE_TRASH_DIRECTORY}/a.txt`)).json()).entry).toMatchObject({
     path: 'docs/nested/a.txt',
   })
   expect(await readFile(join(root, 'docs', 'nested', 'a.txt'), 'utf8')).toBe('first')
   await writeFile(join(root, 'legacy.txt'), 'taken name')
-  expect(JSON.parse((await restore(`${DRIVE_TRASH_DIRECTORY}/legacy.txt`)).body).entry).toMatchObject({
+  expect((await (await restore(`${DRIVE_TRASH_DIRECTORY}/legacy.txt`)).json()).entry).toMatchObject({
     path: 'legacy (1).txt',
   })
-  expect(
-    (await requestDrive('/trash/entry', 'DELETE', json, JSON.stringify({ path: `${DRIVE_TRASH_DIRECTORY}/b.txt` })))
-      .status,
-  ).toBe(200)
+  expect((await deletePermanently(`${DRIVE_TRASH_DIRECTORY}/b.txt`)).status).toBe(200)
   expect(await readdir(trashPath())).toEqual([])
   expect(JSON.parse(await readFile(join(directory, 'drive-trash.json'), 'utf8'))).toEqual({})
   for (const path of ['docs/b.txt', DRIVE_TRASH_DIRECTORY]) {
-    expect((await requestDrive('/trash/entry', 'DELETE', json, JSON.stringify({ path }))).status).toBe(400)
+    expect((await deletePermanently(path)).status).toBe(400)
   }
 })
 
@@ -669,16 +620,11 @@ it('overwrites only regular files when explicitly requested', async () => {
   expect(await readFile(join(directory, 'private'), 'utf8')).toBe('secret')
 })
 
-it('creates an empty trash at startup, keeps it after emptying, and preserves moved files and folders', async () => {
+it('creates an empty trash at startup and preserves moved files and folders', async () => {
   await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
   const firstListing = await get('', { path: DRIVE_TRASH_DIRECTORY })
   expect(firstListing.status).toBe(200)
   expect(await firstListing.json()).toEqual({ path: DRIVE_TRASH_DIRECTORY, entries: [] })
-  expect(await readdir(trashPath())).toEqual([])
-  expect((await emptyDriveTrash()).status).toBe(200)
-  const emptyListing = await get('', { path: DRIVE_TRASH_DIRECTORY })
-  expect(emptyListing.status).toBe(200)
-  expect(await emptyListing.json()).toEqual({ path: DRIVE_TRASH_DIRECTORY, entries: [] })
   await upload('report.tar.gz', 'original')
   await deleteDriveEntry('report.tar.gz')
   await upload('report.tar.gz', 'second')
@@ -970,6 +916,9 @@ it('hides links and refuses traversal through symlinks, directory links and hard
   ])) {
     expect(response.status).toBe(403)
   }
+  await rm(trashPath(), { recursive: true })
+  await symlink(join(directory, 'outside'), trashPath(), process.platform === 'win32' ? 'junction' : 'dir')
+  expect((await emptyDriveTrash()).status).toBe(403)
   expect(await readFile(join(directory, 'private'), 'utf8')).toBe('private')
   expect(await readdir(join(directory, 'outside'))).toEqual(['secret'])
 })

@@ -298,7 +298,9 @@ export function applyDatabaseDefaults(data: Database) {
   data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)
   data.blockedRealmCreators ??= []
   data.blockedRealmCharacters ??= []
-  data.serverDriveShortcuts ??= []
+  data.serverDriveShortcuts = Array.isArray(data.serverDriveShortcuts)
+    ? [...new Set(data.serverDriveShortcuts.filter(path => typeof path === 'string' && path !== ''))]
+    : []
   data.sidebarMenuPluginOwners ??= {}
   data.hideLeftBarCollapseButton ??= false
   data.scrollButtonType ??= 'four'

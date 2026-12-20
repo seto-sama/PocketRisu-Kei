@@ -11,12 +11,14 @@ import {
   DRIVE_TRASH_DIRECTORY as TRASH_NAME,
   isTrashExpired,
 } from '../../shared/trashRetention.mjs'
-import { DRIVE_PRIVATE_DIRECTORY as PRIVATE_NAME } from '../../shared/drivePrivate.mjs'
-import { compareDriveEntries } from '../../shared/driveEntryOrder.mjs'
+import {
+  DRIVE_PRIVATE_DIRECTORY as PRIVATE_NAME,
+  compareDriveEntries,
+  drivePath,
+  isWithin,
+} from '../../shared/drive.mjs'
 
 const UPLOAD_PREFIX = '.pocketrisu-upload-'
-const TRASH_NAME_LOWER = TRASH_NAME.toLowerCase()
-const PRIVATE_NAME_LOWER = PRIVATE_NAME.toLowerCase()
 const TRASH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 
 function validateName(name) {
@@ -54,16 +56,16 @@ async function lstatOrNull(target) {
 }
 
 function isTrashPath(parts) {
-  return parts[0]?.toLowerCase() === TRASH_NAME_LOWER
+  return parts[0]?.toLowerCase() === TRASH_NAME
 }
 
 function isPrivatePath(parts) {
-  return parts[0]?.toLowerCase() === PRIVATE_NAME_LOWER
+  return parts[0]?.toLowerCase() === PRIVATE_NAME
 }
 
 function isReservedRootName(name) {
   const lower = name.toLowerCase()
-  return lower === TRASH_NAME_LOWER || lower === PRIVATE_NAME_LOWER
+  return lower === TRASH_NAME || lower === PRIVATE_NAME
 }
 
 // Trash contents and the private folder itself cannot be moved, renamed or deleted.
@@ -74,7 +76,6 @@ function rejectReservedEntry(parts) {
 }
 
 function assertWritableDestination(parent, name) {
-  validateName(name)
   const parentParts = pathParts(parent)
   if (isTrashPath(parentParts) || (!parentParts.length && isReservedRootName(name))) {
     throw createApiError(codes.INVALID_FILE_PATH, 400)
@@ -125,19 +126,18 @@ function installDriveRoutes(
   let thumbnailQueue = Promise.resolve()
 
   function mutate(operation) {
-    const result = mutationQueue.then(operation, operation)
+    const result = mutationQueue.then(operation)
     mutationQueue = result.catch(() => {})
     return result
   }
 
-  // Privacy guard: the private folder and the trash (which may hold its deleted files) do not exist.
+  // Trash can contain files deleted from the private folder.
   function assertVisible(parts) {
     if (isPrivacyGuardActive() && (isPrivatePath(parts) || isTrashPath(parts))) {
       throw createApiError(codes.DRIVE_NOT_FOUND, 404)
     }
   }
 
-  // Every request path resolves here, so hidden paths cannot leak through a route that forgets them.
   async function resolveEntry(relativePath = '', directory = false) {
     const parts = pathParts(relativePath)
     assertVisible(parts)
@@ -148,6 +148,10 @@ function installDriveRoutes(
     let stat = await fs.lstat(current)
     assertEntry(stat)
     if (!stat.isDirectory()) throw createApiError(codes.DRIVE_UNSUPPORTED_ENTRY, 403)
+    // Sidebar destinations can be used before their first listing.
+    if (directory && parts.length === 1 && isReservedRootName(parts[0])) {
+      await fs.mkdir(path.join(root, parts[0].toLowerCase()), { recursive: true })
+    }
     for (const part of parts) {
       if (!stat.isDirectory()) throw createApiError(codes.DRIVE_NOT_FOUND, 404)
       current = path.join(current, part)
@@ -158,18 +162,18 @@ function installDriveRoutes(
     return { absolutePath: current, stat }
   }
 
-  async function ensureRootDirectory(name) {
+  async function ensureTrash() {
     const { absolutePath } = await resolveEntry('', true)
-    const directory = path.join(absolutePath, name)
-    await fs.mkdir(directory, { recursive: true })
-    return directory
+    const trash = path.join(absolutePath, TRASH_NAME)
+    await fs.mkdir(trash, { recursive: true })
+    assertEntry(await fs.lstat(trash))
+    return trash
   }
 
   async function openFile(relativePath) {
-    if (!pathParts(relativePath).length) throw createApiError(codes.INVALID_FILE_PATH, 400)
     const { absolutePath, stat } = await resolveEntry(relativePath)
     if (!stat.isFile()) throw createApiError(codes.DRIVE_UNSUPPORTED_ENTRY, 403)
-    return { file: await fs.open(absolutePath), stat }
+    return fs.open(absolutePath, 'r')
   }
 
   async function readTrashManifest() {
@@ -188,7 +192,7 @@ function installDriveRoutes(
   }
 
   async function cleanupExpiredTrash() {
-    const trashPath = await ensureRootDirectory(TRASH_NAME)
+    const trashPath = await ensureTrash()
     const retentionDays = await getTrashRetentionDays()
     const manifest = await readTrashManifest()
     const expired = Object.keys(manifest).filter(name => isTrashExpired(trashedAt(manifest[name]), retentionDays))
@@ -202,10 +206,6 @@ function installDriveRoutes(
 
   function runTrashCleanup() {
     return mutate(cleanupExpiredTrash).catch(error => console.error('[Drive] Trash cleanup failed:', error))
-  }
-
-  function drivePath(parent, name) {
-    return parent ? `${parent}/${name}` : name
   }
 
   async function optionalEntry(relativePath, resolvedParentPath) {
@@ -250,13 +250,8 @@ function installDriveRoutes(
       if (sourceNode.stat.isDirectory() && targetStat.isDirectory()) {
         const children = []
         for (const child of sourceNode.children) {
-          children.push(
-            await compare(
-              child,
-              path.join(targetAbsolutePath, path.posix.basename(child.relativePath)),
-              drivePath(targetRelativePath, path.posix.basename(child.relativePath)),
-            ),
-          )
+          const name = path.posix.basename(child.relativePath)
+          children.push(await compare(child, path.join(targetAbsolutePath, name), drivePath(targetRelativePath, name)))
         }
         return { kind: 'merge', source: sourceNode, targetAbsolutePath, targetRelativePath, children }
       }
@@ -267,7 +262,7 @@ function installDriveRoutes(
         incoming: metadata(sourceNode.relativePath, sourceNode.stat),
       }
       conflicts.push(conflict)
-      return { kind: 'conflict', source: sourceNode, target, targetAbsolutePath, targetRelativePath, conflict }
+      return { kind: 'conflict', source: sourceNode, target, targetAbsolutePath, targetRelativePath }
     }
     const tree = await compare(source, destinationPath.absolutePath, destinationPath.relativePath)
     conflicts.sort((a, b) => a.path.localeCompare(b.path))
@@ -285,7 +280,10 @@ function installDriveRoutes(
   function mergeChoices(plan, merge) {
     if (!merge && !plan.conflicts.length) return {}
     const choices = merge?.choices ?? {}
-    if (merge?.revision !== plan.revision || plan.conflicts.some(conflict => !(conflict.path in choices))) {
+    if (
+      merge?.revision !== plan.revision ||
+      plan.conflicts.some(({ path }) => ![null, 'server', 'local', 'both'].includes(choices[path]))
+    ) {
       throw mergeConflict(plan)
     }
     return choices
@@ -299,7 +297,7 @@ function installDriveRoutes(
   }
 
   async function moveEntryToTrash(absolutePath, relativePath, stat) {
-    const trashPath = await ensureRootDirectory(TRASH_NAME)
+    const trashPath = await ensureTrash()
     const name = await freeName(trashPath, path.posix.basename(relativePath), stat.isDirectory())
     const manifest = await readTrashManifest()
     manifest[name] = { trashedAt: Date.now(), from: relativePath }
@@ -332,7 +330,7 @@ function installDriveRoutes(
       } else if (node.kind === 'conflict') {
         const choice = choices[targetRelativePath]
         if (choice === null || choice === 'server') return
-        if (choice !== 'both') {
+        if (choice === 'local') {
           operations.push({ source, targetAbsolutePath, targetRelativePath, replace: node.target })
           return
         }
@@ -416,15 +414,15 @@ function installDriveRoutes(
       try {
         const target = await destination(parent, finalName, conflict === 'overwrite')
         await write(target)
-        return metadata(parent ? `${parent}/${finalName}` : finalName, await fs.lstat(target))
+        return metadata(drivePath(parent, finalName), await fs.lstat(target))
       } catch (error) {
         if (conflict !== 'rename' || error.code !== codes.DRIVE_ALREADY_EXISTS) throw error
       }
     }
   }
 
-  function publishFile(sourcePath, parent, name, conflict) {
-    return publishEntry(parent, name, conflict, false, target => fs.rename(sourcePath, target))
+  function publishMove(sourcePath, parent, name, conflict, directory = false) {
+    return publishEntry(parent, name, conflict, directory, target => fs.rename(sourcePath, target))
   }
 
   async function copyFileEntry(sourcePath, parent, name, conflict) {
@@ -441,22 +439,21 @@ function installDriveRoutes(
     const parts = pathParts(relativePath)
     if (!parts.length) throw createApiError(codes.INVALID_FILE_PATH, 400)
     rejectReservedEntry(parts)
-    const name = validateName(body?.name)
-    const conflict = conflictPolicy(body?.conflict)
+    const name = validateName(body.name)
+    const conflict = conflictPolicy(body.conflict)
     const source = await resolveEntry(relativePath)
-    const sourceParent = parts.slice(0, -1).join('/')
-    const destinationParent = body?.destination === undefined ? sourceParent : body.destination
+    const { destination: destinationParent = parts.slice(0, -1).join('/') } = body
     assertWritableDestination(destinationParent, name)
     const destinationEntry = await resolveEntry(destinationParent, true)
-    if (source.stat.isDirectory()) {
-      if (`${destinationParent}/`.startsWith(`${relativePath}/`)) throw createApiError(codes.INVALID_FILE_PATH, 400)
+    if (source.stat.isDirectory() && isWithin(destinationParent, relativePath)) {
+      throw createApiError(codes.INVALID_FILE_PATH, 400)
     }
     const targetRelativePath = drivePath(destinationParent, name)
-    if (!copy && targetRelativePath === relativePath) return { entry: metadata(relativePath, source.stat), moves: [] }
-    const existing = await optionalEntry(targetRelativePath, destinationEntry.absolutePath)
-    if (copy && targetRelativePath === relativePath && conflict === 'overwrite') {
-      return { entry: metadata(relativePath, source.stat) }
+    if (targetRelativePath === relativePath && (!copy || conflict === 'overwrite')) {
+      const entry = metadata(relativePath, source.stat)
+      return copy ? { entry } : { entry, moves: [] }
     }
+    const existing = await optionalEntry(targetRelativePath, destinationEntry.absolutePath)
     if (source.stat.isDirectory() && conflict === 'overwrite' && (body.merge || existing?.stat.isDirectory())) {
       return mergeDirectory(
         { absolutePath: source.absolutePath, relativePath },
@@ -478,9 +475,7 @@ function installDriveRoutes(
         ? await copyFileEntry(source.absolutePath, destinationParent, name, conflict)
         : await publishEntry(destinationParent, name, conflict, true, target => copyTree(source.absolutePath, target))
     } else {
-      entry = source.stat.isFile()
-        ? await publishFile(source.absolutePath, destinationParent, name, conflict)
-        : await publishEntry(destinationParent, name, conflict, true, target => fs.rename(source.absolutePath, target))
+      entry = await publishMove(source.absolutePath, destinationParent, name, conflict, source.stat.isDirectory())
     }
     return copy ? { entry } : { entry, moves: [{ from: relativePath, to: entry.path }] }
   }
@@ -503,7 +498,7 @@ function installDriveRoutes(
         }
         return
       }
-      const { file } = await openFile(node.relativePath)
+      const file = await openFile(node.relativePath)
       const input = file.createReadStream({ autoClose: false, highWaterMark: 64 * 1024 })
       try {
         await zip.add(archivePath, Readable.toWeb(input), options)
@@ -555,14 +550,10 @@ function installDriveRoutes(
   }
   route('get', '/api/drive', async (req, res) => {
     const relativePath = req.query.path ?? ''
-    const requestedParts = pathParts(relativePath)
-    assertVisible(requestedParts)
-    if (isTrashPath(requestedParts)) await ensureRootDirectory(TRASH_NAME)
-    if (requestedParts.length === 1 && isPrivatePath(requestedParts)) await ensureRootDirectory(PRIVATE_NAME)
     const { absolutePath } = await resolveEntry(relativePath, true)
     const entries = []
     for (const name of await fs.readdir(absolutePath)) {
-      const child = relativePath ? `${relativePath}/${name}` : name
+      const child = drivePath(relativePath, name)
       try {
         validateName(name)
         const stat = await fs.lstat(path.join(absolutePath, name))
@@ -581,7 +572,6 @@ function installDriveRoutes(
   })
   route('get', '/api/drive/metadata', async (req, res) => {
     const relativePath = req.query.path
-    pathParts(relativePath)
     if (!relativePath) throw createApiError(codes.INVALID_FILE_PATH, 400)
     const { stat } = await resolveEntry(relativePath)
     res.json(metadata(relativePath, stat))
@@ -623,7 +613,7 @@ function installDriveRoutes(
   route('delete', '/api/drive/trash', async (_req, res) => {
     assertVisible([TRASH_NAME])
     await mutate(async () => {
-      const absolutePath = await ensureRootDirectory(TRASH_NAME)
+      const absolutePath = await ensureTrash()
       for (const name of await fs.readdir(absolutePath)) {
         await fs.rm(path.join(absolutePath, name), { recursive: true })
       }
@@ -641,10 +631,11 @@ function installDriveRoutes(
   async function ensureDirectoryPath(relativePath) {
     let current = ''
     for (const part of pathParts(relativePath)) {
-      const existing = await optionalEntry(drivePath(current, part))
+      const next = drivePath(current, part)
+      const existing = await optionalEntry(next)
       if (!existing) await publishEntry(current, part, 'error', true, target => fs.mkdir(target))
       else if (!existing.stat.isDirectory()) throw createApiError(codes.DRIVE_ALREADY_EXISTS, 409)
-      current = drivePath(current, part)
+      current = next
     }
   }
 
@@ -668,9 +659,7 @@ function installDriveRoutes(
       const parent = originalParts.slice(0, -1).join('/')
       await ensureDirectoryPath(parent)
       const name = originalParts.at(-1)
-      const restored = source.stat.isDirectory()
-        ? await publishEntry(parent, name, 'rename', true, target => fs.rename(source.absolutePath, target))
-        : await publishFile(source.absolutePath, parent, name, 'rename')
+      const restored = await publishMove(source.absolutePath, parent, name, 'rename', source.stat.isDirectory())
       await forgetTrashEntry(parts, manifest)
       return restored
     })
@@ -718,7 +707,7 @@ function installDriveRoutes(
         if (!req.complete && !req.destroyed) req.resume()
         await file.close()
       }
-      const entry = await mutate(() => publishFile(temporaryPath, relativePath, name, conflict))
+      const entry = await mutate(() => publishMove(temporaryPath, relativePath, name, conflict))
       res.status(201).json({ entry })
     } finally {
       await fs.rm(temporaryPath, { force: true })
@@ -737,7 +726,7 @@ function installDriveRoutes(
       if (req.fresh) return res.status(304).end()
       const build = thumbnailQueue.then(async () => {
         if (res.destroyed) return null
-        const { file } = await openFile(relativePath)
+        const file = await openFile(relativePath)
         try {
           const input = await readDrivePreview(file, relativePath, stat)
           return input && !res.destroyed ? await encodeThumbnail(input) : null
@@ -777,12 +766,12 @@ function installDriveRoutes(
         await streamZipFolder(res, tree)
         return
       }
-      const { file, stat } = await openFile(relativePath)
+      const file = await fs.open(resolved.absolutePath, 'r')
       try {
         res.attachment(path.posix.basename(relativePath))
         res.type('application/octet-stream')
         res.set('X-Content-Type-Options', 'nosniff')
-        res.set('Content-Length', String(stat.size))
+        res.set('Content-Length', String(resolved.stat.size))
         await pipeline(file.createReadStream(), res)
       } finally {
         await file.close()

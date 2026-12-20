@@ -299,7 +299,7 @@ export interface Database {
   sidebarMenuOrder?: string[]
   sidebarMenuHidden?: string[]
   settingsMenuOrder?: string[]
-  serverDriveShortcuts?: string[]
+  serverDriveShortcuts: string[]
   useServerDriveForFileImport?: boolean
   sidebarMenuPluginOwners?: Record<string, string>
   hideLeftBarCollapseButton?: boolean
