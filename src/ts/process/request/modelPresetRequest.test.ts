@@ -406,9 +406,27 @@ describe('plugin-backed ModelPreset dispatch', () => {
 describe('HTTP ModelPreset completion', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  test.each([200, 409])(
-    'completes the entire tool loop through the shared result checkpoint (HTTP %s)',
-    async checkpointStatus => {
+  function httpPreset() {
+    const preset = pluginPreset()
+    preset.profileSnapshot = {
+      ...preset.profileSnapshot,
+      profileId: 'http-profile',
+      providerBaseId: 'test-http',
+      adapterKind: 'openai-compatible',
+      modelId: 'test-model',
+      endpoint: { kind: 'static', url: 'https://provider.test/v1/chat/completions' },
+      capabilities: ['tools'],
+    }
+    return preset
+  }
+
+  test.each([
+    [200, false],
+    [409, false],
+    [200, true],
+  ] as const)(
+    'completes the tool loop through the shared result checkpoint (HTTP %s, local tools %s)',
+    async (checkpointStatus, local) => {
       vi.clearAllMocks()
       mockDb.showRequestStatus = false
       configureRevenantGenerationClient({ createAuth: async () => 'auth', getSyncClientId: () => 'client' })
@@ -440,17 +458,9 @@ describe('HTTP ModelPreset completion', () => {
           return new Response(JSON.stringify({ choices: [{ message }] }))
         }),
       )
-      const preset = pluginPreset()
-      preset.profileSnapshot = {
-        ...preset.profileSnapshot,
-        profileId: 'http-profile',
-        providerBaseId: 'test-http',
-        adapterKind: 'openai-compatible',
-        modelId: 'test-model',
-        endpoint: { kind: 'static', url: 'https://provider.test/v1/chat/completions' },
-        capabilities: ['tools'],
-      }
-      preset.toolUse = true
+      const preset = httpPreset()
+      preset.toolUse = !local
+      const handler = vi.fn(async () => 'Local result')
       const result = await requestModelPresetData(
         {
           formated: [{ role: 'user', content: 'Synthetic prompt' }],
@@ -459,14 +469,18 @@ describe('HTTP ModelPreset completion', () => {
           revenantWorkflowId: 'http-workflow',
           tools: [{ name: 'lookup', description: '', inputSchema: {} }],
           rememberToolUsage: true,
+          localToolHandler: local ? handler : undefined,
         },
         preset,
         'model',
       )
-      const text = 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
+      const text = local
+        ? 'Checking\n\nFinal answer'
+        : 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
       expect(checkpoint).toEqual({ content: text })
       expect(round).toBe(2)
-      expect(callTool).toHaveBeenCalledOnce()
+      expect(callTool).toHaveBeenCalledTimes(local ? 0 : 1)
+      if (local) expect(handler).toHaveBeenCalledWith('lookup', {})
       expect(result).toMatchObject(
         checkpointStatus === 200
           ? { type: 'success', result: text, toolExecuted: true }
