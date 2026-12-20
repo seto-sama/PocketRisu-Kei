@@ -46,6 +46,14 @@
     }
   })
 
+  export function selectRange(start: number, end: number) {
+    if (manualSummaryState) return false
+    manualSummarySearch = ''
+    manualSelectedMessageIndices.clear()
+    for (let index = start; index <= end; index++) manualSelectedMessageIndices.add(index)
+    return true
+  }
+
   const manualMessages = $derived.by((): ManualSummaryMessage[] => {
     const char = DBState.db.characters[selIdState.selId]
     const chat = char.chats[getChatPage(char)]

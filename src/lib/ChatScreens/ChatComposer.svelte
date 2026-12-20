@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import {
+    BotIcon,
     CompassIcon,
     DatabaseIcon,
     ImagePlusIcon,
@@ -189,6 +190,7 @@
     DBState.db.theme === ''}
   style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
   style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
+  data-chat-composer
   {@attach trackComposerMetrics}
 >
   <div class="mx-auto w-full {composerWidthClass} px-2">
@@ -234,6 +236,15 @@
                 <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
               </DropdownMenu.Item>
             {/each}
+            {#if DBState.db.assistantEnabled}
+              <DropdownMenu.Item
+                onSelect={() => {
+                  overlayState.assistantOpen = !overlayState.assistantOpen
+                }}
+              >
+                <BotIcon /><span>{language.assistant.title}</span>
+              </DropdownMenu.Item>
+            {/if}
             {#if DBState.db.hypaV3}
               <DropdownMenu.Item
                 onSelect={() => {

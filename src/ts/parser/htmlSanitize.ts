@@ -234,6 +234,7 @@ export function parseMarkdownSafe(
   } = {},
 ) {
   return DOMPurify.sanitize(renderChatMarkdown(data), {
+    ADD_ATTR: ['risu-mark'],
     FORBID_TAGS: ['a', 'style', ...(arg.forbidTags || [])],
     FORBID_ATTR: ['style', 'href', 'class'],
   })

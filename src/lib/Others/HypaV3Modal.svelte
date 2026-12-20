@@ -4,7 +4,7 @@
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { onDestroy, untrack } from 'svelte'
   import { type SerializableSummary, summarize } from 'src/ts/process/memory/hypav3'
-  import { alertNormalWait } from 'src/ts/alert.svelte'
+  import { alertNormalWait, notifyWarning } from 'src/ts/alert.svelte'
   import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte'
   import { language } from 'src/lang'
   import { translateHTML } from 'src/ts/translator/translator'
@@ -40,6 +40,7 @@
   let filterSelected = $state(false)
   let resummaryState = $state<SummaryResultState | null>(null)
   let manualSummaryMode = $state(false)
+  let manualPanel = $state<ReturnType<typeof ManualSummaryPanel>>()
   let resummaryMode = $state(false)
   let resummarySearch = $state('')
   let categoryManagerState = $state<CategoryManagerState>({
@@ -59,6 +60,7 @@
   onDestroy(() => {
     summaryAbortController.abort()
     overlayState.hypaV3ModalOpen = false
+    overlayState.manualSummaryRange = null
   })
 
   function collapseAllSummaries() {
@@ -97,6 +99,17 @@
         filterState.showImportantOnly = false
       }
     }
+  })
+
+  $effect(() => {
+    const range = overlayState.manualSummaryRange
+    if (!range || !manualPanel) return
+    overlayState.manualSummaryRange = null
+    if (resummaryMode || !manualPanel.selectRange(range.start, range.end)) {
+      notifyWarning(language.assistant.summaryBusy)
+      return
+    }
+    if (!manualSummaryMode) handleToggleManualSummaryMode()
   })
 
   function handleToggleSummarySelection(summaryIndex: number) {
@@ -488,6 +501,7 @@
     />
 
     <ManualSummaryPanel
+      bind:this={manualPanel}
       bind:enabled={manualSummaryMode}
       {hypaV3Data}
       summarySignal={summaryAbortController.signal}

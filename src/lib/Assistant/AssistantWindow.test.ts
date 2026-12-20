@@ -1,0 +1,319 @@
+// @vitest-environment happy-dom
+import { tick } from 'svelte'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { language } from 'src/lang'
+import { alertState } from 'src/ts/alert.svelte'
+import type { ModelPreset } from 'src/ts/preset/types'
+import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
+import { assistantState, openCharacter, resetConversation, type Turn } from 'src/ts/assistant/assistantClient.svelte'
+import { createInspector } from 'src/ts/assistant/inspect'
+import type { Proposal } from 'src/ts/assistant/types'
+import { mdViewport } from 'src/ts/gui/breakpoints'
+import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
+import { DBState, overlayState, selectCharacter, ScrollToMessageStore } from 'src/ts/stores.svelte'
+import { messageAction } from 'src/ts/assistant/messageActions'
+import { createBlankChar } from 'src/ts/blankCharacter'
+import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
+import * as memory from 'src/ts/process/memory/hypav3'
+import HypaV3Modal from '../Others/HypaV3Modal.svelte'
+import AssistantDialog from './AssistantDialog.svelte'
+
+vi.mock('src/ts/storage/client', () => ({
+  forageStorage: {
+    authFetch: async (url: string) =>
+      url.includes('/sessions?')
+        ? Response.json([])
+        : Response.json(
+            url.endsWith('/models')
+              ? [{ id: 'sample-model', name: 'Sample model' }]
+              : { connected: url.endsWith('/status'), planUsage: true },
+          ),
+  },
+}))
+
+beforeEach(async () => {
+  DBState.db = { characters: [createBlankChar()] } as typeof DBState.db
+  selectCharacter(0)
+  await openCharacter(DBState.db.characters[0].chaId)
+  assistantState.status = null
+  assistantState.models = []
+})
+
+afterEach(async () => {
+  await cleanupMounted()
+  overlayState.assistantOpen = false
+  selectCharacter(-1)
+  vi.restoreAllMocks()
+})
+
+async function openMessageActions() {
+  const db = DBState.db
+  const card = db.characters[0]
+  const chat = card.chats[0]
+  chat.message = ['skip', 'one', 'two'].map((data, i) => ({ role: 'char', chatId: 'm' + i, data }))
+  return { db, card, chat, target: await openDialog() }
+}
+
+it('opens the selected range in manual summary and only sends it to memory on user confirmation', async () => {
+  const { db, card, chat, target } = await openMessageActions()
+  db.hypaV3 = true
+  db.hypaV3Presets = [createHypaV3Preset()]
+  db.hypaV3PresetId = 0
+  const run = vi.spyOn(memory, 'summarize').mockResolvedValue('local result')
+  mountTest(HypaV3Modal, { target: createTarget() })
+  const actions = [
+    messageAction({ db, card, chat }, { action: 'summarize', start: 1, end: 2 }),
+    messageAction({ db, card, chat }, { action: 'jump', start: 1, end: 1 }),
+  ]
+  assistantState.session.turns = [{ role: 'assistant', shown: '', sent: '', actions }]
+  await tick()
+  button(language.hypaV3Modal.manualSummarize + ' · #1–#2').click()
+  const selected = () =>
+    [...document.querySelectorAll('[role="checkbox"][aria-checked="true"]')].map(el => el.getAttribute('aria-label'))
+  await expect.poll(selected).toEqual(['#1', '#2'])
+  expect(run).not.toHaveBeenCalled()
+  button(language.hypaV3Modal.manualSummarizeGenerate).click()
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+  expect(run.mock.calls[0][0].map(message => message.content)).toEqual(['one', 'two'])
+  expect(chat.hypaV3Data.summaries).toEqual([])
+  expect(target.textContent).not.toContain('local result')
+  button(language.apply).click()
+  expect(chat.hypaV3Data.summaries).toMatchObject([{ text: 'local result', chatMemos: ['m1', 'm2'] }])
+  overlayState.hypaV3ModalOpen = false
+  await tick()
+  button(language.goToChat + ' · #1').click()
+  expect(ScrollToMessageStore).toMatchObject({ value: 1, targetMessageId: 'm1' })
+})
+
+it('opens the translator with the range without changing the regular translation draft', async () => {
+  const ctx = await openMessageActions()
+  ctx.db.translator = 'en'
+  ctx.db.translationDialogClearAfterConfirm = false
+  ctx.db.translatorPresets = []
+  ctx.db.translationDialogPromptPresetId = ''
+  ctx.db.translationDialogModelPresetId = ''
+  const actions = [messageAction(ctx, { action: 'translate', start: 1, end: 2 })]
+  const key = 'risu-translation-dialog-cache'
+  const draft = JSON.stringify({ input: 'existing' })
+  localStorage.setItem(key, draft)
+  assistantState.session.turns = [{ role: 'assistant', shown: '', sent: '', actions }]
+  await tick()
+  button(language.translate + ' · #1–#2').click()
+  await expect.poll(() => [...document.querySelectorAll('textarea')].map(el => el.value)).toContain('one\n\ntwo')
+  button(language.cancel).click()
+  await tick()
+  expect(localStorage.getItem(key)).toBe(draft)
+  localStorage.removeItem(key)
+})
+
+function button(label: string) {
+  return [...document.querySelectorAll('button')].find(
+    el => el.getAttribute('aria-label') === label || el.title === label || el.textContent.trim() === label,
+  )!
+}
+
+async function choose(label: string) {
+  button(language.menu).click()
+  await tick()
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    el => el.textContent.trim() === label,
+  )
+  item.click()
+  await tick()
+}
+
+async function openDialog(turn: Turn = { role: 'user', shown: 'sample', sent: 'sample' }, desktop = true) {
+  vi.spyOn(mdViewport, 'current', 'get').mockReturnValue(desktop)
+  DBState.db.modelPresets = [
+    { id: 'sample', name: 'Sample preset' },
+    { id: 'other', name: 'Other preset' },
+  ] as ModelPreset[]
+  DBState.db.assistantModelPresetId = 'sample'
+  assistantState.provider = 'api'
+  assistantState.session.turns = [turn]
+  overlayState.assistantOpen = true
+  const target = createTarget()
+  mountTest(AssistantDialog, { target })
+  await tick()
+  return target
+}
+
+it('shows help on hover and collapses on click but not after dragging', async () => {
+  const target = await openDialog()
+  const handle = button(language.assistant.collapse)
+  handle.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+  await expect.poll(() => document.body.textContent).toContain(language.assistant.move)
+  handle.setPointerCapture = vi.fn()
+  handle.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      clientX: 10,
+      clientY: 10,
+    }),
+  )
+  handle.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 70, clientY: 90 }))
+  handle.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))
+  handle.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+  await tick()
+  expect(handle.getAttribute('aria-expanded')).toBe('true')
+
+  const input = target.querySelector('textarea')!
+  handle.click()
+  await tick()
+  expect(input.closest('[hidden]')).toBeTruthy()
+  button(language.assistant.expand).click()
+  await tick()
+  expect(input.closest('[hidden]')).toBeNull()
+  handle.click()
+  await tick()
+  overlayState.assistantOpen = false
+  await tick()
+  expect(target.querySelector('aside')).toBeNull()
+  overlayState.assistantOpen = true
+  await tick()
+  expect(button(language.assistant.collapse).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('uses a full screen without a collapse control on mobile and goes back through settings first', async () => {
+  const target = await openDialog(undefined, false)
+  const panel = target.querySelector<HTMLElement>('[role="dialog"]')!
+  expect(panel.getAttribute('aria-modal')).toBe('true')
+  expect(button(language.assistant.collapse)).toBeUndefined()
+  await choose(language.settings)
+  expect(requestDialogCloseAction()).toBe(true)
+  await tick()
+  expect(button(language.menu)).toBeTruthy()
+  expect(requestDialogCloseAction()).toBe(true)
+  await tick()
+  expect(target.querySelector('aside')).toBeNull()
+})
+
+it('requires a model preset for API requests and shows the selected name', async () => {
+  const target = await openDialog()
+  DBState.db.assistantModelPresetId = undefined
+  await tick()
+  expect(target.querySelector('textarea')).toBeNull()
+  button(language.assistant.settings).click()
+  await tick()
+  button(language.modelPresetUnset).click()
+  await tick()
+  const other = [...document.querySelectorAll<HTMLElement>('.preset-picker-item')].find(item =>
+    item.textContent.includes('Other preset'),
+  )
+  other.click()
+  await tick()
+  expect(DBState.db.assistantModelPresetId).toBe('other')
+  button(language.assistant.backToChat).click()
+  await tick()
+  expect(target.textContent).toContain('Other preset')
+  expect(target.querySelector('textarea')).toBeTruthy()
+})
+
+it('allows a custom ChatGPT model ID in place of a listed model', async () => {
+  const target = await openDialog()
+  await choose(language.settings)
+  button('ChatGPT').click()
+  await expect.poll(() => target.textContent).toContain('Sample model')
+  button(language.assistant.modelId).click()
+  await tick()
+  const model = target.querySelector<HTMLInputElement>(`input[aria-label="${language.assistant.modelId}"]`)!
+  model.value = 'custom'
+  model.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(DBState.db.assistantModel).toBe('custom')
+})
+
+async function openWithDraft() {
+  const target = await openDialog()
+  const input = target.querySelector('textarea')!
+  input.value = 'draft'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  return target
+}
+
+it('keeps the API draft and conversation separate when switching to ChatGPT and signing out', async () => {
+  const target = await openWithDraft()
+  await choose(language.settings)
+  expect(target.querySelector('textarea')?.closest('[inert]')).toBeTruthy()
+  button('ChatGPT').click()
+  await expect.poll(() => target.querySelector('textarea')?.value).toBe('')
+  button(language.assistant.signOut).click()
+  await expect.poll(() => target.textContent).toContain(language.assistant.signIn)
+  button('API').click()
+  button(language.assistant.backToChat).click()
+  await tick()
+  expect(target.querySelector('textarea')?.value).toBe('draft')
+  expect(target.textContent).toContain('sample')
+})
+
+it('clears the chat and draft only after confirmation and lets users resume the session', async () => {
+  const target = await openWithDraft()
+  await choose(language.assistant.newSession)
+  alertState.confirmations.at(-1).complete(false)
+  await tick()
+  expect(target.textContent).toContain('sample')
+  expect(target.querySelector('textarea')?.value).toBe('draft')
+  await choose(language.assistant.newSession)
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => target.textContent).not.toContain('sample')
+  expect(target.querySelector('textarea')?.value).toBe('')
+  await choose(language.assistant.previousSessions)
+  const past = [...target.querySelectorAll('button')].find(el =>
+    el.textContent.includes(language.assistant.sessionTurns(0)),
+  )!
+  past.click()
+  await tick()
+  expect(button(language.menu)).toBeTruthy()
+  expect(target.textContent).toContain('sample')
+})
+
+it('removes a confirmed deletion from the previous sessions list', async () => {
+  const target = await openDialog()
+  resetConversation()
+  await tick()
+  await choose(language.assistant.previousSessions)
+  button(language.assistant.deleteSession).click()
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => target.textContent).toContain(language.assistant.noPreviousSessions)
+})
+
+it('keeps the checkbox in sync when undo fails and allows reapplying after undo', async () => {
+  const card = DBState.db.characters[0]
+  card.desc = 'before'
+  card.additionalAssets = [['sample', 'assets/sample.png', 'png']]
+  const proposals: Proposal[] = []
+  const tool = createInspector(null, () => ({ card, db: DBState.db }), vi.fn(), proposals, vi.fn())
+  tool('read_structure', { section: 'profile' })
+  tool('propose_edit', { target: 'profile.desc', value: 'after' })
+  tool('propose_add', { kind: 'lorebook', value: '{"content":"sample"}' })
+  tool('read_structure', { section: 'assets' })
+  tool('propose_remove', { target: 'assets.card.0' })
+  const target = await openDialog({ role: 'assistant', sent: '', shown: '', proposals })
+  const box = target.querySelector<HTMLButtonElement>('[role="checkbox"]')!
+  async function toggle(expected: string, checked: boolean) {
+    box.click()
+    await expect.poll(() => box.getAttribute('aria-checked')).toBe(String(checked))
+    expect(card.desc).toBe(expected)
+  }
+  await toggle('after', true)
+  card.desc = 'external'
+  await toggle('external', true)
+  await expect.poll(() => target.textContent).toContain(language.assistant.revertFailed)
+  card.desc = 'after'
+  await toggle('before', false)
+  expect(target.textContent).not.toContain(language.assistant.revertFailed)
+  await toggle('after', true)
+  await toggle('before', false)
+  for (const [label, length] of [
+    [language.assistant.applyAll, 1],
+    [language.assistant.revertAll, 0],
+    [language.assistant.applyAll, 1],
+  ] as const) {
+    button(label).click()
+    await expect
+      .poll(() => [card.globalLore.length, card.additionalAssets.length, card.desc])
+      .toEqual([length, 1 - length, length ? 'after' : 'before'])
+  }
+})

@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-import { mount, unmount } from 'svelte'
+import { mount, tick, unmount } from 'svelte'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { character, Chat } from 'src/ts/storage/database.svelte'
+import { language } from 'src/lang'
+import { overlayState } from 'src/ts/stores.svelte'
 import { postChatFile } from 'src/ts/process/files/multisend'
 import ChatComposer from './ChatComposer.svelte'
 
 vi.mock('src/ts/stores.svelte', () => ({
-  DBState: { db: { sendKeyPC: 'ctrl-enter', sendKeyMobile: 'ctrl-enter' } },
+  DBState: { db: { assistantEnabled: true, sendKeyPC: 'ctrl-enter', sendKeyMobile: 'ctrl-enter' } },
   additionalChatMenu: [],
+  overlayState: { assistantOpen: false },
 }))
 vi.mock('src/ts/alert.svelte', () => ({ notifyError: vi.fn() }))
 vi.mock('src/ts/process/index.svelte', () => ({ chatProcessState: {} }))
@@ -41,8 +44,23 @@ function mountComposer() {
   })
   const component = mount(ChatComposer, { target, props })
   onTestFinished(() => unmount(component))
-  return { props, input: target.querySelector('textarea')! }
+  return { props, target, input: target.querySelector('textarea')! }
 }
+
+it('toggles the assistant from the chat menu', async () => {
+  const { target } = mountComposer()
+  document.body.appendChild(target)
+  onTestFinished(() => target.remove())
+  const menu = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.menu}"]`)!
+  for (const open of [true, false]) {
+    menu.click()
+    await tick()
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    items.find(item => item.textContent.trim() === language.assistant.title).click()
+    await tick()
+    expect(overlayState.assistantOpen).toBe(open)
+  }
+})
 
 it('keeps Enter available for composition and sends only on the selected shortcut', () => {
   const { props, input } = mountComposer()

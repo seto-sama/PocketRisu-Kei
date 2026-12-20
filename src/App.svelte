@@ -33,6 +33,7 @@
   import ListedPersona from './lib/Setting/listedPersona.svelte'
   import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte'
   import HypaV3Modal from './lib/Others/HypaV3Modal.svelte'
+  import AssistantDialog from './lib/Assistant/AssistantDialog.svelte'
   import HypaV3Progress from './lib/Others/HypaV3Progress.svelte'
   import PopupEditor from './lib/Others/PopupEditor.svelte'
   import UpdatePopup from './lib/Others/UpdatePopup.svelte'
@@ -53,6 +54,8 @@
   import { initializePwaInstall } from './ts/pwaInstall.svelte'
   import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
   let gridOpen = $state(false)
+  const assistantFullscreen = $derived(DBState.db.assistantEnabled && overlayState.assistantFullscreen)
+  const chatInert = $derived(assistantFullscreen || uiState.settingsOpen || (DynamicGUI.current && gridOpen))
   let driveOpen = $state(false)
   let keepAliveAudio = $state.raw<HTMLAudioElement | null>(null)
   $effect(() => {
@@ -155,11 +158,7 @@
       <span class="text-sm mt-2 text-subtext">{LoadingStatusState.text}</span>
     </div>
   {:else}
-    <div
-      class="risu-local-stack relative flex h-full w-full min-w-0"
-      inert={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
-      aria-hidden={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
-    >
+    <div class="risu-local-stack relative flex h-full w-full min-w-0" inert={chatInert} aria-hidden={chatInert}>
       {#if !DynamicGUI.current}
         <Sidebar
           openGrid={openCharacterGrid}
@@ -181,6 +180,7 @@
           role="dialog"
           aria-modal="true"
           aria-label={language.characterList}
+          inert={assistantFullscreen}
         >
           <GridChars endGrid={closeCharacterGrid} />
         </div>
@@ -207,6 +207,7 @@
         role="dialog"
         aria-modal="true"
         aria-label={language.settings}
+        inert={assistantFullscreen}
       >
         <Settings />
       </div>
@@ -215,6 +216,7 @@
     {#if DynamicGUI.current}
       <div
         class="risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
+        inert={assistantFullscreen}
         class:fixed={uiState.sideBarOpen}
         class:flex={uiState.sideBarOpen}
         class:hidden={!uiState.sideBarOpen}
@@ -283,6 +285,9 @@
     {#key `${selIdState.selId}:${getChatPage(DBState.db.characters[selIdState.selId])}:${DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].id ?? ''}`}
       <HypaV3Modal />
     {/key}
+  {/if}
+  {#if DBState.db.assistantEnabled}
+    <AssistantDialog />
   {/if}
   <SavePopupIconComp />
   {#if overlayState.hypaV3Progress.open}
