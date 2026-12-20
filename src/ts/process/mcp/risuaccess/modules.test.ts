@@ -63,7 +63,7 @@ test('clears scoped connections when MCP enables a module globally', async () =>
       modules: [makeModule('target')],
       enabledModules: [],
       characters: [{ modules: ['target'], chats: [{ modules: ['target'] }] }],
-    } as any
+    } as typeof DBState.db
     vi.mocked(alertConfirm).mockResolvedValue(true)
     await new ModuleHandler().handle('risu-set-module-info', { id: 'target', data: { enabled: true } })
     expect(DBState.db.enabledModules).toEqual(['target'])

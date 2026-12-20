@@ -14,18 +14,13 @@ const { createVideoThumbnailMock, saveVideoThumbnailMock } = vi.hoisted(() => ({
 vi.mock('./videoThumbnail', () => ({ createVideoThumbnail: createVideoThumbnailMock }))
 
 // happy-dom canvas getContext returns null
-const fakeCtx = {
-  drawImage: vi.fn(),
-}
 let canvasEncodeFails = false
 const origCreateElement = document.createElement.bind(document)
-vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: any) => {
+vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
   const el = origCreateElement(tag, options)
-  if (tag === 'canvas') {
-    ;(el as HTMLCanvasElement).getContext = (() => fakeCtx) as any
-    ;(el as HTMLCanvasElement).toBlob = ((cb: BlobCallback, type?: string) => {
-      cb(canvasEncodeFails ? null : new Blob(['fake-image'], { type: type || 'image/png' }))
-    }) as any
+  if (el instanceof HTMLCanvasElement) {
+    Object.assign(el, { getContext: () => ({ drawImage() {} }) })
+    el.toBlob = (cb, type) => cb(canvasEncodeFails ? null : new Blob(['fake-image'], { type: type || 'image/png' }))
   }
   return el
 })
@@ -86,14 +81,7 @@ vi.mock('src/ts/id', () => ({
 }))
 
 const { getDatabaseMock } = vi.hoisted(() => ({
-  getDatabaseMock: vi.fn<() => any>(() => ({
-    characters: [],
-    inlayImageCompression: true,
-    inlayImageSize: '1k',
-    inlayImageFormat: 'webp',
-    inlayImageLossy: true,
-    inlayImageQuality: 0.85,
-  })),
+  getDatabaseMock: vi.fn(),
 }))
 
 vi.mock(import('src/ts/storage/database.svelte'), () => ({

@@ -503,7 +503,7 @@
                 vector-effect="non-scaling-stroke"
               />
             </svg>
-            {#each chartCostPoints as point}
+            {#each chartCostPoints as point (point.x)}
               <span
                 class="absolute z-10 size-1.5 rounded-full bg-palette-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
                 style:left={`${point.x}%`}

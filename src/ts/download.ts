@@ -1,9 +1,12 @@
 const OBJECT_URL_REVOKE_DELAY_MS = 10_000
 
+export function replaceInvalidFileNameChars(name: string) {
+  return name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+}
+
 export function sanitizeFileName(name: string, fallback: string, suffix = '', prefix = ''): string {
   let stem =
-    name
-      .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+    replaceInvalidFileNameChars(name)
       .trim()
       .replace(/[. ]+$/, '') || fallback
   if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem)) stem = '_' + stem

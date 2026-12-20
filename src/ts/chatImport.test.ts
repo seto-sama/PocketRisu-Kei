@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { character } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
@@ -15,7 +16,7 @@ vi.mock('./bookmarks/bookmarkService.svelte', () => ({
 import { importRisuChats } from './chatImport'
 
 function makeCharacter() {
-  return { chaId: 'character-1', chats: [], chatFolders: [] } as any
+  return { chaId: 'character-1', chats: [], chatFolders: [] } as character
 }
 
 describe('JSON chat import', () => {
@@ -37,20 +38,20 @@ describe('JSON chat import', () => {
       ],
     })
     await importRisuChats(payload(), target)
-    const firstImportIds = target.chats.map((chat: any) => chat.id)
+    const firstImportIds = target.chats.map(chat => chat.id)
     await importRisuChats(payload(), target)
-    const ids = target.chats.map((chat: any) => chat.id)
+    const ids = target.chats.map(chat => chat.id)
     expect(new Set(ids).size).toBe(4)
     expect(ids).not.toContain('exported-id')
-    const messageIds = target.chats.flatMap((chat: any) => chat.message.map((message: any) => message.chatId))
+    const messageIds = target.chats.flatMap(chat => chat.message.map(message => message.chatId))
     expect(messageIds.every(Boolean)).toBe(true)
     expect(new Set(messageIds).size).toBe(4)
     expect(messageIds).not.toContain('exported-message')
     expect(target.chats[0].message[0].data).toBe('body')
     const savedChatTargets = mocks.save.mock.calls.map(([options]) => options.chatTargets)
     expect(savedChatTargets).toEqual([
-      firstImportIds.map((chatId: string) => ({ characterId: 'character-1', chatId })),
-      target.chats.slice(0, 2).map((chat: any) => ({ characterId: 'character-1', chatId: chat.id })),
+      firstImportIds.map(chatId => ({ characterId: 'character-1', chatId })),
+      target.chats.slice(0, 2).map(chat => ({ characterId: 'character-1', chatId: chat.id })),
     ])
   })
 

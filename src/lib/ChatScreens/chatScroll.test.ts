@@ -432,12 +432,13 @@ describe('forward chat scroll controller', () => {
     observers.flushFrames()
     container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
     const replaceBody = (element: HTMLElement) => {
-      container.scrollTop = 1200
+      const readingPosition = 1200
+      container.scrollTop = readingPosition
       container.dispatchEvent(new Event('scroll'))
       const release = controller.preserveVisibleElement(element)
       metrics.scrollHeight = 1300
       // Reassigning makes the mock clamp the way a browser layout does.
-      container.scrollTop = container.scrollTop
+      container.scrollTop = readingPosition
       metrics.scrollHeight = 2000
       release()
       observers.flushFrames()

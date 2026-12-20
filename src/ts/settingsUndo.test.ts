@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ DBState: { db: {} as any }, save: vi.fn(), loadPlugins: vi.fn(async () => {}) }))
+const mocks = vi.hoisted(() => ({
+  DBState: { db: {} as ReturnType<typeof makeDatabase> },
+  save: vi.fn(),
+  loadPlugins: vi.fn(async () => {}),
+}))
 vi.mock('./stores.svelte', () => ({ DBState: mocks.DBState }))
 vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: mocks.save }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
@@ -12,7 +16,11 @@ import { clearUndoHistory, undoLastAction } from './undo'
 beforeEach(() => {
   clearUndoHistory()
   vi.clearAllMocks()
-  mocks.DBState.db = {
+  mocks.DBState.db = makeDatabase()
+})
+
+function makeDatabase() {
+  return {
     modules: [
       { id: 'module-1', name: 'one' },
       { id: 'module-2', name: 'two' },
@@ -29,7 +37,7 @@ beforeEach(() => {
       },
     ],
     activePromptPresetId: 'preset-1',
-    botPresets: [{ id: 'preset-1' }, { id: 'preset-2' }],
+    botPresets: [{ id: 'preset-1', promptTemplate: [] }, { id: 'preset-2' }],
     promptTemplate: [
       { type: 'plain', role: 'system', text: 'first' },
       { type: 'chat', rangeStart: 0, rangeEnd: 'end' },
@@ -44,7 +52,7 @@ beforeEach(() => {
     sidebarMenuPluginOwners: { 'plugin-menu': 'plugin-1', 'other-menu': 'plugin-2' },
     pluginCustomStorage: { userData: 'keep me' },
   }
-})
+}
 
 describe('settings action undo', () => {
   it('restores a module and every removed binding while preserving other module and character edits', async () => {
@@ -56,7 +64,7 @@ describe('settings action undo', () => {
     db.modules[0].name = 'renamed other module'
     db.characters[0].name = 'renamed character'
     expect(await undoLastAction()).toBe(true)
-    expect(db.modules.map((module: any) => module.name)).toEqual(['one', 'renamed other module'])
+    expect(db.modules.map(module => module.name)).toEqual(['one', 'renamed other module'])
     expect(db.enabledModules).toEqual(original.enabledModules)
     expect(db.personaEnabledModules).toEqual(original.personaEnabledModules)
     expect(db.moduleModelBindings).toEqual(original.moduleModelBindings)
@@ -71,10 +79,10 @@ describe('settings action undo', () => {
     deletePromptBlockWithUndo(0)
     db.botPresets[0].promptTemplate = structuredClone(db.promptTemplate)
     db.activePromptPresetId = 'preset-2'
-    db.promptTemplate = [{ type: 'plain', text: 'another preset' }]
+    db.promptTemplate = [{ type: 'plain', role: 'system', text: 'another preset' }]
     expect(await undoLastAction()).toBe(true)
     expect(db.botPresets[0].promptTemplate).toEqual(original)
-    expect(db.promptTemplate).toEqual([{ type: 'plain', text: 'another preset' }])
+    expect(db.promptTemplate).toEqual([{ type: 'plain', role: 'system', text: 'another preset' }])
   })
 
   it('restores a prompt block without replacing blocks edited after deletion', async () => {
@@ -90,7 +98,7 @@ describe('settings action undo', () => {
     const db = mocks.DBState.db
     const original = structuredClone(db)
     await deletePluginWithUndo('plugin-1')
-    expect(db.plugins.map((plugin: any) => plugin.name)).toEqual(['plugin-2'])
+    expect(db.plugins.map(plugin => plugin.name)).toEqual(['plugin-2'])
     expect(db.currentPluginProvider).toBe('')
     expect(db.sidebarMenuOrder).toEqual(['home', 'other-menu'])
     db.plugins[0].script = 'edited another plugin'

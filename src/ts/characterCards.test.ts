@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { triggerscript } from './storage/database.svelte'
+import { VirtualWriter } from './globalApi.svelte'
+import type { character, triggerscript } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
   downloadFile: vi.fn(async (_name: string, _data: unknown) => {}),
@@ -170,7 +171,7 @@ function character(additionalAssets: [string, string, string][] = []) {
     image: 'avatar-uri',
     globalLore: [],
     additionalAssets,
-  } as any
+  } as character
 }
 
 describe('character export downloads', () => {
@@ -252,7 +253,7 @@ describe('character export downloads', () => {
     await expect(
       exportCharacterCard(character([['asset.png', 'broken-external-asset', 'png']]), 'charx', {
         spec: 'v3',
-        writer: { write: vi.fn() } as any,
+        writer: new VirtualWriter(),
       }),
     ).rejects.toThrow('asset read failed')
     expect(mocks.downloadFile).not.toHaveBeenCalled()

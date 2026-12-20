@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { makeTestChat } from '../storage/__testChat'
+import type { character } from '../storage/chatTypes'
 
 const state = vi.hoisted(() => ({
-  db: { characters: [] as any[] },
+  db: { characters: [] as Pick<character, 'chaId' | 'chats'>[] },
   selected: 0,
   sendChat: vi.fn(),
   alertNormal: vi.fn(),
@@ -51,7 +53,7 @@ beforeEach(() => {
   state.db = {
     characters: ['origin', 'other'].map(id => ({
       chaId: id,
-      chats: [{ id: `${id}-room`, message: [] }],
+      chats: [makeTestChat({ id: `${id}-room` })],
     })),
   }
   state.selected = 0

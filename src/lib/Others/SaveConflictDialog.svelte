@@ -186,7 +186,7 @@
 
 {#snippet renderLine(tokens: DiffToken[])}
   <div class={`min-h-5 whitespace-pre-wrap break-words rounded-sm border-l-4 pl-2 ${lineClass(tokens)}`}>
-    {#each tokens as token}<span class={tokenClass(token)}>
+    {#each tokens as token (token)}<span class={tokenClass(token)}>
         {token.value}
       </span>{/each}{#if tokens.length === 0 || tokens.every(token => token.value === '')}<span aria-hidden="true">
         &nbsp;
@@ -260,7 +260,7 @@
                 <div class="rounded-xl border border-darkborderc bg-lightbg"></div>
               </div>
               <div class="relative grid grid-cols-2 gap-x-3 p-px pb-3">
-                {#each [block.server, block.local] as preview, sideIndex}
+                {#each [block.server, block.local] as preview, sideIndex (sideIndex)}
                   <div class="min-w-0 p-3">
                     <h4 class="mb-2 text-xs text-subtext">
                       {sideIndex === 0

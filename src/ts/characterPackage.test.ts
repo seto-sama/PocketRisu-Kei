@@ -3,7 +3,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { zip } from './process/zip'
 
 const mocks = vi.hoisted(() => ({
-  db: { characters: [] as any[], personas: [{ id: 'p', name: 'Test persona' }] },
+  db: {
+    characters: [] as { chaId: string; name?: string; chats: object[]; chatFolders?: object[] }[],
+    personas: [{ id: 'p', name: 'Test persona' }],
+  },
   confirm: vi.fn(async (_summary: string) => true),
   chunks: [] as Uint8Array[],
   storage: { exportChats: vi.fn(), fetchChatProjections: vi.fn(), fetchBookmarkCompatibility: vi.fn() },

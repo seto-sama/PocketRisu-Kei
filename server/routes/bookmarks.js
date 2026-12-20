@@ -69,8 +69,9 @@ function installBookmarksRoutes(
     const { characterId, chatId, messageId } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
     if (!isVisibleBookmarkTarget(visible, characterId, chatId)) return sendBookmarkNotFound(res)
-    if (!bookmarkStore.patchBookmarkEntry({ characterId, chatId, messageId }, req.body))
+    if (!bookmarkStore.patchBookmarkEntry({ characterId, chatId, messageId }, req.body)) {
       return sendBookmarkNotFound(res)
+    }
     broadcastBookmarksInvalidated(req)
     res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
   })

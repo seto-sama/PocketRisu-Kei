@@ -101,7 +101,7 @@ describe('chat toggle pins', () => {
       toggle_orphan: 'orphan',
     })
     expect(DBState.db.globalChatVariables).toEqual({ ...chat.savedToggleValues, other: 'untouched' })
-    DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as any
+    DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as Database['modules']
     DBState.db.enabledModules = ['new-module']
     Object.assign(DBState.db.globalChatVariables, {
       toggle_value: 'changed',
@@ -149,7 +149,7 @@ describe('database chat normalization', () => {
     const database = (ids: string[]) =>
       ({
         characters: [{ chaId: 'selection-test', chats: ids.map(id => ({ id, _stub: true })) }],
-      }) as any
+      }) as unknown as Database
     setDatabaseLite(database(['a', 'c', 'b']))
     setChatPage(DBState.db.characters[0], 1)
     setDatabaseLite(database(['b', 'a', 'c']))
@@ -166,7 +166,7 @@ describe('database chat normalization', () => {
     }
     const database = {
       characters: [{ chats: [stub, full] }],
-    } as any
+    } as Database
     setDatabaseLite(database)
     expect(isChatStub(stub)).toBe(true)
     expect(stub).not.toHaveProperty('message')

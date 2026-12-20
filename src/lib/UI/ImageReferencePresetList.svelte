@@ -212,7 +212,8 @@
       >
         {#snippet display()}
           <span class="min-w-0 truncate">
-            <span>{preset.name}</span>{' '}<span class={reason ? 'text-danger' : 'text-subtext'}>
+            <span>{preset.name}</span>
+            <span class={reason ? 'text-danger' : 'text-subtext'}>
               / {reason ??
                 language.imageSettings.referencePresetSummary(
                   modeLabel(preset.mode),

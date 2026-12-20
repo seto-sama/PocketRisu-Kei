@@ -20,7 +20,7 @@ const { mockDb } = vi.hoisted(() => ({
     currentPluginProvider: '',
     systemRoleReplacement: 'user',
     systemContentReplacement: 'system: {{slot}}',
-  } as Record<string, any>,
+  } as Record<string, unknown>,
 }))
 
 vi.mock('src/ts/storage/database.svelte', () => ({
@@ -37,12 +37,16 @@ vi.mock('src/ts/network/llmTransport', async () => {
   }
 })
 vi.mock('src/ts/process/mcp/mcp', async importOriginal => ({
-  ...(await importOriginal<any>()),
+  ...(await importOriginal<typeof import('../mcp/mcp')>()),
   callTool: vi.fn(async () => [{ type: 'text', text: 'Synthetic tool result' }]),
   encodeToolCall: async () => '<tool_call>Synthetic saved tool result</tool_call>',
 }))
 
-import { pluginProviderRequestContextKey, pluginRuntime } from 'src/ts/plugins/pluginRuntime'
+import {
+  type PluginProviderArgument,
+  pluginProviderRequestContextKey,
+  pluginRuntime,
+} from 'src/ts/plugins/pluginRuntime'
 import { v3ProviderModels } from 'src/ts/plugins/apiV3/providerModels.svelte'
 import {
   modelPresetRequestFailurePolicy,
@@ -280,7 +284,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
   })
 
   test('calls the registered addProvider function with preset-scoped parameters', async () => {
-    let received: any
+    let received: PluginProviderArgument
     let receivedSignal: AbortSignal | undefined
     v3ProviderModels.push({
       id: 'pluginmodel:::test-provider',

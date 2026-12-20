@@ -32,7 +32,7 @@ beforeEach(() => {
     promptTemplate: [],
     modules: [],
     enabledModules: [],
-  } as any
+  } as typeof DBState.db
   overlayState.togglePresetsOpen = false
 })
 

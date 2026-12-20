@@ -258,7 +258,7 @@
       </span>
     </div>
     <div class="flex flex-col gap-3">
-      {#each [{ title: language.exportTranslationCache, desc: language.help.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: 'outline' as const }, { title: language.importTranslationCache, desc: language.help.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: 'outline' as const, filePicker: true }, { title: language.cleanupUnusedTranslationCache, desc: language.help.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: 'outline' as const }] as operation}
+      {#each [{ title: language.exportTranslationCache, desc: language.help.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: 'outline' as const }, { title: language.importTranslationCache, desc: language.help.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: 'outline' as const, filePicker: true }, { title: language.cleanupUnusedTranslationCache, desc: language.help.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: 'outline' as const }] as operation (operation.action)}
         <SettingLayout
           variant="action"
           title={operation.title}

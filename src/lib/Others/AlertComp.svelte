@@ -395,7 +395,7 @@
         <p class="text-maintext">{prompt}</p>
       {/if}
       <div class="flex flex-col gap-2">
-        {#each options as label, i}
+        {#each options as label, i (i)}
           <Button
             variant="outline"
             className="w-full justify-start"

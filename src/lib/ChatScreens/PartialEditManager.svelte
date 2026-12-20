@@ -742,7 +742,7 @@
     {/snippet}
 
     <div class="match-list">
-      {#each side.matches as match, i}
+      {#each side.matches as match, i (match)}
         {const matchedText = $derived(side.data.slice(match.start, match.end))}
         <button type="button" class="match-item" onclick={() => selectMatchAtIndex(i)}>
           <div class="match-meta">
@@ -792,7 +792,7 @@
         {@render MatchConfidenceBadge(matchingState.sides[0].range)}
       {/if}
     {/snippet}
-    {#each matchingState.sides as side}
+    {#each matchingState.sides as side (side.type)}
       {#if side.range}
         {const matchedText = $derived(side.data.slice(side.range.start, side.range.end))}
         {#if matchingState.sides.length > 1}
@@ -832,7 +832,7 @@
       {/if}
     {/snippet}
     <div class="flex flex-col gap-2" {@attach attachPartialEditTextarea}>
-      {#each matchingState.sides as side, index}
+      {#each matchingState.sides as side, index (side.type)}
         {#if matchingState.sides.length > 1}
           {@render SideLabel(side)}
         {/if}

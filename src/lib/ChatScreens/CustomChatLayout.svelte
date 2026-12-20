@@ -109,7 +109,7 @@
 {/snippet}
 
 {#snippet renderChildren(dom: HTMLElement)}
-  {#each dom.childNodes as node}
+  {#each dom.childNodes as node (node)}
     {#if node.nodeType === Node.TEXT_NODE}
       {node.textContent}
     {:else if node.nodeType === Node.ELEMENT_NODE}

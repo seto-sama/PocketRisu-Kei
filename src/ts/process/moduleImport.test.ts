@@ -47,9 +47,8 @@ describe('prepareImportedModule', () => {
   })
 
   it('drops a bundled MCP server and unknown fields and assigns a new id without asking', async () => {
-    const module = await prepareImportedModule(
-      importedModule({ mcp: { url: 'internal:fs' }, retiredField: true } as any),
-    )
+    const raw = { ...importedModule(), mcp: { url: 'internal:fs' }, retiredField: true }
+    const module = await prepareImportedModule(raw)
     expect(module).not.toBeNull()
     expect(module).not.toHaveProperty('mcp')
     expect(module).not.toHaveProperty('retiredField')

@@ -11,7 +11,6 @@ import { getChatServerEtag, mergeHydratedChatWithMetadata, stubToPlaceholder, ch
 import { initializeChatSelection, withChatSelection } from '../storage/chatSelection.svelte'
 import { fetchNative, globalFetch, readImage, saveAsset } from '../globalApi.svelte'
 import { DBState, selIdState } from '../stores.svelte'
-import type { ScriptMode } from '../process/scripts'
 import { SafeLocalStorage } from './pluginSafeClass'
 import { pluginRuntime, type EditFunction, type ReplacerFunction, type ChatOutputListener } from './pluginRuntime'
 import { handlePluginInstallViaPlugin, loadPlugins } from './plugins.svelte'

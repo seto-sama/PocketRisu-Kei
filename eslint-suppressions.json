@@ -14,7 +14,7 @@
   },
   "src/lib/ChatScreens/ChatComposer.svelte": {
     "svelte/require-each-key": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/ChatScreens/ChatInlayViewer.svelte": {
@@ -27,26 +27,8 @@
       "count": 2
     }
   },
-  "src/lib/ChatScreens/CustomChatLayout.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/ChatScreens/DefaultChatScreen.svelte": {
     "svelte/no-at-html-tags": {
-      "count": 1
-    },
-    "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/ChatScreens/PartialEditManager.svelte": {
-    "svelte/require-each-key": {
-      "count": 3
-    }
-  },
-  "src/lib/ChatScreens/chatScroll.test.ts": {
-    "no-self-assign": {
       "count": 1
     }
   },
@@ -54,11 +36,6 @@
     "svelte/no-at-html-tags": {
       "count": 1
     },
-    "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/Others/ConfirmationDialogs.svelte": {
     "svelte/require-each-key": {
       "count": 1
     }
@@ -101,25 +78,12 @@
       "count": 2
     },
     "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/Others/PromptDiffView.svelte": {
-    "svelte/no-useless-mustaches": {
       "count": 1
-    },
-    "svelte/require-each-key": {
-      "count": 7
     }
   },
   "src/lib/Others/RequestDiagnosticsModal.svelte": {
     "svelte/require-each-key": {
       "count": 3
-    }
-  },
-  "src/lib/Others/SaveConflictDialog.svelte": {
-    "svelte/require-each-key": {
-      "count": 2
     }
   },
   "src/lib/Others/ServerDrive.svelte": {
@@ -132,15 +96,7 @@
       "count": 1
     }
   },
-  "src/lib/Setting/Pages/Language/TranslationCachePanel.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/Setting/Pages/Model/ModelPresetBasicInfo.svelte": {
-    "svelte/no-useless-mustaches": {
-      "count": 1
-    },
     "svelte/require-each-key": {
       "count": 1
     }
@@ -152,11 +108,6 @@
   },
   "src/lib/Setting/Pages/Module/ModuleSettings.svelte": {
     "svelte/prefer-svelte-reactivity": {
-      "count": 1
-    }
-  },
-  "src/lib/Setting/Pages/NovelAIReferenceList.svelte": {
-    "svelte/require-each-key": {
       "count": 1
     }
   },
@@ -196,19 +147,6 @@
   "src/lib/Setting/Pages/UsagePanel.svelte": {
     "svelte/prefer-svelte-reactivity": {
       "count": 5
-    },
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/Setting/Settings.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/Setting/listedHypaV3Preset.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
     }
   },
   "src/lib/Setting/modelProfileBrowser.svelte": {
@@ -249,9 +187,6 @@
   "src/lib/SideBars/Scripts/TriggerV2EffectData.svelte": {
     "svelte/no-at-html-tags": {
       "count": 1
-    },
-    "svelte/require-each-key": {
-      "count": 2
     }
   },
   "src/lib/SideBars/Scripts/TriggerV2List.svelte": {
@@ -271,11 +206,6 @@
   },
   "src/lib/SideBars/Toggles.svelte": {
     "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/SideBars/Toggles.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -295,31 +225,13 @@
       "count": 1
     }
   },
-  "src/lib/UI/HorizontalMasonry.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/UI/ImageReferencePresetList.svelte": {
-    "svelte/no-useless-mustaches": {
-      "count": 1
-    }
-  },
   "src/lib/UI/PresetPickerLayout.svelte": {
     "svelte/prefer-svelte-reactivity": {
-      "count": 1
-    },
-    "svelte/require-each-key": {
       "count": 1
     }
   },
   "src/lib/UI/Realm/RealmMain.svelte": {
     "svelte/no-at-html-tags": {
-      "count": 1
-    }
-  },
-  "src/lib/UI/Realm/RealmPopUp.svelte": {
-    "svelte/require-each-key": {
       "count": 1
     }
   },
@@ -333,19 +245,9 @@
       "count": 1
     }
   },
-  "src/lib/UI/RequestLogDetail.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/UI/SelectionParticles.svelte": {
     "svelte/prefer-svelte-reactivity": {
       "count": 2
-    }
-  },
-  "src/lib/UI/TogglePresetList.svelte": {
-    "svelte/no-useless-mustaches": {
-      "count": 1
     }
   },
   "src/lib/UI/components/MultiLangDisplay.svelte": {
@@ -371,74 +273,9 @@
       "count": 2
     }
   },
-  "src/lib/UI/components/SettingTabs.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/UI/components/WheelPickerPopover.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/ts/bookmarks/bookmarkService.svelte.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/characterCards.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/characterPackage.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/chatImport.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    }
-  },
   "src/ts/download.ts": {
     "no-control-regex": {
       "count": 1
-    }
-  },
-  "src/ts/globalApi.save.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "src/ts/gui/deepTouch.svelte.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/interchangeability.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/listUndo.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/persona.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/plugins/apiV3/chatAccess.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/plugins/apiV3/lifecycle.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
     }
   },
   "src/ts/plugins/apiV3/risuai.d.ts": {
@@ -449,129 +286,9 @@
       "count": 2
     }
   },
-  "src/ts/plugins/pluginSafeClass.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/preset/apiKeyPool.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/preset/transfer.svelte.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    }
-  },
-  "src/ts/preset/undo.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/process/chatBatch.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/process/files/inlays.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/ts/process/files/inlays.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "src/ts/process/files/videoThumbnail.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/process/mcp/risuaccess/modules.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/process/moduleImport.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/ts/process/processzip.ts": {
     "no-control-regex": {
       "count": 1
-    }
-  },
-  "src/ts/process/request/modelPresetRequest.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/process/revenant/chatGeneration.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/process/scriptings.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "src/ts/process/triggerOrigin.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/settingsUndo.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/storage/botPresetId.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "src/ts/storage/charx.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "src/ts/storage/databaseNormalization.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/ts/storage/inlayImageSettingsMigration.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/storage/promptTemplateMigration.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "src/ts/storage/scanDatabaseContent.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/sync/databaseSync.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/ts/syncReceiver.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/util.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
     }
   }
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Message } from '../../storage/chatTypes'
 import { makeTestChat } from '../../storage/__testChat'
 import { beginGenerationMessageProjection } from './recovery/chatGenerationTarget'
 
@@ -29,11 +30,11 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('generation message ownership', () => {
   it('selects and locks only the generation-owned character response', () => {
-    const messages = [
+    const messages: Message[] = [
       { role: 'user', data: 'question' },
       { role: 'char', data: 'answer' },
       { role: 'user', data: 'comment', isComment: true },
-    ] as any
+    ]
     const targetIndex = findGenerationTargetMessageIndex(messages)
     expect(targetIndex).toBe(1)
     expect(
@@ -57,7 +58,7 @@ describe('generation message ownership', () => {
   it('ignores a stale recovery flag on non-target messages during active streaming', () => {
     expect(
       isGenerationOwnedMessage({
-        message: { role: 'char', data: 'older', isRecovering: true } as any,
+        message: { role: 'char', data: 'older', isRecovering: true },
         messageIndex: 0,
         generationTargetIndex: 2,
         roomIsResponding: true,
@@ -65,7 +66,7 @@ describe('generation message ownership', () => {
     ).toBe(false)
     expect(
       isGenerationOwnedMessage({
-        message: { role: 'char', data: 'streaming' } as any,
+        message: { role: 'char', data: 'streaming' },
         messageIndex: 2,
         generationTargetIndex: 2,
         roomIsResponding: true,

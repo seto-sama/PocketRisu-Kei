@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Chat } from './storage/chatTypes'
 import { applyDelta } from '../../shared/guardedDelta.mjs'
 import { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } from './storage/chatStorage'
 import { discardAllChatWorkingCopies } from './storage/chatWorkingCopy'
@@ -7,14 +8,14 @@ import { startSyncReceiver } from './syncReceiver.svelte'
 import { inlayCompressionState } from './media/inlayCompression.svelte'
 
 const state = vi.hoisted(() => ({
-  chat: undefined as any,
+  chat: undefined as Chat,
   etag: 0,
   bootstrapRevision: 1 as number | null,
   fetchChatState: vi.fn(),
   getChatEtag: vi.fn(),
   patchChatContent: vi.fn(),
   reconcileServerDatabase: vi.fn(),
-  socketInstances: [] as any[],
+  socketInstances: [] as MockWebSocket[],
 }))
 const idleCompressionStatus = {
   running: false,

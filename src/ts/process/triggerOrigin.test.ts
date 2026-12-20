@@ -1,7 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { isChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
 
-const state = vi.hoisted(() => ({ db: { characters: [] as any[] }, saved: [] as any[] }))
+const state = vi.hoisted(() => ({
+  db: { characters: [] as { chaId: string; chats: { id: string; message: { data: string }[] }[] }[] },
+  saved: [] as unknown[],
+}))
 vi.mock('../storage/database.svelte', () => ({
   getDatabase: () => state.db,
   normalizeChat: (chat: unknown) => chat,
@@ -30,7 +33,7 @@ it('finds a reordered origin chat and queues its save independently of the visib
   ]
   const target = { characterId: 'origin', chatId: 'chat' }
   await expect(commitTriggerChat(target, { id: 'chat', message: [{ data: 'after' }] } as never)).resolves.toBe(true)
-  expect(state.db.characters[0].chats.map((chat: any) => chat.message[0].data)).toEqual(['untouched', 'after'])
+  expect(state.db.characters[0].chats.map(chat => chat.message[0].data)).toEqual(['untouched', 'after'])
   expect(isChatWorkingCopyDirty('origin', 'chat')).toBe(true)
   expect(state.saved).toEqual([{ characterIds: ['origin'], chatTargets: [target] }])
 })

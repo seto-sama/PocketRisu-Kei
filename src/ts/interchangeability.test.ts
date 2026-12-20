@@ -1,14 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 // Mock stores to prevent the top-level moduleUpdate effect from accessing the DB during import.
-vi.mock(
-  import('src/ts/stores.svelte'),
-  () =>
-    ({
-      DBState: { db: { characters: [], enabledModules: [], modules: [] } },
-      selIdState: { selId: 0 },
-    }) as any,
-)
+vi.mock('src/ts/stores.svelte', () => ({
+  DBState: { db: { characters: [], enabledModules: [], modules: [] } },
+  selIdState: { selId: 0 },
+}))
 
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { createBlankChar } from './blankCharacter'
@@ -24,7 +20,7 @@ function makeChar() {
   c.moduleNamespace = 'test.namespace'
   c.loreExt = { risu_imageTagBundleLorebookId: 'a2b8d6c0-73ee-4320-9c6b-36e0ff204dd0' }
   c.hideChatIcon = true
-  c.customscript = [{ comment: 'c1', in: 'a', out: 'b', type: 'editinput' }] as any
+  c.customscript = [{ comment: 'c1', in: 'a', out: 'b', type: 'editinput' }]
   c.globalLore = [
     {
       key: 'k',
@@ -37,7 +33,7 @@ function makeChar() {
       selective: false,
       extentions: { risu_case_sensitive: false, risu_imageTagBundleId: c.loreExt.risu_imageTagBundleLorebookId },
     },
-  ] as any
+  ]
   c.lowLevelAccess = true
   c.image = 'asset://icon.png'
   return c

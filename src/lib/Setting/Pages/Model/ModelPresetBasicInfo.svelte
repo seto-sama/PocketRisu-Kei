@@ -196,7 +196,8 @@
       {/if}
       {#if installedLabel}
         <div class="text-xs text-subtext">
-          {language.profileUpdatedAtLabel}: {installedLabel}{#if updateStatus === 'updatable' && latestLabel && latestLabel !== installedLabel}{' '}({language.profileLatestVersionLabel}:
+          {language.profileUpdatedAtLabel}: {installedLabel}{#if updateStatus === 'updatable' && latestLabel && latestLabel !== installedLabel}
+            ({language.profileLatestVersionLabel}:
             {latestLabel}){/if}
         </div>
       {/if}

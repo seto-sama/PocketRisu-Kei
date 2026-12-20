@@ -46,7 +46,7 @@
         <dl
           class="m-0 flex flex-col gap-1 rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext"
         >
-          {#each headers as [key, value]}
+          {#each headers as [key, value] (key)}
             <div class="grid grid-cols-[minmax(7rem,auto)_1fr] gap-2">
               <dt class="break-all text-subtext/70">{key}</dt>
               <dd class="m-0 break-all">{value}</dd>

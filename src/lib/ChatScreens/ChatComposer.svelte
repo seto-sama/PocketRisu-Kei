@@ -227,7 +227,7 @@
                 <DatabaseIcon /><span>{language.chatList}</span>
               </DropdownMenu.Item>
             {/if}
-            {#each additionalChatMenu as menu}
+            {#each additionalChatMenu as menu (menu.id)}
               <DropdownMenu.Item
                 onSelect={() => {
                   menu.callback()

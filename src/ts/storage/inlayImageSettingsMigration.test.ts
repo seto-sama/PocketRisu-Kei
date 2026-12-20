@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
-import { setDatabase } from './database.svelte'
+import { type Database, setDatabase } from './database.svelte'
 
 vi.mock('../stores.svelte', () => ({
-  DBState: { db: {} as any },
+  DBState: { db: {} },
   selIdState: { selId: -1 },
 }))
 
@@ -17,7 +17,7 @@ function makeDatabase(inlayImageLossless?: boolean) {
     botPresets: [],
     formatingOrder: ['main'],
     ...(inlayImageLossless === undefined ? {} : { inlayImageLossless }),
-  } as any
+  } as Database
 }
 
 describe('inlay image settings migration', () => {

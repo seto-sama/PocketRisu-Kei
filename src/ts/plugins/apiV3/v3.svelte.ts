@@ -666,6 +666,8 @@ function storageAliases(name: 'PluginStorage' | 'SafeLocalStorage') {
   }
 }
 
+export type PluginHostApi = ReturnType<typeof makeRisuaiAPIV3>
+
 function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload: (callback: UnloadCallback) => void) {
   const { name: pluginName, script: pluginScript } = plugin
   const apis = createPluginApis(pluginName)

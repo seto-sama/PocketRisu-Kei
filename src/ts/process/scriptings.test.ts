@@ -1,15 +1,28 @@
 import type { OpenAIChat } from './index.svelte'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { resolveRecoverableAuxiliaryGenerations } from './revenant/auxiliary'
+import { makeTestChat } from '../storage/__testChat'
+import type { RevenantLuaLlmOperation } from './revenant/operations'
+
+interface LuaJob {
+  jobId: string
+  status: 'generated'
+  operationContext: RevenantLuaLlmOperation
+  projection?: { content: string }
+}
 
 const state = vi.hoisted(() => ({
-  db: {} as any,
+  db: {} as { characters: { chats?: object[]; [key: string]: unknown }[]; [key: string]: unknown },
   selection: { selId: 0 },
   alertInput: vi.fn(),
-  request: vi.fn(async (_options?: any, _mode?: string) => ({ type: 'success', result: 'client result' })),
+  request: vi.fn(async (_options: { revenantOperationContext: RevenantLuaLlmOperation }, _mode?: string) => ({
+    type: 'success',
+    result: 'client result',
+  })),
   image: vi.fn(async () => '{{inlayed::image}}'),
-  moduleLorebooks: [] as any[],
-  jobs: [] as any[],
+  moduleLorebooks: [] as object[],
+  jobs: [] as LuaJob[],
   save: vi.fn(async () => {}),
   consume: vi.fn(async (_id: string) => {}),
 }))
@@ -38,9 +51,11 @@ vi.mock('./modules', () => ({
   getModuleLorebooks: () => state.moduleLorebooks,
 }))
 vi.mock('./revenant/auxiliary', () => ({
-  findRecoverableAuxiliaryGeneration: async (predicate: (job: any) => boolean) => state.jobs.find(predicate),
+  findRecoverableAuxiliaryGeneration: async (predicate: (job: LuaJob) => boolean) => state.jobs.find(predicate),
   listRecoverableAuxiliaryGenerations: async () => state.jobs,
-  resolveRecoverableAuxiliaryGenerations: async (options: any) =>
+  resolveRecoverableAuxiliaryGenerations: async (
+    options: Parameters<typeof resolveRecoverableAuxiliaryGenerations<RevenantLuaLlmOperation>>[0],
+  ) =>
     state.jobs.filter(job => options.isContext(job.operationContext) && options.matchesContext(job.operationContext)),
   consumeRecoverableAuxiliaryGeneration: state.consume,
 }))
@@ -216,7 +231,10 @@ it('passes the form key and grouped field values to Lua', async () => {
 
 it('keeps form submissions separate and recovers their original input and model result', async () => {
   const { runLuaInteractionTrigger, recoverRevenantLuaJobsForChat } = await import('./scriptings')
-  const chat = { id: 'recover-origin', message: [{ role: 'user', data: 'form', chatId: 'anchor' }] }
+  const chat = makeTestChat({
+    id: 'recover-origin',
+    message: [{ role: 'user', data: 'form', chatId: 'anchor' }],
+  })
   const code = `onFormSubmit = async(function(id, key, encoded)
         local meta = json.decode(encoded)
         local value = json.encode(meta.data.value)
@@ -240,8 +258,8 @@ it('keeps form submissions separate and recovers their original input and model 
   }
   state.db.characters = [character]
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  state.request.mockImplementationOnce(async (...args: any[]) => {
-    const context = args[0].revenantOperationContext
+  state.request.mockImplementationOnce(async options => {
+    const context = options.revenantOperationContext
     state.jobs.push({
       jobId: 'finished-model',
       status: 'generated',
@@ -251,7 +269,7 @@ it('keeps form submissions separate and recovers their original input and model 
     throw new Error('page disconnected')
   })
   try {
-    await runLuaInteractionTrigger('form', character as never, 'settings', chat as never, {
+    await runLuaInteractionTrigger('form', character as never, 'settings', chat, {
       data: { value: 'first' },
     })
     expect(state.jobs).toHaveLength(1)
@@ -261,18 +279,18 @@ it('keeps form submissions separate and recovers their original input and model 
       state.jobs.push({ jobId: 'second-model', status: 'generated', operationContext: context })
       return { type: 'success', result: 'second answer' }
     })
-    await runLuaInteractionTrigger('form', character as never, 'settings', chat as never, {
+    await runLuaInteractionTrigger('form', character as never, 'settings', chat, {
       data: { value: 'second' },
     })
     expect(state.request).toHaveBeenCalledTimes(1)
-    expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:second:second answer')
+    expect(character.chats[0].scriptstate.$submitted).toBe('settings:second:second answer')
     state.request.mockClear()
     state.save.mockClear()
     state.consume.mockClear()
     state.save.mockImplementationOnce(async () => {
       expect(state.consume).not.toHaveBeenCalled()
     })
-    ;(character.chats[0] as any).scriptstate.$reverseFields = 'yes'
+    character.chats[0].scriptstate.$reverseFields = 'yes'
     const local = state.jobs[0]
     expect(local.operationContext.sessionId).toBeTruthy()
     state.jobs.unshift({
@@ -281,9 +299,9 @@ it('keeps form submissions separate and recovers their original input and model 
       projection: { content: 'remote answer' },
       operationContext: { ...local.operationContext, sessionId: 'another-tab' },
     })
-    await expect(recoverRevenantLuaJobsForChat(character as never, character.chats[0] as never)).resolves.toBe(1)
+    await expect(recoverRevenantLuaJobsForChat(character as never, character.chats[0])).resolves.toBe(1)
     expect(state.request).not.toHaveBeenCalled()
-    expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:first:saved answer')
+    expect(character.chats[0].scriptstate.$submitted).toBe('settings:first:saved answer')
     expect(state.save).toHaveBeenCalledTimes(1)
     expect(state.consume).toHaveBeenCalledExactlyOnceWith('finished-model')
   } finally {

@@ -143,7 +143,8 @@
     >
       {#snippet display()}
         <span class="min-w-0 truncate">
-          <span>{presets[index].name}</span>{' '}<span class="text-subtext">
+          <span>{presets[index].name}</span>
+          <span class="text-subtext">
             / {presets[index].promptPresetName ?? language.togglePresetNoPromptPreset}
           </span>
         </span>

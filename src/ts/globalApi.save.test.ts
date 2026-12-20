@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTestChat } from './storage/__testChat'
+import type { SyncedDatabaseOptions } from './sync/databaseSync'
+import type { character, Chat, Database } from './storage/database.svelte'
 import { createPersistedChatCopy, requestImmediateSave, saveDb } from './globalApi.svelte'
 import type { EntityPatch } from './storage/nodeStorage'
 
 const mocks = vi.hoisted(() => {
-  const database: any = {
+  const database = {
     characters: [
       {
         chaId: 'character-1',
@@ -17,15 +20,15 @@ const mocks = vi.hoisted(() => {
     plugins: [],
     pluginCustomStorage: {},
   }
-  const dbState: { db: any } = { db: structuredClone(database) }
+  const dbState = { db: structuredClone(database) as Database & Record<string, unknown> }
   const patchEntities = vi.fn(async (_patch: EntityPatch) => ({ success: true, etag: 'etag-1', revision: 1 }))
   const fetchChatFromServer = vi.fn(async (_characterId: string, id: string) => ({ id, message: [] }))
   const markBootstrapApplied = vi.fn()
   const fetchBookmarkCompatibility = vi.fn()
   const fetchBookmarkCatalog = vi.fn()
   const dirtyChats: { characterId: string; chatId: string }[] = []
-  const savedChatSnapshots: any[] = []
-  const saveChatToServer = vi.fn(async (_characterId: string, _chatId: string, chat: any) => {
+  const savedChatSnapshots: Chat[] = []
+  const saveChatToServer = vi.fn(async (_characterId: string, _chatId: string, chat: Chat) => {
     savedChatSnapshots.push(structuredClone(chat))
   })
   return {
@@ -40,7 +43,7 @@ const mocks = vi.hoisted(() => {
     fetchBookmarkCompatibility,
     fetchBookmarkCatalog,
     saveLoopReady: false,
-    syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null,
+    syncHandler: null as ((data: object, etag: string | null, options?: SyncedDatabaseOptions) => Promise<void>) | null,
   }
 })
 
@@ -58,7 +61,7 @@ vi.mock('./stores.svelte', () => ({
 
 vi.mock('./storage/database.svelte', () => ({
   getDatabase: () => mocks.dbState.db,
-  setDatabase: (database: unknown) => {
+  setDatabase: (database: typeof mocks.dbState.db) => {
     mocks.dbState.db = database
   },
   getCurrentCharacter: () => mocks.dbState.db.characters[0],
@@ -163,8 +166,8 @@ describe('saveDb immediate saves', () => {
     const character = mocks.dbState.db.characters[0]
     const source = character.chats[0]
     source.message = [
-      { chatId: 'one', data: 'First' },
-      { chatId: 'two', data: 'Second' },
+      { chatId: 'one', role: 'user', data: 'First' },
+      { chatId: 'two', role: 'char', data: 'Second' },
     ]
     mocks.fetchBookmarkCompatibility.mockResolvedValue({
       entries: [
@@ -190,14 +193,14 @@ describe('saveDb immediate saves', () => {
           : undefined,
       )
       const saved = mocks.savedChatSnapshots.find(chat => chat.id === copy.id)
-      expect(saved.bookmarks).toEqual(saved.message.map((message: any) => message.chatId))
+      expect(saved.bookmarks).toEqual(saved.message.map(message => message.chatId))
       expect(saved.message).toHaveLength(type === 'Copy' ? 2 : 1)
       expect(saved.bookmarkNames).toEqual({ [copy.message[0].chatId]: 'Saved' })
       expect(saved.bookmarkTagIds).toEqual({ [copy.message[0].chatId]: ['tag'] })
       expect(saved.message[0].chatId).not.toBe('one')
       expect(copy).not.toHaveProperty('bookmarks')
     }
-    expect(source.message.map((message: any) => message.chatId)).toEqual(['one', 'two'])
+    expect(source.message.map(message => message.chatId)).toEqual(['one', 'two'])
     expect(source).not.toHaveProperty('bookmarks')
   })
 
@@ -221,7 +224,7 @@ describe('saveDb immediate saves', () => {
       if (startupError) throw startupError
       expect(finishFirstWrite).toBeTypeOf('function')
     })
-    mocks.dbState.db.characters[0].chats[0].message.push({ data: 'edited while saving' })
+    mocks.dbState.db.characters[0].chats[0].message.push({ role: 'user', data: 'edited while saving' })
     const secondSave = requestImmediateSave({
       characterIds: ['character-1'],
       chatTargets: [{ characterId: 'character-1', chatId: 'chat-1' }],
@@ -230,7 +233,7 @@ describe('saveDb immediate saves', () => {
     finishFirstWrite!()
     await Promise.all([firstSave, secondSave])
     expect(mocks.savedChatSnapshots[0].message).toEqual([])
-    expect(mocks.savedChatSnapshots.at(-1)?.message).toEqual([{ data: 'edited while saving' }])
+    expect(mocks.savedChatSnapshots.at(-1)?.message).toEqual([{ role: 'user', data: 'edited while saving' }])
   }, 3000)
 
   it('creates imported metadata before its chat body and retries a partial failure without recreating the parent', async () => {
@@ -246,7 +249,7 @@ describe('saveDb immediate saves', () => {
         },
       ],
     }
-    mocks.dbState.db.characters.push(imported)
+    mocks.dbState.db.characters.push(imported as character)
     mocks.patchEntities.mockImplementationOnce(async () => {
       events.push('metadata')
       return { success: true, etag: 'imported', revision: ++revision }
@@ -273,12 +276,12 @@ describe('saveDb immediate saves', () => {
 
   it('persists edits to a dirty inactive chat without changing the selected chat', async () => {
     const character = mocks.dbState.db.characters[0]
-    const inactive = { id: 'inactive-chat', name: 'Inactive', message: [] as any[] }
+    const inactive = makeTestChat({ id: 'inactive-chat', name: 'Inactive' })
     character.chats.push(inactive)
     await requestImmediateSave({ characterIds: [character.chaId], requireSuccess: true })
     mocks.patchEntities.mockClear()
     mocks.savedChatSnapshots.length = 0
-    inactive.message.push({ chatId: 'inactive-message', data: 'inactive edit' })
+    inactive.message.push({ chatId: 'inactive-message', role: 'user', data: 'inactive edit' })
     mocks.dirtyChats.push({ characterId: character.chaId, chatId: inactive.id })
     await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
     expect(mocks.savedChatSnapshots.at(-1)).toMatchObject({ id: inactive.id, message: inactive.message })
@@ -297,12 +300,12 @@ describe('saveDb immediate saves', () => {
 
   it('includes untracked metadata and plugin edits in an explicit full write', async () => {
     mocks.dbState.db.exportSetting = { enabled: true }
-    mocks.dbState.db.plugins = [{ name: 'untracked-plugin', enabled: true }]
+    mocks.dbState.db.plugins = [{ name: 'untracked-plugin', enabled: true }] as Database['plugins']
     mocks.dbState.db.pluginCustomStorage = { 'untracked-plugin': { value: 'exported' } }
     await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
     expect(mocks.patchEntities).toHaveBeenCalledOnce()
     const [{ operations }] = mocks.patchEntities.mock.calls[0]
-    expect(operations.map(({ target }: any) => target)).toEqual(
+    expect(operations.map(({ target }) => target)).toEqual(
       expect.arrayContaining([
         { kind: 'settings' },
         { kind: 'collection', field: 'plugins' },

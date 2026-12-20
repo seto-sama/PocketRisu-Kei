@@ -564,7 +564,7 @@
                       bind:value={previewVariables[index].value}
                       onchange={() => updatePreviewVariable(index, true)}
                     >
-                      {#each variable.toggle.options as option, optionIndex}
+                      {#each variable.toggle.options as option, optionIndex (optionIndex)}
                         <SelectOption value={optionIndex.toString()}>{option}</SelectOption>
                       {/each}
                     </Select>

@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from '../storage/database.svelte'
+import type { ImportedPreset, PresetTransferKind as Kind } from './transfer'
+import { pickFields } from '../util/pickFields'
 import { defaultColorScheme } from '../../../server/utils/colorScheme.js'
 
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
@@ -49,11 +52,10 @@ const { DBState } = await import('../stores.svelte')
 const { downloadFile } = await import('../download')
 const { alertError, notifySuccess } = await import('../alert.svelte')
 const { exportPreset, importPresets } = await import('./transfer')
-const { presetTemplate, themePresetTemplate } = await import('../storage/database.svelte')
+const { getDatabase, presetTemplate, themePresetTemplate } = await import('../storage/database.svelte')
 const { createTranslatorPreset } = await import('../translator/presets')
 const { createHypaV3Preset } = await import('../process/memory/hypav3Preset')
 const { IMAGE_STYLE_PRESET_MODULE_NAMESPACE, listImageStylePresets } = await import('../imageGeneration/stylePresets')
-type Kind = Parameters<typeof exportPreset>[0]
 const imageSettings = {
   sdProvider: 'novelai',
   NAIApiKey: 'secret-key',
@@ -67,14 +69,14 @@ const imageSettings = {
   comfyConfig: { workflow: '{}', timeout: 30 },
 }
 const styleContent = 'Lead in\n\n[Binding]\ngen-1\n\n[Positive]\nsoft light\n\n[Negative]\nblurry'
-interface Case {
+interface Case<Preset> {
   seed: () => Record<string, unknown>
-  list: (db: any) => any[]
-  expected: (original: any) => unknown
+  list: (db: Database) => Preset[]
+  expected: (original: Preset) => object
   extra?: (file: string) => void
 }
 
-const cases: Record<Kind, Case> = {
+const cases: { [K in Kind]: Case<Partial<ImportedPreset<K>>> } = {
   theme: {
     seed: () => ({
       themePresetsId: 99,
@@ -124,13 +126,8 @@ const cases: Record<Kind, Case> = {
       ],
     }),
     list: db => db.botPresets,
-    expected: ({ name, mainPrompt, groupTemplate, OAIPrediction, promptSettings }) => ({
-      name,
-      mainPrompt,
-      groupTemplate,
-      OAIPrediction,
-      promptSettings,
-    }),
+    expected: original =>
+      pickFields(original, ['name', 'mainPrompt', 'groupTemplate', 'OAIPrediction', 'promptSettings']),
   },
   toggle: {
     seed: () => ({ togglePresets: [{ name: 'Toggle', values: { mood: '1' }, promptPresetName: 'Prompt' }] }),
@@ -231,9 +228,9 @@ const cases: Record<Kind, Case> = {
 }
 
 // the app's DBState.db is a deep $state proxy, which structuredClone cannot copy
-function reactive<T>(value: T): T {
-  const state = $state({ value })
-  return state.value
+function seedDatabase(db: Partial<Database>) {
+  const state = $state({ db })
+  DBState.db = state.db as Database
 }
 
 function fileOf(call: unknown[]) {
@@ -250,7 +247,7 @@ beforeEach(() => {
 describe('preset transfer', () => {
   function importReferences(preciseReferences: unknown[]) {
     const file = { type: 'risu-image-reference-preset', data: { preciseReferences } }
-    DBState.db = reactive({ imageReferencePresets: [] }) as any
+    seedDatabase({ imageReferencePresets: [] })
     return importPresets('imageReference', [
       { name: 'refs.json', data: new TextEncoder().encode(JSON.stringify(file)) },
     ])
@@ -270,7 +267,7 @@ describe('preset transfer', () => {
   })
 
   it('imports a PocketRisu theme with its color names and width key', async () => {
-    DBState.db = reactive({ themePresetsId: 0, themePresets: [] }) as any
+    seedDatabase({ themePresetsId: 0, themePresets: [] })
     const pocketRisuTheme = {
       name: 'Pocket',
       nodeOnlyStandardChatWidth: 'full',
@@ -310,27 +307,27 @@ describe('preset transfer', () => {
 
   it.each(Object.keys(cases) as Kind[])(
     '%s: an exported file imports back as a new preset without touching the source',
-    async kind => {
+    async <K extends Kind>(kind: K) => {
       const { seed, list, expected, extra } = cases[kind]
-      DBState.db = reactive(seed()) as any
-      const before = $state.snapshot(list(DBState.db))
+      seedDatabase(seed())
+      const before = list(getDatabase({ snapshot: true }))
       await exportPreset(kind, 0)
       expect(list(DBState.db)).toEqual(before)
       const file = fileOf(vi.mocked(downloadFile).mock.calls[0])
       const imported = await importPresets(kind, [file])
       const items = list(DBState.db)
       expect(items).toHaveLength(before.length + 1)
-      expect(items.at(-1)).toMatchObject(expected(before[0]) as object)
+      expect(items.at(-1)).toMatchObject(expected(before[0]))
       expect(imported).toEqual(items.at(-1))
-      if ('id' in before[0]) expect(items.at(-1).id).not.toBe(before[0].id)
+      if ('id' in before[0]) expect(imported).not.toHaveProperty('id', before[0].id)
       extra?.(new TextDecoder().decode(file.data))
     },
   )
 
   it.each(Object.keys(cases) as Kind[])('%s: rejects an unrelated file and leaves the presets alone', async kind => {
     const { seed, list } = cases[kind]
-    DBState.db = reactive(seed()) as any
-    const before = $state.snapshot(list(DBState.db))
+    seedDatabase(seed())
+    const before = list(getDatabase({ snapshot: true }))
     await exportPreset(kind, 0)
     const { name } = fileOf(vi.mocked(downloadFile).mock.calls[0])
     vi.mocked(notifySuccess).mockClear()

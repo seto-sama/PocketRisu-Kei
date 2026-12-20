@@ -77,7 +77,7 @@
     <div class="mt-4 flex min-h-8 w-full items-center justify-between gap-2">
       <RealmLicense license={openedData.license} />
       <div class="ml-auto flex items-center gap-1">
-        {#each [{ show: openedData.hasEmotion, Icon: SmileIcon, label: language.realmHasEmotion }, { show: openedData.hasAsset, Icon: ImageIcon, label: language.realmHasAsset }, { show: openedData.hasLore, Icon: BookIcon, label: language.realmHasLore }].filter(item => item.show) as { Icon, label }}
+        {#each [{ show: openedData.hasEmotion, Icon: SmileIcon, label: language.realmHasEmotion }, { show: openedData.hasAsset, Icon: ImageIcon, label: language.realmHasAsset }, { show: openedData.hasLore, Icon: BookIcon, label: language.realmHasLore }].filter(item => item.show) as { Icon, label } (Icon)}
           <Tooltip size="compact">
             {#snippet trigger(props)}
               <span {...props} class="inline-flex size-8 items-center justify-center text-subtext" aria-label={label}>

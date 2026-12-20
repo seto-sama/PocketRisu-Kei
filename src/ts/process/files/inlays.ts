@@ -1,3 +1,4 @@
+import { replaceInvalidFileNameChars } from '../../download'
 import { Buffer } from 'buffer'
 import { encodeInlayAsset, decodeInlayAsset } from '../../storage/inlayTransport'
 import { getAssetUrl } from '../../storage/assetTransport'
@@ -59,7 +60,7 @@ export function getInlayDownloadFileName(name: string, ext: string): string {
   const withExtension = trimmedName.toLowerCase().endsWith(`.${safeExt.toLowerCase()}`)
     ? trimmedName
     : `${lastDot > 0 ? trimmedName.slice(0, lastDot) : trimmedName}.${safeExt}`
-  return withExtension.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_')
+  return replaceInvalidFileNameChars(withExtension)
 }
 
 function fitInlayImageSize(width: number, height: number, maxPixels: number): { width: number; height: number } {

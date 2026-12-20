@@ -927,7 +927,7 @@
         class:opacity-0={!showScrollNav}
         class:pointer-events-none={!showScrollNav}
       >
-        {#each scrollNav as { icon: Icon, action }, index}
+        {#each scrollNav as { icon: Icon, action }, index (Icon)}
           {#if index}<div class="border-t border-darkborderc border-opacity-30"></div>{/if}
           <button
             class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
@@ -1220,7 +1220,7 @@
           <CompassIcon size={20} />
         </button>
       {/if}
-      {#each additionalFloatingActionButtons as button}
+      {#each additionalFloatingActionButtons as button (button.id)}
         <button
           class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
           onclick={() => {

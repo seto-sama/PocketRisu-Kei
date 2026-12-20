@@ -430,7 +430,7 @@
     >
       <div class="min-h-0 grow overflow-y-auto">
         <div class="flex flex-col gap-1">
-          {#each [{ id: 'all', name: language.presetAll }, ...(showUncategorized ? [{ id: 'uncategorized', name: organizationKind === 'tag' ? language.presetUntagged : language.presetUncategorized }] : [])] as folder}
+          {#each [{ id: 'all', name: language.presetAll }, ...(showUncategorized ? [{ id: 'uncategorized', name: organizationKind === 'tag' ? language.presetUntagged : language.presetUncategorized }] : [])] as folder (folder.id)}
             <button
               class="risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
               data-selected={selectedFolder === folder.id}

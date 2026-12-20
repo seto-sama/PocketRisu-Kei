@@ -179,7 +179,7 @@
     <span class="py-2 text-sm text-subtext">{language.noConfig}</span>
   {/if}
 
-  {#each fields as field}
+  {#each fields as field (field)}
     {const options = $derived(getOptions(field))}
     {#if isLorebookAlwaysActiveField(field)}
       <div data-disclosure-row>
@@ -194,7 +194,7 @@
             <Checkbox card bind:check={effect[field]} name={getLabel(field)} />
           {:else if options}
             <Select bind:value={effect[field]}>
-              {#each options as option}
+              {#each options as option (option)}
                 <SelectOption value={option[0]}>{option[1]}</SelectOption>
               {/each}
             </Select>

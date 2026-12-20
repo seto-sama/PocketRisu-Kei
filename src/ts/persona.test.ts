@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Database } from './storage/database.svelte'
 import { readPersonaPng } from './media/personaPng'
 import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona } from './persona'
 import { alertConfirm } from './alert.svelte'
 import { clearUndoHistory, undoLastAction } from './undo'
 
 const mocks = vi.hoisted(() => {
-  const database: any = {}
+  const database: Partial<Database> = {}
   const downloadFile = vi.fn(async (_name: string, _bytes: Uint8Array) => {})
   const readAvatarImageOrDefault = vi.fn()
   return { database, downloadFile, readAvatarImageOrDefault }

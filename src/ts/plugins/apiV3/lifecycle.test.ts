@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { character } from '../../storage/chatTypes'
+import type { PluginHostApi } from './v3.svelte'
 
 const bridge = vi.hoisted(() => ({
-  apis: [] as any[],
+  apis: [] as PluginHostApi[],
   scripts: [] as string[],
   terminate: vi.fn(),
   nativeFetch: vi.fn(),
@@ -11,7 +13,7 @@ vi.mock('./factory', () => ({
   getRpcAbortSignalMetadata: vi.fn(),
   setRpcAbortSignalMetadata: vi.fn(),
   SandboxHost: class {
-    constructor(api: unknown) {
+    constructor(api: PluginHostApi) {
       bridge.apis.push(api)
     }
     run(_iframe: HTMLIFrameElement, script: string) {
@@ -48,7 +50,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
-import { pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
+import { type PluginProviderArgument, pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/client'
@@ -62,7 +64,7 @@ beforeEach(() => {
   DBState.db = {
     plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
     pluginCustomStorage: {},
-  } as any
+  } as typeof DBState.db
 })
 
 afterEach(async () => {
@@ -74,28 +76,27 @@ afterEach(async () => {
 })
 
 it('protects Kei routes and keeps provider ancillary requests on the server transport', async () => {
-  DBState.db = {
-    plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-    pluginCustomStorage: {},
-    pluginStorageMeta: {},
-  } as any
+  DBState.db.pluginStorageMeta = {}
   await loadPlugins()
   const api = bridge.apis[0]
   await expect(api.nativeFetch('/api/characters', { method: 'GET' })).rejects.toThrow('read-only assets')
   expect(bridge.nativeFetch).not.toHaveBeenCalled()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   api.addProvider('provider', async (_arg: unknown, signal?: AbortSignal) => {
-    const response = await api.nativeFetch('https://provider.example/oauth/token', {
-      method: 'POST',
-      body: '{}',
-      headers: { Authorization: 'Bearer provider-token' },
-      signal,
+    const forged: Record<string, unknown> = {
       serverProviderAuth: { kind: 'google-service-account', serviceAccountJson: 'forged' },
       networkRoute: 'local_network',
       chatId: 'forged',
       generationRequest: { id: 'forged' },
       interceptor: 'forged',
       llmExecutionPolicy: { kind: 'workflow', durability: 'required', providerRoute: 'direct' },
+    }
+    const response = await api.nativeFetch('https://provider.example/oauth/token', {
+      method: 'POST',
+      body: '{}',
+      headers: { Authorization: 'Bearer provider-token' },
+      signal,
+      ...forged,
     })
     expect(response.ok).toBe(true)
     const legacyResult = await api.risuFetch('https://provider.example/oauth/token', {
@@ -107,7 +108,7 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
     await api.nativeFetch('/assets/provider-icon.png', { method: 'GET', signal })
     return { success: true, content: 'done' }
   })
-  const providerArg: any = { prompt_chat: [] }
+  const providerArg = { prompt_chat: [] } as PluginProviderArgument
   Object.defineProperty(providerArg, pluginProviderRequestContextKey, {
     value: { interceptor: 'host-owned-context' },
   })
@@ -171,12 +172,10 @@ it.each([
     rawResponse: false,
   },
 ])('preserves legacy risuFetch encoding and response behavior ($contentType, raw=$rawResponse)', async test => {
-  DBState.db = {
-    plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-    pluginCustomStorage: {},
-    imageGenerationPresets: [{ settings: { sdProvider: 'comfyui', comfyUiUrl: 'http://localhost:8188' } }],
-    imageGenerationPresetId: 0,
-  } as any
+  DBState.db.imageGenerationPresets = [
+    { settings: { sdProvider: 'comfyui', comfyUiUrl: 'http://localhost:8188' } },
+  ] as typeof DBState.db.imageGenerationPresets
+  DBState.db.imageGenerationPresetId = 0
   await loadPlugins()
   bridge.nativeFetch.mockResolvedValueOnce(new Response(test.response, { status: 200 }))
   const result = await bridge.apis[0].risuFetch('http://localhost:8188/prompt', {
@@ -197,7 +196,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     ],
     pluginCustomStorage: {},
     pluginStorageMeta: {},
-  } as any
+  } as typeof DBState.db
   await loadPlugins()
   expect(bridge.scripts).toEqual(['current source'])
   const api = bridge.apis[0]
@@ -248,7 +247,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
 })
 
 it('removes every provider registration owned by a plugin when it reloads', async () => {
-  DBState.db = { plugins: [{ name: 'current', version: '3.0', enabled: true, script: '' }] } as any
+  DBState.db.plugins[0].script = ''
   await loadPlugins()
   const api = bridge.apis[0]
   const provider = async () => ({ success: true, content: 'response' })
@@ -271,7 +270,7 @@ describe('database write permissions', () => {
       personas: [],
       pluginCustomStorage: {},
       temperature: 0.7,
-    } as any
+    } as unknown as typeof DBState.db
     await loadPlugins()
   })
 
@@ -280,7 +279,7 @@ describe('database write permissions', () => {
     expect(await api.requestPluginPermission('db')).toBe(true)
     vi.mocked(alertConfirm).mockResolvedValueOnce(false)
     await api.setDatabaseLite({ temperature: 1.1 })
-    const character = { chaId: 'char-a', name: 'Changed', chats: [] }
+    const character = { chaId: 'char-a', name: 'Changed', chats: [] } as character
     await api.setDatabase({ temperature: 1.2 })
     await api.setCharacter(character)
     await api.setChar(character)
@@ -318,13 +317,7 @@ describe('database write permissions', () => {
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {
-  DBState.db = {
-    plugins: [
-      { name: 'current', version: '3.0', enabled: true, script: 'current source' },
-      { name: 'other', version: '3.0', enabled: true, script: 'current source' },
-    ],
-    pluginCustomStorage: {},
-  } as any
+  DBState.db.plugins.push({ ...DBState.db.plugins[0], name: 'other' })
   await loadPlugins()
   const [api, otherApi] = bridge.apis
   const root = await api.getRootDocument()
@@ -393,10 +386,7 @@ it('targets DOM event listeners to their elements and detaches them on remove or
 })
 
 it('keeps decisions across reloads and resets only the installed code', async () => {
-  DBState.db = {
-    plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'source A' }],
-    pluginCustomStorage: {},
-  } as any
+  DBState.db.plugins[0].script = 'source A'
   await loadPlugins()
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
   expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
@@ -440,10 +430,7 @@ it('retains approvals and denials until permissions are reset', async () => {
 })
 
 it('binds permission to the script executed by the host before later database edits', async () => {
-  DBState.db = {
-    plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'source A' }],
-    pluginCustomStorage: {},
-  } as any
+  DBState.db.plugins[0].script = 'source A'
   const plugin = DBState.db.plugins[0]
   await reloadV3Plugin(plugin)
   const originalHostApi = bridge.apis.at(-1)

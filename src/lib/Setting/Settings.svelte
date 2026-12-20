@@ -132,7 +132,7 @@
               <span class="text-subtext text-xs ml-1">{language.plugin}</span>
             </div>
           {/if}
-          {#each additionalSettingsMenu as menu}
+          {#each additionalSettingsMenu as menu (menu.id)}
             <button
               class="flex items-center risu-interactive-foreground text-subtext"
               onclick={() => {

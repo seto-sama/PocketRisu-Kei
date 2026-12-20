@@ -43,7 +43,7 @@
 
 <div class="flex w-full items-start {className}" style:gap={`${gap}px`} {@attach measureWidth}>
   {#if containerWidth > 0}
-    {#each columns as column}
+    {#each columns as column, i (i)}
       <div class="flex min-w-0 flex-1 flex-col" style:gap={`${gap}px`}>
         {#each column as index (index)}
           {@render children(index)}

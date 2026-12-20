@@ -259,7 +259,7 @@ const presetTransfers = {
   }),
 }
 export type PresetTransferKind = keyof typeof presetTransfers
-type ImportedPreset<Kind extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[Kind]['import']>>
+export type ImportedPreset<K extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[K]['import']>>
 
 export async function exportPreset(kind: PresetTransferKind, index: number): Promise<void> {
   const transfer: PresetTransfer<unknown, unknown> = presetTransfers[kind]
