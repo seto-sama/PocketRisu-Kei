@@ -30,7 +30,7 @@
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-  import { isMobile } from 'src/ts/platform'
+  import { isSendKey } from 'src/ts/gui/sendKey'
   import { stopTTS } from 'src/ts/process/tts'
   import { postChatFile } from 'src/ts/process/files/multisend'
 
@@ -101,22 +101,8 @@
     }
   }
 
-  function shouldSendOnEnter(e: KeyboardEvent): boolean {
-    const mode = isMobile ? DBState.db.sendKeyMobile : DBState.db.sendKeyPC
-    switch (mode) {
-      case 'enter':
-        return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-      case 'ctrl-enter':
-        return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
-      case 'shift-enter':
-        return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-      default:
-        return false
-    }
-  }
-
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.isComposing && shouldSendOnEnter(event)) {
+    if (isSendKey(event)) {
       event.preventDefault()
       send()
     } else if (event.ctrlKey && event.key.toLowerCase() === 'm') {
