@@ -216,6 +216,9 @@ export async function generateImageThroughWorkflow(
     roomId: string | undefined
     prompt: string
     negativePrompt?: string
+    // Also adds the image to the room as an image generation message with this ID.
+    appendAs?: string
+    referencePresetIds?: string[]
   } & ImageGenerationOptions,
 ): Promise<string> {
   if (!arg.roomId) throw new Error('Image generation requires a chat ID')
@@ -224,8 +227,8 @@ export async function generateImageThroughWorkflow(
     ...arg,
     negativePrompt: arg.negativePrompt ?? '',
     label: preset.name,
-    messageId: arg.roomId,
-    projection: 'return',
+    messageId: arg.appendAs ?? arg.roomId,
+    projection: arg.appendAs ? 'append' : 'return',
   })
   const completed = await observeRevenantImageGenerationWorkflow(workflow)
   const result = completed.steps.find(step => step.key === 'image.generate')?.metadata?.result

@@ -67,6 +67,7 @@ import * as workflows from '../revenant/workflow/workflow'
 import { collectStreamingText } from './shared'
 import * as triggers from '../triggers'
 import { callTool } from '../mcp/mcp'
+import { askPreset } from '../../assistant/preset'
 
 function pluginPreset(): ModelPreset {
   return {
@@ -419,6 +420,48 @@ describe('HTTP ModelPreset completion', () => {
     }
     return preset
   }
+
+  test('sends only enabled assistant tools and resets them on the next turn', async () => {
+    mockDb.showRequestStatus = false
+    const rounds: string[][] = []
+    const calls = [
+      [
+        ['read_structure', { section: 'profile', offset: 0 }],
+        ['load_tools', { groups: ['image', 'docs'] }],
+      ],
+      [
+        ['load_tools', { groups: ['docs'] }],
+        ['read_docs', { topic: 'lua', query: '' }],
+        ['view_inlay', {}],
+      ],
+    ] as const
+    vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
+      const tool_calls = calls[rounds.length]?.map(([name, args], i) => ({
+        id: `call-${rounds.length}-${i}`,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      }))
+      rounds.push(JSON.parse(String(options.body)).tools.map(tool => tool.function.name))
+      return Response.json({ choices: [{ message: { content: 'ok', tool_calls } }] })
+    })
+    const handler = vi.fn<(name: string, args: unknown) => Promise<string>>(async () => 'result')
+    const ask = () =>
+      askPreset(
+        httpPreset(),
+        'test',
+        [{ role: 'user', content: 'sample' }],
+        handler,
+        new AbortController().signal,
+        vi.fn(),
+      )
+    await ask()
+    await ask()
+    const base = ['load_tools', 'read_structure', 'search_structure']
+    const loaded = [...base, 'search_image_tags', 'propose_image', 'read_docs'].sort()
+    expect(rounds.map(names => names.sort())).toEqual([base, loaded, loaded, base])
+    expect(handler).toHaveBeenCalledWith('read_docs', { topic: 'lua', query: '' })
+    expect(handler).not.toHaveBeenCalledWith('view_inlay', expect.anything())
+  })
 
   test.each([
     [200, false],

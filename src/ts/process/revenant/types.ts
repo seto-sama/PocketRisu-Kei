@@ -168,6 +168,8 @@ export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
   target: { characterId: string; roomId: string }
   prompt: string
   negativePrompt: string
+  // Replaces the reference presets enabled globally and in the chat.
+  referencePresetIds?: string[]
   seed?: number
   preset?: ImagePresetMetadata
   label: string
