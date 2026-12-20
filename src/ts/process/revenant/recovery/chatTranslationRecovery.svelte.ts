@@ -8,11 +8,9 @@ import {
   subscribeRecoverableTranslations,
 } from '../auxiliary'
 import type { RevenantChatMessageTranslationTarget } from '../types'
-import { getTranslationSourceKey } from '../../../translator/translationMask'
-import type { MarkdownRenderMode } from '../../../parser/types'
+import { getMessageTranslationKey, type ParseMessageMarkdown } from '../../../translator/messageTranslationKey'
 import { recoverRevenantTranslationJobs, type RevenantTranslationCache } from './translationRecovery'
 
-type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 export interface RevenantChatTranslationRecoveryScope {
   characterId: string
   roomId: string
@@ -149,11 +147,7 @@ export function createRevenantChatTranslationRecovery(options: {
     snapshot: RevenantChatTranslationRecoverySnapshot,
     renderOptions: { data: string; parseMarkdown: ParseMessageMarkdown },
   ): Promise<boolean> {
-    snapshot.cacheKey ??= getTranslationSourceKey(
-      DBState.db.translateBeforeHTMLFormatting
-        ? renderOptions.data
-        : await renderOptions.parseMarkdown(renderOptions.data, 'pretranslate'),
-    )
+    snapshot.cacheKey ??= await getMessageTranslationKey(renderOptions.data, renderOptions.parseMarkdown)
     return (await options.translationCache.get(snapshot.cacheKey)) !== null
   }
 

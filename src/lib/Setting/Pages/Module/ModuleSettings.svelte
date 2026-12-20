@@ -11,7 +11,7 @@
   import ModuleMenu from 'src/lib/Setting/Pages/Module/ModuleMenu.svelte'
   import { exportModuleLegacy, type RisuModule } from 'src/ts/process/modules'
   import { exportModule, importModule } from 'src/ts/characterCards'
-  import { setGlobalModuleEnabled } from 'src/ts/process/moduleSelection'
+  import { setGlobalModuleEnabled, setModuleModelBinding } from 'src/ts/process/moduleSelection'
   import { deleteModuleWithUndo } from 'src/ts/settingsUndo'
   import {
     BotIcon,
@@ -132,13 +132,6 @@
     if (DBState.db.enabledModules.includes(rmodule.id)) return 'cursor-pointer text-primary'
     if (isModuleIntegrated(rmodule)) return 'text-highlight risu-interactive-accent cursor-pointer'
     return 'text-subtext risu-interactive-accent cursor-pointer'
-  }
-
-  function setModuleModelBinding(moduleId: string, presetId: string) {
-    const bindings = { ...(DBState.db.moduleModelBindings ?? {}) }
-    if (presetId) bindings[moduleId] = presetId
-    else delete bindings[moduleId]
-    DBState.db.moduleModelBindings = bindings
   }
 
   function openPersonaModuleModal(rmodule: RisuModule, e: MouseEvent) {
@@ -369,7 +362,7 @@
                   blankable
                   blankLabel={language.bindingNone}
                   value={DBState.db.moduleModelBindings[rmodule.id] ?? ''}
-                  onChange={presetId => setModuleModelBinding(rmodule.id, presetId)}
+                  onChange={presetId => setModuleModelBinding(DBState.db, rmodule.id, presetId)}
                 />
               {:else}
                 <IconButtonGroup>

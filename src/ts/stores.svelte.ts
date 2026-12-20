@@ -3,7 +3,7 @@ import type { character, Database } from './storage/database.svelte'
 import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
-import { lgViewport } from './gui/breakpoints'
+import { lgViewport, mdViewport } from './gui/breakpoints'
 import type { language } from 'src/lang'
 import type { hubType } from './characterCards'
 
@@ -70,6 +70,11 @@ export const overlayState = $state({
   hypaV3PresetListOpen: false,
   bookmarkListOpen: false,
   hypaV3ModalOpen: false,
+  manualSummaryRange: null as { start: number; end: number } | null,
+  assistantOpen: false,
+  get assistantFullscreen() {
+    return this.assistantOpen && !mdViewport.current
+  },
   // Separate state lets child alertConfirm/alertInput overlays open without overwriting the selector.
   togglePresetsOpen: false,
   hypaV3Progress: {

@@ -193,6 +193,7 @@ export async function beginImageGenerationWorkflow(
     label: string
     projection?: 'append' | 'reroll' | 'return'
     messageId?: string
+    referencePresetIds?: string[]
   } & ImageGenerationOptions,
 ): Promise<RevenantWorkflow> {
   const operationId = createEntityId()
@@ -222,6 +223,7 @@ export async function beginImageGenerationWorkflow(
       orientation: arg.orientation,
       characters: arg.characters,
       use_coords: arg.use_coords,
+      referencePresetIds: arg.referencePresetIds,
       seed: arg.seed,
       preset: arg.preset,
       label: arg.label,

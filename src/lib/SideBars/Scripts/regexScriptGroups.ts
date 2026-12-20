@@ -1,6 +1,6 @@
+import { activeRegexScriptTypes } from 'src/ts/process/regexScriptCore'
 import type { customscript } from 'src/ts/storage/database.svelte'
 
-export const activeRegexScriptTypes = ['editinput', 'editoutput', 'editprocess', 'editdisplay', 'edittrans'] as const
 export type ActiveRegexScriptType = (typeof activeRegexScriptTypes)[number]
 export interface RegexScriptGroup {
   scripts: customscript[]

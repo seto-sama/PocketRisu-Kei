@@ -42,6 +42,26 @@ describe('runToolLoop', () => {
     ])
   })
 
+  test('sends tool images in one user message after every result of the step', async () => {
+    const { send, seen } = scriptedSend([res('', [call('a', 'view'), call('b', 'view')]), res('done')])
+    const image = { kind: 'image', base64: 'AAAA', mime: 'image/png' } as const
+    const executeTool: ToolLoopDeps['executeTool'] = async c => ({ text: c.id, images: [{ ...image }] })
+    await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
+    expect(seen[1].slice(-3)).toMatchObject([
+      { role: 'tool', toolCallId: 'a' },
+      { role: 'tool', toolCallId: 'b' },
+      { role: 'user', images: [image, image] },
+    ])
+  })
+
+  test('reports the text so far after every round', async () => {
+    const { send } = scriptedSend([res('checking', [call('a', 'read')]), res('')])
+    const onStep = vi.fn()
+    const out = await runToolLoop(initial, { send, executeTool: async () => ({ text: 'r' }), maxSteps: 8, onStep })
+    expect(out).toBe('checking')
+    expect(onStep.mock.calls).toEqual([['checking']])
+  })
+
   test('handles parallel tool calls in a single step (ordered results)', async () => {
     const { send, seen } = scriptedSend([res('', [call('a', 'alpha'), call('b', 'beta')]), res('done')])
     const executeTool: ToolLoopDeps['executeTool'] = vi.fn(async c => ({ text: `R:${c.name}` }))

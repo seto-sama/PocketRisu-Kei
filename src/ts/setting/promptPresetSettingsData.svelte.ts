@@ -128,6 +128,7 @@ export const promptPresetCustomItems: SettingItem[] = [
     type: 'text',
     labelKey: 'hypaPresetIntegration',
     helpKey: 'hypaPresetIntegration',
+    bindKey: 'hypaPresetIntegration',
     getValue: db => db.hypaPresetIntegration ?? '',
     setValue: (db, value: string) => {
       db.hypaPresetIntegration = value

@@ -104,4 +104,5 @@ export const advancedLaboratoryItems: SettingItem[] = [
     options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
   },
   setting('check', 'useServerDriveForFileImport', { id: 'adv.serverDriveFileImport' }),
+  setting('check', 'assistantEnabled'),
 ]

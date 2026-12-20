@@ -7,32 +7,14 @@
   import ModelPresetList from '../UI/ModelPresetList.svelte'
   import Switch from '../UI/components/Switch.svelte'
   import Button from '../UI/components/Button.svelte'
-  import { emptyModelBinding } from 'src/ts/preset/types'
+  import { ensureModelBinding } from 'src/ts/chatBindingState'
   let currentChat = $derived(
     DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
   )
   let auxExpanded = $state(false)
 
-  // Svelte bindings reject undefined, so seed legacy chats and normalize each field.
-  function ensureBinding() {
-    if (!currentChat) return
-    if (!currentChat.modelBinding) {
-      const def = DBState.db.defaultModelBinding
-      currentChat.modelBinding = def ? structuredClone($state.snapshot(def)) : emptyModelBinding()
-    }
-    const b = currentChat.modelBinding
-    b.main ??= ''
-    b.sub ??= ''
-    b.separateAux ??= false
-    b.aux ??= { memory: '', translate: '', otherAx: '' }
-    b.aux.memory ??= ''
-    b.aux.translate ??= ''
-    b.aux.otherAx ??= ''
-  }
-
-  // All chats use model-preset mode; legacy mode fields are ignored.
   $effect(() => {
-    if (currentChat) ensureBinding()
+    if (currentChat) ensureModelBinding(DBState.db, currentChat)
   })
 </script>
 

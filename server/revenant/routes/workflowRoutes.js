@@ -133,6 +133,7 @@ function installRevenantWorkflowRoutes(app, deps) {
               orientation: context.orientation,
               characters: context.characters,
               use_coords: context.use_coords,
+              referencePresetIds: context.referencePresetIds,
               seed: context.seed,
               target: context.target,
               messageId: context.messageId,

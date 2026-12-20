@@ -42,6 +42,7 @@ import {
   type AdapterChatOptions,
   type AdapterCredential,
   type AdapterGeneratedMedia,
+  type AdapterImagePart,
   type AdapterToolCall,
   type AdapterToolDef,
   type ModelPresetAdapterDefinition,
@@ -128,6 +129,8 @@ export interface requestDataArgument {
   previewBody?: boolean
   escape?: boolean
   tools?: MCPTool[]
+  localToolHandler?: (name: string, args: unknown) => Promise<string | { text: string; images: AdapterImagePart[] }>
+  onToolStep?: (text: string) => void
   rememberToolUsage?: boolean
   forceStreaming?: boolean
   revenantAdapterKind?: string
@@ -772,7 +775,7 @@ async function requestModelPreset(
   const requestedJsonSchema = resolveRequestedJSONSchema(arg.schema, database.jsonSchemaEnabled, database.jsonSchema)
   let compiled: CompiledModelPreset
   try {
-    compiled = compileModelPreset(preset, {
+    compiled = compileModelPreset(arg.localToolHandler ? { ...preset, toolUse: true } : preset, {
       jsonSchemaRequested: requestedJsonSchema !== undefined,
     })
   } catch (error) {
@@ -824,8 +827,7 @@ async function requestModelPreset(
   const statusKind = toRequestKind(mode)
   const reportStatus = database.showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
-  const tools =
-    compiled.features.tools && arg.tools && arg.tools.length > 0 ? arg.tools.map(toAdapterToolDef) : undefined
+  const tools = compiled.features.tools && arg.tools?.length ? arg.tools : undefined
   const supportsVision = compiled.features.vision
   const supportsAudioInput = compiled.features.audioInput
   const supportsVideoInput = compiled.features.videoInput
@@ -926,7 +928,11 @@ async function requestModelPreset(
   // Preview can still refresh an expired service-account token.
   if (arg.previewBody) {
     try {
-      const prepared = await adapter.preview(preset, { messages, tools, structuredOutput, fetchImpl }, credential)
+      const prepared = await adapter.preview(
+        preset,
+        { messages, tools: tools?.map(toAdapterToolDef), structuredOutput, fetchImpl },
+        credential,
+      )
       return {
         type: 'success',
         result: JSON.stringify({ url: prepared.url, body: prepared.body, headers: prepared.headers }),
@@ -1199,7 +1205,7 @@ async function runModelPresetToolLoop(
   credential: AdapterCredential | undefined,
   fetchImpl: typeof fetch,
   messages: AdapterChatMessage[],
-  tools: AdapterToolDef[],
+  tools: MCPTool[],
   abortSignal: AbortSignal | null,
   structuredOutput?: AdapterChatOptions['structuredOutput'],
   promptCacheKey?: string,
@@ -1209,12 +1215,14 @@ async function runModelPresetToolLoop(
     maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
     formatReasoning: formatAdapterReasoning,
     abortSignal: abortSignal ?? undefined,
+    onStep: arg.onToolStep,
     send: convo =>
       adapter.send(
         preset,
         {
           messages: convo,
-          tools,
+          // A local handler can enable additional tools between rounds.
+          tools: tools.map(toAdapterToolDef),
           structuredOutput,
           promptCacheKey,
           abortSignal: abortSignal ?? undefined,
@@ -1237,7 +1245,7 @@ async function runModelPresetToolLoop(
           console.error('[ModelPreset] tool-call persistence failed', e)
         }
       }
-      return { text: executed.text, encoded }
+      return { text: executed.text, encoded, images: executed.images }
     },
   })
   return { result, toolsExecuted }
@@ -1246,7 +1254,7 @@ async function runModelPresetToolLoop(
 async function executeModelPresetTool(
   arg: RequestDataArgumentExtended,
   call: AdapterToolCall,
-): Promise<{ text: string; response: RPCToolCallContent[] }> {
+): Promise<{ text: string; response: RPCToolCallContent[]; images?: AdapterImagePart[] }> {
   const tool = (arg.tools ?? []).find(t => t.name === call.name)
   if (!tool) return { text: 'No tool found with name: ' + call.name, response: [] }
   let parsedArgs: unknown
@@ -1259,6 +1267,10 @@ async function executeModelPresetTool(
     }
   }
   try {
+    if (arg.localToolHandler) {
+      const result = await arg.localToolHandler(call.name, parsedArgs)
+      return typeof result === 'string' ? { text: result, response: [] } : { ...result, response: [] }
+    }
     const response = await callTool(call.name, parsedArgs)
     const text = toolResponseText(response)
     return { text: text.length > 0 ? text : 'Tool call returned no text response', response }

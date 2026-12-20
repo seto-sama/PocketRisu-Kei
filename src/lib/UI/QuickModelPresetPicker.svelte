@@ -1,8 +1,7 @@
 <script lang="ts">
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-  import { emptyModelBinding } from 'src/ts/preset/types'
-  import { getEffectiveModelBinding } from 'src/ts/chatBindingState'
+  import { ensureModelBinding, getEffectiveModelBinding } from 'src/ts/chatBindingState'
   import ModelPresetList from './ModelPresetList.svelte'
 
   interface Props {
@@ -15,16 +14,8 @@
   const activePresetId = $derived(getEffectiveModelBinding(DBState.db, currentChat)?.main ?? '')
 
   function selectPreset(id: string) {
-    if (DBState.db.showModelInSidebar === false) {
-      DBState.db.defaultModelBinding ??= emptyModelBinding()
-      DBState.db.defaultModelBinding.main = id
-      return
-    }
-    if (!currentChat) return
-    currentChat.modelBinding ??= DBState.db.defaultModelBinding
-      ? structuredClone(DBState.db.defaultModelBinding)
-      : emptyModelBinding()
-    currentChat.modelBinding.main = id
+    const global = DBState.db.showModelInSidebar === false
+    if (global || currentChat) ensureModelBinding(DBState.db, global ? undefined : currentChat).main = id
   }
 </script>
 

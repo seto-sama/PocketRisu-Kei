@@ -1,0 +1,908 @@
+import { requestModelPresetData } from '../process/request/request'
+import type { Chat, Database } from '../storage/database.svelte'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  assistantState,
+  sendTurn,
+  resetConversation,
+  applyAll,
+  applyProposal,
+  revertAll,
+  revertProposal,
+  selectProvider,
+  openCharacter,
+  generateImage,
+  resumeSession,
+  deleteSession,
+  type Turn,
+} from './assistantClient.svelte'
+import { listSessions, type SessionInfo } from './sessions'
+import type { StoredMask } from './structureMask'
+import { language } from 'src/lang'
+import { ParseMarkdown } from '../parser/parser'
+import { forageStorage } from '../storage/client'
+import { deleteMessages, editMessageWithUndo } from '../chatUndo'
+import { generateImageThroughWorkflow } from '../process/revenant/workflow/imageWorkflow'
+import { getInlayAssetBlob, getInlayMeta } from '../process/files/inlays'
+
+vi.mock('../process/files/inlays', () => ({
+  getInlayAssetBlob: vi.fn(async () => ({ type: 'image', data: new Blob([new Uint8Array([255, 216, 255])]) })),
+  getInlayMeta: vi.fn(async () => ({
+    chatId: 'private',
+    imageGeneration: { prompt: 'sunset', negativePrompt: 'rain', seed: 0 },
+  })),
+}))
+vi.mock('../process/request/request', () => ({ requestModelPresetData: vi.fn() }))
+vi.mock('../process/request/shared', () => ({ collectStreamingText: vi.fn() }))
+vi.mock('../stores.svelte', () => ({
+  invalidateDisplay: vi.fn(),
+  createSimpleCharacter: vi.fn(),
+  DBState: { db: { translateBeforeHTMLFormatting: true } },
+}))
+vi.mock('../chatUndo', () => ({
+  editMessageWithUndo: vi.fn((_card, _chat, message, data) => {
+    message.data = data
+  }),
+  deleteMessages: vi.fn(),
+}))
+vi.mock('../process/revenant/workflow/imageWorkflow', () => ({
+  generateImageThroughWorkflow: vi.fn(async () => '{{inlayed::sample}}'),
+}))
+vi.mock('../storage/chatWorkingCopy', () => ({ markChatWorkingCopyDirty: vi.fn() }))
+vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
+
+vi.mock('./settingsAccess', () => ({ listSettings: () => [], describeScreen: () => 'Chat' }))
+const preview = vi.hoisted(() => vi.fn((_card, args) => args.text))
+vi.mock('./runtimeTools', () => ({ previewText: preview, assetChecker: () => () => true }))
+const cache = vi.hoisted(() => new Map<string, string>())
+vi.mock('../process/scripts', () => ({ parseChatDisplayMessage: (text: string) => text }))
+vi.mock('../parser/parser', () => ({ ParseMarkdown: vi.fn() }))
+vi.mock('../translator/translationCache', () => ({
+  getLLMCache: async (key: string) => cache.get(key) ?? null,
+  setLLMCache: async (key: string, text: string) => cache.set(key, text),
+  deleteLLMCache: async (key: string) => cache.delete(key),
+}))
+vi.mock('../process/models/modelString', () => ({
+  getModelPresetMetadata: (preset: { vision: boolean }) => ({ vision: preset.vision }),
+}))
+// Sessions are saved to an in-memory folder; every other request is a scripted chat reply.
+type SavedSession = SessionInfo & { turns: Turn[]; mask: StoredMask | null }
+const { chat, saved, clock } = vi.hoisted(() => ({
+  chat: vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(),
+  saved: new Map<string, SavedSession>(),
+  clock: { now: 0 },
+}))
+vi.mock('../storage/client', () => ({
+  forageStorage: {
+    createAuth: async () => 'test-token',
+    fetchBookmarkCatalog: vi.fn(async () => ({ revision: 1, entries: [] })),
+    putBookmark: vi.fn(async entry => ({ revision: 2, entries: [{ ...entry, customName: entry.name, tagIds: [] }] })),
+    patchBookmark: vi.fn(async (entry, patch) => ({
+      revision: 3,
+      entries: [{ ...entry, ...patch, customName: patch.name, tagIds: [] }],
+    })),
+    authFetch: async (url: string, init: RequestInit = {}) => {
+      if (!url.startsWith('/api/assistant/sessions')) return chat(url, init)
+      const { pathname, searchParams } = new URL(url, 'http://x')
+      const id = pathname.split('/')[4]
+      if (!id) {
+        const all = [...saved.values()].filter(session => session.characterId === searchParams.get('character'))
+        const infos = all.map(({ turns: _turns, mask: _mask, ...info }) => info)
+        return Response.json(infos.sort((a, b) => b.savedAt - a.savedAt))
+      }
+      const current = saved.get(id)
+      if (!init.method) return current ? Response.json(current) : new Response(null, { status: 404 })
+      if (init.method === 'DELETE') {
+        saved.delete(id)
+        return new Response(null, { status: 204 })
+      }
+      const revision = current?.revision ?? 0
+      if (Number(searchParams.get('revision')) !== revision) return new Response(null, { status: 409 })
+      saved.set(id, { ...JSON.parse(String(init.body)), id, revision: revision + 1, savedAt: ++clock.now })
+      return Response.json({ revision: revision + 1 })
+    },
+  },
+}))
+const makeDb = () => ({
+  translatorType: 'llm',
+  modules: [
+    {
+      name: 'Illustration',
+      imageTagBundleLorebookId: 'sample',
+      lorebook: [
+        {
+          extentions: { risu_imageTagBundleId: 'sample' },
+          content: '### Dusk\norange sky, sunset\n### Blur\nout of focus',
+        },
+      ],
+    },
+  ] as object[],
+  assistantModelPresetId: 'selected',
+  imageStylePresetId: '',
+  imageGenerationPresetId: 0,
+  imageGenerationPresets: [
+    { id: 'current', settings: { sdProvider: 'comfyui', NAIImgModel: '' } },
+    { id: 'bound', settings: { sdProvider: 'novelai', NAIImgModel: 'nai-diffusion-5-curated' } },
+  ],
+  imageReferencePresets: [
+    { id: 'enabled', name: 'Enabled', mode: 'reference', preciseReferences: [{ id: 'a', useCharacterImage: true }] },
+    { id: 'pose', name: 'Pose', mode: 'reference', preciseReferences: [{ id: 'b', useCharacterImage: true }] },
+    { id: 'mood', name: 'Mood', mode: 'vibe', vibeReferences: [] },
+  ],
+  imageReferencePresetIds: ['enabled'],
+  modelPresets: [
+    { id: 'other', vision: true },
+    { id: 'selected', vision: false },
+  ],
+})
+const description = 'synthetic words {{getvar::secret}}'
+let db: ReturnType<typeof makeDb>
+let card: { chaId: string; desc: string; chats: object[] }
+let currentChat: object | undefined
+vi.mock('../storage/database.svelte', () => ({
+  getDatabase: () => db,
+  getCurrentCharacter: () => card,
+  getCurrentChat: () => currentChat,
+}))
+vi.mock('../cbs', () => ({ getCBSDefinitions: () => [{ name: 'getvar' }] }))
+vi.mock('../process/luaCore', () => ({ registerLuaCoreApis: vi.fn(), registerLuaEffectApis: vi.fn() }))
+vi.mock('../process/revenant/postprocess/luaWrapper', () => ({ wrapRevenantLua: () => '' }))
+
+beforeEach(async ({ task }) => {
+  db = makeDb()
+  card = { chaId: task.id, desc: description, chats: [] }
+  currentChat = undefined
+  // Opening a different character drains pending saves and clears both conversations and their mask.
+  await openCharacter(card.chaId)
+  saved.clear()
+  cache.clear()
+  selectProvider('codex')
+})
+
+afterEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function stream(event: object) {
+  return new Response(JSON.stringify(event) + '\n{"type":"done"}\n')
+}
+
+const lastRequest = () => String(chat.mock.calls.at(-1)[1].body)
+
+function call(name: string, args: object, id = name) {
+  chat.mockResolvedValueOnce(stream({ type: 'call', name, call_id: id, arguments: JSON.stringify(args) }))
+}
+
+async function askAboutProfile(question = 'masked request') {
+  call('read_structure', { section: 'profile', offset: 0 }, 'read1')
+  chat.mockImplementationOnce(async (_, init) => {
+    const { output } = JSON.parse(String(init.body)).input.at(-1)
+    return stream({ type: 'delta', text: JSON.parse(JSON.parse(output).data).values['profile.desc'] })
+  })
+  await sendTurn(question, 'model')
+}
+
+async function echoMaskedReply() {
+  chat.mockImplementationOnce(async (_, init) =>
+    stream({ type: 'delta', text: JSON.parse(String(init.body)).input[1].content }),
+  )
+  await sendTurn('follow up', 'model')
+  expect(lastRequest()).not.toMatch(/synthetic|secret|read1/)
+  expect(JSON.parse(lastRequest()).input[1].content).toMatch(/⟦T\d+⟧/)
+  expect(assistantState.turns.at(-1).shown).toBe(description)
+}
+
+it('continues a tool call with masked data and restores the answer only on the device', async () => {
+  const question = '  local example = "test literal"\n{{getvar::testName}}  '
+  await askAboutProfile(question)
+  const [user, inspection] = JSON.parse(lastRequest()).input
+  expect(user.content).toBe(question)
+  expect(inspection).toMatchObject({ type: 'inspection', call_id: 'read1' })
+  expect(inspection.output).not.toMatch(/synthetic|secret/)
+  expect(assistantState.turns.at(-1)).toMatchObject({ reads: ['profile'], shown: description })
+  await echoMaskedReply()
+})
+
+it('offers local message actions without returning text, IDs or summaries to Codex', async () => {
+  Object.assign(db, { hypaV3: true, hypaV3Presets: [{}], hypaV3PresetId: 0, translator: 'en' })
+  const message = [0, 1, 2].map(i => ({ chatId: 'private-id-' + i, data: 'private', role: 'char' }))
+  const current = { message, hypaV3Data: { summaries: [{ text: 'private', chatMemos: [message[0].chatId] }] } }
+  currentChat = current
+  call('read_structure', { section: 'message_index', offset: 0 })
+  for (const [action, start, end] of [
+    ['summarize', 0, 1],
+    ['summarize', 2, 1],
+    ['jump', 1, 2],
+    ['translate', 0, 3],
+    ['summarize', 1, 2],
+    ['translate', 0, 1],
+    ['requestLog', 2, 2],
+  ]) {
+    call('propose_message_action', { action, start, end })
+  }
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
+  await sendTurn('review', 'test')
+  expect(lastRequest()).not.toContain('private')
+  const actions = assistantState.turns.at(-1).actions
+  expect(actions.map(item => item.action)).toEqual(['summarize', 'translate', 'requestLog'])
+  expect(JSON.stringify(actions)).not.toContain('private')
+  const matches = () => actions[0].matches(current as Chat, db as unknown as Database)
+  expect(matches()).toBe(true)
+  current.hypaV3Data.summaries[0].chatMemos.push(message[1].chatId)
+  expect(matches()).toBe(false)
+  current.hypaV3Data.summaries[0].chatMemos.pop()
+  message.reverse()
+  expect(matches()).toBe(false)
+})
+
+it('copies only selected room state locally and refuses to undo over a later edit', async () => {
+  const target = { id: 'a', message: [{ data: 'unchanged' }], note: 'old', scriptstate: { count: 1 } }
+  const source = { id: 'b', message: [{ data: 'private' }], note: 'private', scriptstate: { count: 2 } }
+  currentChat = target
+  card.chats.push(target, source)
+  call('read_structure', { section: 'rooms', offset: 0 })
+  call('propose_import_chat', { source: 1, fields: ['message'] })
+  call('propose_import_chat', { source: 1, fields: ['scriptstate'] })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
+  await sendTurn('continue', 'test')
+  expect(lastRequest()).not.toMatch(/private|unchanged|count/)
+  const proposals = assistantState.turns.at(-1).proposals
+  expect(proposals).toHaveLength(1)
+  expect(target.scriptstate.count).toBe(1)
+  await applyProposal(proposals[0])
+  expect(target).toMatchObject({ message: [{ data: 'unchanged' }], note: 'old', scriptstate: { count: 2 } })
+  target.scriptstate.count++
+  expect(source.scriptstate.count).toBe(2)
+  await revertProposal(proposals[0])
+  expect(target.scriptstate.count).toBe(3)
+  target.scriptstate.count--
+  await revertProposal(proposals[0])
+  expect(target.scriptstate.count).toBe(1)
+})
+
+it('lets Codex propose a bookmark by message number without seeing its contents', async () => {
+  currentChat = { id: 'room', message: [{ role: 'char', chatId: 'private-id', data: 'private-text' }] }
+  call('read_structure', { section: 'message_index', offset: 0 })
+  call('propose_add', { kind: 'bookmark', value: JSON.stringify({ index: 0, name: 'Start' }) })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
+  await sendTurn('mark', 'test')
+  expect(lastRequest()).not.toContain('private')
+  expect(forageStorage.putBookmark).not.toHaveBeenCalled()
+  await applyProposal(assistantState.turns.at(-1).proposals[0])
+  expect(forageStorage.putBookmark).toHaveBeenCalledWith({
+    characterId: card.chaId,
+    chatId: 'room',
+    messageId: 'private-id',
+    name: 'Start',
+  })
+  call('read_structure', { section: 'bookmarks', offset: 0 })
+  call('propose_edit', { target: 'bookmarks.0.name', value: 'Revised' })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
+  await sendTurn('rename', 'test')
+  expect(lastRequest()).not.toMatch(/Start|private/)
+  await applyProposal(assistantState.turns.at(-1).proposals[0])
+  expect(forageStorage.patchBookmark).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'private-id' }), {
+    name: 'Revised',
+  })
+})
+
+it('routes raw context and typed input through the selected API preset only', async () => {
+  selectProvider('api')
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async (arg, selected) => {
+    expect(selected).toBe(db.modelPresets[1])
+    expect(arg.formated.at(-1).content).toContain('sample code')
+    expect(arg.tools.find(tool => tool.name === 'read_structure').inputSchema).toMatchObject({
+      properties: { section: { enum: expect.arrayContaining(['history']) } },
+    })
+    const data = await arg.localToolHandler('read_structure', { section: 'profile', offset: 0 })
+    expect(data).toContain('synthetic words')
+    return { type: 'success', result: 'raw response' }
+  })
+  db.assistantModelPresetId = 'missing'
+  await sendTurn('no preset', 'unused')
+  expect(assistantState.turns).toHaveLength(0)
+  db.assistantModelPresetId = 'selected'
+  await sendTurn('sample code', '')
+  expect(assistantState.turns.at(-1).shown).toBe('raw response')
+})
+
+it('restricts message proposals to the API conversation and the original room', async () => {
+  selectProvider('api')
+  const original = { message: [{ chatId: 'sample', role: 'char', data: 'sample reply' }] }
+  currentChat = original
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
+    await arg.localToolHandler('read_structure', { section: 'history', offset: 0 })
+    await arg.localToolHandler('load_tools', { groups: ['edit'] })
+    await arg.localToolHandler('propose_edit', { target: 'history.0.data', value: 'updated' })
+    await arg.localToolHandler('propose_remove', { target: 'history.0' })
+    return { type: 'success', result: 'pending' }
+  })
+  await sendTurn('review', '')
+  const [edit, removal] = assistantState.turns.at(-1).proposals
+  selectProvider('codex')
+  expect(await edit.apply()).toBeNull()
+  expect(await removal.apply()).toBeNull()
+  selectProvider('api')
+  currentChat = structuredClone(original)
+  expect(await edit.apply()).toBeNull()
+  expect(await removal.apply()).toBeNull()
+  expect(deleteMessages).not.toHaveBeenCalled()
+  expect(editMessageWithUndo).not.toHaveBeenCalled()
+  currentChat = original
+  await applyProposal(removal)
+  expect(deleteMessages).toHaveBeenCalledWith(expect.anything(), original, 0)
+})
+
+async function proposeMessageEdits(fields: Record<string, string>) {
+  selectProvider('api')
+  const message = { role: 'char', data: 'original' }
+  currentChat = { message: [message] }
+  cache.set('original', 'old translation')
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
+    await call('read_structure', { section: 'history', offset: 0 })
+    await call('load_tools', { groups: ['edit'] })
+    for (const [key, value] of Object.entries(fields)) await call('propose_edit', { target: 'history.0.' + key, value })
+    return { type: 'success', result: 'pending' }
+  })
+  await sendTurn('review', '')
+  return { message, proposals: assistantState.turns.at(-1).proposals }
+}
+
+it('keeps a newer manual translation when undoing an assistant edit', async () => {
+  const {
+    proposals: [proposal],
+  } = await proposeMessageEdits({ translation: 'second' })
+  await applyProposal(proposal)
+  expect(cache.get('original')).toBe('second')
+  cache.set('original', 'manual')
+  await revertProposal(proposal)
+  expect(cache.get('original')).toBe('manual')
+  expect(proposal.error).toBe(true)
+})
+
+it.each([
+  { data: 'revised', translation: 'new translation' },
+  { translation: 'new translation', data: 'revised' },
+])('applies and undoes the same message and translation pair in either proposal order (%#)', async fields => {
+  const { message, proposals } = await proposeMessageEdits(fields)
+  expect(proposals).toHaveLength(1)
+  const [proposal] = proposals
+  expect(proposal).toMatchObject({
+    target: 'history.0.data',
+    before: 'original',
+    after: 'revised',
+    translation: { before: 'old translation', after: 'new translation' },
+  })
+  expect(cache.has('revised')).toBe(false)
+  await applyProposal(proposal)
+  expect(message.data).toBe('revised')
+  expect(cache.get(message.data)).toBe('new translation')
+  await revertProposal(proposal)
+  expect(message.data).toBe('original')
+  expect(cache.get(message.data)).toBe('old translation')
+})
+
+it('puts back a translation that a paired edit replaced, and removes one it added', async () => {
+  const fields = { data: 'revised', translation: 'new translation' }
+  for (const existing of ['manual', undefined]) {
+    if (existing) cache.set('revised', existing)
+    else cache.delete('revised')
+    const { proposals } = await proposeMessageEdits(fields)
+    await applyProposal(proposals[0])
+    expect(cache.get('revised')).toBe('new translation')
+    await revertProposal(proposals[0])
+    expect(cache.get('revised')).toBe(existing)
+  }
+})
+
+it('lists no translations when looking them up would run a script that writes to the message', async () => {
+  Object.assign(db, { presetRegex: [{ type: 'editdisplay', in: 'original', out: '@@inject changed', comment: '' }] })
+  const { proposals } = await proposeMessageEdits({ translation: 'second' })
+  expect(proposals).toHaveLength(0)
+  expect(ParseMarkdown).not.toHaveBeenCalled()
+})
+
+async function proposeProfileEdit() {
+  selectProvider('api')
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
+    await call('read_structure', { section: 'profile', offset: 0 })
+    await call('load_tools', { groups: ['edit'] })
+    await call('propose_edit', { target: 'profile.desc', value: 'revised sample' })
+    return { type: 'success', result: 'raw response' }
+  })
+  await sendTurn('raw-only request', '')
+  return assistantState.turns.at(-1).proposals[0]
+}
+
+it('keeps a proposed replacement local and keeps each provider conversation apart', async () => {
+  const proposal = await proposeProfileEdit()
+  expect(proposal.status).toBe('pending')
+  await applyProposal(proposal)
+  expect(proposal.status).toBe('applied')
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  selectProvider('codex')
+  await sendTurn('fresh', 'm')
+  const request = lastRequest()
+  expect(request).toContain('fresh')
+  expect(request).not.toMatch(/raw-only|raw response|revised sample/)
+  selectProvider('api')
+  expect(assistantState.turns.at(-1).proposals[0]).toBe(proposal)
+})
+
+it('keeps each character conversation across reloads, with stale proposals and the Codex mapping', async () => {
+  await proposeProfileEdit()
+  selectProvider('codex')
+  await askAboutProfile()
+  await openCharacter('second')
+  expect(assistantState.turns).toEqual([])
+  await openCharacter(card.chaId)
+  expect(assistantState.provider).toBe('codex')
+  await echoMaskedReply()
+  selectProvider('api')
+  const [proposal] = assistantState.turns[1].proposals
+  expect(proposal).toMatchObject({ after: 'revised sample', status: 'stale' })
+  await applyProposal(proposal)
+  expect(proposal.status).toBe('stale')
+})
+
+it('keeps past sessions per provider across reloads and resumes Codex ones with their own mask', async () => {
+  await askAboutProfile()
+  resetConversation()
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  await sendTurn('later request', 'm')
+  selectProvider('api')
+  expect(assistantState.history.api).toEqual([])
+  selectProvider('codex')
+  await openCharacter('elsewhere')
+  await openCharacter(card.chaId)
+  const titles = () => assistantState.history.codex.map(past => past.title)
+  expect(titles()).toEqual(['masked request'])
+  await resumeSession(assistantState.history.codex[0])
+  expect(assistantState.turns[0].shown).toBe('masked request')
+  expect(titles()).toEqual(['later request'])
+  await echoMaskedReply()
+  await deleteSession(assistantState.history.codex[0])
+  resetConversation()
+  await deleteSession(assistantState.history.codex[0])
+  await openCharacter('elsewhere')
+  expect(saved.size).toBe(0)
+})
+
+it('views only images referenced by the original room, including generated swipes', async () => {
+  selectProvider('api')
+  db.assistantModelPresetId = 'other'
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }))
+  currentChat = {
+    message: [
+      { role: 'char', kind: 'imageGeneration', data: '{{inlayed::a}}', swipes: ['{{inlayed::b}}'] },
+      { role: 'user', data: '{{inlay::c}}' },
+    ],
+  }
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
+    await arg.localToolHandler('load_tools', { groups: ['image'] })
+    expect(arg.tools.map(t => t.name)).toEqual(expect.arrayContaining(['view_asset', 'view_inlay']))
+    const view = (index: number, id: string) => arg.localToolHandler('view_inlay', { index, id })
+    expect(await view(0, 'c')).toContain('error')
+    expect(getInlayAssetBlob).not.toHaveBeenCalled()
+    const result = await view(0, 'b')
+    if (typeof result === 'string') throw new Error(result)
+    expect(JSON.parse(result.text)).toEqual({ index: 0, id: 'b', prompt: 'sunset', negativePrompt: 'rain', seed: 0 })
+    expect(result.images).toMatchObject([{ kind: 'image', mime: 'image/jpeg' }])
+    vi.mocked(getInlayMeta).mockResolvedValueOnce(null)
+    expect(await view(1, 'c')).toMatchObject({ images: [{ mime: 'image/jpeg' }] })
+    currentChat = structuredClone(currentChat)
+    expect(await view(0, 'a')).toContain('error')
+    return { type: 'success', result: 'reviewed' }
+  })
+  await sendTurn('review', '')
+  expect(assistantState.turns.at(-1)).toMatchObject({ shown: 'reviewed', reads: ['history.0', 'history.1'] })
+  expect(getInlayAssetBlob).not.toHaveBeenCalledWith('a')
+})
+
+it('returns only tag and tag bundle names to Codex without resolving masked text in the query', async () => {
+  const tags = [{ name: 'night sky', description: '밤하늘' }, { name: 'starry sky' }]
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ tags }))
+  vi.stubGlobal('fetch', fetch)
+  call('read_structure', { section: 'profile', offset: 0 })
+  const query = '하늘 ⟦T1⟧'
+  call('search_image_tags', { query })
+  call('search_image_tags', { query: '###' })
+  call('search_image_tags', { query: '### dus' })
+  call('propose_image', { prompt: '### Dusk', negative_prompt: '', orientation: 'auto', style: '', references: [] })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  await sendTurn('suggest tags', 'test')
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/generation/images/tags?' + new URLSearchParams({ q: query }),
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  )
+  const { input } = JSON.parse(lastRequest())
+  expect(JSON.parse(input.at(-4).output)).toEqual(['night sky', 'starry sky'])
+  expect(input.slice(-3, -1).map(call => JSON.parse(call.output))).toEqual([['Dusk', 'Blur'], ['Dusk']])
+  expect(assistantState.turns.at(-1)).toMatchObject({
+    reads: ['profile', 'image tags', 'image tag bundles', 'image tag bundles'],
+    images: [{ prompt: '### Dusk' }],
+  })
+})
+
+it('expands API tag bundles for review and generates once into the open room with the selected style', async () => {
+  selectProvider('api')
+  // Two styles share a name; the selected one must be used. The other has no ID until the dialog lists it.
+  for (const [id, secondkey, template] of [
+    ['a', '', 'other style, {prompt}'],
+    ['b', 'soft', 'soft style, {prompt}'],
+  ]) {
+    db.modules.push({
+      id,
+      lorebook: [
+        {
+          key: '',
+          secondkey,
+          comment: '프리셋 Soft',
+          content: `[Binding]\nbound\n\n[Positive]\n${template}\n\n[Negative]\nblurry, ### Blur`,
+        },
+      ],
+    })
+  }
+  db.imageStylePresetId = JSON.stringify(['b', 'soft'])
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
+    await arg.localToolHandler('load_tools', { groups: ['image'] })
+    const search = async (query: string) =>
+      JSON.parse(String(await arg.localToolHandler('search_image_tags', { query })))
+    expect(await search('###')).toEqual(['Dusk', 'Blur'])
+    expect(await search('### dus')).toEqual([{ name: 'Dusk', content: 'orange sky, sunset', source: 'Illustration' }])
+    const propose = (style: string) =>
+      arg.localToolHandler('propose_image', {
+        prompt: 'sample scene, ### Dusk',
+        negative_prompt: '### Blur',
+        orientation: 'portrait',
+        style,
+      })
+    expect(await propose('Missing')).toContain('error')
+    await propose('')
+    return { type: 'success', result: 'raw response' }
+  })
+  await sendTurn('draw something', '')
+  // Proposing only reads the presets.
+  expect(db.modules[1]).toMatchObject({ lorebook: [{ secondkey: '' }] })
+  const image = assistantState.turns.at(-1).images[0]
+  expect(image).toMatchObject({
+    prompt: 'sample scene, orange sky, sunset',
+    negative: 'out of focus',
+    orientation: 'portrait',
+    style: { name: 'Soft' },
+    status: 'pending',
+  })
+  expect(generateImageThroughWorkflow).not.toHaveBeenCalled()
+  const messages: object[] = []
+  currentChat = { id: 'room', message: messages }
+  // The wait fails, yet the server still adds the image; retrying reuses that message.
+  vi.mocked(generateImageThroughWorkflow).mockRejectedValueOnce(new Error('lost'))
+  await generateImage(image)
+  expect(generateImageThroughWorkflow).toHaveBeenCalledWith(
+    expect.objectContaining({
+      characterId: card.chaId,
+      roomId: 'room',
+      prompt: 'soft style, sample scene, orange sky, sunset',
+      negativePrompt: 'blurry, out of focus,\nout of focus',
+      appendAs: image.messageId,
+    }),
+  )
+  expect(db).toMatchObject({ imageStylePresetId: JSON.stringify(['b', 'soft']), imageGenerationPresetId: 1 })
+  expect(image.status).toBe('failed')
+  messages.push({ role: 'char', kind: 'imageGeneration', chatId: image.messageId, data: '{{inlayed::kept}}' })
+  await generateImage(image)
+  expect(generateImageThroughWorkflow).toHaveBeenCalledTimes(1)
+  expect(image).toMatchObject({ status: 'done', reference: '{{inlayed::kept}}' })
+})
+
+it('uses the requested reference presets for one image without changing the enabled ones', async () => {
+  selectProvider('api')
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
+    await arg.localToolHandler('load_tools', { groups: ['image'] })
+    const propose = (references: string[]) =>
+      arg.localToolHandler('propose_image', {
+        prompt: '>>C5|1girl<<',
+        negative_prompt: '',
+        orientation: 'auto',
+        style: '',
+        references,
+      })
+    expect(await propose(['Missing'])).toContain('error')
+    expect(await propose(['Pose', 'Mood'])).toContain('error')
+    await propose(['Pose'])
+    await propose([])
+    return { type: 'success', result: 'proposed' }
+  })
+  await sendTurn('draw something', '')
+  const [chosen, unspecified] = assistantState.turns.at(-1).images
+  expect(chosen.references).toEqual([{ id: 'pose', name: 'Pose' }])
+  currentChat = { id: 'room', message: [] }
+  // The current preset cannot send references, so nothing is generated without them.
+  await generateImage(chosen)
+  expect(chosen).toMatchObject({ status: 'failed', error: language.assistant.referenceUnavailable('Pose') })
+  expect(generateImageThroughWorkflow).not.toHaveBeenCalled()
+  db.imageGenerationPresetId = 1
+  await generateImage(chosen)
+  await generateImage(unspecified)
+  expect(vi.mocked(generateImageThroughWorkflow).mock.calls).toMatchObject([
+    [{ prompt: '>>C5|1girl<<', referencePresetIds: ['pose'] }],
+    [{ referencePresetIds: undefined }],
+  ])
+  expect(db.imageReferencePresetIds).toEqual(['enabled'])
+})
+
+const ask = async (text: string) => {
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text }))
+  await sendTurn(text, 'model')
+}
+// Opening a character waits for the saves of the one that was left.
+const reopen = async () => {
+  await openCharacter('elsewhere')
+  await openCharacter(card.chaId)
+}
+// Requests are queued, so this one is answered after every save made before it.
+const drain = () => listSessions('none')
+const stored = () => [...saved.values()].map(({ title, open, revision }) => ({ title, open, revision }))
+
+it('saves each session on its own, only when it changed, and reopens the latest provider', async () => {
+  await ask('first')
+  selectProvider('api')
+  assistantState.turns.push({ role: 'user', sent: 'private', shown: 'private' })
+  await reopen()
+  expect(assistantState.provider).toBe('api')
+  expect(assistantState.turns).toMatchObject([{ shown: 'private' }])
+  selectProvider('codex')
+  expect(assistantState.turns).toMatchObject([{ shown: 'first' }, { shown: 'first' }])
+  resetConversation()
+  await ask('second')
+  await reopen()
+  // Looking at sessions saves nothing: the first was saved when asked and when closed.
+  expect(stored()).toMatchObject([
+    { title: 'first', open: false, revision: 2 },
+    { open: true, revision: 1 },
+    { title: 'second', open: true, revision: 1 },
+  ])
+  expect(assistantState.history).toMatchObject({ codex: [{ title: 'first', questions: 1 }], api: [] })
+})
+
+it('keeps a session whose saves failed and stores it when the character is opened again', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const online = forageStorage.authFetch
+  const request = vi
+    .spyOn(forageStorage, 'authFetch')
+    .mockImplementation((url, init) =>
+      init?.method === 'PUT' ? Promise.reject(new Error('offline')) : online(url, init),
+    )
+  await ask('first')
+  await vi.waitFor(() => expect(assistantState.error).toBe(language.assistant.saveFailed))
+  resetConversation()
+  await openCharacter('elsewhere')
+  expect(saved.size).toBe(0)
+  request.mockRestore()
+  await openCharacter(card.chaId)
+  expect(stored()).toMatchObject([{ title: 'first', open: false }])
+  expect(assistantState.history.codex).toMatchObject([{ title: 'first' }])
+  log.mockRestore()
+})
+
+// Another tab saves its own version of the only session.
+const saveElsewhere = () => {
+  const [session] = saved.values()
+  const turns = [{ role: 'user' as const, sent: 'newer', shown: 'newer' }]
+  saved.set(session.id, { ...session, title: 'newer', turns, revision: 5, savedAt: ++clock.now })
+}
+
+it('keeps both versions when another tab changed the session', async () => {
+  await ask('first')
+  await drain()
+  saveElsewhere()
+  await ask('second')
+  await vi.waitFor(() => expect(assistantState.error).toBe(language.assistant.saveConflict))
+  resetConversation()
+  await drain()
+  expect(stored()).toMatchObject([{ title: 'newer' }, { title: 'first', open: false }])
+  // The list follows the new ID, so reopening and deleting act on this copy.
+  await resumeSession(assistantState.history.codex[0])
+  expect(assistantState.turns).toHaveLength(4)
+  resetConversation()
+  await deleteSession(assistantState.history.codex[0])
+  expect(stored()).toMatchObject([{ title: 'newer' }])
+})
+
+it('deletes its own copy, not the other version, when a conflict is found while deleting', async () => {
+  await ask('first')
+  await drain()
+  saveElsewhere()
+  assistantState.turns.push({ role: 'user', sent: 'more', shown: 'more' })
+  resetConversation()
+  await deleteSession(assistantState.history.codex[0])
+  expect(stored()).toMatchObject([{ title: 'newer' }])
+  expect(assistantState.history.codex).toEqual([])
+})
+
+it('keeps a conflicting copy reachable when saving it as a new session fails at first', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await ask('first')
+  await drain()
+  saveElsewhere()
+  const online = forageStorage.authFetch
+  let puts = 0
+  const request = vi.spyOn(forageStorage, 'authFetch').mockImplementation((url, init) => {
+    return init?.method === 'PUT' && ++puts === 2 ? Promise.reject(new Error('offline')) : online(url, init)
+  })
+  assistantState.turns.push({ role: 'user', sent: 'more', shown: 'more' })
+  resetConversation()
+  await drain()
+  expect(stored()).toMatchObject([{ title: 'newer' }])
+  request.mockRestore()
+  await resumeSession(assistantState.history.codex[0])
+  expect(assistantState.turns).toHaveLength(3)
+  await drain()
+  expect(stored()).toMatchObject([{ title: 'newer' }, { title: 'first' }])
+  resetConversation()
+  await deleteSession(assistantState.history.codex[0])
+  expect(stored()).toMatchObject([{ title: 'newer' }])
+  log.mockRestore()
+})
+
+async function startSlowChange() {
+  await ask('first')
+  let finish: () => void
+  const apply = () => new Promise<() => true>(resolve => (finish = () => resolve(() => true)))
+  const change = { kind: 'edit' as const, target: 'x', before: '', after: '', status: 'pending' as const, apply }
+  assistantState.turns[1].proposals.push(change)
+  const done = applyProposal(assistantState.turns[1].proposals[0])
+  return async () => {
+    finish()
+    await done
+    await drain()
+  }
+}
+
+it('continues the same copy after switching characters while a change was still running', async () => {
+  const finish = await startSlowChange()
+  await reopen()
+  await ask('second')
+  await finish()
+  const [session] = saved.values()
+  expect(session.turns.map(turn => turn.shown)).toEqual(['first', 'first', 'second', 'second'])
+  expect(session.turns[1].proposals).toMatchObject([{ status: 'applied' }])
+  expect(assistantState.turns[1].proposals).toMatchObject([{ status: 'applied' }])
+})
+
+it('does not let a change that was still running replace what another tab saved meanwhile', async () => {
+  const finish = await startSlowChange()
+  await openCharacter('elsewhere')
+  saveElsewhere()
+  await openCharacter(card.chaId)
+  await finish()
+  expect(assistantState.turns).toMatchObject([{ shown: 'newer' }])
+  expect(stored()).toMatchObject([{ title: 'newer', revision: 5 }])
+})
+
+it('lists past sessions once when a character is left and reopened while loading', async () => {
+  await ask('first')
+  resetConversation()
+  await openCharacter('elsewhere')
+  await Promise.all([openCharacter(card.chaId), openCharacter('elsewhere'), openCharacter(card.chaId)])
+  expect(assistantState.history.codex).toHaveLength(1)
+  expect(assistantState.loading).toBe(false)
+})
+
+it('lists a session that fails to load instead of hiding the others', async () => {
+  await ask('first')
+  await openCharacter('elsewhere')
+  const [session] = saved.values()
+  const request = vi.spyOn(forageStorage, 'authFetch')
+  request.mockResolvedValueOnce(Response.json([session])).mockRejectedValueOnce(new Error('damaged'))
+  await openCharacter(card.chaId)
+  expect(assistantState.turns).toEqual([])
+  expect(assistantState.history.codex).toMatchObject([{ title: 'first' }])
+  request.mockRestore()
+})
+
+it('applies and undoes a batch in order with one save each', async () => {
+  const log: string[] = []
+  const proposals = ['a', 'b'].map(target => ({
+    kind: 'edit' as const,
+    target,
+    before: '',
+    after: '',
+    status: 'pending' as const,
+    apply: () => {
+      log.push('+' + target)
+      return () => !!log.push('-' + target)
+    },
+  }))
+  assistantState.turns.push({ role: 'assistant', sent: 'x', shown: 'x', proposals })
+  const turn = assistantState.turns.at(-1)
+  const save = vi.spyOn(forageStorage, 'authFetch')
+  await applyAll(turn)
+  await revertAll(turn)
+  await openCharacter('elsewhere')
+  expect(log).toEqual(['+a', '+b', '-b', '-a'])
+  // One for each batch, and the list of the next character.
+  expect(save.mock.calls.map(([, init]) => init?.method)).toEqual(['PUT', 'PUT', undefined])
+  save.mockRestore()
+})
+
+it('folds the older part of a long conversation into a summary and sends the rest', async () => {
+  selectProvider('api')
+  for (let n = 0; n < 40; n++) {
+    assistantState.turns.push(
+      { role: 'user', sent: 'q' + n, shown: 'q' + n },
+      { role: 'assistant', sent: 'a', shown: 'a' },
+    )
+  }
+  // Undone after the summary was written, which only the current state can report.
+  const undone = {
+    kind: 'edit',
+    target: 'profile.desc',
+    before: '',
+    after: '',
+    status: 'reverted',
+    apply: () => null,
+  } as const
+  assistantState.turns[1].proposals = [undone]
+  vi.mocked(requestModelPresetData)
+    .mockImplementationOnce(async (arg, preset) => {
+      expect(preset).toBe(db.modelPresets[1])
+      expect(arg.formated[1].content).toBe('q0')
+      return { type: 'success', result: 'short summary' }
+    })
+    .mockImplementationOnce(async arg => {
+      expect(arg.formated[0].content).toContain('short summary')
+      expect(arg.formated[0].content).toMatch(/profile\.desc.*reverted/)
+      const history = arg.formated.slice(1)
+      expect(history[0].role).toBe('user')
+      expect(history.length).toBeLessThan(20)
+      expect(history.at(-1).content).toBe('latest')
+      return { type: 'success', result: 'ok' }
+    })
+  await sendTurn('latest', '')
+  expect(assistantState.turns.filter(turn => turn.summary).map(turn => turn.shown)).toEqual(['short summary'])
+  expect(assistantState.turns.at(-1)).toMatchObject({ shown: 'ok' })
+})
+
+it('keeps preview placeholders intact and withholds unexpected local errors from Codex', async () => {
+  call('read_structure', { section: 'profile', offset: 0 })
+  const sample = { text: '⟦T1⟧', find: '', replace: '', flags: '' }
+  call('preview_text', sample)
+  call('preview_text', sample)
+  preview
+    .mockImplementationOnce((_, args) => args.text)
+    .mockImplementationOnce(() => {
+      throw new Error('Unexpected failure with synthetic words')
+    })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  await sendTurn('check it', 'm')
+  expect(preview).toHaveBeenCalledWith(null, sample)
+  const payload = lastRequest()
+  expect(payload).not.toContain('synthetic')
+  const { input } = JSON.parse(payload)
+  expect(input.at(-2).output).toBe(sample.text)
+  expect(JSON.parse(input.at(-1).output).error).toBeTruthy()
+})
+
+it('puts attached files in the question and sends images with that turn only', async () => {
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  await sendTurn('look', 'm', [
+    { name: 'notes.txt', text: 'sample notes' },
+    { name: 'shot.png', image: 'data:image/png;base64,AAAA', thumb: 'data:image/png;base64,AA' },
+  ])
+  const first = JSON.parse(lastRequest()).input.at(-1)
+  expect(first.content).toBe('look\n\n<file name="notes.txt">\nsample notes\n</file>')
+  expect(first.images).toEqual(['data:image/png;base64,AAAA'])
+  expect(assistantState.turns.at(-2)).toMatchObject({
+    shown: 'look',
+    attachments: [{ name: 'notes.txt' }, { name: 'shot.png' }],
+  })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+  await sendTurn('again', 'm')
+  expect(lastRequest()).not.toContain('AAAA')
+  // A preset without vision refuses images instead of silently dropping them.
+  selectProvider('api')
+  await sendTurn('look', '', [{ name: 'shot.png', image: 'data:image/png;base64,AAAA' }])
+  expect(assistantState.turns.at(-1).error).toMatch(/cannot take images/)
+})

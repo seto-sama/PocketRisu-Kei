@@ -1,0 +1,80 @@
+import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
+import type { deleteMessages, editMessageWithUndo } from '../chatUndo'
+import type { character, Chat, Database, Message } from '../storage/database.svelte'
+import type { BindingChoice } from './bindings'
+import type { TextPlace } from './textPlace'
+
+export type Scalar = string | number | boolean
+export type SettingField = {
+  id: string
+  info: Record<string, unknown>
+  owner: object
+  preset?: string
+  value: Scalar
+  range?: [number, number]
+  decimal?: boolean
+  // Stored when a setting that can be switched off is off.
+  disabledValue?: number
+  choices?: string[]
+  set: (value: Scalar) => void
+}
+// Cached LLM translations of room messages: listed while loaded, written back on approval.
+export type MessageTranslations = {
+  get: (message: Message) => { key: string; text: string } | undefined
+  set: (key: string, expected: string, text: string) => Promise<boolean>
+  // Caches a translation for the text a message will have after an edit, and returns how to put back what it replaced.
+  link: (ctx: Context, message: Message, data: string, text: string) => Promise<(() => Promise<void>) | undefined>
+}
+export type Context = {
+  db: Database
+  card: character
+  chat?: Chat
+  bookmarks?: BookmarkCatalogEntry[]
+  activatePrompt?: (id: string) => void
+  toggleTemplate?: () => string
+  history?: { edit: typeof editMessageWithUndo; remove: typeof deleteMessages; translations: MessageTranslations }
+  // The settings screens' rows, built outside so this module stays free of UI code.
+  settings?: () => SettingField[]
+  // Whether the chat would resolve an asset name, fuzzy matching included.
+  assetExists?: (name: string) => boolean
+}
+export type MessageField = { item: Message; data: string; swipeId?: number; translationKey?: string }
+export type Field = {
+  // Owner plus property name identify a field; values alone may repeat.
+  owner: object
+  prop: string
+  value: Scalar
+  lua?: boolean
+  visibleName?: boolean
+  range?: [number, number]
+  decimal?: boolean
+  disabledValue?: number
+  choices?: string[]
+  binding?: BindingChoice[]
+  // Set for texts in a plain list, whose owner is the list itself.
+  place?: TextPlace
+  // The preset a value on the database root belongs to while that preset is active.
+  preset?: string
+  afterUndo?: (applied: Scalar) => void
+  bookmark?: { index: number; entry: BookmarkCatalogEntry }
+  message?: MessageField
+  assetPath?: string
+  local?: boolean
+  set?: (value: Scalar) => void
+}
+type Revert = () => boolean | Promise<boolean>
+
+export type Proposal = {
+  kind: 'edit' | 'add' | 'remove'
+  target: string
+  before: string
+  after: string
+  swipeCount?: number
+  translation?: { before: string; after: string }
+  status: 'pending' | 'applied' | 'stale' | 'reverted'
+  // Returns how to undo the change, or null when it can no longer apply.
+  apply?: () => Revert | null | Promise<Revert | null>
+  revert?: Revert
+  // Set when an undo was refused because the target changed since.
+  error?: boolean
+}

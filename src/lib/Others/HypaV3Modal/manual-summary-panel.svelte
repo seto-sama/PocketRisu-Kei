@@ -6,6 +6,7 @@
   import { alertNormalWait } from 'src/ts/alert.svelte'
   import type { OpenAIChat } from 'src/ts/process/index.svelte'
   import { getCurrentHypaV3Preset, summarize, type SerializableHypaV3Data } from 'src/ts/process/memory/hypav3'
+  import { manualSummaryStart } from 'src/ts/process/memory/manualSummary'
   import { type Message } from 'src/ts/storage/database.svelte'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import { translateHTML } from 'src/ts/translator/translator'
@@ -45,22 +46,21 @@
     }
   })
 
-  // Messages after the last summary: -1 also lists the greeting, -2 lists everything.
-  function getManualSummaryCutoffIndex(messages: Message[]): number {
-    const lastSummary = hypaV3Data.summaries.at(-1)
-    if (!lastSummary) return -2
-    const lastChatMemo = lastSummary.chatMemos.at(-1)
-    if (lastChatMemo == null) return -1
-    const lastIndex = messages.findIndex(message => message.chatId === lastChatMemo)
-    return lastIndex === -1 ? -2 : lastIndex
+  export function selectRange(start: number, end: number) {
+    if (manualSummaryState) return false
+    manualSummarySearch = ''
+    manualSelectedMessageIndices.clear()
+    for (let index = start; index <= end; index++) manualSelectedMessageIndices.add(index)
+    return true
   }
+
   const manualMessages = $derived.by((): ManualSummaryMessage[] => {
     const char = DBState.db.characters[selIdState.selId]
-    const chatMessages = char.chats[getChatPage(char)].message
-    const cutoffIndex = getManualSummaryCutoffIndex(chatMessages)
+    const chat = char.chats[getChatPage(char)]
+    const firstIndex = manualSummaryStart(chat)
     const firstMessage = getFirstMessage()
     const messages: ManualSummaryMessage[] = []
-    if (firstMessage && cutoffIndex < -1) {
+    if (firstMessage && firstIndex < 0) {
       messages.push({
         index: -1,
         role: 'char',
@@ -69,8 +69,8 @@
         disabled: false,
       })
     }
-    chatMessages.forEach((message, index) => {
-      if (index <= cutoffIndex) return
+    chat.message.forEach((message, index) => {
+      if (index < firstIndex) return
       messages.push({
         index,
         chatMemo: message.chatId,

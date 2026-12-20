@@ -10,6 +10,8 @@ export const helpEn = {
     'Loads translation cache entries 100 at a time, newest first. Search covers the whole cache, matching both original and translated text.',
   translationDialogClearAfterConfirm:
     'Clears the translation input after the translated content has been appended to the message input.',
+  assistantProvider:
+    '- In **ChatGPT mode**, the assistant can see character, persona and preset names. The app masks prompt text and character descriptions. The assistant cannot read chat messages or summaries.\n- In **API mode**, the assistant receives all requested text without masking.\n\nBoth modes send anything you type, paste or attach without masking. Check for private information before sending.',
   translationDialog:
     'Translates the entered text. After translation, select Confirm to append the result to the chat input.',
   banCharacterset: 'Automatically regenerates the response if it contains any character from a selected character set.',
@@ -286,6 +288,8 @@ export const helpEn = {
     'Maximum number of tokens lorebook entries may occupy in one response. When the limit is exceeded, lower-priority entries are cut first.',
   assetMaxDifference:
     'Allowed difference when matching asset names. Higher values match more loosely, but may pick the wrong asset. The default is usually best.',
+  assistantEnabled:
+    'Adds a button to the chat input menu for talking with Theseus, the character and settings assistant.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',

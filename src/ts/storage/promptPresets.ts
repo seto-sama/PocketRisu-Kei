@@ -172,7 +172,7 @@ export const presetTemplate = {
   thinkingTokens: null,
   verbosity: 1,
 } satisfies botPreset
-const promptPresetFieldPairs = presetSettingKeys(presetTemplate)
+export const promptPresetFieldPairs = presetSettingKeys(presetTemplate)
   .filter(key => key !== 'promptTemplate')
   .map(key => {
     if (key === 'regex') return [key, 'presetRegex'] as const

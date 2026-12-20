@@ -18,6 +18,9 @@ export interface FetchLogSummary {
   responseDurationMs?: number | null
   promptTokens?: number
   completionTokens?: number
+  cachedTokens?: number
+  cacheReadTokens?: number
+  cacheCreationTokens?: number
 }
 export interface FetchLog extends FetchLogSummary {
   body: string

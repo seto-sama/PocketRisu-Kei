@@ -159,7 +159,8 @@ function createServerImageActions(options) {
       const model = config.settings.NAIImgModel
       const resolved = resolveNAIReferencePresets(
         imageReferencePresets,
-        getEnabledNAIReferencePresetIds(settings.imageReferencePresetIds, chat?.imageReferencePresetIds),
+        payload.referencePresetIds ??
+          getEnabledNAIReferencePresetIds(settings.imageReferencePresetIds, chat?.imageReferencePresetIds),
         model,
       )
       const referenceVersion = getNAIPreciseReferenceVersion(model)

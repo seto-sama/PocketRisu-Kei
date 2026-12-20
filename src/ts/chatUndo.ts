@@ -42,7 +42,7 @@ function showChat(target: ChatWorkingCopyTarget) {
   changeChatTo(target.chatId)
 }
 
-export function deleteMessages(character: character, chat: Chat, index: number, count = 1): void {
+export function deleteMessages(character: character, chat: Chat, index: number, count = 1) {
   const target = { characterId: character.chaId, chatId: chat.id }
   findChat(target)
   const messages = cloneChatValue(chat.message.slice(index, index + count))
@@ -50,23 +50,34 @@ export function deleteMessages(character: character, chat: Chat, index: number, 
   const after = chat.message[index + messages.length]?.chatId
   markChatWorkingCopyDirty(target.characterId, target.chatId)
   chat.message.splice(index, messages.length)
-  recordUndo(
+  function restore(chat: Chat) {
+    const existing = new Set(chat.message.map(message => message.chatId))
+    const removed = messages.filter(message => !existing.has(message.chatId))
+    if (!removed.length) return false
+    const nextIndex = chat.message.findIndex(message => message.chatId === after)
+    const previousIndex = chat.message.findIndex(message => message.chatId === before)
+    const position =
+      nextIndex >= 0 ? nextIndex : previousIndex >= 0 ? previousIndex + 1 : Math.min(index, chat.message.length)
+    markChatWorkingCopyDirty(target.characterId, target.chatId)
+    chat.message.splice(position, 0, ...cloneChatValue(removed))
+    return true
+  }
+  const forget = recordUndo(
     async () => {
       const { chat } = await loadChat(target)
-      const existing = new Set(chat.message.map(message => message.chatId))
-      const removed = cloneChatValue(messages.filter(message => !existing.has(message.chatId)))
-      const nextIndex = chat.message.findIndex(message => message.chatId === after)
-      const previousIndex = chat.message.findIndex(message => message.chatId === before)
-      const position =
-        nextIndex >= 0 ? nextIndex : previousIndex >= 0 ? previousIndex + 1 : Math.min(index, chat.message.length)
-      markChatWorkingCopyDirty(target.characterId, target.chatId)
-      chat.message.splice(position, 0, ...removed)
+      restore(chat)
       await requestImmediateSave({ chatTargets: [target], requireSuccess: true })
       showChat(target)
     },
     messages.length === 1 ? language.messageDeleted : language.messagesDeleted.replace('{}', String(messages.length)),
   )
   void requestImmediateSave({ chatTargets: [target] })
+  return () => {
+    if (!restore(chat)) return false
+    forget()
+    void requestImmediateSave({ chatTargets: [target] })
+    return true
+  }
 }
 
 export async function deleteChat(characterId: string, chatId: string): Promise<void> {

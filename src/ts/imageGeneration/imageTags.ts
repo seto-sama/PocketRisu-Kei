@@ -88,7 +88,7 @@ function getImageTagDetail(tag: ImageTag): string {
   return tag.count ? `${label} · ${tag.count.toLocaleString()}` : label
 }
 
-async function fetchImageTags(query: string, signal: AbortSignal): Promise<ImageTag[]> {
+export async function fetchImageTags(query: string, signal: AbortSignal): Promise<ImageTag[]> {
   const auth = await forageStorage.createAuth()
   signal.throwIfAborted()
   const params = new URLSearchParams({ q: query })

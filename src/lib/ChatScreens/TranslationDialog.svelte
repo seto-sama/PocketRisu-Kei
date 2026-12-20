@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CheckIcon, CopyIcon, LanguagesIcon, LoaderCircleIcon, RefreshCwIcon } from '@lucide/svelte'
-  import { onDestroy, onMount, tick } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { language } from 'src/lang'
   import Button from '../UI/components/Button.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
@@ -18,13 +18,17 @@
   interface TranslationDraft {
     input: string
   }
-  const draftStore = createBrowserDraftStore<TranslationDraft>(DRAFT_STORAGE_KEY)
 
   interface Props {
     open?: boolean
+    initialText?: string
     onConfirm?: (translation: string) => void | Promise<void>
   }
-  let { open = $bindable(false), onConfirm = () => {} }: Props = $props()
+  let { open = $bindable(false), initialText, onConfirm = () => {} }: Props = $props()
+  // A range opened from chat must neither load nor overwrite the composer translator's draft.
+  const draftStore = untrack(() =>
+    initialText === undefined ? createBrowserDraftStore<TranslationDraft>(DRAFT_STORAGE_KEY) : null,
+  )
   let input = $state('')
   let output = $state('')
   let translating = $state(false)
@@ -32,8 +36,8 @@
   let modelPickerOpen = $state(false)
   let controller: AbortController | null = null
   onMount(() => {
-    const cached = draftStore.load()
-    if (typeof cached?.input === 'string') input = cached.input
+    const text = initialText ?? draftStore?.load()?.input
+    if (typeof text === 'string') input = text
   })
 
   async function translateInput() {
@@ -44,7 +48,7 @@
     if (!DBState.db.translator || !input.trim() || !preset || translating) return
     translating = true
     output = ''
-    void draftStore.flush({ input })
+    void draftStore?.flush({ input })
     const abortController = new AbortController()
     controller = abortController
     try {
@@ -79,11 +83,11 @@
     await onConfirm(translation)
     if (DBState.db.translationDialogClearAfterConfirm) {
       input = ''
-      await draftStore.flush({ input: '' })
+      await draftStore?.flush({ input: '' })
     }
   }
   onDestroy(() => {
-    void draftStore.flush({ input })
+    void draftStore?.flush({ input })
     controller?.abort()
   })
 </script>
@@ -123,19 +127,21 @@
             blankable
           />
         </div>
-        <div class="flex min-h-8 items-center justify-between gap-3">
-          <span class="min-w-0 text-sm text-maintext">
-            {language.translationDialogClearAfterConfirm}<Help
-              key="translationDialogClearAfterConfirm"
-              name={language.translationDialogClearAfterConfirm}
+        {#if draftStore}
+          <div class="flex min-h-8 items-center justify-between gap-3">
+            <span class="min-w-0 text-sm text-maintext">
+              {language.translationDialogClearAfterConfirm}<Help
+                key="translationDialogClearAfterConfirm"
+                name={language.translationDialogClearAfterConfirm}
+              />
+            </span>
+            <Switch
+              className="shrink-0"
+              bind:checked={DBState.db.translationDialogClearAfterConfirm}
+              ariaLabel={language.translationDialogClearAfterConfirm}
             />
-          </span>
-          <Switch
-            className="shrink-0"
-            bind:checked={DBState.db.translationDialogClearAfterConfirm}
-            ariaLabel={language.translationDialogClearAfterConfirm}
-          />
-        </div>
+          </div>
+        {/if}
       </div>
       <div class="mt-2 border-t border-darkborderc pt-3">
         <Textarea
@@ -144,7 +150,7 @@
           commitMode="input"
           onInput={() => {
             output = ''
-            draftStore.schedule({ input })
+            draftStore?.schedule({ input })
           }}
           placeholder={language.translationInputPlaceholder}
           contentClassName="placeholder:text-subtext"
@@ -203,7 +209,7 @@
     >
       {#if output && !translating}
         <CheckIcon />
-        {language.confirm}
+        {draftStore ? language.confirm : language.close}
       {:else}
         <LanguagesIcon />
         {translating ? language.loading : language.translate}

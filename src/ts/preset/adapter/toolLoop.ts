@@ -1,9 +1,16 @@
-import type { AdapterChatMessage, AdapterChatResponse, AdapterReasoningPart, AdapterToolCall } from './types'
+import type {
+  AdapterChatMessage,
+  AdapterChatResponse,
+  AdapterImagePart,
+  AdapterReasoningPart,
+  AdapterToolCall,
+} from './types'
 
 // Persisted markers let tool calls round-trip on the next request.
 export interface ToolStepResult {
   text: string
   encoded?: string
+  images?: AdapterImagePart[]
 }
 export interface ToolLoopDeps {
   send: (messages: AdapterChatMessage[]) => Promise<AdapterChatResponse>
@@ -14,6 +21,8 @@ export interface ToolLoopDeps {
   formatReasoning?: (reasoning?: AdapterReasoningPart[]) => string
   // Check each call so cancellation stops later write-side tools in a parallel batch.
   abortSignal?: AbortSignal
+  // Tool rounds cannot stream, so callers see the text so far after each round instead.
+  onStep?: (text: string) => void
 }
 
 export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopDeps): Promise<string> {
@@ -32,7 +41,10 @@ export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopD
     }
     const head = deps.formatReasoning?.(response.reasoning) ?? ''
     const segment = head + (response.text ?? '')
-    if (segment.length > 0) parts.push(segment)
+    if (segment.length > 0) {
+      parts.push(segment)
+      deps.onStep?.(joinParts(parts))
+    }
     const calls = response.toolCalls ?? []
     if (calls.length === 0) break
     if (step >= deps.maxSteps) {
@@ -48,6 +60,7 @@ export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopD
       reasoning: response.reasoning,
       providerEcho: response.providerEcho,
     })
+    const images: AdapterImagePart[] = []
     for (const call of calls) {
       // Return partial output so outer retries cannot replay tools already run.
       if (deps.abortSignal?.aborted) {
@@ -66,7 +79,10 @@ export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopD
       }
       convo.push({ role: 'tool', content: result.text, toolCallId: call.id, name: call.name })
       if (result.encoded) parts.push(result.encoded.trim())
+      if (result.images) images.push(...result.images)
     }
+    // Not every provider accepts images inside a tool result, but all accept them from the user.
+    if (images.length > 0) convo.push({ role: 'user', content: 'Images returned by the tool calls above.', images })
   }
   return joinParts(parts)
 }

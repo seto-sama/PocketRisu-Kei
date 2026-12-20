@@ -195,5 +195,15 @@ describe('server image actions', () => {
         prepared.delete()
       }
     }
+
+    // Presets chosen for one image replace the enabled ones.
+    await executeServerImageAction({
+      workflow: { workflowId: 'workflow-2', characterId: 'character-1', roomId: 'room-1' },
+      action: { actionId: 'image', payload: { prompt: 'portrait', referencePresetIds: ['chat'] } },
+    })
+    expect(generate.mock.calls[1][0].references.preciseReferences).toMatchObject([
+      { config: { type: 'style' } },
+      { config: { type: 'character&style' } },
+    ])
   })
 })
