@@ -189,6 +189,9 @@ function enrichRequestLogs(logs, getUsageByJobIds) {
       model: usage?.model ?? log.model ?? undefined,
       promptTokens: usage?.promptTokens ?? undefined,
       completionTokens: usage?.completionTokens ?? undefined,
+      cachedTokens: usage?.cachedTokens ?? undefined,
+      cacheReadTokens: usage?.cacheReadTokens ?? undefined,
+      cacheCreationTokens: usage?.cacheCreationTokens ?? undefined,
     }
   })
 }

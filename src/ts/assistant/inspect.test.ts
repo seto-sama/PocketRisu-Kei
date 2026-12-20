@@ -1,0 +1,747 @@
+import { expect, it, vi } from 'vitest'
+import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
+import { resolveChatVar } from '../parser/chatVarCore'
+import { emptyModelBinding } from '../preset/types'
+import { MaskSession } from './structureMask'
+import { assetPath } from './fields'
+import { createInspector } from './inspect'
+import type { MessageTranslations, Proposal, SettingField } from './types'
+import type { character, Chat, Database } from '../storage/database.svelte'
+
+function setup(session: MaskSession | null = null, history = false, question = '') {
+  const card = {
+    desc: 'hidden prose {{getvar::hiddenKey}}',
+    customscript: [{ type: 'editinput', out: '{{getvar::hiddenKey}}' }],
+    globalLore: [{ content: 'hidden lore', alwaysActive: true }],
+    additionalAssets: [['hiddenKey', 'assets/sample.png', 'png']],
+    modules: ['active'],
+    alternateGreetings: [],
+  } as character
+  const chat = {
+    localLore: [{ content: 'hidden local' }],
+    bindedBotPreset: 'bound',
+    message: [{ chatId: 'first', role: 'char', data: 'hidden history' }],
+  } as Chat
+  const db = {
+    requestRetrys: 1,
+    useStreaming: true,
+    voyageApiKey: 'excluded',
+    modules: [
+      {
+        id: 'active',
+        trigger: [{ type: 'start', conditions: [], effect: [{ type: 'triggerlua', code: 'local hiddenKey = 2' }] }],
+      },
+      { id: 'inactive', trigger: [{ effect: [{ type: 'triggerlua', code: 'return 99' }] }] },
+    ],
+    botPresets: [
+      {
+        id: 'bound',
+        promptTemplate: [
+          { type: 'chat', rangeStart: 2, rangeEnd: 'end' },
+          { type: 'plain', text: 'hidden preset' },
+        ],
+      },
+    ],
+  } as unknown as Database
+  const bookmarks: BookmarkCatalogEntry[] = []
+  const proposals: Proposal[] = []
+  const edit = vi.fn()
+  const remove = vi.fn()
+  const translations = {
+    get: vi.fn<MessageTranslations['get']>(),
+    set: vi.fn<MessageTranslations['set']>(async () => true),
+    link: vi.fn<MessageTranslations['link']>(async () => undefined),
+  }
+  const dirty = vi.fn()
+  // Stands in for a settings row; the real rows come from the settings screens.
+  const retries = { id: 'retries' }
+  const settings = (): SettingField[] => [
+    {
+      id: retries.id,
+      info: { label: 'Retries' },
+      owner: retries,
+      value: db.requestRetrys,
+      range: [0, 20],
+      set: value => (db.requestRetrys = value as number),
+    },
+  ]
+  const tool = createInspector(
+    session,
+    () => ({
+      db,
+      card,
+      chat,
+      bookmarks,
+      activatePrompt: id => (db.activePromptPresetId = id),
+      toggleTemplate: () => card.customModuleToggle,
+      history: history ? { edit, remove, translations } : undefined,
+      settings,
+      assetExists: name => name === 'present',
+    }),
+    vi.fn(),
+    proposals,
+    dirty,
+    question,
+  )
+  const read = (section: string, offset = 0) => JSON.parse(JSON.parse(tool('read_structure', { section, offset })).data)
+  const change = (target: string, value: string) => tool('propose_edit', { target, value })
+  return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change }
+}
+
+it('only exposes masked fields and preserves cross-section references in Codex', () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { read, change, proposals, card, tool } = setup(session, true)
+  const profile = read('profile').values['profile.desc']
+  const key = session.value('hiddenKey')
+  expect(profile).toContain(`{{getvar::${key}}}`)
+  expect(read('cbs').values['cbs.card.0.out']).toContain(key)
+  expect(Object.values(read('lua').values)).toEqual([`local ${key} = 2`])
+  expect(read('lorebook').values).toHaveProperty(['lorebook.local.0.content'])
+  expect(read('prompt').info[0].range).toEqual([2, 'end'])
+  for (const section of ['profile', 'cbs', 'lua', 'lorebook', 'prompt']) {
+    expect(JSON.stringify(read(section))).not.toContain('hidden')
+  }
+  expect(() => read('history')).toThrow()
+  const matches = JSON.parse(tool('search_structure', { query: '⟦' })).matches
+  expect(matches.some(hit => hit.key.startsWith('history.'))).toBe(false)
+  expect(() => change('history.0.data', 'new')).toThrow()
+  expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
+  expect(() => change('profile.desc', '⟦V999⟧')).toThrow()
+  change('profile.desc', profile + '!')
+  expect(proposals[0].after).toBe(card.desc + '!')
+})
+
+it('shows names in their own fields without revealing the same words in masked content', () => {
+  const { read, db, chat, card, change, tool } = setup(new MaskSession())
+  card.name = 'Orchid'
+  card.nickname = 'Iris'
+  card.desc = chat.name = 'Orchid'
+  card.chats = [chat]
+  Object.assign(db, {
+    selectedPersona: 0,
+    username: 'Juniper',
+    personaPrompt: 'Orchid',
+    personas: [{ name: 'old' }, { name: 'Cedar', personaPrompt: 'Orchid' }],
+    translatorPresets: [{ name: 'Bilingual', prompt: 'private' }],
+    ttsPresets: [{ name: 'Narrator', settings: { elevenLabsKey: 'private' } }],
+  })
+  db.botPresets[0].name = 'Dialogue'
+  db.botPresets[0].promptTemplate[1].name = 'Opening'
+  expect(read('profile').values).toMatchObject({ 'profile.name': 'Orchid', 'profile.nickname': 'Iris' })
+  expect(read('persona').values).toMatchObject({ 'persona.0.name': 'Juniper', 'persona.1.name': 'Cedar' })
+  const prompt = read('prompt')
+  expect(prompt.values['prompt.name']).toBe('Dialogue')
+  expect(JSON.stringify(prompt)).not.toMatch(/Opening|hidden/)
+  expect(read('presets').values).toEqual({
+    'presets.prompt.0.name': 'Dialogue',
+    'presets.translation.0.name': 'Bilingual',
+    'presets.tts.0.name': 'Narrator',
+  })
+  expect(() => change('presets.tts.0.name', 'Edited')).toThrow(/read-only/)
+  expect(JSON.stringify(read('rooms'))).not.toContain('Orchid')
+  const search = (query: string) => JSON.parse(tool('search_structure', { query })).matches.map(hit => hit.key)
+  expect(search('Orchid')).toEqual(['profile.name'])
+  expect(search('Bilingual')).toEqual(['presets.translation.0.name'])
+  expect(search('private')).toEqual([])
+  expect(search('Opening')).toEqual([])
+  db.activePromptPresetId = 'bound'
+  db.promptTemplate = [{ type: 'chatML', name: 'Live block', text: 'private' }]
+  chat.bindedBotPreset = ''
+  const active = read('prompt')
+  expect(active.values['prompt.name']).toBe('Dialogue')
+  expect(JSON.stringify(active)).not.toMatch(/Live block|private/)
+})
+
+it('keeps message numbers and bookmark positions available without granting access to chat text', () => {
+  for (const session of [null, new MaskSession()]) {
+    const { read, change, db, card, chat, tool, bookmarks } = setup(session, !session, 'find hidden title')
+    chat.id = 'room'
+    card.chaId = 'card'
+    card.chats = [chat]
+    chat.message.push({ role: 'user', data: 'hidden words' })
+    db.bookmarkTags = [{ id: 't', name: 'hidden tag' }]
+    const mark = {
+      characterId: 'card',
+      chatId: 'room',
+      messageId: 'first',
+      tagIds: ['t'],
+      name: 'hidden title',
+      customName: 'hidden title',
+      preview: 'hidden preview',
+      sortOrder: 0,
+    }
+    bookmarks.push(
+      mark,
+      { ...mark, characterId: 'other', name: 'outside' },
+      { ...mark, chatId: 'other', name: 'outside' },
+    )
+    expect(read('rooms').info[0]).toMatchObject({ current: true, messages: 2 })
+    expect(read('message_index')).toEqual({
+      info: [
+        { prefix: 'history.1', index: 1, role: 'user' },
+        { prefix: 'history.0', index: 0, role: 'char' },
+      ],
+      values: {},
+    })
+    const result = read('bookmarks')
+    expect(result.info).toMatchObject([{ prefix: 'bookmarks.0', index: 0, historyOffset: 1 }])
+    expect(result.values['bookmarks.0.name']).toBe(session ? session.value(mark.name) : mark.name)
+    expect(() => change('bookmarks.0.tags', 'x')).toThrow(/read-only/)
+    expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
+    const matches = JSON.parse(tool('search_structure', { query: 'hidden tag' })).matches
+    if (session) {
+      expect(JSON.stringify(result)).not.toContain('hidden')
+      expect(result.info[0].mentionedAt).toBe(5)
+      expect(matches).toEqual([])
+      bookmarks[0] = { ...mark, customName: null, name: '2345', preview: '2345' }
+      expect(JSON.stringify(read('bookmarks'))).not.toContain('2345')
+    } else {
+      expect(matches[0].key).toBe('bookmarks.0.tags')
+      expect(read('history', result.info[0].historyOffset).values['history.0.data']).toBe('hidden history')
+    }
+  }
+})
+
+it('reviews room and global bindings by name, validates choices by id and keeps auxiliary slots independent', async () => {
+  const { read, change, chat, db, proposals, dirty } = setup(new MaskSession())
+  Object.assign(db, {
+    modelPresets: [
+      { id: 'one', name: 'Alpha' },
+      { id: 'two', name: 'Beta', userValues: { key: 'secret' } },
+    ],
+    personas: [{ id: 'p', name: 'Gamma' }],
+    defaultModelBinding: { ...emptyModelBinding(), main: 'one' },
+  })
+  db.botPresets[0].name = 'Original'
+  db.modules[0].name = 'private module'
+  const view = read('bindings')
+  expect(Object.fromEntries(view.info.map(item => [item.prefix, item.name]))).toMatchObject({
+    'model.0': 'Alpha',
+    'model.1': 'Beta',
+    'persona.0': 'Gamma',
+    'prompt.0': 'Original',
+  })
+  expect(JSON.stringify(view)).not.toMatch(/private module|secret|"one"|"two"/)
+  expect(view.values).toMatchObject({ 'bindings.chat.main': 'model.0', 'bindings.chat.prompt': 'prompt.0' })
+  expect(() => change('bindings.chat.main', 'two')).toThrow()
+  expect(() => change('bindings.chat.main', 'persona.0')).toThrow()
+  change('bindings.chat.main', 'model.1')
+  change('bindings.chat.separateAux', 'true')
+  change('bindings.chat.translate', 'model.0')
+  change('bindings.chat.persona', 'persona.0')
+  change('bindings.chat.prompt', '')
+  change('bindings.default.sub', 'model.1')
+  expect(chat.modelBinding).toBeUndefined()
+  expect(proposals[0].after).toContain('Beta')
+  db.modelPresets.reverse()
+  chat.isStreaming = true
+  expect(await proposals[0].apply()).toBeNull()
+  chat.isStreaming = false
+  const undo = await Promise.all(proposals.map(p => p.apply()))
+  expect(chat).toMatchObject({
+    bindedPersona: 'p',
+    bindedBotPreset: '',
+    modelBinding: { main: 'two', separateAux: true, aux: { translate: 'one' } },
+  })
+  expect(db.defaultModelBinding).toEqual({ ...emptyModelBinding(), main: 'one', sub: 'two' })
+  expect(dirty).toHaveBeenCalledTimes(5)
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(chat.bindedBotPreset).toBe('bound')
+  expect(chat.modelBinding).toBeUndefined()
+  db.modelPresets.shift()
+  expect(await proposals[0].apply()).toBeNull()
+  db.showModelInSidebar = false
+  db.showPersonaInSidebar = false
+  expect(read('bindings').values).not.toHaveProperty(['bindings.chat.main'])
+  expect(await proposals[3].apply()).toBeNull()
+})
+
+it('keeps prompt activation, module scope and live and pinned toggles reversible', async () => {
+  const { db, chat, card, read, change, proposals } = setup(new MaskSession())
+  Object.assign(db, { modelPresets: [], personas: [], globalChatVariables: { toggle_speed: '0' } })
+  chat.bindedBotPreset = ''
+  db.activePromptPresetId = 'other'
+  card.customModuleToggle = 'speed=hidden label=select=slow,fast'
+  chat.savedToggleValues = { toggle_speed: '1' }
+  read('bindings')
+  change('bindings.chat.prompt', 'prompt.0')
+  change('bindings.module.0.scope', 'chat')
+  const toggles = read('toggles')
+  expect(JSON.stringify(toggles)).not.toMatch(/hidden|slow|fast/)
+  expect(toggles.values).toEqual({ 'toggles.0.live': '0', 'toggles.0.saved': '1' })
+  expect(() => change('toggles.0.saved', '2')).toThrow()
+  change('toggles.0.live', '1')
+  const undo = await Promise.all(proposals.map(p => p.apply()))
+  expect(db.activePromptPresetId).toBe('bound')
+  expect(card.modules).toEqual([])
+  expect(chat.modules).toEqual(['active'])
+  expect(db.globalChatVariables.toggle_speed).toBe('1')
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(db.activePromptPresetId).toBe('other')
+  expect(card.modules).toEqual(['active'])
+  expect(db.globalChatVariables.toggle_speed).toBe('0')
+  expect(chat.savedToggleValues.toggle_speed).toBe('1')
+})
+
+it('installs a reviewed module without accepting privileges or external endpoints', async () => {
+  const { db, chat, tool, proposals } = setup()
+  const add = (regex: object[]) =>
+    tool('propose_add', {
+      kind: 'module',
+      value: JSON.stringify({
+        name: 'Demo',
+        lua: 'return 1',
+        lorebook: [{ content: 'Notes' }],
+        regex,
+        enableInChat: true,
+        lowLevelAccess: true,
+        mcp: { url: 'ignored' },
+      }),
+    })
+  expect(() => add([{ type: 'unknown' }])).toThrow()
+  add([{ type: 'editdisplay', flag: 'gi' }])
+  expect(db.modules).toHaveLength(2)
+  expect(chat.modules).toBeUndefined()
+  await proposals[0].apply()
+  const module = db.modules.at(-1)
+  expect(module).toMatchObject({
+    name: 'Demo',
+    trigger: [{ effect: [{ type: 'triggerlua' }] }],
+    regex: [{ ableFlag: true }],
+    lorebook: [{ content: 'Notes' }],
+  })
+  expect(module.lowLevelAccess).toBeFalsy()
+  expect(module.mcp).toBeUndefined()
+  expect(chat.modules).toEqual([module.id])
+})
+
+it('maps summary references to message numbers and keeps summaries out of masked searches', async () => {
+  for (const session of [null, new MaskSession()]) {
+    const { chat, read, change, tool, proposals } = setup(session, true)
+    const summary = { text: 'private recap', chatMemos: ['first'], isImportant: false }
+    chat.hypaV3Data = { summaries: [summary] }
+    if (session) {
+      expect(() => read('memory')).toThrow()
+      expect(JSON.parse(tool('search_structure', { query: 'recap' })).matches).toEqual([])
+      const transfer = () =>
+        tool('propose_add', {
+          kind: 'chat',
+          value: JSON.stringify({ name: 'Next', copyState: true, summaryIndexes: [0] }),
+        })
+      expect(transfer).toThrow(/memory_index/)
+      expect(read('memory_index')).toEqual({ info: [{ prefix: 'memory.0', messages: [0] }], values: {} })
+      expect(transfer()).not.toContain('private')
+      expect(proposals[0].after).not.toContain('private')
+      summary.text = 'updated'
+      expect(transfer).toThrow(/memory_index/)
+    } else {
+      expect(read('memory').info[0].messages).toEqual([0])
+      change('memory.0.isImportant', 'true')
+      await proposals[0].apply()
+      expect(summary.isImportant).toBe(true)
+    }
+  }
+})
+
+it('only edits reviewed, unchanged fields', async () => {
+  const { read, change, db, card, proposals } = setup()
+  expect(() => read('history')).toThrow()
+  expect(() => change('profile.desc', 'x')).toThrow()
+  expect(read('profile').values['profile.desc']).toBe(card.desc)
+  expect(read('settings').values).toEqual({ 'settings.retries': 1 })
+  expect(() => change('settings.voyageApiKey', 'x')).toThrow()
+  expect(() => change('settings.retries', '-2')).toThrow()
+  change('settings.retries', '2')
+  expect(db.requestRetrys).toBe(1)
+  const undo = await proposals[0].apply()
+  expect(db.requestRetrys).toBe(2)
+  change('profile.desc', 'new')
+  card.desc = 'manual'
+  expect(await proposals[1].apply()).toBeNull()
+  expect(card.desc).toBe('manual')
+  // Undo restores only while the value is still the one it set.
+  db.requestRetrys = 3
+  expect(await undo()).toBe(false)
+  db.requestRetrys = 2
+  expect(await undo()).toBe(true)
+  expect(db.requestRetrys).toBe(1)
+})
+
+it('refuses to link a translation after the active swipe changes', async () => {
+  const { read, change, chat, translations, proposals } = setup(null, true)
+  translations.get.mockReturnValue({ key: 'source', text: 'old translation' })
+  expect(read('history').values['history.0.translation']).toBe('old translation')
+  change('history.0.data', 'revised')
+  change('history.0.translation', 'new translation')
+  chat.message[0].swipes = [chat.message[0].data, 'alternate']
+  chat.message[0].swipeId = 1
+  chat.message[0].data = 'alternate'
+  expect(await proposals[0].apply()).toBeNull()
+  expect(translations.link).not.toHaveBeenCalled()
+})
+
+it('checks the whole message for changes before deleting and follows shifted messages for patches', async () => {
+  const { read, tool, proposals, chat, edit, remove, card } = setup(null, true)
+  const first = chat.message[0]
+  first.swipes = [first.data, 'another']
+  first.swipeId = 0
+  const second = { chatId: 'second', role: 'user', data: 'later' } as const
+  chat.message.push(second)
+  expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
+  read('history')
+  tool('propose_remove', { target: 'history.0' })
+  tool('propose_patch', { target: 'history.1.data', edits: [{ find: 'later', replace: 'updated' }] })
+  expect(proposals[0]).toMatchObject({ kind: 'remove', before: first.data, after: '', swipeCount: 2 })
+  expect(edit).not.toHaveBeenCalled()
+  chat.isStreaming = true
+  expect(await proposals[0].apply()).toBeNull()
+  expect(await proposals[1].apply()).toBeNull()
+  chat.isStreaming = false
+  first.swipes[1] = 'manual'
+  expect(await proposals[0].apply()).toBeNull()
+  expect(remove).not.toHaveBeenCalled()
+  first.swipes[1] = 'another'
+  const restore = vi.fn(() => true)
+  remove.mockImplementationOnce(() => {
+    chat.message.shift()
+    return restore
+  })
+  const undo = await proposals[0].apply()
+  expect(remove).toHaveBeenCalledWith(card, chat, 0)
+  await proposals[1].apply()
+  expect(edit).toHaveBeenCalledWith(card, chat, second, 'updated')
+  chat.isStreaming = true
+  expect(await undo()).toBe(false)
+  expect(restore).not.toHaveBeenCalled()
+  chat.isStreaming = false
+  expect(await undo()).toBe(true)
+})
+
+it('reads and searches generated image references without making them editable', () => {
+  const { read, tool, change, chat } = setup(null, true)
+  chat.message = [
+    {
+      role: 'char',
+      kind: 'imageGeneration',
+      data: '{{inlayed::frame-b}}',
+      swipes: ['{{inlayed::frame-a}}', '{{inlayed::frame-b}}'],
+      swipeId: 1,
+    },
+  ]
+  const key = 'history.0.inlayIds'
+  expect(read('history').values).toEqual({ [key]: 'frame-b\nframe-a' })
+  expect(JSON.parse(tool('search_structure', { query: 'frame-a' })).matches).toMatchObject([{ key, text: 'frame-a' }])
+  expect(() => change(key, '')).toThrow(/read-only/)
+  expect(() => change('history.0.data', '')).toThrow()
+})
+
+it('reports partial search results when older messages require paging', () => {
+  const { read, tool, chat } = setup(null, true)
+  chat.message[0] = { role: 'char', kind: 'imageGeneration', data: '{{inlayed::frame-c}}' }
+  for (let n = 0; n < 200; n++) chat.message.push({ role: 'user', data: String(n) })
+  expect(JSON.parse(tool('search_structure', { query: 'frame-c' }))).toEqual({ matches: [], complete: false })
+  expect(read('history', 200).values['history.0.inlayIds']).toBe('frame-c')
+})
+
+it('keeps asset names masked in Codex and allows renaming only card assets', async () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { read, card, chat, db, proposals, tool, change } = setup(session)
+  card.image = 'assets/icon.png'
+  db.modules[0].assets = [['shared', 'assets/shared.png', 'png']]
+  const assets = read('assets')
+  const asset = assets.info[1]
+  expect(asset).toEqual({ prefix: 'assets.card.0', name: session.value('hiddenKey'), ext: 'png' })
+  expect(assets.values).toEqual({ 'assets.card.0.name': asset.name })
+  expect(JSON.stringify(assets)).not.toContain('assets/')
+  expect(read('profile').values['profile.desc']).toContain(asset.name)
+  const context = { db, card, chat }
+  expect(assetPath(context, 'assets.card.0')).toBe('assets/sample.png')
+  expect(() => assetPath(context, 'assets/sample.png')).toThrow()
+  for (const target of ['assets.module.0', 'assets.icon']) {
+    expect(() => tool('propose_remove', { target })).toThrow()
+    expect(() => change(target + '.name', 'other')).toThrow()
+  }
+  expect(() => tool('propose_add', { kind: 'asset', value: '{}' })).toThrow()
+  expect(() => change('assets.card.0.name', ' ')).toThrow()
+  change('assets.card.0.name', asset.name + '_alt')
+  expect(card.additionalAssets[0][0]).toBe('hiddenKey')
+  const undo = await proposals[0].apply()
+  expect(card.additionalAssets[0]).toEqual(['hiddenKey_alt', 'assets/sample.png', 'png'])
+  expect(await undo()).toBe(true)
+  expect(card.additionalAssets[0][0]).toBe('hiddenKey')
+})
+
+it('restores a removed asset and its prompt exclusion while other asset edits follow their targets', async () => {
+  const { read, card, proposals, tool, change } = setup()
+  card.additionalAssets.push(['second', 'assets/b.png', 'png'])
+  card.prebuiltAssetExclude = ['assets/sample.png', 'assets/b.png']
+  const original = structuredClone(card.additionalAssets)
+  read('assets')
+  tool('propose_remove', { target: 'assets.card.0' })
+  change('assets.card.1.name', 'other')
+  expect(proposals[0].before).toBe('hiddenKey')
+  expect(card.additionalAssets).toEqual(original)
+  const restore = await proposals[0].apply()
+  const undoRename = await proposals[1].apply()
+  expect(card.additionalAssets).toEqual([['other', 'assets/b.png', 'png']])
+  expect(card.prebuiltAssetExclude).toEqual(['assets/b.png'])
+  expect(await restore()).toBe(true)
+  expect(await undoRename()).toBe(true)
+  expect(card.additionalAssets).toEqual(original)
+  expect(card.prebuiltAssetExclude).toEqual(['assets/sample.png', 'assets/b.png'])
+  card.additionalAssets[0][0] = 'manual'
+  expect(await proposals[0].apply()).toBeNull()
+  card.additionalAssets[1] = ['second', 'assets/new.png', 'png']
+  expect(await proposals[1].apply()).toBeNull()
+})
+
+it('adds and removes only listed card or local items after review, restoring placeholders', async () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { read, tool, card, chat, dirty, proposals } = setup(session)
+  const key = session.value('hiddenKey')
+  const add = (kind: string, value: object) => tool('propose_add', { kind, value: JSON.stringify(value) })
+  expect(() => tool('propose_remove', { target: 'cbs.card.0' })).toThrow()
+  expect(() => add('regex', { in: 'a', out: '⟦V999⟧', type: 'editinput' })).toThrow()
+  // These names are shown to Codex, so a placeholder would reveal what it hides.
+  for (const kind of ['persona', 'character']) expect(() => add(kind, { name: key })).toThrow(/placeholders/)
+  read('lorebook')
+  read('cbs')
+  add('local_lorebook', { comment: 'note', content: `{{getvar::${key}}}` })
+  tool('propose_remove', { target: 'cbs.card.0' })
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  expect(card.globalLore).toHaveLength(1)
+  // An entry edited after its removal was reviewed is kept.
+  card.globalLore[0].content = 'edited by hand'
+  expect(await proposals[2].apply()).toBeNull()
+  card.globalLore[0].content = 'hidden lore'
+  const undo = await Promise.all(proposals.map(p => p.apply()))
+  expect(undo.every(Boolean)).toBe(true)
+  expect(chat.localLore[1]).toMatchObject({ content: '{{getvar::hiddenKey}}', mode: 'normal' })
+  expect(dirty).toHaveBeenCalledOnce()
+  expect([card.globalLore, card.customscript]).toEqual([[], []])
+  expect(await proposals[2].apply()).toBeNull()
+  // Undoing in reverse order puts every item back where it was.
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(card.globalLore).toHaveLength(1)
+  expect(card.customscript).toHaveLength(1)
+  expect(chat.localLore).toHaveLength(1)
+})
+
+it('removes several greetings in any order, refusing when a shifted one is ambiguous', async () => {
+  const { read, tool, card, proposals } = setup()
+  card.alternateGreetings = ['one', 'two', 'three']
+  read('profile')
+  for (const n of [0, 1]) tool('propose_remove', { target: 'profile.alternateGreetings.' + n })
+  const undo = []
+  for (const proposal of proposals) undo.push(await proposal.apply())
+  expect(card.alternateGreetings).toEqual(['three'])
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(card.alternateGreetings).toEqual(['one', 'two', 'three'])
+  card.alternateGreetings = ['two', 'x', 'two']
+  expect(await proposals[1].apply()).toBeNull()
+  // An identical neighbour is not the reviewed one, even once it is the only one left.
+  card.alternateGreetings = ['same', 'same']
+  read('profile')
+  tool('propose_remove', { target: 'profile.alternateGreetings.1' })
+  card.alternateGreetings[1] = 'edited'
+  expect(await proposals[2].apply()).toBeNull()
+  expect(card.alternateGreetings).toEqual(['same', 'edited'])
+})
+
+it('applies and undoes edits of items that approved removals shifted', async () => {
+  const { read, tool, change, card, proposals } = setup()
+  card.alternateGreetings = ['one', 'two', 'three']
+  card.globalLore = ['a', 'b', 'c'].map(content => ({ content })) as typeof card.globalLore
+  read('profile')
+  read('lorebook')
+  tool('propose_remove', { target: 'profile.alternateGreetings.0' })
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  change('profile.alternateGreetings.1', 'TWO')
+  change('lorebook.card.1.content', 'B')
+  const state = () => [...card.alternateGreetings, ...card.globalLore.map(entry => entry.content)]
+  const undo = []
+  for (const proposal of proposals) undo.push(await proposal.apply())
+  expect(state()).toEqual(['TWO', 'three', 'B', 'c'])
+  // Undoing the removals first shifts the edited items back.
+  for (const revert of undo) expect(await revert()).toBe(true)
+  expect(state()).toEqual(['one', 'two', 'three', 'a', 'b', 'c'])
+  // Removals can be undone in any order, even when every item is gone.
+  const orders = [
+    [0, 1],
+    [1, 0],
+    [0, 1, 2],
+    [2, 0, 1],
+  ]
+  for (const order of orders) {
+    card.alternateGreetings = ['one', 'two', 'three']
+    read('profile')
+    for (const n of [...order].sort()) tool('propose_remove', { target: 'profile.alternateGreetings.' + n })
+    const undos = []
+    for (const proposal of proposals.slice(-order.length)) undos.push(await proposal.apply())
+    for (const n of order) expect(await undos[n]()).toBe(true)
+    expect(card.alternateGreetings).toEqual(['one', 'two', 'three'])
+  }
+  // After an edit duplicated a text and a removal shifted both, neither can be told apart.
+  card.alternateGreetings = ['a', 'b', 'c']
+  read('profile')
+  change('profile.alternateGreetings.1', 'c')
+  tool('propose_remove', { target: 'profile.alternateGreetings.0' })
+  const undoDuplicate = await proposals.at(-2).apply()
+  await proposals.at(-1).apply()
+  expect(await undoDuplicate()).toBe(false)
+  expect(card.alternateGreetings).toEqual(['c', 'c'])
+  // Undoing a removal can bring back a text identical to an edited one.
+  card.alternateGreetings = ['one', 'two']
+  read('profile')
+  tool('propose_remove', { target: 'profile.alternateGreetings.0' })
+  change('profile.alternateGreetings.1', 'one')
+  const [undoRemoval, undoEdit] = [await proposals.at(-2).apply(), await proposals.at(-1).apply()]
+  expect(await undoRemoval()).toBe(true)
+  expect(await undoEdit()).toBe(false)
+  expect(card.alternateGreetings).toEqual(['one', 'one'])
+  card.alternateGreetings = ['one', 'two', 'three']
+  // An edit that made two greetings identical cannot be undone on the other one.
+  read('profile')
+  change('profile.alternateGreetings.0', 'three')
+  const revert = await proposals.at(-1).apply()
+  card.alternateGreetings[0] = 'manual'
+  expect(await revert()).toBe(false)
+  expect(card.alternateGreetings).toEqual(['manual', 'two', 'three'])
+})
+
+it('keeps a persona edit on its persona when another one is selected', async () => {
+  const { read, db, change, proposals } = setup()
+  const personas = ['a', 'b'].map(id => ({ id, name: id, personaPrompt: 'same', note: '' }))
+  Object.assign(db, { username: 'a', personaPrompt: 'same', userNote: '', selectedPersona: 0, personas })
+  read('persona')
+  change('persona.0.prompt', 'edited')
+  db.selectedPersona = 1
+  await proposals[0].apply()
+  expect([db.personaPrompt, ...db.personas.map(persona => persona.personaPrompt)]).toEqual(['same', 'edited', 'same'])
+})
+
+it('edits the selected persona through its live copy and never deletes it', async () => {
+  const { read, db, chat, tool, change, proposals } = setup()
+  Object.assign(db, {
+    username: 'live name',
+    personaPrompt: 'live prompt',
+    userNote: '',
+    selectedPersona: 0,
+    personas: [
+      { id: 'a', name: 'stale', personaPrompt: 'stale', note: '' },
+      { id: 'b', name: 'bound', personaPrompt: 'bound prompt', note: '' },
+    ],
+  })
+  chat.bindedPersona = 'b'
+  const persona = read('persona')
+  expect(persona.values).toMatchObject({ 'persona.0.name': 'live name', 'persona.1.prompt': 'bound prompt' })
+  expect(persona.info).toEqual([
+    { prefix: 'persona.0', selected: true, bound: false },
+    { prefix: 'persona.1', selected: false, bound: true },
+  ])
+  expect(() => tool('propose_remove', { target: 'persona.0' })).toThrow()
+  change('persona.0.prompt', 'edited prompt')
+  await proposals[0].apply()
+  expect([db.personaPrompt, db.personas[0].personaPrompt]).toEqual(['edited prompt', 'edited prompt'])
+  // Deleting an earlier persona keeps the same one selected.
+  db.selectedPersona = 1
+  read('persona')
+  tool('propose_remove', { target: 'persona.0' })
+  const undo = await proposals[1].apply()
+  expect([db.personas.length, db.selectedPersona]).toEqual([1, 0])
+  await undo()
+  expect([db.personas[0].id, db.selectedPersona]).toEqual(['a', 1])
+})
+
+it('patches only exact, unique text in the masked field', () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { read, tool, card, proposals } = setup(session)
+  const shown = read('profile').values['profile.desc']
+  const key = session.value('hiddenKey')
+  const patch = (edits: object[]) => tool('propose_patch', { target: 'profile.desc', edits })
+  expect(() => patch([{ find: 'absent', replace: 'x' }])).toThrow(/not found/)
+  expect(() => patch([{ find: '{', replace: 'x' }])).toThrow(/not unique/)
+  patch([{ find: `{{getvar::${key}}}`, replace: `{{getvar::${key}}} ok` }])
+  expect(proposals[0].after).toBe(card.desc + ' ok')
+  expect(shown).not.toContain('hiddenKey')
+})
+
+it('edits room data only while that room is open and not replying', async () => {
+  const { read, change, chat, dirty, proposals } = setup()
+  chat.scriptstate = { mood: 'calm' }
+  expect(read('chat').info).toEqual([{ prefix: 'chat.var.0', name: 'mood' }])
+  change('chat.var.0.value', 'tense')
+  chat.isStreaming = true
+  expect(await proposals[0].apply()).toBeNull()
+  chat.isStreaming = false
+  await proposals[0].apply()
+  expect(chat.scriptstate.mood).toBe('tense')
+  expect(dirty).toHaveBeenCalledOnce()
+})
+
+it('links new variables to CBS and keeps later changes on undo', async () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { tool, read, chat, proposals } = setup(session)
+  const name = session.value('hiddenKey')
+  tool('propose_add', { kind: 'variable', value: JSON.stringify({ name, value: 2 }) })
+  const undo = await proposals[0].apply()
+  expect(resolveChatVar(chat, 'hiddenKey', () => [], '')).toBe('2')
+  expect(read('chat').info[0].name).toBe(name)
+  tool('propose_remove', { target: 'chat.var.0' })
+  const restore = await proposals[1].apply()
+  expect(await undo()).toBe(false)
+  expect(await restore()).toBe(true)
+  expect(await undo()).toBe(true)
+  expect(chat.scriptstate).toEqual({})
+})
+
+it('searches what Codex would read and lets found fields be patched', () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { tool, proposals, card } = setup(session)
+  const search = (query: string) => JSON.parse(tool('search_structure', { query })).matches
+  // Masked prose cannot be probed by its original words.
+  expect(search('hidden')).toEqual([])
+  const key = session.value('hiddenKey')
+  expect(search(`getvar::${key}`).map(match => match.key)).toEqual(
+    expect.arrayContaining(['profile.desc', 'cbs.card.0.out']),
+  )
+  tool('propose_patch', { target: 'cbs.card.0.out', edits: [{ find: '}}', replace: '}}!' }] })
+  expect(proposals[0].after).toBe(card.customscript[0].out + '!')
+})
+
+it('audits braces, regex patterns, asset names and unreachable lorebook entries', () => {
+  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const { tool, card, read } = setup(session)
+  card.desc += ' {{// a comment}} {{img::present}} {{img::absent}} {{#if 1}}'
+  card.customscript.push({
+    comment: '',
+    in: 'hidden pattern(',
+    out: '',
+    type: 'editinput',
+    ableFlag: true,
+    flag: '<order 2>gi',
+  })
+  const pattern = read('cbs').values['cbs.card.1.in']
+  card.globalLore.push({
+    key: '',
+    secondkey: '',
+    comment: '',
+    content: 'x',
+    mode: 'normal',
+    insertorder: 100,
+    alwaysActive: false,
+    selective: false,
+    folder: 'gone',
+  })
+  const findings = JSON.parse(tool('audit_card', {})).findings
+  expect(findings).toEqual(
+    expect.arrayContaining([
+      { level: 'error', key: 'profile.desc', issue: 'opens 1 CBS blocks but closes 0' },
+      { level: 'warn', key: 'profile.desc', issue: `references a missing asset ${session.value('absent')}` },
+      { level: 'error', key: 'cbs.card.1.in', issue: pattern + ' — Unterminated group' },
+      { level: 'warn', key: 'lorebook.card.1', issue: 'is in a folder that no longer exists' },
+      { level: 'warn', key: 'lorebook.card.1', issue: 'has no keys and is not always active, so it never activates' },
+    ]),
+  )
+  expect(findings).toHaveLength(5)
+})
