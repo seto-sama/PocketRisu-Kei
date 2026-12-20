@@ -2,6 +2,21 @@ import { getChatBoundPersona } from '../chatBindingState'
 import type { Chat, Database, character } from '../storage/database.svelte'
 import type { RisuModule } from './modules'
 
+export function setModuleModelBinding(db: Database, moduleId: string, presetId: string) {
+  const bindings = { ...db.moduleModelBindings }
+  if (presetId) bindings[moduleId] = presetId
+  else delete bindings[moduleId]
+  db.moduleModelBindings = bindings
+}
+
+export function setModuleScope(card: character, chat: Chat, id: string, scope: 'chat' | 'card' | 'off') {
+  for (const owner of [card, chat]) {
+    const enabled = owner === card ? scope === 'card' : scope === 'chat'
+    if (enabled && !owner.modules?.includes(id)) owner.modules = [...(owner.modules ?? []), id]
+    if (!enabled && owner.modules?.includes(id)) owner.modules = owner.modules.filter(item => item !== id)
+  }
+}
+
 export function clearCharacterModuleConnections(db: Pick<Database, 'characters'>, moduleId: string): void {
   for (const char of db.characters) {
     if (char.modules?.includes(moduleId)) char.modules = char.modules.filter(id => id !== moduleId)

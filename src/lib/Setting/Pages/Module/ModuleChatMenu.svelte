@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setModuleScope } from 'src/ts/process/moduleSelection'
   import { contextAction } from 'src/ts/gui/longtouch'
   import { WaypointsIcon } from '@lucide/svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
@@ -63,17 +64,7 @@
     const chat = currentChat()
     const character = currentCharacter()
     if (!chat || !character) return
-    chat.modules ??= []
-    character.modules ??= []
-    if (checked) {
-      if (!chat.modules.includes(moduleId)) chat.modules = [...chat.modules, moduleId]
-      character.modules = character.modules.filter(id => id !== moduleId)
-    } else {
-      // The switch represents both scopes, so turning it off must clear
-      // a previously selected character-scoped value as well.
-      chat.modules = chat.modules.filter(id => id !== moduleId)
-      character.modules = character.modules.filter(id => id !== moduleId)
-    }
+    setModuleScope(character, chat, moduleId, checked ? 'chat' : 'off')
     invalidateDisplay()
   }
 
@@ -84,16 +75,7 @@
     const character = currentCharacter()
     const chat = currentChat()
     if (!character || !chat) return
-    character.modules ??= []
-    chat.modules ??= []
-    if (character.modules.includes(moduleId) || chat.modules.includes(moduleId)) {
-      // Match lorebook's three-state behavior: changing scope always
-      // passes through neutral instead of replacing the active scope.
-      character.modules = character.modules.filter(id => id !== moduleId)
-      chat.modules = chat.modules.filter(id => id !== moduleId)
-    } else {
-      character.modules = [...character.modules, moduleId]
-    }
+    setModuleScope(character, chat, moduleId, isScoped(moduleId) || isPrimary(moduleId) ? 'off' : 'card')
     invalidateDisplay()
   }
 

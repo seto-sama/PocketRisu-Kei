@@ -1,3 +1,4 @@
+import { emptyModelBinding } from './preset/types.ts'
 import type { Chat, Database } from './storage/database.svelte.ts'
 
 export function getEffectiveModelBinding(
@@ -5,6 +6,23 @@ export function getEffectiveModelBinding(
   chat: Pick<Chat, 'modelBinding'> | null | undefined,
 ) {
   return db.showModelInSidebar === false ? db.defaultModelBinding : (chat?.modelBinding ?? db.defaultModelBinding)
+}
+
+// Only materialize a binding for a picker or an approved edit. Room defaults must not alias the global aux slots.
+export function ensureModelBinding(db: Pick<Database, 'defaultModelBinding'>, chat?: Pick<Chat, 'modelBinding'>) {
+  const defaults = db.defaultModelBinding
+  if (chat && !chat.modelBinding) {
+    chat.modelBinding = defaults ? { ...defaults, aux: { ...defaults.aux } } : emptyModelBinding()
+  }
+  const binding = chat ? chat.modelBinding : (db.defaultModelBinding ??= emptyModelBinding())
+  binding.main ??= ''
+  binding.sub ??= ''
+  binding.separateAux ??= false
+  binding.aux ??= {}
+  binding.aux.memory ??= ''
+  binding.aux.translate ??= ''
+  binding.aux.otherAx ??= ''
+  return binding
 }
 
 // Missing flags retain the enabled defaults used by older databases.

@@ -49,7 +49,8 @@
   import type { CbsConditions } from '../../ts/parser/cbsCore'
   import type { simpleCharacterArgument } from '../../ts/parser/types'
   import { copyLLMCache, getLLMCache, setLLMCache } from '../../ts/translator/translationCache'
-  import { getTranslationSourceKey, stripTranslationPlaceholders } from '../../ts/translator/translationMask'
+  import { stripTranslationPlaceholders } from '../../ts/translator/translationMask'
+  import { getMessageTranslationKey } from '../../ts/translator/messageTranslationKey'
   import {
     getCurrentCharacter,
     getCurrentChat,
@@ -375,11 +376,9 @@
     }
   }
 
-  async function getTranslationCacheKey(source = msgDisplay): Promise<string> {
-    return getTranslationSourceKey(
-      DBState.db.translateBeforeHTMLFormatting
-        ? source
-        : await ParseMarkdown(source, character, 'pretranslate', idx, getCbsCondition()),
+  function getTranslationCacheKey(source = msgDisplay): Promise<string> {
+    return getMessageTranslationKey(source, (text, mode) =>
+      ParseMarkdown(text, character, mode, idx, getCbsCondition()),
     )
   }
 

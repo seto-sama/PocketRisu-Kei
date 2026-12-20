@@ -26,7 +26,7 @@
   import { createLatestTaskQueue } from './latestTaskQueue'
   import { StreamingMarkdownBlockRenderer, type StreamingMarkdownRender } from './streamingMarkdownBlocks'
   import { isRenderedTextLikelyDifferentFromUiLanguage } from 'src/ts/translator/textLanguage'
-  import { getTranslationSourceKey } from 'src/ts/translator/translationMask'
+  import { getMessageTranslationKey } from 'src/ts/translator/messageTranslationKey'
 
   interface Props {
     character?: simpleCharacterArgument | string | null
@@ -398,9 +398,7 @@
         if (transResult !== null) {
           lastCharArg = charArg
           if (!translationCacheKey && DBState.db.translatorType === 'llm') {
-            translationCacheKey = getTranslationSourceKey(
-              DBState.db.translateBeforeHTMLFormatting ? data : await parseMessageMarkdown(data, 'pretranslate'),
-            )
+            translationCacheKey = await getMessageTranslationKey(data, parseMessageMarkdown)
           }
           queuePostRenderStateUpdate(() => {
             if (isCurrentRenderRequest()) retranslate = false

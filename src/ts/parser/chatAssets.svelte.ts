@@ -4,13 +4,12 @@ import { getFileSrc } from '../globalApi.svelte'
 import { getUserIcon, pickHashRand, replaceAsync } from '../util'
 import { getModuleAssets } from '../process/modules'
 import { emotionImageToAsset, imageAssetExtensions } from '../characterAssets'
+import { assetRegex } from './assetRegex'
 import { hiddenImageSrc } from './hideImages'
 import { imageNoticeHtml, type ImageNoticeKind } from './imageNotice'
 import { escapeHtml } from '../util/html'
 import { editDistance } from '../util/editDistance'
 import type { simpleCharacterArgument } from './types'
-
-const assetRegex = /{{(raw|path|img|image|video|audio|bgm|bg|emotion|asset|video-img|source)::(.+?)}}/gms
 
 function assetKind(ext: string | undefined) {
   const normalized = ext?.toLowerCase()
@@ -254,26 +253,27 @@ export async function parseAdditionalAssets(
   return data
 }
 
-function getClosestMatch(char: simpleCharacterArgument | character, name: string, assetPaths: AssetPaths) {
-  if (!char.additionalAssets) return null
-  let closest = ''
+// The asset a misspelled name resolves to, within the user's allowed difference.
+export function closestAsset<T extends [string, string, string]>(assets: readonly T[], name: string): T | null {
+  let closest: T | null = null
   let closestDist = 999999
-  let targetPath = ''
-  let targetExt = ''
-  const trimmedName = trimmer(name)
-  for (const asset of char.additionalAssets) {
-    const key = asset[0].toLocaleLowerCase()
-    const dist = editDistance(trimmedName, trimmer(key))
+  const trimmedName = trimmer(name.toLocaleLowerCase())
+  for (const asset of assets) {
+    const dist = editDistance(trimmedName, trimmer(asset[0].toLocaleLowerCase()))
     if (dist < closestDist) {
-      closest = key
+      closest = asset
       closestDist = dist
-      targetPath = asset[1]
-      targetExt = asset[2]
     }
   }
-  if (closestDist > DBState.db.assetMaxDifference) return null
-  assetPaths[closest] = { srcPaths: [targetPath], ext: targetExt }
-  return assetPaths[closest]
+  return closestDist > DBState.db.assetMaxDifference ? null : closest
+}
+
+function getClosestMatch(char: simpleCharacterArgument | character, name: string, assetPaths: AssetPaths) {
+  const asset = closestAsset(char.additionalAssets ?? [], name)
+  if (!asset) return null
+  const key = asset[0].toLocaleLowerCase()
+  assetPaths[key] = { srcPaths: [asset[1]], ext: asset[2] }
+  return assetPaths[key]
 }
 
 const fuzzyMatchExtensions = [...imageAssetExtensions, ...videoExtensions, 'mp3', 'wav', 'ogg']
