@@ -74,9 +74,13 @@ let pendingAllEntities = false
 let pendingReconnect = false
 const pendingEntities = new Map<string, EntityTarget>()
 
-function isTerminalCanonicalReason(reason?: string) {
-  return reason === 'generation-result' || reason === 'generation-cancelled' || reason === 'canonical-handoff'
-}
+const terminalCanonicalReasons = new Set([
+  'generation-result',
+  'generation-cancelled',
+  'generation-cancelled-discarded',
+  'workflow-failed',
+  'canonical-handoff',
+])
 
 async function refreshFromServer() {
   if (refreshInFlight) return refreshInFlight
@@ -200,7 +204,7 @@ function handleSyncMessage(message: SyncMessage) {
     if (chat.characterId && chat.chatId) {
       const key = chatKey(chat.characterId, chat.chatId)
       pendingChats.add(key)
-      if (isTerminalCanonicalReason(message.reason)) {
+      if (terminalCanonicalReasons.has(message.reason)) {
         pendingTerminalCanonicalChats.add(key)
         // Sent only after the canonical body is durable, so it can arm handoff without the workflow-status frame.
         awaitChatGenerationCanonical(chat.characterId, chat.chatId)

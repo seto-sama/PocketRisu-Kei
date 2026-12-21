@@ -2,21 +2,26 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Chat } from './storage/chatTypes'
 import { applyDelta } from '../../shared/guardedDelta.mjs'
-import { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } from './storage/chatStorage'
-import { discardAllChatWorkingCopies } from './storage/chatWorkingCopy'
+import {
+  discardPendingChatSaves,
+  fetchChatFromServer,
+  prepareGenerationCommit,
+  saveChatToServer,
+} from './storage/chatStorage'
+import {
+  beginChatGenerationProjection,
+  discardAllChatGenerationProjections,
+  discardAllChatWorkingCopies,
+} from './storage/chatWorkingCopy'
+import * as sync from './sync/databaseSync'
 import { startSyncReceiver } from './syncReceiver.svelte'
 import { inlayCompressionState } from './media/inlayCompression.svelte'
 
-const state = vi.hoisted(() => ({
-  chat: undefined as Chat,
-  etag: 0,
-  bootstrapRevision: 1 as number | null,
-  fetchChatState: vi.fn(),
-  getChatEtag: vi.fn(),
-  patchChatContent: vi.fn(),
-  reconcileServerDatabase: vi.fn(),
-  socketInstances: [] as MockWebSocket[],
-}))
+let chat: Chat
+let etag: number
+const bootstrapRevision = 12
+const chatInvalidation = { type: 'database-invalidated', chats: [{ characterId: 'character', chatId: 'room' }] }
+const reconcile = vi.spyOn(sync, 'reconcileServerDatabase')
 const idleCompressionStatus = {
   running: false,
   current: 0,
@@ -29,18 +34,25 @@ const idleCompressionStatus = {
 
 vi.mock('./storage/client', () => ({
   forageStorage: {
-    createAuth: vi.fn(async () => 'auth'),
-    getBootstrapRevision: () => state.bootstrapRevision,
-    fetchChatState: state.fetchChatState,
-    getChatEtag: state.getChatEtag,
-    patchChatContent: state.patchChatContent,
+    createAuth: async () => 'auth',
+    getBootstrapRevision: () => bootstrapRevision,
+    getEntityBootstrap: async () => ({
+      initialized: true,
+      entries: [{ target: { kind: 'character', id: 'character' }, value: { chaId: 'character', chats: [chat] } }],
+    }),
+    fetchChatState: async () => ({ chat: structuredClone(chat), etag: `etag-${etag}` }),
+    getChatEtag: () => `etag-${etag}`,
+    patchChatContent: async (_characterId, _chatId, request) => {
+      chat = applyDelta(chat, request.changes)
+      return { etag: `etag-${++etag}` }
+    },
   },
 }))
-vi.mock('./storage/database.svelte', () => ({ isChatStub: () => false }))
-vi.mock('./storage/nodeStorage', () => ({ getSyncClientId: () => 'client' }))
-vi.mock('./sync/databaseSync', () => ({
-  reconcileServerDatabase: state.reconcileServerDatabase,
+vi.mock('./storage/database.svelte', () => ({
+  isChatStub: () => false,
+  getDatabase: () => ({ characters: [{ chaId: 'character', chats: [chat] }] }),
 }))
+vi.mock('./storage/nodeStorage', () => ({ getSyncClientId: () => 'client' }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({ refreshBookmarkCatalog: vi.fn() }))
 vi.mock('./clipboard/keiClipboard.svelte', () => ({ refreshKeiClipboard: vi.fn() }))
 vi.mock('./process/revenant/jobStatus', () => ({ finishRevenantWorkflowRequestStatuses: vi.fn() }))
@@ -49,20 +61,20 @@ vi.mock('./process/revenant/workflow', () => ({
   emitRevenantWorkflowUpdate: vi.fn(),
 }))
 
+let socket: MockWebSocket
+
 class MockWebSocket {
   onmessage: ((event: MessageEvent) => void) | null = null
   onclose: (() => void) | null = null
-  constructor() {
-    state.socketInstances.push(this)
-  }
   close() {}
   receive(data: unknown) {
     this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)
   }
 }
 
-beforeEach(() => {
-  state.chat = {
+beforeEach(async () => {
+  vi.useFakeTimers()
+  chat = {
     id: 'room',
     name: 'Room',
     note: '',
@@ -80,44 +92,22 @@ beforeEach(() => {
     ],
     message: [{ chatId: 'message', role: 'user', data: 'hello' }],
   }
-  state.etag = 0
-  state.bootstrapRevision = 1
-  state.socketInstances.length = 0
-  state.fetchChatState.mockReset().mockImplementation(async () => ({
-    chat: structuredClone(state.chat),
-    etag: `etag-${state.etag}`,
-  }))
-  state.getChatEtag.mockReset().mockImplementation(() => `etag-${state.etag}`)
-  state.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
-    state.chat = applyDelta(state.chat, request.changes)
-    state.etag++
-    return { etag: `etag-${state.etag}` }
+  etag = 0
+  reconcile.mockClear()
+  sync.registerSyncedDatabaseHandler(async (database, _, options) => {
+    sync.reconcileHydratedChats(database, options.serverAppliedChats)
   })
-  state.reconcileServerDatabase.mockReset().mockResolvedValue(undefined)
-  Object.assign(inlayCompressionState, {
-    requesting: false,
-    running: false,
-    current: 0,
-    total: 0,
-    compressed: 0,
-    skipped: 0,
-    totalSaved: 0,
-    error: null,
-  })
+  Object.assign(inlayCompressionState, idleCompressionStatus, { requesting: false })
   discardPendingChatSaves()
+  discardAllChatGenerationProjections()
   discardAllChatWorkingCopies()
-  vi.stubGlobal('WebSocket', MockWebSocket)
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      async () =>
-        ({
-          ok: true,
-          status: 200,
-          json: async () => ({ ...idleCompressionStatus }),
-        }) as Response,
-    ),
-  )
+  vi.stubGlobal('fetch', async () => Response.json(idleCompressionStatus))
+  const WebSocket = vi.fn(MockWebSocket)
+  vi.stubGlobal('WebSocket', WebSocket)
+  const stop = startSyncReceiver()
+  await expect.poll(() => WebSocket).toHaveBeenCalledOnce()
+  socket = WebSocket.mock.instances[0]
+  return stop
 })
 
 afterEach(() => {
@@ -126,30 +116,32 @@ afterEach(() => {
 })
 
 it('saves lorebook edits without reconciling, while external invalidations still reconcile', async () => {
-  vi.useFakeTimers()
-  const stop = startSyncReceiver()
-  try {
-    await expect.poll(() => state.socketInstances).toHaveLength(1)
-    const live = await fetchChatFromServer('character', 'room')
-    expect(live).not.toBeNull()
-    const lore = live!.localLore[0]
-    lore.content = 'after'
-    await saveChatToServer('character', 'room', live!)
-    expect(state.chat.localLore[0].content).toBe('after')
+  const live = await fetchChatFromServer('character', 'room')
+  expect(live).not.toBeNull()
+  const lore = live!.localLore[0]
+  lore.content = 'after'
+  await saveChatToServer('character', 'room', live!)
+  expect(chat.localLore[0].content).toBe('after')
+  await vi.runAllTimersAsync()
+  expect(reconcile).not.toHaveBeenCalled()
+  socket.receive(chatInvalidation)
+  await vi.runAllTimersAsync()
+  expect(reconcile).toHaveBeenCalledWith(new Set(['character\u0000room']), false, new Set(), {
+    entities: [],
+    reconnect: false,
+  })
+})
+
+it.each(['workflow-failed', 'generation-cancelled-discarded'])('allows another generation after %s', async reason => {
+  const live = await fetchChatFromServer('character', 'room')
+  beginChatGenerationProjection('character', live, { messageChatId: 'response' })
+  const afterSync = async (reason: string) => {
+    socket.receive({ ...chatInvalidation, reason })
     await vi.runAllTimersAsync()
-    expect(state.reconcileServerDatabase).not.toHaveBeenCalled()
-    state.socketInstances[0].receive({
-      type: 'database-invalidated',
-      chats: [{ characterId: 'character', chatId: 'room' }],
-    })
-    await vi.runAllTimersAsync()
-    expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(['character\u0000room']), false, new Set(), {
-      entities: [],
-      reconnect: false,
-    })
-  } finally {
-    stop()
+    return prepareGenerationCommit('character', live)
   }
+  expect((await afterSync('generation-input')).projection).toBeDefined()
+  expect((await afterSync(reason)).projection).toBeUndefined()
 })
 
 it('keeps a pushed compression status over an older status snapshot', async () => {
@@ -161,33 +153,26 @@ it('keeps a pushed compression status over an older status snapshot', async () =
       }),
   )
   vi.stubGlobal('fetch', statusFetch)
-  const stop = startSyncReceiver()
-  try {
-    await expect.poll(() => state.socketInstances).toHaveLength(1)
-    const socket = state.socketInstances[0]
-    socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
-    await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compression')
-    socket.receive({
-      type: 'inlay-compression-updated',
-      ...idleCompressionStatus,
-      running: true,
-      current: 3,
-      total: 8,
-    })
-    resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
-    socket.receive({
-      type: 'inlay-compression-updated',
-      ...idleCompressionStatus,
-      current: 8,
-      total: 8,
-      compressed: 6,
-    })
-    expect(inlayCompressionState).toMatchObject({ running: false, compressed: 6 })
-  } finally {
-    stop()
-  }
+  socket.receive({ type: 'sync-ready', revision: bootstrapRevision })
+  await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compression')
+  socket.receive({
+    type: 'inlay-compression-updated',
+    ...idleCompressionStatus,
+    running: true,
+    current: 3,
+    total: 8,
+  })
+  resolveStatus(Response.json(idleCompressionStatus))
+  await vi.runAllTimersAsync()
+  expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
+  socket.receive({
+    type: 'inlay-compression-updated',
+    ...idleCompressionStatus,
+    current: 8,
+    total: 8,
+    compressed: 6,
+  })
+  expect(inlayCompressionState).toMatchObject({ running: false, compressed: 6 })
 })
 
 it.each([
@@ -196,58 +181,36 @@ it.each([
 ])(
   'reconciles on reconnect only when bootstrap revision differs: $serverRevision',
   async ({ serverRevision, refresh }) => {
-    vi.useFakeTimers()
-    state.bootstrapRevision = 12
-    const stop = startSyncReceiver()
-    try {
-      await expect.poll(() => state.socketInstances).toHaveLength(1)
-      state.socketInstances[0].receive({ type: 'sync-ready', revision: serverRevision })
-      await vi.runAllTimersAsync()
-      expect(state.reconcileServerDatabase.mock.calls).toEqual(
-        refresh ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]] : [],
-      )
-    } finally {
-      stop()
-    }
+    socket.receive({ type: 'sync-ready', revision: serverRevision })
+    await vi.runAllTimersAsync()
+    expect(reconcile.mock.calls).toEqual(
+      refresh ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]] : [],
+    )
   },
 )
 
 it('passes native entity invalidations through as a scoped refresh', async () => {
-  vi.useFakeTimers()
   const entities = [{ kind: 'character', id: 'character-2' }]
-  const stop = startSyncReceiver()
-  try {
-    await expect.poll(() => state.socketInstances).toHaveLength(1)
-    state.socketInstances[0].receive({ type: 'database-invalidated', entities })
-    await vi.runAllTimersAsync()
-    expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), false, new Set(), {
-      entities,
-      reconnect: false,
-    })
-  } finally {
-    stop()
-  }
+  socket.receive({ type: 'database-invalidated', entities })
+  await vi.runAllTimersAsync()
+  expect(reconcile).toHaveBeenCalledWith(new Set(), false, new Set(), {
+    entities,
+    reconnect: false,
+  })
 })
 
 it.each([
   ['legacy coarse invalidation', false],
   ['explicit full reset request', true],
 ] as const)('%s requests a full entity bootstrap', async (kind, allChats) => {
-  vi.useFakeTimers()
-  const stop = startSyncReceiver()
-  try {
-    await expect.poll(() => state.socketInstances).toHaveLength(1)
-    if (allChats) {
-      window.dispatchEvent(new CustomEvent('risu-sync-refresh-requested', { detail: { allChats: true } }))
-    } else {
-      state.socketInstances[0].receive({ type: 'database-invalidated' })
-    }
-    await vi.runAllTimersAsync()
-    expect(state.reconcileServerDatabase).toHaveBeenCalledWith(new Set(), allChats, new Set(), {
-      entities: undefined,
-      reconnect: false,
-    })
-  } finally {
-    stop()
+  if (allChats) {
+    window.dispatchEvent(new CustomEvent('risu-sync-refresh-requested', { detail: { allChats: true } }))
+  } else {
+    socket.receive({ type: 'database-invalidated' })
   }
+  await vi.runAllTimersAsync()
+  expect(reconcile).toHaveBeenCalledWith(new Set(), allChats, new Set(), {
+    entities: undefined,
+    reconnect: false,
+  })
 })
