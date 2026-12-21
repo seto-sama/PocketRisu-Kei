@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   getItems: vi.fn(),
   cardData: '',
   setAlert: vi.fn(),
+  alertState: { current: { type: 'none' } },
+  waitAlert: vi.fn(),
   alertProgress: vi.fn(),
   readImage: vi.fn(async (_uri: string): Promise<Uint8Array> => new Uint8Array([1, 2, 3])),
   compressImage: vi.fn(async (data: Uint8Array) => data),
@@ -73,6 +75,8 @@ vi.mock('./alert.svelte', () => ({
   alertClear: mocks.alertClear,
   alertError: mocks.alertError,
   setAlert: mocks.setAlert,
+  alertState: mocks.alertState,
+  waitAlert: mocks.waitAlert,
   alertProgress: mocks.alertProgress,
   alertTOS: vi.fn(),
   alertWait: vi.fn(),
@@ -162,7 +166,7 @@ vi.mock('src/lang', () => ({
   },
 }))
 
-import { exportCharacterCard, importCharacterProcess, importFile, importModule } from './characterCards'
+import { exportCharacterCard, importCharacterProcess, importFile, importFiles, importModule } from './characterCards'
 import { prepareImportedModule } from './process/modules'
 
 function character(additionalAssets: [string, string, string][] = []) {
@@ -313,6 +317,35 @@ describe('low-level import cancellation', () => {
     expect(mocks.db.modules).toMatchObject([{ name: 'Pack' }])
     expect(mocks.db.characters).toEqual([])
   })
+})
+
+it('holds later files and batches until a failed file error is dismissed', async () => {
+  vi.clearAllMocks()
+  mocks.db.modules = []
+  mocks.cardData = JSON.stringify({ spec: 'chara_card_v3', data: { name: 'Pack', extensions: {}, assets: [] } })
+  mocks.alertError.mockImplementationOnce(() => {
+    mocks.alertState.current = { type: 'error' }
+  })
+  let dismiss = () => {}
+  mocks.waitAlert.mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        dismiss = () => {
+          mocks.alertState.current = { type: 'none' }
+          resolve()
+        }
+      }),
+  )
+  const file = (name: string) => new File([], `${name}.module.charx`)
+  const unreadable = { getFile: () => Promise.reject(new Error('Unreadable')) }
+  void importFiles([file('first'), unreadable, file('second')])
+  const importing = importFiles([file('next batch')])
+  await vi.waitFor(() => expect(mocks.waitAlert).toHaveBeenCalledOnce())
+  expect(mocks.db.modules).toHaveLength(1)
+  dismiss()
+  await importing
+  expect(mocks.db.modules).toHaveLength(3)
+  expect(mocks.alertError).toHaveBeenCalledOnce()
 })
 
 it('rejects a V1 card with the converter hint instead of importing it', async () => {

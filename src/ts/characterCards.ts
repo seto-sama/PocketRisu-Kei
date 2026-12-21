@@ -12,10 +12,12 @@ import {
   alertConfirm,
   alertError,
   alertProgress,
+  alertState,
   alertTOS,
   alertWait,
   notifySuccess,
   notifyError,
+  waitAlert,
 } from './alert.svelte'
 import {
   type character,
@@ -152,6 +154,24 @@ export async function importFile(name: string, data: Uint8Array | File): Promise
     if (await importPresets('prompt', [{ name, data: bytes }])) openSettings(SettingsRoute.PromptPreset)
   } else if (await importModule({ name, data })) openAddonSettings(AddonSettingsTab.Module)
   return true
+}
+
+// Imports share one alert, so run them one at a time and hold the next until an error is dismissed.
+let importQueue = Promise.resolve()
+
+export function importFiles(files: (File | Pick<FileSystemFileHandle, 'getFile'>)[]): Promise<void> {
+  importQueue = importQueue.then(async () => {
+    for (const entry of files) {
+      try {
+        const file = 'getFile' in entry ? await entry.getFile() : entry
+        await importFile(file.name, file)
+      } catch (error) {
+        alertError(error)
+      }
+      if (alertState.current.type === 'error') await waitAlert()
+    }
+  })
+  return importQueue
 }
 type CharacterImport<T extends boolean> = {
   name: string
@@ -406,19 +426,9 @@ export async function characterURLImport() {
     openSettings(SettingsRoute.PromptPreset)
   }
   if ('launchQueue' in window) {
-    const handleFiles = async (files: FileSystemFileHandle[]) => {
-      for (const f of files) {
-        const file = await f.getFile()
-        const data = new Uint8Array(await file.arrayBuffer())
-        await importFile(f.name, data)
-      }
-    }
     //@ts-expect-error launchQueue is File Handling API for PWA, not yet in TypeScript's Window interface
     window.launchQueue.setConsumer(launchParams => {
-      if (launchParams.files && launchParams.files.length) {
-        const files = launchParams.files as FileSystemFileHandle[]
-        handleFiles(files)
-      }
+      if (launchParams.files) void importFiles(launchParams.files as FileSystemFileHandle[])
     })
   }
 

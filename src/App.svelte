@@ -20,7 +20,7 @@
   import BookmarkList from './lib/Others/BookmarkList.svelte'
   import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte'
   import Settings from './lib/Setting/Settings.svelte'
-  import { importFile } from './ts/characterCards'
+  import { importFiles } from './ts/characterCards'
   import { language } from './lang'
   import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte'
   import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte'
@@ -127,8 +127,7 @@
     if (e.dataTransfer.types.includes('application/x-risu-internal')) {
       return
     }
-    const file = e.dataTransfer.files[0]
-    if (file) await importFile(file.name, file)
+    await importFiles([...e.dataTransfer.files])
   }}
   onclick={() => {
     if (!DBState.db.keepSessionAlive) return
