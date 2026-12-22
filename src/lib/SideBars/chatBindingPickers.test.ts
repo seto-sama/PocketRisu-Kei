@@ -11,7 +11,6 @@ import { changeToPreset } from 'src/ts/storage/database.svelte'
 vi.mock('src/ts/stores.svelte', () => {
   return {
     DBState: { db: {} },
-    selIdState: { selId: 0 },
     overlayState: {
       presetListOpen: false,
       personaListOpen: false,
@@ -20,7 +19,10 @@ vi.mock('src/ts/stores.svelte', () => {
     },
   }
 })
-vi.mock('src/ts/storage/database.svelte', () => ({ changeToPreset: vi.fn() }))
+vi.mock('src/ts/storage/database.svelte', () => ({
+  changeToPreset: vi.fn(),
+  getCurrentChat: () => DBState.db.characters[0].chats[0],
+}))
 vi.mock('src/ts/chatBindings', () => ({
   bindPromptPresetToCurrentChat: vi.fn(),
   bindPersonaToCurrentChat: vi.fn(),

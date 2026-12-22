@@ -42,7 +42,7 @@ export function resolveChatModelBinding(
     return main ? { kind: 'modelPreset', preset: main } : { kind: 'block', reason: 'main-unset' }
   }
   const sub = findPreset(set.sub, presets)
-  if (mode !== 'submodel' && set.separateAux) {
+  if (mode !== 'submodel') {
     const auxPreset = findPreset(set.aux?.[mode], presets)
     if (auxPreset) return { kind: 'modelPreset', preset: auxPreset }
   }

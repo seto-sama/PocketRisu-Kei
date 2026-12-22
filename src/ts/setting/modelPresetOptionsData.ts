@@ -1,8 +1,7 @@
 import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte'
 import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefresh.svelte'
 import { settingGroup } from './boundSetting'
-import type { ModelBindingSet } from '../preset/types'
-import type { SettingContext, SettingItem, SettingMeta } from './types'
+import type { SettingItem, SettingMeta } from './types'
 
 const setting = settingGroup('modelPreset')
 
@@ -44,8 +43,6 @@ export const modelPresetRegistryOptionsItems: SettingItem[] = [
   },
 ]
 
-const separateAux = ({ target }: SettingContext) => !!(target as Partial<ModelBindingSet> | undefined)?.separateAux
-
 // Bound to the default model binding.
 export const modelPresetBindingItems: (SettingItem | SettingMeta)[] = [
   { id: 'modelPreset.binding.main', labelKey: 'modelPresetGlobalBinding', helpKey: 'modelPresetGlobalBindingHelp' },
@@ -54,15 +51,8 @@ export const modelPresetBindingItems: (SettingItem | SettingMeta)[] = [
     labelKey: 'modelPresetGlobalSubBinding',
     helpKey: 'modelPresetGlobalSubBindingHelp',
   },
-  {
-    id: 'modelPreset.binding.separateAux',
-    type: 'check',
-    labelKey: 'seperateModelsForAxModels',
-    helpKey: 'modelPresetGlobalAuxBindingHelp',
-    bindPath: 'separateAux',
-  },
-  { id: 'modelPreset.binding.memory', labelKey: 'axModelMemory', condition: separateAux },
-  { id: 'modelPreset.binding.translate', labelKey: 'axModelTranslate', condition: separateAux },
-  { id: 'modelPreset.binding.otherAx', labelKey: 'axModelOther', condition: separateAux },
+  { id: 'modelPreset.binding.memory', labelKey: 'axModelMemory', helpKey: 'modelPresetGlobalAuxBindingHelp' },
+  { id: 'modelPreset.binding.translate', labelKey: 'axModelTranslate', helpKey: 'modelPresetGlobalAuxBindingHelp' },
+  { id: 'modelPreset.binding.otherAx', labelKey: 'axModelOther', helpKey: 'modelPresetGlobalAuxBindingHelp' },
   { id: 'modelPreset.binding.overwrite', labelKey: 'modelPresetOverwriteTitle', helpKey: 'modelPresetOverwriteDesc' },
 ]

@@ -17,7 +17,7 @@ export function ensureModelBinding(db: Pick<Database, 'defaultModelBinding'>, ch
   const binding = chat ? chat.modelBinding : (db.defaultModelBinding ??= emptyModelBinding())
   binding.main ??= ''
   binding.sub ??= ''
-  binding.separateAux ??= false
+  binding.separateAux ??= true
   binding.aux ??= {}
   binding.aux.memory ??= ''
   binding.aux.translate ??= ''

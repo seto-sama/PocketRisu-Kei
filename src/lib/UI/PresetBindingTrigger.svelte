@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { PinIcon, PinOffIcon, TriangleAlertIcon } from '@lucide/svelte'
   import PresetHeader from './components/PresetHeader.svelte'
   import Button from './components/Button.svelte'
   import { contextAction } from 'src/ts/gui/longtouch'
@@ -44,20 +43,13 @@
 {:else}
   <Button
     variant={state === 'warning' ? 'warning' : 'default'}
-    size="default"
-    className={`w-full min-w-0 justify-start${disabled ? ' opacity-50 pointer-events-none' : ''} ${className}`}
-    onclick={() => {
-      if (!disabled) onOpen()
-    }}
+    className={`@container w-full min-w-0 justify-start ${className}`}
+    {disabled}
+    onclick={onOpen}
     {@attach onEdit && contextAction(handleContextMenu)}
   >
-    {#if state === 'selected'}
-      <PinIcon class="shrink-0" />
-    {:else if state === 'warning'}
-      <TriangleAlertIcon size={16} class="shrink-0" />
-    {:else}
-      <PinOffIcon class="shrink-0" />
-    {/if}
-    <span class="truncate text-sm grow text-left">{activeName}</span>
+    <span class="line-clamp-2 grow text-left text-sm leading-tight whitespace-normal wrap-anywhere @max-[7rem]:text-xs">
+      {activeName}
+    </span>
   </Button>
 {/if}

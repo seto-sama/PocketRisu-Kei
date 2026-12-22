@@ -226,7 +226,6 @@ it('reviews room and global bindings by name, validates choices by id and keeps 
   expect(() => change('bindings.chat.main', 'two')).toThrow()
   expect(() => change('bindings.chat.main', 'persona.0')).toThrow()
   change('bindings.chat.main', 'model.1')
-  change('bindings.chat.separateAux', 'true')
   change('bindings.chat.translate', 'model.0')
   change('bindings.chat.persona', 'persona.0')
   change('bindings.chat.prompt', '')
@@ -241,10 +240,10 @@ it('reviews room and global bindings by name, validates choices by id and keeps 
   expect(chat).toMatchObject({
     bindedPersona: 'p',
     bindedBotPreset: '',
-    modelBinding: { main: 'two', separateAux: true, aux: { translate: 'one' } },
+    modelBinding: { main: 'two', aux: { translate: 'one' } },
   })
   expect(db.defaultModelBinding).toEqual({ ...emptyModelBinding(), main: 'one', sub: 'two' })
-  expect(dirty).toHaveBeenCalledTimes(5)
+  expect(dirty).toHaveBeenCalledTimes(4)
   for (const revert of undo.reverse()) expect(await revert()).toBe(true)
   expect(chat.bindedBotPreset).toBe('bound')
   expect(chat.modelBinding).toBeUndefined()
@@ -253,7 +252,7 @@ it('reviews room and global bindings by name, validates choices by id and keeps 
   db.showModelInSidebar = false
   db.showPersonaInSidebar = false
   expect(read('bindings').values).not.toHaveProperty(['bindings.chat.main'])
-  expect(await proposals[3].apply()).toBeNull()
+  expect(await proposals[2].apply()).toBeNull()
 })
 
 it('keeps prompt activation, module scope and live and pinned toggles reversible', async () => {

@@ -223,13 +223,14 @@ export interface ModelPreset extends PresetTagFields {
 export interface ModelBindingSet {
   main?: string
   sub?: string
-  separateAux: boolean
+  // Unused here, but upstream ignores the aux slots unless this is true.
+  separateAux?: boolean
   aux: { memory?: string; translate?: string; otherAx?: string }
 }
 
 // Defined primitives keep Svelte bindings from seeing undefined.
 export function emptyModelBinding(): ModelBindingSet {
-  return { main: '', sub: '', separateAux: false, aux: { memory: '', translate: '', otherAx: '' } }
+  return { main: '', sub: '', separateAux: true, aux: { memory: '', translate: '', otherAx: '' } }
 }
 export interface ApiKeyPoolEntry {
   id: string

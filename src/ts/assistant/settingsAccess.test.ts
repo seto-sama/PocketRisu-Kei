@@ -25,8 +25,12 @@ it('reads and writes settings rows the way their controls do', () => {
   expect(find('acc.newMessageButtonStyle')?.choices).toContain('top-bar')
   // Rows the page draws itself, such as API keys, are never listed.
   expect(find('embedding.openaiKey')).toBeUndefined()
-  db.defaultModelBinding = undefined
-  expect(find('modelPreset.binding.separateAux')).toBeUndefined()
+  // Rows of a missing preset must not fall back to the database root.
+  db.hypaV3Presets = [createHypaV3Preset('A')]
+  db.hypaV3PresetId = 0
+  expect(find('hypa.alwaysToggleOn')).toBeDefined()
+  db.hypaV3Presets = []
+  expect(find('hypa.alwaysToggleOn')).toBeUndefined()
 })
 
 it('applies a preset setting only to the preset it was proposed for', async () => {

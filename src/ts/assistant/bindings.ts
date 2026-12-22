@@ -47,11 +47,6 @@ export function listBindings(
         set: id => (write()[key] = String(id)),
       })
     }
-    slot(owner, 'separateAux', {
-      value: current?.separateAux ?? false,
-      afterUndo,
-      set: value => (write().separateAux = Boolean(value)),
-    })
     for (const key of ['memory', 'translate', 'otherAx'] as const) {
       slot(owner, key, {
         value: current?.aux?.[key] ?? '',

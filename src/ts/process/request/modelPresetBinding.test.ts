@@ -42,14 +42,12 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
         modelBinding: {
           main: 'p-main',
           sub: 'p-main',
-          separateAux: true,
           aux: { memory: 'p-main', translate: 'p-main', otherAx: 'p-main' },
         },
       }
       mockDb.defaultModelBinding = {
         main: 'p-global',
         sub: 'p-global',
-        separateAux: true,
         aux: { memory: 'p-global', translate: 'p-global', otherAx: 'p-global' },
       }
       const savedBinding = structuredClone(chat.modelBinding)
@@ -60,6 +58,16 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
       expect(resolveChatModelBinding(chat, mode)).toEqual({ kind: 'modelPreset', preset: PRESET })
     },
   )
+})
+
+describe('resolveChatModelBinding — auxiliary slots', () => {
+  test('uses a bound slot even where the retired switch was off, and the sub binding for an empty slot', () => {
+    const memory = { id: 'p-memory', name: 'Memory' }
+    mockDb.modelPresets.push(memory)
+    const chat = { modelBinding: { sub: 'p-main', separateAux: false, aux: { memory: 'p-memory', translate: '' } } }
+    expect(resolveChatModelBinding(chat, 'memory')).toEqual({ kind: 'modelPreset', preset: memory })
+    expect(resolveChatModelBinding(chat, 'translate')).toEqual({ kind: 'modelPreset', preset: PRESET })
+  })
 })
 
 describe('resolveChatModelBinding — per-module override', () => {

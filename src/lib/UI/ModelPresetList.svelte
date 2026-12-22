@@ -41,20 +41,13 @@
   let presets = $derived(DBState.db.modelPresets ?? [])
   let tags = $derived(DBState.db.modelPresetTags ?? [])
   let visibleItemIndexes = $state<number[]>([])
-  let bound = $derived(value ? (presets.find(p => p.id === value) ?? null) : null)
-  let selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
-  let dangling = $derived(!!value && !bound)
-  let label = $derived(
-    bound
-      ? bound.name
-      : dangling
-        ? language.modelPresetDeleted
-        : blankable
-          ? (blankLabel ?? language.useDefaultSubModel)
-          : warnIfEmpty
-            ? language.modelPresetUnset
-            : language.none,
-  )
+  const selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
+  const label = $derived.by(() => {
+    if (selectedItemIndex >= 0) return presets[selectedItemIndex].name
+    if (value) return language.modelPresetDeleted
+    if (blankable) return blankLabel ?? language.useDefaultSubModel
+    return warnIfEmpty ? language.modelPresetUnset : language.none
+  })
 
   function setBinding(id: string) {
     value = id
@@ -161,25 +154,13 @@
   </PresetPickerLayout>
 {/if}
 
-{#if !pickerOnly && compact}
+{#if !pickerOnly}
   <PresetBindingTrigger
+    {compact}
+    {disabled}
     label={language.modelPresetMenu}
     activeName={label}
-    onOpen={() => {
-      open = true
-    }}
-    {disabled}
-    state={bound ? 'selected' : dangling || (warnIfEmpty && !value) ? 'warning' : 'empty'}
-    compact
-  />
-{:else if !pickerOnly}
-  <PresetBindingTrigger
-    label={language.modelPresetMenu}
-    activeName={label}
-    onOpen={() => {
-      open = true
-    }}
-    {disabled}
-    state={bound ? 'selected' : dangling || (warnIfEmpty && !value) ? 'warning' : 'empty'}
+    onOpen={() => (open = true)}
+    state={selectedItemIndex >= 0 ? 'selected' : value || warnIfEmpty ? 'warning' : 'empty'}
   />
 {/if}

@@ -5,7 +5,7 @@ const makeStructureTool = history => ({
     'Start at offset 0 and follow nextOffset. Edit values by exact key. Remove by info prefix. ' +
     'profile includes greetings, HTML/CSS. chat includes note, variables, fmIndex (-1 default). modules are enabled. cbs covers regex/triggers. settings uses stored units. ' +
     'presets lists read-only preset names by category. prompt includes the effective preset name. Use bindings.chat.prompt to switch the room’s preset. ' +
-    'bindings.chat.* and bindings.default.* (global) take listed model/prompt/persona prefixes or empty to unbind. Aux requires separateAux. bindings.module.N controls model and scope (off/chat/card). toggles shows live and pinned values (0/1 or option index). ' +
+    'bindings.chat.* and bindings.default.* (global) take listed model/prompt/persona prefixes or empty to unbind. bindings.module.N controls model and scope (off/chat/card). toggles shows live and pinned values (0/1 or option index). ' +
     'rooms lists this card’s rooms. bookmarks lists labels and positions. message_index gives zero-based numbers newest first. memory_index maps Hypa summaries to message numbers. cache compares usage and prompt prefixes locally. Offsets for message_index, cache and history count messages.' +
     (history
       ? ' Use bookmark historyOffset for full text. history is newest first. Pair history.N.data edits with .translation if present. Generated images expose inlayIds. memory covers Hypa summaries.'

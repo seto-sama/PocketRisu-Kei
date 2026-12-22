@@ -1,74 +1,51 @@
 <script lang="ts">
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { DBState } from 'src/ts/stores.svelte'
+  import { getCurrentChat } from 'src/ts/storage/database.svelte'
   import { language } from 'src/lang'
-  import { ChevronDownIcon } from '@lucide/svelte'
+  import { SettingsIcon } from '@lucide/svelte'
   import { Collapsible } from 'bits-ui'
   import ModelPresetList from '../UI/ModelPresetList.svelte'
-  import Switch from '../UI/components/Switch.svelte'
   import Button from '../UI/components/Button.svelte'
   import { ensureModelBinding } from 'src/ts/chatBindingState'
-  let currentChat = $derived(
-    DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
-  )
-  let auxExpanded = $state(false)
+
+  const currentChat = $derived(getCurrentChat())
+  const auxSlots = [
+    ['memory', 'axModelMemory'],
+    ['translate', 'axModelTranslate'],
+    ['otherAx', 'axModelOther'],
+  ] as const
 
   $effect(() => {
     if (currentChat) ensureModelBinding(DBState.db, currentChat)
   })
 </script>
 
-<div class="flex flex-col gap-1 mt-4">
-  <div class="text-[11px] text-subtext px-1">{language.modelPresetBindingTitle}</div>
-
-  {#if currentChat?.modelBinding}
-    <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.main} />
-    <Collapsible.Root bind:open={auxExpanded} class="flex flex-col gap-1">
-      <div class="flex gap-1 items-stretch">
-        <div class="flex-1 min-w-0">
-          <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.sub} />
-        </div>
-        <Collapsible.Trigger>
-          {#snippet child({ props })}
-            <Button {...props} size="icon" className="shrink-0" title={language.seperateModelsForAxModels}>
-              <ChevronDownIcon class={`transition-transform${auxExpanded ? ' rotate-180' : ''}`} />
-            </Button>
-          {/snippet}
-        </Collapsible.Trigger>
-      </div>
-      <Collapsible.Content>
-        {#snippet child({ props, open })}
-          {#if open}
-            <div {...props} class="flex flex-col gap-1 mt-1 pl-2 border-l border-selected">
-              <div class="w-full flex items-center justify-between gap-2 min-h-10 rounded-md px-1">
-                <span class="min-w-0">{language.seperateModelsForAxModels}</span>
-                <Switch className="shrink-0" bind:checked={currentChat.modelBinding.separateAux} />
-              </div>
-              <div class="text-[11px] text-subtext px-1">{language.axModelMemory}</div>
-              <ModelPresetList
-                showConfigure
-                blankable
-                disabled={!currentChat.modelBinding.separateAux}
-                bind:value={currentChat.modelBinding.aux.memory}
-              />
-              <div class="text-[11px] text-subtext px-1">{language.axModelTranslate}</div>
-              <ModelPresetList
-                showConfigure
-                blankable
-                disabled={!currentChat.modelBinding.separateAux}
-                bind:value={currentChat.modelBinding.aux.translate}
-              />
-              <div class="text-[11px] text-subtext px-1">{language.axModelOther}</div>
-              <ModelPresetList
-                showConfigure
-                blankable
-                disabled={!currentChat.modelBinding.separateAux}
-                bind:value={currentChat.modelBinding.aux.otherAx}
-              />
-            </div>
-          {/if}
+<div class="text-[11px] text-subtext mt-4 px-1">{language.modelPresetBindingTitle}</div>
+{#if currentChat?.modelBinding}
+  <Collapsible.Root class="mt-1">
+    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1">
+      <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.main} />
+      <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.sub} />
+      <Collapsible.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            size="icon"
+            className="aria-expanded:bg-selected"
+            title={language.seperateModelsForAxModels}
+          >
+            <SettingsIcon />
+          </Button>
         {/snippet}
-      </Collapsible.Content>
-    </Collapsible.Root>
-  {/if}
-</div>
+      </Collapsible.Trigger>
+    </div>
+    <Collapsible.Content
+      class="mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-md border border-darkborderc p-2 [--risu-control-width:100%]"
+    >
+      {#each auxSlots as [key, label] (key)}
+        <span class="px-1 text-sm text-subtext">{language[label]}</span>
+        <ModelPresetList compact showConfigure blankable bind:value={currentChat.modelBinding.aux[key]} />
+      {/each}
+    </Collapsible.Content>
+  </Collapsible.Root>
+{/if}
