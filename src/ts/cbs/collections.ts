@@ -140,14 +140,19 @@ export function registerRangeCommands({ registerReusable, makeArray, parseArray 
       const start = arr.length > 1 ? Number(arr[0]) : 0
       const end = arr.length > 1 ? Number(arr[1]) : Number(arr[0])
       const step = arr.length > 2 ? Number(arr[2]) : 1
+      if (!Number.isFinite(end)) return makeArray([])
       const out: string[] = []
-      for (let i = start; i < end; i += step) {
+      for (let i = start; i < end;) {
+        const next = i + step
+        // Even a positive step can round back to the same number.
+        if (!(next > i)) return makeArray([])
         out.push(i.toString())
+        i = next
       }
       return makeArray(out)
     },
     description:
-      'Creates a JSON array of sequential numbers. Single argument: 0 to N-1. Two arguments: start to end-1. Three arguments: start to end-1 with step.\n\nUsage:: {{range::[5]}} → [0,1,2,3,4] or {{range::[2,8,2]}} → [2,4,6]',
+      'Creates an ascending array from start (default 0) up to but excluding end. The step (default 1) must advance the value or the result is empty.\n\nUsage:: {{range::[5]}} → [0,1,2,3,4] or {{range::[2,8,2]}} → [2,4,6]',
   })
 }
 

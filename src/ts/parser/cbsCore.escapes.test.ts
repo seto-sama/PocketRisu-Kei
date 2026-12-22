@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import './__testCbsHelpers'
 import { risuChatParser } from './cbsParser'
 import { risuUnescape } from './cbsCore'
@@ -11,22 +11,21 @@ test('literal delimiters, newlines and HTML escapes', () => {
   expect(parse('{{;}}{{(}}{{)}}{{<}}{{>}}')).toBe(';()&lt;&gt;')
 })
 
-test('#pure', () => {
-  expect(risuChatParser('{{#pure}} {{br}} {{/}}')).toBe('{{br}}')
+test.each([
+  ['#pure', '{{br}}'],
+  ['#puredisplay', '\\{\\{br\\}\\}'],
+  ['#escape', '{{br}}'],
+  ['#escape::keep', '\n{{br}}\n'],
+])('%s preserves literal tags', (op, expected) => {
+  expect(parse(`{{${op}}}\n{{br}}\n{{/}}`)).toBe(expected)
 })
 
-test('#puredisplay', () => {
-  expect(risuChatParser('{{#puredisplay}}{{br}}{{/}}')).toBe('\\{\\{br\\}\\}')
+test('#code decodes escapes after removing literal line breaks', () => {
+  expect(parse('{{#code}}\n\\u0041\\t\\a\\x\n{{/}}')).toBe('A\ta\x00')
 })
 
-describe('#escape', () => {
-  test('preserves nested CBS without evaluating it and trims whitespace', () => {
-    expect(parse('{{#escape}}\n{{br}}\n{{/}}')).toBe('{{br}}')
-  })
-
-  test('::keep preserves all whitespaces', () => {
-    expect(parse('{{#escape::keep}}\n{{br}}\n{{/}}')).toBe('\n{{br}}\n')
-  })
+test('output edits stop at the current block boundary', () => {
+  expect(parse('a {{#if 1}}b c {{bkspc}}{{/}} / d! e{{erase}}')).toBe('a b / d!')
 })
 
 test('angle-bracket name tags are parsed even without other CBS', () => {

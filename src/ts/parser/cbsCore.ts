@@ -1,8 +1,17 @@
 import type { matcherArg, RegisterCallback } from '../cbs.ts'
 import type { Database, character } from '../storage/database.svelte.ts'
 
-import { blockEndMatcher, blockStartMatcher, legacyBlockMatcher } from './cbsBlocks.ts'
-import { parseArray } from './cbsValues.ts'
+import {
+  blockEndMatcher,
+  blockStartMatcher,
+  expandEach,
+  legacyBlockMatcher,
+  parseEachSpec,
+  type CbsBlock,
+  type EachLoop,
+  type EachRows,
+  type LoopToken,
+} from './cbsBlocks.ts'
 
 export { dateTimeFormat, makeArray, parseArray, parseDict, risuEscape, risuUnescape } from './cbsValues.ts'
 
@@ -18,7 +27,7 @@ export type CbsParserArg = {
   visualize?: boolean
   role?: string
   runVar?: boolean
-  functions?: Map<string, { data: string; arg: string[] }>
+  functions?: Map<string, string>
   callStack?: number
   variableOverrides?: matcherArg['variableOverrides']
   cbsConditions?: CbsConditions
@@ -38,24 +47,36 @@ function matcher(
   matcherArg: matcherArg,
   vars: { [key: string]: string } | null,
   env: CbsParserEnv,
-): { text: string; var: { [key: string]: string } } | string | null {
+  token?: LoopToken,
+): ReturnType<RegisterCallback> {
   env.ensureMatchers?.()
   try {
-    if (p1.startsWith('? ')) {
-      const substring = p1.substring(2)
-      return env.calcString(substring).toString()
+    if (token?.command) {
+      const { name, args } = token.command
+      return env.matchers.get(name)?.(p1, matcherArg, args.slice(), vars)
     }
+    if (p1.startsWith('? ')) return env.calcString(p1.slice(2)).toString()
     const colonIndex = p1.indexOf(':')
     const rawName = colonIndex < 0 ? p1 : p1.slice(0, colonIndex)
     const name = /^[a-z0-9]+$/.test(rawName) ? rawName : rawName.toLocaleLowerCase().replace(/[\s_-]/g, '')
     const callback = env.matchers.get(name)
     if (callback) {
-      const separator = p1[colonIndex + 1] === ':' ? '::' : ':'
-      const args = colonIndex < 0 ? [] : p1.slice(colonIndex + separator.length).split(separator)
+      const args = colonIndex < 0 ? [] : commandArgs(p1, colonIndex)
+      if (token?.type === 'tag') token.command = { name, args: args.slice() }
       return callback(p1, matcherArg, args, vars)
     }
   } catch {}
   return null
+}
+
+function commandArgs(p1: string, colonIndex: number) {
+  const separator = p1[colonIndex + 1] === ':' ? '::' : ':'
+  const start = colonIndex + separator.length
+  const next = p1.indexOf(separator, start)
+  if (next < 0) return [p1.slice(start)]
+  const last = next + separator.length
+  if (p1.indexOf(separator, last) < 0) return [p1.slice(start, next), p1.slice(last)]
+  return p1.slice(start).split(separator)
 }
 
 export function hasCbsSyntax(text: string) {
@@ -67,38 +88,20 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
   arg.callStack = (arg.callStack ?? 0) + 1
   if (arg.callStack > 20) return 'ERROR: Call stack limit reached'
   if (!hasCbsSyntax(da)) return da
-  const chatID = arg.chatID ?? -1
   const db = arg.db ?? env.getDatabase()
-  const aChara = arg.chara
-  let chara: character | string = null
-  if (aChara) chara = aChara
-  if (arg.tokenizeAccurate) {
-    const selchar = chara ?? env.getSelectedCharacter(db)
-    if (!selchar) chara = 'bot'
-  }
+  let chara = arg.chara || null
+  if (arg.tokenizeAccurate && !chara && !env.getSelectedCharacter(db)) chara = 'bot'
   let pointer = 0
-  const stackType = new Uint8Array(512)
-  const parents: string[] = []
-  let current = ''
-  function enter(type: number) {
-    parents.push(current)
-    current = ''
-    stackType[parents.length + 1] = type
-  }
-  function leave() {
-    const text = current
-    current = parents.pop()!
-    return text
-  }
-  const blocks: ReturnType<typeof blockStartMatcher>[] = []
+  type Frame = CbsBlock | 'tag' | 'literal'
+  const stack: { type: Frame; output: string }[] = []
   let pureMode = false
   let tempVar: { [key: string]: string } = {}
-  const functions: Map<string, { data: string; arg: string[] }> = arg.functions ?? new Map()
-  const matcherObj = {
-    chatID: chatID,
-    chara: chara,
+  let functions = arg.functions
+  const context = {
+    chatID: arg.chatID ?? -1,
+    chara,
     rmVar: arg.rmVar ?? false,
-    db: db,
+    db,
     var: arg.var ?? null,
     tokenizeAccurate: arg.tokenizeAccurate ?? false,
     displaying: arg.visualize ?? false,
@@ -108,152 +111,154 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
     cbsConditions: arg.cbsConditions ?? {},
     variableOverrides: arg.variableOverrides,
     callStack: arg.callStack,
-    getNested: () => {
-      return [...parents, current].reverse()
-    },
-    setNestedRoot: (val: string) => {
-      current = val
-    },
+    output: '',
+  }
+  function enter(type: Frame) {
+    stack.push({ type, output: context.output })
+    context.output = ''
+  }
+  function leave() {
+    const text = context.output
+    context.output = stack.pop()!.output
+    return text
   }
   da = da.replace(/<(user|char|bot)>/gi, '{{$1}}')
   const opener = /\{[{#]/g
   const delimiter = /\{[{#]|[}#]\}/g
-  while (pointer < da.length) {
-    // Only an open tag can consume a closing delimiter. Block bodies are plain text.
-    const scan = stackType[parents.length + 1] === 1 ? delimiter : opener
-    scan.lastIndex = pointer
-    if (!scan.test(da)) {
-      current += da.slice(pointer)
-      break
-    }
-    const start = scan.lastIndex - 2
-    if (start > pointer) current += da.slice(pointer, start)
-    pointer = scan.lastIndex
-    switch (da[start]) {
-      case '{': {
-        enter(1)
-        break
+  const pending: EachRows[] = []
+  let loop: EachLoop | undefined
+  let lastEach: ReturnType<typeof parseEachSpec>
+  while (pointer < da.length || pending.length) {
+    const token = loop?.tokens[loop.index++]
+    let dat: string
+    if (token) {
+      context.output += token.text
+      switch (token.type) {
+        case 'open':
+          enter('tag')
+          continue
+        case 'slot':
+          context.output += loop.items[loop.row]
+          continue
+        case 'end':
+          loop.index = 0
+          if (++loop.row === loop.items.length) loop = undefined
+          continue
+        case 'close':
+          if (stack.at(-1)?.type !== 'tag') {
+            context.output += '}}'
+            continue
+          }
       }
-      case '#': {
-        const dat = leave()
-        const mc = legacyBlockMatcher(dat)
-        current += mc ?? `{#${dat}#}`
-        break
-      }
-      case '}': {
-        const dat = leave()
-        if (dat.startsWith('#') || dat.startsWith(':')) {
-          if (pureMode) {
-            current += `{{${dat}}}`
-            if (dat !== ':else') enter(6)
-            break
-          }
-          const matchResult = blockStartMatcher(dat, matcherObj, env)
-          if (matchResult.type === 'nothing') {
-            current += `{{${dat}}}`
-            break
-          } else {
-            enter(5)
-            blocks.push(matchResult)
-            if (
-              matchResult.type === 'ignore' ||
-              matchResult.type === 'pure' ||
-              matchResult.type === 'each' ||
-              matchResult.type === 'function' ||
-              matchResult.type === 'pure-display' ||
-              matchResult.type === 'escape'
-            ) {
-              pureMode = true
-            }
-            break
-          }
+      dat = token.tag ?? leave()
+    } else {
+      const scan = stack.length && stack[stack.length - 1].type === 'tag' ? delimiter : opener
+      scan.lastIndex = pointer
+      if (!scan.test(da)) {
+        let next: string | EachLoop = ''
+        while (!next && pending.length) {
+          const { value, done } = pending.at(-1)!.next()
+          if (done) pending.pop()
+          next = value
         }
-        if (dat.startsWith('/') && !dat.startsWith('//')) {
-          if (stackType[parents.length + 1] === 5) {
-            const blockType = blocks.pop()!
-            // Nested blocks in pure mode use stack type 6 and never enter blocks.
-            pureMode = false
-            const dat2 = leave()
-            const matchResult = blockEndMatcher(dat2, blockType)
-            if (blockType.type === 'each') {
-              const asIndex = blockType.type2.lastIndexOf(' as ')
-              let sub = blockType.type2.substring(asIndex + 4).trim()
-              let array = parseArray(blockType.type2.substring(0, asIndex))
-              if (asIndex === -1) {
-                // Handle the older `each` syntax without `as`.
-                const subind = blockType.type2.lastIndexOf(' ')
-                if (subind === -1) break
-                sub = blockType.type2.substring(subind + 1)
-                array = parseArray(blockType.type2.substring(0, subind))
-              }
-              let added = ''
-              for (let i = 0; i < array.length; i++) {
-                added += matchResult.replaceAll(
-                  `{{slot::${sub}}}`,
-                  typeof array[i] === 'string' ? (array[i] as string) : JSON.stringify(array[i]),
-                )
-              }
-              da = da.substring(0, pointer) + (blockType.mode === 'keep' ? added : added.trim()) + da.substring(pointer)
-              break
-            }
-            if (blockType.type === 'function') {
-              functions.set(blockType.funcArg[0], {
-                data: matchResult,
-                arg: blockType.funcArg.slice(1),
-              })
-              break
-            }
-            if (blockType.type === 'pure-display') {
-              current += matchResult.replaceAll('{{', '\\{\\{').replaceAll('}}', '\\}\\}')
-              break
-            }
-            current += matchResult
-            break
-          }
-          if (stackType[parents.length + 1] === 6) {
-            const sft = leave()
-            current += sft + `{{${dat}}}`
-            break
-          }
+        if (typeof next !== 'string') {
+          loop = next
+          continue
         }
-        if (dat.startsWith('call::')) {
-          if (arg.callStack && arg.callStack > 20) {
-            current += `ERROR: Call stack limit reached`
-            break
-          }
-          const argData = dat.split('::').slice(1)
-          const funcName = argData[0]
-          const func = functions.get(funcName)
-          if (func) {
-            let data = func.data
-            for (let i = 0; i < argData.length; i++) {
-              data = data.replaceAll(`{{arg::${i}}}`, argData[i])
-            }
-            arg.functions = functions
-            current += parseCbs(data, arg, env)
-            break
-          }
-        }
-        const mc = pureMode ? null : matcher(dat, matcherObj, tempVar, env)
-        if (!mc && mc !== '') {
-          current += `{{${dat}}}`
-        } else if (typeof mc === 'string') {
-          current += mc
+        const tail = da.slice(pointer)
+        // An expansion can end halfway through a two-character delimiter.
+        if (next && tail && scan.test(tail.at(-1) + next[0])) {
+          context.output += tail.slice(0, -1)
+          da = tail.at(-1) + next
         } else {
-          current += mc.text
-          tempVar = mc.var
-          if (tempVar['__force_return__']) return tempVar['__return__'] ?? 'null'
+          context.output += tail
+          if (!next) break
+          da = next
         }
-        break
+        pointer = 0
+        continue
+      }
+      const start = scan.lastIndex - 2
+      if (start > pointer) context.output += da.slice(pointer, start)
+      pointer = scan.lastIndex
+      if (da[start] === '{') {
+        enter('tag')
+        continue
+      }
+      dat = leave()
+      if (da[start] === '#') {
+        context.output += legacyBlockMatcher(dat) ?? `{#${dat}#}`
+        continue
       }
     }
+    if (dat.startsWith('#') || dat.startsWith(':')) {
+      const block = pureMode ? null : blockStartMatcher(dat, context, env)
+      if (!block) {
+        context.output += `{{${dat}}}`
+        if (pureMode && dat !== ':else') enter('literal')
+        continue
+      }
+      if (block.type === 'ignore' && token?.skip) {
+        loop.index = token.skip
+        continue
+      }
+      enter(block)
+      pureMode = ['ignore', 'pure', 'each', 'function', 'pure-display', 'escape'].includes(block.type)
+      continue
+    }
+    if (dat.startsWith('/') && !dat.startsWith('//')) {
+      const block = stack.at(-1)?.type
+      if (typeof block === 'object') {
+        pureMode = false
+        const body = leave()
+        if (block.type === 'each') {
+          if (lastEach?.spec !== block.spec) lastEach = parseEachSpec(block.spec)
+          const expansion = expandEach(lastEach, body, da.slice(pointer))
+          if (typeof expansion === 'string') context.output += expansion
+          else {
+            loop = undefined
+            pending.push(expansion)
+            pointer = da.length
+          }
+        } else if (block.type === 'function') {
+          functions ??= new Map()
+          functions.set(block.name, body.trim())
+        } else {
+          context.output += blockEndMatcher(body, block)
+        }
+        continue
+      }
+      if (block === 'literal') {
+        const body = leave()
+        context.output += body + `{{${dat}}}`
+        continue
+      }
+    }
+    if (dat.startsWith('call::')) {
+      if (arg.callStack > 20) {
+        context.output += `ERROR: Call stack limit reached`
+        continue
+      }
+      const args = dat.slice(6).split('::')
+      let data = functions?.get(args[0])
+      if (data !== undefined) {
+        for (let i = 0; i < args.length; i++) data = data.replaceAll(`{{arg::${i}}}`, args[i])
+        arg.functions = functions
+        context.output += parseCbs(data, arg, env)
+        continue
+      }
+    }
+    const result = pureMode ? null : matcher(dat, context, tempVar, env, token)
+    if (result != null && typeof result !== 'string') {
+      context.output += result.text
+      tempVar = result.var
+      if (tempVar.__force_return__) return tempVar.__return__ ?? 'null'
+    } else context.output += result ?? `{{${dat}}}`
   }
-  if (parents.length === 0) return current
   let result = ''
-  while (parents.length > 0) {
-    let dat = stackType[parents.length + 1] === 1 ? '{{' : '<'
-    dat += leave()
-    result = dat + result
+  while (stack.length) {
+    const prefix = stack.at(-1).type === 'tag' ? '{{' : '<'
+    result = prefix + leave() + result
   }
-  return current + result
+  return context.output + result
 }

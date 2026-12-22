@@ -1,106 +1,65 @@
 type VariableResolvers = { chat?: (key: string) => string; global?: (key: string) => string }
 const operators = {
-  '+': { precedence: 2, associativity: 'Left' },
-  '-': { precedence: 2, associativity: 'Left' },
-  '*': { precedence: 3, associativity: 'Left' },
-  '/': { precedence: 3, associativity: 'Left' },
-  '^': { precedence: 4, associativity: 'Left' },
-  '%': { precedence: 3, associativity: 'Left' },
-  '<': { precedence: 1, associativity: 'Left' },
-  '>': { precedence: 1, associativity: 'Left' },
-  '|': { precedence: 1, associativity: 'Left' },
-  '&': { precedence: 1, associativity: 'Left' },
-  '≤': { precedence: 1, associativity: 'Left' },
-  '≥': { precedence: 1, associativity: 'Left' },
-  '=': { precedence: 1, associativity: 'Left' },
-  '≠': { precedence: 1, associativity: 'Left' },
-  '!': { precedence: 5, associativity: 'Right' },
-} as const
-type Operator = keyof typeof operators
+  '+': { precedence: 2, apply: (a, b) => a + b },
+  '-': { precedence: 2, apply: (a, b) => a - b },
+  '*': { precedence: 3, apply: (a, b) => a * b },
+  '/': { precedence: 3, apply: (a, b) => a / b },
+  '%': { precedence: 3, apply: (a, b) => a % b },
+  '^': { precedence: 4, apply: (a, b) => a ** b },
+  '<': { precedence: 1, apply: (a, b) => Number(a < b) },
+  '>': { precedence: 1, apply: (a, b) => Number(a > b) },
+  '≤': { precedence: 1, apply: (a, b) => Number(a <= b) },
+  '≥': { precedence: 1, apply: (a, b) => Number(a >= b) },
+  '=': { precedence: 1, apply: (a, b) => Number(a === b) },
+  '≠': { precedence: 1, apply: (a, b) => Number(a !== b) },
+  '|': { precedence: 1, apply: (a, b) => a || b },
+  '&': { precedence: 1, apply: (a, b) => a && b },
+  '!': { precedence: 5, apply: (_, b) => Number(!b) },
+} satisfies Record<string, { precedence: number; apply: (a: number, b: number) => number }>
+type Operator = (typeof operators)[keyof typeof operators]
+const byCode: Operator[] = new Array(1 + Math.max(...Object.keys(operators).map(s => s.charCodeAt(0))))
+for (const [symbol, operator] of Object.entries(operators)) byCode[symbol.charCodeAt(0)] = operator
 
 function evaluateOperators(expression: string): number {
   const stack: number[] = []
   const pending: Operator[] = []
 
-  function apply(token: Operator) {
-    const right = stack.pop() ?? 0
-    const left = stack.pop() ?? 0
-    switch (token) {
-      case '+':
-        stack.push(left + right)
-        break
-      case '-':
-        stack.push(left - right)
-        break
-      case '*':
-        stack.push(left * right)
-        break
-      case '/':
-        stack.push(left / right)
-        break
-      case '^':
-        stack.push(left ** right)
-        break
-      case '%':
-        stack.push(left % right)
-        break
-      case '<':
-        stack.push(left < right ? 1 : 0)
-        break
-      case '>':
-        stack.push(left > right ? 1 : 0)
-        break
-      case '|':
-        stack.push(left || right)
-        break
-      case '&':
-        stack.push(left && right)
-        break
-      case '≤':
-        stack.push(left <= right ? 1 : 0)
-        break
-      case '≥':
-        stack.push(left >= right ? 1 : 0)
-        break
-      case '=':
-        stack.push(left === right ? 1 : 0)
-        break
-      case '≠':
-        stack.push(left !== right ? 1 : 0)
-        break
-      case '!':
-        stack.push(right ? 0 : 1)
-        break
-    }
-  }
-
-  function pushOperator(token: Operator) {
-    const { precedence, associativity } = operators[token]
+  function pushOperator(operator?: Operator) {
     while (pending.length) {
-      const top = operators[pending[pending.length - 1]].precedence
-      if (top < precedence || (top === precedence && associativity === 'Right')) break
-      apply(pending.pop()!)
+      const top = pending[pending.length - 1]
+      if (operator && (top.precedence < operator.precedence || (top === operator && operator === operators['!']))) break
+      pending.pop()
+      const right = stack.pop() ?? 0
+      stack.push(top.apply(stack.pop() ?? 0, right))
     }
-    pending.push(token)
+    if (operator) pending.push(operator)
   }
 
-  function pushOperand(token: string) {
-    const value = Number.parseFloat(token)
-    if (value || token === '0') stack.push(value)
-    else if (token === '-') pushOperator(token)
-  }
-  expression = expression.replace(/\s+/g, '')
+  if (/\s/.test(expression)) expression = expression.replace(/\s+/g, '')
   let start = 0
-  for (let i = 0; i < expression.length; i++) {
-    const token = expression[i] as Operator
-    if (!Object.hasOwn(operators, token)) continue
-    if (token === '-' && (i === 0 || Object.hasOwn(operators, expression[i - 1]) || expression[i - 1] === '(')) continue
-    pushOperand(expression.slice(start, i) || '0')
-    pushOperator(token)
+  let integer = 0
+  for (let i = 0; i <= expression.length; i++) {
+    const code = expression.charCodeAt(i)
+    if (code >= 48 && code <= 57) {
+      integer = 10 * integer + code - 48
+      continue
+    }
+    const operator = i === expression.length ? undefined : byCode[code]
+    if (
+      i < expression.length &&
+      (!operator || (operator === operators['-'] && (!i || byCode[expression.charCodeAt(i - 1)])))
+    ) {
+      integer = NaN
+      continue
+    }
+    // Preserve parseFloat's rounding and partial parses outside short unsigned integers.
+    const value = i - start <= 15 && !Number.isNaN(integer) ? integer : Number.parseFloat(expression.slice(start, i))
+    if (!Number.isNaN(value)) stack.push(value)
+    else if (i === start + 1 && expression[start] === '-') pushOperator(operators['-'])
+    pushOperator(operator)
     start = i + 1
+    integer = 0
   }
-  pushOperand(expression.slice(start) || '0')
-  while (pending.length) apply(pending.pop()!)
   return stack.pop() ?? 0
 }
 

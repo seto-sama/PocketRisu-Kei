@@ -1,275 +1,260 @@
 import type { matcherArg } from '../cbs.ts'
 import type { CbsParserEnv } from './cbsCore.ts'
-import { risuEscape } from './cbsValues.ts'
+import { parseArray, risuEscape } from './cbsValues.ts'
 
-export const legacyBlockMatcher = (p1: string) => {
-  const bn = p1.indexOf('\n')
-  if (bn === -1) return null
-  const logic = p1.substring(0, bn)
-  const content = p1.substring(bn + 1)
-  const statement = logic.split(' ', 2)
-  switch (statement[0]) {
-    case 'if': {
-      if (['', '0', '-1'].includes(statement[1])) return ''
-      return content.trim()
-    }
-  }
-  return null
+export function legacyBlockMatcher(text: string) {
+  const end = text.indexOf('\n')
+  if (end < 0) return null
+  const [name, state] = text.slice(0, end).split(' ', 2)
+  if (name !== 'if') return null
+  return ['', '0', '-1'].includes(state) ? '' : text.slice(end + 1).trim()
 }
-type blockMatch =
-  | 'ignore'
-  | 'parse'
-  | 'nothing'
-  | 'ifpure'
-  | 'pure'
-  | 'each'
-  | 'function'
-  | 'pure-display'
-  | 'normalize'
-  | 'escape'
-  | 'newif'
-  | 'newif-falsy'
 
-export function blockStartMatcher(
-  p1: string,
-  matcherArg: matcherArg,
-  env: CbsParserEnv,
-): { type: blockMatch; type2?: string; funcArg?: string[]; mode?: string } {
-  const getPreviewChatVar = (key: string) => matcherArg.variableOverrides?.chat?.[key] ?? env.getChatVar(key)
-  const getPreviewGlobalVar = (key: string) => matcherArg.variableOverrides?.global?.[key] ?? env.getGlobalChatVar(key)
+export type CbsBlock =
+  | { type: 'ignore' | 'parse' | 'ifpure' | 'pure' | 'pure-display' | 'normalize' }
+  | { type: 'when'; truthy: boolean; keep?: boolean }
+  | { type: 'escape'; keep: boolean }
+  | { type: 'each'; spec: string }
+  | { type: 'function'; name: string }
+
+const isTruthy = (value: string) => value === 'true' || value === '1'
+
+const trueCondition = /^[^ ]* (?:1|true)(?: |$)/
+
+export function blockStartMatcher(p1: string, matcherArg: matcherArg, env: CbsParserEnv): CbsBlock | null {
   if (p1.startsWith('#if')) {
-    const statement = p1.split(' ', 2)
-    const state = statement[1]
-    if (state === 'true' || state === '1') return { type: p1.startsWith('#if_pure') ? 'ifpure' : 'parse' }
-    return { type: 'ignore' }
+    if (!trueCondition.test(p1)) return { type: 'ignore' }
+    return { type: p1.startsWith('#if_pure') ? 'ifpure' : 'parse' }
   }
-  if (p1.startsWith('#when')) {
-    if (p1.startsWith('#when ')) {
-      const statement = p1.split(' ', 2)
-      const state = statement[1]
-      return { type: state === 'true' || state === '1' ? 'newif' : 'newif-falsy' }
-    } else if (p1.startsWith('#when::')) {
-      const statement = p1.split('::').slice(1)
-      let mode: 'normal' | 'keep' | 'legacy' = 'normal'
-      const isTruthy = (s: string) => {
-        return s === 'true' || s === '1'
-      }
-      while (statement.length > 1) {
-        const condition = statement.pop()
-        const operator = statement.pop()
-        switch (operator) {
-          case 'not': {
-            statement.push(isTruthy(condition) ? '0' : '1')
-            break
-          }
-          case 'keep': {
-            mode = 'keep'
-            statement.push(condition)
-            break
-          }
-          case 'legacy': {
-            mode = 'legacy'
-            statement.push(condition)
-            break
-          }
-          case 'and': {
-            const condition2 = statement.pop()
-            statement.push(isTruthy(condition) && isTruthy(condition2) ? '1' : '0')
-            break
-          }
-          case 'or': {
-            const condition2 = statement.pop()
-            statement.push(isTruthy(condition) || isTruthy(condition2) ? '1' : '0')
-            break
-          }
-          case 'is': {
-            const condition2 = statement.pop()
-            statement.push(condition === condition2 ? '1' : '0')
-            break
-          }
-          case 'isnot': {
-            const condition2 = statement.pop()
-            statement.push(condition !== condition2 ? '1' : '0')
-            break
-          }
-          case 'var': {
-            const variable = getPreviewChatVar(condition)
-            statement.push(isTruthy(variable) ? '1' : '0')
-            break
-          }
-          case 'toggle': {
-            const variable = getPreviewGlobalVar('toggle_' + condition)
-            statement.push(isTruthy(variable) ? '1' : '0')
-            break
-          }
-          case 'vis': {
-            const variable = getPreviewChatVar(statement.pop())
-            statement.push(variable === condition ? '1' : '0')
-            break
-          }
-          case 'visnot': {
-            const variable = getPreviewChatVar(statement.pop())
-            statement.push(variable !== condition ? '1' : '0')
-            break
-          }
-          case 'tis': {
-            const variable = getPreviewGlobalVar('toggle_' + statement.pop())
-            statement.push(variable === condition ? '1' : '0')
-            break
-          }
-          case 'tisnot': {
-            const variable = getPreviewGlobalVar('toggle_' + statement.pop())
-            statement.push(variable !== condition ? '1' : '0')
-            break
-          }
-          case '>': {
-            const condition2 = statement.pop()
-            statement.push(parseFloat(condition2) > parseFloat(condition) ? '1' : '0')
-            break
-          }
-          case '<': {
-            const condition2 = statement.pop()
-            statement.push(parseFloat(condition2) < parseFloat(condition) ? '1' : '0')
-            break
-          }
-          case '>=': {
-            const condition2 = statement.pop()
-            statement.push(parseFloat(condition2) >= parseFloat(condition) ? '1' : '0')
-            break
-          }
-          case '<=': {
-            const condition2 = statement.pop()
-            statement.push(parseFloat(condition2) <= parseFloat(condition) ? '1' : '0')
-            break
-          }
-          default: {
-            statement.push(isTruthy(condition) ? '1' : '0')
-            break
-          }
+  if (p1.startsWith('#when::')) {
+    const chat = (key: string) => matcherArg.variableOverrides?.chat?.[key] ?? env.getChatVar(key)
+    const global = (key: string) => matcherArg.variableOverrides?.global?.[key] ?? env.getGlobalChatVar(key)
+    const parts = p1.slice(7).split('::')
+    function evaluate(op: string, value: string) {
+      switch (op) {
+        case 'not':
+          return !isTruthy(value)
+        case 'and':
+          return isTruthy(parts.pop()) && isTruthy(value)
+        case 'or':
+          return isTruthy(parts.pop()) || isTruthy(value)
+        case 'var':
+          return isTruthy(chat(value))
+        case 'toggle':
+          return isTruthy(global('toggle_' + value))
+        case 'is':
+        case 'isnot':
+        case 'vis':
+        case 'visnot':
+        case 'tis':
+        case 'tisnot': {
+          const key = parts.pop()
+          const left = op.startsWith('v') ? chat(key) : op.startsWith('t') ? global('toggle_' + key) : key
+          return op.endsWith('not') ? left !== value : left === value
         }
+        case '>':
+          return parseFloat(parts.pop()) > parseFloat(value)
+        case '<':
+          return parseFloat(parts.pop()) < parseFloat(value)
+        case '>=':
+          return parseFloat(parts.pop()) >= parseFloat(value)
+        case '<=':
+          return parseFloat(parts.pop()) <= parseFloat(value)
+        default:
+          return isTruthy(value)
       }
-      const truthy = isTruthy(statement[0])
-      if (mode === 'legacy') return { type: truthy ? 'parse' : 'ignore' }
-      const type = truthy ? 'newif' : 'newif-falsy'
-      return mode === 'keep' ? { type, type2: 'keep' } : { type }
-    } else {
-      return { type: 'newif-falsy' }
     }
+    let mode = ''
+    let value = parts.pop()
+    while (parts.length) {
+      const op = parts.pop()
+      if (op === 'keep' || op === 'legacy') mode = op
+      else value = evaluate(op, value) ? '1' : '0'
+    }
+    const truthy = isTruthy(value)
+    if (mode === 'legacy') return { type: truthy ? 'parse' : 'ignore' }
+    return { type: 'when', truthy, keep: mode === 'keep' }
   }
+  if (p1.startsWith('#when')) return { type: 'when', truthy: p1.startsWith('#when ') && trueCondition.test(p1) }
   if (p1 === '#pure') return { type: 'pure' }
   if (p1 === '#pure_display' || p1 === '#puredisplay') return { type: 'pure-display' }
   if (p1 === '#code') return { type: 'normalize' }
-  if (p1.startsWith('#escape')) {
-    const t2 = p1.substring(7).trim()
-    const mode = t2 === '::keep' ? 'keep' : undefined
-    return { type: 'escape', mode }
-  }
-  if (p1.startsWith('#each')) {
-    let t2 = p1.substring(5).trim()
-    let mode: string | undefined
-    if (t2.startsWith('::keep ')) {
-      mode = 'keep'
-      t2 = t2.substring(7).trim()
-    }
-    if (t2.startsWith('as ')) t2 = t2.substring(3).trim()
-    return { type: 'each', type2: t2, mode }
-  }
+  if (p1.startsWith('#escape')) return { type: 'escape', keep: p1.slice(7).trim() === '::keep' }
+  if (p1.startsWith('#each')) return { type: 'each', spec: p1.slice(5).trim() }
   if (p1.startsWith('#func')) {
-    const statement = p1.split(' ')
-    if (statement.length > 1) return { type: 'function', funcArg: statement.slice(1) }
+    const name = p1.split(' ', 2)[1]
+    if (name !== undefined) return { type: 'function', name }
   }
-  return { type: 'nothing' }
+  return null
 }
 
-function trimLines(p1: string) {
-  if (!p1.includes('\n')) return p1.trim()
-  return p1
-    .split('\n')
-    .map(v => {
-      return v.trimStart()
-    })
-    .join('\n')
-    .trim()
+function trimLines(text: string) {
+  return text.trim().replace(/\n[^\S\n]+/g, '\n')
 }
 
-export function blockEndMatcher(p1: string, type: { type: blockMatch; type2?: string; mode?: string }): string {
-  const p1Trimmed = p1.trim()
-  switch (type.type) {
+export type LoopToken = {
+  type: 'open' | 'tag' | 'close' | 'slot' | 'end'
+  text: string
+  end: number
+  tag?: string
+  skip?: number
+  command?: { name: string; args: string[] }
+}
+export type EachLoop = { tokens: LoopToken[]; items: unknown[]; row: number; index: number }
+export type EachRows = Generator<string | EachLoop, string>
+
+// Only fixed tag prefixes can be paired ahead of time. Even ignored blocks run call::.
+function loopTokens(body: string, slot: string): LoopToken[] | null {
+  if (body.includes('#}') || body.endsWith('#') || body.includes('{{#each')) return null
+  const tokens: LoopToken[] = []
+  const stack: (string | LoopToken)[] = []
+  const pattern = /\{\{(?:([^{}]*)\}\})?|\}\}|[{}]/g
+  let start = 0
+  for (let match; (match = pattern.exec(body));) {
+    const raw = match[0]
+    if (raw.length === 1) return null
+    const type = raw === slot ? 'slot' : raw === '{{' ? 'open' : raw === '}}' ? 'close' : 'tag'
+    const token: LoopToken = { type, text: body.slice(start, match.index), end: pattern.lastIndex, tag: match[1] }
+    tokens.push(token)
+    start = token.end
+    if (type === 'slot') continue
+    if (type === 'open') {
+      const prefix = body.slice(start).match(/^(?:#if|#when|\? |[a-z0-9_]+:)/i)?.[0]
+      if (!prefix || prefix === 'call:') return null
+      stack.push(prefix)
+      continue
+    }
+    const name = token.tag ?? stack.pop()
+    if (typeof name !== 'string' || name.startsWith('call::')) return null
+    if (name.startsWith('#') || (name.startsWith(':') && name !== ':else')) stack.push(token)
+    else if (name.startsWith('/') && !name.startsWith('//')) {
+      const block = stack.pop()
+      if (typeof block !== 'object') return null
+      block.skip = tokens.length
+    }
+  }
+  if (stack.length) return null
+  tokens.push({ type: 'end', text: body.slice(start), end: body.length })
+  return tokens
+}
+
+export function parseEachSpec(spec: string) {
+  const keep = spec.startsWith('::keep ')
+  let source = keep ? spec.slice(7).trim() : spec
+  if (source.startsWith('as ')) source = source.slice(3).trim()
+  const separator = source.includes(' as ') ? ' as ' : ' '
+  const split = source.lastIndexOf(separator)
+  const items = split < 0 ? [] : parseArray(source.slice(0, split))
+  const name = source.slice(split + separator.length).trim()
+  return { spec, items, name, keep }
+}
+
+export function expandEach({ items, name, keep }: ReturnType<typeof parseEachSpec>, body: string, rest: string) {
+  if (!items.length) return ''
+  if (!keep) body = trimLines(body)
+  if (!/[{}#]/.test(body)) return body.repeat(items.length)
+  const slot = `{{slot::${name}}}`
+  const parts = body.split(slot, 3)
+  const substitute = parts.length > 1
+
+  // Braces and # can join adjacent delimiters. $ has special replaceAll semantics.
+  const stable =
+    !substitute || items.every(v => Number.isFinite(v) || (typeof v === 'string' && v && !/[{}#$]/.test(v)))
+  if (stable && parts.length === 2 && !/[{}#]/.test(parts[0] + parts[1])) {
+    const [before, after] = parts
+    const text = before + items.join(after + before) + after
+    return keep ? text : text.trim()
+  }
+  const trim = substitute && !keep
+  const replay =
+    stable &&
+    items.length > 1 &&
+    !/[{}]/.test(name) &&
+    (!trim || (!/^\s/.test(String(items[0])) && !/\s$/.test(String(items.at(-1)))))
+  const tokens = replay ? loopTokens(body, slot) : null
+  return expandRows(body, substitute ? slot : null, items, rest, trim && !tokens, tokens)
+}
+
+function* expandRows(
+  body: string,
+  slot: string | null,
+  items: unknown[],
+  rest: string,
+  trim: boolean,
+  tokens: LoopToken[] | null,
+): EachRows {
+  let start = 0
+  let source = body
+  if (tokens) {
+    const loop = { tokens, items, row: 0, index: 0 }
+    yield loop
+    if (loop.row === items.length) return rest
+    // An output edit synthesized another each. Resume just after its closing tag.
+    start = loop.row
+    source = body.slice(tokens[loop.index - 1].end)
+  }
+  // Trim only the outer edges, carrying trailing whitespace to the next nonempty row.
+  let started = false
+  let trailing = ''
+  for (let i = start; i < items.length; i++) {
+    const item = items[i]
+    let text = slot ? source.replaceAll(slot, typeof item === 'string' ? item : JSON.stringify(item)) : source
+    source = body
+    if (!trim) {
+      yield text
+      continue
+    }
+    if (!started) text = text.trimStart()
+    const content = text.trimEnd()
+    if (content) {
+      yield trailing + content
+      started = true
+      trailing = ''
+    }
+    trailing += text.slice(content.length)
+  }
+  return rest
+}
+
+const codeEscapes: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', x: '\x00' }
+
+export function blockEndMatcher(p1: string, block: Exclude<CbsBlock, { type: 'each' | 'function' }>): string {
+  switch (block.type) {
+    case 'ignore':
+      return ''
     case 'pure':
+      return p1.trim()
     case 'pure-display':
-    case 'function': {
-      return p1Trimmed
-    }
-    case 'parse': {
-      return trimLines(p1Trimmed)
-    }
-    case 'each': {
-      if (type.mode === 'keep') return p1
-      return trimLines(p1Trimmed)
-    }
-    case 'ifpure': {
+      return p1.trim().replaceAll('{{', '\\{\\{').replaceAll('}}', '\\}\\}')
+    case 'parse':
+      return trimLines(p1)
+    case 'ifpure':
       return p1
-    }
-    case 'newif':
-    case 'newif-falsy': {
+    case 'when': {
+      if (!p1.includes('\n')) {
+        const index = p1.indexOf('{{:else}}')
+        if (index === -1) return block.truthy ? p1 : ''
+        return block.truthy ? p1.slice(0, index) : p1.slice(index + 9)
+      }
       const lines = p1.split('\n')
-      if (lines.length === 1) {
-        const elseIndex = p1.indexOf('{{:else}}')
-        if (type.type === 'newif') return elseIndex === -1 ? p1 : p1.substring(0, elseIndex)
-        return elseIndex === -1 ? '' : p1.substring(elseIndex + 9)
+      const split = lines.findIndex(line => line.trim() === '{{:else}}')
+      if (split < 0 && !block.truthy) return ''
+      let start = block.truthy ? 0 : split + 1
+      let end = block.truthy && split !== -1 ? split : lines.length
+      if (!block.keep) {
+        while (start < end && !lines[start].trim()) start++
+        while (start < end && !lines[end - 1].trim()) end--
       }
-      const elseLine = lines.findIndex(v => {
-        return v.trim() === '{{:else}}'
-      })
-      if (elseLine !== -1 && type.type === 'newif') lines.splice(elseLine)
-      if (elseLine !== -1 && type.type === 'newif-falsy') lines.splice(0, elseLine + 1)
-      if (elseLine === -1 && type.type === 'newif-falsy') return ''
-      if (type.type2 !== 'keep') {
-        while (lines.length > 0 && lines[0].trim() === '') {
-          lines.shift()
-        }
-        while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
-          lines.pop()
-        }
-      }
-      return lines.join('\n')
+      return lines.slice(start, end).join('\n')
     }
     case 'normalize': {
-      return p1Trimmed
-        .replaceAll('\n', '')
-        .replaceAll('\t', '')
-        .replaceAll(/\\u([0-9A-Fa-f]{4})/g, (match, p1) => {
-          return String.fromCharCode(parseInt(p1, 16))
-        })
-        .replaceAll(/\\(.)/g, (match, p1) => {
-          switch (p1) {
-            case 'n':
-              return '\n'
-            case 'r':
-              return '\r'
-            case 't':
-              return '\t'
-            case 'b':
-              return '\b'
-            case 'f':
-              return '\f'
-            case 'v':
-              return '\v'
-            case 'a':
-              // Upstream CBS maps \a to a literal "a", not BEL.
-              return 'a'
-            case 'x':
-              return '\x00'
-            default:
-              return p1
-          }
-        })
+      return p1
+        .trim()
+        .replace(/[\n\t]/g, '')
+        .replace(/\\u([0-9A-Fa-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+        .replace(/\\(.)/g, (_, char) => codeEscapes[char] ?? char)
     }
-    case 'escape': {
-      return risuEscape(type.mode === 'keep' ? p1 : p1Trimmed)
-    }
-    default: {
-      return ''
-    }
+    case 'escape':
+      return risuEscape(block.keep ? p1 : p1.trim())
   }
 }

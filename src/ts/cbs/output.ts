@@ -1,5 +1,15 @@
 import { codePlaceholder } from '../parser/codePlaceholder.ts'
-import type { CBSRegistry } from '../cbs.ts'
+import type { CBSRegistry, RegisterCallback } from '../cbs.ts'
+
+function removeLast(delimiters: string): RegisterCallback {
+  return (_, context) => {
+    const text = context.output.trimEnd()
+    let end = text.length
+    while (end && !delimiters.includes(text[end - 1])) end--
+    context.output = text.slice(0, end).trimEnd()
+    return ''
+  }
+}
 
 export function registerOutputCommands({ registerFunction, callInternalFunction }: CBSRegistry) {
   registerFunction({
@@ -55,46 +65,14 @@ export function registerOutputCommands({ registerFunction, callInternalFunction 
   registerFunction({
     name: 'bkspc',
     hint: 'Removes the last word from the current output.',
-    callback: (str, matcherArg) => {
-      let root = matcherArg?.getNested?.()?.[0]
-      if (!root) return ''
-      root = root.trimEnd()
-      let trimPointer = root.length - 1
-      for (; trimPointer >= 0; trimPointer--) {
-        const char = root[trimPointer]
-        if (trimPointer === 0) break
-        if (char === ' ' || char === '\n' || char === '\t') break
-      }
-      if (trimPointer === -1) trimPointer = 0
-      matcherArg?.setNestedRoot(root.substring(0, trimPointer).trimEnd())
-      return ''
-    },
+    callback: removeLast(' \n\t'),
     description:
       'Performs a backspace operation, removing the last word from the current output. Useful for correcting or modifying generated text dynamically.\n\nUsage:: hello world {{bkspc}} user → hello user',
   })
   registerFunction({
     name: 'erase',
     hint: 'Removes the last sentence from the current output.',
-    callback: (str, matcherArg) => {
-      let root = matcherArg?.getNested?.()?.[0]
-      if (!root) return ''
-      root = root.trimEnd()
-      let trimPointer = root.length - 1
-      let sentenceEndFound = false
-      for (; trimPointer >= 0; trimPointer--) {
-        const char = root[trimPointer]
-        if (char === '.' || char === '!' || char === '?' || char === '\n') {
-          sentenceEndFound = true
-          break
-        }
-        if (trimPointer === 0) break
-      }
-      if (trimPointer === -1) {
-        trimPointer = 0
-      } else if (sentenceEndFound) trimPointer += 1
-      matcherArg?.setNestedRoot(root.substring(0, trimPointer).trimEnd())
-      return ''
-    },
+    callback: removeLast('.!?\n'),
     description:
       "performs a backspace operation, removing the last sentence from the current output. Useful for correcting or modifying generated text dynamically.\n\nUsage:: hello world. what's in {{erase}} what's up → hello world. what's up",
   })

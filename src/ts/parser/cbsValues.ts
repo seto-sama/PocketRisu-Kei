@@ -70,7 +70,7 @@ export function parseDict(p1: string): { [key: string]: unknown } {
 export function makeArray(p1: unknown[]): string {
   return JSON.stringify(
     p1.map(f => {
-      if (typeof f === 'string') return f.replace(/::/g, '\\u003A\\u003A')
+      if (typeof f === 'string' && f.includes('::')) return f.replace(/::/g, '\\u003A\\u003A')
       return f
     }),
   )

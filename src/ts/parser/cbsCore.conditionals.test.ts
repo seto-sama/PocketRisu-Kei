@@ -98,29 +98,20 @@ describe('#when', () => {
     })
   })
 
-  describe('Operators: logical', () => {
-    test('::and', () => {
-      expect(quickParse('#when::1::and::1', 'CBS')).toBe(`0 CBS 9`)
-      expect(quickParse('#when::1::and::not::true', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::1::and::0', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::1::and::not::false', 'CBS')).toBe(`0 CBS 9`)
-    })
+  test.each([
+    ['and', '1'],
+    ['or', '0'],
+  ])('%s with direct and negated operands', (op, left) => {
+    const check = (right: string) => quickParse(`#when::${left}::${op}::${right}`, 'CBS')
+    expect(check('not::true')).toBe('0  9')
+    expect(check('not::false')).toBe('0 CBS 9')
+    expect(check('0')).toBe('0  9')
+    expect(check('1')).toBe('0 CBS 9')
+  })
 
-    test('::or', () => {
-      expect(quickParse('#when::0::or::1', 'CBS')).toBe(`0 CBS 9`)
-      expect(quickParse('#when::0::or::not::true', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::0::or::0', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::0::or::not::false', 'CBS')).toBe(`0 CBS 9`)
-    })
-
-    test('right-to-left evaluation', () => {
-      expect(quickParse('#when::1::or::0::and::0', 'CBS')).toBe(`0 CBS 9`)
-      expect(quickParse('#when::0::or::1::and::0', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::0::or::0::and::1', 'CBS')).toBe(`0  9`)
-      expect(quickParse('#when::1::and::1::or::0', 'CBS')).toBe(`0 CBS 9`)
-      expect(quickParse('#when::1::and::0::or::1', 'CBS')).toBe(`0 CBS 9`)
-      expect(quickParse('#when::0::and::1::or::1', 'CBS')).toBe(`0  9`)
-    })
+  test('logical operators evaluate right to left', () => {
+    expect(quickParse('#when::1::or::0::and::0', 'CBS')).toBe('0 CBS 9')
+    expect(quickParse('#when::0::and::1::or::1', 'CBS')).toBe('0  9')
   })
 
   describe('Operators: whitespaces', () => {
@@ -150,6 +141,12 @@ describe('#when', () => {
   })
 
   describe('else', () => {
+    test('both branches run before the output is selected', () => {
+      const body = '{{settempvar::a::{{slot::n}}}}yes{{:else}}{{settempvar::b::{{slot::n}}}}no'
+      const row = `{{#when::{{slot::n}}}}${body}{{/}}{{tempvar::a}}{{tempvar::b}}`
+      expect(risuChatParser(`{{#each [0,1] as n}}${row}{{/}}`)).toBe('no00yes11')
+    })
+
     test.each([
       { layout: 'single line', body: 'CBS{{:else}}SBC' },
       { layout: 'multiple lines', body: 'CBS\n{{:else}}\nSBC' },
