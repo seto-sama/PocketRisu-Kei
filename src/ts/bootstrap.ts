@@ -22,6 +22,7 @@ import { updateColorScheme, updateTextThemeAndCSS } from './gui/colorscheme'
 import { applyEarlyLanguage, changeLanguage, language } from 'src/lang'
 import { startObserveDom } from './observer.svelte'
 import { updateGuisize } from './gui/guisize'
+import { loadRapidCBS } from './parser/cbsParser'
 import { updateLorebooks } from './process/lorebookUpgrade'
 import { initHotkey } from './hotkey'
 import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
@@ -125,6 +126,7 @@ export async function loadData() {
       initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
       if (db.botSettingAtStart) uiState.botMakerMode = true
+      if (db.useRapidCBS) await loadRapidCBS()
       try {
         const settings = await getBackupPolicy()
         let scheduledBackupRan = false

@@ -1799,6 +1799,7 @@ export const languageEnglish = {
   assetPromptIncluded: 'Included in the asset prompt. Click to exclude.',
   assetPromptExcluded: 'Excluded from the asset prompt. Click to include.',
   useServerDriveForFileImport: 'Use Server Drive when loading files',
+  useRapidCBS: 'Use RapidCBS',
   noBookmarks: 'No Bookmarks',
   bookmarkAskNameOrDefault: 'Enter bookmark name. If not entered, it will be automatically assigned.',
   bookmarkSearchPlaceholder: 'Search bookmarks, characters, and chats...',

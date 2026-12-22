@@ -1783,6 +1783,7 @@ export const languageKorean = {
   assetPromptIncluded: '에셋 프롬프트에 포함됨. 클릭하면 제외합니다.',
   assetPromptExcluded: '에셋 프롬프트에서 제외됨. 클릭하면 포함합니다.',
   useServerDriveForFileImport: '파일 불러오기 시 서버 드라이브 사용',
+  useRapidCBS: 'RapidCBS 사용',
   noBookmarks: '북마크 없음',
   bookmarkAskNameOrDefault: '북마크 이름을 입력하세요. 입력하지 않으면 자동으로 할당됩니다.',
   bookmarkSearchPlaceholder: '북마크, 캐릭터, 채팅방 검색...',

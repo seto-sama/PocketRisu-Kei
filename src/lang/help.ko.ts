@@ -224,6 +224,7 @@ export const helpKo = {
     '지정된 에셋 이름이 에셋 목록에 없을 때, 해당 옵션 수치만큼 글자 수가 다른 에셋을 매칭할 수 있도록 허용합니다.',
   useServerDriveForFileImport:
     '파일을 불러올 때 서버 드라이브 창을 띄웁니다. 설정이 꺼져 있으면 파일 탐색기를 열고, 우클릭으로 서버 드라이브를 열 수 있습니다.',
+  useRapidCBS: 'RapidCBS 엔진으로 CBS를 처리합니다. 연산 집약적 CBS를 쓰는 봇이 훨씬 빨라집니다.',
   returnCSSError: '커스텀 CSS에 오류가 있으면 해당 스타일 위치에 오류 내용을 표시합니다.',
   privacyGuardIdleLock: '아무런 조작 없이 지정한 시간이 지나면 비밀번호 입력 창으로 돌아갑니다.',
   pluginStorageWarningThreshold:

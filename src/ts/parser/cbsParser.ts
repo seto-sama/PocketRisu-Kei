@@ -8,6 +8,7 @@ import { getGenerationModelMetadata, getGenerationModelString } from '../process
 import { registerCBSMatchers, type RegisterCallback } from '../cbs'
 import {
   dateTimeFormat,
+  hasCbsSyntax,
   makeArray,
   parseArray,
   parseCbs,
@@ -62,6 +63,33 @@ const browserCbsEnv: CbsParserEnv = {
   getSelectedCharacter: db => db.characters[selIdState.selId],
 }
 
+let rapidCBSParser: typeof import('./rcbs').rapidCBSParser | undefined
+let rapidCBSLoading: Promise<void> | undefined
+
+export function loadRapidCBS() {
+  rapidCBSLoading ??= import('./rcbs')
+    .then(async module => {
+      await module.initRapidCBS()
+      rapidCBSParser = module.rapidCBSParser
+    })
+    .catch(error => {
+      rapidCBSLoading = undefined
+      console.error('Failed to load RapidCBS', error)
+    })
+  return rapidCBSLoading
+}
+
+// Commands whose output is specific to Kei.
+const keiCommand = /\{\{\s*(?:risu|codeblock|char[\s_-]*display[\s_-]*asset)\s*[:}]/i
+
+function canUseRapidCBS(da: string, arg: CbsParserArg) {
+  const { db } = DBState
+  if (!rapidCBSParser || !db.useRapidCBS || !db.characters[selIdState.selId]) return false
+  // Editor previews supply their own variables.
+  if (arg.variableOverrides || arg.functions || arg.var || arg.db) return false
+  return !!da && hasCbsSyntax(da) && !keiCommand.test(da)
+}
+
 export function risuChatParser(da: string, arg: CbsParserArg = {}): string {
-  return parseCbs(da, arg, browserCbsEnv)
+  return canUseRapidCBS(da, arg) ? rapidCBSParser!(da, arg) : parseCbs(da, arg, browserCbsEnv)
 }

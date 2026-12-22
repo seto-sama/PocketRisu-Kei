@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import 'core-js/actual/structured-clone'
+import { readFileSync } from 'node:fs'
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import type { Database } from '../storage/database.svelte'
+import { DBState, selectCharacter } from '../stores.svelte'
+import { loadRapidCBS, risuChatParser } from './cbsParser'
+import { rapidCBSParser } from './rcbs'
+
+vi.mock('./rcbs', { spy: true })
+vi.mock('@panpka/rapidcbs/rcbs.wasm?url', () => ({
+  default: readFileSync('node_modules/@panpka/rapidcbs/dist/rcbs.wasm'),
+}))
+
+const createDatabase = () => ({
+  characters: [
+    {
+      type: 'character',
+      name: 'Bot',
+      chaId: 'c',
+      desc: 'desc {{user}}',
+      firstMessage: 'hi {{user}}',
+      additionalAssets: [['smile', 'path', 'png']],
+      globalLore: [{ key: 'char' }],
+      defaultVariables: 'fallback=5',
+      chats: [
+        {
+          id: 'chat',
+          fmIndex: -1,
+          note: '',
+          localLore: [{ key: 'chat' }],
+          scriptstate: { $hp: '7' },
+          message: [
+            { role: 'user', data: 'one {{char}}', time: 1_760_000_000_000 },
+            { role: 'char', data: 'two {{getvar::hp}}' },
+          ],
+        },
+      ],
+    },
+  ],
+  username: 'User',
+  personaPrompt: 'persona {{char}}',
+  mainPrompt: 'main {{char}}',
+  promptTemplate: [{ type: 'authornote', defaultText: 'note {{user}}' }],
+  globalChatVariables: { toggle_on: '1' },
+  templateDefaultVariables: '',
+  modules: [
+    { id: 'm', name: 'Module', namespace: 'ns', assets: [['icon', 'path', 'png']], lorebook: [{ key: 'mod' }] },
+  ],
+  enabledModules: ['m'],
+  maxContext: 4000,
+  language: 'en',
+})
+
+function render(text: string, useRapidCBS: boolean) {
+  DBState.db = { ...createDatabase(), useRapidCBS } as unknown as Database
+  const output = risuChatParser(text, { chatID: 1, runVar: true })
+  return { output, variables: { ...DBState.db.characters[0].chats[0].scriptstate } }
+}
+
+beforeAll(loadRapidCBS)
+beforeEach(() => {
+  vi.mocked(rapidCBSParser).mockClear()
+  selectCharacter(0)
+})
+
+test('uses RapidCBS only when enabled', () => {
+  render('{{user}}', false)
+  expect(rapidCBSParser).not.toHaveBeenCalled()
+  render('{{user}}', true)
+  expect(rapidCBSParser).toHaveBeenCalledOnce()
+})
+
+test.each([
+  '{{char}} {{user}} {{persona}} {{description}} {{mainprompt}} {{authornote}} {{scenario}}|',
+  '{{history}}{{history::role}}{{userhistory}}{{previoususerchat}}{{lastmessage}}{{lastmessageid}}',
+  '{{lorebook}} {{assetlist}} {{emotionlist}} {{moduleenabled::ns}} {{moduleassetlist::ns}} {{moduleassetlist::x}}',
+  '{{role}} {{chatindex}} {{firstmsgindex}} {{messagetime}} {{messageunixtimearray}} {{metadata::version}}',
+  '{{getvar::hp}} {{getvar::fallback}} {{getvar::missing}}| {{getglobalvar::toggle_on}} {{getglobalvar::missing}}|',
+  '{{setvar::hp::1}}{{addvar::hp::2}}{{setdefaultvar::mp::3}}{{getvar::hp}}{{? $hp + $mp * 2}}',
+  '{{#each [1,2,3] as n}}{{addvar::hp::{{slot::n}}}}{{getvar::hp}},{{/each}}{{#when::toggle::on}}on{{:else}}off{{/when}}',
+])('matches the built-in parser for %s', text => {
+  const expected = render(text, false)
+  expect(render(text, true)).toEqual(expected)
+  expect(rapidCBSParser).toHaveBeenCalled()
+})
+
+test('leaves Kei-only commands to the built-in parser', () => {
+  expect(render('{{risu}}', true).output).toContain('/logo_512.png')
+  expect(render('{{codeblock::js::a<b}}', true).output).toBe(render('{{codeblock::js::a<b}}', false).output)
+  expect(rapidCBSParser).not.toHaveBeenCalled()
+})
+
+test('keeps rendering without a selected character', () => {
+  selectCharacter(-1)
+  expect(render('{{setvar::hp::1}}{{user}}', true).output).toBe('{{setvar::hp::1}}User')
+  expect(rapidCBSParser).not.toHaveBeenCalled()
+})

@@ -288,6 +288,7 @@ export const helpEn = {
     'Allowed difference when matching asset names. Higher values match more loosely, but may pick the wrong asset. The default is usually best.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
+  useRapidCBS: 'Process CBS with the RapidCBS engine. Bots with compute-heavy CBS run much faster.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
   pluginStorageWarningThreshold:

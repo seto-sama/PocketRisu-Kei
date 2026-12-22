@@ -301,6 +301,7 @@ export interface Database {
   settingsMenuOrder?: string[]
   serverDriveShortcuts?: string[]
   useServerDriveForFileImport?: boolean
+  useRapidCBS?: boolean
   sidebarMenuPluginOwners?: Record<string, string>
   hideLeftBarCollapseButton?: boolean
   blockquoteStyling?: boolean

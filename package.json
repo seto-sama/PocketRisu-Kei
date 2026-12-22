@@ -38,6 +38,7 @@
   "dependencies": {
     "@dqbd/tiktoken": "^1.0.22",
     "@huggingface/tokenizers": "^0.2.0",
+    "@panpka/rapidcbs": "^0.3.1",
     "@zip.js/zip.js": "2.25.0",
     "aws4fetch": "^1.0.20",
     "buffer": "^6.0.3",
