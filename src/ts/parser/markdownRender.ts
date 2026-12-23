@@ -44,7 +44,6 @@ md.renderer.rules.ordered_list_open = (tokens, idx, options, _env, self) => {
 // Tags, parentheticals, whitespace and closing quotes don't decide how a quote ends.
 const quoteEndingNoise = /<[^>]+>|[(（][^()（）]*[)）]|[\s\uE9b1\uE9b3\uE9b6"'’”」』»》]/g
 const quoteBlockEnding = /(?![\p{Ps}\p{Pe}])[\p{P}\p{S}]$/u
-export const QUOTE_BLOCK_SELECTOR = 'mark[risu-mark^="blockquote"]'
 const quoteStyles: Record<string, { close: string; inline: string; block?: string }> = {
   '\uE9b0': { close: '\uE9b1', inline: 'quote2', block: 'blockquote2' },
   '\uE9b2': { close: '\uE9b3', inline: 'quote1', block: 'blockquote1' },

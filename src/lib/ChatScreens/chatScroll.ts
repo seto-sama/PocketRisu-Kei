@@ -1,18 +1,19 @@
-// Native anchoring holds the bottom, or the reader's place in history; JS handles navigation and body swaps.
-
+import { createOccurrenceKey } from './streamingMarkdownBlocks'
 import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
-import { QUOTE_BLOCK_SELECTOR } from 'src/ts/parser/markdownRender'
 import {
   BILINGUAL_LINE_SELECTOR,
   BILINGUAL_SOURCE_SELECTOR,
-  bilingualBlockParts,
-  type TextPosition,
+  BILINGUAL_STACK_SELECTOR,
+  BLOCK_SELECTOR,
+  isDialogue,
 } from 'src/ts/translator/bilingual'
 
 const BOTTOM_EPSILON = 1
 const SCROLL_PHASE_EPSILON = 1 / 120
 const MESSAGE_NAVIGATION_THRESHOLD = 30
 const MESSAGE_SELECTOR = '.risu-chat'
+const STICKY_FOOTER_SELECTOR = '.chat-toolbar-sticky-footer-layer'
+const COMPOSER_SELECTOR = '[data-chat-composer]'
 const LAYOUT_ELEMENT_SELECTOR = `.chat-message-container, ${MESSAGE_SELECTOR}`
 const NATIVE_BOTTOM_ANCHOR_ATTRIBUTE = 'data-chat-scroll-anchor'
 const SCROLL_PHASE_ATTRIBUTE = 'data-chat-scroll-phase'
@@ -25,26 +26,13 @@ const CHAT_NEAR_BOTTOM_THRESHOLD = 100
 export const CHAT_HISTORY_LOAD_THRESHOLD = 100
 type ChatScrollMode = 'bottom-follow' | 'history-read'
 
-function getScrollDistanceFromBottom(scrollTop: number, scrollHeight: number, clientHeight: number) {
-  return Math.max(0, scrollHeight - clientHeight - scrollTop)
-}
-
-function isChatScrolledToBottom(
-  scrollTop: number,
-  scrollHeight: number,
-  clientHeight: number,
-  epsilon = BOTTOM_EPSILON,
-) {
-  return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight) <= Math.max(0, epsilon)
-}
-
 export function isChatNearBottom(
   scrollTop: number,
   scrollHeight: number,
   clientHeight: number,
   threshold = CHAT_NEAR_BOTTOM_THRESHOLD,
 ) {
-  return getScrollDistanceFromBottom(scrollTop, scrollHeight, clientHeight) <= Math.max(0, threshold)
+  return scrollHeight - clientHeight - scrollTop <= threshold
 }
 
 function normalizeScrollPhaseHeight(height: number, devicePixelRatio: number) {
@@ -54,19 +42,25 @@ function normalizeScrollPhaseHeight(height: number, devicePixelRatio: number) {
 }
 type ScrollElementOptions = { behavior: ScrollBehavior; followLayout?: boolean }
 type PreserveElementOptions = { hold?: 'reader' | 'top'; followLayout?: boolean }
-const LANDMARK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, summary, td'
+const BODY_SELECTOR = '.chattext'
+const NESTED_TEXT_SELECTOR = `${BLOCK_SELECTOR}, ${BILINGUAL_STACK_SELECTOR}`
 
-// Source and translation aliases reconnect the reading position after a view replaces the DOM.
-type Landmark = Map<string, { occurrence: number; position: number }>
-type LandmarkKey = { text: string; occurrence: number; start: () => DOMRect | null }
-type LandmarkUnit = { rect: () => DOMRect; aliases: { text: string; start: () => DOMRect | null }[] }
-type LayoutAnchor = {
+interface LandmarkKey {
+  id: string
+  top: () => number | null
+}
+interface LandmarkUnit {
+  nodes: Node[]
+  keys: LandmarkKey[]
+  // Absent on source text without a translation.
+  ownTop?: LandmarkKey['top']
+}
+interface LayoutAnchor {
   element: HTMLElement | null
-  // Proportional fallback for when the matched text is hidden or gone, as while editing.
   fraction: number
   position: number
   navigation?: boolean
-  landmark?: Landmark | null
+  landmarks?: { id: string; position: number }[]
 }
 
 function textNodesOf(nodes: Node[]) {
@@ -79,20 +73,17 @@ function textNodesOf(nodes: Node[]) {
   })
 }
 
-function firstCharacter(texts: Text[]): TextPosition | null {
+function firstCharacterTop(texts: Text[]) {
   for (const node of texts) {
     const offset = node.data.search(/\S/)
-    if (offset >= 0) return { node, offset }
+    if (offset < 0) continue
+    const range = node.ownerDocument.createRange()
+    range.setStart(node, offset)
+    range.setEnd(node, offset + 1)
+    const { top, width, height } = range.getBoundingClientRect()
+    if (width > 0 || height > 0) return top
   }
   return null
-}
-
-function characterBox(position: TextPosition | null) {
-  if (!position) return null
-  const range = position.node.ownerDocument.createRange()
-  range.setStart(position.node, position.offset)
-  range.setEnd(position.node, position.offset + 1)
-  return range.getBoundingClientRect()
 }
 
 function nodesBox(nodes: Node[]) {
@@ -103,95 +94,70 @@ function nodesBox(nodes: Node[]) {
   return range.getBoundingClientRect()
 }
 
-function blockUnit(block: Element): LandmarkUnit {
-  const own = () => characterBox(firstCharacter(textNodesOf([block])))
-  return {
-    rect: () => block.getBoundingClientRect(),
-    aliases: [
-      { text: block.textContent ?? '', start: own },
-      ...bilingualBlockParts(block).map(({ text, start }) => ({
-        text,
-        start: start ? () => characterBox(start) : own,
-      })),
-    ],
-  }
-}
+const keyOf = (texts: Text[]) =>
+  texts
+    .map(node => node.data)
+    .join('')
+    .replace(/[^\p{L}\p{N}]/gu, '')
 
-// Bilingual source lines stay grouped with their following narration.
-function quoteUnits(block: Element): LandmarkUnit[] {
-  const segments: { nodes: Node[]; line: boolean }[] = []
+function landmarkUnits(root: Element, key = createOccurrenceKey()): LandmarkUnit[] {
+  const units: LandmarkUnit[] = []
+  let sourceUnit: LandmarkUnit | null = null
   let run: Node[] = []
-  const endRun = () => {
-    if (run.some(node => node.textContent?.trim())) segments.push({ nodes: run, line: false })
+  const endRun = (dialogue = false) => {
+    const nodes = run
     run = []
-  }
-  for (const node of block.childNodes) {
-    const line = node instanceof Element && node.matches(BILINGUAL_LINE_SELECTOR)
-    const quote =
-      node instanceof Element && (node.matches(QUOTE_BLOCK_SELECTOR) || !!node.querySelector(QUOTE_BLOCK_SELECTOR))
-    if (!line && !quote) {
-      run.push(node)
-      continue
+    const texts = textNodesOf(nodes)
+    if (!texts.some(node => node.data.trim())) return
+    const own: Text[] = []
+    const glosses: Text[] = []
+    for (const node of texts) {
+      if (node.parentElement?.closest(BILINGUAL_SOURCE_SELECTOR)) glosses.push(node)
+      else own.push(node)
     }
-    endRun()
-    segments.push({ nodes: [node], line })
+    const top = () => firstCharacterTop(own.length ? own : texts)
+    const aliases = own.length && glosses.length ? [own, texts, glosses] : [texts]
+    const keys = [...new Set(aliases.map(keyOf))].filter(Boolean).map(text => ({ id: key(text), top }))
+    const ownTop = own.length > 0 ? top : undefined
+    if (sourceUnit && !dialogue) {
+      sourceUnit.nodes.push(...nodes)
+      sourceUnit.keys.push(...keys)
+      sourceUnit.ownTop = ownTop
+    } else units.push({ nodes, keys, ownTop })
+    sourceUnit = null
+  }
+  const children = root.matches(BILINGUAL_STACK_SELECTOR)
+    ? [root.firstChild!, ...root.lastChild!.childNodes]
+    : root.childNodes
+  for (const node of children) {
+    if (!(node instanceof Element)) run.push(node)
+    else if (node.matches(BILINGUAL_LINE_SELECTOR)) {
+      endRun()
+      sourceUnit = { nodes: [node], keys: landmarkUnits(node, key).flatMap(unit => unit.keys) }
+      units.push(sourceUnit)
+    } else if (isDialogue(node)) {
+      endRun()
+      run = [node]
+      endRun(true)
+    } else if (node.localName === 'br') endRun()
+    else if (node.matches(NESTED_TEXT_SELECTOR) || node.querySelector(NESTED_TEXT_SELECTOR)) {
+      endRun()
+      sourceUnit = null
+      units.push(...landmarkUnits(node, key))
+    } else run.push(node)
   }
   endRun()
-  const parts = segments.map(({ nodes, line }) => {
-    let text = ''
-    let gloss = ''
-    const own: Text[] = []
-    for (const node of textNodesOf(nodes)) {
-      if (!line && node.parentElement?.closest(BILINGUAL_SOURCE_SELECTOR)) gloss += node.data
-      else {
-        text += node.data
-        own.push(node)
-      }
-    }
-    const start = () => characterBox(firstCharacter(own))
-    return { nodes, line, text, gloss, start }
-  })
-  const units: LandmarkUnit[] = []
-  for (let index = 0; index < parts.length; index++) {
-    const part = parts[index]
-    const aliases = [{ text: part.text, start: part.start }]
-    if (part.gloss) aliases.push({ text: part.gloss, start: part.start })
-    const nodes = [...part.nodes]
-    const narration = parts[index + 1]
-    if (part.line && narration && !narration.line && !narration.gloss) {
-      aliases.push({ text: narration.text, start: narration.start })
-      nodes.push(...narration.nodes)
-      index++
-    }
-    units.push({ rect: () => nodesBox(nodes), aliases })
-  }
   return units
 }
 
-// Ignore punctuation and whitespace so dialogue matches its inline gloss.
-const keyOf = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '')
-
-function forEachLandmark(element: HTMLElement, visit: (rect: () => DOMRect, keys: LandmarkKey[]) => void) {
-  const counts = new Map<string, number>()
-  for (const block of element.querySelectorAll(LANDMARK_SELECTOR)) {
-    // Only innermost blocks: a container would win by size and count its children's text again.
-    if (block.querySelector(LANDMARK_SELECTOR)) continue
-    const units = block.querySelector(QUOTE_BLOCK_SELECTOR) ? quoteUnits(block) : [blockUnit(block)]
-    for (const { rect, aliases } of units) {
-      const keys: LandmarkKey[] = []
-      for (const { text: raw, start } of aliases) {
-        const text = keyOf(raw)
-        if (!text || keys.some(key => key.text === text)) continue
-        const occurrence = counts.get(text) ?? 0
-        counts.set(text, occurrence + 1)
-        keys.push({ text, occurrence, start })
-      }
-      if (keys.length > 0) visit(rect, keys)
-    }
-  }
+function landmarksOf(message: HTMLElement) {
+  const units = landmarkUnits(message.querySelector(BODY_SELECTOR) ?? message)
+  // Display scripts can reword every line, so equal line counts pair in order.
+  const lines = units.filter(unit => unit.ownTop)
+  lines.forEach((unit, index) => unit.keys.push({ id: `#${index}/${lines.length}`, top: unit.ownTop! }))
+  return units
 }
 
-const isShown = (rect: DOMRect | null): rect is DOMRect => !!rect && (rect.width > 0 || rect.height > 0)
 export type ChatScrollController = {
   scrollToElement(element: HTMLElement, options: ScrollElementOptions): void
   scrollToEdge(edge: 'top' | 'bottom', behavior: ScrollBehavior): void
@@ -258,11 +224,9 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     mode = nextMode
     container.toggleAttribute(HISTORY_READ_ATTRIBUTE, nextMode === 'history-read')
   }
-  const isAtBottom = () => isChatScrolledToBottom(container.scrollTop, container.scrollHeight, container.clientHeight)
-  const latestLayoutAnchor = () => {
-    const anchors = [...layoutAnchors.values()]
-    return anchors.at(-1) ?? persistentAnchor
-  }
+  const isAtBottom = () =>
+    isChatNearBottom(container.scrollTop, container.scrollHeight, container.clientHeight, BOTTOM_EPSILON)
+  const latestLayoutAnchor = () => [...layoutAnchors.values()].at(-1) ?? persistentAnchor
   const directChildWithAttribute = (attribute: string) =>
     Array.from(container.children).find(
       (element): element is HTMLElement => element instanceof HTMLElement && element.hasAttribute(attribute),
@@ -283,7 +247,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       return false
     }
 
-    // Firefox rasterizes at the content's physical pixel phase; align it to avoid alternating device rows.
+    // Without alignment Firefox alternates between device pixel rows as content grows.
     const containerRect = container.getBoundingClientRect()
     const contentEdge =
       targetTop ?? bottomAnchor.getBoundingClientRect().bottom - containerRect.top + container.scrollTop
@@ -294,7 +258,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     return true
   }
   const scrollToActualBottom = () => {
-    // Firefox's zoomed maximum can be fractional despite integer scrollHeight/clientHeight; overshoot to clamp.
+    // A zoomed Firefox can scroll further than the rounded scrollHeight - clientHeight.
     container.scrollTop = container.scrollHeight
   }
   const alignBottom = () => {
@@ -304,7 +268,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   const navigationTop = (element: HTMLElement, position: number) => {
     const top = () => container.scrollTop + element.getBoundingClientRect().top - position
     const requested = top()
-    // A short reply is clamped to the bottom until enough text arrives to pin its start.
     if (requested > maxScrollTop()) {
       alignScrollPhase()
       return container.scrollHeight
@@ -322,25 +285,17 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       if (Math.abs(top - container.scrollTop) > SCROLL_PHASE_EPSILON) container.scrollTop = top
       return
     }
-    const { landmark } = anchor
-    let landmarkDelta: number | null = null
-    if (landmark) {
-      // Prefer the paragraph that started closest above the viewport.
-      const viewTop = container.getBoundingClientRect().top
-      const nearer = (position: number, than: number) =>
-        position <= viewTop ? than > viewTop || position > than : than > viewTop && position < than
-      let match: { key: LandmarkKey; position: number } | null = null
-      forEachLandmark(anchor.element, (_rect, keys) => {
-        const key = keys.find(key => landmark.get(key.text)?.occurrence === key.occurrence)
-        const position = key && landmark.get(key.text)!.position
-        if (key && position !== undefined && (!match || nearer(position, match.position))) match = { key, position }
-      })
-      const found = match as { key: LandmarkKey; position: number } | null
-      const rect = found?.key.start() ?? null
-      if (found && isShown(rect)) landmarkDelta = rect.top - found.position
-    }
     const rect = anchor.element.getBoundingClientRect()
-    const delta = landmarkDelta ?? rect.top + rect.height * anchor.fraction - anchor.position
+    let delta = rect.top + rect.height * anchor.fraction - anchor.position
+    if (anchor.landmarks?.length) {
+      const tops = new Map(landmarksOf(anchor.element).flatMap(({ keys }) => keys.map(key => [key.id, key.top])))
+      for (const { id, position } of anchor.landmarks) {
+        const top = tops.get(id)?.() ?? null
+        if (top === null) continue
+        delta = top - position
+        break
+      }
+    }
     if (Math.abs(delta) > Number.EPSILON) container.scrollTop += delta
   }
   const holdsDuringTouch = () => !touchMoved && Boolean(latestLayoutAnchor())
@@ -370,7 +325,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   let resizeObserver: ResizeObserver | null = null
   const refreshResizeObservations = () => {
     if (!resizeObserver) return
-    // Observing the wrappers as well would feed padding changes back into ResizeObserver.
+    // The omitted wrappers resize when this controller pads their messages.
     const nextElements = new Set<Element>([
       container,
       ...Array.from(container.children).filter(
@@ -389,12 +344,12 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       resizeObserver.observe(element)
     }
   }
-  const yieldToReader = () => {
+  const clearAnchors = () => {
     persistentAnchor = null
     layoutAnchors.clear()
   }
   const handleWheel = (event: WheelEvent) => {
-    yieldToReader()
+    clearAnchors()
     if (event.deltaY < 0) {
       leavingBottom = true
       setMode('history-read')
@@ -406,10 +361,8 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       target instanceof HTMLElement &&
       (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
     if (typing || !SCROLL_KEYS.has(event.key)) return
-    // Ignore scroll keys handled by another scroller.
     if (target instanceof Element && target !== document.body && !container.contains(target)) return
-    yieldToReader()
-    // Leave bottom-follow before the key's scroll arrives.
+    clearAnchors()
     if (UPWARD_SCROLL_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) {
       leavingBottom = true
       setMode('history-read')
@@ -418,7 +371,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   const handleScroll = () => {
     if (layoutAnchors.size > 0 || persistentAnchor) return
     const atBottom = isAtBottom()
-    // Firefox can deliver wheel before APZ updates scrollTop; do not relatch during that gap.
+    // Firefox can deliver wheel before it updates scrollTop.
     if (leavingBottom && atBottom) {
       setMode('history-read')
       return
@@ -437,7 +390,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       leavingBottom = false
       return
     }
-    // Initial/streamed layout can emit scroll with a temporary bottom gap without user intent.
+    // Layout alone can briefly open a bottom gap.
     if (mode === 'bottom-follow') scheduleLayout()
   }
   const startDirectManipulation = () => {
@@ -452,7 +405,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   }
   const startPointer = (event: PointerEvent) => {
     if (event.button === 2 || event.pointerType === 'touch') return
-    yieldToReader()
+    clearAnchors()
     startDirectManipulation()
     pointerActive = true
   }
@@ -471,11 +424,10 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     if (!touchActive || touchStartY === null || currentY === undefined) return
     if (!touchMoved && Math.abs(currentY - touchStartY) > TOUCH_INTENT_THRESHOLD) {
       touchMoved = true
-      yieldToReader()
+      clearAnchors()
     }
     if (currentY - touchStartY <= TOUCH_INTENT_THRESHOLD) return
-
-    // Safari may defer scroll until after touchend, so record downward-drag intent during the gesture.
+    // Safari can defer scroll until after touchend.
     leavingBottom = true
     setMode('history-read')
   }
@@ -487,12 +439,11 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   }
   const scrollToElement = (element: HTMLElement, options: ScrollElementOptions) => {
     if (destroyed || !container.contains(element)) return
+    clearAnchors()
     const containerRect = container.getBoundingClientRect()
     leavingBottom = false
     setMode('history-read')
-    persistentAnchor = options.followLayout
-      ? { element, fraction: 0, position: containerRect.top, navigation: true }
-      : null
+    if (options.followLayout) persistentAnchor = { element, fraction: 0, position: containerRect.top, navigation: true }
     container.scrollTo({
       top: persistentAnchor
         ? navigationTop(element, containerRect.top)
@@ -503,8 +454,8 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   }
   const scrollToEdge = (edge: 'top' | 'bottom', behavior: ScrollBehavior) => {
     if (destroyed) return
+    clearAnchors()
     leavingBottom = false
-    persistentAnchor = null
     setMode(edge === 'bottom' && behavior === 'instant' ? 'bottom-follow' : 'history-read')
     container.scrollTo({
       top: edge === 'bottom' ? maxScrollTop() : 0,
@@ -540,22 +491,27 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
       currentTop < containerRect.top - MESSAGE_NAVIGATION_THRESHOLD ? current : messages[currentPosition - 1]
     if (target) scrollToElement(target.element, { behavior })
   }
-  const readingLandmark = (element: HTMLElement): Landmark | null => {
-    const { top, bottom } = container.getBoundingClientRect()
-    let best: { keys: LandmarkKey[]; shown: number } | null = null
-    forEachLandmark(element, (unitRect, keys) => {
-      const rect = unitRect()
-      const shown = Math.min(rect.bottom, bottom) - Math.max(rect.top, top)
-      if (shown > 0 && shown > (best?.shown ?? 0)) best = { keys, shown }
-    })
-    if (!best) return null
-    const landmark: Landmark = new Map()
-    for (const key of (best as { keys: LandmarkKey[] }).keys) {
-      const rect = key.start()
-      if (isShown(rect)) landmark.set(key.text, { occurrence: key.occurrence, position: rect.top })
-    }
-    return landmark.size > 0 ? landmark : null
-  }
+  const readingLandmarks = (element: HTMLElement, viewTop: number, viewBottom: number) =>
+    landmarksOf(element)
+      .map(({ nodes, keys }) => {
+        const rect = nodesBox(nodes)
+        return { keys, shown: Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop) }
+      })
+      .filter(({ shown }) => shown > 0)
+      .sort((a, b) => b.shown - a.shown)
+      .flatMap(({ keys }) =>
+        keys
+          .flatMap(({ id, top }) => {
+            const position = top()
+            return position === null ? [] : [{ id, position }]
+          })
+          .sort(
+            (a, b) =>
+              Number(a.id.startsWith('#')) - Number(b.id.startsWith('#')) ||
+              Number(b.position <= viewTop) - Number(a.position <= viewTop) ||
+              Math.abs(a.position - viewTop) - Math.abs(b.position - viewTop),
+          ),
+      )
   const preserveElementPosition = (element: HTMLElement, options: PreserveElementOptions = {}) => {
     if (destroyed || pointerActive || touchMoved || !container.contains(element)) return () => {}
     const { hold = 'reader', followLayout = false } = options
@@ -563,9 +519,11 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     const atBottom = isAtBottom()
     const elementRect = element.getBoundingClientRect()
     const view = container.getBoundingClientRect()
-    const spansView = hold === 'reader' && elementRect.top < view.top && elementRect.bottom > view.bottom
+    const topOf = (overlay: Element | null) => overlay?.getBoundingClientRect().top ?? Infinity
+    const viewBottom = Math.min(view.bottom, topOf(document.querySelector(COMPOSER_SELECTOR)))
+    const spansView = hold === 'reader' && elementRect.top < view.top && elementRect.bottom > viewBottom
     const fraction = spansView
-      ? ((view.top + view.bottom) / 2 - elementRect.top) / elementRect.height
+      ? ((view.top + viewBottom) / 2 - elementRect.top) / elementRect.height
       : hold === 'top' || elementRect.top >= view.top
         ? 0
         : 1
@@ -575,15 +533,19 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
           element,
           fraction,
           position: elementRect.top + elementRect.height * fraction,
-          landmark: spansView ? readingLandmark(element) : null,
+          landmarks: spansView
+            ? readingLandmarks(
+                element,
+                view.top,
+                Math.min(viewBottom, topOf(element.querySelector(STICKY_FOOTER_SELECTOR))),
+              )
+            : [],
         }
     layoutAnchors.set(token, anchor)
     setMode(atBottom ? 'bottom-follow' : 'history-read')
     return () => {
-      // A finished action must not restore an anchor canceled by scrolling.
       if (destroyed || !layoutAnchors.delete(token)) return
       alignLayoutAnchor(anchor)
-      // Let native anchoring follow the bottom without extra scroll writes.
       if (followLayout && anchor.element) persistentAnchor = anchor
       scheduleLayout()
     }
@@ -603,8 +565,6 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
         })
       : () => {}
   }
-
-  // Hold visible history messages to prevent scrollTop clamping during body swaps.
   const preserveVisibleElement = (element: HTMLElement, options?: Pick<PreserveElementOptions, 'followLayout'>) => {
     if (destroyed || mode === 'bottom-follow' || persistentAnchor?.navigation || !container.contains(element)) {
       return () => {}
@@ -616,32 +576,30 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
   }
   const handleObservedLayout = (entries?: ResizeObserverEntry[]) => {
     if (destroyed) return
-    // Keep following messages on the same device pixel rows as earlier content streams.
+    // Whole-pixel heights keep later messages on the same device rows.
     for (const { target, contentRect } of entries ?? []) {
       if (target instanceof HTMLElement && target.matches(MESSAGE_SELECTOR)) {
         const padding = normalizeScrollPhaseHeight(-contentRect.height, globalThis.devicePixelRatio)
         target.style.paddingBottom = padding > SCROLL_PHASE_EPSILON ? `${padding}px` : ''
       }
     }
-    // Browser chrome can resize the viewport mid-gesture; do not fight touch scrolling.
+    // Mobile browser chrome can resize the viewport mid-gesture.
     if (pointerActive || (touchActive && !holdsDuringTouch())) return
     const viewport = entries?.find(entry => entry.target === container)
     if (viewport) {
       const width = viewport.borderBoxSize[0]?.inlineSize ?? viewport.contentRect.width
       const changed = width !== containerWidth
       containerWidth = width
-      // Defer sidebar resizing, but correct individual message reflows before paint.
       if (changed) {
         scheduleLayout()
         return
       }
     }
     if (followsNativeBottomAnchor()) {
-      // Limit JS writes to phase corrections so they do not fight native anchoring.
       if (alignScrollPhase()) scrollToActualBottom()
       return
     }
-    // ResizeObserver runs after animation frames. Snap growing rooms before this paint.
+    // ResizeObserver runs after animation frames, so waiting for one would paint the jump.
     if (latestLayoutAnchor()?.element || (entries && mode === 'bottom-follow')) {
       cancelAnimationFrame(layoutFrame)
       layoutFrame = 0

@@ -254,6 +254,11 @@ function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTra
   }
 }
 
+function translationCharacter(charArg: simpleCharacterArgument | string): character | simpleCharacterArgument {
+  if (charArg === '') return { type: 'simple', customscript: [], chaId: 'simple' }
+  return typeof charArg === 'string' ? getDatabase().characters[selIdState.selId] : charArg
+}
+
 export async function translateHTML(
   html: string,
   reverse: boolean,
@@ -266,22 +271,7 @@ export async function translateHTML(
   signal?.throwIfAborted()
   const db = getDatabase()
   if (!html || !db.translator) return html
-  let alwaysExistChar: character | simpleCharacterArgument
-  if (charArg !== '') {
-    if (typeof charArg === 'string') {
-      const db = getDatabase()
-      const charId = selIdState.selId
-      alwaysExistChar = db.characters[charId]
-    } else {
-      alwaysExistChar = charArg
-    }
-  } else {
-    alwaysExistChar = {
-      type: 'simple',
-      customscript: [],
-      chaId: 'simple',
-    }
-  }
+  const char = translationCharacter(charArg)
   if (db.translatorType === 'llm') {
     const { to: tr, from } = configuredTranslationLanguages(db)
     let translated = false
@@ -298,7 +288,7 @@ export async function translateHTML(
     })
     signal?.throwIfAborted()
     if (translated) playNotificationSound(db.translateSound, db.translateSoundVolume)
-    return applyEdittransRegex(r, charArg, alwaysExistChar)
+    return applyEdittransRegex(r, charArg, char)
   }
   if (db.translatorType == 'bergamot' && db.htmlTranslation) {
     const from = 'en'
@@ -309,7 +299,7 @@ export async function translateHTML(
     }
     const result = await bergamotTranslate(html, from, to, true)
     signal?.throwIfAborted()
-    return applyEdittransRegex(result, charArg, alwaysExistChar)
+    return applyEdittransRegex(result, charArg, char)
   }
   const dom = new DOMParser().parseFromString(html, 'text/html')
   let promises: Promise<void>[] = []
@@ -327,7 +317,7 @@ export async function translateHTML(
         node.textContent = translated
         return
       }
-      const { data: processedTranslated } = await processScriptFull(alwaysExistChar, translated, 'editdisplay', chatID)
+      const { data: processedTranslated } = await processScriptFull(char, translated, 'editdisplay', chatID)
       if (translated == processedTranslated) {
         node.textContent = processedTranslated
         applyMarkdownToNode(node)
@@ -385,10 +375,8 @@ export async function translateHTML(
   await translateNode(dom.body)
   await Promise.all(promises)
   const serializer = new XMLSerializer()
-  let translatedHTML = serializer.serializeToString(dom)
-  translatedHTML = translatedHTML.replace(/<\/?(html|body|head)[^>]*>/g, '')
-  translatedHTML = applyEdittransRegex(translatedHTML, charArg, alwaysExistChar)
-  return translatedHTML
+  const translatedHTML = serializer.serializeToString(dom).replace(/<\/?(html|body|head)[^>]*>/g, '')
+  return applyEdittransRegex(translatedHTML, charArg, char)
 }
 interface TranslationOptions extends Partial<PromptTranslatorOptions> {
   to: string
@@ -519,16 +507,16 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
   return result
 }
 
-function applyEdittransRegex(
+export function applyEdittransRegex(
   text: string,
   charArg: simpleCharacterArgument | string,
-  alwaysExistChar: character | simpleCharacterArgument,
+  char = translationCharacter(charArg),
 ): string {
   if (charArg === '') return text
   const db = getDatabase()
   const scripts: customscript[] = (db.presetRegex ?? [])
     .concat(getModuleRegexScripts() ?? [])
-    .concat(alwaysExistChar?.customscript ?? [])
+    .concat(char?.customscript ?? [])
   for (const script of scripts) {
     if (script.type === 'edittrans') {
       const reg = new RegExp(script.in, script.ableFlag ? script.flag : 'g')

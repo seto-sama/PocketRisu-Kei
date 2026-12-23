@@ -9,7 +9,7 @@
   },
   "src/lib/ChatScreens/ChatBody.svelte": {
     "svelte/no-at-html-tags": {
-      "count": 4
+      "count": 2
     }
   },
   "src/lib/ChatScreens/ChatComposer.svelte": {

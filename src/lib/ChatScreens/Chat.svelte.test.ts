@@ -131,6 +131,7 @@ vi.mock('../../ts/translator/translationCache', () => ({
 }))
 vi.mock('../../ts/translator/translator', () => ({
   translateHTML: translatorMocks.translateHTML,
+  applyEdittransRegex: (text: string) => text,
 }))
 vi.mock('src/ts/process/modules', () => ({ getModules: () => [], getModuleLorebooks: () => [] }))
 vi.mock('src/ts/imageGeneration/addInlayToCharacter', () => ({
@@ -345,6 +346,26 @@ function useTranslationCache(entries: [string, string][] = []) {
   return cache
 }
 
+function pendingTranslation() {
+  let signal: AbortSignal | undefined
+  let publish!: (text: string) => void
+  let finish!: (text: string) => void
+  translatorMocks.translateHTML.mockImplementationOnce((...args) => {
+    signal = args[5]
+    publish = args[6]!
+    return new Promise<string>((resolve, reject) => {
+      finish = resolve
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    })
+  })
+  return {
+    started: () => expect.poll(() => finish).toBeTypeOf('function'),
+    publish: (text: string) => publish(text),
+    finish: (text: string) => finish(text),
+    aborted: () => signal?.aborted,
+  }
+}
+
 async function waitForText(target: Element, text: string, hidden?: string) {
   await expect
     .poll(() => {
@@ -382,40 +403,50 @@ describe('Chat and Chats', () => {
   })
 
   it.each([
-    { showTranslationLoading: false, translateBeforeHTMLFormatting: false, showTranslationWithSource: false },
-    { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: true },
-    { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: false },
-  ])('preserves reading position when translation streaming finishes with %o', async settings => {
-    useLlmTranslator(settings)
-    let publish!: (text: string) => void
-    let finish!: (text: string) => void
-    translatorMocks.translateHTML.mockImplementationOnce(async (...args) => {
-      publish = args[6]!
-      return new Promise<string>(resolve => (finish = resolve))
-    })
-    const release = vi.fn()
-    const preserveVisibleElement = vi.fn(() => release)
-    const scroll = {
-      preserveVisibleElement,
+    { translateBeforeHTMLFormatting: false, showTranslationWithSource: false },
+    { translateBeforeHTMLFormatting: true, showTranslationWithSource: true },
+    { translateBeforeHTMLFormatting: true, showTranslationWithSource: false },
+  ])('preserves reading position across a rewritten preview and final translation with %o', async settings => {
+    useLlmTranslator({ ...settings, showTranslationLoading: false })
+    const translation = pendingTranslation()
+    const swaps: string[][] = []
+    const scroll: Partial<ChatScrollController> = {
+      preserveVisibleElement(message, { followLayout } = {}) {
+        const body = message.querySelector('.chattext')!
+        const before = body.textContent.trim()
+        return () => {
+          if (followLayout) swaps.push([before, body.textContent.trim()])
+        }
+      },
       preserveElementPosition: () => () => {},
-    } as unknown as ChatScrollController
+    }
     const { target } = mountChat({
       renderCacheKey: 'room:stream-translation',
-      getScrollController: () => scroll,
+      getScrollController: () => scroll as ChatScrollController,
     })
     await waitForText(target, 'User message')
     target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-    await vi.waitFor(() => expect(publish).toBeTypeOf('function'))
+    await translation.started()
     expect(target.textContent).toContain('User message')
     expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
-    publish('Partial translation')
-    await waitForText(target, 'Partial translation', 'User message')
+    const figure = '<div><input type="checkbox"><div data-inlay-viewer-id="a"><img src="a.png"></div></div>'
+    translation.publish(figure + '<p class="pending">Partial</p>')
+    await waitForText(target, 'Partial', 'User message')
+    const image = target.querySelector('.chattext img')!
+    target.querySelector<HTMLInputElement>('.chattext input')!.checked = true
+    translation.publish(figure + '<p>Partial translation</p>')
+    await waitForText(target, 'Partial translation')
     expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
-    preserveVisibleElement.mockClear()
-    finish('Complete translation')
+    translation.publish('<p>Preface</p>' + figure + '<p>Partial translation</p>')
+    await waitForText(target, 'Preface')
+    expect(image.isConnected).toBe(true)
+    expect(target.querySelector<HTMLInputElement>('.chattext input')!.checked).toBe(true)
+    translation.finish('Complete translation')
     await waitForText(target, 'Complete translation', 'Partial translation')
-    expect(preserveVisibleElement).toHaveBeenCalledWith(expect.any(HTMLElement), { followLayout: true })
-    expect(release).toHaveBeenCalled()
+    expect(swaps).toEqual([
+      ['Partial translation', 'PrefacePartial translation'],
+      ['PrefacePartial translation', expect.stringContaining('Complete translation')],
+    ])
   })
 
   it.each(['google', 'llm'])('keeps translation toggles and cached remounts usable with %s', async translator => {
@@ -559,6 +590,44 @@ describe('Chat and Chats', () => {
     await waitForText(target, 'Recovered translation', 'User message')
   })
 
+  it('keeps the translation preview through a re-render and restores the original on cancel', async () => {
+    useLlmTranslator({ showTranslationLoading: false })
+    const translation = pendingTranslation()
+    const { target } = mountChats(DBState.db.characters[0].chats[0].message)
+    await waitForText(target, 'User message')
+    target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+    await translation.started()
+    translation.publish('Partial translation')
+    await waitForText(target, 'Partial translation', 'User message')
+    invalidateDisplay()
+    flushSync()
+    expect(target.textContent).toContain('Partial translation')
+    expect(target.textContent).not.toContain('User message')
+    await expect.poll(() => target.querySelector('[aria-label="cancel"]')).not.toBeNull()
+    target.querySelector<HTMLButtonElement>('[aria-label="cancel"]')!.click()
+    await waitForText(target, 'User message', 'Partial translation')
+  })
+
+  it('keeps the preview of a first render that is replaced before it finishes', async () => {
+    useLlmTranslator({ autoTranslate: true, autoTranslateCachedOnly: false, showTranslationLoading: false })
+    const translation = pendingTranslation()
+    const { target } = mountChats(DBState.db.characters[0].chats[0].message)
+    await translation.started()
+    translation.publish('Partial translation')
+    await waitForText(target, 'Partial translation', 'User message')
+    const shown: string[] = []
+    const observer = new MutationObserver(() => shown.push(target.textContent ?? ''))
+    observer.observe(target, { childList: true, subtree: true, characterData: true })
+    invalidateDisplay()
+    flushSync()
+    translation.publish('Updated preview')
+    await waitForText(target, 'Updated preview')
+    translation.finish('Complete translation')
+    await waitForText(target, 'Complete translation', 'Updated preview')
+    observer.disconnect()
+    expect(shown.filter(text => text.includes('User message'))).toEqual([])
+  })
+
   it('keeps another message editable while an LLM translation is pending', async () => {
     useLlmTranslator()
     let finishTranslation!: () => void
@@ -611,33 +680,13 @@ describe('Chat and Chats', () => {
 
   it('does not restart auto translation after one explicit cancellation', async () => {
     useLlmTranslator({ autoTranslate: true, autoTranslateCachedOnly: false })
-    let translationSignal: AbortSignal | undefined
-    translatorMocks.translateHTML.mockImplementationOnce(
-      async (
-        _value: string,
-        _reverse?: boolean,
-        _character?: unknown,
-        _chatId?: number,
-        _regenerate?: boolean,
-        signal?: AbortSignal,
-      ) =>
-        await new Promise<string>((_resolve, reject) => {
-          translationSignal = signal
-          signal?.addEventListener(
-            'abort',
-            () => {
-              reject(new DOMException('Aborted', 'AbortError'))
-            },
-            { once: true },
-          )
-        }),
-    )
+    const translation = pendingTranslation()
     const { target } = mountChat({ renderCacheKey: 'room:auto-translation-cancel' })
     await expect.poll(() => target.querySelector('[aria-label="cancel"]')).not.toBeNull()
     translatorMocks.translateHTML.mockClear()
     target.querySelector<HTMLButtonElement>('[aria-label="cancel"]')!.click()
     await vi.waitFor(() => {
-      expect(translationSignal?.aborted).toBe(true)
+      expect(translation.aborted()).toBe(true)
       expect(target.querySelector<HTMLButtonElement>('.button-icon-translate')?.disabled).toBe(false)
       expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
     })
@@ -665,7 +714,7 @@ describe('Chat and Chats', () => {
       translatorMocks.cacheRevision += 1
       visibilityState = 'visible'
       window.dispatchEvent(new Event('pageshow'))
-      await waitForText(target, restored ?? 'User message')
+      await waitForText(target, restored ?? 'User message', 'Translated User message')
       expect(target.querySelector<HTMLButtonElement>('.button-icon-translate')?.disabled).toBe(false)
       expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
       if (restored) {
@@ -1068,6 +1117,9 @@ describe('Chat and Chats', () => {
     await waitForText(target, 'Finished tail')
     expect(target.querySelector('p')).toBe(paragraph)
     expect(target.querySelector('img[alt="Streaming asset"]')).toBe(image)
+    update({ messages: [{ ...growingMessage, data: 'Preface.\n\n' + growingMessage.data }] })
+    await waitForText(target, 'Preface.')
+    expect(target.querySelector('img[alt="Streaming asset"]')).toBe(image)
     let finish!: () => void
     parserMocks.renderPreparedMarkdown.mockImplementationOnce(
       source =>
@@ -1077,7 +1129,7 @@ describe('Chat and Chats', () => {
     )
     update({ roomIsStreaming: false, roomIsResponding: false })
     await expect.poll(() => finish).toBeTypeOf('function')
-    expect(target.querySelector('p')).toBe(paragraph)
+    expect(paragraph!.isConnected).toBe(true)
     expect(target.textContent).toContain('Finished tail')
     finish()
     await waitForText(target, 'Final parsed output:')

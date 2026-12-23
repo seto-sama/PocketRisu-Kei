@@ -1,16 +1,39 @@
-export interface RenderedMarkdownBlock {
+import { escapeHtml } from 'src/ts/util/html'
+
+interface HtmlBlock {
   key: string
-  source: string
   html: string
 }
-export interface StreamingMarkdownRender {
-  stableBlocks: RenderedMarkdownBlock[]
-  tail: RenderedMarkdownBlock
+
+export interface RenderedBody {
   html: string
+  stableBlocks?: HtmlBlock[]
+  tail?: string
 }
+
 export interface StableMarkdownSplit {
   stableBlocks: string[]
   tail: string
+}
+
+export function createOccurrenceKey() {
+  const counts = new Map<string, number>()
+  return (text: string) => {
+    const occurrence = counts.get(text) ?? 0
+    counts.set(text, occurrence + 1)
+    return `${occurrence}:${text}`
+  }
+}
+
+export function translationPreview(html: string): RenderedBody {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const key = createOccurrenceKey()
+  const stableBlocks = Array.from(template.content.childNodes, node => {
+    const html = node instanceof Element ? node.outerHTML : node instanceof Text ? escapeHtml(node.data) : ''
+    return { key: key(html), html }
+  })
+  return { html, stableBlocks, tail: '' }
 }
 
 const blankLineBoundary = /\r?\n[\t ]*\r?\n+/g
@@ -144,71 +167,38 @@ function isStableMarkdownBlock(source: string) {
   return !content.split(/\r?\n/).some(line => unsafeBlockLine.test(line))
 }
 
-function blockKey(index: number, source: string) {
-  let hash = 2166136261
-  for (let offset = 0; offset < source.length; offset++) {
-    hash ^= source.charCodeAt(offset)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `${index}:${(hash >>> 0).toString(36)}`
-}
-
 export class StreamingMarkdownBlockRenderer {
   private contextKey = ''
-  private stableBlocks: RenderedMarkdownBlock[] = []
+  private stableBlocks: (HtmlBlock & { source: string })[] = []
   private stableHtml = ''
+  private key = createOccurrenceKey()
+
   reset() {
     this.contextKey = ''
     this.stableBlocks = []
     this.stableHtml = ''
+    this.key = createOccurrenceKey()
   }
-  async renderFinal(source: string, parse: (source: string) => Promise<string>) {
-    this.reset()
-    return parse(source)
-  }
-  async render(
-    source: string,
-    contextKey: string,
-    parse: (source: string) => Promise<string>,
-  ): Promise<StreamingMarkdownRender> {
+
+  async render(source: string, contextKey: string, parse: (source: string) => Promise<string>) {
     if (this.contextKey !== contextKey) {
+      this.reset()
       this.contextKey = contextKey
-      this.stableBlocks = []
-      this.stableHtml = ''
     }
     const split = splitStableMarkdownBlocks(source)
-    let matchingBlocks = 0
-    while (
-      matchingBlocks < this.stableBlocks.length &&
-      matchingBlocks < split.stableBlocks.length &&
-      this.stableBlocks[matchingBlocks].source === split.stableBlocks[matchingBlocks]
-    ) {
-      matchingBlocks += 1
-    }
-    if (matchingBlocks < this.stableBlocks.length) {
-      this.stableBlocks = this.stableBlocks.slice(0, matchingBlocks)
+    const changed = this.stableBlocks.findIndex((block, i) => block.source !== split.stableBlocks[i])
+    if (changed !== -1) {
+      this.stableBlocks.length = changed
       this.stableHtml = this.stableBlocks.map(block => block.html).join('')
+      this.key = createOccurrenceKey()
+      for (const block of this.stableBlocks) this.key(block.html)
     }
-    for (let index = matchingBlocks; index < split.stableBlocks.length; index++) {
-      const blockSource = split.stableBlocks[index]
-      const renderedBlock = {
-        key: blockKey(index, blockSource),
-        source: blockSource,
-        html: await parse(blockSource),
-      }
-      this.stableBlocks.push(renderedBlock)
-      this.stableHtml += renderedBlock.html
+    for (const source of split.stableBlocks.slice(this.stableBlocks.length)) {
+      const html = await parse(source)
+      this.stableBlocks.push({ source, html, key: this.key(html) })
+      this.stableHtml += html
     }
-    const tail = {
-      key: `tail:${this.stableBlocks.length}`,
-      source: split.tail,
-      html: split.tail && !shouldDeferStructuredTail(split.tail) ? await parse(split.tail) : '',
-    }
-    const stableBlocks = [...this.stableBlocks]
-    return {
-      stableBlocks,
-      tail,
-      html: this.stableHtml + tail.html,
-    }
+    const tail = split.tail && !shouldDeferStructuredTail(split.tail) ? await parse(split.tail) : ''
+    return { stableBlocks: [...this.stableBlocks], tail, html: this.stableHtml + tail }
   }
 }
