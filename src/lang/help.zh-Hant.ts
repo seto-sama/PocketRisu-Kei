@@ -139,7 +139,6 @@ export const helpZhHant = {
   shakeGestureConfirm: '執行搖動操作前會先詢問確認。',
   trashAutoDeleteSchedule:
     '適用於角色與伺服器雲端硬碟的垃圾桶。項目移入垃圾桶達指定天數後會永久刪除。輸入 0 可停用自動刪除。',
-  usageEntryTokens: '輸入顯示為總輸入量（快取讀取 | 快取建立），輸出顯示為總輸出量（推理）。未建立快取時僅顯示讀取量。',
   translationCacheSearchLimit: '每次載入 100 筆翻譯快取，最新的排在前面。搜尋範圍涵蓋所有快取的原文與譯文。',
   translationDialogClearAfterConfirm: '將譯文附加至訊息輸入框後，清空翻譯輸入框。',
   translationDialog: '翻譯輸入的文字。翻譯完成後，選擇「確認」將結果附加至對話輸入框。',

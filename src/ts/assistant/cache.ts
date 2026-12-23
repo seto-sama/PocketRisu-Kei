@@ -3,6 +3,7 @@ import { getEffectiveModelBinding } from '../chatBindingState'
 import { buildGeminiCacheKey, getGeminiCacheEntry, resolveGeminiCacheConfig } from '../preset/cache/geminiContextCache'
 import { resolveRequestDiagnosticContext } from '../requestDiagnostics'
 import type { FetchLogSummary } from '../requestLogStore'
+import { totalInputTokens } from '../model/usagePricing'
 import { loadedRoom } from './room'
 import type { Context } from './types'
 
@@ -45,9 +46,7 @@ function compare(previous: string[], current: string[]) {
 
 function tokens(log: FetchLogSummary) {
   const { promptTokens, completionTokens, cachedTokens, cacheReadTokens, cacheCreationTokens } = log
-  // Anthropic counts cache reads and writes outside input_tokens. OpenAI and Gemini include hits.
-  const input =
-    promptTokens === undefined ? undefined : promptTokens + (cacheReadTokens ?? 0) + (cacheCreationTokens ?? 0)
+  const input = promptTokens === undefined ? undefined : totalInputTokens(log)
   const read = cacheReadTokens ?? cachedTokens
   const hitPercent = input > 0 && read !== undefined ? Math.round((100 * read) / input) : undefined
   return { input, completionTokens, read, written: cacheCreationTokens, hitPercent }

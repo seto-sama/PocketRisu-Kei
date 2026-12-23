@@ -9,8 +9,8 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import Select from '../../UI/components/Select.svelte'
   import SelectOption from '../../UI/components/SelectOption.svelte'
-  import Help from 'src/lib/Others/Help.svelte'
   import Tooltip from '../../UI/components/Tooltip.svelte'
+  import * as DropdownMenu from 'src/lib/UI/components/dropdown-menu'
   import { Trash2Icon, ChartNoAxesColumnIcon, ListIcon } from '@lucide/svelte'
   import { alertConfirm, alertMd, notifyError } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
@@ -18,7 +18,7 @@
   import { language, getCurrentLocale } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'
   import { getModelsDevCatalog } from 'src/ts/preset/registry/remote'
-  import { estimateModelsDevUsageCost } from 'src/ts/model/usagePricing'
+  import { estimateModelsDevUsageCost, totalInputTokens } from 'src/ts/model/usagePricing'
   import HorizontalWheelScroller from '../../UI/components/HorizontalWheelScroller.svelte'
 
   type UsagePeriod = 'day' | 'week' | 'month' | 'custom'
@@ -28,12 +28,10 @@
   interface UsageEntry {
     jobId: string
     timestamp: number
-    chatId?: string
     provider?: string
     model?: string
     promptTokens?: number
     completionTokens?: number
-    totalTokens?: number
     cachedTokens?: number
     cacheReadTokens?: number
     cacheCreationTokens?: number
@@ -43,18 +41,7 @@
     estimatedCostUsd?: number
   }
 
-  type UsageSummaryEntry = Omit<UsageEntry, 'jobId' | 'chatId'>
-
-  interface UsageTotals {
-    requests: number
-    promptTokens: number
-    completionTokens: number
-    totalTokens: number
-    cachedTokens: number
-    cacheReadTokens: number
-    cacheCreationTokens: number
-    reasoningTokens: number
-  }
+  type UsageSummaryEntry = Omit<UsageEntry, 'jobId'>
 
   interface UsageBucket {
     key: string
@@ -66,16 +53,6 @@
     reasoningTokens: number
     estimatedCostUsd: number
   }
-  const emptyTotals = (): UsageTotals => ({
-    requests: 0,
-    promptTokens: 0,
-    completionTokens: 0,
-    totalTokens: 0,
-    cachedTokens: 0,
-    cacheReadTokens: 0,
-    cacheCreationTokens: 0,
-    reasoningTokens: 0,
-  })
   let entries = $state<UsageEntry[]>([])
   let summaryEntries = $state<UsageSummaryEntry[]>([])
   let totalCount = $state(0)
@@ -133,16 +110,16 @@
     return entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
   })
   const totals = $derived.by(() => {
-    const result = emptyTotals()
+    const result = {
+      requests: summaryEntries.length,
+      promptTokens: 0,
+      completionTokens: 0,
+      cacheReadTokens: 0,
+    }
     for (const entry of summaryEntries) {
-      result.requests += 1
       result.promptTokens += entry.promptTokens ?? 0
       result.completionTokens += entry.completionTokens ?? 0
-      result.totalTokens += entry.totalTokens ?? (entry.promptTokens ?? 0) + (entry.completionTokens ?? 0)
-      result.cachedTokens += entry.cachedTokens ?? 0
-      result.cacheReadTokens += entry.cacheReadTokens ?? 0
-      result.cacheCreationTokens += entry.cacheCreationTokens ?? 0
-      result.reasoningTokens += entry.reasoningTokens ?? 0
+      result.cacheReadTokens += cacheReadCount(entry)
     }
     return result
   })
@@ -188,7 +165,7 @@
       if (index < 0 || index >= buckets.length) continue
       buckets[index].promptTokens += entry.promptTokens ?? 0
       buckets[index].completionTokens += entry.completionTokens ?? 0
-      buckets[index].cachedTokens += (entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0)
+      buckets[index].cachedTokens += cacheReadCount(entry)
       buckets[index].reasoningTokens += entry.reasoningTokens ?? 0
       buckets[index].estimatedCostUsd += entry.estimatedCostUsd ?? 0
     }
@@ -200,22 +177,55 @@
   const chartMax = $derived(Math.max(chartTokenMax, ...chartBuckets.map(bucket => bucket.estimatedCostUsd * 100_000)))
   const chartCostPoints = $derived(
     chartBuckets.map((bucket, index) => {
-      const x = chartBuckets.length > 0 ? ((index + 0.5) / chartBuckets.length) * 100 : 0
+      const x = ((index + 0.5) / chartBuckets.length) * 100
       const y = chartMax > 0 ? 100 - ((bucket.estimatedCostUsd * 100_000) / chartMax) * 100 : 100
       return { x, y }
     }),
   )
   const chartCostPolyline = $derived(chartCostPoints.map(point => `${point.x},${point.y}`).join(' '))
-  const chartScrollable = $derived(chartBuckets.length > 30)
 
   function number(value?: number): string {
     return (value ?? 0).toLocaleString(getCurrentLocale())
   }
 
-  function formatCost(value?: number): string {
-    if (value === undefined || value === null) return ''
+  // Every locale uses K/M here so narrow rows stay short; the row menu shows exact counts.
+  const compactFormat = new Intl.NumberFormat('en', { notation: 'compact' })
+  const compact = (value = 0) => compactFormat.format(value)
+
+  const cacheReadCount = (entry: UsageSummaryEntry) =>
+    Math.min(entry.promptTokens ?? 0, (entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0))
+
+  const cacheHitRate = (cacheRead: number, prompt = 0) => (prompt ? Math.round((cacheRead / prompt) * 100) : undefined)
+  const formatRate = (rate?: number) => (rate === undefined ? '—' : `${rate}%`)
+
+  function cacheHitColor(rate?: number): string {
+    if (rate === undefined) return 'text-maintext'
+    if (rate >= 70) return 'text-success'
+    return rate >= 30 ? 'text-warning' : 'text-danger'
+  }
+
+  const summaryCards = $derived([
+    [language.usageRequestCount, number(totals.requests)],
+    [language.usageCacheHit, formatRate(cacheHitRate(totals.cacheReadTokens, totals.promptTokens))],
+    [language.usageInputTokens, number(totals.promptTokens)],
+    [language.usageOutputTokens, number(totals.completionTokens)],
+  ])
+
+  function entryDetails(entry: UsageEntry): [label: string, count: number | undefined][] {
+    return [
+      [language.usageInputTokens, entry.promptTokens],
+      [language.usageCacheRead, cacheReadCount(entry)],
+      [language.usageCacheCreation, entry.cacheCreationTokens],
+      [language.usageOutputTokens, entry.completionTokens],
+      [language.usageReasoningTokens, entry.reasoningTokens],
+    ]
+  }
+
+  function formatCost(value?: number, trimZeros = true): string {
+    if (value === undefined) return '—'
     const roundedUp = Math.ceil(value * 1_000) / 1_000
-    return `$${roundedUp.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}`
+    const fixed = roundedUp.toFixed(3)
+    return `$${trimZeros ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed}`
   }
 
   async function fetchUsagePage(targetRange: { start: number; end: number }, search: string, beforeId?: string) {
@@ -251,6 +261,14 @@
     const json = await response.json()
     return (json.content ?? []) as UsageSummaryEntry[]
   }
+
+  function normalizeEntry<T extends UsageSummaryEntry>(
+    raw: T,
+    catalog: Awaited<ReturnType<typeof getModelsDevCatalog>>,
+  ): T {
+    const entry = { ...raw, promptTokens: totalInputTokens(raw) }
+    return { ...entry, estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry) }
+  }
   let usageFetchGeneration = 0
 
   async function loadUsage(targetRange: { start: number; end: number }, query: string, refreshSummary = false) {
@@ -266,16 +284,10 @@
       ])
       if (generation !== usageFetchGeneration) return
       loadedQuery = query
-      entries = page.entries.map(entry => ({
-        ...entry,
-        estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
-      }))
+      entries = page.entries.map(entry => normalizeEntry(entry, catalog))
       if (summary) {
         summaryRangeKey = rangeKey
-        summaryEntries = summary.map(entry => ({
-          ...entry,
-          estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
-        }))
+        summaryEntries = summary.map(entry => normalizeEntry(entry, catalog))
       }
       totalCount = page.total
       hasMore = page.entries.length > 0 && page.entries.length < page.total
@@ -302,10 +314,7 @@
       const existing = new Set(entries.map(entry => entry.jobId))
       const fresh = page.entries
         .filter(entry => !existing.has(entry.jobId))
-        .map(entry => ({
-          ...entry,
-          estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
-        }))
+        .map(entry => normalizeEntry(entry, catalog))
       entries = [...entries, ...fresh]
       totalCount = page.total
       hasMore = fresh.length > 0 && entries.length < page.total
@@ -362,6 +371,14 @@
   })
 </script>
 
+{#snippet stat(label: string, value: string, wideValue = value, color = 'text-maintext')}
+  <span class="row-start-2 flex justify-between gap-1 @2xl:row-start-1">
+    <span>{label}</span>
+    <span class="{color} @2xl:hidden">{value}</span>
+    <span class="hidden {color} @2xl:inline">{wideValue}</span>
+  </span>
+{/snippet}
+
 <div class="flex flex-col gap-4">
   <div class="flex flex-col gap-3">
     <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}>
@@ -412,24 +429,12 @@
   </div>
 
   <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-    <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
-      <div class="text-xs text-subtext">{language.usageRequests}</div>
-      <div class="text-xl text-maintext font-semibold tabular-nums">{number(totals.requests)}</div>
-    </div>
-    <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
-      <div class="text-xs text-subtext">{language.usageInputTokens}</div>
-      <div class="text-xl text-maintext font-semibold tabular-nums">{number(totals.promptTokens)}</div>
-    </div>
-    <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
-      <div class="text-xs text-subtext">{language.usageOutputTokens}</div>
-      <div class="text-xl text-maintext font-semibold tabular-nums">{number(totals.completionTokens)}</div>
-    </div>
-    <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
-      <div class="text-xs text-subtext">{language.usageCachedTokens}</div>
-      <div class="text-xl text-maintext font-semibold tabular-nums">
-        {number(totals.cachedTokens + totals.cacheReadTokens)}
+    {#each summaryCards as [label, value] (label)}
+      <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
+        <div class="text-xs text-subtext">{label}</div>
+        <div class="text-xl text-maintext font-semibold tabular-nums">{value}</div>
       </div>
-    </div>
+    {/each}
   </div>
 
   {#if loading}
@@ -459,13 +464,16 @@
         </div>
       </div>
       <HorizontalWheelScroller
-        enabled={chartScrollable}
-        className={chartScrollable ? 'overflow-x-auto pb-2 -mb-2' : 'overflow-x-hidden'}
+        className="overflow-x-auto pb-2 -mb-2"
         style="touch-action: pan-x pan-y pinch-zoom"
         role="region"
         aria-label={language.usageChartTitle}
+        {@attach (node: HTMLElement) => {
+          node.scrollLeft = node.scrollWidth
+        }}
       >
-        <div class="h-44 box-border px-4" style:min-width={chartScrollable ? `${chartBuckets.length * 24}px` : '100%'}>
+        <!-- 20px per bucket keeps a gap between the 16px bars; narrow screens scroll. -->
+        <div class="box-content px-4" style:min-width={`${chartBuckets.length * 20}px`}>
           <div class="relative h-40">
             <svg
               class="absolute inset-0 z-10 size-full pointer-events-none overflow-visible"
@@ -490,63 +498,58 @@
             {/each}
             <div class="absolute inset-0 flex items-end">
               {#each chartBuckets as bucket (bucket.key)}
-                {const effectiveCachedTokens = $derived(Math.min(bucket.cachedTokens, bucket.promptTokens))}
-                {const uncachedPromptTokens = $derived(Math.max(0, bucket.promptTokens - effectiveCachedTokens))}
+                {const uncachedPromptTokens = $derived(bucket.promptTokens - bucket.cachedTokens)}
                 {const effectiveReasoningTokens = $derived(Math.min(bucket.reasoningTokens, bucket.completionTokens))}
                 {const visibleCompletionTokens = $derived(
                   Math.max(0, bucket.completionTokens - effectiveReasoningTokens),
                 )}
                 {const bucketTotal = $derived(bucket.promptTokens + bucket.completionTokens)}
-                <div class="h-full flex-1 min-w-0 flex items-end justify-center">
-                  <Tooltip delayDuration={200} className="tabular-nums">
-                    {#snippet trigger(props)}
-                      <div {...props} class="w-full h-full flex items-end justify-center cursor-help">
+                <Tooltip delayDuration={200} className="tabular-nums">
+                  {#snippet trigger(props)}
+                    <div {...props} class="h-full flex-1 min-w-0 flex items-end justify-center cursor-help">
+                      <div
+                        class="w-full max-w-4 flex flex-col rounded-t-sm overflow-hidden"
+                        style:height={chartMax > 0 && bucketTotal > 0
+                          ? `${Math.max(3, (bucketTotal / chartMax) * 100)}%`
+                          : '0%'}
+                      >
                         <div
-                          class="w-full max-w-4 flex flex-col rounded-t-sm overflow-hidden"
-                          style:height={chartMax > 0 && bucketTotal > 0
-                            ? `${Math.max(3, (bucketTotal / chartMax) * 100)}%`
-                            : '0%'}
-                        >
-                          <div
-                            class="w-full bg-palette-3"
-                            style:height={bucketTotal > 0 ? `${(visibleCompletionTokens / bucketTotal) * 100}%` : '0%'}
-                          ></div>
-                          <div
-                            class="w-full bg-palette-2"
-                            style:height={bucketTotal > 0 ? `${(effectiveReasoningTokens / bucketTotal) * 100}%` : '0%'}
-                          ></div>
-                          <div
-                            class="w-full bg-palette-7"
-                            style:height={bucketTotal > 0 ? `${(uncachedPromptTokens / bucketTotal) * 100}%` : '0%'}
-                          ></div>
-                          <div
-                            class="w-full bg-palette-6"
-                            style:height={bucketTotal > 0 ? `${(effectiveCachedTokens / bucketTotal) * 100}%` : '0%'}
-                          ></div>
-                        </div>
+                          class="w-full bg-palette-3"
+                          style:height={bucketTotal > 0 ? `${(visibleCompletionTokens / bucketTotal) * 100}%` : '0%'}
+                        ></div>
+                        <div
+                          class="w-full bg-palette-2"
+                          style:height={bucketTotal > 0 ? `${(effectiveReasoningTokens / bucketTotal) * 100}%` : '0%'}
+                        ></div>
+                        <div
+                          class="w-full bg-palette-7"
+                          style:height={bucketTotal > 0 ? `${(uncachedPromptTokens / bucketTotal) * 100}%` : '0%'}
+                        ></div>
+                        <div
+                          class="w-full bg-palette-6"
+                          style:height={bucketTotal > 0 ? `${(bucket.cachedTokens / bucketTotal) * 100}%` : '0%'}
+                        ></div>
                       </div>
-                    {/snippet}
-                    <div class="font-medium">{bucket.title}</div>
-                    <div>
-                      {language.usageInputTokens}: {number(bucket.promptTokens)}
-                      <span class="text-subtext">({number(effectiveCachedTokens)})</span>
                     </div>
-                    <div>
-                      {language.usageOutputTokens}: {number(bucket.completionTokens)}
-                      <span class="text-subtext">({number(effectiveReasoningTokens)})</span>
-                    </div>
-                    <div>{language.usageEstimatedCost}: {formatCost(bucket.estimatedCostUsd)}</div>
-                  </Tooltip>
-                </div>
+                  {/snippet}
+                  <div class="font-medium">{bucket.title}</div>
+                  <div>
+                    {language.usageInputTokens}: {number(bucket.promptTokens)}
+                    <span class="text-subtext">({number(bucket.cachedTokens)})</span>
+                  </div>
+                  <div>
+                    {language.usageOutputTokens}: {number(bucket.completionTokens)}
+                    <span class="text-subtext">({number(effectiveReasoningTokens)})</span>
+                  </div>
+                  <div>{language.usageEstimatedCost}: {formatCost(bucket.estimatedCostUsd)}</div>
+                </Tooltip>
               {/each}
             </div>
           </div>
           <div class="h-4 flex">
-            {#each chartBuckets as bucket, index (bucket.key)}
-              <div
-                class="@container flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums"
-              >
-                <span class={hourly && index % 6 !== 0 ? '@max-[1rem]:hidden' : ''}>{bucket.label}</span>
+            {#each chartBuckets as bucket (bucket.key)}
+              <div class="flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums">
+                {bucket.label}
               </div>
             {/each}
           </div>
@@ -554,20 +557,17 @@
       </HorizontalWheelScroller>
     </div>
 
-    <SettingLayout variant="panel" className="!mb-0">
-      <div class="flex items-center gap-2 mb-3">
-        <div class="flex items-center gap-1 text-maintext font-medium">
-          <ListIcon size={16} />
-          <span class="inline-flex items-center">
-            {language.usageEntries}<Help key="usageEntryTokens" name={language.usageEntries} />
-          </span>
-        </div>
-      </div>
-
+    <div>
+      <h3 class="mb-1 flex items-center gap-1 font-medium text-maintext">
+        <ListIcon size={16} />
+        {language.usageEntries}
+      </h3>
       <SettingLayout variant="status" shownCount={rangeEntries.length} {totalCount} />
 
       {#if rangeEntries.length === 0}
-        <div class="flex flex-col items-center justify-center text-center py-12 bg-darkbg/30">
+        <div
+          class="flex flex-col items-center justify-center text-center py-12 border border-darkborderc rounded-md bg-darkbg/30"
+        >
           <ChartNoAxesColumnIcon size={40} class="text-subtext mb-3 opacity-50" />
           {#if entryQuery || entries.length > 0}
             <EmptyState />
@@ -576,57 +576,60 @@
           {/if}
         </div>
       {:else}
+        <!-- Rows share these columns through subgrid: two lines when narrow, one when wide. -->
         <DatedLogList
           entries={rangeEntries}
           key="jobId"
-          className="grid! grid-cols-[repeat(5,auto)_minmax(0,1fr)_auto]"
+          className="grid! grid-cols-[repeat(4,auto)] justify-between gap-x-1.5 @2xl:grid-cols-[auto_minmax(0,1fr)_repeat(4,auto)] @2xl:gap-x-5"
         >
           {#snippet row(entry, time)}
-            {const cached = $derived((entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0))}
-            <div
-              class="col-span-full grid grid-cols-subgrid items-baseline gap-y-1 px-3 py-2 text-xs text-subtext tabular-nums @max-xs:text-[11px]"
-            >
-              <div class="col-span-6 flex min-w-0 items-baseline gap-2 text-xs">
-                <span class="shrink-0">{time}</span>
-                <span class="truncate text-sm font-medium text-maintext">
-                  {entry.model ?? entry.provider ?? language.usageUnknownModel}
-                </span>
-                {#if entry.provider && entry.model}
-                  <span class="hidden shrink-0 @xl:inline">{entry.provider}</span>
-                {/if}
-              </div>
-              <span class="flex items-baseline justify-end gap-1 @xl:justify-between">
-                <span class="sr-only @xl:not-sr-only">{language.usageInputTokens}:</span>
-                <span class="text-maintext">{number(entry.promptTokens)}</span>
-              </span>
-              <span class="ml-1 wrap-anywhere">
-                (<span class="text-subtext/70">
-                  {number(cached)}{#if entry.cacheCreationTokens}|{number(entry.cacheCreationTokens)}{/if}
-                </span>)
-              </span>
-              <span class="ml-1 flex items-baseline justify-between gap-1 @xl:ml-4">
-                <span class="@xl:hidden" aria-hidden="true">|</span>
-                <span class="sr-only @xl:not-sr-only">{language.usageOutputTokens}:</span>
-                <span class="text-maintext">{number(entry.completionTokens)}</span>
-              </span>
-              <span class="ml-1 wrap-anywhere">
-                (<span class="text-subtext/70">{number(entry.reasoningTokens)}</span>)
-              </span>
-              {#if entry.estimatedCostUsd != null}
-                <span class="ml-1 flex items-baseline justify-between gap-1 @xl:ml-4">
-                  <span class="@xl:hidden" aria-hidden="true">·</span>
-                  <span class="sr-only @xl:not-sr-only">{language.usageEstimatedCost}:</span>
-                  <span class="text-maintext">{formatCost(entry.estimatedCostUsd)}</span>
-                </span>
-              {/if}
-              <button
-                class="col-start-7 row-span-2 row-start-1 self-center ml-2 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
-                onclick={() => deleteEntry(entry)}
-                aria-label={language.delete}
+            {const hitRate = $derived(cacheHitRate(cacheReadCount(entry), entry.promptTokens))}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger
+                class="col-span-full grid grid-cols-subgrid items-baseline gap-y-1 px-3 py-2 text-left text-xs whitespace-nowrap text-subtext tabular-nums risu-interactive-surface focus-visible:bg-selected/30 @max-xs:text-[11px]"
               >
-                <Trash2Icon size={18} />
-              </button>
-            </div>
+                <span class="row-start-2 @2xl:row-start-1">{time}</span>
+                <!-- w-0 keeps a long name from widening the columns it spans. -->
+                <span class="col-span-3 row-start-1 flex w-0 min-w-full items-baseline gap-2 @2xl:col-span-1">
+                  <span class="truncate text-sm font-medium text-maintext">
+                    {entry.model ?? entry.provider ?? language.usageUnknownModel}
+                  </span>
+                  {#if entry.provider && entry.model}
+                    <span class="hidden shrink-0 @2xl:inline">{entry.provider}</span>
+                  {/if}
+                </span>
+                {@render stat(language.usageCache, formatRate(hitRate), undefined, cacheHitColor(hitRate))}
+                {@render stat(language.usageInput, compact(entry.promptTokens), number(entry.promptTokens))}
+                {@render stat(language.usageOutput, compact(entry.completionTokens), number(entry.completionTokens))}
+                <span class="row-start-1 text-right text-maintext">
+                  {formatCost(entry.estimatedCostUsd, false)}
+                </span>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end" class="w-56">
+                <div class="flex flex-col gap-2 px-2 py-1.5 text-xs text-subtext tabular-nums">
+                  <div class="wrap-anywhere">
+                    {#if entry.model}<div class="text-sm font-medium text-maintext">{entry.model}</div>{/if}
+                    {#if entry.provider}<div>{entry.provider}</div>{/if}
+                    <div>{formatTimestamp(entry.timestamp)}</div>
+                  </div>
+                  <dl id="usage-details-{entry.jobId}" class="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+                    {#each entryDetails(entry) as [label, count] (label)}
+                      <dt>{label}</dt>
+                      <dd class="m-0 text-right text-maintext">{number(count)}</dd>
+                    {/each}
+                  </dl>
+                </div>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item
+                  aria-describedby="usage-details-{entry.jobId}"
+                  variant="destructive"
+                  onSelect={() => deleteEntry(entry)}
+                >
+                  <Trash2Icon />
+                  {language.delete}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
           {/snippet}
         </DatedLogList>
       {/if}
@@ -638,6 +641,6 @@
           </Button>
         </div>
       {/if}
-    </SettingLayout>
+    </div>
   {/if}
 </div>

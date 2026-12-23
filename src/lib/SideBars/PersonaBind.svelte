@@ -21,9 +21,11 @@
     className={`flex-1 min-w-0 justify-start ${boundPersona ? 'border-selected text-maintext' : 'text-subtext opacity-75 risu-interactive-reveal'}`}
     onclick={handlePersonaBindClick}
   >
-    <span class="truncate">{displayPersona?.name ?? 'User'}</span>
-    {#if displayPersona?.note}
-      <span class="truncate text-xs opacity-60">({displayPersona.note})</span>
-    {/if}
+    <span class="flex min-w-0 items-baseline gap-1.5">
+      <span class="truncate">{displayPersona?.name ?? 'User'}</span>
+      {#if displayPersona?.note}
+        <span class="truncate text-xs opacity-60">({displayPersona.note})</span>
+      {/if}
+    </span>
   </Button>
 </div>
