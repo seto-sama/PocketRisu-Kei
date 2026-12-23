@@ -347,6 +347,7 @@ function createGenerationWorkers(options) {
               embeddingModel: recipe.embedding.model,
               chatSequence: result.chatSequence,
               currentTokens: result.currentTokens,
+              promptTokens: result.promptTokens,
               hypaMemory: result.memory,
             },
           })

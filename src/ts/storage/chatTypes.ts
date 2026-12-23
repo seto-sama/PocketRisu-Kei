@@ -1,6 +1,7 @@
 import type { triggerscript as triggerscriptMain } from '../process/triggerTypes'
 import type { SerializableHypaV3Data } from '../process/memory/hypav3'
 import type { OpenAIChat } from '../process/index.svelte'
+import type { PromptPartTokens } from '../process/promptParts'
 import type { ModelBindingSet } from '../preset/types'
 
 export interface customscript {
@@ -208,6 +209,7 @@ export interface MessageGenerationInfo {
   model?: string
   generationId?: string
   inputTokens?: number
+  inputParts?: PromptPartTokens
   /** Configured output token limit at generation time. */
   outputTokens?: number
   maxContext?: number

@@ -205,6 +205,8 @@ async function selectHypaMemory(recipe, summaries, deps = {}) {
   const selection = await selectHypaSummaries(recipe, summaries, { tokenize, embedder })
   return {
     currentTokens: selection.currentTokens,
+    // The client already counted the message overhead with the placeholder.
+    promptTokens: selection.promptTokens - recipe.tokenizer.chatAdditionalTokens,
     memory: {
       summaries,
       ...(recipe.memory.categories ? { categories: recipe.memory.categories } : {}),

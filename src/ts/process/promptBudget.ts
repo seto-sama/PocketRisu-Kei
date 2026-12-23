@@ -1,5 +1,4 @@
 import type { OpenAIChat } from './index.svelte'
-import { hasMessagePayload } from './request/shared'
 
 /** Drops the oldest history messages until the prompt fits, always keeping the newest one. */
 export function trimOldestHistory(chats: OpenAIChat[], chatTokens: number[], tokens: number, maxTokens: number) {
@@ -12,20 +11,16 @@ export function trimOldestHistory(chats: OpenAIChat[], chatTokens: number[], tok
   return { fits: true, chats: offset ? chats.slice(offset) : chats, tokens }
 }
 
-/** Empties removable messages from the start until the final prompt fits, then drops the empty ones. */
-export async function clearRemovableUntilFits(
+export function dropRemovableUntilFits(
   prompt: OpenAIChat[],
   tokens: number,
   maxTokens: number,
-  countTokens: (chat: OpenAIChat) => Promise<number>,
+  messageTokens: Map<OpenAIChat, number>,
 ) {
-  if (tokens <= maxTokens) return { fits: true, prompt, tokens }
-  for (let pointer = 0; tokens > maxTokens; pointer++) {
-    if (pointer >= prompt.length) return { fits: false, prompt, tokens }
-    if (prompt[pointer].removable) {
-      tokens -= await countTokens(prompt[pointer])
-      prompt[pointer].content = ''
-    }
-  }
-  return { fits: true, prompt: prompt.filter(hasMessagePayload), tokens }
+  const kept = prompt.filter(chat => {
+    if (tokens <= maxTokens || !chat.removable) return true
+    tokens -= messageTokens.get(chat) ?? 0
+    return false
+  })
+  return { fits: tokens <= maxTokens, prompt: kept, tokens }
 }

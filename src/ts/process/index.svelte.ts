@@ -102,10 +102,11 @@ import { preparePromptBlock, formatPromptSlots } from './promptBlocks'
 import type { PromptItem } from './prompt'
 import { prepareHistoryCards } from './promptHistory'
 import { promptItemKind, promptItemName } from './promptLabels'
-import { relinkPromptSources, type PromptSource } from './promptSources'
+import { relinkPromptSegments, uniquePromptSources, type PromptSource } from './promptSources'
+import { promptItemPart, sumPromptPartTokens, type PromptPart } from './promptParts'
 import { prepareLorebookPrompts } from './promptLorebooks'
 import { buildChatPromptMessage } from './promptChatMessage'
-import { clearRemovableUntilFits, trimOldestHistory } from './promptBudget'
+import { dropRemovableUntilFits, trimOldestHistory } from './promptBudget'
 import { createPromptAssembler } from './promptAssembler'
 
 export { recoverRevenantGenerationsForChat } from './revenant/recovery'
@@ -121,6 +122,8 @@ export interface OpenAIChat {
   multimodals?: MultiModal[]
   thoughts?: string[]
   cachePoint?: boolean
+  /** Overrides the card's part; never sent. */
+  part?: PromptPart
 }
 
 async function runChatOutputListeners(characterId: string, roomId: string, messageId: string) {
@@ -646,6 +649,7 @@ export async function sendChat(
     const render = preparePromptBlock(source, () => ({
       role: prompt.role,
       content: renderLorebookContent(source, currentChar),
+      part: 'lorebook' as const,
     }))
     return { prompt, render }
   })
@@ -678,7 +682,6 @@ export async function sendChat(
     summaryPending = !!sp.summaryPending
     plannedHypaExecution = sp.serverExecution
     chats = sp.chats
-    currentTokens = sp.currentTokens
     if (sp.deferredRemoteSelection && deferredHypaMemoryPrompt) {
       revenantMainDependency = {
         kind: 'hypav3-selection',
@@ -698,7 +701,6 @@ export async function sendChat(
       return false
     }
     chats = trimmed.chats
-    currentTokens = trimmed.tokens
   }
   const biases: [string, number][] = DBState.db.bias.map(v => {
     return [
@@ -709,22 +711,21 @@ export async function sendChat(
     ]
   })
   const memories: OpenAIChat[] = []
-  const historyChats = chats
-    .map(v => {
-      if (v.memo !== 'supaMemory' && v.memo !== 'hypaMemory') {
-        v.removable = true
-      } else if (supaMemoryCardUsed) {
-        memories.push(v)
-        return {
-          role: 'system',
-          content: '',
-        } as OpenAIChat
-      } else {
-        v.content = `<Previous Conversation>${v.content}</Previous Conversation>`
+  const historyChats: OpenAIChat[] = []
+  for (const chat of chats) {
+    if (chat.memo === 'supaMemory' || chat.memo === 'hypaMemory') {
+      chat.part = 'memory'
+      if (supaMemoryCardUsed) {
+        memories.push(chat)
+        continue
       }
-      return v
-    })
-    .filter(hasMessagePayload)
+      chat.content = `<Previous Conversation>${chat.content}</Previous Conversation>`
+    } else {
+      chat.removable = true
+      chat.part = 'chat'
+    }
+    if (hasMessagePayload(chat)) historyChats.push(chat)
+  }
   const lastTurn = historyChats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
   for (const { prompt: depthPrompt, render } of depthBlocks) {
     const chat = render()
@@ -739,12 +740,9 @@ export async function sendChat(
     triggerAdditionalSysPrompt,
   )
   const lastPost = template.findLastIndex(card => card.type === 'postEverything')
-  const assembler = createPromptAssembler({
-    mergeAdjacentSystem: mergesAdjacentSystemPrompts,
-    trackSources: !!arg.preview,
-  })
+  const assembler = createPromptAssembler({ mergeAdjacentSystem: mergesAdjacentSystemPrompts })
   for (const [cardIndex, card] of template.entries()) {
-    const source = arg.preview ? { name: promptItemName(card), kind: promptItemKind(card) } : undefined
+    const source = { name: promptItemName(card), kind: promptItemKind(card), part: promptItemPart(card) }
     if (card.type === 'memory') {
       const pmt = structuredClone(memories)
       for (const chat of pmt) {
@@ -770,29 +768,36 @@ export async function sendChat(
   }
   let formated = assembler.messages
   for (const chat of formated) chat.content = chat.content.trim()
-  const promptSources = assembler.sources
-  const assembled = arg.preview ? [...formated] : []
+  const assembled = [...formated]
   formated = await runLuaEditTrigger(currentChar, 'editRequest', formated)
-  if (promptSources) relinkPromptSources(assembled, formated, promptSources)
+  relinkPromptSegments(assembled, formated, assembler.segments)
+  // The server adds the tokens of a deferred memory prompt after selecting it.
+  const countInputTokens = (chat: OpenAIChat) =>
+    tokenizer.tokenizeChat(
+      revenantMainDependency
+        ? { ...chat, content: chat.content.replaceAll(revenantMainDependency.placeholder, '') }
+        : chat,
+    )
+  const messageTokens = new Map<OpenAIChat, number>()
   let inputTokens = 0
   for (const chat of formated) {
-    inputTokens += await tokenizer.tokenizeChat(chat)
+    const tokens = await countInputTokens(chat)
+    messageTokens.set(chat, tokens)
+    inputTokens += tokens
   }
-  const budget = await clearRemovableUntilFits(formated, inputTokens, maxContextTokens, chat =>
-    tokenizer.tokenizeChat(chat),
-  )
+  const budget = dropRemovableUntilFits(formated, inputTokens, maxContextTokens, messageTokens)
   if (!budget.fits) {
     throwError(language.errors.toomuchtoken + '\n\nAt token rechecking. Required Tokens: ' + budget.tokens)
     await workflowSession.finish('failed')
     return false
   }
   formated = budget.prompt
-  inputTokens = budget.tokens
   const generationModel = getGenerationModelString()
   generationInfo = {
     model: generationModel,
     generationId: messageChatId,
-    inputTokens: inputTokens,
+    inputTokens: budget.tokens,
+    inputParts: await sumPromptPartTokens(formated, messageTokens, assembler.segments, countInputTokens),
     // outputTokens retains its historical meaning: the configured response limit.
     outputTokens: maxResponseTokens,
     maxContext: maxContextTokens,
@@ -807,7 +812,7 @@ export async function sendChat(
   if (arg.preview) {
     previewSummaryPending = summaryPending
     previewFormated = formated
-    previewSources = formated.map(chat => promptSources?.get(chat) ?? [])
+    previewSources = formated.map(chat => uniquePromptSources(assembler.segments.get(chat) ?? []))
     return true
   }
   if (!arg.previewPrompt && compiledMainPreset) {

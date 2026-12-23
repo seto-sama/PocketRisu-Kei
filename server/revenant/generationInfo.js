@@ -25,14 +25,27 @@ function resolveRevenantStageTiming(workflow, generationInfo = {}, modelComplete
   }
 }
 
-function applyRevenantStageTimingToMessage(message, workflow, modelCompletedAt) {
+// The client could not count the memory prompt selected on the server.
+function addSelectedMemoryTokens(workflow, generationInfo) {
+  const memoryStep = workflow.steps.find(step => step.key === 'memory.hypav3')
+  const tokens = memoryStep?.metadata?.promptTokens
+  if (!tokens || !generationInfo?.inputParts) return generationInfo
+  const { inputTokens, inputParts } = generationInfo
+  return {
+    ...generationInfo,
+    inputTokens: inputTokens + tokens,
+    inputParts: { ...inputParts, memory: (inputParts.memory ?? 0) + tokens },
+  }
+}
+
+function finalizeGenerationInfo(message, workflow, modelCompletedAt) {
   if (!message.generationInfo) return
   message.generationInfo = {
-    ...message.generationInfo,
+    ...addSelectedMemoryTokens(workflow, message.generationInfo),
     stageTiming: resolveRevenantStageTiming(workflow, message.generationInfo, modelCompletedAt),
   }
   const metadata = Array.isArray(message.swipeMetadata) ? message.swipeMetadata[message.swipeId] : undefined
   if (metadata) metadata.generationInfo = structuredClone(message.generationInfo)
 }
 
-export { applyRevenantStageTimingToMessage }
+export { addSelectedMemoryTokens, finalizeGenerationInfo }

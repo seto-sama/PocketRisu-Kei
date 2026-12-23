@@ -1,5 +1,5 @@
 import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS, mergeStageMutations } from './postprocessSteps.js'
-import { applyRevenantStageTimingToMessage } from './generationTiming.js'
+import { addSelectedMemoryTokens, finalizeGenerationInfo } from './generationInfo.js'
 import { applyGeneratedMessage } from './postprocessPipeline.js'
 import { resolveRevenantPostprocessRecipe } from './generation.js'
 import { apiErrorMessage, codes } from '../utils/apiErrors.js'
@@ -140,7 +140,7 @@ function createRevenantMaterializer(options) {
     }
     if (materializedMessage) {
       chat.message[messageIndex] = materializedMessage
-      applyRevenantStageTimingToMessage(materializedMessage, workflow, job.completedAt || job.updatedAt)
+      finalizeGenerationInfo(materializedMessage, workflow, job.completedAt || job.updatedAt)
     }
     const memoryStep = steps.get('memory.hypav3')
     const hypaMemory = memoryStep?.status === 'completed' ? memoryStep.metadata?.hypaMemory : undefined
@@ -187,7 +187,14 @@ function createRevenantMaterializer(options) {
       }
     }
     const partial = String(projection?.content || '')
-    const chat = partial.trim() ? applyGeneratedMessage(recipe.chat, recipe, job, partial) : structuredClone(inputChat)
+    const chat = partial.trim()
+      ? applyGeneratedMessage(
+          recipe.chat,
+          recipe,
+          { ...job, generationInfo: addSelectedMemoryTokens(workflow, job.generationInfo) },
+          partial,
+        )
+      : structuredClone(inputChat)
     chat.isStreaming = false
     let commit
     try {

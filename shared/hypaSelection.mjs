@@ -154,7 +154,7 @@ function buildQueries(recipe) {
  * @param {HypaSelectionRecipe} recipe
  * @param {{ text: string, isImportant: boolean }[]} summaries
  * @param {{ tokenize: (content: string) => Promise<number>, embedder: HypaSelectionEmbedder }} deps
- * @returns {Promise<{ currentTokens: number, memoryText: string, metrics: HypaSelectionMetrics }>}
+ * @returns {Promise<{ currentTokens: number, memoryText: string, promptTokens: number, metrics: HypaSelectionMetrics }>}
  */
 export async function selectHypaSummaries(recipe, summaries, { tokenize, embedder }) {
   const settings = recipe.settings
@@ -247,13 +247,15 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
   )
   let currentTokens = recipe.currentTokens
   if (recipe.shouldReserveMemoryTokens) currentTokens -= recipe.memoryTokens
-  currentTokens += await tokenize(memoryText)
+  const promptTokens = await tokenize(memoryText)
+  currentTokens += promptTokens
   if (currentTokens > recipe.maxContextTokens) {
     throw new Error(`Hypa selection exceeds context size: ${currentTokens} > ${recipe.maxContextTokens}`)
   }
   return {
     currentTokens,
     memoryText,
+    promptTokens,
     metrics: {
       lastImportantSummaries: selectedImportant,
       lastRecentSummaries: selectedRecent,

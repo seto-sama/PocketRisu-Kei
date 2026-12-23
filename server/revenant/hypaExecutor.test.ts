@@ -3,7 +3,7 @@ import { createRemoteEmbedder, selectHypaMemory } from './hypaExecutor.js'
 
 function recipe() {
   return {
-    tokenizer: { tokenizer: 'tik', chatAdditionalTokens: 0 },
+    tokenizer: { tokenizer: 'tik', chatAdditionalTokens: 3 },
     embedding: { model: 'openai3small', apiKey: 'secret' },
     settings: {
       recentMemoryRatio: 0,
@@ -19,7 +19,7 @@ function recipe() {
     startIdx: 1,
     currentTokens: 10,
     maxContextTokens: 100,
-    availableMemoryTokens: 2,
+    availableMemoryTokens: 8,
     memoryTokens: 4,
     shouldReserveMemoryTokens: true,
     randomSeed: 'stable',
@@ -47,7 +47,7 @@ describe('server HypaV3 selection executor', () => {
       { text: 'other', chatMemos: ['c'], isImportant: false },
     ]
     const result = await selectHypaMemory(recipe(), summaries, {
-      tokenize: async () => 1,
+      tokenize: async () => 4,
       embedder: {
         documents: async () => [
           [1, 0],
@@ -56,7 +56,8 @@ describe('server HypaV3 selection executor', () => {
         queries: async () => [[1, 0]],
       },
     })
-    expect(result.currentTokens).toBe(7)
+    expect(result.currentTokens).toBe(10)
+    expect(result.promptTokens).toBe(1)
     expect(result.memory.metrics.lastImportantSummaries).toEqual([0])
     expect(result.memory.metrics.lastSimilarSummaries).toEqual([1])
     expect(result.chatSequence[0].chat.content).toContain('important\n\nmatching')
@@ -79,7 +80,7 @@ describe('server HypaV3 selection executor', () => {
       },
       [{ text: 'matching', chatMemos: ['a'], isImportant: false }],
       {
-        tokenize: async () => 1,
+        tokenize: async () => 4,
         embedder: { documents: async () => [[1, 0]], queries },
       },
     )

@@ -45,6 +45,7 @@ export function prepareLorebookPrompts(actives: ActiveLorebook[], char: characte
   const render = (lore: ActiveLorebook): OpenAIChat => ({
     role: lore.role,
     content: renderLorebookContent(resolvePosition(lore.prompt), char),
+    part: 'lorebook',
   })
   const normal = actives.filter(lore => lore.pos === '' && lore.inject === null)
   const normalPrompts = normal.map(render)

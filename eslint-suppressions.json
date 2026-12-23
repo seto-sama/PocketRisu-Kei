@@ -83,7 +83,7 @@
   },
   "src/lib/Others/RequestDiagnosticsModal.svelte": {
     "svelte/require-each-key": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/Others/ServerDrive.svelte": {
