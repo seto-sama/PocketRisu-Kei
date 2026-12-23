@@ -95,7 +95,6 @@ function mergeSchemas(base: RegistryFieldSchema[], extension: RegistryFieldSchem
 }
 
 function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): RegistryUiSchema {
-  // Malformed registries may contain null entries that would crash key/ID access.
   const baseGroups = (base?.groups ?? []).filter(Boolean)
   const baseFields = (base?.fields ?? []).filter(Boolean)
   const extGroups = (extension?.groups ?? []).filter(Boolean)

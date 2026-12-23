@@ -1,7 +1,7 @@
 <script lang="ts">
   import { RefreshCwIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import { syncRemoteRegistry } from 'src/ts/preset/registry'
+  import { syncRemoteRegistry } from 'src/ts/preset/registry/remote'
   import Button from '../../../UI/components/Button.svelte'
   let busy = $state(false)
   let status = $state('')

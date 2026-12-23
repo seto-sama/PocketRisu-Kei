@@ -6,16 +6,15 @@ import type {
   AdapterToolCall,
 } from './types'
 
-// Persisted markers let tool calls round-trip on the next request.
 export interface ToolStepResult {
   text: string
+  // Persisted marker that lets the tool call round-trip on the next request.
   encoded?: string
   images?: AdapterImagePart[]
 }
 export interface ToolLoopDeps {
   send: (messages: AdapterChatMessage[]) => Promise<AdapterChatResponse>
   executeTool: (call: AdapterToolCall) => Promise<ToolStepResult>
-  // Keep tool-step limits separate from network retries to avoid rerunning executed tools.
   maxSteps: number
   // Inject formatting to keep Risu's <Thoughts> convention out of this loop.
   formatReasoning?: (reasoning?: AdapterReasoningPart[]) => string
@@ -62,13 +61,10 @@ export async function runToolLoop(initial: AdapterChatMessage[], deps: ToolLoopD
     })
     const images: AdapterImagePart[] = []
     for (const call of calls) {
-      // Return partial output so outer retries cannot replay tools already run.
       if (deps.abortSignal?.aborted) {
         parts.push('[ModelPreset: aborted before completing tool calls]')
         return joinParts(parts)
       }
-      // Mark first: a later persistence failure must not make outer retries
-      // rerun a tool that already caused side effects.
       executedAny = true
       let result: ToolStepResult
       try {

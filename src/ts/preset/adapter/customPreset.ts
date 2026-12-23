@@ -21,7 +21,7 @@ export function isCustomPreset(preset: ModelPreset): boolean {
   return preset.profileSnapshot.adapterKind === CUSTOM_ADAPTER_KIND
 }
 
-export function resolveCustomFormat(preset: ModelPreset): CustomFormat {
+function resolveCustomFormat(preset: ModelPreset): CustomFormat {
   const value = preset.userValues?.[CUSTOM_FORMAT_KEY]
   return typeof value === 'string' && value in FORMAT_ADAPTERS ? (value as CustomFormat) : 'openai-chat'
 }

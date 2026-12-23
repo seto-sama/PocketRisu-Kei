@@ -51,7 +51,6 @@ function isUsableModelProfileSnapshot(snapshot: ResolvedModelProfileSnapshot | n
   )
 }
 
-// Transient plugin profiles remain snapshot-only.
 export function createModelPresetFromProfile(
   target: ModelPresetProfileTarget,
   options: CreateModelPresetFromProfileOptions,

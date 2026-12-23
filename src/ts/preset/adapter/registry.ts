@@ -84,7 +84,7 @@ export interface ModelPresetAdapterDefinition {
 }
 
 const sharedSupport = { streaming: true, tools: true, vision: true } as const
-export const MODEL_PRESET_ADAPTER_REGISTRY = {
+const MODEL_PRESET_ADAPTER_REGISTRY = {
   'openai-compatible': {
     kind: 'openai-compatible',
     support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'always' },

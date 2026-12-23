@@ -1,4 +1,4 @@
-import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter'
+import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter/types'
 import { formatAdapterReasoning } from 'src/ts/preset/adapter/decodedEvents'
 import { sleep } from '../../sleep'
 

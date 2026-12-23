@@ -1,7 +1,7 @@
 import { resolveModelPresetCredential } from '../../preset/runtime/credential'
 import { getEffectiveModelBinding } from '../../chatBindingState'
 import { getDatabase, type Chat, type Database } from 'src/ts/storage/database.svelte'
-import type { AdapterCredential } from 'src/ts/preset/adapter'
+import type { AdapterCredential } from 'src/ts/preset/adapter/types'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
@@ -160,7 +160,6 @@ export function applyPromptPresetParams(
   }
   if (Object.keys(overrides).length === 0) return preset
 
-  // Shallow copy: the stored preset must not be mutated; profileSnapshot stays shared.
   return { ...preset, userValues: { ...(preset.userValues ?? {}), ...overrides } }
 }
 

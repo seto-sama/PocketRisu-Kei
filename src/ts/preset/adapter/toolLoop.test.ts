@@ -88,7 +88,6 @@ describe('runToolLoop', () => {
   })
 
   test('returns partial result on follow-up failure after tools ran (no outer re-run)', async () => {
-    // Throwing would let the outer retry loop replay an already executed tool.
     const executeTool = vi.fn(async () => ({ text: 'r' }))
     const send = vi
       .fn()
@@ -101,7 +100,6 @@ describe('runToolLoop', () => {
   })
 
   test('returns partial (no throw) when executeTool fails after a side effect', async () => {
-    // A later failure must not make the outer retry replay this executed tool.
     const { send } = scriptedSend([res('before', [call('c1', 'writer')]), res('after')])
     const executeTool = vi.fn().mockRejectedValueOnce(new Error('encode died'))
     const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })

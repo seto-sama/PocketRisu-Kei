@@ -53,7 +53,7 @@ let runtimeHash: string | undefined
 let hydratePromise: Promise<void> | undefined
 let syncToken = 0
 
-export function isRefetchGuarded(lastFetched: number | undefined, now = Date.now()): boolean {
+function isRefetchGuarded(lastFetched: number | undefined, now = Date.now()): boolean {
   return lastFetched !== undefined && lastFetched > 0 && now - lastFetched < REFRESH_INTERVAL_MS
 }
 
@@ -216,7 +216,7 @@ export async function syncRemoteRegistry(
 }
 
 export function getOfficialRegistry(): RegistryCache {
-  // Track Svelte revisions without persisting the multi-megabyte catalog in DBState.
+  // Reading the revision marker makes callers react to catalog changes.
   void DBState.db.modelProfileRegistryLastFetched
   return mergeWithSpecial(runtimeRegistry)
 }
@@ -250,7 +250,6 @@ function hashText(value: string): string {
   return `${value.length.toString(36)}-${(hash >>> 0).toString(36)}`
 }
 
-/** Test-only reset; harmless in production and avoids exporting mutable state. */
 export function resetModelsDevRuntimeForTests(): void {
   runtimeRegistry = undefined
   runtimeCatalog = undefined

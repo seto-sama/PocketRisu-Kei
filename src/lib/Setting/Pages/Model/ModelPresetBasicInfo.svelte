@@ -4,7 +4,8 @@
   import { language } from 'src/lang'
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
-  import { getOfficialRegistryId, getOfficialRegistry, isOfficialRegistryId } from 'src/ts/preset/registry'
+  import { getOfficialRegistryId } from 'src/ts/preset/registry/loader'
+  import { getOfficialRegistry, isOfficialRegistryId } from 'src/ts/preset/registry/remote'
   import { getProfileUpdateStatus } from 'src/ts/preset/customProfiles'
   import { replaceModelPresetProfile } from 'src/ts/preset/profileUpdate'
   import { localizeDescription } from 'src/ts/preset/registry/i18n'
@@ -73,7 +74,6 @@
   ]
   const hasInfoFields = $derived(preset.profileSnapshot.uiSchema.fields.some(field => field?.visibility === 'info'))
 
-  // Resolve official sources from models.dev and custom sources from the persisted cache.
   const sourceLookup = $derived.by(() => {
     const sp = preset.sourceProfile
     const cache = !sp?.registryId
@@ -85,11 +85,9 @@
     const current = registryId ? cache?.registries?.[registryId]?.profiles?.[sp?.profileId ?? ''] : undefined
     return { sp, cache, current, registryId }
   })
-  // Source-less presets are not marked missing.
   const updateStatus = $derived(
     preset.sourceProfile ? getProfileUpdateStatus(sourceLookup.current, preset.sourceProfile.profileUpdatedAt) : 'none',
   )
-  // Installed is the pinned snapshot; latest is the current registry version.
   const installedLabel = $derived(fmtDate(preset.sourceProfile?.profileUpdatedAt))
   const latestLabel = $derived(fmtDate(sourceLookup.current?.updatedAt))
   const description = $derived(sourceLookup.current ? localizeDescription(sourceLookup.current) : '')
@@ -120,7 +118,6 @@
     overlayState.modelProfileBrowserOpen = true
   }
 
-  // Applying updates migrates compatible values and warns before moving incompatible settings out of the form.
   async function applyUpdate() {
     const { sp, cache, current, registryId } = sourceLookup
     if (!sp?.registryId || !cache || !current || !registryId) return

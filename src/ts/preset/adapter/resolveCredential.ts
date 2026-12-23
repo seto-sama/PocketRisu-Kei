@@ -50,8 +50,6 @@ export interface PrepareAdapterRequestInput extends AdapterRequestContext {
 
 // Resolve service-account credentials here; direct builds would send raw JSON as bearer auth.
 export async function prepareAdapterRequest(input: PrepareAdapterRequestInput): Promise<AdapterPreparedRequest> {
-  // Keep the selected credential's JSON before token resolution so Vertex
-  // derives its project from the same account used for authentication.
   const serviceAccountJson =
     resolvePresetAuth(input.preset).kind === 'google-service-account' && typeof input.credential?.apiKey === 'string'
       ? input.credential.apiKey

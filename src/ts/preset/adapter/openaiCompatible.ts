@@ -411,7 +411,6 @@ function parseChatCompletion(
     text,
     toolCalls,
     reasoning,
-    // Preserve raw assistant fields that a provider may require on tool follow-up.
     providerEcho: isRecord(message) ? message : undefined,
     finishReason,
     usage: parseUsage(raw['usage']),
@@ -463,7 +462,6 @@ function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): Adap
     const delta = first['delta']
     if (isRecord(delta)) {
       if (typeof delta['content'] === 'string') textDelta = delta['content'] as string
-      // Keep provider reasoning separate from the visible answer.
       if (includeReasoningOutput && typeof delta['reasoning'] === 'string') {
         reasoningDelta = delta['reasoning'] as string
       } else if (includeReasoningOutput && typeof delta['reasoning_content'] === 'string') {

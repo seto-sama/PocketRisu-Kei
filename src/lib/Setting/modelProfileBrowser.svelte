@@ -9,16 +9,15 @@
   import { language } from 'src/lang'
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import { alertConfirm, alertError, notifySuccess } from 'src/ts/alert.svelte'
+  import { getOfficialRegistryId } from 'src/ts/preset/registry/loader'
+  import { getOfficialRegistry, syncRemoteRegistry } from 'src/ts/preset/registry/remote'
   import {
-    getOfficialRegistryId,
-    getOfficialRegistry,
     getProfileProviderGroup,
     isProfileProviderVisible,
-    isProfileVisible,
     listFilterableProviderGroups,
     resolveProviderFilterHiddenIds,
-    syncRemoteRegistry,
-  } from 'src/ts/preset/registry'
+  } from 'src/ts/preset/registry/providerFilter'
+  import { isProfileVisible } from 'src/ts/preset/registry/visibility'
   import { createModelPresetFromProfile, replaceModelPresetProfile } from 'src/ts/preset/profileUpdate'
   import { localizeDisplayName, localizeDescription } from 'src/ts/preset/registry/i18n'
   import { getDefaultApiKeyRef } from 'src/ts/preset/apiKeyPool'
@@ -80,7 +79,6 @@
     buildPluginRegistry(listPluginModels(v3ProviderModels), language.pluginModelProfileDescription),
   )
 
-  // Provider filters affect catalog profiles; special and plugin profiles keep their visibility rules.
   const entries = $derived.by(() => {
     const registryId = getOfficialRegistryId()
     const all = buildEntries(officialRegistry, registryId)
@@ -198,7 +196,6 @@
       alertError(language.profileDataIncomplete)
       return false
     }
-    // Profile replacement can hide incompatible settings.
     const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn
     if (!(await alertConfirm(warn))) return false
     const next = [...DBState.db.modelPresets]

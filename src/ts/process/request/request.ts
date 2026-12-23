@@ -33,20 +33,19 @@ import {
   removeEmptyChatMessages,
   type ModelModeExtended,
 } from './shared'
-import {
-  ModelPresetAdapterError,
-  isTransientOverloadMessage,
-  runToolLoop,
-  type AdapterCacheContext,
-  type AdapterChatMessage,
-  type AdapterChatOptions,
-  type AdapterCredential,
-  type AdapterGeneratedMedia,
-  type AdapterImagePart,
-  type AdapterToolCall,
-  type AdapterToolDef,
-  type ModelPresetAdapterDefinition,
-} from 'src/ts/preset/adapter'
+import { ModelPresetAdapterError, isTransientOverloadMessage } from 'src/ts/preset/adapter/error'
+import { runToolLoop } from 'src/ts/preset/adapter/toolLoop'
+import type {
+  AdapterCacheContext,
+  AdapterChatMessage,
+  AdapterChatOptions,
+  AdapterCredential,
+  AdapterGeneratedMedia,
+  AdapterImagePart,
+  AdapterToolCall,
+  AdapterToolDef,
+} from 'src/ts/preset/adapter/types'
+import type { ModelPresetAdapterDefinition } from 'src/ts/preset/adapter/registry'
 import type { ModelPreset } from 'src/ts/preset/types'
 import {
   compileModelPreset,
@@ -165,7 +164,6 @@ export interface RequestDataArgumentExtended extends requestDataArgument {
   abortSignal?: AbortSignal
   mode?: ModelModeExtended
   revenantRequestId?: string
-  /** Keep one workflow execution id across provider rounds. */
   revenantStepExecutionId?: string
 }
 export type requestDataResponse =
@@ -259,7 +257,6 @@ export async function requestChatData(
     }
 
     // Never retry after tools run; they may have side effects.
-    // Keep their result even if a post-replacer throws.
     if (da.type === 'success' && da.toolExecuted) {
       if (arg.escape) da.result = risuEscape(da.result)
       for (const replacer of pluginRuntime.replacerafterRequest) {
@@ -701,7 +698,6 @@ setStatusTokenCounter(async text => {
   return encoded.length
 })
 
-// Status subscribers must not interrupt generation.
 function safeStatus(fn: () => void): void {
   try {
     fn()
@@ -903,7 +899,6 @@ async function requestModelPreset(
         ),
       )
   messages = restoreThoughtSignatures(messages, contexts)
-  // Only OpenAI-compatible endpoints accept the historical DeveloperRole mapping.
   if (compiled.behavior.developerRole) {
     for (const message of messages) {
       if (message.role === 'system') message.role = 'developer'
@@ -1017,7 +1012,6 @@ async function requestModelPreset(
       let presetStreamResponseStarted = false
       const createPresetStream = (finalizeFailure: boolean) =>
         presetSnapshotStream(adapter.stream(preset, options, credential), {
-          // Don't log user cancellation as a stream error.
           onError: err => {
             releasePendingRegistration(err)
             if (abortSignal?.aborted) return
@@ -1065,7 +1059,6 @@ async function requestModelPreset(
             })
           },
         })
-      // Decoupled streaming keeps wire limits but returns one final result.
       if (preset.decoupledStreaming) {
         const stream = applyOutputRepetitionDetection(createPresetStream(true), arg.onOutputRepetitionDetected)
         try {
@@ -1124,7 +1117,6 @@ async function requestModelPreset(
           usage: response.providerUsage ?? response.usage,
         })
       } catch (usageError) {
-        // Usage reporting cannot invalidate a successful generation.
         console.error('[ModelPreset] failed to report deferred batch usage', usageError)
       }
     }
@@ -1197,7 +1189,6 @@ export async function testModelPreset(
   return { ok: false, message: 'Unexpected response type', latencyMs }
 }
 
-// Persist encoded tool results so the next request can round-trip them.
 async function runModelPresetToolLoop(
   arg: RequestDataArgumentExtended,
   preset: ModelPreset,

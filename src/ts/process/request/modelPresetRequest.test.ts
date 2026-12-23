@@ -55,7 +55,7 @@ import {
   requestChatData,
   testModelPreset,
 } from './request'
-import { ModelPresetAdapterError } from 'src/ts/preset/adapter'
+import { ModelPresetAdapterError } from 'src/ts/preset/adapter/error'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer } from 'src/ts/model/types'
 import {

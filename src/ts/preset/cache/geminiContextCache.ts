@@ -46,7 +46,7 @@ export interface GeminiCacheStateEntry {
   boundaryIndex: number
   prefixHash: string
   promptTokensAtCreation: number
-  credentialFp: string // key fingerprint — detects key-pool rotation
+  credentialFp: string
 }
 
 export function buildGeminiCacheKey(chatKey: string, task: string, presetId: string): string {
@@ -142,7 +142,6 @@ function fnv1a32(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-// Normalize absent system instructions to null for stable serialization.
 export function computeGeminiPrefixHash(
   systemInstruction: unknown,
   contents: readonly unknown[],

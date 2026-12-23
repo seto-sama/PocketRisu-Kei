@@ -1,4 +1,4 @@
-import type { AdapterChatMessage, AdapterImagePart, AdapterMediaPart } from 'src/ts/preset/adapter'
+import type { AdapterChatMessage, AdapterImagePart, AdapterMediaPart } from 'src/ts/preset/adapter/types'
 import { extractThinkTags } from '../../preset/thinkingTags.ts'
 import type { OpenAIChat } from '../index.svelte.ts'
 import type { toolCallData } from '../mcp/mcp.ts'

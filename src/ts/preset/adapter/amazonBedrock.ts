@@ -318,7 +318,7 @@ function parseToolArguments(value: string): unknown {
   }
 }
 
-export function parseAmazonBedrockResponse(raw: unknown): AdapterChatResponse {
+function parseAmazonBedrockResponse(raw: unknown): AdapterChatResponse {
   if (!isRecord(raw)) throw parseError('Amazon Bedrock response is not an object')
   const output = isRecord(raw.output) ? raw.output : undefined
   const message = output && isRecord(output.message) ? output.message : undefined
@@ -359,7 +359,7 @@ export function parseAmazonBedrockResponse(raw: unknown): AdapterChatResponse {
   }
 }
 
-export function parseAmazonBedrockStreamEvent(
+function parseAmazonBedrockStreamEvent(
   eventType: string | undefined,
   raw: unknown,
 ): AdapterChatStreamDelta | undefined {

@@ -38,8 +38,6 @@ export function listApiKeyProviderOptions(
   return [...options.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
 
-// Assign a fresh pool reference so Svelte 5 updates manager and picker views.
-
 export function listApiKeys(provider?: string): ApiKeyPoolEntry[] {
   const pool = getDatabase().apiKeyPool ?? {}
   const all = Object.values(pool)

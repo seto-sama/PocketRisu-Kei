@@ -3,12 +3,9 @@
   import { EyeIcon, EyeOffIcon, ListFilterIcon, SearchIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'
-  import {
-    getOfficialRegistry,
-    getOfficialRegistryId,
-    listFilterableProviderGroups,
-    resolveProviderFilterHiddenIds,
-  } from 'src/ts/preset/registry'
+  import { getOfficialRegistry } from 'src/ts/preset/registry/remote'
+  import { getOfficialRegistryId } from 'src/ts/preset/registry/loader'
+  import { listFilterableProviderGroups, resolveProviderFilterHiddenIds } from 'src/ts/preset/registry/providerFilter'
   import Button from '../../../UI/components/Button.svelte'
   import Dialog from '../../../UI/components/Dialog.svelte'
   import Input from '../../../UI/components/Input.svelte'

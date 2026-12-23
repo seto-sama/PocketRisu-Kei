@@ -88,7 +88,6 @@ export async function* streamGoogleChatRequest(
   const response = await sendGeminiRequest(prepared, options, cacheTurn, true)
   if (!response.body) throw new ModelPresetAdapterError('parse', 'Gemini stream response has no body')
 
-  // Finish caching only after the stream completes, using its final usage.
   let lastUsage: AdapterUsage | undefined
   for await (const delta of readDecodedChatStream(response.body)) {
     if (delta.usage) lastUsage = delta.usage
@@ -334,7 +333,7 @@ function parseToolArgs(args: string): unknown {
   }
 }
 
-export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
+function parseGeminiResponse(raw: unknown): AdapterChatResponse {
   if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'Gemini response is not an object')
   const candidates = raw['candidates']
   if (!Array.isArray(candidates) || candidates.length === 0) {
@@ -408,7 +407,7 @@ function parseGeminiParts(content: unknown): {
   return { text: text.join(''), toolCalls, reasoning, media }
 }
 
-export function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | null {
+function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | null {
   if (!isRecord(raw)) return null
   throwIfPromptBlocked(raw['promptFeedback'])
   const candidates = raw['candidates']

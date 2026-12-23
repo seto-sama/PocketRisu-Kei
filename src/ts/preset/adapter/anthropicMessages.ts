@@ -438,7 +438,7 @@ function deriveStreamError(data: string): ModelPresetAdapterError {
   return new ModelPresetAdapterError('server', message)
 }
 
-export function parseAnthropicMessage(raw: unknown): AdapterChatResponse {
+function parseAnthropicMessage(raw: unknown): AdapterChatResponse {
   if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'Anthropic response is not an object')
   const content = raw['content']
   let text = ''
@@ -471,21 +471,19 @@ export function parseAnthropicMessage(raw: unknown): AdapterChatResponse {
     text,
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
     reasoning: reasoning.length > 0 ? reasoning : undefined,
-    // Preserve thinking signatures byte-for-byte for tool follow-ups.
     providerEcho: Array.isArray(content) ? content : undefined,
     finishReason,
     usage: parseAnthropicUsage(raw['usage']),
   }
 }
 
-export function parseAnthropicStreamDelta(eventName: string | undefined, raw: unknown): AdapterChatStreamDelta | null {
+function parseAnthropicStreamDelta(eventName: string | undefined, raw: unknown): AdapterChatStreamDelta | null {
   if (!isRecord(raw)) return null
   if (eventName === 'content_block_delta') {
     const delta = raw['delta']
     if (isRecord(delta) && delta['type'] === 'text_delta' && typeof delta['text'] === 'string') {
       return { textDelta: delta['text'] as string }
     }
-    // Keep reasoning deltas out of the visible answer.
     if (isRecord(delta) && delta['type'] === 'thinking_delta' && typeof delta['thinking'] === 'string') {
       return { textDelta: '', reasoningDelta: delta['thinking'] as string }
     }
