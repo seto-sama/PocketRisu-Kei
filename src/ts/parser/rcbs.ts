@@ -24,8 +24,10 @@ const selectedChat = () => {
 }
 const messages = () => selectedChat()?.message
 const argCharacter = ({ chara }: Args) => (chara && typeof chara !== 'string' ? chara : selected())
-const findModule = (name: string | undefined, { cache }: Args) =>
-  (cache.modules ??= getModules()).find(module => module.namespace === name)
+const findModule = (name: string | undefined, { cache }: Args) => {
+  cache.modules ??= getModules()
+  return cache.modules.find(module => module.namespace === name)
+}
 
 function characterName({ chara, consistantChar }: Args) {
   if (consistantChar) return 'botname'
@@ -85,6 +87,7 @@ const texts: Record<TextKey, (arg: Args) => string | undefined> = {
 
 const bools: Record<BoolKey, (arg: Args) => boolean> = {
   isGroup: () => false,
+  isCharGroup: () => false,
   isGreeting: arg => !!arg.cbsConditions?.firstmsg,
   jailbreakOn: () => !!getDatabase().jailbreakToggle,
   canPrefill: () => getGenerationModelMetadata('model').supportsPrefill,
