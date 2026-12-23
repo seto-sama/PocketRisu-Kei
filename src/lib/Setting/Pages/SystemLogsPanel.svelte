@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatLogTimestamp } from './logTime'
+  import { formatRelative, formatTimestamp } from 'src/ts/util/dateTime'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Input from '../../UI/components/Input.svelte'
@@ -25,7 +25,7 @@
   } from '@lucide/svelte'
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
-  import { language, getCurrentLocale } from 'src/lang'
+  import { language } from 'src/lang'
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
 
   type LogLevel = 'error' | 'warning' | 'info'
@@ -240,28 +240,6 @@
   const activeFilterCount = $derived(
     Number(!!levelFilter) + Number(!!originFilter) + Number(!!sourceFilter) + Number(!!deviceFilter),
   )
-  let cachedLocale: string | null = null
-  let cachedRtf: Intl.RelativeTimeFormat | null = null
-  function rtf(): Intl.RelativeTimeFormat {
-    const locale = getCurrentLocale()
-    if (cachedLocale !== locale || !cachedRtf) {
-      cachedLocale = locale
-      cachedRtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-    }
-    return cachedRtf
-  }
-
-  function formatRelative(ts: number): string {
-    const diff = Date.now() - ts
-    const sign = diff > 0 ? -1 : 1
-    const abs = Math.abs(diff)
-    const f = rtf()
-    if (abs < 60_000) return f.format(sign * Math.max(1, Math.floor(abs / 1000)), 'second')
-    if (abs < 3_600_000) return f.format(sign * Math.floor(abs / 60_000), 'minute')
-    if (abs < 86_400_000) return f.format(sign * Math.floor(abs / 3_600_000), 'hour')
-    if (abs < 7 * 86_400_000) return f.format(sign * Math.floor(abs / 86_400_000), 'day')
-    return new Date(ts).toLocaleDateString(getCurrentLocale())
-  }
 
   function deviceKind(e: LogEntry): 'server' | 'mobile' | 'desktop' {
     if (e.origin === 'server') return 'server'
@@ -275,7 +253,7 @@
   }
 
   function formatEntry(e: LogEntry): string {
-    const head = `[${e.level.toUpperCase()}] ${formatLogTimestamp(e.timestamp)} — ${e.message}${e.count > 1 ? ` (×${e.count})` : ''}`
+    const head = `[${e.level.toUpperCase()}] ${formatTimestamp(e.timestamp)} — ${e.message}${e.count > 1 ? ` (×${e.count})` : ''}`
     const meta = `origin=${e.origin}${e.source ? ` source=${e.source}` : ''}${e.platform ? ` platform=${e.platform}` : ''}${e.clientId ? ` client=${e.clientId}` : ''}`
     const desc = e.description ? `\n${e.description}` : ''
     return `${head}\n${meta}${desc}`
@@ -425,7 +403,7 @@
                   {formatRelative(entry.timestamp)}
                 </span>
               {/snippet}
-              {formatLogTimestamp(entry.timestamp)}
+              {formatTimestamp(entry.timestamp)}
             </Tooltip>
 
             <span class="flex-1 min-w-0 truncate text-sm text-maintext">{entry.message}</span>
@@ -469,7 +447,7 @@
             <div class="flex flex-wrap gap-x-4 gap-y-1">
               <span>
                 <span class="text-subtext/70">timestamp:</span>
-                {formatLogTimestamp(entry.timestamp)}
+                {formatTimestamp(entry.timestamp)}
               </span>
               <span><span class="text-subtext/70">origin:</span> {entry.origin}</span>
               {#if entry.source}<span>

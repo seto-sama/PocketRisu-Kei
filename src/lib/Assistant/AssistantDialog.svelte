@@ -15,6 +15,7 @@
     Trash2Icon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import {
     alertConfirm,
     alertRequestData,
@@ -407,7 +408,7 @@
         >
           <span class="line-clamp-2 break-keep break-words text-maintext">{past.title}</span>
           <span class="text-xs text-subtext">
-            {new Date(past.savedAt).toLocaleString()} · {language.assistant.sessionTurns(past.questions)}
+            {formatTimestamp(past.savedAt)} · {language.assistant.sessionTurns(past.questions)}
           </span>
         </button>
         <IconButton

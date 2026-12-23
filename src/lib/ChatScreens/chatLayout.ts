@@ -4,19 +4,6 @@ export function chatWidthClass(width: Database['standardChatWidth']) {
   return width === 'full' ? 'max-w-full' : width === 'wide' ? 'max-w-6xl' : 'max-w-3xl'
 }
 
-let chatTime: Intl.DateTimeFormat | undefined
-export function formatChatTime(time: number) {
-  chatTime ??= new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    month: '2-digit',
-    day: '2-digit',
-    hour12: false,
-  })
-  return chatTime.format(time)
-}
-
 const toolbarObservers = new WeakMap<
   HTMLElement,
   { observer: IntersectionObserver; toolbars: Map<Element, HTMLElement> }

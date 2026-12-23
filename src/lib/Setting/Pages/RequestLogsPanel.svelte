@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { formatLogTimestamp } from './logTime'
+  import DatedLogList from './DatedLogList.svelte'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Input from '../../UI/components/Input.svelte'
@@ -68,11 +69,6 @@
         (!modelFilter || log.model === modelFilter),
     ),
   )
-
-  function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
-    if (!log.timestamp) return log.date
-    return formatLogTimestamp(log.timestamp)
-  }
 
   function number(value?: number): string {
     return value === undefined ? '—' : value.toLocaleString(getCurrentLocale())
@@ -196,7 +192,7 @@
 
   function formatRequestLog(log: FetchLog): string {
     return [
-      `${formatRequestLogTime(log)} — ${log.url}`,
+      `${formatTimestamp(log.timestamp)} — ${log.url}`,
       `success: ${log.success}${log.status !== undefined ? ` · status: ${log.status}` : ''}`,
       '',
       'Request Header',
@@ -319,13 +315,13 @@
     {/if}
   </div>
 {:else if displayedRequestLogs.length > 0}
-  <SettingLayout variant="list">
-    {#each displayedRequestLogs as log (log.id)}
+  <DatedLogList entries={displayedRequestLogs} key="id">
+    {#snippet row(log, time)}
       <Collapsible.Root open={requestExpanded[log.id] === true} onOpenChange={v => handleRequestLogOpen(log.id, v)}>
         <Collapsible.Trigger class="w-full text-left group">
           <SettingLayout variant="item" className="risu-interactive-surface group-focus-visible:bg-selected/30">
             <div
-              class="grid w-full min-w-0 grid-cols-[2.75rem_5rem_minmax(0,1fr)_1rem] items-center gap-2 sm:grid-cols-[2.75rem_5rem_minmax(0,1fr)_4rem_7rem_1rem]"
+              class="grid w-full min-w-0 grid-cols-[2.75rem_minmax(4.5rem,max-content)_minmax(0,1fr)_1rem] items-center gap-2 @xl:grid-cols-[2.75rem_minmax(4.5rem,max-content)_minmax(0,1fr)_4rem_7rem_1rem]"
             >
               <span
                 class="inline-flex justify-self-start items-center rounded-md border px-1.5 py-0.5 text-xs font-medium font-mono {log.success
@@ -340,24 +336,24 @@
                     {...props}
                     class="min-w-0 truncate whitespace-nowrap text-xs text-subtext tabular-nums cursor-help"
                   >
-                    {log.date}
+                    {time}
                   </span>
                 {/snippet}
-                {formatRequestLogTime(log)}
+                {formatTimestamp(log.timestamp)}
               </Tooltip>
-              <span class="flex min-w-0 items-center gap-2">
+              <span class="flex min-w-0 items-baseline gap-2">
                 <span class="min-w-0 truncate text-sm text-maintext font-medium">
                   {requestModel(log)}
                 </span>
                 {#if log.model && log.provider}
-                  <span class="shrink-0 hidden sm:inline text-xs text-subtext">{log.provider}</span>
+                  <span class="shrink-0 hidden @xl:inline text-xs text-subtext">{log.provider}</span>
                 {/if}
               </span>
-              <span class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:block">
+              <span class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums @xl:block">
                 {formatDuration(log.responseDurationMs)}
               </span>
               <span
-                class="hidden grid-cols-2 gap-2 whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:grid"
+                class="hidden grid-cols-2 gap-2 whitespace-nowrap text-right text-xs text-subtext tabular-nums @xl:grid"
                 aria-label={`${language.usageInputTokens} ${number(log.promptTokens)}, ${language.usageOutputTokens} ${number(log.completionTokens)}`}
               >
                 <span>{number(log.promptTokens)}</span>
@@ -398,8 +394,8 @@
           {/if}
         </Collapsible.Content>
       </Collapsible.Root>
-    {/each}
-  </SettingLayout>
+    {/snippet}
+  </DatedLogList>
 {/if}
 
 {#if requestLogsHasMore}

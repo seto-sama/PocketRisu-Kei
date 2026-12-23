@@ -40,6 +40,7 @@
     XIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import { forageStorage as storage } from 'src/ts/storage/client'
   import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { apiErrorCodes } from 'src/ts/network/apiError'
@@ -699,7 +700,7 @@
       text: [
         `${language.serverDrive.path}: ${entry.path}`,
         `${language.serverDrive.size}: ${formatSize(entry.size)}`,
-        `${language.serverDrive.modified}: ${new Date(entry.modifiedAt).toLocaleString()}`,
+        `${language.serverDrive.modified}: ${formatTimestamp(entry.modifiedAt)}`,
       ].join('\n'),
     }
   }
@@ -1413,9 +1414,9 @@
           ({properties.size.toLocaleString()} B){/if}
       </dd>
       <dt class="text-subtext">{language.serverDrive.modified}</dt>
-      <dd>{new Date(properties.modifiedAt).toLocaleString()}</dd>
+      <dd>{formatTimestamp(properties.modifiedAt)}</dd>
       <dt class="text-subtext">{language.serverDrive.created}</dt>
-      <dd>{properties.createdAt ? new Date(properties.createdAt).toLocaleString() : '—'}</dd>
+      <dd>{properties.createdAt ? formatTimestamp(properties.createdAt) : '—'}</dd>
       <dt class="text-subtext">{language.serverDrive.path}</dt>
       <dd class="break-all">{properties.path}</dd>
     </dl>
@@ -1473,14 +1474,14 @@
         {conflict.existing?.type === 'directory'
           ? language.serverDrive.folder
           : formatSize(conflict.existing?.size ?? null)}{#if conflict.existing}
-          · {new Date(conflict.existing.modifiedAt).toLocaleString()}{/if}
+          · {formatTimestamp(conflict.existing.modifiedAt)}{/if}
       </dd>
       <dt class="text-subtext">{language.serverDrive.incoming}</dt>
       <dd>
         {conflict.incoming.type === 'directory'
           ? language.serverDrive.folder
           : formatSize(conflict.incoming.size)}{#if conflict.incoming.modifiedAt}
-          · {new Date(conflict.incoming.modifiedAt).toLocaleString()}{/if}
+          · {formatTimestamp(conflict.incoming.modifiedAt)}{/if}
       </dd>
     </dl>
   {/if}

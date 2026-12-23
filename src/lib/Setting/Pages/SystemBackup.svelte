@@ -33,7 +33,8 @@
   } from '@lucide/svelte'
   import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
-  import { getCurrentLocale, language } from 'src/lang'
+  import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import {
     LoadLocalBackup,
     SaveLocalBackup,
@@ -152,7 +153,7 @@
   }
 
   async function deleteSnapshot(snap: Snapshot) {
-    const when = new Date(snap.timestamp).toLocaleString(getCurrentLocale())
+    const when = formatTimestamp(snap.timestamp)
     if (!(await alertConfirm(language.backupSnapshotDeleteConfirm(when)))) return
     try {
       await deleteStoredSnapshot(snap)
@@ -178,7 +179,7 @@
   async function restoreSnapshot(snap: Snapshot) {
     // Flushing can rotate away the automatic snapshot being restored.
     if (
-      !(await confirmRestore(new Date(snap.timestamp).toLocaleString(getCurrentLocale()), {
+      !(await confirmRestore(formatTimestamp(snap.timestamp), {
         flush: snap.kind !== 'automatic',
       }))
     ) {
@@ -607,7 +608,7 @@
                 {kind === 'automatic' ? language.backupSnapshotAutomaticEntry : snap.note || language.backupNoteEmpty}
               </span>
               <span class="flex flex-wrap items-center gap-x-1 text-xs text-subtext tabular-nums">
-                <span>{new Date(snap.timestamp).toLocaleString(getCurrentLocale())}</span>
+                <span>{formatTimestamp(snap.timestamp)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatBytes(snap.size)}</span>
               </span>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { RefreshCwIcon } from '@lucide/svelte'
+  import { formatDate } from 'src/ts/util/dateTime'
   import { language } from 'src/lang'
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
@@ -105,24 +106,13 @@
   )
 
   function fmtDate(ms?: number): string {
-    // Strip the ko-locale trailing period ("2026. 6. 3." -> "2026. 6. 3").
-    return ms ? new Date(ms).toLocaleDateString().replace(/\.\s*$/, '') : ''
+    return ms ? formatDate(new Date(ms)) : ''
   }
 
-  function fmtMetadataDate(value?: string): string {
+  // Pads YYYY-M and YYYY-M-D. Registries can also omit the date or send other text.
+  function fmtMetadataDate(value?: string | null): string {
     const raw = value?.trim() ?? ''
-    const match = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(raw)
-    if (!match) return raw
-    const [, yearText, monthText, dayText] = match
-    const year = Number(yearText)
-    const month = Number(monthText ?? 1)
-    const day = Number(dayText ?? 1)
-    const date = new Date(year, month - 1, day)
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return raw
-    const options: Intl.DateTimeFormatOptions = { year: 'numeric' }
-    if (monthText) options.month = 'numeric'
-    if (dayText) options.day = 'numeric'
-    return date.toLocaleDateString(undefined, options).replace(/\.\s*$/, '')
+    return /^\d{4}(-\d{1,2}){1,2}$/.test(raw) ? raw.replace(/-(\d)(?!\d)/g, '-0$1') : raw
   }
 
   function replaceProfile() {

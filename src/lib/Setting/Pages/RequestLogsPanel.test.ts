@@ -36,8 +36,8 @@ const page: FetchLogPage = {
     {
       id: 'request-1',
       success: true,
-      date: '2026-09-06',
-      timestamp: 1788652800000,
+      date: '15:04:05',
+      timestamp: new Date(2026, 8, 6, 15, 4, 5).getTime(),
       url: 'https://example.test/chat',
       model: 'Visible model',
     },
@@ -83,6 +83,28 @@ async function clickAction(target: HTMLElement, label: string) {
   button.click()
   await tick()
 }
+
+test('groups requests by local day across pages and shows 12-hour times', async () => {
+  const log = page.content[0]
+  vi.mocked(getServerFetchLogs)
+    .mockResolvedValueOnce({ ...page, total: 3 })
+    .mockResolvedValueOnce({
+      ...page,
+      total: 3,
+      content: [
+        { ...log, id: 'morning', timestamp: new Date(2026, 8, 6, 0, 1).getTime() },
+        { ...log, id: 'evening', timestamp: new Date(2026, 8, 5, 23, 59).getTime() },
+      ],
+    })
+  const target = await renderPanel()
+  await expect.poll(() => findRow(target, 'Visible model')?.textContent).toContain('3:04:05')
+  await clickAction(target, language.systemLogsLoadMore)
+  await expect.poll(() => target.textContent).toContain('11:59:00')
+  expect(Array.from(target.querySelectorAll('h3'), heading => heading.textContent)).toEqual([
+    '2026-09-06',
+    '2026-09-05',
+  ])
+})
 
 describe('request log empty states', () => {
   test('allows deleting retained metadata after the payload has been evicted', async () => {

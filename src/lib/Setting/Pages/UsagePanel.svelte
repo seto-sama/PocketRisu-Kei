@@ -1,5 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import DatedLogList from './DatedLogList.svelte'
+  import { formatDate, formatTimestamp, getHourClock, toDateTimeInput } from 'src/ts/util/dateTime'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Input from '../../UI/components/Input.svelte'
@@ -98,35 +100,22 @@
     alertMd(mdTable, { closeOnly: true })
   }
 
-  function toDateTimeInput(timestamp: number): string {
+  function startOfLocalDay(timestamp: number, daysAgo = 0): number {
     const date = new Date(timestamp)
-    const local = new Date(timestamp - date.getTimezoneOffset() * 60_000)
-    return local.toISOString().slice(0, 16)
-  }
-
-  function startOfLocalDay(timestamp: number): number {
-    const date = new Date(timestamp)
-    date.setHours(0, 0, 0, 0)
-    return date.getTime()
-  }
-
-  function localDaysAgo(timestamp: number, days: number): number {
-    const date = new Date(startOfLocalDay(timestamp))
-    date.setDate(date.getDate() - days)
-    return date.getTime()
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysAgo).getTime()
   }
 
   function localDayOrdinal(timestamp: number): number {
     const date = new Date(timestamp)
-    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000)
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000
   }
   const initialEnd = Date.now() + 60_000
-  let rangeStart = $state(toDateTimeInput(localDaysAgo(initialEnd, 6)))
+  let rangeStart = $state(toDateTimeInput(startOfLocalDay(initialEnd, 6)))
   let rangeEnd = $state(toDateTimeInput(initialEnd))
 
   function setPeriod(next: Exclude<UsagePeriod, 'custom'>) {
     const end = Date.now() + 60_000
-    const start = next === 'day' ? end - 86_400_000 : localDaysAgo(end, next === 'week' ? 6 : 29)
+    const start = next === 'day' ? end - 86_400_000 : startOfLocalDay(end, next === 'week' ? 6 : 29)
     period = next
     rangeStart = toDateTimeInput(start)
     rangeEnd = toDateTimeInput(end)
@@ -143,7 +132,6 @@
     if (range.end < range.start) return []
     return entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
   })
-  const displayedEntries = $derived(rangeEntries)
   const totals = $derived.by(() => {
     const result = emptyTotals()
     for (const entry of summaryEntries) {
@@ -158,10 +146,8 @@
     }
     return result
   })
+  const hourly = $derived(range.end - range.start <= 2 * 86_400_000)
   const chartBuckets = $derived.by(() => {
-    const locale = getCurrentLocale()
-    const duration = Math.max(0, range.end - range.start)
-    const hourly = duration <= 2 * 86_400_000
     const unitMs = hourly ? 3_600_000 : 86_400_000
     const bucketStart = hourly ? Math.floor(range.start / unitMs) * unitMs : startOfLocalDay(range.start)
     const dayCount = hourly ? 1 : Math.max(1, localDayOrdinal(range.end) - localDayOrdinal(bucketStart) + 1)
@@ -182,16 +168,12 @@
       const showLabel = hourly ? index % 3 === 0 : count <= 7 || index === 0 || (index + 1) % 5 === 0
       buckets.push({
         key: String(date.getTime()),
-        label: showLabel
-          ? hourly
-            ? `${String(date.getHours()).padStart(2, '0')}:00`
-            : `${date.getMonth() + 1}/${date.getDate()}`
-          : '',
+        label: showLabel ? (hourly ? getHourClock().format(date) : formatDate(date).slice(5)) : '',
         title: hourly
-          ? date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric' })
+          ? formatTimestamp(date.getTime())
           : daysPerBucket === 1
-            ? date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
-            : `${date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })} – ${bucketEnd.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}`,
+            ? formatDate(date)
+            : `${formatDate(date)} – ${formatDate(bucketEnd)}`,
         promptTokens: 0,
         completionTokens: 0,
         cachedTokens: 0,
@@ -228,10 +210,6 @@
 
   function number(value?: number): string {
     return (value ?? 0).toLocaleString(getCurrentLocale())
-  }
-
-  function formatTime(timestamp: number): string {
-    return new Date(timestamp).toLocaleString(getCurrentLocale())
   }
 
   function formatCost(value?: number): string {
@@ -564,9 +542,11 @@
             </div>
           </div>
           <div class="h-4 flex">
-            {#each chartBuckets as bucket (bucket.key)}
-              <div class="flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums">
-                {bucket.label}
+            {#each chartBuckets as bucket, index (bucket.key)}
+              <div
+                class="@container flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums"
+              >
+                <span class={hourly && index % 6 !== 0 ? '@max-[1rem]:hidden' : ''}>{bucket.label}</span>
               </div>
             {/each}
           </div>
@@ -584,70 +564,71 @@
         </div>
       </div>
 
-      <SettingLayout variant="status" shownCount={displayedEntries.length} {totalCount} />
+      <SettingLayout variant="status" shownCount={rangeEntries.length} {totalCount} />
 
-      {#if displayedEntries.length === 0}
+      {#if rangeEntries.length === 0}
         <div class="flex flex-col items-center justify-center text-center py-12 bg-darkbg/30">
           <ChartNoAxesColumnIcon size={40} class="text-subtext mb-3 opacity-50" />
-          {#if entryQuery || (entries.length > 0 && rangeEntries.length === 0)}
+          {#if entryQuery || entries.length > 0}
             <EmptyState />
           {:else}
             <EmptyState title={language.usageEmpty} description={language.usageEmptyDesc} />
           {/if}
         </div>
       {:else}
-        <SettingLayout variant="list">
-          {#each displayedEntries as entry (entry.jobId)}
-            <SettingLayout variant="item" className="gap-2">
-              <div class="flex flex-1 min-w-0 flex-col gap-1">
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class="text-xs text-subtext tabular-nums shrink-0">
-                    {formatTime(entry.timestamp)}
-                  </span>
-                  <span class="flex min-w-0 flex-1 items-center gap-2">
-                    <span class="min-w-0 truncate text-sm font-medium text-maintext">
-                      {entry.model ?? entry.provider ?? language.usageUnknownModel}
-                    </span>
-                    {#if entry.provider && entry.model}
-                      <span class="hidden shrink-0 text-xs text-subtext sm:inline">
-                        {entry.provider}
-                      </span>
-                    {/if}
-                  </span>
-                </div>
-                <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtext tabular-nums">
-                  <span>
-                    {language.usageInputTokens}:
-                    <span class="text-maintext">{number(entry.promptTokens)}</span>
-                    (<span class="text-subtext/70">
-                      {number(
-                        (entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0),
-                      )}{#if entry.cacheCreationTokens}|{number(entry.cacheCreationTokens)}{/if}
-                    </span>)
-                  </span>
-                  <span>
-                    {language.usageOutputTokens}:
-                    <span class="text-maintext">{number(entry.completionTokens)}</span>
-                    (<span class="text-subtext/70">{number(entry.reasoningTokens)}</span>)
-                  </span>
-                </div>
+        <DatedLogList
+          entries={rangeEntries}
+          key="jobId"
+          className="grid! grid-cols-[repeat(5,auto)_minmax(0,1fr)_auto]"
+        >
+          {#snippet row(entry, time)}
+            {const cached = $derived((entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0))}
+            <div
+              class="col-span-full grid grid-cols-subgrid items-baseline gap-y-1 px-3 py-2 text-xs text-subtext tabular-nums @max-xs:text-[11px]"
+            >
+              <div class="col-span-6 flex min-w-0 items-baseline gap-2 text-xs">
+                <span class="shrink-0">{time}</span>
+                <span class="truncate text-sm font-medium text-maintext">
+                  {entry.model ?? entry.provider ?? language.usageUnknownModel}
+                </span>
+                {#if entry.provider && entry.model}
+                  <span class="hidden shrink-0 @xl:inline">{entry.provider}</span>
+                {/if}
               </div>
-              {#if entry.estimatedCostUsd !== undefined && entry.estimatedCostUsd !== null}
-                <span class="shrink-0 whitespace-nowrap text-xs text-subtext tabular-nums">
-                  {language.usageEstimatedCost}:
+              <span class="flex items-baseline justify-end gap-1 @xl:justify-between">
+                <span class="sr-only @xl:not-sr-only">{language.usageInputTokens}:</span>
+                <span class="text-maintext">{number(entry.promptTokens)}</span>
+              </span>
+              <span class="ml-1 wrap-anywhere">
+                (<span class="text-subtext/70">
+                  {number(cached)}{#if entry.cacheCreationTokens}|{number(entry.cacheCreationTokens)}{/if}
+                </span>)
+              </span>
+              <span class="ml-1 flex items-baseline justify-between gap-1 @xl:ml-4">
+                <span class="@xl:hidden" aria-hidden="true">|</span>
+                <span class="sr-only @xl:not-sr-only">{language.usageOutputTokens}:</span>
+                <span class="text-maintext">{number(entry.completionTokens)}</span>
+              </span>
+              <span class="ml-1 wrap-anywhere">
+                (<span class="text-subtext/70">{number(entry.reasoningTokens)}</span>)
+              </span>
+              {#if entry.estimatedCostUsd != null}
+                <span class="ml-1 flex items-baseline justify-between gap-1 @xl:ml-4">
+                  <span class="@xl:hidden" aria-hidden="true">·</span>
+                  <span class="sr-only @xl:not-sr-only">{language.usageEstimatedCost}:</span>
                   <span class="text-maintext">{formatCost(entry.estimatedCostUsd)}</span>
                 </span>
               {/if}
-              {#snippet control()}<button
-                  class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
-                  onclick={() => deleteEntry(entry)}
-                  aria-label={language.delete}
-                >
-                  <Trash2Icon size={18} />
-                </button>{/snippet}
-            </SettingLayout>
-          {/each}
-        </SettingLayout>
+              <button
+                class="col-start-7 row-span-2 row-start-1 self-center ml-2 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
+                onclick={() => deleteEntry(entry)}
+                aria-label={language.delete}
+              >
+                <Trash2Icon size={18} />
+              </button>
+            </div>
+          {/snippet}
+        </DatedLogList>
       {/if}
 
       {#if hasMore}

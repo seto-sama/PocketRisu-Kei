@@ -1,6 +1,7 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import SettingPage from '../../UI/components/SettingPage.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
@@ -206,8 +207,8 @@
                     {session.device.name === 'Unknown device' ? language.sessionUnknownDevice : session.device.name}
                   </button>
                 {/snippet}
-                <div>{language.sessionLoginTime} {new Date(session.createdAt).toLocaleString()}</div>
-                <div>{language.sessionLastAccess} {new Date(session.lastSeenAt).toLocaleString()}</div>
+                <div>{language.sessionLoginTime} {formatTimestamp(session.createdAt)}</div>
+                <div>{language.sessionLastAccess} {formatTimestamp(session.lastSeenAt)}</div>
               </Tooltip>
               {#if session.current}
                 <span class="text-xs text-subtext bg-darkbg border border-darkborderc rounded px-1.5 py-0.5 shrink-0">

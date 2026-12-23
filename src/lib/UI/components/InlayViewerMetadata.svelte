@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import type { InlayExplorerItem } from 'src/ts/process/files/inlays'
 
   interface Props {
@@ -11,7 +12,7 @@
   }
   let { item, characterName = null, chatName = null, characterStatus = null, chatStatus = null }: Props = $props()
   const createdAt = $derived(
-    item.meta?.createdAt && item.meta.createdAt > 0 ? new Date(item.meta.createdAt).toLocaleString() : null,
+    item.meta?.createdAt && item.meta.createdAt > 0 ? formatTimestamp(item.meta.createdAt) : null,
   )
 </script>
 

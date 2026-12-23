@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatRelative } from 'src/ts/util/dateTime'
   import { ClipboardCopyIcon, PinIcon, PinOffIcon, SearchIcon, Trash2Icon } from '@lucide/svelte'
   import { Command } from 'bits-ui'
   import { language } from 'src/lang'
@@ -30,7 +31,6 @@
       : keiClipboard.entries
   })
   const hasUnpinned = $derived(keiClipboard.entries.some(entry => !entry.pinned))
-  const relativeTime = $derived(new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' }))
   $effect(() => {
     if (!keiClipboardPicker.open) return
     query = ''
@@ -38,24 +38,6 @@
     keyboardNavigating = false
     chosen = null
   })
-
-  function formatAge(createdAt: number): string {
-    const seconds = Math.round((createdAt - Date.now()) / 1000)
-    const steps: [Intl.RelativeTimeFormatUnit, number][] = [
-      ['second', 60],
-      ['minute', 60],
-      ['hour', 24],
-      ['day', 7],
-      ['week', 5],
-      ['month', 12],
-    ]
-    let value = seconds
-    for (const [unit, size] of steps) {
-      if (Math.abs(value) < size) return relativeTime.format(value, unit)
-      value = Math.round(value / size)
-    }
-    return relativeTime.format(value, 'year')
-  }
 
   function choose(entry: KeiClipboardEntry) {
     chosen = entry
@@ -155,7 +137,7 @@
               </p>
               <p class="mt-1 flex items-center gap-1 text-xs text-subtext">
                 {#if entry.pinned}<PinIcon size={12} />{/if}
-                <span>{formatAge(entry.createdAt)}</span>
+                <span>{formatRelative(entry.createdAt)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{entry.text.length.toLocaleString()}</span>
               </p>

@@ -40,7 +40,7 @@
   import { checkCharOrder, getFileSrc, requestImmediateSave } from 'src/ts/globalApi.svelte'
   import IconButton, { iconButtonSizeValues } from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
-  import { makeAgoText } from 'src/ts/util'
+  import { formatRelative } from 'src/ts/util/dateTime'
   import SettingTabs from '../UI/components/SettingTabs.svelte'
   import Input from '../UI/components/Input.svelte'
   import CharacterMasonryIcon from '../UI/CharacterMasonryIcon.svelte'
@@ -507,7 +507,7 @@
     <span class="truncate text-sm font-medium">{char.name}</span>
     <span class="flex items-center gap-1 text-xs text-subtext">
       {char.chats}<MessageSquareIcon size={12} />
-      {#if char.interaction > 0}<span class="mx-1">|</span>{makeAgoText(char.interaction)}{/if}
+      {#if char.interaction > 0}<span class="mx-1">|</span>{formatRelative(char.interaction)}{/if}
     </span>
   </span>
 {/snippet}

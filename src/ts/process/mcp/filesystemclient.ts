@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../../util/dateTime'
 import { bytesToBase64 } from '../../util/bytes'
 import { sha256Hex } from '../../hash'
 import { isDebugEnabled } from 'src/ts/debug'
@@ -321,7 +322,7 @@ export class FileSystemClient extends MCPClientLike {
         `Name: ${file.name}`,
         `Size: ${this.formatBytes(file.size)}`,
         `Type: ${file.type || 'Unknown'}`,
-        `Last Modified: ${new Date(file.lastModified).toLocaleString()}`,
+        `Last Modified: ${formatTimestamp(file.lastModified)}`,
       ]
       return textResult(info.join('\n'))
     } catch {

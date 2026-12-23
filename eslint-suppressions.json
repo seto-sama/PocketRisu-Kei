@@ -146,7 +146,7 @@
   },
   "src/lib/Setting/Pages/UsagePanel.svelte": {
     "svelte/prefer-svelte-reactivity": {
-      "count": 5
+      "count": 3
     }
   },
   "src/lib/Setting/modelProfileBrowser.svelte": {

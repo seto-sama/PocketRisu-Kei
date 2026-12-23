@@ -477,17 +477,3 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
     return arr as unknown as ArrayBuffer
   }
 }
-
-let agoFormatter: Intl.RelativeTimeFormat | null = null
-
-export function makeAgoText(time: number): string {
-  if (time === 0) return 'Unknown'
-  agoFormatter ??= new Intl.RelativeTimeFormat(navigator.languages as string[], { style: 'short' })
-  const diff = Date.now() - time
-  if (diff < 3600000) return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
-  if (diff < 86400000) return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
-  if (diff < 604800000) return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
-  if (diff < 2592000000) return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
-  if (diff < 31536000000) return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
-  return agoFormatter.format(-Math.floor(diff / 31536000000), 'year')
-}

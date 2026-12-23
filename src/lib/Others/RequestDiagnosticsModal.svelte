@@ -12,6 +12,7 @@
     ScrollTextIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import RequestLogDetail from 'src/lib/UI/RequestLogDetail.svelte'
   import SettingTabs from '../UI/components/SettingTabs.svelte'
   import Alert from '../UI/components/Alert.svelte'
@@ -151,7 +152,7 @@
             {language.requestDiagnostics.metadata}
           </h2>
           <dl class="m-0 overflow-hidden rounded-md border border-darkborderc bg-lightbg/30 py-0.5">
-            {#each [[language.requestDiagnostics.messageIndex, String(info?.idx ?? '—')], [language.requestDiagnostics.model, generationInfo.model ?? '—'], [language.requestDiagnostics.requestId, requestKey || '—'], [language.requestDiagnostics.size, formatBytes(message?.data)], [language.requestDiagnostics.createdAt, diagnosticContext.time ? new Date(diagnosticContext.time).toLocaleString() : '—']] as item}
+            {#each [[language.requestDiagnostics.messageIndex, String(info?.idx ?? '—')], [language.requestDiagnostics.model, generationInfo.model ?? '—'], [language.requestDiagnostics.requestId, requestKey || '—'], [language.requestDiagnostics.size, formatBytes(message?.data)], [language.requestDiagnostics.createdAt, diagnosticContext.time ? formatTimestamp(diagnosticContext.time) : '—']] as item}
               <div class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm">
                 <dt class="text-left text-subtext">{item[0]}</dt>
                 <dd class="m-0 break-all text-right font-mono text-maintext">{item[1]}</dd>

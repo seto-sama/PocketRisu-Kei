@@ -78,7 +78,8 @@
   import AvatarFallback from '../UI/AvatarFallback.svelte'
   import ChatMessageMenu from './ChatMessageMenu.svelte'
   import CustomChatLayout from './CustomChatLayout.svelte'
-  import { chatWidthClass, formatChatTime, trackFloatingToolbar } from './chatLayout'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
+  import { chatWidthClass, trackFloatingToolbar } from './chatLayout'
   import { canonicalizeInlayTokens } from 'src/ts/util/inlayTokens'
 
   type OriginalEditor = { kind: 'original'; text: string; key: string | null; keepTranslation: boolean }
@@ -1225,7 +1226,7 @@
             <p class="text-maintext">{@render textBox()}</p>
             {#if selectedMessage?.time}
               <span class="text-xs text-subtext mt-1 block">
-                {formatChatTime(selectedMessage.time)}
+                {formatTimestamp(selectedMessage.time)}
               </span>
             {/if}
           </div>

@@ -40,7 +40,8 @@
   import Button from '../UI/components/Button.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
   import type { SortableEvent } from 'sortablejs'
-  import { getCharacterIndexObject, makeAgoText } from 'src/ts/util'
+  import { getCharacterIndexObject } from 'src/ts/util'
+  import { formatRelative } from 'src/ts/util/dateTime'
   import { createEntityId } from 'src/ts/id'
   import { checkCharOrder, getFileSrc } from 'src/ts/globalApi.svelte'
   import SideChatList from './SideChatList.svelte'
@@ -738,7 +739,7 @@
                     src={rc.image ? getFileSrc(rc.image) : ''}
                     hideImage={DBState.db.hideAllImages && !!rc.image}
                     name={rc.name || 'Unnamed'}
-                    subtitle={makeAgoText(rc.lastInteraction)}
+                    subtitle={formatRelative(rc.lastInteraction)}
                     onclick={() => changeChar(rc.chaId, { reseter })}
                   />
                 {/snippet}
