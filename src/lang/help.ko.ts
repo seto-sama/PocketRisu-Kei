@@ -225,6 +225,8 @@ export const helpKo = {
   assistantEnabled: '채팅 입력창 햄버거 메뉴에 캐릭터 및 설정 어시스턴트 테세우스와 대화할 수 있는 버튼을 추가합니다.',
   useServerDriveForFileImport:
     '파일을 불러올 때 서버 드라이브 창을 띄웁니다. 설정이 꺼져 있으면 파일 탐색기를 열고, 우클릭으로 서버 드라이브를 열 수 있습니다.',
+  useRapidCBS:
+    'RapidCBS는 Rust로 구현된 초고속 CBS 처리 엔진입니다. 복잡한 상태창 등 연산량이 많은 CBS의 처리 속도를 크게 높일 수 있습니다.',
   returnCSSError: '커스텀 CSS에 오류가 있으면 해당 스타일 위치에 오류 내용을 표시합니다.',
   privacyGuardIdleLock: '아무런 조작 없이 지정한 시간이 지나면 비밀번호 입력 창으로 돌아갑니다.',
   pluginStorageWarningThreshold:

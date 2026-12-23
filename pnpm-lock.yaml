@@ -191,6 +191,9 @@ importers:
       '@huggingface/tokenizers':
         specifier: ^0.2.0
         version: 0.2.0
+      '@panpka/rapidcbs':
+        specifier: ^0.3.2
+        version: 0.3.2
       '@zip.js/zip.js':
         specifier: 2.25.0
         version: 2.25.0
@@ -586,6 +589,9 @@ packages:
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
+
+  '@panpka/rapidcbs@0.3.2':
+    resolution: {integrity: sha512-FW9zpLwDGh6Xb2iPUH+aCC/p7B45NNvB+SSNRNe4bUTycR3Jb8Gw+OKOUpwS13PKfqwhjGlqJbPxDUC37IyB3Q==}
 
   '@risuai/ccardlib@0.4.2':
     resolution: {integrity: sha512-Ir/FUG778qqqHEG4H6YJz8b2yMaEenvGCAyVOu7jocDMtPUG1WLXmi0+pKz7j5CWmp96pofKJFzmQjd25yFJiw==}
@@ -2447,6 +2453,8 @@ snapshots:
     optional: true
 
   '@oxc-project/types@0.161.0': {}
+
+  '@panpka/rapidcbs@0.3.2': {}
 
   '@risuai/ccardlib@0.4.2': {}
 

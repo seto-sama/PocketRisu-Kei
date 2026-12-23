@@ -1850,6 +1850,7 @@ export const languageKorean = {
     stop: '중지',
     unknownPlaceholders: (ids: string) => `보낸 적 없는 자리표시자가 답변에 있습니다: ${ids}`,
   },
+  useRapidCBS: 'RapidCBS 사용',
   noBookmarks: '북마크 없음',
   bookmarkAskNameOrDefault: '북마크 이름을 입력하세요. 입력하지 않으면 자동으로 할당됩니다.',
   bookmarkSearchPlaceholder: '북마크, 캐릭터, 채팅방 검색...',

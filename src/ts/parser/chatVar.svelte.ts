@@ -6,14 +6,14 @@ import { resolveChatVar, setChatVarOf } from './chatVarCore'
 
 export { setChatVarOf }
 
-export function getChatVar(key: string): string {
+// The built-in parser uses ''. RapidCBS, Lua and triggers pass upstream's 'null'.
+export function getChatVar(key: string, unset = ''): string {
   const selectedChar = selIdState.selId
   const char = DBState.db.characters[selectedChar]
-  if (!char) return ''
-  return getChatVarOf(char.chats[getChatPage(char)], key, char.defaultVariables)
+  if (!char) return unset
+  return getChatVarOf(char.chats[getChatPage(char)], key, char.defaultVariables, unset)
 }
 
-// CBS renders an unset variable as ''; Lua and triggers read upstream's 'null' (pass unset = 'null').
 export function getChatVarOf(chat: Chat, key: string, defaults = '', unset = ''): string {
   const defaultVariables = () => parseKeyValue(defaults).concat(parseKeyValue(DBState.db.templateDefaultVariables))
   return resolveChatVar(chat, key, defaultVariables, unset)

@@ -1868,6 +1868,7 @@ export const languageEnglish = {
     stop: 'Stop',
     unknownPlaceholders: (ids: string) => `The reply used placeholders that were never sent: ${ids}`,
   },
+  useRapidCBS: 'Use RapidCBS',
   noBookmarks: 'No Bookmarks',
   bookmarkAskNameOrDefault: 'Enter bookmark name. If not entered, it will be automatically assigned.',
   bookmarkSearchPlaceholder: 'Search bookmarks, characters, and chats...',

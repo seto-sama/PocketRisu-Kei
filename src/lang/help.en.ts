@@ -290,6 +290,8 @@ export const helpEn = {
     'Adds a button to the chat input menu for talking with Theseus, the character and settings assistant.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
+  useRapidCBS:
+    'RapidCBS is a high-speed CBS engine written in Rust. It can significantly speed up computation-heavy CBS templates, such as complex status panels.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
   pluginStorageWarningThreshold:

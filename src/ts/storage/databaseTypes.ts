@@ -304,6 +304,7 @@ export interface Database {
   assistantEnabled?: boolean
   assistantModel?: string
   assistantModelPresetId?: string
+  useRapidCBS?: boolean
   sidebarMenuPluginOwners?: Record<string, string>
   hideLeftBarCollapseButton?: boolean
   blockquoteStyling?: boolean
