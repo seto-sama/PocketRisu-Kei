@@ -19,6 +19,7 @@ import {
   deleteUsage,
   recordReportedUsage,
   getUsageByJobIds,
+  getOutputUsageByChatId,
 } from '../logs/usageDb.js'
 
 const LOGS_POST_MAX_ENTRIES = 1000
@@ -139,6 +140,9 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
         end: req.query.end,
       }),
     })
+  })
+  router.get('/usage/output/:chatId', (req, res) => {
+    res.send({ success: true, content: getOutputUsageByChatId(req.params.chatId) })
   })
   router.post('/usage/:jobId', syncClient, (req, res) => {
     res.send({

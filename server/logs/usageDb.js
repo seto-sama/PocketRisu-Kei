@@ -2,6 +2,7 @@ import { get_encoding_name_for_model, get_encoding } from '@dqbd/tiktoken'
 import { getO200kEncoding } from '../openAIEncoding.js'
 import { requestDb as db } from './logDatabases.js'
 import { extractRequestModel } from './requestMetadata.js'
+import { mergeUsage } from './usageTokens.js'
 import { textSearchCondition, textSearchNeedle } from '../sqlite.js'
 
 const USAGE_LIST_LIMIT = 100
@@ -53,8 +54,11 @@ function getUsageByJobIds(jobIds) {
   )
 }
 
-function number(value) {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : null
+function getOutputUsageByChatId(chatId) {
+  return sql.get`
+        SELECT SUM(completion_tokens) AS completionTokens, SUM(reasoning_tokens) AS reasoningTokens
+        FROM usage WHERE chat_id = ${String(chatId).slice(0, 128)}
+    `
 }
 
 function decimal(value) {
@@ -80,36 +84,6 @@ function estimateOpenAICompletionTokens(text, model) {
   } finally {
     encoder.free()
   }
-}
-
-function mergeUsage(target, raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
-  const assign = (key, ...values) => {
-    for (const value of values) {
-      const normalized = number(value)
-      if (normalized !== null) target[key] = normalized
-    }
-  }
-  assign('promptTokens', raw.promptTokens, raw.prompt_tokens, raw.input_tokens, raw.promptTokenCount)
-  assign('completionTokens', raw.completionTokens, raw.completion_tokens, raw.output_tokens, raw.candidatesTokenCount)
-  assign('totalTokens', raw.totalTokens, raw.total_tokens, raw.totalTokenCount)
-  assign(
-    'cachedTokens',
-    raw.cachedTokens,
-    raw.cached_tokens,
-    raw.cachedContentTokenCount,
-    raw.prompt_tokens_details?.cached_tokens,
-    raw.input_tokens_details?.cached_tokens,
-  )
-  assign('cacheReadTokens', raw.cacheReadTokens, raw.cache_read_input_tokens, raw.cache_read_tokens)
-  assign('cacheCreationTokens', raw.cacheCreationTokens, raw.cache_creation_input_tokens, raw.cache_creation_tokens)
-  assign(
-    'reasoningTokens',
-    raw.reasoningTokens,
-    raw.reasoning_tokens,
-    raw.completion_tokens_details?.reasoning_tokens,
-    raw.output_tokens_details?.reasoning_tokens,
-  )
 }
 
 function responsePayloads(rawBuffer) {
@@ -348,6 +322,7 @@ export {
   recordGenerationUsage,
   recordReportedUsage,
   getUsageByJobIds,
+  getOutputUsageByChatId,
   listUsage,
   countUsage,
   summarizeUsage,
