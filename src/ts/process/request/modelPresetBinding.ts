@@ -1,12 +1,13 @@
 import { resolveModelPresetCredential } from '../../preset/runtime/credential'
 import { getEffectiveModelBinding } from '../../chatBindingState'
 import { getDatabase, type Chat, type Database } from 'src/ts/storage/database.svelte'
+import { getChatDatabase } from 'src/ts/storage/chatPromptState.svelte'
 import type { AdapterCredential } from 'src/ts/preset/adapter/types'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
 
-type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'>
+type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'> & Partial<Pick<Chat, 'id'>>
 export type ResolvedBinding =
   { kind: 'modelPreset'; preset: ModelPreset } | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
 
@@ -57,7 +58,7 @@ export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?:
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
 export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined): number {
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   const binding = resolveChatModelBinding(chat, 'model')
   if (binding.kind !== 'modelPreset') return db.maxContext
   const preset = binding.preset
@@ -76,7 +77,7 @@ export function resolveChatMaxResponseTokens(
   chat: BindingChat | null | undefined,
   mode: ModelModeExtended = 'model',
 ): number {
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   let binding = resolveChatModelBinding(chat, mode)
   let isMain = mode === 'model'
   if (binding.kind !== 'modelPreset' && !isMain) {
@@ -127,7 +128,7 @@ export function applyPromptPresetParams(
   if (mode !== 'model') return preset
   const schema = preset.profileSnapshot?.schema
   if (!schema || schema.length === 0) return preset
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   const overrides: Record<string, unknown> = {}
   for (const field of schema) {
     const mappedParameterTarget = field.mapsTo?.target === 'body' || field.mapsTo?.target === 'custom'

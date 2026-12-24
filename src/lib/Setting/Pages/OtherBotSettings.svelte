@@ -8,7 +8,7 @@
   import { DBState, settingsMenu, selIdState } from 'src/ts/stores.svelte'
   import { untrack } from 'svelte'
   import { tokenizePreset } from 'src/ts/process/prompt'
-  import { ChatTokenizer, getCharToken, getModelPresetChatTokenizerConfig } from 'src/ts/tokenizer'
+  import { ChatTokenizer, getCharToken } from 'src/ts/tokenizer'
   import {
     getRecentContextToken,
     selectActiveChatMessages,
@@ -18,7 +18,8 @@
   import TTSSettings from './TTSSettings.svelte'
   import ImageSettings from './ImageSettings.svelte'
   import ImageReferenceSettings from './ImageReferenceSettings.svelte'
-  import { resolveChatMaxContextTokens, resolveChatModelBinding } from 'src/ts/process/request/modelPresetBinding'
+  import { getGenerationModelPreset } from 'src/ts/process/models/modelString'
+  import { resolveChatMaxContextTokens } from 'src/ts/process/request/modelPresetBinding'
   import { risuChatParser } from 'src/ts/parser/cbsParser'
   let { embedded = false }: { embedded?: boolean } = $props()
   $effect(() => {
@@ -50,15 +51,7 @@
     const settings = DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings
     if (!settings) return 0
     const maxLoreToken = char.loreSettings?.tokenBudget ?? DBState.db.loreBookToken
-    const binding = resolveChatModelBinding(chat, 'model')
-    const tokenizerConfig = getModelPresetChatTokenizerConfig(
-      binding.kind === 'modelPreset' ? binding.preset : undefined,
-    )
-    const tokenizer = new ChatTokenizer(
-      tokenizerConfig.chatAdditionalTokens,
-      tokenizerConfig.useName,
-      tokenizerConfig.tokenizer,
-    )
+    const tokenizer = new ChatTokenizer(getGenerationModelPreset('model', chat))
     const selectedMessages = selectActiveChatMessages(chat, settings.queryChatCount)
     const recentCandidates: TokenizableChatMessage[] = []
     const recentMessages = selectedMessages.messages

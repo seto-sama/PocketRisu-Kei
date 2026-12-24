@@ -1,4 +1,4 @@
-import { MCPClientLike, textResult } from '../internalmcp'
+import { MCPClientLike, textResult, type MCPToolContext } from '../internalmcp'
 import type { MCPTool, MCPToolHandler, RPCToolCallContent } from '../mcplib'
 import { CharacterHandler } from './characters'
 import { ChatHandler } from './chats'
@@ -72,10 +72,10 @@ backgroundEmbedding is an HTML string mainly for custom styling. It can, and mos
   async getToolList(): Promise<MCPTool[]> {
     return this.handlers.flatMap(handler => handler.getTools())
   }
-  async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
+  async callTool(toolName: string, args: unknown, context: MCPToolContext): Promise<RPCToolCallContent[]> {
     try {
       for (const handler of this.handlers) {
-        const result = await handler.handle(toolName, args)
+        const result = await handler.handle(toolName, args, context)
         if (result) return result
       }
     } catch (error) {

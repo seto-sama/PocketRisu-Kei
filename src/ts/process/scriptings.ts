@@ -215,7 +215,7 @@ async function executeScript(
       getCharacter,
       getVar,
       setVar,
-      getGlobalVar: key => getGlobalChatVar(key, 'null'),
+      getGlobalVar: key => getGlobalChatVar(key, 'null', chat),
       stop: () => {
         stopSending = true
       },
@@ -299,7 +299,7 @@ async function initializeScript(state: ScriptEngine, code: string) {
     return alertConfirm(value).then(res => (res ? true : false))
   })
   addEffect('getTokens', async (id: string, value: string) => {
-    return await tokenize(value)
+    return await tokenize(value, requestContext().currentChat)
   })
   addEffect('sleep', (id: string, time: number) => {
     return new Promise(resolve => {
@@ -685,9 +685,9 @@ function prepareSlots(
   return slots
 }
 
-function* luaEditListeners(char: character | simpleCharacterArgument, mode: string) {
+function* luaEditListeners(char: character | simpleCharacterArgument, mode: string, chat: Chat | undefined) {
   const triggers = char.triggerscript ?? []
-  const modules = getModuleTriggers()
+  const modules = getModuleTriggers(char.type === 'simple' ? undefined : char, chat)
   for (const trigger of modules.length ? triggers.concat(modules) : triggers) {
     const effect = trigger?.effect?.[0]
     if (effect?.type === 'triggerlua' && luaMayListenForEditMode(effect.code, mode)) {
@@ -701,6 +701,7 @@ export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
   mode: string,
   content: T,
   meta?: object,
+  target?: Chat,
 ): Promise<T> {
   if (mode === 'editprocess') return content
   if (mode === 'editinput') mode = 'editInput'
@@ -708,9 +709,9 @@ export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
   if (mode === 'editdisplay') mode = 'editDisplay'
   try {
     const isDisplay = mode === 'editDisplay'
-    const listeners = [...luaEditListeners(char, mode)]
+    const chat = target ?? getCurrentChat()
+    const listeners = [...luaEditListeners(char, mode, chat)]
     if (!listeners.length && !engines.has(mode) && !queues.has(mode)) return content
-    const chat = getCurrentChat()
     const run = async () => {
       if (isDisplay && getCurrentChat() !== chat) return content
       const slots = prepareSlots(mode, char.chaId, chat?.id, listeners)
@@ -727,8 +728,8 @@ export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
   }
 }
 
-export function hasLuaEditRequestListener(char: character | simpleCharacterArgument): boolean {
-  return !luaEditListeners(char, 'editRequest').next().done
+export function hasLuaEditRequestListener(char: character, chat: Chat): boolean {
+  return !luaEditListeners(char, 'editRequest', chat).next().done
 }
 
 export async function runLuaInteractionTrigger(

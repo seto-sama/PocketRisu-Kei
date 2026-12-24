@@ -342,28 +342,34 @@ async function editFixture(...codes: string[]) {
   state.db.characters = [char]
   const edit = (mode: string, value = '') => runLuaEditTrigger(char as never, mode, value)
   const render = (value = '') => edit('editdisplay', value)
-  const request = (prompt: unknown[]) => runLuaEditTrigger(char as never, 'editRequest', prompt as OpenAIChat[])
+  const request = (prompt: unknown[], chat?: (typeof chats)[number]) =>
+    runLuaEditTrigger(char as never, 'editRequest', prompt as OpenAIChat[], undefined, chat as never)
   return { chats, edit, render, request }
 }
 
-it('passes request prompts to Lua as tables and keeps empty arrays on the way back', async () => {
+it('edits Lua request tables in the sending chat and preserves empty arrays', async () => {
   const code = `
         listenEdit('editRequest', function(id, prompt, meta)
             assert(type(meta) == 'table' and prompt[1].name == nil)
             table.remove(prompt[2].multimodals, 1)
-            prompt[1].content = prompt[1].content .. '-edited'
+            prompt[1].content = prompt[1].content .. getChatVar(id, 'suffix')
             table.insert(prompt, { role = 'system', content = getChat(id, 0).data })
             return prompt
         end)
     `
   const { chats, request } = await editFixture(code)
-  chats[0].message.push({ role: 'user', data: '첫 메시지' })
+  const target = {
+    id: 'background',
+    message: [{ role: 'user', data: '첫 메시지' }],
+    scriptstate: { $suffix: '-edited' },
+  }
+  chats.push(target)
   const images = [{ type: 'image', base64: 'a' }]
   const prompt = [
     { role: 'user', content: '안녕', name: null, multimodals: images },
     { role: 'user', content: '', multimodals: images },
   ]
-  await expect(request(prompt)).resolves.toEqual([
+  await expect(request(prompt, target)).resolves.toEqual([
     { role: 'user', content: '안녕-edited', multimodals: images },
     { role: 'user', content: '', multimodals: [] },
     { role: 'system', content: '첫 메시지' },

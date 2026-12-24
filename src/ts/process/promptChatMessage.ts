@@ -1,26 +1,29 @@
 import { Buffer } from 'buffer'
 import { readImage } from '../globalApi.svelte'
-import type { character, Message } from '../storage/database.svelte'
+import { chatCbsParser } from '../parser/cbsParser'
+import type { character, Chat, Message } from '../storage/database.svelte'
 import { getMessagePromptIdentity } from '../storage/messageIdentity'
 import { getInlayAsset } from './files/inlays'
 import type { MultiModal, OpenAIChat } from './index.svelte'
 import { extractLuaLlmInlays } from './luaLlmCore'
 import { getModuleAssets } from './modules'
-import { processScriptFull, risuChatParser } from './scripts'
+import { processScriptFull } from './scripts'
 
 /** Renders one chat log message for the prompt, moving inlays, asset prompts and thoughts out of its text. */
 export async function buildChatPromptMessage(
   msg: Message,
   index: number,
   char: character,
+  chat: Chat,
   vision: boolean,
 ): Promise<OpenAIChat> {
   const rendered = await processScriptFull(
     char,
-    risuChatParser(msg.data, { chara: char, role: msg.role }),
+    chatCbsParser(char, chat)(msg.data, { chara: char, role: msg.role }),
     'editprocess',
     index,
     { chatRole: msg.role },
+    chat,
   )
 
   // Character messages show their display inlays; only inlayeddata is sent to the model.
@@ -43,7 +46,9 @@ export async function buildChatPromptMessage(
       return ''
     })
     .replace(/\{\{asset_?prompt::(.+?)\}\}/gimsu, (_match, name: string) => {
-      const asset = (char.additionalAssets ?? []).concat(getModuleAssets()).find(([assetName]) => assetName === name)
+      const asset = (char.additionalAssets ?? [])
+        .concat(getModuleAssets(char, chat))
+        .find(([assetName]) => assetName === name)
       const uri = asset ? asset[1] : name === 'icon' ? (char.image ?? '') : undefined
       if (uri !== undefined) {
         assetReads.push(

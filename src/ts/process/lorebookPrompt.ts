@@ -1,5 +1,4 @@
-import { risuChatParser } from '../parser/cbsParser'
-import type { character } from '../storage/database.svelte'
+import type { Chat } from '../storage/database.svelte'
 import { tokenize } from '../tokenizer'
 
 interface LorebookPromptCandidate {
@@ -11,25 +10,18 @@ type BudgetedLorebookPrompt<T extends LorebookPromptCandidate> = T & {
   tokens: number
 }
 
-export function renderLorebookContent(content: string, char: character): string {
-  return risuChatParser(content, { chara: char })
-}
-
-export function countLorebookPromptTokens(content: string, char: character): Promise<number> {
-  return tokenize(renderLorebookContent(content, char))
-}
-
 // Budget CBS output so hidden template text does not consume tokens.
 export async function selectLorebookPromptsWithinBudget<T extends LorebookPromptCandidate>(
   candidates: readonly T[],
   tokenBudget: number,
-  char: character,
+  render: (content: string) => string,
+  chat?: Chat,
 ): Promise<BudgetedLorebookPrompt<T>[]> {
   const prioritized = [...candidates].sort((a, b) => b.priority - a.priority)
   const selected: BudgetedLorebookPrompt<T>[] = []
   let usedTokens = 0
   for (const candidate of prioritized) {
-    const tokens = await countLorebookPromptTokens(candidate.prompt, char)
+    const tokens = await tokenize(render(candidate.prompt), chat)
     if (usedTokens + tokens <= tokenBudget) {
       usedTokens += tokens
       selected.push({ ...candidate, tokens })
@@ -43,13 +35,14 @@ export async function takeLorebookPromptsInOrder(
   prompts: readonly { prompt: string; role: string }[],
   tokenBudget: number,
   render: (content: string) => string,
+  chat?: Chat,
 ): Promise<{ data: string; role: string }[]> {
   const taken: { data: string; role: string }[] = []
   let usedTokens = 0
   for (const { prompt, role } of prompts) {
     const data = render(prompt).trim()
     if (!data) continue
-    const tokens = await tokenize(data)
+    const tokens = await tokenize(data, chat)
     if (usedTokens + tokens > tokenBudget) break
     usedTokens += tokens
     taken.push({ data, role: role === 'assistant' ? 'char' : role })

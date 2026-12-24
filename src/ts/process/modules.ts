@@ -5,13 +5,13 @@ import { alertClear, alertConfirm, alertError, alertWait } from '../alert.svelte
 import {
   getCurrentCharacter,
   getCurrentChat,
-  getDatabase,
   type character,
   type Chat,
   type customscript,
   type loreBook,
   type triggerscript,
 } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { AppendableBuffer, saveAsset } from '../globalApi.svelte'
 import { sleep } from '../util'
 import { createEntityId } from '../id'
@@ -246,7 +246,7 @@ export async function prepareImportedModule(source: RisuModule): Promise<RisuMod
 }
 
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()) {
-  return getEnabledModules(getDatabase(), character, chat)
+  return getEnabledModules(getChatDatabase(chat), character, chat)
 }
 
 export function getModuleLorebooks(character?: character, chat?: Chat) {
@@ -259,8 +259,8 @@ export function getModuleLorebooks(character?: character, chat?: Chat) {
   return lorebooks
 }
 
-export function getModuleAssets() {
-  const modules = getModules()
+export function getModuleAssets(character?: character, chat?: Chat) {
+  const modules = getModules(character, chat)
   let assets: [string, string, string][] = []
   for (const module of modules) {
     if (!module) continue
@@ -298,9 +298,8 @@ export function getModuleRegexScripts(character?: character, chat?: Chat) {
   return customscripts
 }
 
-export function getModuleMcps() {
-  const modules = getModules()
-  return modules.map(v => v.mcp?.url).filter(v => v)
+export function getModuleMcps(character?: character, chat?: Chat) {
+  return [...new Set(getModules(character, chat).flatMap(module => module.mcp?.url || []))]
 }
 
 export function moduleUpdate() {

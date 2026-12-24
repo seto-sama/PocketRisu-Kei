@@ -2,7 +2,7 @@
   import { getChatBoundPromptPreset } from 'src/ts/chatBindingState'
   import { DBState, overlayState } from 'src/ts/stores.svelte'
   import { language } from 'src/lang'
-  import { changeToPreset, getCurrentChat } from 'src/ts/storage/database.svelte'
+  import { getCurrentChat } from 'src/ts/storage/database.svelte'
   import { SlidersHorizontalIcon } from '@lucide/svelte'
   import Button from '../UI/components/Button.svelte'
   import Tooltip from '../UI/components/Tooltip.svelte'
@@ -17,11 +17,6 @@
   const displayPreset = $derived(
     boundPreset ?? DBState.db.botPresets.find(preset => preset.id === DBState.db.activePromptPresetId),
   )
-
-  // Keep the active prompt preset aligned with this chat's binding.
-  $effect(() => {
-    if (boundPreset && DBState.db.activePromptPresetId !== boundPreset.id) changeToPreset(boundPreset.id)
-  })
 
   function handlePresetBindClick() {
     overlayState.presetSelectCallback = bindPromptPresetToCurrentChat

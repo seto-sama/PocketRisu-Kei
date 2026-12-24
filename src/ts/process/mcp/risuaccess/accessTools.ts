@@ -1,4 +1,5 @@
 import { textResult, tool } from '../internalmcp'
+import { requestImmediateSave } from 'src/ts/globalApi.svelte'
 import { language } from 'src/lang'
 import { alertConfirm } from 'src/ts/alert.svelte'
 import type { character } from 'src/ts/storage/database.svelte'
@@ -146,6 +147,11 @@ function removeNamed<T>(items: T[], getName: (item: T) => string, name: string) 
   return 'deleted'
 }
 
+// Autosave only follows the open character.
+export async function saveCharacterEdit(entity: character | RisuModule) {
+  if ('chaId' in entity) await requestImmediateSave({ characterIds: [entity.chaId] })
+}
+
 export async function handleAccess(
   tools: ReturnType<typeof accessTools>,
   toolName: string,
@@ -187,6 +193,7 @@ export async function handleAccess(
         return textResult(`Error: User must first change the ${isChar ? 'first ' : ''}trigger type to Lua manually.`)
       }
       effect.code = args.code
+      await saveCharacterEdit(entity)
       return textResult(`Successfully updated Lua script for ${label}`)
     }
   }
@@ -209,6 +216,7 @@ export async function handleAccess(
   if (result === 'missing') {
     return textResult(`Error: ${isLore ? 'Lorebook entry' : 'Regex script'} with name "${name}" not found.`)
   }
+  await saveCharacterEdit(entity)
   if (result === 'deleted') return textResult(`Successfully deleted ${item} "${name}" from ${label}`)
   if (result === 'added') return textResult(`Successfully added ${item} "${newName || name}" to ${label}`)
   return textResult(`Successfully updated ${item} "${name}" ${isChar ? 'for' : 'in'} ${label}`)

@@ -3,8 +3,8 @@ import { risuChatParser } from 'src/ts/parser/cbsParser'
 import { getDatabase } from 'src/ts/storage/database.svelte'
 import { jsonOutputTrimmer } from 'src/ts/util'
 
-export function convertInterfaceToSchema(int: string) {
-  return convertInterfaceToSchemaCore(int, risuChatParser)
+export function convertInterfaceToSchema(int: string, parse: (text: string) => string = risuChatParser) {
+  return convertInterfaceToSchemaCore(int, parse)
 }
 
 export function resolveRequestedJSONSchema(
@@ -17,7 +17,7 @@ export function resolveRequestedJSONSchema(
   return undefined
 }
 
-export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
+export function getGeneralJSONSchema(schema?: string, excludes: string[] = [], parse?: (text: string) => string) {
   const db = getDatabase()
 
   function process<T>(data: T) {
@@ -28,7 +28,7 @@ export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
     }
     return data
   }
-  const d = convertInterfaceToSchema(schema ?? db.jsonSchema)
+  const d = convertInterfaceToSchema(schema ?? db.jsonSchema, parse)
   return process(d)
 }
 

@@ -1,4 +1,4 @@
-import { textResult, tool } from '../internalmcp'
+import { textResult, tool, type MCPToolContext } from '../internalmcp'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { type MCPTool, MCPToolHandler, type RPCToolCallContent } from '../mcplib'
 import { getCharacter, characterNotFound, page } from './utils'
@@ -31,16 +31,18 @@ export class ChatHandler extends MCPToolHandler {
   }
   async handle(
     toolName: string,
-    args: { id: string; count?: number; offset?: number },
+    { id, count = 20, offset = 0 }: { id: string; count?: number; offset?: number },
+    { character, chat }: MCPToolContext,
   ): Promise<RPCToolCallContent[] | null> {
-    if (toolName === 'risu-get-chat-history') return await this.getChatHistory(args.id, args.count, args.offset)
-    return null
-  }
-  async getChatHistory(id: string, count: number = 20, offset: number = 0): Promise<RPCToolCallContent[]> {
-    const char = getCharacter(id)
+    if (toolName !== 'risu-get-chat-history') return null
+    const char = getCharacter(id || character?.chaId)
     if (!char) return characterNotFound(id)
-    const reversedMessages = [...char.chats[getChatPage(char)].message].reverse()
-    const history = page(reversedMessages, count, offset)
+    const room =
+      char.chaId === character?.chaId && chat
+        ? char.chats.find(room => room.id === chat.id)
+        : char.chats[getChatPage(char)]
+    if (!room) return textResult('Error: The chat is no longer available.')
+    const history = page([...room.message].reverse(), count, offset)
     const ordered = history.map(entry => ({
       type: 'text',
       text: `${entry.role === 'char' ? char.name : 'User'}: ${entry.data}`,

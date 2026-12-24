@@ -38,7 +38,6 @@ vi.mock('src/ts/network/llmTransport', async () => {
 })
 vi.mock('src/ts/process/mcp/mcp', async importOriginal => ({
   ...(await importOriginal<typeof import('../mcp/mcp')>()),
-  callTool: vi.fn(async () => [{ type: 'text', text: 'Synthetic tool result' }]),
   encodeToolCall: async () => '<tool_call>Synthetic saved tool result</tool_call>',
 }))
 
@@ -70,7 +69,8 @@ import { registerRevenantRequestStatus, finishRevenantJobRequestStatus } from '.
 import * as workflows from '../revenant/workflow/workflow'
 import { collectStreamingText } from './shared'
 import * as triggers from '../triggers'
-import { callTool } from '../mcp/mcp'
+import { makeTestChat } from '../../storage/__testChat'
+import type { character } from 'src/ts/storage/database.svelte'
 import { askPreset } from '../../assistant/preset'
 
 function pluginPreset(): ModelPreset {
@@ -409,7 +409,12 @@ describe('plugin-backed ModelPreset dispatch', () => {
 })
 
 describe('HTTP ModelPreset completion', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete mockDb.modelPresets
+    delete mockDb.characters
+    delete mockDb.modules
+  })
 
   function httpPreset() {
     const preset = pluginPreset()
@@ -474,60 +479,56 @@ describe('HTTP ModelPreset completion', () => {
   ] as const)(
     'completes the tool loop through the shared result checkpoint (HTTP %s, local tools %s)',
     async (checkpointStatus, local) => {
-      vi.clearAllMocks()
-      mockDb.showRequestStatus = false
-      configureRevenantGenerationClient({ createAuth: async () => 'auth', getSyncClientId: () => 'client' })
-      trackRevenantGenerationJob('http-message', 'http-round')
-      let round = 0
-      let checkpoint: Record<string, unknown> | undefined
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: string, options: RequestInit) => {
-          if (url.startsWith('/api/generation/kometes/')) {
-            checkpoint = JSON.parse(options.body as string)
-            return new Response(JSON.stringify({ error: 'Completion refused' }), {
-              status: checkpointStatus,
-            })
-          }
-          const message =
-            round++ === 0
-              ? {
-                  content: 'Checking',
-                  tool_calls: [
-                    {
-                      id: 'call-1',
-                      type: 'function',
-                      function: { name: 'lookup', arguments: '{}' },
-                    },
-                  ],
-                }
-              : { content: 'Final answer' }
-          return new Response(JSON.stringify({ choices: [{ message }] }))
-        }),
-      )
       const preset = httpPreset()
       preset.toolUse = !local
-      const handler = vi.fn(async () => 'Local result')
-      const result = await requestModelPresetData(
+      const currentChat = makeTestChat({ modules: ['dice'], modelBinding: { main: preset.id, aux: {} } })
+      const currentChar = { chaId: 'sender', chats: [currentChat], triggerscript: [] } as character
+      Object.assign(mockDb, {
+        showRequestStatus: false,
+        modelPresets: [preset],
+        characters: [currentChar],
+        modules: [{ id: 'dice', mcp: { url: 'internal:dice' } }],
+      })
+      configureRevenantGenerationClient({ createAuth: async () => 'auth', getSyncClientId: () => 'client' })
+      trackRevenantGenerationJob('http-message', 'http-round')
+      const rounds = []
+      const name = local ? 'lookup' : 'rollDice'
+      let checkpoint: Record<string, unknown> | undefined
+      vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+        const body = JSON.parse(String(options.body))
+        if (url.startsWith('/api/generation/kometes/')) {
+          checkpoint = body
+          return Response.json({ error: 'Completion refused' }, { status: checkpointStatus })
+        }
+        rounds.push(body)
+        const call = { id: 'call-1', type: 'function', function: { name, arguments: '{"notation":"1d1"}' } }
+        const message = rounds.length === 1 ? { content: 'Checking', tool_calls: [call] } : { content: 'Final answer' }
+        return Response.json({ choices: [{ message }] })
+      })
+      const result = await requestChatData(
         {
           formated: [{ role: 'user', content: 'Synthetic prompt' }],
           bias: {},
           chatId: 'http-message',
           revenantWorkflowId: 'http-workflow',
-          tools: [{ name: 'lookup', description: '', inputSchema: {} }],
+          tools: local ? [{ name, description: '', inputSchema: {} }] : undefined,
           rememberToolUsage: true,
-          localToolHandler: local ? handler : undefined,
+          currentChar,
+          currentChat,
+          localToolHandler: local ? async () => 'Local result' : undefined,
         },
-        preset,
         'model',
       )
+      expect(rounds).toHaveLength(2)
+      expect(rounds[0].tools).toMatchObject([{ function: { name } }])
+      expect(rounds[1].messages.at(-1)).toMatchObject({
+        role: 'tool',
+        content: expect.stringContaining(local ? 'Local result' : 'Rolled 1d1: 1'),
+      })
       const text = local
         ? 'Checking\n\nFinal answer'
         : 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
       expect(checkpoint).toEqual({ content: text })
-      expect(round).toBe(2)
-      expect(callTool).toHaveBeenCalledTimes(local ? 0 : 1)
-      if (local) expect(handler).toHaveBeenCalledWith('lookup', {})
       expect(result).toMatchObject(
         checkpointStatus === 200
           ? { type: 'success', result: text, toolExecuted: true }

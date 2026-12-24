@@ -95,13 +95,13 @@ test.each(['module', 'character'] as const)(
         .mockResolvedValueOnce(true)
         .mockResolvedValueOnce(false)
         .mockResolvedValueOnce(true)
-      expect(await handler.handle(set, args)).toEqual(makeToolResponse('Access denied by user.'))
+      expect(await handler.handle(set, args, {})).toEqual(makeToolResponse('Access denied by user.'))
       expect(items).toHaveLength(0)
-      await handler.handle(set, args)
+      await handler.handle(set, args, {})
       expect(items).toMatchObject([{ comment: 'entry' }])
-      await handler.handle(remove, args)
+      await handler.handle(remove, args, {})
       expect(items).toHaveLength(1)
-      await handler.handle(remove, args)
+      await handler.handle(remove, args, {})
       expect(items).toHaveLength(0)
     }
   },

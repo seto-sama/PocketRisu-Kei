@@ -6,7 +6,6 @@ import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import PromptBind from './PromptBind.svelte'
 import PersonaBind from './PersonaBind.svelte'
 import { DBState } from 'src/ts/stores.svelte'
-import { changeToPreset } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/stores.svelte', () => {
   return {
@@ -20,7 +19,6 @@ vi.mock('src/ts/stores.svelte', () => {
   }
 })
 vi.mock('src/ts/storage/database.svelte', () => ({
-  changeToPreset: vi.fn(),
   getCurrentChat: () => DBState.db.characters[0].chats[0],
 }))
 vi.mock('src/ts/chatBindings', () => ({
@@ -44,7 +42,7 @@ async function renderPickers() {
 }
 
 describe('sidebar binding buttons', () => {
-  it.each([false, true])('applies saved bindings only when shown=%s', async shown => {
+  it.each([false, true])('shows saved bindings only when shown=%s', async shown => {
     Object.assign(DBState.db, {
       showPresetInSidebar: shown,
       showPersonaInSidebar: shown,
@@ -72,11 +70,5 @@ describe('sidebar binding buttons', () => {
     const { prompt, persona } = await renderPickers()
     expect(prompt.textContent).toContain(shown ? 'Bound Prompt' : 'Global Prompt')
     expect(persona.textContent).toContain(shown ? 'Bound Persona' : 'Global Persona')
-    if (shown) expect(changeToPreset).toHaveBeenCalledWith('bound-prompt')
-    else expect(changeToPreset).not.toHaveBeenCalled()
-    expect(DBState.db.characters[0].chats[0]).toMatchObject({
-      bindedBotPreset: 'bound-prompt',
-      bindedPersona: 'bound-persona',
-    })
   })
 })

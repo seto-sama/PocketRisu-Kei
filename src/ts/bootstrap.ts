@@ -28,6 +28,7 @@ import { initHotkey } from './hotkey'
 import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
 import { moduleUpdate } from './process/modules'
 import { startModuleSync } from './process/moduleSync.svelte'
+import { startPromptPresetSync } from './storage/chatPromptState.svelte'
 import { forageStorage, saveDb, setEntitySyncBaseline, requestImmediateSave, checkCharOrder } from './globalApi.svelte'
 import { convertStubsToPlaceholders, saveChatToServer } from './storage/chatStorage'
 import { markChatWorkingCopyDirty } from './storage/chatWorkingCopy'
@@ -105,6 +106,7 @@ export async function loadData() {
         forageStorage.markBootstrapApplied(persisted.revision)
       }
       startModuleSync()
+      startPromptPresetSync()
       LoadingStatusState.text = 'Loading Plugins...'
       try {
         await loadPlugins()

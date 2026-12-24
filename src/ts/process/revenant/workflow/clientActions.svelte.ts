@@ -3,7 +3,7 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { createEntityId } from 'src/ts/id'
 import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
 import { runLuaRequest } from '../../luaRequest'
-import { parseChatML } from '../../../parser/chatML'
+import { parseChatMLCore } from '../../../parser/chatMLCore'
 import type { ModelPreset } from '../../../preset/types'
 import type { Chat, character } from '../../../storage/database.svelte'
 import { chooseConflictComparison, SaveConflictCancelledError } from '../../../storage/saveConflict.svelte'
@@ -13,6 +13,7 @@ import { language } from '../../../../lang'
 import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.svelte'
 import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
+import { saveTriggerChat } from '../../triggerOrigin'
 import { runPluginEditHandlers } from '../../scripts'
 import { assetImageInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
@@ -41,10 +42,10 @@ function actionPayload(action: RevenantClientAction): Record<string, unknown> {
   return action.payload && typeof action.payload === 'object' ? action.payload : {}
 }
 
-function normalizedPrompt(value: unknown): OpenAIChat[] {
+function normalizedPrompt(value: unknown, parse: (text: string) => string): OpenAIChat[] {
   if (Array.isArray(value)) return normalizeLuaLlmPrompt(value)
   const text = String(value ?? '')
-  return parseChatML(text) || [{ role: 'user', content: text }]
+  return parseChatMLCore(text, parse) || [{ role: 'user', content: text }]
 }
 
 async function executeProviderAction(
@@ -61,7 +62,7 @@ async function executeProviderAction(
   const prompt =
     action.kind === 'provider.simplellm'
       ? ([{ role: 'user', content: String(payload.prompt ?? '') }] satisfies OpenAIChat[])
-      : normalizedPrompt(payload.prompt)
+      : normalizedPrompt(payload.prompt, chatCbsParser(character, currentChat))
   if (payload.useMultimodal === true) await attachLuaLlmMultimodals(prompt)
   const options =
     payload.options && typeof payload.options === 'object' ? (payload.options as Record<string, unknown>) : {}
@@ -192,8 +193,12 @@ async function executeClientAction(
       )
     case 'ui.confirm':
       return alertConfirm(String(payload.message ?? ''))
-    case 'ui.command':
-      return processMultiCommand(String(payload.command ?? ''))
+    case 'ui.command': {
+      const target = { characterId: workflow.characterId, chatId: workflow.roomId }
+      const result = await processMultiCommand(String(payload.command ?? ''), target)
+      await saveTriggerChat(target)
+      return result
+    }
     case 'ui.effects': {
       const effects = Array.isArray(payload.effects) ? payload.effects : []
       const resultChat =
@@ -233,7 +238,7 @@ async function executeClientAction(
     case 'asset.persona-image':
       return assetImageInlay(getUserIcon(workflowChat(workflow, character)))
     case 'utility.tokenize':
-      return await tokenize(String(payload.text ?? ''))
+      return await tokenize(String(payload.text ?? ''), workflowChat(workflow, character))
     case 'utility.similarity':
     case 'utility.similarity-list': {
       const values = Array.isArray(payload.values) ? payload.values.map(String) : []

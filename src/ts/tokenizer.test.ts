@@ -3,11 +3,10 @@ import { ChatTokenizer, encodeWithTokenizer, tokenize } from './tokenizer'
 import { readTokenizerAsset } from '../../server/tokenizerAssets.js'
 
 vi.mock('./storage/database.svelte', () => ({ getCurrentCharacter: vi.fn() }))
-vi.mock('./process/files/inlays', () => ({ supportsInlayImage: () => false }))
 vi.mock('./parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 vi.mock('./process/models/modelString', () => ({
   getGenerationModelPreset: () => undefined,
-  getModelPresetMetadata: () => ({}),
+  getModelPresetMetadata: () => ({ tokenizer: 'gemma' }),
   getModelPresetTokenizer: () => 'tik',
 }))
 
@@ -23,7 +22,7 @@ it('counts with the Gemma 3 vocabulary without adding special tokens', async () 
   const config = (await readTokenizerAsset('token/gemma3/tokenizer.json', 'public')).toString('utf8')
   const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(config))
   try {
-    const chat = new ChatTokenizer(0, 'noName', 'gemma')
+    const chat = new ChatTokenizer(undefined, 0)
     const content = '안녕하세요, 세계! Hello world.'
     expect(await tokenize(content)).toBe(8)
     expect(await chat.tokenizeChat({ role: 'user', content })).toBe(7)

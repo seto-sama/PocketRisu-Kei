@@ -2,6 +2,7 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { DBState, selIdState } from '../stores.svelte'
 import { parseKeyValue } from '../util'
 import type { Chat } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { resolveChatVar, setChatVarOf } from './chatVarCore'
 
 export { setChatVarOf }
@@ -15,7 +16,8 @@ export function getChatVar(key: string, unset = ''): string {
 }
 
 export function getChatVarOf(chat: Chat, key: string, defaults = '', unset = ''): string {
-  const defaultVariables = () => parseKeyValue(defaults).concat(parseKeyValue(DBState.db.templateDefaultVariables))
+  const defaultVariables = () =>
+    parseKeyValue(defaults).concat(parseKeyValue(getChatDatabase(chat).templateDefaultVariables))
   return resolveChatVar(chat, key, defaultVariables, unset)
 }
 
@@ -26,6 +28,6 @@ export function setChatVar(key: string, value: string): void {
   setChatVarOf(chat, key, value)
 }
 
-export function getGlobalChatVar(key: string, unset = ''): string {
-  return DBState.db.globalChatVariables[key] ?? unset
+export function getGlobalChatVar(key: string, unset = '', chat?: Chat): string {
+  return getChatDatabase(chat).globalChatVariables[key] ?? unset
 }

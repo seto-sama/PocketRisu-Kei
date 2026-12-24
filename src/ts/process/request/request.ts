@@ -21,6 +21,8 @@ import { encodeWithTokenizer } from '../../tokenizer'
 import { createEntityId } from 'src/ts/id'
 import type { OpenAIChat } from '../index.svelte'
 import { setInlayAsset } from '../files/inlays'
+import { getChatDatabase } from '../../storage/chatPromptState.svelte'
+import { chatCbsParser } from '../../parser/cbsParser'
 import { getTools, callTool, encodeToolCall, decodeToolCall } from '../mcp/mcp'
 import type { MCPTool, RPCToolCallContent } from '../mcp/mcplib'
 import { getGeneralJSONSchema, resolveRequestedJSONSchema } from '../templates/jsonSchema'
@@ -209,7 +211,7 @@ export async function requestChatData(
   const db = getDatabase()
   const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
   abortSignal = request.signal
-  const tools = arg.tools ?? (await getTools())
+  const tools = arg.tools ?? (await getTools(arg.currentChar, arg.currentChat))
   if (arg.escape) {
     arg.useStreaming = false
     console.warn('Escape is enabled, disabling streaming')
@@ -465,8 +467,9 @@ async function requestPluginPreset(
       model: preset.name,
     }
   }
+  const db = getChatDatabase(arg.currentChat)
   try {
-    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, getDatabase())
+    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, db)
   } catch (err) {
     return {
       type: 'fail',
@@ -477,11 +480,10 @@ async function requestPluginPreset(
   const values = pluginArgumentValues(preset.profileSnapshot, preset.userValues ?? {})
   arg.abortSignal = abortSignal ?? new AbortController().signal
   arg.mode = mode
-  arg.maxTokens ??=
-    compiled.generation.maxOutputTokens ?? getDatabase().modelPresetDefaultMaxResponse ?? getDatabase().maxResponse
+  arg.maxTokens ??= compiled.generation.maxOutputTokens ?? db.modelPresetDefaultMaxResponse ?? db.maxResponse
   const exposeStreaming = resolvePresetStreaming(preset, arg, compiled.features.streaming)
   const genId = ensureRequestGenerationId(arg)
-  const reportStatus = !arg.previewBody && getDatabase().showRequestStatus !== false
+  const reportStatus = !arg.previewBody && db.showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
   if (reportStatus) {
     safeStatus(() =>
@@ -767,8 +769,9 @@ async function requestModelPreset(
   abortSignal: AbortSignal = null,
   mode: ModelModeExtended = 'model',
 ): Promise<requestDataResponse> {
-  const database = getDatabase()
+  const database = getChatDatabase(arg.currentChat)
   const requestedJsonSchema = resolveRequestedJSONSchema(arg.schema, database.jsonSchemaEnabled, database.jsonSchema)
+  const { strictJsonSchema } = database
   let compiled: CompiledModelPreset
   try {
     compiled = compileModelPreset(arg.localToolHandler ? { ...preset, toolUse: true } : preset, {
@@ -873,7 +876,7 @@ async function requestModelPreset(
     arg.formated = formatPresetMessages(
       structuredClone(arg.formated),
       compiled.behavior,
-      getDatabase(),
+      getChatDatabase(arg.currentChat),
       new Set(contexts.map(context => context.responseId)),
     )
   } catch (err) {
@@ -908,8 +911,8 @@ async function requestModelPreset(
   if (compiled.features.jsonSchema) {
     try {
       structuredOutput = {
-        schema: getGeneralJSONSchema(requestedJsonSchema),
-        strict: database.strictJsonSchema,
+        schema: getGeneralJSONSchema(requestedJsonSchema, [], chatCbsParser(arg.currentChar, arg.currentChat)),
+        strict: strictJsonSchema,
       }
     } catch (err) {
       return {
@@ -1262,7 +1265,7 @@ async function executeModelPresetTool(
       const result = await arg.localToolHandler(call.name, parsedArgs)
       return typeof result === 'string' ? { text: result, response: [] } : { ...result, response: [] }
     }
-    const response = await callTool(call.name, parsedArgs)
+    const response = await callTool(call.name, parsedArgs, arg.currentChar, arg.currentChat)
     const text = toolResponseText(response)
     return { text: text.length > 0 ? text : 'Tool call returned no text response', response }
   } catch (e) {

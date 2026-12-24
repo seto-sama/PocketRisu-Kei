@@ -1,14 +1,20 @@
 import { initPanpkaRcbs, rcbsChatParser, type RCBSArgs, type RCBSHost } from '@panpka/rapidcbs'
 import wasmUrl from '@panpka/rapidcbs/rcbs.wasm?url'
 import { getModuleLorebooks, getModules } from '../process/modules'
-import { getGenerationModelMetadata, getGenerationModelString } from '../process/models/modelString'
+import { getGenerationModelMetadata } from '../process/models/modelString'
 import { selectedFirstMessage } from '../process/selectedFirstMessage'
-import { getDatabase, pocketKeiVer } from '../storage/database.svelte'
-import { getChatPage } from '../storage/chatSelection.svelte'
-import { selIdState, triggerRuntime } from '../stores.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
+import {
+  getCurrentCharacter,
+  getCurrentChat,
+  pocketKeiVer,
+  type Chat,
+  type character,
+} from '../storage/database.svelte'
+import { triggerRuntime } from '../stores.svelte'
 import { getPersonaPrompt, getUserName } from '../util'
 import type { CbsParserArg } from './cbsCore'
-import { getChatVar, getGlobalChatVar, setChatVar } from './chatVar.svelte'
+import { getChatVarOf, getGlobalChatVar, setChatVarOf } from './chatVar.svelte'
 
 type TextKey = Parameters<RCBSHost<unknown>['getText']>[0]
 type BoolKey = Parameters<RCBSHost<unknown>['getBool']>[0]
@@ -17,15 +23,17 @@ type ListKey = Parameters<RCBSHost<unknown>['getListItem']>[0]
 type Cache = { modules?: ReturnType<typeof getModules>; lists: Partial<Record<ListKey, readonly unknown[]>> }
 type Args = CbsParserArg & RCBSArgs & { cache: Cache }
 
-const selected = () => getDatabase().characters[selIdState.selId]
-const selectedChat = () => {
-  const character = selected()
-  return character?.chats[getChatPage(character)]
-}
+// RapidCBS host callbacks do not receive the render arguments.
+let target: { character: character; chat: Chat } | undefined
+
+const database = () => getChatDatabase(target?.chat)
+const selected = () => target?.character ?? getCurrentCharacter()
+const selectedChat = () => target?.chat ?? getCurrentChat()
+const model = () => getGenerationModelMetadata('model', target?.chat)
 const messages = () => selectedChat()?.message
 const argCharacter = ({ chara }: Args) => (chara && typeof chara !== 'string' ? chara : selected())
 const findModule = (name: string | undefined, { cache }: Args) => {
-  cache.modules ??= getModules()
+  cache.modules ??= getModules(target?.character, target?.chat)
   return cache.modules.find(module => module.namespace === name)
 }
 
@@ -39,7 +47,7 @@ function characterName({ chara, consistantChar }: Args) {
 function authorNote() {
   const note = selectedChat()?.note
   if (note) return note
-  for (const card of getDatabase().promptTemplate) {
+  for (const card of database().promptTemplate) {
     if (card.type === 'authornote' && card.defaultText) return card.defaultText
   }
   return ''
@@ -47,8 +55,8 @@ function authorNote() {
 
 // Missing values are undefined: the engine then leaves the tag as is, like a throwing matcher in cbsCore.
 const texts: Record<TextKey, (arg: Args) => string | undefined> = {
-  userName: arg => (arg.consistantChar ? 'username' : getUserName()),
-  persona: () => getPersonaPrompt(),
+  userName: arg => (arg.consistantChar ? 'username' : getUserName(target?.chat)),
+  persona: () => getPersonaPrompt(target?.chat),
   charName: characterName,
   charId: () => selected()?.chaId,
   chatId: () => selectedChat()?.id,
@@ -64,33 +72,33 @@ const texts: Record<TextKey, (arg: Args) => string | undefined> = {
     return character && selectedFirstMessage(character, selectedChat()?.fmIndex)
   },
   greetingIndex: () => selectedChat()?.fmIndex.toString(),
-  mainPrompt: () => getDatabase().mainPrompt,
-  jailbreak: () => getDatabase().jailbreak,
-  globalNote: () => getDatabase().globalNote,
+  mainPrompt: () => database().mainPrompt,
+  jailbreak: () => database().jailbreak,
+  globalNote: () => database().globalNote,
   triggerId: () => triggerRuntime.currentTriggerId ?? undefined,
   version: () => pocketKeiVer,
   platform: () => 'node',
-  hostLanguage: () => getDatabase().language,
+  hostLanguage: () => database().language,
   browserLanguage: () => navigator.language,
   screenWidth: () => window.innerWidth.toString(),
   screenHeight: () => window.innerHeight.toString(),
-  maxContext: () => getDatabase().maxContext.toString(),
-  modelFullName: () => getGenerationModelString(),
-  modelShortName: () => getGenerationModelMetadata('model').shortName,
-  modelInternalId: () => getGenerationModelMetadata('model').internalId,
-  mainModel: () => getGenerationModelMetadata('model').internalId,
-  auxModel: () => getGenerationModelMetadata('submodel').internalId,
-  modelFormat: () => getGenerationModelMetadata('model').format,
-  modelProvider: () => getGenerationModelMetadata('model').provider,
-  modelTokenizer: () => getGenerationModelMetadata('model').tokenizer,
+  maxContext: () => database().maxContext.toString(),
+  modelFullName: () => model().name,
+  modelShortName: () => model().shortName,
+  modelInternalId: () => model().internalId,
+  mainModel: () => model().internalId,
+  auxModel: () => getGenerationModelMetadata('submodel', target?.chat).internalId,
+  modelFormat: () => model().format,
+  modelProvider: () => model().provider,
+  modelTokenizer: () => model().tokenizer,
 }
 
 const bools: Record<BoolKey, (arg: Args) => boolean> = {
   isGroup: () => false,
   isCharGroup: () => false,
   isGreeting: arg => !!arg.cbsConditions?.firstmsg,
-  jailbreakOn: () => !!getDatabase().jailbreakToggle,
-  canPrefill: () => getGenerationModelMetadata('model').supportsPrefill,
+  jailbreakOn: () => !!database().jailbreakToggle,
+  canPrefill: () => model().supportsPrefill,
 }
 
 const assetNames = () => selected()?.additionalAssets
@@ -119,7 +127,7 @@ const lists: Record<ListKey, List> = {
   ),
   charLorebooks: list(arg => argCharacter(arg)?.globalLore ?? [], toJson),
   chatLorebooks: list(() => selectedChat()?.localLore ?? [], toJson),
-  moduleLorebooks: list(() => getModuleLorebooks(), toJson),
+  moduleLorebooks: list(() => getModuleLorebooks(target?.character, target?.chat), toJson),
 }
 
 const listItems = (key: ListKey, arg: Args) => (arg.cache.lists[key] ??= lists[key].items(arg))
@@ -129,9 +137,9 @@ const host: RCBSHost<Args> = {
   getBool: (key, arg) => bools[key](arg),
   getListItem: (key, at, arg) => lists[key].text(listItems(key, arg)?.[at] as never),
   getListLen: (key, arg) => listItems(key, arg)?.length,
-  getChatVar: key => getChatVar(key, 'null'),
-  setChatVar,
-  getGlobalVar: key => getGlobalChatVar(key, 'null'),
+  getChatVar: key => getChatVarOf(selectedChat(), key, selected().defaultVariables, 'null'),
+  setChatVar: (key, value) => void setChatVarOf(selectedChat(), key, value),
+  getGlobalVar: key => getGlobalChatVar(key, 'null', target?.chat),
   getCurrIndex: ({ chatID = -1 }) => (chatID === -1 ? undefined : chatID),
   getLastMsg: (role, end) => {
     const index = messages()?.findLastIndex((message, i) => i < end && message.role === role) ?? -1
@@ -149,5 +157,12 @@ const host: RCBSHost<Args> = {
 export const initRapidCBS = () => initPanpkaRcbs(wasmUrl, host)
 
 // "compat" keeps the quirks existing bots rely on.
-export const rapidCBSParser = (text: string, arg: CbsParserArg) =>
-  rcbsChatParser<Args>(text, { ...arg, compat: 'compat', cache: { lists: {} } })
+export function rapidCBSParser(text: string, arg: CbsParserArg, scope?: typeof target) {
+  const outer = target
+  target = scope
+  try {
+    return rcbsChatParser<Args>(text, { ...arg, compat: 'compat', cache: { lists: {} } })
+  } finally {
+    target = outer
+  }
+}

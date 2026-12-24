@@ -1,12 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { OpenAIChat } from './index.svelte'
 import { createPromptAssembler } from './promptAssembler'
 import { dropRemovableUntilFits, trimOldestHistory } from './promptBudget'
 import { sumPromptPartTokens } from './promptParts'
 import { relinkPromptSegments, uniquePromptSources, type PromptSource } from './promptSources'
 import { prepareLorebookPrompts, type ActiveLorebook } from './promptLorebooks'
-
-vi.mock('./lorebookPrompt', () => ({ renderLorebookContent: (text: string) => text }))
 
 const message = (content: string, extra: Partial<OpenAIChat> = {}): OpenAIChat => ({
   role: 'user',
@@ -104,7 +102,7 @@ describe('lorebook prompt placement', () => {
         lore('added', { inject: { location: 'main', operation: 'append', param: '', lore: false } } as never),
         lore('X', { inject: { location: 'main', operation: 'replace', param: 'old', lore: false } } as never),
       ],
-      {} as never,
+      text => text,
     )
     expect(prepared.resolvePosition('{{position::outer}} {{position::missing}}')).toBe('outer deep ')
     expect(prepared.injectInto('old text', 'main')).toBe('X text added')
@@ -120,7 +118,7 @@ describe('lorebook prompt placement', () => {
         lore('after', { pos: 'scenario' }),
         lore('deep', { pos: 'depth', depth: 2 }),
       ],
-      {} as never,
+      text => text,
     )
     expect(prepared.beforeDescription.map(chat => chat.content)).toEqual(['before 2', 'before 1'])
     expect(prepared.afterDescription.map(chat => chat.content)).toEqual(['after'])
