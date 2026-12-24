@@ -26,7 +26,7 @@ describe('generation workflow service', () => {
     })
     const abortHypaWorkflowExecution = vi.fn()
     const abortWorkflowWork = vi.fn(async () => {})
-    const materializeCancelledWorkflow = vi.fn(async () => {})
+    const materializePartialWorkflow = vi.fn(async () => {})
     const service = createGenerationWorkflowService({
       finishGenerationWorkflow: vi.fn(),
       cancelGenerationWorkflow: vi.fn(() => ({
@@ -43,7 +43,7 @@ describe('generation workflow service', () => {
       markGenerationJobDone,
       abortHypaWorkflowExecution,
       abortWorkflowWork,
-      materializeCancelledWorkflow,
+      materializePartialWorkflow,
     })
     let terminationSettled = false
     const termination = service.terminateWorkflow('workflow-1', 'cancelled').then(result => {
@@ -66,7 +66,7 @@ describe('generation workflow service', () => {
     expect(markGenerationJobDone).not.toHaveBeenCalledWith(running)
     settleRunning()
     expect((await termination).changed).toBe(true)
-    expect(materializeCancelledWorkflow).toHaveBeenCalledWith('workflow-1')
+    expect(materializePartialWorkflow).toHaveBeenCalledWith('workflow-1')
   })
 
   it('commits the durable chat input and records its canonical etag before generation', async () => {
@@ -105,6 +105,28 @@ describe('generation workflow service', () => {
       status: 'completed',
       metadata: { schemaVersion: 1, etag: 'committed-etag' },
     })
+  })
+
+  it.each([
+    ['cannot be kept', undefined, 1],
+    ['is superseded by a new request', { discardPartial: true }, 0],
+  ])('publishes the canonical chat when the partial reply of a failed workflow %s', async (_, options, attempts) => {
+    const materializePartialWorkflow = vi.fn(async () => {
+      throw new Error('undecodable')
+    })
+    const publishCanonicalWorkflowChat = vi.fn()
+    const service = createGenerationWorkflowService({
+      finishGenerationWorkflow: vi.fn(),
+      cancelGenerationWorkflow: () => ({ changed: true, jobs: [] }),
+      generationRuntimeJobs: new Map(),
+      markGenerationJobDone: vi.fn(),
+      materializePartialWorkflow,
+      publishCanonicalWorkflowChat,
+      logger: { error: vi.fn() },
+    })
+    await service.terminateWorkflow('workflow-1', 'failed', options)
+    expect(materializePartialWorkflow).toHaveBeenCalledTimes(attempts)
+    expect(publishCanonicalWorkflowChat).toHaveBeenCalledExactlyOnceWith('workflow-1')
   })
 
   it('fails the workflow when its input commit conflicts', async () => {

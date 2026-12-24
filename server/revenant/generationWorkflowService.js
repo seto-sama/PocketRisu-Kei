@@ -11,9 +11,12 @@ function createGenerationWorkflowService(options) {
     },
     updateGenerationWorkflowStep = () => false,
     getGenerationWorkflow = workflow => workflow,
-    materializeCancelledWorkflow = async () => {},
+    materializePartialWorkflow = async () => {},
     publishCanonicalWorkflowChat = async () => {},
+    logger = console,
   } = options
+
+  const terminations = new Map()
 
   async function abortJobs(jobs, terminalEvent) {
     const abortWaiters = []
@@ -35,11 +38,22 @@ function createGenerationWorkflowService(options) {
     await Promise.allSettled(abortWaiters)
   }
 
-  async function terminateWorkflow(workflowId, status) {
+  async function materializeFailedWorkflow(workflowId) {
+    try {
+      const result = await materializePartialWorkflow(workflowId)
+      if (result && !result.alreadyMaterialized) return
+    } catch (error) {
+      logger.error(`[Revenant] Failed to keep the partial reply of ${workflowId}:`, error)
+    }
+    // Clients hold their preview until the canonical chat arrives.
+    await publishCanonicalWorkflowChat(workflowId)
+  }
+
+  async function terminate(workflowId, status, { discardPartial = false } = {}) {
     if (status === 'completed') return { changed: finishGenerationWorkflow(workflowId, status), jobs: [] }
     const result = cancelGenerationWorkflow(workflowId, status)
     if (!result.changed) {
-      if (status === 'cancelled') await materializeCancelledWorkflow(workflowId)
+      if (status === 'cancelled') await materializePartialWorkflow(workflowId)
       return result
     }
     await Promise.allSettled([
@@ -61,10 +75,19 @@ function createGenerationWorkflowService(options) {
       abortHypaWorkflowExecution(workflowId),
       abortWorkflowWork(workflowId),
     ])
-    if (status === 'cancelled') {
-      await materializeCancelledWorkflow(workflowId)
-    } else if (status === 'failed') await publishCanonicalWorkflowChat(workflowId)
+    if (discardPartial) await publishCanonicalWorkflowChat(workflowId)
+    else if (status === 'cancelled') await materializePartialWorkflow(workflowId)
+    else await materializeFailedWorkflow(workflowId)
     return result
+  }
+
+  function terminateWorkflow(workflowId, status, options) {
+    let termination = terminations.get(workflowId)
+    if (!termination) {
+      termination = terminate(workflowId, status, options).finally(() => terminations.delete(workflowId))
+      terminations.set(workflowId, termination)
+    }
+    return termination
   }
 
   async function commitInput(workflow, input) {
@@ -98,7 +121,7 @@ function createGenerationWorkflowService(options) {
       throw error
     }
   }
-  return { terminateWorkflow, commitInput }
+  return { terminateWorkflow, pendingTermination: workflowId => terminations.get(workflowId), commitInput }
 }
 
 function createGenerationJobCancellationService(options) {

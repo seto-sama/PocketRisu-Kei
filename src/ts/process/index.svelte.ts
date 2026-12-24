@@ -350,8 +350,8 @@ export async function sendChat(
         }
         if (workflow.status === 'cancelled' || workflow.status === 'failed') {
           updateWaiter.cancel()
-          const failedStep = workflow.steps.find(step => step.status === 'failed')
-          const error = failedStep?.metadata?.error
+          // Steps that merely ended with the workflow carry no error.
+          const error = workflow.steps.find(step => step.status === 'failed' && step.metadata?.error)?.metadata?.error
           if (workflow.status === 'failed' && typeof error === 'string' && !shouldSuppressGenerationErrorModal(error)) {
             throwError(error)
           }
@@ -361,6 +361,12 @@ export async function sendChat(
           finishStreamingDisplay()
           chatProcessState.busy = false
           return false
+        }
+        if (workflow.steps.some(step => step.key === 'model.main' && step.status === 'failed')) {
+          // The request already settled, so nothing will retry it.
+          await finishRevenantWorkflow(workflowId, 'failed')
+          updateWaiter.cancel()
+          continue
         }
         if (workflow.steps.some(step => step.status === 'waiting_client')) {
           await serviceRevenantClientActions(workflow, currentChar, abortSignal)

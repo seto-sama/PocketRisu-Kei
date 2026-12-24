@@ -100,14 +100,18 @@ describe('chat reroll preparation', () => {
     expect(chat.message[1].data).toBe('synced')
   })
 
-  it('retains a pending cancellation and promotes partial output exactly once', () => {
+  it('retains a pending cancellation', () => {
     const { chat, prepared } = startReroll()
-    const cancelled = { abortRequested: true, workflowId: 'workflow' }
-    restoreFailedReroll(chat, prepared, cancelled)
+    restoreFailedReroll(chat, prepared, { abortRequested: true, workflowId: 'workflow' })
     expect(chat.message[1].chatId).toBe(prepared.messageChatId)
+  })
+
+  it.each([true, false])('promotes partial output exactly once (cancelled=%s)', abortRequested => {
+    const { chat, prepared } = startReroll()
+    const stopped = { abortRequested, workflowId: 'workflow' }
     chat.message[1].data = 'partial'
-    restoreFailedReroll(chat, prepared, cancelled)
-    restoreFailedReroll(chat, prepared, cancelled)
+    restoreFailedReroll(chat, prepared, stopped)
+    restoreFailedReroll(chat, prepared, stopped)
     expect(chat.message[1].swipes).toEqual(['old', 'answer', 'partial'])
     expect(chat.message[2].chatId).toBe('comment-1')
   })

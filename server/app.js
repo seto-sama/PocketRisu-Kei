@@ -374,7 +374,7 @@ const generationWorkflowService = createGenerationWorkflowService({
     }),
   updateGenerationWorkflowStep: generationDb.updateGenerationWorkflowStep,
   getGenerationWorkflow,
-  materializeCancelledWorkflow: revenantMaterializer.materializeCancellation,
+  materializePartialWorkflow: revenantMaterializer.materializePartial,
   publishCanonicalWorkflowChat: workflowId => {
     const workflow = getGenerationWorkflow(workflowId)
     if (!workflow) return false
@@ -414,6 +414,7 @@ const revenantPostprocessWorker = createRevenantPostprocessWorker({
   repository: generationDb,
   logger,
   materializeGeneration: revenantMaterializer.materialize,
+  terminateWorkflow: generationWorkflowService.terminateWorkflow,
   onWorkflowUpdated: workflow => {
     broadcastRevenantWorkflowUpdated(workflow)
     webPush.notifyWorkflow(workflow)
@@ -511,6 +512,7 @@ installRevenantGenerationRoutes(app, {
   scheduleImageGenerationWorkflow,
   notifyRevenantWorkflowUpdated: broadcastRevenantWorkflowUpdated,
   terminateGenerationWorkflow: generationWorkflowService.terminateWorkflow,
+  pendingTermination: generationWorkflowService.pendingTermination,
   restoreGenerationInput: canonicalChatService.restoreGenerationInput,
   commitWorkflowInput: generationWorkflowService.commitInput,
   generationRuntimeJobs,

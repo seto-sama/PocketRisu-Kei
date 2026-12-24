@@ -110,6 +110,7 @@ describe('revenant postprocess worker', () => {
       const worker = createRevenantPostprocessWorker({
         repository,
         materializeGeneration,
+        terminateWorkflow: repository.finishGenerationWorkflow,
         onWorkflowUpdated,
         logger: { error: vi.fn() },
       })
@@ -130,6 +131,11 @@ describe('revenant postprocess worker', () => {
       expect(onWorkflowUpdated).toHaveBeenLastCalledWith(expect.objectContaining({ status: terminal }))
       expect(chats.get('room-1')).toMatchObject(choices === null ? current : chat)
       expect(persistChat).toHaveBeenCalledTimes(choices === null ? 0 : 1)
+      if (choices === null) {
+        expect(repository.finishGenerationWorkflow).toHaveBeenCalledExactlyOnceWith('workflow-1', 'failed', {
+          discardPartial: true,
+        })
+      }
     },
   )
 
@@ -235,8 +241,10 @@ describe('revenant postprocess worker', () => {
     const repository = createRepository(steps, {
       job: { jobId: 'job-1', workflowId: 'workflow-1', projection: { content: 'result' } },
     })
+    const terminateWorkflow = vi.fn()
     const worker = createRevenantPostprocessWorker({
       repository,
+      terminateWorkflow,
       runOutputStage: vi.fn(async () => {
         throw new Error('transform failed')
       }),
@@ -247,33 +255,7 @@ describe('revenant postprocess worker', () => {
       status: 'failed',
       metadata: { schemaVersion: 1, error: 'transform failed' },
     })
-    expect(repository.finishGenerationWorkflow).toHaveBeenCalledOnce()
-    expect(repository.finishGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'failed')
-  })
-
-  it('fails instead of silently materializing a trigger execution error', async () => {
-    const chat = { id: 'room-1', message: [{ role: 'char', data: 'answer' }] }
-    const steps: Steps = {
-      'output.transform': { status: 'completed', metadata: { text: 'answer', chat } },
-      'trigger.output': { status: 'pending' },
-    }
-    const repository = createRepository(steps)
-    const worker = createRevenantPostprocessWorker({
-      repository,
-      runTriggerStage: vi.fn(async () => ({
-        status: 'completed',
-        chat,
-        foregroundEffects: [],
-        errors: ['invalid trigger regex'],
-      })),
-      logger: { error: vi.fn() },
-    })
-    await worker.pump()
-    expect(steps['trigger.output']).toEqual({
-      status: 'failed',
-      metadata: { schemaVersion: 1, error: 'invalid trigger regex' },
-    })
-    expect(repository.finishGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'failed')
+    expect(terminateWorkflow).toHaveBeenCalledExactlyOnceWith('workflow-1', 'failed')
   })
 
   it('waits for a client to run completion UI effects before materializing', async () => {

@@ -107,7 +107,8 @@ function installRevenantWorkflowRoutes(app, deps) {
     if (result.busy) {
       const jobs = listGenerationWorkflowJobs(result.workflow.workflowId)
       if (shouldSupersedeFailedActiveWorkflow(result.workflow, jobs)) {
-        await terminateGenerationWorkflow(result.workflow.workflowId, 'failed')
+        // The submitted input was read before the older reply could be added.
+        await terminateGenerationWorkflow(result.workflow.workflowId, 'failed', { discardPartial: true })
         notifyRevenantWorkflowUpdated(getGenerationWorkflow(result.workflow.workflowId))
         acknowledgeTerminalGenerationJobsForRoom(characterId, roomId)
         result = createGenerationWorkflow({

@@ -50,6 +50,7 @@ function installRevenantJobRoutes(app, deps) {
     capacity,
     randomUUID,
     terminateGenerationWorkflow,
+    pendingTermination = () => undefined,
     notifyRevenantWorkflowUpdated = () => {},
     scheduleRevenantPostprocess = () => {},
   } = deps
@@ -386,6 +387,8 @@ function installRevenantJobRoutes(app, deps) {
         res.status(400).send({ error: 'Workflow main generation jobs must be materialized' })
         return
       }
+      // The workflow turns terminal before its reply is saved.
+      await pendingTermination(job.workflowId)?.catch(() => {})
     }
     if (isRevenantJobActive(job.status)) {
       res.status(409).send({ error: 'Generation job is not complete' })

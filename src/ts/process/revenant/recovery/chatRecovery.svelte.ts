@@ -42,6 +42,7 @@ import { serviceRevenantClientActions } from '../workflow/clientActions.svelte'
 import { observeRevenantServerImageActions } from '../workflow/imageWorkflow'
 import { observeRevenantWorkflowRequests } from '../workflow/requestStatus'
 import {
+  FAILED_JOB_RETRY_GRACE_MS,
   clientActionRecoveryMode,
   recoveryStatusAction,
   shouldDiscardTerminalWorkflowJob,
@@ -452,6 +453,17 @@ export async function recoverRevenantGenerationsForChat(
         })
         await consumeRevenantGenerationJob(job.jobId)
         setRevenantGenerationLocallyObserved(job.jobId, false)
+        recovered++
+        continue
+      }
+      if (ownershipWorkflow?.status === 'active' && (job.status === 'failed' || job.status === 'failed_partial')) {
+        // The page that sent the request may still retry it within the same workflow.
+        if (Date.now() - job.completedAt < FAILED_JOB_RETRY_GRACE_MS) {
+          scheduleRecoveryFallback(character, chat, options)
+          break
+        }
+        clearRevenantRecoveryForChat(character, chat, { failed: true })
+        await finishRevenantWorkflow(job.workflowId, 'failed')
         recovered++
         continue
       }

@@ -2,6 +2,7 @@
 import 'core-js/actual/structured-clone'
 import { flushSync } from 'svelte'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { alertState } from '../alert.svelte'
 import { createBlankChar } from '../blankCharacter'
 import { createTestModelPreset, createTestProfileSnapshot } from '../preset/adapter/__testFixtures'
 import { makeTestChat } from '../storage/__testChat'
@@ -12,20 +13,28 @@ import { applyDatabaseDefaults } from '../storage/databaseDefaults'
 import { DBState, selectCharacter } from '../stores.svelte'
 import { previewFormated, sendChat, type OpenAIChat } from './index.svelte'
 import { summarize } from './memory/hypav3'
+import type { requestDataArgument } from './request/request'
 import type { RevenantChatWorkflowContext } from './revenant'
 import type { triggerEffect } from './triggerTypes'
 
-const { encode, begin, request } = vi.hoisted(() => ({
+const { encode, begin, request, getWorkflow, finishWorkflow } = vi.hoisted(() => ({
+  getWorkflow: vi.fn(),
+  finishWorkflow: vi.fn(async (_id: string, _status: string) => {}),
   encode: vi.fn(async (text: string, _tokenizer: string) => new Uint32Array(text.length)),
-  begin: vi.fn(async (_arg: { context: RevenantChatWorkflowContext }) => {
+  begin: vi.fn(async (_arg: { context: RevenantChatWorkflowContext }): Promise<unknown> => {
     throw new Error('stop before the request')
   }),
-  request: vi.fn(async (_arg: { formated: OpenAIChat[] }) => ({ type: 'success', result: 'summary' })),
+  request: vi.fn(async (_arg: Partial<requestDataArgument> & { formated: OpenAIChat[] }) => ({
+    type: 'success',
+    result: 'summary',
+  })),
 }))
 vi.mock('../tokenizerCore', () => ({ createTokenEncoder: () => encode }))
 vi.mock('./revenant/workflow', async importOriginal => ({
   ...(await importOriginal<typeof import('./revenant/workflow')>()),
   beginRevenantWorkflow: begin,
+  getRevenantWorkflow: getWorkflow,
+  finishRevenantWorkflow: finishWorkflow,
 }))
 vi.mock('../storage/chatStorage', async importOriginal => ({
   ...(await importOriginal<typeof import('../storage/chatStorage')>()),
@@ -246,4 +255,38 @@ it('summarizes with the sending persona and variables', async () => {
   chat.scriptstate = { $mood: 'calm' }
   await summarize([{ role: 'user', content: 'text' }], false, { target: { character: alpha, chat } })
   expect(request.mock.lastCall![0].formated).toMatchObject([{ role: 'system', content: 'Ann alpha calm' }])
+})
+
+function respondThroughWorkflow() {
+  vi.stubGlobal('fetch', async () => Response.json({}, { status: 404 }))
+  onTestFinished(() => void vi.unstubAllGlobals())
+  begin.mockResolvedValueOnce({ workflowId: 'workflow', steps: [] })
+  request.mockImplementationOnce(async arg => {
+    arg.onRevenantJobCreated('job', 1)
+    return { type: 'success', result: 'reply' }
+  })
+}
+
+it('ends the workflow when the server cannot decode a reply the request already returned', async () => {
+  respondThroughWorkflow()
+  getWorkflow.mockImplementation(async () => ({
+    status: finishWorkflow.mock.calls.length ? 'failed' : 'active',
+    steps: [{ key: 'model.main', status: 'failed', metadata: { error: 'undecodable' } }],
+  }))
+  expect(await sendChat(-1, { generationTarget })).toBe(false)
+  expect(finishWorkflow).toHaveBeenCalledExactlyOnceWith('workflow', 'failed')
+  expect(alertState.current).toMatchObject({ type: 'error', msg: 'undecodable' })
+})
+
+it('shows the error of the step that failed the workflow', async () => {
+  respondThroughWorkflow()
+  getWorkflow.mockResolvedValue({
+    status: 'failed',
+    steps: [
+      { key: 'model.main', status: 'failed' },
+      { key: 'trigger.output', status: 'failed', metadata: { error: 'trigger exploded' } },
+    ],
+  })
+  expect(await sendChat(-1, { generationTarget })).toBe(false)
+  expect(alertState.current).toMatchObject({ type: 'error', msg: 'trigger exploded' })
 })

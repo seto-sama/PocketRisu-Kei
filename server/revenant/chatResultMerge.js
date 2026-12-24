@@ -13,12 +13,19 @@ class ChatResultMergeConflict extends Error {
   }
 }
 
-function mergeScriptState(base, result, current, responses) {
+function mergeScriptState(base, result, current, { responses, keepCurrent } = {}) {
   const changes = createDelta(base || {}, result || {})
   try {
     return applyDelta(current || {}, changes)
   } catch (error) {
     if (!(error instanceof DeltaConflictError)) throw error
+    if (keepCurrent) {
+      const conflicting = new Set(error.conflicts.map(({ change }) => change))
+      return applyDelta(
+        current || {},
+        changes.filter(change => !conflicting.has(change)),
+      )
+    }
     const conflicts = error.conflicts.map(({ change, current }) => ({
       path: ['scriptstate', ...change.path],
       base: change.before.value,
@@ -96,7 +103,7 @@ function setResultField(target, source, key) {
 }
 
 // Unchanged messages stay owned by concurrent editors; only edits to the same message/field conflict.
-function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation, responses) {
+function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation, conflictOptions) {
   if (!baseChat?.id || baseChat.id !== resultChat?.id || baseChat.id !== currentChat?.id) {
     throw new ChatResultMergeConflict(['/id'])
   }
@@ -116,7 +123,7 @@ function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation,
         value => value === undefined || (value !== null && typeof value === 'object' && !Array.isArray(value)),
       )
     ) {
-      const state = mergeScriptState(before, after, current, responses)
+      const state = mergeScriptState(before, after, current, conflictOptions)
       if (after === undefined && Object.keys(state).length === 0) delete merged[key]
       else merged[key] = state
       continue

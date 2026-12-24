@@ -132,13 +132,11 @@ function createCanonicalChatService(options) {
       }
       let candidate
       try {
-        candidate = mergeGenerationChatResult(
-          baseChat,
-          chat,
-          current.chat,
-          workflow.context?.postprocess,
-          workflow.steps?.find(step => step.key === 'message.materialize')?.metadata?.responses,
-        )
+        candidate = mergeGenerationChatResult(baseChat, chat, current.chat, workflow.context?.postprocess, {
+          responses: workflow.steps?.find(step => step.key === 'message.materialize')?.metadata?.responses,
+          // Nobody can answer a conflict of a workflow that already ended.
+          keepCurrent: ['cancelled', 'failed'].includes(workflow.status),
+        })
       } catch (error) {
         throw new CanonicalChatCommitError(
           409,

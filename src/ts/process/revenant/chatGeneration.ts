@@ -100,7 +100,7 @@ export function restoreFailedReroll(
   const target = chat.message[rerollSnapshot.targetIndex]
   // A canonical refresh may already have replaced this preview.
   if (target?.chatId !== messageChatId) return
-  if (abortRequested && target.data?.trim()) {
+  if (target.data?.trim()) {
     applyCancelledGenerationProjection(chat, {
       messageChatId,
       content: target.data,

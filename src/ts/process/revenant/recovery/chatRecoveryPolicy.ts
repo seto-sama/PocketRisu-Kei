@@ -7,6 +7,9 @@ export const MAIN_JOB_REGISTRATION_GRACE_MS = 5000
 export function shouldWaitForMainJobRegistration(workflowCreatedAt: number, now = Date.now()): boolean {
   return now - workflowCreatedAt < MAIN_JOB_REGISTRATION_GRACE_MS
 }
+
+/** Longer than the longest backoff delay. */
+export const FAILED_JOB_RETRY_GRACE_MS = 15_000
 export type ClientActionRecoveryMode = 'none' | 'blocking' | 'background'
 
 export function clientActionRecoveryMode(
