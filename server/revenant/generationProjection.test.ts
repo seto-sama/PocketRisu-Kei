@@ -54,6 +54,45 @@ describe('generation normalized projection', () => {
     expect(rebuilt?.projection.content).toBe('<Thoughts>\nplan\n</Thoughts>\n\nsummary')
   })
 
+  const reply = 'Hello'
+  const openAiChunk = { choices: [{ delta: { content: reply } }] }
+  const geminiBody = { candidates: [{ content: { parts: [{ text: reply }] }, finishReason: 'STOP' }] }
+  it.each([
+    ['google-gemini', false, ': waiting\n\n', [geminiBody]],
+    ['google-gemini', true, '', geminiBody],
+    ['openai-compatible', false, '', [openAiChunk]],
+    ['openai-compatible', true, '', { choices: [{ message: { content: reply } }] }],
+    [
+      'openai-compatible',
+      true,
+      '',
+      [
+        { type: 'message_start', message: { usage: {} } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } },
+      ],
+    ],
+    ['openai-compatible', false, '', { type: 'message', content: [{ type: 'text', text: reply }] }],
+    ['openai-compatible', true, '', [{ type: 'response.output_text.delta', delta: reply }]],
+  ])('decodes the actual response when guessed as %s (streaming=%s)', async (adapterKind, stream, prefix, body) => {
+    const journal = Array.isArray(body)
+      ? prefix + body.map(event => `event: ${event.type ?? 'message'}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+      : JSON.stringify(body, null, 2)
+    const rebuilt = await projectGenerationJournal(
+      { responseStatus: 200, responseDecoder: { adapterKind, stream, inferred: true } },
+      Buffer.from(journal),
+    )
+    expect(rebuilt?.projection.content).toBe(reply)
+  })
+
+  it.each([true, false])('rejects a guessed response that no decoder understands (streaming=%s)', async stream => {
+    await expect(
+      projectGenerationJournal(
+        { responseStatus: 200, responseDecoder: { adapterKind: 'openai-compatible', stream, inferred: true } },
+        Buffer.from('<html></html>'),
+      ),
+    ).rejects.toThrow()
+  })
+
   it.each([false, true])('waits for processed provider output on a tool-call turn (streaming=%s)', async streaming => {
     const turn = {
       choices: [
@@ -140,10 +179,13 @@ describe('generation normalized projection', () => {
     ).rejects.toThrow('HTTP 429')
   })
 
-  it('writes decoded events while provider bytes are still arriving', async () => {
+  it.each([
+    openAi(true),
+    { responseStatus: 200, responseDecoder: { adapterKind: 'google-gemini', stream: false, inferred: true } },
+  ])('writes decoded events while provider bytes are still arriving', async job => {
     const writer = new PassThrough()
     const journal = openGenerationEventJournal(
-      { ...openAi(true), jobId: 'job-1', workflowId: 'workflow-1' },
+      { ...job, jobId: 'job-1', workflowId: 'workflow-1' },
       { journalStore: { openWriter: () => writer }, onWritten: () => {} },
     )
     const first = Buffer.from('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n')

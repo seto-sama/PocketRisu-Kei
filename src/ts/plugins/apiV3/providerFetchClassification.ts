@@ -150,6 +150,7 @@ export function classifyPluginProviderFetch(
     responseDecoder: {
       adapterKind: inferAdapterKind(hostname, pathname, body, headers),
       stream,
+      inferred: true,
     },
   }
 }

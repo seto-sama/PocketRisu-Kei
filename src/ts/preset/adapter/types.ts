@@ -21,6 +21,8 @@ export interface AdapterRequestContext {
 export interface AdapterResponseDecoder {
   adapterKind: 'openai-compatible' | 'openai-responses' | 'anthropic-messages' | 'google-gemini' | 'amazon-bedrock'
   stream: boolean
+  /** Guessed from a plugin request; a proxy can hide the provider, so the response decides. */
+  inferred?: boolean
   reasoning?: { includeNative: boolean; thinkTagFallback: boolean }
   imageGeneration?: boolean
   batchCustomId?: string
