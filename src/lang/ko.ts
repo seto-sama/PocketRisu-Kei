@@ -2468,6 +2468,8 @@ export const languageKorean = {
   sidebarMenuShowIcon: '아이콘 표시',
   showRequestStatus: '요청 상태 표시',
   requestStatus: {
+    fold: '접기',
+    unfold: '요청 상태 펼치기',
     cancelRequest: '요청 취소',
     connecting: '요청 중…',
     thinking: '사고 중…',

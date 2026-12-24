@@ -10,6 +10,7 @@
   theme={DBState.db.colorScheme?.type ?? 'dark'}
   class="risu-toaster"
   {position}
+  swipeDirections={['top', 'right']}
   richColors
   duration={3500}
   visibleToasts={8}

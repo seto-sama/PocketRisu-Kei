@@ -617,6 +617,10 @@ body {
   font-size: 0.875rem;
 }
 
+.risu-request-toast:is([data-mounted='false'], [data-removed='true'][data-swipe-out='false']) {
+  --y: translateX(110%) !important;
+}
+
 .risu-toast-title {
   font-weight: 500;
 }

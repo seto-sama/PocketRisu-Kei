@@ -2513,6 +2513,8 @@ export const languageEnglish = {
   sidebarMenuShowIcon: 'Show icon',
   showRequestStatus: 'Show request status',
   requestStatus: {
+    fold: 'Fold to edge',
+    unfold: 'Unfold request status',
     cancelRequest: 'Cancel request',
     connecting: 'Connecting…',
     thinking: 'Thinking…',
