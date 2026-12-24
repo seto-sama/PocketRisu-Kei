@@ -1,11 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
-
-// Mock stores to prevent the top-level moduleUpdate effect from accessing the DB during import.
-vi.mock('src/ts/stores.svelte', () => ({
-  DBState: { db: { characters: [], enabledModules: [], modules: [] } },
-  selIdState: { selId: 0 },
-}))
-
+import { describe, expect, it } from 'vitest'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { createBlankChar } from './blankCharacter'
 
@@ -42,7 +35,9 @@ function makeChar() {
 describe('interchangeability: character <-> module round-trip', () => {
   it('encodes character fields into a module', () => {
     const c = makeChar()
+    const source = structuredClone(c)
     const m = convertCharacterToModule(c)
+    expect(c).toEqual(source)
     expect(m.name).toBe('Tester')
     expect(m.description).toBe('note text')
     expect(m.regex).toEqual(c.customscript)
@@ -59,7 +54,10 @@ describe('interchangeability: character <-> module round-trip', () => {
 
   it('round-trips key fields losslessly (char -> module -> char)', () => {
     const c = makeChar()
-    const back = convertModuleToCharacter(convertCharacterToModule(c))
+    const module = convertCharacterToModule(c)
+    const source = structuredClone(module)
+    const back = convertModuleToCharacter(module)
+    expect(module).toEqual(source)
     expect(back.name).toBe(c.name)
     expect(back.desc).toBe(c.desc)
     expect(back.firstMessage).toBe(c.firstMessage)

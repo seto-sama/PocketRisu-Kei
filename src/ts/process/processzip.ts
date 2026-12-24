@@ -88,8 +88,7 @@ export class CharXImporter {
           : undefined
       if (validDeclaredSize !== undefined && validDeclaredSize > maxCardAssetBytes) continue
       const entrySizeLimit = validDeclaredSize ?? maxCardAssetBytes
-      const isAsset =
-        entry.filename !== 'card.json' && entry.filename !== 'module.risum' && !entry.filename.endsWith('.json')
+      const isAsset = entry.filename !== 'card.json' && entry.filename !== 'module.risum'
       if (isAsset && !this.saveAssets) continue
       const fixedBuffer = validDeclaredSize === undefined ? undefined : new Uint8Array(validDeclaredSize)
       const appendableBuffer = new AppendableBuffer()
@@ -121,7 +120,7 @@ export class CharXImporter {
         this.cardData = new TextDecoder().decode(entryData)
       } else if (entry.filename === 'module.risum') {
         this.moduleData = entryData
-      } else if (isAsset) {
+      } else {
         this.assets[entry.filename] = await batch.add(entryData)
         if (this.alertInfo) alertWait(`Loading... (Assets ${++loaded})`)
       }

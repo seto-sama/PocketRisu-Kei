@@ -1196,41 +1196,27 @@ export async function exportModule(module: RisuModule) {
 export async function importModule(input?: { name: string; data: Uint8Array | File }): Promise<boolean> {
   const f = input ?? (await selectFileByDom(['*']))[0]
   if (!f) return false
-  const fileData = 'data' in f ? f.data : f
-  const fileName = f.name.toLowerCase()
-  const db = getDatabase()
-  if (fileName.endsWith('.charx')) {
-    try {
-      const char = await importCharacterProcess({ name: f.name, data: fileData, returnCharacter: true })
+  const data = 'data' in f ? f.data : f
+  const isCharX = /\.charx$/i.test(f.name)
+  if (!isCharX && !/\.risum$/i.test(f.name)) return rejectUnsupportedImport()
+  try {
+    let module: RisuModule | null
+    if (isCharX) {
+      const char = await importCharacterProcess({ name: f.name, data, returnCharacter: true })
       if (char === null) return false
-      if (!char || typeof char === 'number') {
-        alertError(language.errors.noData)
-        return false
-      }
-      const module = convertCharacterToModule(char)
-      db.modules.push(normalizePresetTagFields(module))
-      notifySuccess(language.successImport)
-      return true
-    } catch (error) {
-      console.error(error)
-      alertError(language.errors.noData)
-      return false
-    }
-  }
-  if (fileName.endsWith('.risum')) {
-    try {
-      const bytes = fileData instanceof Uint8Array ? fileData : new Uint8Array(await fileData.arrayBuffer())
-      const module = await readModule(bytes, prepareImportedModule)
+      if (!char || typeof char === 'number') throw new Error('No character data in the module file')
+      module = normalizePresetTagFields(convertCharacterToModule(char))
+    } else {
+      const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
+      module = await readModule(bytes, prepareImportedModule)
       if (!module) return false
-      db.modules.push(module)
-      notifySuccess(language.successImport)
-      return true
-    } catch (error) {
-      console.error(error)
-      alertError(language.errors.noData)
-      return false
     }
+    getDatabase().modules.push(module)
+    notifySuccess(language.successImport)
+    return true
+  } catch (error) {
+    console.error(error)
+    alertError(language.errors.noData)
+    return false
   }
-  alertError(language.unsupportedFileType)
-  return false
 }

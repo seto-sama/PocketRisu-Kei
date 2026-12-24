@@ -296,7 +296,7 @@ function pushTurn(session: Session, question: string, attachments: PendingAttach
     },
     { role: 'assistant', sent: '', shown: '', reads: [], proposals: [], images: [], actions: [] },
   )
-  return session.turns[session.turns.length - 1]
+  return session.turns.at(-1)
 }
 
 // What this request carries of the conversation: recent turns, and the summary of those before them.
@@ -545,7 +545,7 @@ async function runImage(image: ImageRequest) {
       const style = loadImageStylePresets(db).find(
         preset => preset.moduleId === moduleId && preset.lorebookIndex === lorebookIndex && preset.name === name,
       )
-      if (!style) throw new Error(language.assistant.styleMissing(image.style.name))
+      if (!style) throw new Error(language.assistant.styleMissing(name))
       // Picked as in the image dialog, so its bound generation preset applies too.
       db.imageStylePresetId = style.id
       applyImageStylePresetBinding(db, style.content)

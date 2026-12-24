@@ -165,7 +165,7 @@
       alertRequestData({ genInfo: generationInfo, idx: start, initialTab: requestDiagnosticsTabs[action] })
     }
   }
-  const canSend = $derived(ready && !assistantState.loading && !assistantState.streaming && !!draft.question.trim())
+  const canSend = $derived(ready && !busy && !!draft.question.trim())
 
   $effect(() => {
     if (overlayState.assistantOpen) void refreshStatus()
