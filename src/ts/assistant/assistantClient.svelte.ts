@@ -1,3 +1,4 @@
+import { getFileType } from '../../../shared/fileTypes.mjs'
 import { language } from 'src/lang'
 import { getCBSDefinitions } from '../cbs'
 import {
@@ -659,7 +660,8 @@ export const MAX_QUESTION_CHARS = 300_000
 // Text files go into the question as written, like pasted text; images are resized for the request.
 export async function readAttachment(file: File): Promise<PendingAttachment> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  if (file.type.startsWith('image/')) {
+  // Server Drive files carry no image MIME type, so their name decides.
+  if (file.type.startsWith('image/') || getFileType(file.name) === 'image') {
     const { encodeImage, dataUrl } = await import('./assetImage')
     return {
       name: file.name,

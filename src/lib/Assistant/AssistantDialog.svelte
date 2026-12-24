@@ -33,6 +33,7 @@
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
+  import { selectFileByDom } from 'src/ts/util'
   import Alert from '../UI/components/Alert.svelte'
   import Button from '../UI/components/Button.svelte'
   import ChoiceGroup from '../UI/components/ChoiceGroup.svelte'
@@ -224,7 +225,6 @@
     },
   })
 
-  let fileInput = $state<HTMLInputElement>()
   async function attach(files: Iterable<File>) {
     const target = attachments
     for (const file of files) {
@@ -585,19 +585,10 @@
               icon={PaperclipIcon}
               title={language.assistant.attach}
               disabled={attachments.length >= MAX_ATTACHMENTS}
-              onclick={() => fileInput?.click()}
+              data-file-picker
+              onclick={async () => attach(await selectFileByDom(['*'], 'multiple'))}
             />
           </div>
-          <input
-            bind:this={fileInput}
-            type="file"
-            multiple
-            class="hidden"
-            onchange={event => {
-              void attach(event.currentTarget.files ?? [])
-              event.currentTarget.value = ''
-            }}
-          />
           <textarea
             bind:this={input}
             bind:value={draft.question}

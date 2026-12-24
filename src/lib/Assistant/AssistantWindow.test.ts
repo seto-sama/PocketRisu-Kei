@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { tick } from 'svelte'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { language } from 'src/lang'
 import { alertState } from 'src/ts/alert.svelte'
 import type { ModelPreset } from 'src/ts/preset/types'
@@ -15,6 +15,7 @@ import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
 import * as memory from 'src/ts/process/memory/hypav3'
+import { installFilePickerContextMenu, serverDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
 import HypaV3Modal from '../Others/HypaV3Modal.svelte'
 import AssistantDialog from './AssistantDialog.svelte'
 
@@ -31,7 +32,10 @@ vi.mock('src/ts/storage/client', () => ({
   },
 }))
 
+vi.mock('src/ts/assistant/assetImage', () => ({ encodeImage: vi.fn(), dataUrl: () => 'data:sample' }))
+
 beforeEach(async () => {
+  assistantState.error = ''
   DBState.db = { characters: [createBlankChar()] } as typeof DBState.db
   selectCharacter(0)
   await openCharacter(DBState.db.characters[0].chaId)
@@ -232,6 +236,19 @@ async function openWithDraft() {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return target
 }
+
+it('attaches files from Server Drive on right-click', async () => {
+  onTestFinished(installFilePickerContextMenu())
+  const target = await openDialog()
+  const pick = (...files: [content: string, name: string][]) => {
+    button(language.assistant.attach).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const type = 'application/octet-stream'
+    serverDriveFileRequest.current.finish(files.map(([content, name]) => new File([content], name, { type })))
+  }
+  pick(['sample', 'note.txt'], ['\0', 'picture.png'])
+  await expect.poll(() => target.querySelector('img')?.src).toBe('data:sample')
+  expect(target.textContent).toContain('note.txt')
+})
 
 it('keeps the API draft and conversation separate when switching to ChatGPT and signing out', async () => {
   const target = await openWithDraft()
