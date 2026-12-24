@@ -23,6 +23,7 @@ import {
   type CbsParserArg,
   type CbsParserEnv,
 } from './cbsCore'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { getChatPage } from '../storage/chatSelection.svelte'
 
 const matcherMap = new Map<string, RegisterCallback>()
@@ -91,41 +92,53 @@ const keiCommand = /\{\{\s*(?:risu|codeblock|char[\s_-]*display[\s_-]*asset)\s*[
 
 function canUseRapidCBS(da: string, arg: CbsParserArg) {
   const { db } = DBState
-  if (!rapidCBSParser || !db.useRapidCBS || !db.characters[selIdState.selId]) return false
+  if (!rapidCBSParser || !db.useRapidCBS) return false
   // Editor previews supply their own variables.
   if (arg.variableOverrides || arg.functions || arg.var || arg.db) return false
   return !!da && hasCbsSyntax(da) && !keiCommand.test(da)
 }
 
 export function risuChatParser(da: string, arg: CbsParserArg = {}): string {
-  return canUseRapidCBS(da, arg) ? rapidCBSParser!(da, arg) : parseCbs(da, arg, browserCbsEnv)
+  return DBState.db.characters[selIdState.selId] && canUseRapidCBS(da, arg)
+    ? rapidCBSParser!(da, arg)
+    : parseCbs(da, arg, browserCbsEnv)
 }
 
-function isOpenChat(character: character, chat: Chat) {
+export function isOpenChat(character: character, chat: Chat) {
   const open = DBState.db.characters[selIdState.selId]
   return !!open && open.chaId === character.chaId && open.chats[getChatPage(open)] === chat
 }
 
-/** CBS for `chat`, checked on every call: a Lua run or server action can outlive a room switch. */
-export function chatCbsParser(character: character, chat: Chat | undefined) {
-  if (!chat) return risuChatParser
+// Checks the open chat on every call because a run can outlive a room switch.
+export function chatCbsParser(character: character | undefined, source: Chat | undefined | (() => Chat | undefined)) {
+  let scopedChat: Chat | undefined
+  let scoped: typeof risuChatParser | undefined
+  return (text: string, arg: CbsParserArg = {}) => {
+    const chat = typeof source === 'function' ? source() : source
+    if (!character || !chat || isOpenChat(character, chat)) return risuChatParser(text, arg)
+    if (canUseRapidCBS(text, arg)) return rapidCBSParser!(text, arg, { character, chat })
+    if (chat !== scopedChat) {
+      scopedChat = chat
+      scoped = createChatScopedCbs(getChatDatabase(chat), character, chat, () => chatMatcherDeps(character, chat))
+    }
+    return scoped!(text, arg)
+  }
+}
+
+function chatMatcherDeps(character: character, chat: Chat): ReturnType<typeof browserMatcherDeps> {
   const getChatVar = (key: string) => getChatVarOf(chat, key, character.defaultVariables)
-  const deps = () => ({
+  const getGlobal = (key: string) => getGlobalChatVar(key, '', chat)
+  return {
     ...browserMatcherDeps(),
     getUserName: () => getUserName(chat),
     getPersonaPrompt: () => getPersonaPrompt(chat),
     getChatVar,
     setChatVar: (key: string, value: string) => void setChatVarOf(chat, key, value),
-    calcString: (text: string) => calculateExpression(text, { chat: getChatVar, global: getGlobalChatVar }),
+    getGlobalChatVar: getGlobal,
+    calcString: (text: string) => calculateExpression(text, { chat: getChatVar, global: getGlobal }),
     getModules: () => getModules(character, chat),
     getModuleLorebooks: () => getModuleLorebooks(character, chat),
     getGenerationModelString: () => getGenerationModelPreset('model', chat)?.name ?? '',
     getGenerationModelMetadata: (mode?: GenerationModelMode) => getGenerationModelMetadata(mode, chat),
-  })
-  let scoped: typeof risuChatParser | undefined
-  return (text: string, arg?: CbsParserArg) => {
-    if (isOpenChat(character, chat)) return risuChatParser(text, arg)
-    scoped ??= createChatScopedCbs(DBState.db, character, chat, deps)
-    return scoped(text, arg)
   }
 }

@@ -1,12 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import type { Chat, character } from '../storage/database.svelte'
 import type { triggerEffectV2, triggerscript } from './triggerTypes'
-import { triggerRuntime } from '../stores.svelte'
-
-const state = vi.hoisted(() => ({
-  db: { characters: [] as character[] } as Record<string, unknown> & { characters: character[] },
-}))
-vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.db }))
+import { runTrigger } from './triggers'
+import { DBState, triggerRuntime } from '../stores.svelte'
 
 function setup(type: triggerscript['type'], effect: triggerEffectV2[]) {
   const chat = { id: 'room', message: [], scriptstate: {} } as unknown as Chat
@@ -16,7 +12,7 @@ function setup(type: triggerscript['type'], effect: triggerEffectV2[]) {
     defaultVariables: '',
     triggerscript: [{ comment: '', type, conditions: [], effect }],
   } as unknown as character
-  state.db = { characters: [character], templateDefaultVariables: '', globalChatVariables: {} }
+  DBState.db = { characters: [character], templateDefaultVariables: '', globalChatVariables: {} } as never
   return { chat, character }
 }
 
@@ -40,7 +36,7 @@ it('edits request prompts and rejects unknown roles', async () => {
     { type: 'v2GetRequestStateLength', outputVar: 'count', indent: 0 },
   ])
   const tempVars: Record<string, string> = {}
-  const result = await runTriggerFor(character, 'request', {
+  const result = await runTrigger(character, 'request', {
     chat,
     displayMode: true,
     tempVars,
@@ -72,7 +68,7 @@ it('keeps assignments to an outer local variable out of chat state', async () =>
     { type: 'v2EndIndent', indent: 1 },
     { type: 'v2SetVar', var: 'saved', value: 'sum', valueType: 'var', operator: '=', indent: 0 },
   ])
-  await runTriggerFor(character, 'output', { chat })
+  await runTrigger(character, 'output', { chat })
   expect(chat.scriptstate).toEqual({ $saved: '3' })
 })
 
@@ -82,12 +78,7 @@ it('restores the trigger id when a display-only effect aborts an ordinary run', 
     { type: 'v2SetVar', var: 'after', value: 'yes', valueType: 'value', operator: '=', indent: 0 },
   ])
   triggerRuntime.currentTriggerId = 'outer'
-  await expect(runTriggerFor(character, 'output', { chat, triggerId: 'inner' })).resolves.toBeUndefined()
+  await expect(runTrigger(character, 'output', { chat, triggerId: 'inner' })).resolves.toBeUndefined()
   expect(triggerRuntime.currentTriggerId).toBe('outer')
   expect(chat.scriptstate).toEqual({})
 })
-
-async function runTriggerFor(...args: Parameters<typeof import('./triggers').runTrigger>) {
-  const { runTrigger } = await import('./triggers')
-  return runTrigger(...args)
-}

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { Database } from '../storage/database.svelte'
 import { DBState, selectCharacter } from '../stores.svelte'
-import { loadRapidCBS, risuChatParser } from './cbsParser'
+import { chatCbsParser, loadRapidCBS, risuChatParser } from './cbsParser'
 import { rapidCBSParser } from './rcbs'
 
 vi.mock('./rcbs', { spy: true })
@@ -26,6 +26,7 @@ const createDatabase = () => ({
       chats: [
         {
           id: 'chat',
+          modules: ['m'],
           bindedPersona: 'p',
           fmIndex: -1,
           note: '',
@@ -38,6 +39,7 @@ const createDatabase = () => ({
         },
       ],
     },
+    { name: 'Open', chaId: 'open', chats: [{ id: 'open', message: [] }] },
   ],
   username: 'User',
   personas: [{ id: 'p', name: 'Local', personaPrompt: 'bound {{char}}' }],
@@ -49,21 +51,24 @@ const createDatabase = () => ({
   modules: [
     { id: 'm', name: 'Module', namespace: 'ns', assets: [['icon', 'path', 'png']], lorebook: [{ key: 'mod' }] },
   ],
-  enabledModules: ['m'],
+  enabledModules: [],
   maxContext: 4000,
   language: 'en',
 })
 
-function render(text: string, useRapidCBS: boolean) {
+function render(text: string, useRapidCBS: boolean, openChat: 'target' | 'other' | 'none' = 'target') {
   DBState.db = { ...createDatabase(), useRapidCBS } as unknown as Database
-  const output = risuChatParser(text, { chatID: 1, runVar: true })
-  return { output, variables: { ...DBState.db.characters[0].chats[0].scriptstate } }
+  const [target, open] = DBState.db.characters
+  selectCharacter({ target: 0, other: 1, none: -1 }[openChat])
+  const parse = openChat === 'other' ? chatCbsParser(target, target.chats[0]) : risuChatParser
+  const output = parse(text, { chatID: 1, runVar: true })
+  expect(open.chats[0].scriptstate).toBeUndefined()
+  return { output, variables: { ...target.chats[0].scriptstate } }
 }
 
 beforeAll(loadRapidCBS)
 beforeEach(() => {
   vi.mocked(rapidCBSParser).mockClear()
-  selectCharacter(0)
 })
 
 test('uses upstream defaults for unset variables only with RapidCBS', () => {
@@ -72,6 +77,7 @@ test('uses upstream defaults for unset variables only with RapidCBS', () => {
   expect(rapidCBSParser).not.toHaveBeenCalled()
   expect(render(text, true).output).toBe('null|null||')
   expect(rapidCBSParser).toHaveBeenCalledOnce()
+  expect(render(text, true, 'other').output).toBe('null|null||')
 })
 
 test.each([
@@ -85,7 +91,9 @@ test.each([
 ])('matches the built-in parser for %s', text => {
   const expected = render(text, false)
   expect(render(text, true)).toEqual(expected)
-  expect(rapidCBSParser).toHaveBeenCalled()
+  expect(render(text, false, 'other')).toEqual(expected)
+  expect(render(text, true, 'other')).toEqual(expected)
+  expect(rapidCBSParser).toHaveBeenCalledTimes(2)
 })
 
 test('leaves Kei-only commands to the built-in parser', () => {
@@ -95,7 +103,6 @@ test('leaves Kei-only commands to the built-in parser', () => {
 })
 
 test('keeps rendering without a selected character', () => {
-  selectCharacter(-1)
-  expect(render('{{setvar::hp::1}}{{user}}', true).output).toBe('{{setvar::hp::1}}User')
+  expect(render('{{setvar::hp::1}}{{user}}', true, 'none').output).toBe('{{setvar::hp::1}}User')
   expect(rapidCBSParser).not.toHaveBeenCalled()
 })
