@@ -20,7 +20,6 @@ import {
 import { backupActions, backupScheduleItems } from './backupSettingsData'
 import { lastBackupSettings } from '../drive/backupSettings'
 import {
-  commandPaletteItems,
   displayOtherChatItems,
   displayOtherHomeItems,
   displayOtherQuoteItems,
@@ -255,7 +254,6 @@ export const settingsPages = {
           { title: () => language.sectionHomeList, items: displayOtherHomeItems },
           { title: () => language.sectionChatView, items: displayOtherChatItems },
           { title: () => language.sectionQuotes, items: displayOtherQuoteItems },
-          { title: () => language.hotkeyDesc.quickMenu, items: commandPaletteItems },
         ],
       },
       {

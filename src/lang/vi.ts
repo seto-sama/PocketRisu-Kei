@@ -755,7 +755,7 @@ export const languageVietnamese = {
     toggleCSS: 'Bật/Tắt CSS',
     prevChar: 'Nhân vật trước',
     nextChar: 'Nhân vật tiếp theo',
-    quickMenu: 'Menu nhanh',
+    quickMenu: 'Bảng lệnh',
     quickSettings: 'Cài đặt nhanh',
     toggleLog: 'Nhật ký yêu cầu',
     previewRequest: 'Xem trước yêu cầu',

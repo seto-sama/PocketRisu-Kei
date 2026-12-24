@@ -137,22 +137,18 @@
     }
   }
 
-  const chatList = $derived(
-    menuCommand('chatList', language.chatList, DatabaseIcon, () => (overlayState.chatListOpen = true)),
-  )
+  const chatList = $derived(menuCommand('chatList', DatabaseIcon, () => (overlayState.chatListOpen = true)))
   const stopSpeech = $derived(
-    DBState.db.ttsEnabled && currentCharacter?.ttsPresetId
-      ? menuCommand('stopTTS', language.ttsStop, MicOffIcon, stopTTS)
-      : null,
+    DBState.db.ttsEnabled && currentCharacter.ttsPresetId ? menuCommand('stopTTS', MicOffIcon, stopTTS) : null,
   )
   const tools = $derived(
     [
-      menuCommand('postFile', language.postFile, ImagePlusIcon, () => attachFiles(messageInput), true),
+      menuCommand('postFile', ImagePlusIcon, () => attachFiles(messageInput), true),
       currentCharacter.type === 'character' &&
-        menuCommand('imageGeneration', language.imageGeneration, WandSparklesIcon, () => (imageGenerationOpen = true)),
-      menuCommand('translator', language.translator, LanguagesIcon, () => (translationOpen = true)),
-      menuCommand('modules', language.module.plural, PackageIcon, () => (overlayState.moduleListOpen = true)),
-      onOnboarding && menuCommand('onboarding', language.onboarding, CompassIcon, onOnboarding),
+        menuCommand('imageGeneration', WandSparklesIcon, () => (imageGenerationOpen = true)),
+      menuCommand('translator', LanguagesIcon, () => (translationOpen = true)),
+      menuCommand('modules', PackageIcon, () => (overlayState.moduleListOpen = true)),
+      onOnboarding && menuCommand('onboarding', CompassIcon, onOnboarding),
     ].filter(Boolean),
   )
   $effect(() => {

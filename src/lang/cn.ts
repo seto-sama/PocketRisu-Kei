@@ -708,7 +708,7 @@ export const languageChinese = {
     toggleCSS: '切换 CSS',
     prevChar: '上一个角色',
     nextChar: '下一个角色',
-    quickMenu: '快速菜单',
+    quickMenu: '命令面板',
     quickSettings: '快速设置',
     toggleLog: '请求日志',
     previewRequest: '预览请求',

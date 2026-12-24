@@ -805,7 +805,7 @@ export const languageSpanish = {
     toggleCSS: 'Alternar CSS',
     prevChar: 'Personaje Anterior',
     nextChar: 'Siguiente Personaje',
-    quickMenu: 'Menú Rápido',
+    quickMenu: 'Paleta de comandos',
     quickSettings: 'Configuración Rápida',
     toggleLog: 'Registro de solicitudes',
     previewRequest: 'Vista Previa de Solicitud',

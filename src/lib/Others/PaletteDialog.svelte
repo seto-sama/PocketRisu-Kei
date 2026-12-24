@@ -15,10 +15,7 @@
   const appearance = $derived(DBState.db.commandPalette)
   const surfaceStyle = $derived(
     `background-color: color-mix(in srgb, var(--risu-theme-darkbg) ${appearance.panelOpacity}%, transparent);` +
-      `-webkit-backdrop-filter: blur(${appearance.backdropBlur}px); backdrop-filter: blur(${appearance.backdropBlur}px);` +
-      (appearance.background
-        ? '--color-subtext: color-mix(in srgb, var(--risu-theme-maintext) 75%, transparent);'
-        : ''),
+      `-webkit-backdrop-filter: blur(${appearance.backdropBlur}px); backdrop-filter: blur(${appearance.backdropBlur}px);`,
   )
 </script>
 

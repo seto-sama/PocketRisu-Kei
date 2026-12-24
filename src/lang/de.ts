@@ -767,7 +767,7 @@ export const languageGerman = {
     toggleCSS: 'CSS umschalten',
     prevChar: 'Vorheriger Charakter',
     nextChar: 'Nächster Charakter',
-    quickMenu: 'Schnellmenü',
+    quickMenu: 'Befehlspalette',
     quickSettings: 'Schnelleinstellungen',
     toggleLog: 'Anfrageprotokoll',
     previewRequest: 'Vorschau Anfrage',

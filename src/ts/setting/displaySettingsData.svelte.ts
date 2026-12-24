@@ -272,6 +272,7 @@ export const displayOtherHomeItems: SettingItem[] = [
 
 const paletteSlider = (
   key: Exclude<keyof CommandPaletteAppearance, 'background'>,
+  helpKey: SettingItem['helpKey'],
   max: number,
   unit: string,
   condition?: SettingItem['condition'],
@@ -279,28 +280,28 @@ const paletteSlider = (
   id: `display.commandPalette.${key}`,
   type: 'slider',
   labelKey: `commandPalette.${key}`,
+  helpKey,
   bindPath: `commandPalette.${key}`,
   options: { min: 0, max, customText: value => `${value}${unit}` },
-  keywords: ['command palette', 'blur', 'opacity', 'transparent', 'background', '블러', '투명'],
   condition,
 })
-const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette?.background
+const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette.background
 export const commandPaletteItems: SettingItem[] = [
   {
     id: 'display.commandPalette.background',
     type: 'custom',
     labelKey: 'commandPalette.background',
+    helpKey: 'commandPaletteBackground',
     component: CustomBackgroundToggle,
     componentProps: {
       read: () => DBState.db.commandPalette.background,
       write: (path: string) => (DBState.db.commandPalette.background = path),
     },
-    keywords: ['command palette', 'background', 'image', 'wallpaper', '배경화면'],
   },
-  paletteSlider('backgroundOpacity', 100, '%', hasPaletteBackground),
-  paletteSlider('backgroundBlur', 40, 'px', hasPaletteBackground),
-  paletteSlider('panelOpacity', 100, '%'),
-  paletteSlider('backdropBlur', 60, 'px'),
+  paletteSlider('backgroundOpacity', 'commandPaletteBackgroundOpacity', 100, '%', hasPaletteBackground),
+  paletteSlider('backgroundBlur', 'commandPaletteBackgroundBlur', 40, 'px', hasPaletteBackground),
+  paletteSlider('panelOpacity', 'commandPalettePanelOpacity', 100, '%'),
+  paletteSlider('backdropBlur', 'commandPaletteBackdropBlur', 60, 'px'),
 ]
 
 const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages

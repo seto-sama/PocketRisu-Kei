@@ -3,6 +3,7 @@ import { mount, tick, unmount } from 'svelte'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Chat, Database } from 'src/ts/storage/database.svelte'
 import { language } from 'src/lang'
+import { paletteGroups } from 'src/ts/commandPalette'
 import { applyDatabaseDefaults } from 'src/ts/storage/databaseDefaults'
 import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { postChatFile } from 'src/ts/process/files/multisend'
@@ -61,6 +62,30 @@ it('toggles the assistant from the chat menu', async () => {
     await tick()
     expect(overlayState.assistantOpen).toBe(open)
   }
+})
+
+it('opens the composer tools from palette search and hides unavailable tools', async () => {
+  const { props } = mountComposer()
+  const shell = { chatCovered: false, openGrid: vi.fn(), openDrive: vi.fn(), onNavigate: vi.fn() }
+  const command = (label: string) =>
+    paletteGroups(label, 'all', DBState.db, shell)
+      .find(group => group.id === 'command')
+      ?.entries.find(entry => entry.label === label)
+  await tick()
+  command(language.imageGeneration)!.run!()
+  command(language.module.plural)!.run!()
+  command(language.translator)!.run!()
+  command(language.chatList)!.run!()
+  expect(overlayState).toMatchObject({ moduleListOpen: true, chatListOpen: true })
+  overlayState.chatListOpen = false
+  overlayState.moduleListOpen = false
+  expect(props).toMatchObject({ imageGenerationOpen: true, translationOpen: true })
+  vi.mocked(postChatFile).mockResolvedValueOnce([{ type: 'asset', data: 'new-image' }])
+  await command(language.postFile)!.run!()
+  expect(props.fileInput).toEqual(['new-image'])
+  expect(command(language.onboarding)).toBeUndefined()
+  shell.chatCovered = true
+  expect(command(language.imageGeneration)).toBeUndefined()
 })
 
 it('keeps Enter available for composition and sends only on the selected shortcut', () => {

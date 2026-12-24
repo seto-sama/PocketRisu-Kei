@@ -198,6 +198,13 @@ export const helpEn = {
   promptInfoInsideChatDesc:
     'When enabled, this stores prompt preset information in the chat metadata. The stored data includes the preset name, active toggles, and the prompt text. This may slightly increase processing time and storage usage.',
   settingsCloseButtonSize: 'Size of the settings close button.',
+  commandPaletteBackground: 'Image shown behind the contents of the command palette and Keiboard windows.',
+  commandPaletteBackgroundOpacity: 'Opacity of the background image. Lower values make the image fainter.',
+  commandPaletteBackgroundBlur: 'How strongly the background image itself is blurred.',
+  commandPalettePanelOpacity:
+    "Opacity of the window's background color. Lower values let more of the screen behind it show through.",
+  commandPaletteBackdropBlur:
+    'How strongly the screen behind the window is blurred. Has no visible effect at 100% panel opacity.',
   hideAllImagesDesc: 'Hides bot icons, bot image assets, and RisuRealm cover images.',
   preloadChatImagesDesc:
     'Preloads nearby inlays and other chat images to prevent layout shifts while scrolling. Disable it to rely on browser lazy loading.',

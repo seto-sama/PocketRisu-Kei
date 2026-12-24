@@ -6,7 +6,8 @@ import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
 import { lgViewport, mdViewport } from './gui/breakpoints'
-import type { language } from 'src/lang'
+import { language } from 'src/lang'
+import { languageEnglish } from 'src/lang/en'
 import type { hubType } from './characterCards'
 
 // Below Tailwind's lg breakpoint the sidebar overlays the chat instead of docking.
@@ -72,6 +73,7 @@ export const overlayState = $state({
   personaSelectCallback: null as ((index: number) => void) | null,
   hypaV3PresetListOpen: false,
   bookmarkListOpen: false,
+  commandPalette: null as 'all' | 'settings' | null,
   hypaV3ModalOpen: false,
   manualSummaryRange: null as { start: number; end: number } | null,
   assistantOpen: false,
@@ -223,8 +225,37 @@ export const QuickSettings = $state({
   open: false,
   index: 0,
 })
-export function menuCommand(id: string, label: string, icon: Component, run: () => unknown, filePicker?: boolean) {
-  return { id: `open:${id}`, label, icon, run, filePicker }
+const menuLabels = {
+  themePresets: t => t.themePresets,
+  hypa: t => t.hypaMemoryV3Modal,
+  characters: t => t.characterList,
+  modelPresets: t => t.modelPresetMenu,
+  promptPresets: t => `${t.promptPresetMenu} ${t.presets}`,
+  personas: t => t.persona,
+  hypaPresets: t => `${t.longTermMemory} ${t.presets}`,
+  togglePresets: t => t.togglePresetList,
+  newChat: t => t.newChat,
+  importChat: t => t.commandPalette.importChat,
+  exportChat: t => t.commandPalette.exportChat,
+  exportAllChats: t => t.commandPalette.exportAllChats,
+  lorebook: t => t.devToolTokens.activeLorebook,
+  assistant: t => t.assistant.title,
+  addCharacter: t => t.addCharacter,
+  realm: t => t.getMoreCharacters,
+  bookmarks: t => t.bookmark.plural,
+  drive: t => t.serverDrive.title,
+  chatList: t => t.chatList,
+  stopTTS: t => t.ttsStop,
+  postFile: t => t.postFile,
+  imageGeneration: t => t.imageGeneration,
+  translator: t => t.translator,
+  modules: t => t.module.plural,
+  onboarding: t => t.onboarding,
+} satisfies Record<string, (t: typeof language) => string>
+
+export function menuCommand(id: keyof typeof menuLabels, icon: Component, run: () => unknown, filePicker?: boolean) {
+  const label = menuLabels[id]
+  return { id: `open:${id}`, label: label(language), alias: label(languageEnglish), icon, run, filePicker }
 }
 export type MenuCommand = ReturnType<typeof menuCommand>
 export const composerMenu = $state({ commands: [] as MenuCommand[] })
