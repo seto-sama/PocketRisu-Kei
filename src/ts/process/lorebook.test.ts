@@ -33,7 +33,7 @@ vi.mock(import('../storage/chatStorage'), () => ({ ensureChatHydrated: vi.fn(), 
 vi.mock(import('../storage/chatWorkingCopy'), () => ({ markChatWorkingCopyDirty: vi.fn() }))
 vi.mock(import('./modules'), () => ({ getModuleLorebooks: () => [] }))
 vi.mock('src/ts/id', () => ({ createEntityId: () => 'entity-id' }))
-vi.mock(import('../parser/cbsParser'), () => ({ risuChatParser: mocks.cbsParser }))
+vi.mock(import('../parser/cbsParser'), () => ({ chatCbsParser: () => mocks.cbsParser }))
 vi.mock(import('../tokenizer'), () => ({ tokenize: mocks.tokenize }))
 
 import { addLorebook, loadLoreBookV3Prompt } from './lorebook.svelte'

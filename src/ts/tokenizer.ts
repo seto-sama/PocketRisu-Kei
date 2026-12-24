@@ -1,9 +1,8 @@
 import { type character, type Chat, getCurrentCharacter } from './storage/database.svelte'
 import type { MultiModal, OpenAIChat } from './process/index.svelte'
-import { supportsInlayImage } from './process/files/inlays'
 import { risuChatParser } from './parser/cbsParser'
 import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from './process/models/modelString'
-import type { ModelPreset, RegistryTokenizer } from './preset/types'
+import type { ModelPreset } from './preset/types'
 import { getRecentChatToken } from './chatContextTokens'
 import { createTokenEncoder } from './tokenizerCore'
 import { sleep } from './sleep'
@@ -15,10 +14,6 @@ export const tokenizerList = [
   ['gemma', 'Gemma 3'],
   ['deepseek', 'DeepSeek'],
 ] as const
-
-function getEffectiveRevenantTokenizer(): RegistryTokenizer {
-  return getModelPresetTokenizer(getGenerationModelPreset('model'))
-}
 
 export const encodeWithTokenizer = createTokenEncoder({
   async loadTiktoken() {
@@ -54,8 +49,8 @@ async function countTokens(data: string, tokenizer: string) {
   return count
 }
 
-export function tokenize(data: string) {
-  return countTokens(data, getEffectiveRevenantTokenizer())
+export function tokenize(data: string, chat?: Chat) {
+  return countTokens(data, getModelPresetTokenizer(getGenerationModelPreset('model', chat)))
 }
 
 export async function tokenizeAccurate(data: string | null | undefined, consistantChar?: boolean) {
@@ -67,23 +62,23 @@ export async function tokenizeAccurate(data: string | null | undefined, consista
 }
 
 export class ChatTokenizer {
-  private chatAdditionalTokens: number
-  private useName: 'name' | 'noName'
-  private tokenizerOverride?: string
-  constructor(chatAdditionalTokens: number, useName: 'name' | 'noName', tokenizerOverride?: string) {
-    this.chatAdditionalTokens = chatAdditionalTokens
-    this.useName = useName
-    this.tokenizerOverride = tokenizerOverride
+  readonly model: ReturnType<typeof getModelPresetMetadata>
+  private readonly lowQuality: boolean
+  private readonly chatAdditionalTokens: number
+  private readonly useName: 'name' | 'noName'
+
+  constructor(preset: ModelPreset | undefined, additionalTokens?: number) {
+    this.model = getModelPresetMetadata(preset)
+    this.lowQuality = preset?.gptVisionQuality === 'low'
+    const openAI = this.model.format === 'openai-compatible' || this.model.format === 'openai-responses'
+    this.chatAdditionalTokens = additionalTokens ?? (openAI ? 5 : 3)
+    this.useName = openAI ? 'noName' : 'name'
   }
   getRevenantSpec() {
-    return {
-      chatAdditionalTokens: this.chatAdditionalTokens,
-      useName: this.useName,
-      tokenizer: this.tokenizerOverride || getEffectiveRevenantTokenizer(),
-    }
+    return { chatAdditionalTokens: this.chatAdditionalTokens, useName: this.useName, tokenizer: this.model.tokenizer }
   }
   private countText(data: string) {
-    return countTokens(data, this.tokenizerOverride || getEffectiveRevenantTokenizer())
+    return countTokens(data, this.model.tokenizer)
   }
   async tokenizeChat(
     data: OpenAIChat,
@@ -106,8 +101,8 @@ export class ChatTokenizer {
     return encoded
   }
   tokenizeMultiModal(data: MultiModal) {
-    if (!supportsInlayImage()) return this.chatAdditionalTokens
-    if (getGenerationModelPreset('model')?.gptVisionQuality === 'low') return 87
+    if (!this.model.vision) return this.chatAdditionalTokens
+    if (this.lowQuality) return 87
     let encoded = this.chatAdditionalTokens
     let height = data.height ?? 0
     let width = data.width ?? 0
@@ -120,20 +115,6 @@ export class ChatTokenizer {
     encoded += chunkSize * 2
     encoded += 85
     return encoded
-  }
-}
-
-export function getModelPresetChatTokenizerConfig(preset: ModelPreset | undefined): {
-  chatAdditionalTokens: number
-  useName: 'name' | 'noName'
-  tokenizer: RegistryTokenizer
-} {
-  const format = getModelPresetMetadata(preset).format
-  const openAIStyle = format === 'openai-compatible' || format === 'openai-responses'
-  return {
-    chatAdditionalTokens: openAIStyle ? 5 : 3,
-    useName: openAIStyle ? 'noName' : 'name',
-    tokenizer: getModelPresetTokenizer(preset),
   }
 }
 
@@ -164,9 +145,7 @@ export async function getCharToken(char?: character | null) {
 }
 
 export async function getChatToken(chat: Chat) {
-  const preset = getGenerationModelPreset('model')
-  const config = getModelPresetChatTokenizerConfig(preset)
-  const tokenizer = new ChatTokenizer(config.chatAdditionalTokens, config.useName, config.tokenizer)
+  const tokenizer = new ChatTokenizer(getGenerationModelPreset('model', chat))
   // Large chats can monopolize the main thread even with an async tokenizer.
   let sliceStart = performance.now()
   return getRecentChatToken(chat, chat.message.length, {

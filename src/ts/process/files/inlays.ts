@@ -9,7 +9,6 @@ import { scanDatabaseContent } from '../../storage/scanDatabaseContent'
 import { createEntityId } from 'src/ts/id'
 import { getImageType } from 'src/ts/media'
 import { getDatabase } from '../../storage/database.svelte'
-import { getGenerationModelMetadata } from '../models/modelString'
 import { asBuffer } from '../../util'
 import { forageStorage } from '../../storage/client'
 import { createVideoThumbnail } from './videoThumbnail'
@@ -328,10 +327,6 @@ export type InlayScanResult = { scannedAt: number; totalMessages: number; refCou
 
 export async function scanInlayReferences(candidates: string[]): Promise<InlayScanResult> {
   return await scanDatabaseContent('inlay', candidates)
-}
-
-export function supportsInlayImage() {
-  return getGenerationModelMetadata('model').vision
 }
 
 export async function reencodeImage(img: Uint8Array) {

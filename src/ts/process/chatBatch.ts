@@ -1,19 +1,19 @@
-import { getCurrentCharacter, getCurrentChat, getDatabase } from '../storage/database.svelte'
+import { getCurrentCharacter, getCurrentChat } from '../storage/database.svelte'
+import type { ChatWorkingCopyTarget } from '../storage/chatWorkingCopy'
 import { ensureMessageId } from '../storage/messageIdentity'
+import { resolveTriggerOrigin } from './triggerOrigin'
 import { chatProcessState, sendChat } from './index.svelte'
 
 export async function sendChatBatch(
   messages: readonly string[],
-  { clear = false }: { clear?: boolean } = {},
+  { clear = false, target }: { clear?: boolean; target?: ChatWorkingCopyTarget } = {},
 ): Promise<void> {
-  const characterId = getCurrentCharacter()?.chaId
-  const roomId = getCurrentChat()?.id
-  if (!characterId || !roomId) return
-  const generationTarget = { characterId, roomId }
-  for (const text of [...messages]) {
+  target ??= { characterId: getCurrentCharacter()?.chaId, chatId: getCurrentChat()?.id }
+  if (!target.characterId || !target.chatId) return
+  const generationTarget = { characterId: target.characterId, roomId: target.chatId }
+  for (const text of messages) {
     if (chatProcessState.busy) return
-    const character = getDatabase().characters.find(item => item.chaId === characterId)
-    const chat = character?.chats.find(item => item.id === roomId)
+    const chat = resolveTriggerOrigin(target)?.chat
     if (!chat || chat._placeholder) return
     try {
       if (clear) chat.message = []

@@ -62,6 +62,7 @@
     type PreparedChatReroll,
   } from 'src/ts/process/revenant/chatGeneration'
   import { runTrigger } from 'src/ts/process/triggers'
+  import { resolveTriggerOrigin, saveTriggerChat } from 'src/ts/process/triggerOrigin'
   import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings'
   import { processMultiCommand } from 'src/ts/process/command'
   import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll'
@@ -683,6 +684,7 @@
       characterId: generationCharacter.chaId,
       roomId: generationChat.id,
     }
+    const target = { characterId: generationCharacter.chaId, chatId: generationChat.id }
     // Snapshot input before awaiting so room switches cannot send or erase another room's draft.
     let submittedMessageInput = messageInput
     const submittedFiles = [...fileInput]
@@ -696,7 +698,8 @@
       if (!activeChat) return
       let cha = activeChat.message
       if (submittedMessageInput.startsWith('/')) {
-        const commandProcessed = await processMultiCommand(submittedMessageInput)
+        const commandProcessed = await processMultiCommand(submittedMessageInput, target)
+        await saveTriggerChat(target)
         if (commandProcessed !== false) return
       }
       if (submittedFiles.length > 0) {
@@ -709,34 +712,25 @@
           if (DBState.db.useSayNothing) cha.push(ensureMessageId({ role: 'user', data: '*says nothing*', name: null }))
         }
       } else {
-        const char = DBState.db.characters[selectedChar]
-        if (char.type === 'character') {
-          const triggerResult = await runTrigger(char, 'input', { chat: activeChat })
-          if (triggerResult) cha = triggerResult.chat.message
-          cha.push(
-            ensureMessageId({
-              role: 'user',
-              data: canonicalizeInlayTokens(await processScript(char, submittedMessageInput, 'editinput')),
-              time: Date.now(),
-              name: null,
-            }),
-          )
-        } else {
-          cha.push(
-            ensureMessageId({
-              role: 'user',
-              data: canonicalizeInlayTokens(submittedMessageInput),
-              time: Date.now(),
-              name: null,
-            }),
-          )
+        if (generationCharacter.type === 'character') {
+          const result = await runTrigger(generationCharacter, 'input', { chat: activeChat })
+          const chat = result?.chat ?? resolveTriggerOrigin(target)?.chat
+          if (!chat) return
+          cha = chat.message
+          submittedMessageInput = await processScript(generationCharacter, submittedMessageInput, 'editinput', chat)
         }
+        cha.push(
+          ensureMessageId({
+            role: 'user',
+            data: canonicalizeInlayTokens(submittedMessageInput),
+            time: Date.now(),
+            name: null,
+          }),
+        )
       }
-      const targetChatIndex = DBState.db.characters[selectedChar].chats.findIndex(
-        chat => chat?.id === generationTarget.roomId,
-      )
-      if (targetChatIndex === -1) return
-      DBState.db.characters[selectedChar].chats[targetChatIndex].message = cha
+      const live = resolveTriggerOrigin(target)
+      if (!live) return
+      live.chat.message = cha
       await tick()
       initialResult = await sendChatMain(foregroundContext)
     } finally {

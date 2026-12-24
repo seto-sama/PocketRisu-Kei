@@ -2,9 +2,11 @@ import { jsonObjectBlob } from 'src/ts/jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
+import { chatCbsParser } from '../parser/cbsParser'
 import { getChatVarOf, setChatVarOf } from '../parser/chatVar.svelte'
 import { selIdState, DBState } from '../stores.svelte'
 import type { Chat, character, Message, loreBook } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { pickHashRand, selectSingleImportFile } from '../util'
 import { alertError, notifySuccess } from '../alert.svelte'
 import { language } from '../../lang'
@@ -14,11 +16,8 @@ import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
 import { getModuleLorebooks } from './modules'
 import { CCardLib } from '@risuai/ccardlib'
 import { createEntityId } from 'src/ts/id'
-import {
-  countLorebookPromptTokens,
-  selectLorebookPromptsWithinBudget,
-  takeLorebookPromptsInOrder,
-} from './lorebookPrompt'
+import { tokenize } from '../tokenizer'
+import { selectLorebookPromptsWithinBudget, takeLorebookPromptsInOrder } from './lorebookPrompt'
 
 type LorebookSearchText = { data: string; normalized?: { data: string; words?: Set<string>; compact?: string } }
 export type LorebookMatch = { keyword: string; source: string }
@@ -31,9 +30,9 @@ export async function loadLuaLoreBooks(
   reserve: unknown,
   render: (content: string) => string,
 ) {
-  const budget = DBState.db.maxContext - Number(reserve)
+  const budget = getChatDatabase(chat).maxContext - Number(reserve)
   if (budget < 0) return []
-  return takeLorebookPromptsInOrder((await loadLoreBookV3Prompt({ character, chat })).actives, budget, render)
+  return takeLorebookPromptsInOrder((await loadLoreBookV3Prompt({ character, chat })).actives, budget, render, chat)
 }
 
 export function addLorebook(
@@ -64,6 +63,8 @@ export async function loadLoreBookV3Prompt(
   const char = options.character ?? DBState.db.characters[selIdState.selId]
   const chat = options.chat ?? char.chats[getChatPage(char)]
   const getVar = (key: string) => getChatVarOf(chat, key, char.defaultVariables)
+  const parse = chatCbsParser(char, chat)
+  const render = (text: string) => parse(text, { chara: char })
   const characterLore = char.globalLore ?? []
   const chatLore = chat.localLore ?? []
   const moduleLorebook = options.includeModuleLorebooks === false ? [] : getModuleLorebooks(char, chat)
@@ -477,7 +478,7 @@ export async function loadLoreBookV3Prompt(
       }
     }
   }
-  let activesResorted = await selectLorebookPromptsWithinBudget(actives, loreToken, char)
+  let activesResorted = await selectLorebookPromptsWithinBudget(actives, loreToken, render, chat)
   const loreinjectionLores = activesResorted.filter(act => {
     return act?.inject?.lore
   })
@@ -513,7 +514,7 @@ export async function loadLoreBookV3Prompt(
     }
   }
   for (const lore of injectedTargets) {
-    lore.tokens = await countLorebookPromptTokens(lore.prompt, char)
+    lore.tokens = await tokenize(render(lore.prompt), chat)
   }
   return {
     actives: activesResorted.reverse(),

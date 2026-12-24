@@ -28,6 +28,8 @@ vi.mock(import('../storage/chatStorage'), () => ({
 vi.mock(import('../storage/chatWorkingCopy'), () => ({ markChatWorkingCopyDirty: mocks.dirty }))
 vi.mock(import('../alert.svelte'), () => ({ alertError: mocks.error }))
 vi.mock(import('../parser/chatVar.svelte'), () => ({}))
+vi.mock(import('../parser/cbsParser'), () => ({}))
+vi.mock(import('../tokenizer'), () => ({}))
 vi.mock(import('./modules'), () => ({}))
 vi.mock(import('./lorebookPrompt'), () => ({}))
 

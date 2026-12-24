@@ -1,5 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { isChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
+import {
+  beginChatGenerationProjection,
+  endChatGenerationProjection,
+  isChatWorkingCopyDirty,
+} from '../storage/chatWorkingCopy'
 
 const state = vi.hoisted(() => ({
   db: { characters: [] as { chaId: string; chats: { id: string; message: { data: string }[] }[] }[] },
@@ -15,7 +19,7 @@ vi.mock('../globalApi.svelte', () => ({
   },
 }))
 
-import { commitTriggerChat } from './triggerOrigin'
+import { commitTriggerChat, saveTriggerChat } from './triggerOrigin'
 
 beforeEach(() => {
   state.saved = []
@@ -62,4 +66,19 @@ it('preserves messages sent while a recovered trigger was finishing', async () =
   )
 
   expect(state.db.characters[0].chats[0].message).toEqual([result, later])
+})
+
+it('saves a streaming chat only while its preview can be told apart from edits', async () => {
+  const chat = { id: 'streaming', message: [], isStreaming: true }
+  state.db.characters = [{ chaId: 'origin', chats: [chat] }]
+  const target = { characterId: 'origin', chatId: 'streaming' }
+  await saveTriggerChat(target)
+  expect(isChatWorkingCopyDirty('origin', 'streaming')).toBe(false)
+  expect(state.saved).toEqual([])
+
+  beginChatGenerationProjection('origin', chat as never, { messageChatId: 'reply' })
+  await saveTriggerChat(target)
+  endChatGenerationProjection('origin', 'streaming')
+  expect(isChatWorkingCopyDirty('origin', 'streaming')).toBe(true)
+  expect(state.saved).toEqual([{ characterIds: ['origin'], chatTargets: [target] }])
 })

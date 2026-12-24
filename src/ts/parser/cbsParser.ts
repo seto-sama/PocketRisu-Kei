@@ -8,7 +8,6 @@ import { getPersonaPrompt, getUserName, pickHashRand } from '../util'
 import { getModuleLorebooks, getModules } from '../process/modules'
 import {
   getGenerationModelMetadata,
-  getGenerationModelPreset,
   getGenerationModelString,
   type GenerationModelMode,
 } from '../process/models/modelString'
@@ -138,7 +137,7 @@ function chatMatcherDeps(character: character, chat: Chat): ReturnType<typeof br
     calcString: (text: string) => calculateExpression(text, { chat: getChatVar, global: getGlobal }),
     getModules: () => getModules(character, chat),
     getModuleLorebooks: () => getModuleLorebooks(character, chat),
-    getGenerationModelString: () => getGenerationModelPreset('model', chat)?.name ?? '',
+    getGenerationModelString: () => getGenerationModelString(chat),
     getGenerationModelMetadata: (mode?: GenerationModelMode) => getGenerationModelMetadata(mode, chat),
   }
 }

@@ -1,26 +1,11 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { character } from '../storage/database.svelte'
+import { describe, expect, test, vi } from 'vitest'
 
-const parser = vi.hoisted(() => vi.fn())
-const tokenize = vi.hoisted(() => vi.fn())
-
-vi.mock(import('../parser/cbsParser'), () => ({
-  risuChatParser: parser,
-}))
-
-vi.mock(import('../tokenizer'), () => ({ tokenize }))
+vi.mock(import('../tokenizer'), () => ({ tokenize: async (text: string) => text.length }))
 
 import { selectLorebookPromptsWithinBudget } from './lorebookPrompt'
 
 describe('lorebook prompt preparation', () => {
-  const char = { name: 'Risu' } as character
-
-  beforeEach(() => {
-    parser.mockReset()
-    tokenize.mockReset()
-    parser.mockImplementation((content: string) => content.replace('{{#if 0}}hidden{{/}}', ''))
-    tokenize.mockImplementation(async (text: string) => text.length)
-  })
+  const render = (content: string) => content.replace('{{#if 0}}hidden{{/}}', '')
 
   test('budgets rendered text by priority and returns insertion order', async () => {
     const selected = await selectLorebookPromptsWithinBudget(
@@ -30,7 +15,7 @@ describe('lorebook prompt preparation', () => {
         { id: 'fits', prompt: '123', priority: 10, order: 3 },
       ],
       7,
-      char,
+      render,
     )
     expect(selected.map(({ id, tokens }) => ({ id, tokens }))).toEqual([
       { id: 'fits', tokens: 3 },
@@ -45,7 +30,7 @@ describe('lorebook prompt preparation', () => {
         { id: 'empty', prompt: '', priority: 1, order: 2 },
       ],
       3,
-      char,
+      render,
     )
     expect(selected.map(({ id }) => id)).toEqual(['empty', 'full'])
   })

@@ -88,6 +88,6 @@ export function getModelPresetMetadata(preset: ModelPreset | undefined): Generat
   }
 }
 
-export function getGenerationModelString(name?: string): string {
-  return name ?? getGenerationModelPreset()?.name ?? ''
+export function getGenerationModelString(chat?: Chat): string {
+  return getGenerationModelPreset('model', chat)?.name ?? ''
 }

@@ -2,6 +2,7 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
 import { getDatabase, type Chat } from './storage/database.svelte'
+import { getChatDatabase } from './storage/chatPromptState.svelte'
 import { selIdState } from './stores.svelte'
 import { createBlankChar } from './blankCharacter'
 import { isIOS } from 'src/ts/platform'
@@ -146,9 +147,8 @@ export function getCharacterIndexObject() {
   return result
 }
 
-export function getAuthorNoteDefaultText() {
-  const db = getDatabase()
-  const template = db.promptTemplate
+export function getAuthorNoteDefaultText(chat?: Chat) {
+  const template = getChatDatabase(chat).promptTemplate
   for (const v of template) {
     if (v.type === 'authornote') return v.defaultText ?? ''
   }

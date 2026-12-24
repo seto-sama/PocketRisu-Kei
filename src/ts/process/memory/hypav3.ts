@@ -8,7 +8,9 @@ import {
   wrapHypaMemoryPrompt,
 } from '../../../../shared/hypaSelection.mjs'
 import { type DisplayMode as ModalDisplayMode } from 'src/lib/Others/HypaV3Modal/types'
-import { parseChatML } from 'src/ts/parser/chatML'
+import { getChatDatabase } from 'src/ts/storage/chatPromptState.svelte'
+import { chatCbsParser } from 'src/ts/parser/cbsParser'
+import { parseChatMLCore } from 'src/ts/parser/chatMLCore'
 import { type Chat, type character, getCurrentCharacter, getDatabase } from 'src/ts/storage/database.svelte'
 import { type OpenAIChat } from '../index.svelte'
 import { requestChatData } from '../request/request'
@@ -155,6 +157,7 @@ function planServerHypaSelection(input: {
   summaryProvider: ModelPreset
   tokenizer: HypaTokenizer
   settings: HypaV3Settings
+  parse: (text: string) => string
   chats: OpenAIChat[]
   data: HypaV3Data
   batches: OpenAIChat[][]
@@ -164,12 +167,12 @@ function planServerHypaSelection(input: {
   availableMemoryTokens: number
   reservedMemoryTokens: number
 }): HypaV3Result {
-  const { tokenizer, settings, chats, data, batches } = input
+  const { tokenizer, settings, parse, chats, data, batches } = input
   const batchId = createEntityId()
   const summaryRequests = batches.map(batch => ({
     operationId: createEntityId(),
     chatMemos: batch.map(chat => chat.memo ?? null),
-    prompt: buildHypaSummaryPrompt(batch, settings),
+    prompt: buildHypaSummaryPrompt(batch, settings, parse),
     purpose: 'memory',
   }))
   const recentChats = getRecentHypaQueryChats(chats, settings.queryChatCount)
@@ -178,7 +181,7 @@ function planServerHypaSelection(input: {
       operationId: createEntityId(),
       chatMemos: [],
       purpose: 'query',
-      prompt: buildHypaSummaryPrompt(recentChats, settings),
+      prompt: buildHypaSummaryPrompt(recentChats, settings, parse),
     })
   }
   const memory = toSerializableHypaV3Data(data)
@@ -283,6 +286,7 @@ async function executeHypaSummaryBatches(
   const tasks = batches.map(
     (batch, index) => (onRegistered?: () => void) =>
       summarize(batch, false, {
+        target: { character: char, chat: room },
         revenantTarget: {
           characterId: char.chaId,
           roomId: room.id,
@@ -415,7 +419,7 @@ export async function hypaMemoryV3(
   tokenizer: HypaTokenizer,
   options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {
-  const settings = getCurrentHypaV3Preset().settings
+  const settings = getCurrentHypaV3Preset(room).settings
   if (!options?.preview) await recoverHypaV3SummaryJobs(char, room)
   try {
     return await hypaMemoryV3Main(
@@ -560,6 +564,7 @@ async function hypaMemoryV3Main(
       summaryProvider,
       tokenizer,
       settings,
+      parse: chatCbsParser(char, room),
       chats,
       data,
       batches: summarizationBatches,
@@ -615,7 +620,7 @@ async function hypaMemoryV3Main(
   const recentChats = getRecentHypaQueryChats(chats, settings.queryChatCount)
   if (usesSimilarityCorrection(settings, recentChats)) {
     try {
-      querySummary = await summarize(recentChats)
+      querySummary = await summarize(recentChats, false, { target: { character: char, chat: room } })
     } catch (error) {
       return {
         currentTokens,
@@ -732,6 +737,8 @@ function sanitizeSummaryContent(content: string): string {
   return content.replace(inlayTokenRegex, '[Image]')
 }
 export interface HypaV3SummarizeOptions {
+  /** Defaults to the open chat. */
+  target?: { character: character; chat: Chat }
   revenantTarget?: {
     characterId: string
     roomId: string
@@ -748,6 +755,7 @@ export interface HypaV3SummarizeOptions {
 function buildHypaSummaryPrompt(
   oaiMessages: OpenAIChat[],
   settings: HypaV3Settings,
+  parse: (text: string) => string,
   isResummarize = false,
 ): OpenAIChat[] {
   const strMessages = oaiMessages.map(chat => `${chat.role}: ${sanitizeSummaryContent(chat.content)}`).join('\n')
@@ -759,7 +767,7 @@ function buildHypaSummaryPrompt(
       ? '[Summarize the ongoing role story, It must also remove redundancy and unnecessary text and content from the output.]'
       : settings.summarizationPrompt
   return (
-    parseChatML(summarizationPrompt.replaceAll('{{slot}}', strMessages)) ?? [
+    parseChatMLCore(summarizationPrompt.replaceAll('{{slot}}', strMessages), parse) ?? [
       {
         role: 'user',
         content: strMessages,
@@ -777,14 +785,20 @@ export async function summarize(
   isResummarize: boolean = false,
   options: HypaV3SummarizeOptions = {},
 ): Promise<string> {
-  const settings = getCurrentHypaV3Preset().settings
-  const { revenantTarget, signal, onRequestStatusActivate } = options
-  const formated = buildHypaSummaryPrompt(oaiMessages, settings, isResummarize)
+  const { target, revenantTarget, signal, onRequestStatusActivate } = options
+  const settings = getCurrentHypaV3Preset(target?.chat).settings
+  const formated = buildHypaSummaryPrompt(
+    oaiMessages,
+    settings,
+    chatCbsParser(target?.character, target?.chat),
+    isResummarize,
+  )
   const response = await requestChatData(
     {
       formated,
       bias: {},
-      currentChar: getCurrentCharacter(),
+      currentChar: target?.character ?? getCurrentCharacter(),
+      currentChat: target?.chat,
       useStreaming: false,
       noMultiGen: true,
       revenantOperationContext: revenantTarget
@@ -813,8 +827,8 @@ export async function summarize(
   return result
 }
 
-export function getCurrentHypaV3Preset(): HypaV3Preset {
-  const db = getDatabase()
+export function getCurrentHypaV3Preset(chat?: Chat): HypaV3Preset {
+  const db = getChatDatabase(chat)
   const preset = db.hypaV3Presets?.[db.hypaV3PresetId]
   if (!preset) throw new Error('Preset not found. Please select a valid preset.')
   return preset
