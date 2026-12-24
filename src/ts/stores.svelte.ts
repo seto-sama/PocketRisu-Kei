@@ -2,6 +2,7 @@ import type { Component } from 'svelte'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from './storage/database.svelte'
 import type { MessageExcerpt } from './storage/nodeStorage'
+import type { ModelSlot } from './preset/types'
 import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
@@ -59,6 +60,7 @@ export const overlayState = $state({
   // Binding pickers pass an empty ID to clear the current chat's binding.
   presetSelectCallback: null as ((id: string) => void) | null,
   modelPresetListOpen: false,
+  modelPresetListTarget: { slot: 'main' as ModelSlot, global: false },
   requestPreviewOpen: false,
   activeLorebookOpen: false,
   modelProfileBrowserOpen: false,

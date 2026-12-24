@@ -43,7 +43,9 @@ import {
 import { language } from 'src/lang'
 import { languageEnglish } from 'src/lang/en'
 import { hangulPattern } from './util/hangulSearch'
-import { alertError } from './alert.svelte'
+import { alertError, notifySuccess } from './alert.svelte'
+import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat, selectModelPreset } from './chatBindings'
+import { changeUserPersona } from './persona'
 import { addCharacter } from './characterCreation'
 import { exportAllChats, exportChat, importChat } from './characters'
 import { navigateToChatMessage, navigateToStoredMessage } from './chatMessageNavigation'
@@ -51,9 +53,10 @@ import { keiClipboardEnabled } from './clipboard/keiClipboard.svelte'
 import type { Hotkey } from './defaulthotkeys'
 import { createNewChat } from './globalApi.svelte'
 import { runHotkeyAction } from './hotkey'
+import type { ModelSlot } from './preset/types'
 import { openSetting, searchSettings } from './setting/searchIndex'
 import { getChatPage } from './storage/chatSelection.svelte'
-import type { Database, character } from './storage/database.svelte'
+import { changeToPreset, getCurrentChat, type Database, type character } from './storage/database.svelte'
 import type { MessageExcerpt, MessageSearchHit } from './storage/nodeStorage'
 import {
   additionalChatMenu,
@@ -158,11 +161,40 @@ function commandEntries(
     }
   }
 
-  const entries: PaletteEntry[] = []
-  if (card) {
-    entries.push(shortcut('modelSelect', BotIcon), shortcut('presets', FileTextIcon), shortcut('persona', UserIcon))
+  const bindsModel = card && db.showModelInSidebar !== false
+  const openModelList = (slot: ModelSlot) => {
+    overlayState.modelPresetListTarget = { slot, global: !bindsModel }
+    overlayState.modelPresetListOpen = true
   }
-  entries.push(menuCommand('themePresets', PaletteIcon, () => (overlayState.themePresetListOpen = true)))
+  const auxModel = (slot: ModelSlot, name: (t: typeof language) => string): PaletteEntry => {
+    const label = (t: typeof language) => t.commandPalette[bindsModel ? 'auxBinding' : 'auxPreset'](name(t))
+    return {
+      id: `model:${slot}`,
+      label: label(language),
+      alias: label(languageEnglish),
+      icon: BotIcon,
+      run: () => openModelList(slot),
+    }
+  }
+
+  // A chat binding overrides the global choice, so only one is offered.
+  const entries: PaletteEntry[] = [
+    bindsModel ? shortcut('modelSelect', BotIcon) : menuCommand('modelPresets', BotIcon, () => openModelList('main')),
+    auxModel('sub', t => t.commandPalette.auxDefault),
+    card && db.showPresetInSidebar !== false
+      ? shortcut('presets', FileTextIcon)
+      : menuCommand('promptPresets', FileTextIcon, () => {
+          overlayState.presetSelectCallback = null
+          overlayState.presetListOpen = true
+        }),
+    card && db.showPersonaInSidebar !== false
+      ? shortcut('persona', UserIcon)
+      : menuCommand('personas', UserIcon, () => {
+          overlayState.personaSelectCallback = null
+          overlayState.personaListOpen = true
+        }),
+    menuCommand('themePresets', PaletteIcon, () => (overlayState.themePresetListOpen = true)),
+  ]
   if (card) {
     if (db.hypaV3) {
       entries.push(menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)))
@@ -186,15 +218,9 @@ function commandEntries(
   if (!searching) return entries
 
   entries.push(
-    menuCommand('modelPresets', BotIcon, () => (overlayState.modelPresetListOpen = true)),
-    menuCommand('promptPresets', FileTextIcon, () => {
-      overlayState.presetSelectCallback = null
-      overlayState.presetListOpen = true
-    }),
-    menuCommand('personas', UserIcon, () => {
-      overlayState.personaSelectCallback = null
-      overlayState.personaListOpen = true
-    }),
+    auxModel('memory', t => t.axModelMemory),
+    auxModel('translate', t => t.axModelTranslate),
+    auxModel('otherAx', t => t.axModelOther),
   )
   if (db.hypaV3 && db.hypaV3Presets.length > 1) {
     entries.push(
@@ -262,6 +288,44 @@ function commandEntries(
     menuCommand('drive', HardDriveIcon, () => shell.openDrive()),
   )
   return entries
+}
+
+function switchEntries(db: Database): PaletteEntry[] {
+  return [
+    ...db.modelPresets.map(({ id, name }) => ({
+      id: `switch:model:${id}`,
+      label: name,
+      detail: language.modelPresetMenu,
+      icon: BotIcon,
+      run: () => {
+        selectModelPreset(id, 'main', getCurrentChat())
+        notifySuccess(language.modelPresetBindedSuccess)
+      },
+    })),
+    ...db.botPresets.map(({ id, name }) => ({
+      id: `switch:prompt:${id}`,
+      label: name ?? '',
+      detail: language.promptPresetMenu,
+      icon: FileTextIcon,
+      run: () => {
+        if (db.showPresetInSidebar !== false) return bindPromptPresetToCurrentChat(id)
+        changeToPreset(id)
+        notifySuccess(language.commandPalette.switched(name))
+      },
+    })),
+    ...db.personas.map(({ id, name, icon, note }, index) => ({
+      id: `switch:persona:${id}`,
+      label: name ?? '',
+      alias: note,
+      detail: note ? `${language.persona} · ${note}` : language.persona,
+      portrait: icon,
+      run: () => {
+        if (db.showPersonaInSidebar !== false) return bindPersonaToCurrentChat(index)
+        changeUserPersona(index)
+        notifySuccess(language.commandPalette.switched(name))
+      },
+    })),
+  ]
 }
 
 function pluginEntries(chatOpen: boolean): PaletteEntry[] {
@@ -399,6 +463,7 @@ export function paletteGroups(
     { id: 'command', title: language.commandPalette.commands, matches: rank(commands) },
     { id: 'character', title: language.character, matches: rank(cards) },
     { id: 'chat', title: language.commandPalette.chats, matches: rank(chats) },
+    { id: 'switch', title: language.commandPalette.switchTo, matches: card ? rank(switchEntries(db)) : [] },
     { id: 'setting', title: language.settings, matches: settingEntries(query, db, shell, score) },
     { id: 'plugin', title: language.plugin, matches: rank(plugins) },
   ]

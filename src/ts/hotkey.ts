@@ -119,16 +119,19 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
       return true
     case 'presets':
       if (!getCurrentChat()) return false
-      overlayState.presetSelectCallback = bindPromptPresetToCurrentChat
+      overlayState.presetSelectCallback =
+        getDatabase().showPresetInSidebar === false ? null : bindPromptPresetToCurrentChat
       overlayState.presetListOpen = !overlayState.presetListOpen
       return true
     case 'persona':
       if (!getCurrentChat()) return false
-      overlayState.personaSelectCallback = bindPersonaToCurrentChat
+      overlayState.personaSelectCallback =
+        getDatabase().showPersonaInSidebar === false ? null : bindPersonaToCurrentChat
       overlayState.personaListOpen = !overlayState.personaListOpen
       return true
     case 'modelSelect':
       if (!getCurrentChat()) return false
+      overlayState.modelPresetListTarget = { slot: 'main', global: false }
       overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
       return true
     case 'toggleCSS':

@@ -95,8 +95,7 @@ describe('command palette', () => {
     expect(labels('reroll', 'command') ?? []).not.toContain('Reroll')
     shell.chatCovered = false
     selectCharacter(-1)
-    DBState.db.keiClipboard = false
-    expect(labels('  ', 'command')).toEqual(['Theme Presets', 'Character List', 'Settings'])
+    expect(labels(DBState.db.botPresets[0].name, 'switch')).toBeUndefined()
   })
 
   it('finds commands and settings by initial consonants or their English names', () => {
@@ -105,6 +104,67 @@ describe('command palette', () => {
     expect(labels('ㅅ ㅊㅌ', 'command')?.[0]).toBe(language.newChat)
     expect(labels('new chat', 'command')?.[0]).toBe(language.newChat)
     expect(labels('ㅌㅁ', 'setting')).toContain('테마')
+  })
+
+  it.each([true, false])('switches presets and personas with chat bindings enabled=%s', enabled => {
+    const { db } = DBState
+    const chat = db.characters[0].chats[0]
+    db.showPresetInSidebar = db.showPersonaInSidebar = db.showModelInSidebar = enabled
+    db.botPresets.push({ ...db.botPresets[0], id: 'prompt', name: 'Storyteller' })
+    db.personas.push({ id: 'persona', name: 'Wanderer', icon: '', personaPrompt: '', note: 'forest' })
+    db.modelPresets = [{ id: 'model', name: 'Swift' }] as Database['modelPresets']
+
+    for (const query of ['Storyteller', 'forest', 'Swift']) {
+      const group = groups(query).find(group => group.id === 'switch')
+      group.entries[0].run()
+    }
+    if (enabled) {
+      expect(chat).toMatchObject({
+        bindedBotPreset: 'prompt',
+        bindedPersona: 'persona',
+        modelBinding: { main: 'model' },
+      })
+      expect(db.selectedPersona).toBe(0)
+    } else {
+      expect(chat.bindedBotPreset || chat.bindedPersona || chat.modelBinding).toBeFalsy()
+      expect(db).toMatchObject({
+        activePromptPresetId: 'prompt',
+        username: 'Wanderer',
+        defaultModelBinding: { main: 'model' },
+      })
+    }
+  })
+
+  it.each([
+    { place: 'in a chat', settingsOpen: false, bindings: true, global: false },
+    { place: 'in a chat without bindings', settingsOpen: false, bindings: false, global: true },
+    { place: 'in settings over a chat', settingsOpen: true, bindings: true, global: true },
+  ])('offers either bindings or global lists $place', ({ settingsOpen, bindings, global }) => {
+    const { db } = DBState
+    uiState.settingsOpen = settingsOpen
+    db.showPresetInSidebar = db.showPersonaInSidebar = db.showModelInSidebar = bindings
+    const binding = ['hotkey:modelSelect', 'hotkey:presets', 'hotkey:persona']
+    const lists = ['open:modelPresets', 'open:promptPresets', 'open:personas']
+    const [shown, hidden] = global ? [lists, binding] : [binding, lists]
+    const ids = ['model', 'prompt', 'persona']
+      .flatMap(query => groups(query))
+      .flatMap(group => group.entries.map(entry => entry.id))
+    expect(ids).toEqual(expect.arrayContaining(shown))
+    expect(ids.filter(id => hidden.includes(id))).toEqual([])
+  })
+
+  it.each([true, false])('opens each auxiliary model slot with chat bindings enabled=%s', enabled => {
+    DBState.db.showModelInSidebar = enabled
+    const entries = groups('auxiliary model')
+      .find(group => group.id === 'command')!
+      .entries.filter(entry => entry.id.startsWith('model:'))
+    const kind = enabled ? 'Binding' : 'Preset'
+    expect(entries.map(entry => entry.label).sort()).toEqual(
+      ['Default', 'Memory', 'Other', 'Translation'].map(slot => `Auxiliary Model ${kind} (${slot})`),
+    )
+    entries.find(entry => entry.id === 'model:memory')!.run!()
+    expect(overlayState.modelPresetListOpen).toBe(true)
+    expect(overlayState.modelPresetListTarget).toEqual({ slot: 'memory', global: !enabled })
   })
 
   it('previews four plugin commands across menus and searches all of them', () => {
@@ -150,12 +210,18 @@ describe('command palette', () => {
     expect(settings.entries[0].label).toBe('Theme')
   })
 
-  it('clears a leftover binding callback when opening the preset list', () => {
+  it('opens global lists without a leftover chat target', () => {
+    overlayState.modelPresetListTarget = { slot: 'sub', global: false }
     overlayState.presetSelectCallback = vi.fn()
+    uiState.settingsOpen = true
     groups('prompt')
       .flatMap(group => group.entries)
       .find(entry => entry.id === 'open:promptPresets')!.run!()
     expect(overlayState.presetListOpen).toBe(true)
     expect(overlayState.presetSelectCallback).toBeNull()
+    groups('model')
+      .flatMap(group => group.entries)
+      .find(entry => entry.id === 'open:modelPresets')!.run!()
+    expect(overlayState.modelPresetListTarget).toEqual({ slot: 'main', global: true })
   })
 })

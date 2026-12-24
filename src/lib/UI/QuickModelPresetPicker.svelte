@@ -1,22 +1,24 @@
 <script lang="ts">
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-  import { ensureModelBinding, getEffectiveModelBinding } from 'src/ts/chatBindingState'
+  import { DBState, overlayState } from 'src/ts/stores.svelte'
+  import { getCurrentChat } from 'src/ts/storage/database.svelte'
+  import { selectModelPreset } from 'src/ts/chatBindings'
+  import { getEffectiveModelBinding } from 'src/ts/chatBindingState'
   import ModelPresetList from './ModelPresetList.svelte'
 
   interface Props {
     open?: boolean
   }
   let { open = $bindable(false) }: Props = $props()
-  const currentChat = $derived(
-    DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
-  )
-  const activePresetId = $derived(getEffectiveModelBinding(DBState.db, currentChat)?.main ?? '')
-
-  function selectPreset(id: string) {
-    const global = DBState.db.showModelInSidebar === false
-    if (global || currentChat) ensureModelBinding(DBState.db, global ? undefined : currentChat).main = id
-  }
+  const slot = $derived(overlayState.modelPresetListTarget.slot)
+  const chat = $derived(overlayState.modelPresetListTarget.global ? null : getCurrentChat())
+  const binding = $derived(getEffectiveModelBinding(DBState.db, chat))
+  const activePresetId = $derived({ ...binding, ...binding?.aux }[slot] ?? '')
 </script>
 
-<ModelPresetList pickerOnly bind:open value={activePresetId} onChange={selectPreset} />
+<ModelPresetList
+  pickerOnly
+  blankable={slot !== 'main' && slot !== 'sub'}
+  bind:open
+  value={activePresetId}
+  onChange={id => selectModelPreset(id, slot, chat)}
+/>
