@@ -1,4 +1,4 @@
-import { textResult } from './internalmcp'
+import { textResult, type MCPToolContext } from './internalmcp'
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id'
@@ -27,7 +27,7 @@ export type RPCToolCallContent = RPCToolCallTextContent | RPCToolCallImageAudioC
 
 export abstract class MCPToolHandler {
   abstract getTools(): MCPTool[]
-  abstract handle(toolName: string, args: unknown): Promise<RPCToolCallContent[] | null>
+  abstract handle(toolName: string, args: unknown, context: MCPToolContext): Promise<RPCToolCallContent[] | null>
 }
 
 export class MCPClient {

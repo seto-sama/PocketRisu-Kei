@@ -1,6 +1,6 @@
 import { textResult } from '../internalmcp'
 import { pickHashRand } from 'src/ts/util'
-import { getCurrentCharacter, type character, type loreBook, type customscript } from 'src/ts/storage/database.svelte'
+import type { character, loreBook, customscript } from 'src/ts/storage/database.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 
 export interface RisuAccessArgs {
@@ -24,8 +24,8 @@ export interface RisuAccessArgs {
   assetName?: string
 }
 
-export function getCharacter(id: string): character {
-  return id ? DBState.db.characters.find(c => c.chaId === id || c.name === id) : getCurrentCharacter()
+export function getCharacter(id: string): character | undefined {
+  return DBState.db.characters.find(c => c.chaId === id || c.name === id)
 }
 
 export function characterNotFound(id: string) {

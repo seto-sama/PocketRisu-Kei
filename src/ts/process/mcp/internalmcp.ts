@@ -1,6 +1,10 @@
 // Keep the MCP name user-facing even for internal tools.
 
+import type { character, Chat } from 'src/ts/storage/database.svelte'
 import type { MCPClient, MCPTool, RPCToolCallContent, RPCToolCallTextContent } from './mcplib'
+
+/** The requesting chat, which may not be the open one. */
+export type MCPToolContext = { character?: character; chat?: Chat }
 
 export function tool(
   name: string,
@@ -29,7 +33,7 @@ export abstract class MCPClientLike {
     return this.serverInfo
   }
   abstract getToolList(): Promise<MCPTool[]>
-  abstract callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]>
+  abstract callTool(toolName: string, args: unknown, context: MCPToolContext): Promise<RPCToolCallContent[]>
   destroy() {
     // No cleanup needed for internal tools
   }

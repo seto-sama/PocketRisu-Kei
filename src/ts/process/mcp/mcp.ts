@@ -1,7 +1,15 @@
-import { getDatabase } from 'src/ts/storage/database.svelte'
+import {
+  getCurrentCharacter,
+  getCurrentChat,
+  getDatabase,
+  type character,
+  type Chat,
+} from 'src/ts/storage/database.svelte'
 import { MCPClient, type MCPTool, type RPCToolCallContent } from './mcplib'
 import { DBState } from 'src/ts/stores.svelte'
 import { getModuleMcps } from '../modules'
+import { resolveTriggerOrigin } from '../triggerOrigin'
+import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
 import { notifySuccess, notifyError } from 'src/ts/alert.svelte'
 import { createEntityId } from 'src/ts/id'
 import { type MCPClientLike, textResult } from './internalmcp'
@@ -39,15 +47,23 @@ export const builtInMCPs = [
   },
 ] as const
 
-async function initializeMCPs(additionalMCPs: string[] = []) {
-  const mcpUrls = new Set([...getModuleMcps(), ...additionalMCPs])
+// Keep ids only so inactive chats can be unloaded.
+const senders = new Map<string, ChatWorkingCopyTarget>()
+
+async function initializeMCPs(mcpUrls: string[]) {
   for (const mcp of mcpUrls) {
+    if (mcp.startsWith('plugin:')) {
+      const client = registeredCustomPluginMCPs.get(mcp)
+      if (client) MCPs[mcp] = client
+      else delete MCPs[mcp]
+      continue
+    }
     if (MCPs[mcp]) continue
     const builtIn = builtInMCPs.find(entry => entry.id === mcp)
-    const local = builtIn ? await builtIn.create() : registeredCustomPluginMCPs.get(mcp)
-    if (local) {
-      await local.checkHandshake()
-      MCPs[mcp] = local
+    if (builtIn) {
+      const client = await builtIn.create()
+      await client.checkHandshake()
+      MCPs[mcp] = client
       continue
     }
     let mcpUrl = mcp
@@ -77,27 +93,45 @@ async function initializeMCPs(additionalMCPs: string[] = []) {
       console.error(`Failed to initialize MCP at ${mcp}:`, error)
     }
   }
+  const inUse = new Set(mcpUrls)
+  for (const [chatId, target] of senders) {
+    const origin = resolveTriggerOrigin(target)
+    const urls = origin ? getModuleMcps(origin.character, origin.chat) : []
+    if (!urls.length) senders.delete(chatId)
+    for (const url of urls) inUse.add(url)
+  }
   for (const key of Object.keys(MCPs)) {
-    if (!mcpUrls.has(key)) {
+    if (!inUse.has(key)) {
       MCPs[key].destroy()
       delete MCPs[key]
     }
   }
 }
 
-export async function getTools() {
-  await initializeMCPs()
+async function getClients(character: character | undefined, chat: Chat | undefined) {
+  const urls = getModuleMcps(character, chat)
+  if (character && chat && urls.length) senders.set(chat.id, { characterId: character.chaId, chatId: chat.id })
+  await initializeMCPs(urls)
+  return urls.filter(url => MCPs[url]).map(url => [url, MCPs[url]] as const)
+}
+
+export async function getTools(character = getCurrentCharacter(), chat = getCurrentChat()) {
   const tools: MCPToolWithURL[] = []
-  for (const [mcpURL, client] of Object.entries(MCPs)) {
+  for (const [mcpURL, client] of await getClients(character, chat)) {
     for (const tool of await client.getToolList()) tools.push({ ...tool, mcpURL })
   }
   return tools
 }
 
-export async function callTool(methodName: string, args: unknown): Promise<RPCToolCallContent[]> {
-  await initializeMCPs()
-  for (const client of Object.values(MCPs)) {
-    if ((await client.getToolList()).some(tool => tool.name === methodName)) return client.callTool(methodName, args)
+export async function callTool(
+  methodName: string,
+  args: unknown,
+  character = getCurrentCharacter(),
+  chat = getCurrentChat(),
+): Promise<RPCToolCallContent[]> {
+  for (const [, client] of await getClients(character, chat)) {
+    if (!(await client.getToolList()).some(tool => tool.name === methodName)) continue
+    return client.callTool(methodName, args, { character, chat })
   }
   return textResult(`Tool ${methodName} not found on any MCP`)
 }

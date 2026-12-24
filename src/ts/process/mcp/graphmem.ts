@@ -1,5 +1,6 @@
-import { getChatVar, setChatVar } from 'src/ts/parser/chatVar.svelte'
-import { MCPClientLike, textResult, tool } from './internalmcp'
+import { getChatVarOf, setChatVarOf } from 'src/ts/parser/chatVar.svelte'
+import { resolveTriggerOrigin, saveTriggerChat } from '../triggerOrigin'
+import { MCPClientLike, textResult, tool, type MCPToolContext } from './internalmcp'
 import type { MCPTool, RPCToolCallContent } from './mcplib'
 import { HypaProcesser } from '../memory/hypamemory'
 
@@ -45,39 +46,31 @@ export class GraphMemClient extends MCPClientLike {
       ),
     ]
   }
-  async callTool(toolName: string, args: WriteMemory | ReadMemory): Promise<RPCToolCallContent[]> {
+  async callTool(
+    toolName: string,
+    args: WriteMemory | ReadMemory,
+    { character, chat }: MCPToolContext,
+  ): Promise<RPCToolCallContent[]> {
     try {
-      switch (toolName) {
-        case 'writeMemory': {
-          return await this.handleWriteMemory(args as WriteMemory)
-        }
-        case 'readMemory': {
-          return await this.handleReadMemory(args as ReadMemory)
-        }
-        default:
-          return textResult(`Unknown tool: ${toolName}`)
-      }
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      return textResult(`Error: ${errorMessage}`)
+      const target = { characterId: character?.chaId, chatId: chat?.id }
+      const origin = resolveTriggerOrigin(target)
+      if (!origin) return textResult('Error: The chat is no longer available.')
+      let graph: GraphIndex[] = []
+      try {
+        graph = JSON.parse(getChatVarOf(origin.chat, 'graphmem_graph', origin.character.defaultVariables))
+      } catch {}
+      if (toolName === 'readMemory') return await this.handleReadMemory(args as ReadMemory, graph)
+      if (toolName !== 'writeMemory') return textResult(`Unknown tool: ${toolName}`)
+      const { name, summary, connections = [] } = args as WriteMemory
+      graph.push({ name, summary, connections })
+      setChatVarOf(origin.chat, 'graphmem_graph', JSON.stringify(graph))
+      await saveTriggerChat(target)
+      return textResult(`Memory entry "${name}" written successfully.`)
+    } catch (error) {
+      return textResult(`Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`)
     }
   }
-  private async handleWriteMemory(args: WriteMemory): Promise<RPCToolCallContent[]> {
-    const { name, summary, connections = [] } = args
-    let graph: GraphIndex[] = []
-    try {
-      graph = JSON.parse(getChatVar('graphmem_graph')) as GraphIndex[]
-    } catch {}
-    graph.push({ name, summary, connections })
-    setChatVar('graphmem_graph', JSON.stringify(graph))
-    return textResult(`Memory entry "${name}" written successfully.`)
-  }
-  private async handleReadMemory(args: ReadMemory): Promise<RPCToolCallContent[]> {
-    const { query, search_depth = 2 } = args
-    let graph: GraphIndex[] = []
-    try {
-      graph = JSON.parse(getChatVar('graphmem_graph')) as GraphIndex[]
-    } catch {}
+  private async handleReadMemory({ query, search_depth = 2 }: ReadMemory, graph: GraphIndex[]) {
     if (!Array.isArray(query) || query.length === 0) return textResult(`Query must be a non-empty array of strings.`)
     if (!Array.isArray(graph) || graph.length === 0) return textResult(`No memory entries found in the graph database.`)
     const processer = new HypaProcesser()

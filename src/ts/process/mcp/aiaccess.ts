@@ -1,6 +1,6 @@
 import type { OpenAIChat } from '../index.svelte'
 import { requestChatData } from '../request/request'
-import { MCPClientLike, textResult, tool } from './internalmcp'
+import { MCPClientLike, textResult, tool, type MCPToolContext } from './internalmcp'
 import type { MCPTool, RPCToolCallContent } from './mcplib'
 
 export class AIAccessClient extends MCPClientLike {
@@ -42,6 +42,7 @@ export class AIAccessClient extends MCPClientLike {
   async callTool(
     methodName: string,
     args: { model: string; messages: Pick<OpenAIChat, 'content' | 'role'>[] },
+    { character, chat }: MCPToolContext,
   ): Promise<RPCToolCallContent[]> {
     if (methodName === 'runLLM') {
       const { model, messages } = args
@@ -55,6 +56,8 @@ export class AIAccessClient extends MCPClientLike {
             content: msg.content,
           })),
           bias: {},
+          currentChar: character,
+          currentChat: chat,
         },
         model === 'lite' ? 'otherAx' : 'model',
       )

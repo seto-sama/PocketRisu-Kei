@@ -211,7 +211,7 @@ export async function requestChatData(
   const db = getDatabase()
   const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
   abortSignal = request.signal
-  const tools = arg.tools ?? (await getTools())
+  const tools = arg.tools ?? (await getTools(arg.currentChar, arg.currentChat))
   if (arg.escape) {
     arg.useStreaming = false
     console.warn('Escape is enabled, disabling streaming')
@@ -1265,7 +1265,7 @@ async function executeModelPresetTool(
       const result = await arg.localToolHandler(call.name, parsedArgs)
       return typeof result === 'string' ? { text: result, response: [] } : { ...result, response: [] }
     }
-    const response = await callTool(call.name, parsedArgs)
+    const response = await callTool(call.name, parsedArgs, arg.currentChar, arg.currentChat)
     const text = toolResponseText(response)
     return { text: text.length > 0 ? text : 'Tool call returned no text response', response }
   } catch (e) {
