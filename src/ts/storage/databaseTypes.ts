@@ -12,6 +12,7 @@ import type { HypaModel } from '../process/memory/embeddingModels'
 import type { TranslatorPreset } from '../translator/presets'
 import type { TranslatorType } from '../translator/types'
 import type { Hotkey, MobileGestures } from '../defaulthotkeys'
+import type { CommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import type { ImageGenerationPreset } from '../imageGeneration/presets'
 import type { TTSPreset } from '../tts/presets'
 import type { PresetTag, PresetTagFields } from '../preset/tags'
@@ -250,6 +251,7 @@ export interface Database {
   seperateModels: { memory: string; emotion: string; translate: string; otherAx: string }
   hotkeys: Hotkey[]
   mobileGestures: MobileGestures
+  commandPalette: CommandPaletteAppearance
   modelPresets: ModelPreset[]
   modelPresetTags?: PresetTag[]
   // Existing chats without a binding resolve against the global default at runtime.

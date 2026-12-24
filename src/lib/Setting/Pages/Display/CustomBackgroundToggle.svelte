@@ -5,37 +5,35 @@
   import { selectSingleImageFile } from 'src/ts/util'
   import Button from '../../../UI/components/Button.svelte'
   import { ImageIcon, XIcon } from '@lucide/svelte'
-  const hasBg = $derived(!!DBState.db.customBackground && DBState.db.customBackground !== '-')
-  let previewUrl = $state('')
-  $effect(() => {
-    const bg = DBState.db.customBackground
-    if (bg && bg.startsWith('assets/')) {
-      getFileSrc(bg).then(u => (previewUrl = u || ''))
-    } else {
-      previewUrl = ''
-    }
-  })
+
+  interface Props {
+    read?: () => string
+    write?: (path: string) => void
+  }
+  let { read = () => DBState.db.customBackground, write = path => (DBState.db.customBackground = path) }: Props =
+    $props()
+  const background = $derived(read())
+  const hasBg = $derived(!!background && background !== '-')
 
   async function pick() {
     const d = await selectSingleImageFile()
     if (!d) return
-    DBState.db.customBackground = await saveAsset(d.data)
-  }
-  function clear() {
-    DBState.db.customBackground = ''
+    write(await saveAsset(d.data))
   }
 </script>
 
 <div class="shrink-0 flex items-center gap-2">
-  {#if hasBg && previewUrl}
-    <img src={previewUrl} alt="" class="h-8 w-12 rounded object-cover border border-darkborderc" />
+  {#if background.startsWith('assets/')}
+    {#await getFileSrc(background) then src}
+      <img {src} alt="" class="h-8 w-12 rounded object-cover border border-darkborderc" />
+    {/await}
   {/if}
   <Button variant="outline" size="sm" onclick={pick} data-file-picker>
     <ImageIcon />
     {hasBg ? language.edit : language.select}
   </Button>
   {#if hasBg}
-    <Button variant="destructive" size="icon-sm" onclick={clear} aria-label={language.remove}>
+    <Button variant="destructive" size="icon-sm" onclick={() => write('')} aria-label={language.remove}>
       <XIcon />
     </Button>
   {/if}

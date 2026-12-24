@@ -7,6 +7,7 @@ import { isSupportedTranslatorType } from '../translator/types'
 import { applyModelPresetDefaults } from '../preset/dbDefaults'
 import { clonePresetWithNewId } from '../preset/collection'
 import { defaultHotkeys, defaultMobileGestures } from '../defaulthotkeys'
+import { defaultCommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder'
 import {
@@ -207,6 +208,7 @@ function applyInputDefaults(data: Database) {
     if (missingHotkeys.length > 0) data.hotkeys.push(...structuredClone(missingHotkeys))
   }
   data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
+  data.commandPalette = { ...defaultCommandPaletteAppearance, ...data.commandPalette }
 }
 
 export function applyDatabaseDefaults(data: Database) {

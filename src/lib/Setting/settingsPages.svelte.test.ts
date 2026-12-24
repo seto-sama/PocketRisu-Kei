@@ -60,7 +60,12 @@ it.each([
         const ctx = { db: DBState.db, target: section.target?.(DBState.db) }
         return section.items
           .filter(item => checkCondition(section, ctx) && checkCondition(item, ctx))
-          .filter(item => !target.querySelector(`[data-setting-id="${item.id}"] :is(button, input, select, textarea)`))
+          .filter(
+            item =>
+              !target.querySelector(
+                `[data-setting-id="${item.id}"] :is(button, input, select, textarea, [role=slider])`,
+              ),
+          )
           .map(item => item.id)
       })
     await vi.waitFor(() => expect(missing()).toEqual([]))

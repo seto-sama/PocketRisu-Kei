@@ -3,14 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { forageStorage } from 'src/ts/storage/client'
-import { applyKeiClipboardChoice, keiClipboard, keiClipboardPicker } from 'src/ts/clipboard/keiClipboard.svelte'
+import { openKeiClipboardPickerFor, keiClipboard, keiClipboardPicker } from 'src/ts/clipboard/keiClipboard.svelte'
+import { DBState } from 'src/ts/stores.svelte'
+import { defaultCommandPaletteAppearance } from 'src/ts/gui/commandPaletteAppearance'
 import KeiClipboardPicker from './KeiClipboardPicker.svelte'
 
-vi.mock('src/ts/clipboard/keiClipboard.svelte', async importOriginal => ({
-  ...(await importOriginal<typeof import('src/ts/clipboard/keiClipboard.svelte')>()),
-  applyKeiClipboardChoice: vi.fn(),
-}))
-
+const paste = vi.fn()
 const newest = { id: 'a', text: 'newest', createdAt: Date.now(), pinned: false }
 const older = { id: 'b', text: 'older', createdAt: Date.now() - 1000, pinned: false }
 let component: ReturnType<typeof mount> | null = null
@@ -18,9 +16,10 @@ let component: ReturnType<typeof mount> | null = null
 beforeEach(async () => {
   vi.clearAllMocks()
   vi.spyOn(forageStorage, 'deleteKeiClipboardEntry').mockResolvedValue({ entries: [older] })
-  vi.spyOn(forageStorage, 'pinKeiClipboardEntry').mockResolvedValue({ entries: [{ ...newest, pinned: true }, older] })
   keiClipboard.entries = [newest, older]
-  keiClipboardPicker.open = true
+  DBState.db.commandPalette = defaultCommandPaletteAppearance
+  vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [newest, older] })
+  openKeiClipboardPickerFor(paste)
   component = mount(KeiClipboardPicker, { target: document.body })
   await tick()
 })
@@ -48,7 +47,7 @@ describe('KeiClipboardPicker', () => {
     row('older')!.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
     await tick()
     await press('Enter')
-    await vi.waitFor(() => expect(applyKeiClipboardChoice).toHaveBeenCalledWith(newest))
+    await vi.waitFor(() => expect(paste).toHaveBeenCalledWith(newest.text))
   })
 
   it('removes the highlighted entry with Shift+Delete and keeps a pasteable highlight', async () => {
@@ -56,6 +55,6 @@ describe('KeiClipboardPicker', () => {
     await press('Delete', { shiftKey: true })
     expect(row('newest')).toBeUndefined()
     await press('Enter')
-    await vi.waitFor(() => expect(applyKeiClipboardChoice).toHaveBeenCalledWith(older))
+    await vi.waitFor(() => expect(paste).toHaveBeenCalledWith(older.text))
   })
 })

@@ -12,6 +12,7 @@ import { updateAnimationDurationMultiplier } from '../gui/animation'
 import { updateGuisize } from '../gui/guisize'
 import { languageEnglish } from 'src/lang/en'
 import { changeColorSchemeType, updateTextThemeAndCSS } from '../gui/colorscheme'
+import type { CommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import { withPaletteUndo } from '../gui/paletteUndo'
 import type { TextThemeColors } from '../gui/textTheme'
 import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline'
@@ -20,7 +21,7 @@ import { localFontFamilies } from 'virtual:pocketrisu-local-font-families'
 import { supportsCustomChatBackdrop } from '../storage/database.svelte'
 import { notificationState } from '../pushNotifications.svelte'
 import { syncPublicStatsVisibility } from '../publicStats.svelte'
-import { invalidateDisplay } from '../stores.svelte'
+import { DBState, invalidateDisplay } from '../stores.svelte'
 
 const setting = settingGroup('display')
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
@@ -267,6 +268,39 @@ export const displayOtherHomeItems: SettingItem[] = [
     },
     keywords: ['statistics', 'stats', 'privacy', 'network', 'send', 'openrouter'],
   }),
+]
+
+const paletteSlider = (
+  key: Exclude<keyof CommandPaletteAppearance, 'background'>,
+  max: number,
+  unit: string,
+  condition?: SettingItem['condition'],
+): SettingItem => ({
+  id: `display.commandPalette.${key}`,
+  type: 'slider',
+  labelKey: `commandPalette.${key}`,
+  bindPath: `commandPalette.${key}`,
+  options: { min: 0, max, customText: value => `${value}${unit}` },
+  keywords: ['command palette', 'blur', 'opacity', 'transparent', 'background', '블러', '투명'],
+  condition,
+})
+const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette?.background
+export const commandPaletteItems: SettingItem[] = [
+  {
+    id: 'display.commandPalette.background',
+    type: 'custom',
+    labelKey: 'commandPalette.background',
+    component: CustomBackgroundToggle,
+    componentProps: {
+      read: () => DBState.db.commandPalette.background,
+      write: (path: string) => (DBState.db.commandPalette.background = path),
+    },
+    keywords: ['command palette', 'background', 'image', 'wallpaper', '배경화면'],
+  },
+  paletteSlider('backgroundOpacity', 100, '%', hasPaletteBackground),
+  paletteSlider('backgroundBlur', 40, 'px', hasPaletteBackground),
+  paletteSlider('panelOpacity', 100, '%'),
+  paletteSlider('backdropBlur', 60, 'px'),
 ]
 
 const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
