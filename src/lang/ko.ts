@@ -1814,7 +1814,6 @@ export const languageKorean = {
     noModels: (model: string) => `목록이 비어 있습니다. 모델 ID를 입력하거나 기본값 ${model}로 시도할 수 있습니다.`,
     retryModels: '목록 새로고침',
     settings: '테세우스 설정',
-    shared: '공유 모듈 수정은 다른 카드에도 영향을 줄 수 있습니다.',
     applied: '적용됨',
     rejected: '취소됨',
     stale: '현재 내용이 달라졌거나 적용할 수 없습니다. 다시 요청하세요.',

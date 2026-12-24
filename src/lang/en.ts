@@ -1828,7 +1828,6 @@ export const languageEnglish = {
     noModels: (model: string) => `No models listed. Enter a model ID or try the default ${model}.`,
     retryModels: 'Reload models',
     settings: 'Theseus settings',
-    shared: 'Editing a shared module may affect other cards.',
     applied: 'Applied',
     rejected: 'Cancelled',
     stale: 'The target changed or is unavailable. Request a new proposal.',
