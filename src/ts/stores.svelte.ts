@@ -150,11 +150,10 @@ export function invalidateChatRoom() {
   chatRoomRevision++
 }
 
-export function invalidateChatMessageRender(messageIndex: number) {
-  messageRevisions = {
-    ...messageRevisions,
-    [messageIndex]: (messageRevisions[messageIndex] ?? 0) + 1,
-  }
+export function invalidateChatMessageRender(...messageIndexes: number[]) {
+  const revisions = { ...messageRevisions }
+  for (const index of messageIndexes) revisions[index] = (revisions[index] ?? 0) + 1
+  messageRevisions = revisions
 }
 
 interface MessageScrollTarget {

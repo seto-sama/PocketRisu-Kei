@@ -128,37 +128,46 @@ function pick(message: Message, keys: readonly MessageKey[]) {
   )
 }
 
-/** Include the replaced chatId in lookup candidates so undo can find the edited message. */
-function recordMessageUndo(
+interface EditedMessage {
+  message: Message
+  before: ReturnType<typeof pick>
+  ids: (string | undefined)[]
+}
+
+function recordMessagesUndo(
   target: ChatWorkingCopyTarget,
-  message: Message,
+  edited: EditedMessage[],
   keys: readonly MessageKey[],
-  before: ReturnType<typeof pick>,
-  ids: (string | undefined)[],
   label: string,
 ) {
   function resolve() {
     const { chat } = findChat(target)
-    const message = chat.message.find(item => ids.includes(item.chatId))
-    if (!message) throw new Error(language.deletionUndoUnavailable)
-    return { chat, message }
+    const indexes = new Map(chat.message.map((message, index) => [message.chatId, index]))
+    return edited.map(({ ids }) => {
+      const index = ids.map(id => indexes.get(id)).find(index => index !== undefined)
+      if (index === undefined) throw new Error(language.deletionUndoUnavailable)
+      return { index, message: chat.message[index] }
+    })
   }
   recordPatchUndo({
-    before,
-    after: pick(message, keys),
+    // Object keys let the delta guard individual fields.
+    before: { ...edited.map(({ before }) => before) },
+    after: { ...edited.map(({ message }) => pick(message, keys)) },
     prepare: async () => {
       await loadChat(target)
     },
-    read: () => pick(resolve().message, keys),
+    read: () => ({ ...resolve().map(({ message }) => pick(message, keys)) }),
     write: async restored => {
-      const { chat, message } = resolve()
+      const current = resolve()
       markChatWorkingCopyDirty(target.characterId, target.chatId)
-      const fields: Partial<Record<MessageKey, unknown>> = message
-      for (const key of keys) {
-        if (key in restored) fields[key] = restored[key]
-        else delete fields[key]
+      for (const [position, { message }] of current.entries()) {
+        const fields: Partial<Record<MessageKey, unknown>> = message
+        for (const key of keys) {
+          if (key in restored[position]) fields[key] = restored[position][key]
+          else delete fields[key]
+        }
       }
-      invalidateChatMessageRender(chat.message.indexOf(message))
+      invalidateChatMessageRender(...current.map(({ index }) => index))
       await requestImmediateSave({ chatTargets: [target], requireSuccess: true })
     },
     message: label,
@@ -176,13 +185,26 @@ const swipeKeys = [
   'promptInfo',
 ] as const
 
-export function editMessageWithUndo(character: character, chat: Chat, message: Message, content: string) {
-  if (message.data === content) return
+export function editMessagesWithUndo(
+  character: character,
+  chat: Chat,
+  edits: { message: Message; content: string }[],
+  label: string,
+) {
+  const changed = edits.filter(({ message, content }) => message.data !== content)
+  if (!changed.length) return
   const target = { characterId: character.chaId, chatId: chat.id }
-  const before = pick(message, contentKeys)
   markChatWorkingCopyDirty(target.characterId, target.chatId)
-  setMessageContent(message, content)
-  recordMessageUndo(target, message, contentKeys, before, [message.chatId], language.messageEdited)
+  const edited = changed.map(({ message, content }) => {
+    const before = pick(message, contentKeys)
+    setMessageContent(message, content)
+    return { message, before, ids: [message.chatId] }
+  })
+  recordMessagesUndo(target, edited, contentKeys, label)
+}
+
+export function editMessageWithUndo(character: character, chat: Chat, message: Message, content: string) {
+  editMessagesWithUndo(character, chat, [{ message, content }], language.messageEdited)
 }
 
 export function deleteSwipeWithUndo(character: character, chat: Chat, message: Message): boolean {
@@ -192,7 +214,12 @@ export function deleteSwipeWithUndo(character: character, chat: Chat, message: M
   if (!removeActiveSwipe(message)) return false
   markChatWorkingCopyDirty(target.characterId, target.chatId)
   // The remaining swipe's metadata can replace chatId, and undo puts the old one back.
-  recordMessageUndo(target, message, swipeKeys, before, [message.chatId, previousId], language.rerollMessageDeleted)
+  recordMessagesUndo(
+    target,
+    [{ message, before, ids: [message.chatId, previousId] }],
+    swipeKeys,
+    language.rerollMessageDeleted,
+  )
   void requestImmediateSave({ chatTargets: [target] })
   return true
 }

@@ -310,8 +310,8 @@
     )
     findInput.className = 'risu-search-input risu-search-find-input'
     findInput.name = 'search'
-    findInput.placeholder = language.search
-    findInput.setAttribute('aria-label', language.search)
+    findInput.placeholder = language.find
+    findInput.setAttribute('aria-label', language.find)
     findInput.setAttribute('main-field', 'true')
     findInput.oninput = commitQuery
     findInput.onkeydown = event => {

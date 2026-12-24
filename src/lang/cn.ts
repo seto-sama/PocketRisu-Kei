@@ -527,6 +527,7 @@ export const languageChinese = {
   select: '选择',
   options: '选项',
   lowLevelAccessConfirm: '此内容使用低层级访问，可直接访问 AI 模型和你的存储数据。你确定要导入吗？',
+  find: '查找',
   search: '搜索',
   goCharacterOnImport: '导入后跳转至角色页面',
   format: '格式',
