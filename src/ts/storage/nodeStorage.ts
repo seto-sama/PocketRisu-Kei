@@ -74,6 +74,16 @@ function serverErrorMessage(body: { code?: unknown; error?: unknown; message?: u
     fallback,
   })
 }
+export interface MessageExcerpt {
+  before: string
+  match: string
+  after: string
+}
+export type MessageSearchHit = BookmarkTarget & MessageExcerpt
+export interface MessageSearchResult {
+  hits: MessageSearchHit[]
+  more: boolean
+}
 type BackupEvent<T, P> =
   | ({ type: 'progress' } & P)
   | ({ type: 'done' } & T)
@@ -968,6 +978,9 @@ export class NodeStorage {
   }
   async downloadServerBackup(filename: string): Promise<void> {
     await this.startCookieDownload(serverBackupPath(filename))
+  }
+  async searchMessages(query: string, signal: AbortSignal): Promise<MessageSearchResult> {
+    return this.jsonRequest('searchMessages', '/api/chat-content/search', { ...jsonInit('POST', { query }), signal })
   }
   async fetchBookmarkCatalog(): Promise<BookmarkCatalog> {
     return this.jsonRequest('fetchBookmarks', BOOKMARKS_API_PATH)

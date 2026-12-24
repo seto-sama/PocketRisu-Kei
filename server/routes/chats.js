@@ -1,8 +1,9 @@
 import { pipeline } from 'node:stream/promises'
 import { setImmediate } from 'node:timers/promises'
 import { chatProjectionBatchSize, chatProjections } from '../../shared/chatProjections.mjs'
-import { createHiddenChatFilter } from '../privacyGuardFilter.js'
+import { createHiddenChatFilter, filterHiddenFolders } from '../privacyGuardFilter.js'
 import { CanonicalChatCommitError } from '../chatStore.js'
+import { searchMessages } from '../messageSearch.js'
 import { codes, sendApiError } from '../utils/apiErrors.js'
 
 function installChatsRoutes(
@@ -12,6 +13,7 @@ function installChatsRoutes(
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
+    kvPage,
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
@@ -64,6 +66,29 @@ function installChatsRoutes(
       results.push(row)
     }
     res.json(results)
+  })
+  // POST keeps the searched text out of URLs and access logs.
+  app.post('/api/chat-content/search', async (req, res) => {
+    if (!(await checkAuth(req, res))) return
+    const query = typeof req.body?.query === 'string' ? req.body.query.trim() : ''
+    if (query.length < 2 || query.length > 200) return res.status(400).json({ error: 'Invalid search text' })
+    await ensureCanonicalStorage()
+    const projection = appDataStore.exportFolderProjection()
+    const guarded = isPrivacyGuardActive()
+    const { characters } = guarded ? filterHiddenFolders(projection) : projection
+    const translated = appDataStore.getRootValue('translator') && appDataStore.getRootValue('translatorType') === 'llm'
+    const result = await searchMessages(appDataStore, characters, query, {
+      kvPage: translated ? kvPage : undefined,
+      exactTranslations: guarded,
+      isCancelled: () => res.destroyed,
+    })
+    if (res.destroyed) return
+    // The guard may have changed while the search was yielding.
+    const hidden = hiddenChatFilter()
+    res.setHeader('Cache-Control', 'private, no-store')
+    if (hidden && !guarded) return res.json({ hits: [], more: false })
+    if (hidden) result.hits = result.hits.filter(hit => !hidden(hit.characterId, hit.chatId))
+    res.json(result)
   })
   app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
     if (!(await checkAuth(req, res))) return
