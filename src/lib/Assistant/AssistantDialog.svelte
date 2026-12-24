@@ -225,16 +225,24 @@
     },
   })
 
+  function exceedsQuestionLimit({ question, attachments }: typeof draft, added = '') {
+    const size = attachments.reduce((total, file) => total + (file.text?.length ?? 0), question.length)
+    if (size + added.length <= MAX_QUESTION_CHARS) return false
+    assistantState.error = language.assistant.questionTooLong(MAX_QUESTION_CHARS)
+    return true
+  }
+
   async function attach(files: Iterable<File>) {
-    const target = attachments
+    const target = draft
     for (const file of files) {
-      if (target !== attachments) return
-      if (attachments.length >= MAX_ATTACHMENTS) {
-        assistantState.error = language.assistant.attachmentLimit(MAX_ATTACHMENTS)
-        return
-      }
       try {
-        target.push(await readAttachment(file))
+        const attachment = await readAttachment(file)
+        if (target !== draft) return
+        if (target.attachments.length >= MAX_ATTACHMENTS) {
+          assistantState.error = language.assistant.attachmentLimit(MAX_ATTACHMENTS)
+          return
+        }
+        if (!exceedsQuestionLimit(target, attachment.text)) target.attachments.push(attachment)
       } catch (error) {
         assistantState.error = error instanceof Error ? error.message : String(error)
       }
@@ -263,12 +271,7 @@
   }
 
   async function send() {
-    if (!canSend) return
-    const size = draft.question.length + attachments.reduce((total, file) => total + (file.text?.length ?? 0), 0)
-    if (size > MAX_QUESTION_CHARS) {
-      assistantState.error = language.assistant.questionTooLong(MAX_QUESTION_CHARS)
-      return
-    }
+    if (!canSend || exceedsQuestionLimit(draft)) return
     const { question, attachments: files } = draft
     drafts[assistantState.provider] = emptyDraft()
     await sendTurn(question, modelId, files)

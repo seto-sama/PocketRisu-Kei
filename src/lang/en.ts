@@ -1851,8 +1851,11 @@ export const languageEnglish = {
     saveFailed: 'The conversation could not be saved.',
     summary: 'Earlier conversation, summarized',
     attach: 'Attach files',
-    attachmentBinary: (name: string) => `${name}: only text files and images can be attached.`,
-    attachmentTooLong: (name: string) => `${name}: files over 200,000 characters cannot be attached.`,
+    attachmentBinary: (name: string) =>
+      `${name}: only text, image, character (charx), module (risum) and preset (risup) files can be attached.`,
+    attachmentApiOnly: (name: string) =>
+      `${name}: character, module and preset files can only be attached in API mode.`,
+    attachmentUnreadable: (name: string) => `${name}: could not read the file.`,
     attachmentLimit: (count: number) => `Up to ${count} attachments at a time.`,
     removeAttachment: 'Remove attachment',
     questionTooLong: (count: number) =>

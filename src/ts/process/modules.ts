@@ -104,12 +104,24 @@ export async function exportModuleLegacy(module: RisuModule) {
   await exportPresetFile(fileName, encoded)
 }
 
+export async function decodeModule(buf: Uint8Array): Promise<{ module: RisuModule; end: number } | null> {
+  if (buf[0] !== 111 || buf[1] !== 0) return null
+  const end = 6 + new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(2, true)
+  const { type, module } = JSON.parse(bytesToUtf8(await decodeRPack(buf.subarray(6, end))))
+  return type === 'risuModule' ? { module, end } : null
+}
+
 // prepare runs before any asset is saved, so a declined import leaves no orphan assets.
 export async function readModule(
   buf: Uint8Array,
   prepare: (module: RisuModule) => Promise<RisuModule | null> = async module => module,
 ): Promise<RisuModule | null> {
-  let pos = 0
+  const decoded = await decodeModule(buf)
+  if (!decoded) {
+    alertError(language.errors.noData)
+    return null
+  }
+  let pos = decoded.end
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
   const readLength = () => {
     const len = view.getUint32(pos, true)
@@ -122,25 +134,7 @@ export async function readModule(
     pos += len
     return data
   }
-  if (readByte() !== 111) {
-    console.error('Invalid magic number')
-    alertError(language.errors.noData)
-    return null
-  }
-  if (readByte() !== 0) {
-    console.error('Invalid version')
-    alertError(language.errors.noData)
-    return null
-  }
-  const mainLen = readLength()
-  const mainData = readData(mainLen)
-  const main: { type: 'risuModule'; module: RisuModule } = JSON.parse(bytesToUtf8(await decodeRPack(mainData)))
-  if (main.type !== 'risuModule') {
-    console.error('Invalid module type')
-    alertError(language.errors.noData)
-    return null
-  }
-  const module = await prepare(main.module)
+  const module = await prepare(decoded.module)
   if (!module) return null
   const maxConcurrentAssetSaves = 10
   const retryDelayMs = 5000

@@ -18,3 +18,8 @@ export function getFileType(name) {
   const extension = dot < 0 ? '' : name.slice(dot + 1).toLowerCase()
   return Object.hasOwn(fileTypes, extension) ? fileTypes[extension] : 'file'
 }
+
+// A module CharX carries no marker inside the card; only the exported file name tells it apart.
+export function getImportType(name) {
+  return /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
+}

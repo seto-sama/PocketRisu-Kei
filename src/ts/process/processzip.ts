@@ -57,6 +57,7 @@ export class CharXImporter {
   cardData: string | undefined
   moduleData: Uint8Array | undefined
   alertInfo = false
+  saveAssets = true
   async parse(data: Uint8Array | File | ReadableStream<Uint8Array>) {
     this.assets = Object.create(null)
     this.cardData = undefined
@@ -89,6 +90,7 @@ export class CharXImporter {
       const entrySizeLimit = validDeclaredSize ?? maxCardAssetBytes
       const isAsset =
         entry.filename !== 'card.json' && entry.filename !== 'module.risum' && !entry.filename.endsWith('.json')
+      if (isAsset && !this.saveAssets) continue
       const fixedBuffer = validDeclaredSize === undefined ? undefined : new Uint8Array(validDeclaredSize)
       const appendableBuffer = new AppendableBuffer()
       let length = 0

@@ -57,7 +57,7 @@ import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule 
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { normalizePresetTagFields } from './preset/tags'
-import { getFileType } from '../../shared/fileTypes.mjs'
+import { getImportType } from '../../shared/fileTypes.mjs'
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
 import { normalizeOnboarding } from './onboarding'
@@ -117,8 +117,7 @@ function rejectUnsupportedImport(): false {
 }
 
 export async function importFile(name: string, data: Uint8Array | File): Promise<boolean> {
-  // Module CharX carries no marker inside the card; only the exported file name tells it apart.
-  let type = /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
+  let type = getImportType(name)
   if (type === 'image' && /\.(png|jpe?g)$/i.test(name)) {
     const format = await getCharacterImageFormat(data)
     if (!format) return rejectUnsupportedImport()
@@ -639,7 +638,7 @@ async function importCharacterCardSpec(
   return true
 }
 
-function convertCharbook(charbook: CharacterBook) {
+export function convertCharbook(charbook: CharacterBook) {
   let loresettings: loreSettings | undefined
   if (
     !checkNullish(charbook.recursive_scanning) &&

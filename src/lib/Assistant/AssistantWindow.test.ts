@@ -5,7 +5,13 @@ import { language } from 'src/lang'
 import { alertState } from 'src/ts/alert.svelte'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
-import { assistantState, openCharacter, resetConversation, type Turn } from 'src/ts/assistant/assistantClient.svelte'
+import {
+  assistantState,
+  MAX_QUESTION_CHARS,
+  openCharacter,
+  resetConversation,
+  type Turn,
+} from 'src/ts/assistant/assistantClient.svelte'
 import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
@@ -248,6 +254,10 @@ it('attaches files from Server Drive on right-click', async () => {
   pick(['sample', 'note.txt'], ['\0', 'picture.png'])
   await expect.poll(() => target.querySelector('img')?.src).toBe('data:sample')
   expect(target.textContent).toContain('note.txt')
+  // Fits alone, but not with the text already attached.
+  pick(['a'.repeat(MAX_QUESTION_CHARS - 1), 'long.txt'])
+  await expect.poll(() => assistantState.error).toBe(language.assistant.questionTooLong(MAX_QUESTION_CHARS))
+  expect(target.textContent).not.toContain('long.txt')
 })
 
 it('keeps the API draft and conversation separate when switching to ChatGPT and signing out', async () => {

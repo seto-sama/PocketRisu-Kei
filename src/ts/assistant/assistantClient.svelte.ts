@@ -1,4 +1,4 @@
-import { getFileType } from '../../../shared/fileTypes.mjs'
+import { getImportType } from '../../../shared/fileTypes.mjs'
 import { language } from 'src/lang'
 import { getCBSDefinitions } from '../cbs'
 import {
@@ -652,16 +652,26 @@ async function summarize(model: string | ModelPreset, instructions: string, mess
   return text
 }
 
-const MAX_ATTACHMENT_CHARS = 200_000
 export const MAX_ATTACHMENTS = 6
 // Stays under what one request may carry, which recentOnly keeps the newest question within.
 export const MAX_QUESTION_CHARS = 300_000
 
 // Text files go into the question as written, like pasted text; images are resized for the request.
 export async function readAttachment(file: File): Promise<PendingAttachment> {
+  const type = getImportType(file.name)
+  if (type === 'character' || type === 'module' || type === 'preset') {
+    // Attachments are never masked, so ChatGPT mode would send the text it hides elsewhere.
+    if (assistantState.provider === 'codex') throw new Error(language.assistant.attachmentApiOnly(file.name))
+    const { readPackageText } = await import('./packageText')
+    try {
+      return { name: file.name, text: await readPackageText(type, file) }
+    } catch (error) {
+      throw new Error(language.assistant.attachmentUnreadable(file.name), { cause: error })
+    }
+  }
   const bytes = new Uint8Array(await file.arrayBuffer())
   // Server Drive files carry no image MIME type, so their name decides.
-  if (file.type.startsWith('image/') || getFileType(file.name) === 'image') {
+  if (file.type.startsWith('image/') || type === 'image') {
     const { encodeImage, dataUrl } = await import('./assetImage')
     return {
       name: file.name,
@@ -671,7 +681,6 @@ export async function readAttachment(file: File): Promise<PendingAttachment> {
   }
   const text = new TextDecoder().decode(bytes)
   if (text.includes('\0')) throw new Error(language.assistant.attachmentBinary(file.name))
-  if (text.length > MAX_ATTACHMENT_CHARS) throw new Error(language.assistant.attachmentTooLong(file.name))
   return { name: file.name, text }
 }
 

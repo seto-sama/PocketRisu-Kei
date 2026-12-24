@@ -47,7 +47,7 @@ export function convertModuleToCharacter(m: RisuModule): character {
   return structuredClone(char)
 }
 
-export function convertCharacterToModule(c: character): RisuModule {
+export function convertCharacterToModule(c: Pick<character, 'name' | 'creatorNotes'> & Partial<character>): RisuModule {
   const mod: RisuModule = {
     name: c.name,
     description: c.creatorNotes,
