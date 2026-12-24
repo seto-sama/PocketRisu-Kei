@@ -1,5 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from './storage/database.svelte'
+import type { MessageExcerpt } from './storage/nodeStorage'
 import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
@@ -156,36 +157,15 @@ export function invalidateChatMessageRender(messageIndex: number) {
   }
 }
 
-export const ScrollToMessageStore = $state({
-  value: -1,
-  exact: false,
-  targetCharacterId: '',
-  targetChatId: '',
-  targetMessageId: '',
-})
-
-export function requestMessageScroll(request: {
+interface MessageScrollTarget {
   index: number
-  exact?: boolean
-  characterId?: string
-  chatId?: string
+  characterId: string
+  chatId: string
   messageId?: string
-}) {
-  // Write the numeric trigger last so reactive consumers see a complete target identity.
-  ScrollToMessageStore.exact = request.exact ?? false
-  ScrollToMessageStore.targetCharacterId = request.characterId ?? ''
-  ScrollToMessageStore.targetChatId = request.chatId ?? ''
-  ScrollToMessageStore.targetMessageId = request.messageId ?? ''
-  ScrollToMessageStore.value = request.index
+  exact?: boolean
+  excerpt?: MessageExcerpt
 }
-
-export function clearMessageScrollRequest() {
-  ScrollToMessageStore.value = -1
-  ScrollToMessageStore.exact = false
-  ScrollToMessageStore.targetCharacterId = ''
-  ScrollToMessageStore.targetChatId = ''
-  ScrollToMessageStore.targetMessageId = ''
-}
+export const messageScroll = $state({ target: null as MessageScrollTarget | null })
 
 export function applyCustomCSS(css: string) {
   const q = document.querySelector('#customcss')

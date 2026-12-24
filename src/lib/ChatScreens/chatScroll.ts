@@ -1,4 +1,6 @@
 import { createOccurrenceKey } from './streamingMarkdownBlocks'
+import { trackExcerpt } from './excerptPosition'
+import type { MessageExcerpt } from 'src/ts/storage/nodeStorage'
 import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
 import {
   BILINGUAL_LINE_SELECTOR,
@@ -40,9 +42,12 @@ function normalizeScrollPhaseHeight(height: number, devicePixelRatio: number) {
   const normalized = ((height % quantum) + quantum) % quantum
   return normalized > quantum - SCROLL_PHASE_EPSILON ? 0 : normalized
 }
-type ScrollElementOptions = { behavior: ScrollBehavior; followLayout?: boolean }
+type ScrollElementOptions = {
+  behavior: ScrollBehavior
+  followLayout?: boolean
+  excerpt?: MessageExcerpt
+}
 type PreserveElementOptions = { hold?: 'reader' | 'top'; followLayout?: boolean }
-const BODY_SELECTOR = '.chattext'
 const NESTED_TEXT_SELECTOR = `${BLOCK_SELECTOR}, ${BILINGUAL_STACK_SELECTOR}`
 
 interface LandmarkKey {
@@ -60,6 +65,7 @@ interface LayoutAnchor {
   fraction: number
   position: number
   navigation?: boolean
+  excerptRect?: () => DOMRect | null
   landmarks?: { id: string; position: number }[]
 }
 
@@ -151,7 +157,7 @@ function landmarkUnits(root: Element, key = createOccurrenceKey()): LandmarkUnit
 }
 
 function landmarksOf(message: HTMLElement) {
-  const units = landmarkUnits(message.querySelector(BODY_SELECTOR) ?? message)
+  const units = landmarkUnits(message.querySelector('.chattext') ?? message)
   // Display scripts can reword every line, so equal line counts pair in order.
   const lines = units.filter(unit => unit.ownTop)
   lines.forEach((unit, index) => unit.keys.push({ id: `#${index}/${lines.length}`, top: unit.ownTop! }))
@@ -265,8 +271,18 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     alignScrollPhase()
     scrollToActualBottom()
   }
-  const navigationTop = (element: HTMLElement, position: number) => {
-    const top = () => container.scrollTop + element.getBoundingClientRect().top - position
+  const topOf = (overlay: Element | null) => overlay?.getBoundingClientRect().top ?? Infinity
+  const readingBottom = (view: DOMRect) => {
+    const composer = document.querySelector(COMPOSER_SELECTOR)
+    return container.contains(composer) ? view.bottom : Math.min(view.bottom, topOf(composer))
+  }
+  const navigationTop = (anchor: LayoutAnchor) => {
+    const top = () => {
+      const match = anchor.excerptRect?.()
+      if (!match) return container.scrollTop + anchor.element!.getBoundingClientRect().top - anchor.position
+      const view = container.getBoundingClientRect()
+      return container.scrollTop + (match.top + match.bottom - view.top - readingBottom(view)) / 2
+    }
     const requested = top()
     if (requested > maxScrollTop()) {
       alignScrollPhase()
@@ -281,7 +297,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     }
     if (!anchor.element.isConnected || !container.contains(anchor.element)) return
     if (anchor.navigation) {
-      const top = navigationTop(anchor.element, anchor.position)
+      const top = navigationTop(anchor)
       if (Math.abs(top - container.scrollTop) > SCROLL_PHASE_EPSILON) container.scrollTop = top
       return
     }
@@ -443,10 +459,18 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     const containerRect = container.getBoundingClientRect()
     leavingBottom = false
     setMode('history-read')
-    if (options.followLayout) persistentAnchor = { element, fraction: 0, position: containerRect.top, navigation: true }
+    if (options.followLayout) {
+      persistentAnchor = {
+        element,
+        fraction: 0,
+        position: containerRect.top,
+        navigation: true,
+        excerptRect: options.excerpt && trackExcerpt(element, options.excerpt),
+      }
+    }
     container.scrollTo({
       top: persistentAnchor
-        ? navigationTop(element, containerRect.top)
+        ? navigationTop(persistentAnchor)
         : container.scrollTop + element.getBoundingClientRect().top - containerRect.top,
       behavior: options.behavior,
     })
@@ -519,8 +543,7 @@ export function createChatScrollController(container: HTMLElement): ChatScrollCo
     const atBottom = isAtBottom()
     const elementRect = element.getBoundingClientRect()
     const view = container.getBoundingClientRect()
-    const topOf = (overlay: Element | null) => overlay?.getBoundingClientRect().top ?? Infinity
-    const viewBottom = Math.min(view.bottom, topOf(document.querySelector(COMPOSER_SELECTOR)))
+    const viewBottom = readingBottom(view)
     const spansView = hold === 'reader' && elementRect.top < view.top && elementRect.bottom > viewBottom
     const fraction = spansView
       ? ((view.top + viewBottom) / 2 - elementRect.top) / elementRect.height
