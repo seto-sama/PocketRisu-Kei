@@ -41,6 +41,7 @@ import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 const encode = createMessagePackEncoder(Packr)
 const BOOKMARKS_API_PATH = '/api/bookmarks'
 const CLIPBOARD_API_PATH = '/api/clipboard'
+const PUSH_API_PATH = '/api/push'
 
 function readSetupToken(): string {
   return new URLSearchParams(location.hash.slice(1)).get('setup') ?? ''
@@ -1005,6 +1006,20 @@ export class NodeStorage {
   async deleteKeiClipboardEntry(id?: string): Promise<KeiClipboardCatalog> {
     const path = id ? `${CLIPBOARD_API_PATH}/${encodeURIComponent(id)}` : CLIPBOARD_API_PATH
     return this.jsonRequest('keiClipboard', path, { method: 'DELETE' })
+  }
+  async fetchPushKey(): Promise<{ publicKey: string }> {
+    return this.jsonRequest('pushNotifications', PUSH_API_PATH)
+  }
+  async putPushSubscription(device: {
+    subscription: PushSubscriptionJSON
+    labels: Record<string, string>
+    showCharacter: boolean
+    confirm: boolean
+  }): Promise<void> {
+    await this.jsonRequest('pushNotifications', PUSH_API_PATH, jsonInit('POST', device))
+  }
+  async deletePushSubscription(endpoint: string): Promise<void> {
+    await this.jsonRequest('pushNotifications', PUSH_API_PATH, jsonInit('DELETE', { endpoint }))
   }
   async fetchChatState(
     chaId: string,

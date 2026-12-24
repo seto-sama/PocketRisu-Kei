@@ -216,7 +216,6 @@ export interface Database {
   translateBeforeHTMLFormatting: boolean
   autoTranslateLastOutputOnly: boolean
   autoTranslateCachedOnly: boolean
-  notification: boolean
   customFlags: LLMFlags[]
   enableCustomFlags: boolean
   assetMaxDifference: number

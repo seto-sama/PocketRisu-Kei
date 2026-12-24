@@ -32,6 +32,7 @@ import { forageStorage, saveDb, setEntitySyncBaseline, requestImmediateSave, che
 import { convertStubsToPlaceholders, saveChatToServer } from './storage/chatStorage'
 import { markChatWorkingCopyDirty } from './storage/chatWorkingCopy'
 import { startSyncReceiver } from './syncReceiver.svelte'
+import { startNotifications } from './pushNotifications.svelte'
 import { purgeOrphanAssets } from './storage/orphanAssets'
 import { isPrivacyGuardActive } from './platform'
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte'
@@ -155,6 +156,9 @@ export async function loadData() {
         characterURLImport()
       })
       startSyncReceiver()
+      void startNotifications().catch(error => {
+        console.error('[Push] Failed to refresh this device:', error)
+      })
       if (isPrivacyGuardActive) {
         // Reloading drops the page session, and privacy guard asks for the password on every session.
         startIdleLock({

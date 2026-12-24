@@ -252,6 +252,7 @@ describe('server route composition', () => {
       '/api/backup/settings',
       '/api/bookmarks',
       '/api/tunnel/status',
+      '/api/push',
       '/api/system/update-check',
     ]) {
       const response = await fetch(base + path, { headers })
@@ -269,6 +270,39 @@ describe('server route composition', () => {
       headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] },
     })
     expect((await restored.json()).status).toBe('success')
+  })
+
+  it('registers push devices only for a signed-in session and a known push service', async () => {
+    const register = (endpoint: string, requestHeaders: Record<string, string>) =>
+      fetch(base + '/api/push', {
+        method: 'POST',
+        headers: { ...requestHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          subscription: {
+            endpoint,
+            keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16).toString('base64url') },
+          },
+          labels: { completed: 'a', failed: 'b', attention: 'c', enabled: 'd' },
+        }),
+      })
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/route-test'
+    expect((await register(endpoint, {})).status).toBe(401)
+    for (const invalid of [
+      base,
+      'http://fcm.googleapis.com/fcm/send/a',
+      'https://127.0.0.1/a',
+      'https://fcm.googleapis.com.example.com/a',
+      'https://fcm.googleapis.com:8443/a',
+    ]) {
+      expect((await register(invalid, headers)).status).toBe(400)
+    }
+    expect((await register(endpoint, headers)).status).toBe(200)
+    const removed = await fetch(base + '/api/push', {
+      method: 'DELETE',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+    })
+    expect(removed.status).toBe(200)
   })
 
   it('patches backup settings independently and rejects invalid patches without partial writes', async () => {

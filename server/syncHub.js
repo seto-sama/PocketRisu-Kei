@@ -15,10 +15,13 @@ function requireSyncClientId(req, res) {
 
 function createSyncHub({ getRevision = () => undefined } = {}) {
   const syncClients = new Map()
+  const focusedSockets = new Set()
 
   function isSyncClientConnected(clientId) {
     return Boolean(clientId && syncClients.get(clientId)?.size)
   }
+
+  const isAnyClientFocused = () => focusedSockets.size > 0
 
   function broadcastSync(type, payload = {}, excludeClientId = null) {
     const message = JSON.stringify({ type, ...payload })
@@ -90,8 +93,20 @@ function createSyncHub({ getRevision = () => undefined } = {}) {
     const pingTimer = setInterval(() => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }))
     }, 30_000)
+    ws.on('message', data => {
+      let message
+      try {
+        message = JSON.parse(String(data))
+      } catch {
+        return
+      }
+      if (message?.type !== 'focus') return
+      if (message.focused === true) focusedSockets.add(ws)
+      else focusedSockets.delete(ws)
+    })
     ws.on('close', () => {
       clearInterval(pingTimer)
+      focusedSockets.delete(ws)
       const current = syncClients.get(clientId)
       if (!current) return
       current.delete(ws)
@@ -101,6 +116,7 @@ function createSyncHub({ getRevision = () => undefined } = {}) {
   }
   return {
     isSyncClientConnected,
+    isAnyClientFocused,
     broadcastDatabaseInvalidated,
     broadcastBookmarksInvalidated,
     broadcastClipboardInvalidated,

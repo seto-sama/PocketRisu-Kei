@@ -293,7 +293,6 @@ describe('revenant postprocess worker', () => {
     const repository = createRepository(steps, {
       context: workflowContext({
         database: {
-          notification: true,
           ttsEnabled: true,
           ttsAutoSpeech: true,
         },
@@ -313,11 +312,7 @@ describe('revenant postprocess worker', () => {
           kind: 'ui.effects',
           payload: {
             chat,
-            effects: [
-              { kind: 'notification', text: 'final answer' },
-              { kind: 'tts', text: 'final answer' },
-              { kind: 'chat.resend' },
-            ],
+            effects: [{ kind: 'tts', text: 'final answer' }, { kind: 'chat.resend' }],
           },
         },
       },

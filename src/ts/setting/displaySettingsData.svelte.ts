@@ -18,6 +18,7 @@ import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/tex
 import { PRODUCT_BASE_NAME } from '../branding'
 import { localFontFamilies } from 'virtual:pocketrisu-local-font-families'
 import { supportsCustomChatBackdrop } from '../storage/database.svelte'
+import { notificationState } from '../pushNotifications.svelte'
 import { syncPublicStatsVisibility } from '../publicStats.svelte'
 import { invalidateDisplay } from '../stores.svelte'
 
@@ -360,6 +361,16 @@ export const notificationItems: SettingItem[] = [
     labelKey: 'browserNotification',
     helpKey: 'descBrowserNotification',
     component: NotificationToggle,
+    componentProps: { option: 'subscribed' },
+  },
+  {
+    id: 'sound.notificationCharacter',
+    type: 'custom',
+    labelKey: 'notificationShowCharacter',
+    helpKey: 'notificationShowCharacter',
+    condition: () => notificationState.subscribed,
+    component: NotificationToggle,
+    componentProps: { option: 'showCharacter' },
   },
   {
     id: 'sound.message',

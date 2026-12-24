@@ -128,6 +128,10 @@ function characterMetadata(character) {
   return withoutKeys(characterToPersistentShape(character ?? {}), ['chaId', 'chats'])
 }
 
+function decodeCharacterMetadata(row) {
+  return { ...characterMetadata(decodeValue(row.payload)), chaId: row.character_id }
+}
+
 function encodedEqual(left, right) {
   return encodeValue(left).equals(encodeValue(right))
 }
@@ -522,12 +526,19 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
   const chatSync = revision => ({ revision, epoch: syncEpoch })
 
+  function getCharacterMetadata(id) {
+    const row = sql.get`SELECT character_id, payload FROM characters WHERE character_id = ${id}`
+    return row && decodeCharacterMetadata(row)
+  }
+
+  function withChats(character, includeMessages) {
+    const { chaId } = character
+    character.chats = Array.from(chatRows(chaId), chat => assembleChat(chat, chaId, includeMessages))
+    return character
+  }
+
   function readCharacters(includeMessages) {
-    return Array.from(characterRows(), row => ({
-      ...characterMetadata(decodeValue(row.payload)),
-      chaId: row.character_id,
-      chats: Array.from(chatRows(row.character_id), chat => assembleChat(chat, row.character_id, includeMessages)),
-    }))
+    return Array.from(characterRows(), row => withChats(decodeCharacterMetadata(row), includeMessages))
   }
 
   function exportProjection(options = {}) {
@@ -621,7 +632,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
             FROM characters AS character
             ORDER BY position
         `.map(row => ({
-      character: { ...characterMetadata(decodeValue(row.payload)), chaId: row.character_id },
+      character: decodeCharacterMetadata(row),
       cardBytes: Number(row.card_bytes ?? 0),
       chatBytes: Number(row.chat_bytes ?? 0),
     }))
@@ -852,14 +863,8 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       case 'character-index':
         return sql.all`SELECT character_id AS chaId FROM characters ORDER BY position`
       case 'character': {
-        const row = sql.get`SELECT character_id, payload FROM characters WHERE character_id = ${target.id}`
-        return row
-          ? {
-              ...characterMetadata(decodeValue(row.payload)),
-              chaId: row.character_id,
-              chats: Array.from(chatRows(row.character_id), chat => assembleChat(chat, row.character_id, false)),
-            }
-          : undefined
+        const character = getCharacterMetadata(target.id)
+        return character && withChats(character, false)
       }
       case 'collection': {
         if (!sql.get`SELECT 1 FROM root_fields WHERE field_key = ${target.field}`) return undefined
@@ -1472,6 +1477,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   migrateLegacyPluginStorage(db, writePluginStorage)
   return {
     getEntity,
+    getCharacterMetadata,
     listEntityTargets,
     readEntities,
     iterateEntities,

@@ -253,6 +253,7 @@ RP  noWaitForTranslate: boolean
  P  nodeOnlyServerSideRequests?: boolean
  P  nodeOnlyStandardChatWidth: "standard" | "wide" | "full"
  P  nodeOnlyTransferSizeWarning?: boolean
+RP  notification: boolean
 RP  novellistAPI: string
 R   ollamaApiKey: string
 R   ollamaCloudModel: string

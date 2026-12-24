@@ -144,7 +144,6 @@ function runForegroundStage(database, output, trigger, responses) {
   const { chat } = trigger
   const effects = [...(output.foregroundEffects ?? []), ...(trigger.foregroundEffects ?? [])]
   const text = chat.message[findLastActiveResponseIndex(chat.message)]?.data
-  if (text && database?.notification) effects.push({ kind: 'notification', text })
   if (text && database?.ttsEnabled && database.ttsAutoSpeech) effects.push({ kind: 'tts', text })
   if (trigger.resend === true) effects.push({ kind: 'chat.resend' })
   const { available, action, value } = resolveReplayAction(responses, UI_EFFECTS_ACTION, 'ui.effects', {

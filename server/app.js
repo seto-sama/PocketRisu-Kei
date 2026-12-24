@@ -48,6 +48,7 @@ import { createAppDataStore } from './appDataStore.js'
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createClipboardStore } from './clipboardStore.js'
+import { createWebPushService } from './webPush.js'
 import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/logs.js'
 import { createTriggerCodeLogger } from './triggerCodeLog.js'
 import { REVENANT_CAPACITY } from './revenant/capacity.js'
@@ -93,6 +94,7 @@ import { installLogsRoutes } from './routes/logs.js'
 import { installBackupRoutes } from './routes/backup.js'
 import { installBookmarksRoutes } from './routes/bookmarks.js'
 import { installClipboardRoutes } from './routes/clipboard.js'
+import { installPushRoutes } from './routes/push.js'
 import { installAssistantRoutes } from './routes/assistant.js'
 import { createChatgptAuth } from './assistant/chatgptAuth.js'
 import { createSessionStore } from './assistant/sessions.js'
@@ -279,6 +281,7 @@ const {
 const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision })
 const {
   isSyncClientConnected,
+  isAnyClientFocused,
   broadcastDatabaseInvalidated,
   broadcastBookmarksInvalidated,
   broadcastClipboardInvalidated,
@@ -286,11 +289,25 @@ const {
   publishChatCommitted,
   broadcastRevenantWorkflowUpdated,
 } = syncHub
+const webPush = createWebPushService({
+  savePath,
+  logger,
+  isSessionActive: id => auth.sessions.get(id)?.expiresAt > Date.now(),
+  isAnyClientFocused,
+  getGenerationWorkflow,
+  getNotificationCharacter: id => {
+    if (isPrivacyGuardActive()) return
+    const character = appDataStore.getCharacterMetadata(id)
+    if (!character) return
+    return { name: character.name, image: appDataStore.getRootValue('hideAllImages') ? undefined : character.image }
+  },
+})
 const providerJobs = createProviderJobRunner({
   repository: generationDb,
   outboundPolicy,
   scheduleHypaWorkflowExecution: () => scheduleHypaWorkflowExecution(),
   scheduleRevenantPostprocess: () => scheduleRevenantPostprocess(),
+  onJobFailed: workflowId => webPush.watchUnattended(workflowId, 'failed'),
 })
 const { generationRuntimeJobs, createGenerationRuntimeJob, markGenerationJobDone, runGenerationProviderJob } =
   providerJobs
@@ -397,7 +414,10 @@ const revenantPostprocessWorker = createRevenantPostprocessWorker({
   repository: generationDb,
   logger,
   materializeGeneration: revenantMaterializer.materialize,
-  onWorkflowUpdated: broadcastRevenantWorkflowUpdated,
+  onWorkflowUpdated: workflow => {
+    broadcastRevenantWorkflowUpdated(workflow)
+    webPush.notifyWorkflow(workflow)
+  },
   executeImageAction: executeServerImageAction,
   executeProviderAction: executeServerProviderAction,
 })
@@ -628,6 +648,8 @@ installClipboardRoutes(app, {
   requireSyncClientId,
   broadcastClipboardInvalidated,
 })
+
+installPushRoutes(app, { checkAuth, webPush })
 
 installChatsRoutes(app, {
   checkAuth,

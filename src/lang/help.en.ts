@@ -22,7 +22,10 @@ export const helpEn = {
   sdProvider: 'provider for image generation.',
   animaArtistTagCompatibility:
     "When enabled, converts Anima/ComfyUI artist tags from `(@name:0.6)` to NovelAI's `0.6::artist:name::` format, and converts them back for ComfyUI.",
-  descBrowserNotification: 'Show a browser notification when a response completes.',
+  descBrowserNotification:
+    'Notify this device when a response finishes, even while the app is closed. Nothing is sent while you are looking at the app on any device.',
+  notificationShowCharacter:
+    'Show the character’s name and profile picture in notifications on this device. They may appear on the lock screen.',
   descMessageSound: 'Play a sound when a response completes.',
   descTranslateSound: 'Play a sound when a translation completes.',
   charDesc: 'Brief description of the character. This affects characters response.',
@@ -353,8 +356,6 @@ export const helpEn = {
   customQuotesDoubleTrailing: 'Character to use at the end of double quotes. Examples: ", ”, `」`, »',
   customQuotesSingleLeading: "Character to use at the start of single quotes. Examples: ', ‘, 『",
   customQuotesSingleTrailing: "Character to use at the end of single quotes. Examples: ', ’, 』",
-  notification:
-    'Enable browser notifications for new messages. Your browser may ask for permission the first time; if permission is denied, the option is turned back off.',
   UiLanguage: 'Display the UI in the selected language.',
   translatorLanguage:
     'Language to translate character responses into. This is the output language, not your source language. Choose `Disabled` to turn translation off.',

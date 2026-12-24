@@ -116,7 +116,6 @@ export interface RevenantPostprocessDatabaseSnapshot {
   selectedPersona: number
   personas: unknown[]
   showPersonaInSidebar?: boolean
-  notification: boolean
   ttsEnabled: boolean
   ttsAutoSpeech: boolean
 }

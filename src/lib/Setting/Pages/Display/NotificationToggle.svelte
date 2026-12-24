@@ -1,24 +1,40 @@
+<script module lang="ts">
+  type Option = 'subscribed' | 'showCharacter'
+  let pending = $state<{ option: Option; checked: boolean } | null>(null)
+</script>
+
 <script lang="ts">
   import { language } from 'src/lang'
   import { notifyError } from 'src/ts/alert.svelte'
-  import { DBState } from 'src/ts/stores.svelte'
+  import {
+    disableNotifications,
+    enableNotifications,
+    notificationState,
+    setNotificationCharacter,
+  } from 'src/ts/pushNotifications.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
 
-  async function onCheckedChange(check: boolean) {
-    DBState.db.notification = check
-    if (!check) return
-    let hasPermission = { state: 'denied' }
+  let { option }: { option: Option } = $props()
+
+  async function onCheckedChange(checked: boolean) {
+    pending = { option, checked }
     try {
-      hasPermission = await navigator.permissions.query({ name: 'notifications' })
-    } catch {}
-    if (hasPermission.state === 'denied') {
-      const permission = await Notification.requestPermission()
-      if (permission === 'denied') {
-        notifyError(language.permissionDenied)
-        DBState.db.notification = false
-      }
+      if (option === 'showCharacter') await setNotificationCharacter(checked)
+      else if (checked) await enableNotifications()
+      else await disableNotifications()
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : String(error))
+    } finally {
+      pending = null
     }
   }
 </script>
 
-<Switch checked={DBState.db.notification} {onCheckedChange} ariaLabel={language.browserNotification} />
+{#if option === 'subscribed' && pending?.option === option && pending.checked}
+  <span role="status" class="mr-3 text-xs text-subtext">{language.notificationRegistering}</span>
+{/if}
+<Switch
+  bind:checked={() => (pending?.option === option ? pending.checked : notificationState[option]), onCheckedChange}
+  disabled={pending !== null}
+  ariaLabel={option === 'subscribed' ? language.browserNotification : language.notificationShowCharacter}
+/>

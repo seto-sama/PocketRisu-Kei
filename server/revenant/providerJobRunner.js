@@ -92,7 +92,7 @@ function createProviderJobRunner(options) {
     setGenerationJobProjection,
     setGenerationJobProjectionError,
   } = repository
-  const { outboundPolicy, scheduleHypaWorkflowExecution, scheduleRevenantPostprocess } = options
+  const { outboundPolicy, scheduleHypaWorkflowExecution, scheduleRevenantPostprocess, onJobFailed } = options
   const resolveProviderAuth = createServerProviderAuthResolver()
   const generationRuntimeJobs = new Map()
 
@@ -187,6 +187,7 @@ function createProviderJobRunner(options) {
     job.done = true
     job.cleanupAt = Date.now() + GENERATION_JOB_DONE_GRACE_MS
     notifyRevenantJournalWaiters(job)
+    if (job.workflowId && !['generated', 'cancelled'].includes(job.terminalEvent?.status)) onJobFailed?.(job.workflowId)
   }
 
   function cleanupGenerationRuntimeJob(jobId) {

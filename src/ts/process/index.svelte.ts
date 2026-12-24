@@ -908,7 +908,6 @@ export async function sendChat(
               selectedPersona: DBState.db.selectedPersona ?? 0,
               showPersonaInSidebar: DBState.db.showPersonaInSidebar,
               personas: DBState.db.personas ?? [],
-              notification: DBState.db.notification ?? false,
               ttsEnabled: DBState.db.ttsEnabled ?? false,
               ttsAutoSpeech: !arg.suppressTts && (DBState.db.ttsAutoSpeech ?? false),
             },

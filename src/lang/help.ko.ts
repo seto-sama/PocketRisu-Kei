@@ -16,7 +16,8 @@ export const helpKo = {
   sdProvider: '채팅 중 이미지를 생성할 때 사용할 백엔드를 선택합니다.',
   animaArtistTagCompatibility:
     'Anima/ComfyUI 형식의 작가 태그 `(@작가 이름:가중치)`를 NovelAI의 `가중치::artist:작가 이름::` 형식으로 변환하고, ComfyUI에서는 역방향으로 변환합니다.',
-  descBrowserNotification: '응답이 완료되면 브라우저 알림을 표시합니다.',
+  descBrowserNotification: '응답이 완료되면 팝업 알림을 보냅니다. 앱을 사용 중인 동안에는 알림이 오지 않습니다.',
+  notificationShowCharacter: '알림에 캐릭터 이름과 프로필 사진을 표시합니다.',
   descMessageSound: '응답이 완료되면 효과음을 재생합니다.',
   descTranslateSound: '번역이 완료되면 효과음을 재생합니다.',
   charDesc: '캐릭터의 프로필 및 설정 등을 입력하는 곳입니다.',
@@ -280,8 +281,6 @@ export const helpKo = {
   customQuotesDoubleTrailing: '쌍따옴표 끝 자리에 사용할 문자입니다. 예: ", ”, `」`, »',
   customQuotesSingleLeading: "홑따옴표 시작 자리에 사용할 문자입니다. 예: ', ‘, 『",
   customQuotesSingleTrailing: "홑따옴표 끝 자리에 사용할 문자입니다. 예: ', ’, 』",
-  notification:
-    '새 메시지에 대한 브라우저 알림을 켭니다. 처음 켤 때 브라우저가 권한을 요청할 수 있으며, 권한이 거부되면 옵션이 다시 꺼집니다.',
   UiLanguage: 'UI를 설정된 언어로 표시합니다.',
   translatorLanguage: "응답을 설정된 언어로 번역합니다. '비활성화됨' 으로 설정하면 번역 기능이 꺼집니다.",
   translatorType: '사용할 번역 엔진입니다.',

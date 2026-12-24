@@ -64,9 +64,15 @@ vi.mock('./process/revenant/workflow', () => ({
 let socket: MockWebSocket
 
 class MockWebSocket {
+  readyState = 1
+  sent: unknown[] = []
+  onopen: (() => void) | null = null
   onmessage: ((event: MessageEvent) => void) | null = null
   onclose: (() => void) | null = null
   close() {}
+  send(data: string) {
+    this.sent.push(JSON.parse(data))
+  }
   receive(data: unknown) {
     this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)
   }
@@ -102,7 +108,7 @@ beforeEach(async () => {
   discardAllChatGenerationProjections()
   discardAllChatWorkingCopies()
   vi.stubGlobal('fetch', async () => Response.json(idleCompressionStatus))
-  const WebSocket = vi.fn(MockWebSocket)
+  const WebSocket = Object.assign(vi.fn(MockWebSocket), { OPEN: 1 })
   vi.stubGlobal('WebSocket', WebSocket)
   const stop = startSyncReceiver()
   await expect.poll(() => WebSocket).toHaveBeenCalledOnce()
@@ -113,6 +119,18 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('tells the server whether this client is being looked at', () => {
+  const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  socket.onopen!()
+  hasFocus.mockReturnValue(false)
+  window.dispatchEvent(new Event('blur'))
+  expect(socket.sent).toEqual([
+    { type: 'focus', focused: true },
+    { type: 'focus', focused: false },
+  ])
+  hasFocus.mockRestore()
 })
 
 it('saves lorebook edits without reconciling, while external invalidations still reconcile', async () => {

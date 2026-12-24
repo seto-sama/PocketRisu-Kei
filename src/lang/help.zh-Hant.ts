@@ -145,7 +145,8 @@ export const helpZhHant = {
   banCharacterset: '若回應包含所選字元集中的任何字元，就自動重新生成。',
   animaArtistTagCompatibility:
     '啟用後，會將 Anima／ComfyUI 繪師標籤從 `(@name:0.6)` 轉為 NovelAI 的 `0.6::artist:name::` 格式，傳送至 ComfyUI 時則轉回原格式。',
-  descBrowserNotification: '回應完成時顯示瀏覽器通知。',
+  descBrowserNotification: '即使應用程式已關閉，回應完成時也會通知此裝置。在任一裝置上查看應用程式時不會傳送通知。',
+  notificationShowCharacter: '在此裝置的通知中顯示角色名稱和頭像。鎖定畫面上也可能會顯示。',
   descMessageSound: '回應完成時播放音效。',
   descTranslateSound: '翻譯完成時播放音效。',
   loreActivationMode:
@@ -262,7 +263,6 @@ export const helpZhHant = {
   textScreenColor: '設定 Waifulike 和 Mobile Chat 主題的訊息文字區背景色。',
   textBorder: '將文字外框繪製在字形填色後方，讓外框留在字形外側，方便在背景圖片上閱讀。',
   showSavingIcon: '資料儲存期間顯示小型儲存中指示圖示。頻繁儲存的頁面特別實用',
-  notification: '啟用新訊息的瀏覽器通知。首次啟用時瀏覽器可能會要求權限；若拒絕權限，此選項會自動關閉',
   UiLanguage: '以所選語言顯示介面。',
   translatorLanguage: '角色回應要翻譯成的目標語言，不是原文語言。選擇 `停用` 可關閉翻譯',
   translatorType:

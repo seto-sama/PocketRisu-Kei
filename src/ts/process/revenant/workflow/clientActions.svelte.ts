@@ -213,18 +213,6 @@ async function executeClientAction(
           if (isDebugEnabled()) console.debug(effect.value)
         } else if (effect.kind === 'tts') {
           await sayTTS(character, String(effect.text ?? ''))
-        } else if (effect.kind === 'notification') {
-          try {
-            const permission = await Notification.requestPermission()
-            if (permission === 'granted') {
-              const notification = new Notification('Risuai', {
-                body: String(effect.text ?? ''),
-              })
-              notification.onclick = () => window.focus()
-            }
-          } catch {
-            /* Notifications are best-effort foreground effects. */
-          }
         }
         // chat.resend must wait for materialization before the observer starts the next workflow.
       }
