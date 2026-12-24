@@ -210,14 +210,14 @@ export function copyPreset(index: number) {
   return result.item?.id
 }
 
-export function changeToPreset(id: string) {
+export function changeToPreset(id: string, restoreToggles = true) {
   const db = getDatabase()
   const index = findPromptPresetIndex(db, id)
   if (index < 0) return
   savePromptPreset(db)
   db.activePromptPresetId = id
   setPreset(db, db.botPresets[index])
-  const chat = getCurrentChat()
+  const chat = restoreToggles && getCurrentChat()
   if (chat) loadTogglesFromChat(chat)
 }
 
