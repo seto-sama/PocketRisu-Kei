@@ -58,9 +58,8 @@ export function applyRegexScripts(
           if (outScript.startsWith('@@emo ')) {
             // Legacy emotion-display directive; kept as a no-op so it never leaks into text.
           } else if ((outScript.startsWith('@@inject') || actions.includes('inject')) && chatID !== -1) {
-            const targetMessage = env.getTarget()?.chat?.message?.[chatID]
-            // Chat sync may replace the message while scripts await; skip if its index is gone.
-            if (targetMessage) setMessageContent(targetMessage, data)
+            const target = mode === 'editdisplay' ? undefined : env.getTarget()?.chat?.message?.[chatID]
+            if (target) setMessageContent(target, data)
             data = data.replace(reg, '')
           } else if (move) {
             const isGlobal = flag.includes('g')

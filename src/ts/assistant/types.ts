@@ -23,7 +23,7 @@ export type MessageTranslations = {
   get: (message: Message) => { key: string; text: string } | undefined
   set: (key: string, expected: string, text: string) => Promise<boolean>
   // Caches a translation for the text a message will have after an edit, and returns how to put back what it replaced.
-  link: (ctx: Context, message: Message, data: string, text: string) => Promise<(() => Promise<void>) | undefined>
+  link: (ctx: Context, message: Message, data: string, text: string) => Promise<() => Promise<void>>
 }
 export type Context = {
   db: Database

@@ -35,7 +35,7 @@ import { invalidateChatRoom, invalidateDisplay } from '../stores.svelte'
 import { previewOutputScripts, processScriptFull } from './scripts'
 
 describe('previewOutputScripts', () => {
-  it('applies @@inject to the preview without touching the stored reroll message', async () => {
+  it('writes injected output to the active swipe only after preview', async () => {
     const streaming: Message = {
       role: 'char',
       data: 'draft',
@@ -52,10 +52,27 @@ describe('previewOutputScripts', () => {
     const preview = await previewOutputScripts(char, 'draft secret', 0)
     expect(preview).toBe('draft ')
     expect(streaming).toMatchObject({ data: 'draft', swipes: ['previous', 'draft'] })
+    await processScriptFull(char, 'draft secret', 'editoutput', 0)
+    expect(streaming).toMatchObject({ data: 'draft secret', swipes: ['previous', 'draft secret'] })
   })
 })
 
 describe('processScriptFull', () => {
+  it.each([{ out: '@@inject' }, { out: '', flag: 'g<inject>', ableFlag: true }])(
+    'removes matches only from the display for %o',
+    async options => {
+      const message = { role: 'char', data: 'source', swipes: ['source', 'alternative'], swipeId: 0 }
+      const char = {
+        chatPage: 0,
+        chats: [{ message: [message] }],
+        customscript: [{ type: 'editdisplay', in: 'hidden ', ...options }],
+      } as unknown as character
+      mocks.db = { characters: [char] } as Database
+      expect((await processScriptFull(char, 'hidden text', 'editdisplay', 0)).data).toBe('text')
+      expect(message).toMatchObject({ data: 'source', swipes: ['source', 'alternative'] })
+    },
+  )
+
   it('uses the current pattern for combined CBS flags', async () => {
     const char = {
       customscript: [{ type: 'editoutput', in: '{{value}}', out: 'x', flag: 'g<cbs,order 2>', ableFlag: true }],

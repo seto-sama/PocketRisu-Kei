@@ -25,7 +25,7 @@ Decorators go on their own lines at the top of content, @@name args:
   regex: `Regex scripts (card customscript, module regex, preset regex) replace text: in is the pattern, out the replacement ($1 groups, $n newline, {{data}} the match); out is CBS-parsed after replacing.
 type: editinput (user input before sending), editoutput (model output when received), editprocess (the prompt only, not stored), editdisplay (display only), edittrans (translated display), disabled.
 Flags apply when ableFlag is true: regex flags (g, i, m, s, u...) plus <...> meta groups, e.g. <order 5> (higher runs first), <cbs> (CBS-parse the pattern first), <move_top>, <move_bottom>, <inject>, <no_end_nl>.
-An out starting with @@move_top or @@move_bottom moves the match; @@inject writes the replaced text into the message; @@repeat_back end|start|end_nl|start_nl copies the same role's previous match when this message has none.`,
+An out starting with @@move_top or @@move_bottom moves the match. For an indexed message, @@inject or <inject> removes the match from the result. Outside editdisplay it also writes the text before removal into the message. @@repeat_back end|start|end_nl|start_nl copies the same role's previous match when this message has none.`,
   trigger: `Triggers live in card.triggerscript and module trigger. A card is in Lua mode when it has a single trigger whose effect is { type: "triggerlua", code }; edit that code rather than adding triggers.
 Trigger type: start (a reply is requested), input (the user sends), output (a reply arrives), display, request, manual (run by name).
 Block triggers have conditions and effects; their structure is listed by read_structure cbs.`,

@@ -52,7 +52,7 @@ export const helpEn = {
     '\n\n- $1\n\n    - inserts the first matching group. works with other number like 2, 3...' +
     '\n\n- $(name)\n\n    - inserts the named group' +
     '\n\nFor flags, you can not only use native supported flags, but also use these flags, which are designed for advanced users:' +
-    '\n\n- `<inject>` - injects the result to the current string.' +
+    '\n\n- `<inject>` or `@@inject` removes the match from the result. Modify Display leaves the stored message intact. Other modes with a target message save the text before removal.' +
     '\n- `<move_top>` - moves the result to the top of the string.' +
     '\n- `<move_bottom>` - moves the result to the bottom of the string.' +
     '\n- `<repeat_back>` - if the match is not found, it carries the result from the previous match.' +

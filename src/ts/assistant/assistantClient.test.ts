@@ -19,7 +19,6 @@ import {
 import { listSessions, type SessionInfo } from './sessions'
 import type { StoredMask } from './structureMask'
 import { language } from 'src/lang'
-import { ParseMarkdown } from '../parser/parser'
 import { forageStorage } from '../storage/client'
 import { deleteMessages, editMessageWithUndo } from '../chatUndo'
 import { generateImageThroughWorkflow } from '../process/revenant/workflow/imageWorkflow'
@@ -394,13 +393,6 @@ it('puts back a translation that a paired edit replaced, and removes one it adde
     await revertProposal(proposals[0])
     expect(cache.get('revised')).toBe(existing)
   }
-})
-
-it('lists no translations when looking them up would run a script that writes to the message', async () => {
-  Object.assign(db, { presetRegex: [{ type: 'editdisplay', in: 'original', out: '@@inject changed', comment: '' }] })
-  const { proposals } = await proposeMessageEdits({ translation: 'second' })
-  expect(proposals).toHaveLength(0)
-  expect(ParseMarkdown).not.toHaveBeenCalled()
 })
 
 async function proposeProfileEdit() {
