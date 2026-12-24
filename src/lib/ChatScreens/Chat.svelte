@@ -184,12 +184,6 @@
       role === 'char' &&
       isLastMessage,
   )
-  const showFloatingToolbarDetails = $derived(
-    Boolean(
-      (messageGenerationInfo && DBState.db.requestInfoInsideChat) ||
-      (DBState.db.translatorType === 'llm' && ((editor?.kind === 'original' && editor.key !== null) || translated)),
-    ),
-  )
   const translationSwipeId = $derived(translationRecoveryTarget?.swipeId ?? (firstMessage ? currentPage - 1 : 0))
   const translationTaskKey = $derived(renderCacheKey ? JSON.stringify([renderCacheKey, translationSwipeId]) : '')
   const translationSourceIdentity = $derived(
@@ -757,8 +751,7 @@
 {#snippet genInfo()}
   <IconButtonGroup
     size="lg"
-    className={`chat-generation-info gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
-    style="min-height:var(--icon-cell-size)"
+    className={`chat-generation-info gap-1 whitespace-nowrap ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
   >
     {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
       {const diagnosticGenerationInfo = $derived(
@@ -825,11 +818,9 @@
       <div class="chat-message-actions chat-toolbar-actions">
         {@render iconButtons()}
       </div>
-      {#if showFloatingToolbarDetails}
-        <div class="chat-toolbar-generation-info">
-          {@render genInfo()}
-        </div>
-      {/if}
+      <div class="chat-toolbar-generation-info">
+        {@render genInfo()}
+      </div>
     </div>
   </div>
 {/snippet}
@@ -842,7 +833,7 @@
     !isMobile}
   >
     <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
-      <div class="chat-toolbar-sticky-footer-content chat-toolbar-row chat-toolbar-container">
+      <div class="chat-toolbar-sticky-footer-content chat-toolbar-row">
         <div class="chat-toolbar-generation-info">
           {@render genInfo()}
         </div>
@@ -975,7 +966,7 @@
         <TrashIcon />
       </IconButton>
     {:else}
-      <IconButtonGroup size="lg" className="ml-2 justify-end">
+      <IconButtonGroup size="lg" className="justify-end">
         {const desktop = $derived(mdViewport.current)}
         {const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())}
         {#if desktop}{@render ttsButton(false)}{/if}
@@ -1143,6 +1134,7 @@
 {/if}
 <div
   class="flex max-w-full justify-center risu-chat"
+  class:chat-toolbar-container={stickyChatToolbarVariant !== null}
   bind:this={partialEditRoot}
   data-chat-index={idx}
   data-chat-id={selectedMessage?.chatId ?? ''}
@@ -1183,7 +1175,7 @@
             {@render stickyChatFooter()}
           {:else}
             <div
-              class="chat-toolbar-row chat-toolbar-container flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2"
+              class="chat-toolbar-row flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2"
             >
               <div class="chat-toolbar-generation-info">
                 {@render genInfo()}
@@ -1210,6 +1202,7 @@
   {:else}
     <div
       class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"
+      class:min-w-0={stickyChatToolbarVariant === 'floating'}
       class:py-1={isBranchedFromComment}
       class:py-2={!isBranchedFromComment}
     >
@@ -1246,10 +1239,10 @@
       {:else if stickyChatToolbarVariant === 'floating' && !blankMessage}
         {@render senderIcon()}
         <span
-          class="chat-toolbar-message chat-toolbar-container flex flex-col ml-4 w-full max-w-full min-w-0"
+          class="chat-toolbar-message flex flex-col ml-4 w-full max-w-full min-w-0"
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
         >
-          <div class="chat-message-title flexium items-center chat-width">
+          <div class="chat-message-title flexium items-center gap-2 chat-width">
             {#if !uiState.hideIcon && !hideSender}
               <div class="chat-width text-xl unmargin text-maintext flex items-center">
                 <span>{name}</span>
@@ -1276,7 +1269,7 @@
       {:else}
         {@render senderIcon()}
         <span class="flex flex-col ml-4 w-full max-w-full min-w-0">
-          <div class="flexium items-center chat-width">
+          <div class="flexium items-center gap-2 chat-width">
             {#if !blankMessage && !uiState.hideIcon && !hideSender}
               <div class="chat-width text-xl unmargin text-maintext flex items-center">
                 <span>{name}</span>
@@ -1303,23 +1296,8 @@
 {/if}
 
 <style>
-  .chat-toolbar-container {
-    container: chat-message / inline-size;
-  }
-
   .chat-toolbar-row {
     white-space: nowrap;
-  }
-
-  .risu-chat :global(.chat-generation-info) {
-    height: var(--icon-cell-size);
-    white-space: nowrap;
-  }
-
-  @container chat-message (width < 40rem) {
-    .chat-toolbar-label {
-      display: none;
-    }
   }
 
   .chat-toolbar-sticky-layer {
@@ -1396,23 +1374,22 @@
     --chat-toolbar-sticky-top: inherit;
     align-self: flex-end;
     width: fit-content;
-    margin: calc(0px - var(--chat-toolbar-row-height)) 0 0.25rem;
+    margin: calc(0px - var(--chat-toolbar-row-height)) 0 0;
   }
 
   .chat-toolbar-floating-card {
     position: relative;
     z-index: 0;
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.125rem;
+    flex-direction: column;
+    align-items: flex-end;
     width: fit-content;
     max-width: 100%;
     pointer-events: auto;
   }
 
-  :global(.chat-toolbar-is-stuck) .chat-toolbar-floating-card::before {
-    content: '';
+  .chat-toolbar-floating-card::before {
+    content: none;
     position: absolute;
     inset: -0.25rem -0.375rem;
     z-index: -1;
@@ -1425,17 +1402,8 @@
     pointer-events: none;
   }
 
-  .chat-toolbar-floating-card .chat-toolbar-generation-info {
-    order: -1;
-  }
-
-  .chat-toolbar-floating-card .chat-toolbar-actions {
-    align-self: flex-end;
-    margin-left: 0;
-  }
-
-  .chat-toolbar-floating-card .chat-toolbar-generation-info :global(.chat-generation-info) {
-    width: auto;
+  :global(.chat-toolbar-is-stuck) .chat-toolbar-floating-card::before {
+    content: '';
   }
 
   .chat-toolbar-sticky-footer {

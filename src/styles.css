@@ -996,7 +996,7 @@ html {
 }
 
 /* Cards can shrink the box to an avatar, where only the icon fits. */
-@container (max-width: 6rem) {
+@container (max-width: theme(--container-24)) {
   .x-risu-risu-image-notice-caption {
     display: none;
   }
@@ -1032,6 +1032,16 @@ html {
   }
   100% {
     background-position: 0 0;
+  }
+}
+
+/* Measure the whole row so avatar size and card padding do not matter. */
+.chat-toolbar-container {
+  container: chat-message / inline-size;
+}
+@container chat-message (width < theme(--breakpoint-md)) {
+  .chat-toolbar-label {
+    display: none;
   }
 }
 
