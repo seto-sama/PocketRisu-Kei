@@ -411,7 +411,7 @@
         >
           <span class="line-clamp-2 break-keep break-words text-maintext">{past.title}</span>
           <span class="text-xs text-subtext">
-            {formatTimestamp(past.savedAt)} · {language.assistant.sessionTurns(past.questions)}
+            {formatTimestamp(past.savedAt)}
           </span>
         </button>
         <IconButton

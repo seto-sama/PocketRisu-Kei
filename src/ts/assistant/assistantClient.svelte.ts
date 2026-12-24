@@ -286,7 +286,6 @@ export async function sendTurn(question: string, codexModel: string, attachments
 // Adds the question and an empty reply, returned as the reactive entry the window shows.
 function pushTurn(session: Session, question: string, attachments: PendingAttachment[]) {
   session.title ||= question.trim().slice(0, MAX_TITLE)
-  session.questions++
   const files = attachments.filter(file => file.text !== undefined)
   session.turns.push(
     {

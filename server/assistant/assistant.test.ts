@@ -385,7 +385,7 @@ describe('assistant sessions', () => {
       fetch(url(id, revision), {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ characterId: 'card/1', provider: 'api', title: id, questions: 1, turns: [], ...body }),
+        body: JSON.stringify({ characterId: 'card/1', provider: 'api', title: id, turns: [], ...body }),
       })
     const list = async (character: string) =>
       (await fetch(`${base}/sessions?character=${encodeURIComponent(character)}`)).json()
@@ -393,6 +393,10 @@ describe('assistant sessions', () => {
     // Only one tab can save from the same revision.
     const saves = await Promise.all([put('a', {}), put('a', {})])
     expect(saves.map(response => response.status).sort()).toEqual([200, 409])
+    // Retired metadata survives later saves without being sent by the client.
+    const stored = path.join(savePath, 'theseus', 'a.jsonl')
+    const [metadata, content] = readFileSync(stored, 'utf8').split('\n')
+    writeFileSync(stored, `${JSON.stringify({ ...JSON.parse(metadata), questions: 7 })}\n${content}\n`)
     // The longest allowed first line still lists.
     const title = '가'.repeat(300)
     const turns = [{ role: 'user', sent: 'line\nbreak', shown: 'x'.repeat(20_000) }]
@@ -403,7 +407,7 @@ describe('assistant sessions', () => {
     const listed = await list('card/1')
     expect(listed.map((info: { id: string }) => info.id).sort()).toEqual(['a', 'b'])
     const info = listed.find((entry: { id: string }) => entry.id === 'a')
-    expect(info).toMatchObject({ title: '가'.repeat(200), open: true, provider: 'api', revision: 2 })
+    expect(info).toMatchObject({ title: '가'.repeat(200), open: true, provider: 'api', revision: 2, questions: 7 })
     expect(info).not.toHaveProperty('turns')
     expect(await (await fetch(url('a'))).json()).toEqual({ ...info, turns, mask: null })
     for (const body of [{ characterId: '' }, { provider: 'other' }, { turns: null }]) {

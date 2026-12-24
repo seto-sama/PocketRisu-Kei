@@ -68,36 +68,31 @@ export function createSessionStore({ savePath }) {
     return { ...JSON.parse(info), ...JSON.parse(content) }
   }
 
-  // A save must start from the stored revision, so a stale tab cannot replace a newer conversation.
-  async function claim(target, base) {
-    const current = (await orNull(readInfo(target)))?.revision ?? 0
-    if (base !== current) throw new AssistantError('session_conflict', 'The session changed elsewhere', 409)
-    return current + 1
-  }
-
   function write(id, value, base) {
-    const { characterId, provider, open, title, questions, turns, mask } = value ?? {}
+    const { characterId, provider, open, title, turns, mask } = value ?? {}
     if (
       typeof characterId !== 'string' ||
       !characterId ||
       characterId.length > MAX_CHARACTER_ID ||
       (provider !== 'codex' && provider !== 'api') ||
       typeof title !== 'string' ||
-      !Number.isSafeInteger(questions) ||
       !Array.isArray(turns)
     ) {
       throw new AssistantError('invalid_session', 'Invalid session')
     }
     return queue(id, async target => {
+      const stored = await orNull(readInfo(target))
+      const revision = stored?.revision ?? 0
+      if (base !== revision) throw new AssistantError('session_conflict', 'The session changed elsewhere', 409)
       const info = {
+        ...stored,
+        revision: revision + 1,
         id,
         characterId,
         provider,
         open: open === true,
         title: title.slice(0, MAX_TITLE),
-        questions,
         savedAt: Date.now(),
-        revision: await claim(target, base),
       }
       await fs.mkdir(directory, { recursive: true })
       const temporary = path.join(directory, `.${nodeCrypto.randomUUID()}.tmp`)

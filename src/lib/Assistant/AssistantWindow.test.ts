@@ -277,6 +277,7 @@ it('keeps the API draft and conversation separate when switching to ChatGPT and 
 
 it('clears the chat and draft only after confirmation and lets users resume the session', async () => {
   const target = await openWithDraft()
+  assistantState.session.title = 'past title'
   await choose(language.assistant.newSession)
   alertState.confirmations.at(-1).complete(false)
   await tick()
@@ -287,9 +288,7 @@ it('clears the chat and draft only after confirmation and lets users resume the 
   await expect.poll(() => target.textContent).not.toContain('sample')
   expect(target.querySelector('textarea')?.value).toBe('')
   await choose(language.assistant.previousSessions)
-  const past = [...target.querySelectorAll('button')].find(el =>
-    el.textContent.includes(language.assistant.sessionTurns(0)),
-  )!
+  const past = [...target.querySelectorAll('button')].find(el => el.textContent.includes('past title'))!
   past.click()
   await tick()
   expect(button(language.menu)).toBeTruthy()

@@ -1864,7 +1864,6 @@ export const languageEnglish = {
     confirmNewSession: 'Move the current conversation to previous sessions and start a new one?',
     previousSessions: 'Previous sessions',
     noPreviousSessions: 'No previous sessions for this character.',
-    sessionTurns: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'}`,
     deleteSession: 'Delete session',
     confirmDeleteSession: irreversible(deleteConfirm('this session')),
     questionPlaceholder: 'Type a question or paste code (sent as written)',

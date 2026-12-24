@@ -1846,7 +1846,6 @@ export const languageKorean = {
     confirmNewSession: '지금까지의 대화를 이전 세션에 보관 후 새 세션으로 넘어갈까요?',
     previousSessions: '이전 세션',
     noPreviousSessions: '이 캐릭터와 관련된 이전 세션이 없습니다.',
-    sessionTurns: (count: number) => `질문 ${count}개`,
     deleteSession: '세션 삭제',
     confirmDeleteSession: irreversible(deleteConfirm('이 세션')),
     questionPlaceholder: '테세우스에게 질문할 내용을 입력하세요.',

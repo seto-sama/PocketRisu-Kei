@@ -655,7 +655,7 @@ it('saves each session on its own, only when it changed, and reopens the latest 
     { open: true, revision: 1 },
     { title: 'second', open: true, revision: 1 },
   ])
-  expect(assistantState.history).toMatchObject({ codex: [{ title: 'first', questions: 1 }], api: [] })
+  expect(assistantState.history).toMatchObject({ codex: [{ title: 'first' }], api: [] })
 })
 
 it('keeps a session whose saves failed and stores it when the character is opened again', async () => {
