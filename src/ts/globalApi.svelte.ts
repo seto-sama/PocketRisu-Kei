@@ -1,3 +1,4 @@
+import { createBlankChat } from '../../shared/characterDefaults.mjs'
 import { chatKey } from '../../shared/chatShape.mjs'
 export { globalFetch } from './network/globalFetch'
 import { clearUndoHistory } from './undo'
@@ -12,6 +13,7 @@ import {
   getDatabase,
   pocketKeiVer,
   getCurrentCharacter,
+  newChatModelDefaults,
   loadTogglesFromChat,
 } from './storage/database.svelte'
 import {
@@ -1100,6 +1102,15 @@ export async function createPersistedChatCopy(
   await createPersistedChat(character, copy)
   await finalizeImportedBookmarks([copy])
   return copy
+}
+
+export function createNewChat(character: character) {
+  return createPersistedChat(character, {
+    ...createBlankChat(),
+    ...newChatModelDefaults(),
+    name: `${language.newChat} ${character.chats.length + 1}`,
+    fmIndex: -1,
+  })
 }
 
 export async function createPersistedChat(character: character, chat: Chat, index = 0): Promise<Chat> {

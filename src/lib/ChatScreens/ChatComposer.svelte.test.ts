@@ -1,29 +1,32 @@
 // @vitest-environment happy-dom
 import { mount, tick, unmount } from 'svelte'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { character, Chat } from 'src/ts/storage/database.svelte'
+import type { Chat, Database } from 'src/ts/storage/database.svelte'
 import { language } from 'src/lang'
-import { overlayState } from 'src/ts/stores.svelte'
+import { applyDatabaseDefaults } from 'src/ts/storage/databaseDefaults'
+import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { postChatFile } from 'src/ts/process/files/multisend'
 import ChatComposer from './ChatComposer.svelte'
 
-vi.mock('src/ts/stores.svelte', () => ({
-  DBState: { db: { assistantEnabled: true, sendKeyPC: 'ctrl-enter', sendKeyMobile: 'ctrl-enter' } },
-  additionalChatMenu: [],
-  overlayState: { assistantOpen: false },
-}))
-vi.mock('src/ts/alert.svelte', () => ({ notifyError: vi.fn() }))
-vi.mock('src/ts/process/index.svelte', () => ({ chatProcessState: {} }))
-vi.mock('src/ts/process/tts', () => ({ stopTTS: vi.fn() }))
 vi.mock('src/ts/process/files/multisend', () => ({ postChatFile: vi.fn() }))
 vi.mock('src/ts/process/files/inlays', () => ({ getInlayAsset: async () => ({ type: 'image', data: '' }) }))
-vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ keiClipboardEnabled: () => false }))
 
 function mountComposer() {
   const target = document.createElement('div')
+  const db = {
+    assistantEnabled: true,
+    sendKeyPC: 'ctrl-enter',
+    sendKeyMobile: 'ctrl-enter',
+    characters: [
+      { chaId: 'a', type: 'character', name: 'Alpha', chats: [{ id: 'first', name: 'First', message: [] }] },
+    ],
+  } as unknown as Database
+  applyDatabaseDefaults(db)
+  DBState.db = db
+  selectCharacter(0)
   const props = $state({
-    currentCharacter: {} as character,
-    currentChatSlot: { id: 'first', message: [] } as Chat,
+    currentCharacter: DBState.db.characters[0],
+    currentChatSlot: DBState.db.characters[0].chats[0],
     currentChatReady: true,
     activePersonaName: 'Sender',
     imageGenerationOpen: false,
@@ -35,8 +38,6 @@ function mountComposer() {
     workflowCancelInFlight: false,
     messageInput: '',
     fileInput: [] as string[],
-    openChatList: false,
-    openModuleList: false,
     send: vi.fn(),
     reroll: vi.fn(),
     abortChat: vi.fn(),

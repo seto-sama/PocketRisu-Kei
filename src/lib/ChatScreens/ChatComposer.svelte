@@ -19,7 +19,15 @@
   } from '@lucide/svelte'
   import { notifyError } from 'src/ts/alert.svelte'
   import { language } from 'src/lang'
-  import { DBState, additionalChatMenu, overlayState, showPopupEditor } from 'src/ts/stores.svelte'
+  import {
+    DBState,
+    additionalChatMenu,
+    composerMenu,
+    menuCommand,
+    type MenuCommand,
+    overlayState,
+    showPopupEditor,
+  } from 'src/ts/stores.svelte'
   import type { character, Chat } from 'src/ts/storage/database.svelte'
   import { chatProcessState } from 'src/ts/process/index.svelte'
   import { getInlayAsset } from 'src/ts/process/files/inlays'
@@ -53,8 +61,6 @@
     persistDraftNow: () => void
     messageInput: string
     fileInput: string[]
-    openChatList: boolean
-    openModuleList: boolean
     onOnboarding?: () => void
   }
   let {
@@ -75,8 +81,6 @@
     persistDraftNow,
     messageInput = $bindable(),
     fileInput = $bindable(),
-    openChatList = $bindable(),
-    openModuleList = $bindable(),
     onOnboarding,
   }: Props = $props()
   const willResend = $derived(
@@ -133,6 +137,31 @@
     }
   }
 
+  const chatList = $derived(
+    menuCommand('chatList', language.chatList, DatabaseIcon, () => (overlayState.chatListOpen = true)),
+  )
+  const stopSpeech = $derived(
+    DBState.db.ttsEnabled && currentCharacter?.ttsPresetId
+      ? menuCommand('stopTTS', language.ttsStop, MicOffIcon, stopTTS)
+      : null,
+  )
+  const tools = $derived(
+    [
+      menuCommand('postFile', language.postFile, ImagePlusIcon, () => attachFiles(messageInput), true),
+      currentCharacter.type === 'character' &&
+        menuCommand('imageGeneration', language.imageGeneration, WandSparklesIcon, () => (imageGenerationOpen = true)),
+      menuCommand('translator', language.translator, LanguagesIcon, () => (translationOpen = true)),
+      menuCommand('modules', language.module.plural, PackageIcon, () => (overlayState.moduleListOpen = true)),
+      onOnboarding && menuCommand('onboarding', language.onboarding, CompassIcon, onOnboarding),
+    ].filter(Boolean),
+  )
+  $effect(() => {
+    composerMenu.commands = [stopSpeech, chatList, ...tools].filter(Boolean)
+    return () => {
+      composerMenu.commands = []
+    }
+  })
+
   function pasteImages(event: ClipboardEvent) {
     for (const item of event.clipboardData?.items ?? []) {
       if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
@@ -181,6 +210,12 @@
   })
 </script>
 
+{#snippet menuItem(command: MenuCommand)}
+  <DropdownMenu.Item data-file-picker={command.filePicker} onSelect={() => command.run()}>
+    <command.icon /><span>{command.label}</span>
+  </DropdownMenu.Item>
+{/snippet}
+
 <div
   class="{DBState.db.fixedChatTextarea
     ? 'chat-composer-fixed-layer fixed risu-layer-composer pt-2 pb-2 bottom-0 bg-transparent'
@@ -213,85 +248,28 @@
         </DropdownMenu.Trigger>
         <DropdownMenu.Content side="top" align="start" class="min-w-48">
           <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
-            {#if DBState.db.ttsEnabled && currentCharacter?.ttsPresetId}
-              <DropdownMenu.Item onSelect={() => stopTTS()}>
-                <MicOffIcon /><span>{language.ttsStop}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if DBState.db.showMenuChatList}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  openChatList = true
-                }}
-              >
-                <DatabaseIcon /><span>{language.chatList}</span>
-              </DropdownMenu.Item>
-            {/if}
+            {#if stopSpeech}{@render menuItem(stopSpeech)}{/if}
+            {#if DBState.db.showMenuChatList}{@render menuItem(chatList)}{/if}
             {#each additionalChatMenu as menu (menu.id)}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  menu.callback()
-                }}
-              >
+              <DropdownMenu.Item onSelect={() => menu.callback()}>
                 <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
               </DropdownMenu.Item>
             {/each}
             {#if DBState.db.assistantEnabled}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  overlayState.assistantOpen = !overlayState.assistantOpen
-                }}
-              >
+              <DropdownMenu.Item onSelect={() => (overlayState.assistantOpen = !overlayState.assistantOpen)}>
                 <BotIcon /><span>{language.assistant.title}</span>
               </DropdownMenu.Item>
             {/if}
             {#if DBState.db.hypaV3}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  overlayState.hypaV3ModalOpen = true
-                }}
-              >
+              <DropdownMenu.Item onSelect={() => (overlayState.hypaV3ModalOpen = true)}>
                 <BrainIcon /><span>{language.hypaMemoryV3Modal}</span>
               </DropdownMenu.Item>
             {/if}
-            <DropdownMenu.Item data-file-picker onSelect={() => attachFiles(messageInput)}>
-              <ImagePlusIcon /><span>{language.postFile}</span>
-            </DropdownMenu.Item>
-            {#if currentCharacter?.type === 'character'}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  imageGenerationOpen = true
-                }}
-              >
-                <WandSparklesIcon /><span>{language.imageGeneration}</span>
-              </DropdownMenu.Item>
-            {/if}
-            <DropdownMenu.Item
-              onSelect={() => {
-                translationOpen = true
-              }}
-            >
-              <LanguagesIcon /><span>{language.translate}</span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelect={() => {
-                currentChatSlot.modules ??= []
-                openModuleList = true
-              }}
-            >
-              <PackageIcon /><span>{language.module.plural}</span>
-            </DropdownMenu.Item>
-            {#if onOnboarding}
-              <DropdownMenu.Item onSelect={() => onOnboarding()}>
-                <CompassIcon /><span>{language.onboarding}</span>
-              </DropdownMenu.Item>
-            {/if}
+            {#each tools as tool (tool.id)}
+              {@render menuItem(tool)}
+            {/each}
             {#if keiClipboardEnabled()}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  openKeiClipboardPicker(inputEle)
-                }}
-              >
+              <DropdownMenu.Item onSelect={() => openKeiClipboardPicker(inputEle)}>
                 <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
               </DropdownMenu.Item>
             {/if}

@@ -1,3 +1,4 @@
+import type { Component } from 'svelte'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from './storage/database.svelte'
 import type { MessageExcerpt } from './storage/nodeStorage'
@@ -63,6 +64,7 @@ export const overlayState = $state({
   modelPresetCreateCallback: null as ((id: string) => void) | null,
   modelProfileReplaceTarget: null as string | null,
   modelPresetEditId: null as string | null,
+  chatListOpen: false,
   moduleListOpen: false,
   themePresetListOpen: false,
   personaListOpen: false,
@@ -221,6 +223,12 @@ export const QuickSettings = $state({
   open: false,
   index: 0,
 })
+export function menuCommand(id: string, label: string, icon: Component, run: () => unknown, filePicker?: boolean) {
+  return { id: `open:${id}`, label, icon, run, filePicker }
+}
+export type MenuCommand = ReturnType<typeof menuCommand>
+export const composerMenu = $state({ commands: [] as MenuCommand[] })
+
 export type MenuDef = {
   name: string
   pluginName?: string

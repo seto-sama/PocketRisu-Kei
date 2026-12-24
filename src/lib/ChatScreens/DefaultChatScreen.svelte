@@ -101,8 +101,6 @@
   import TranslationDialog from './TranslationDialog.svelte'
 
   interface Props {
-    openModuleList?: boolean
-    openChatList?: boolean
     customStyle?: string
     portalTarget?: HTMLElement | null
   }
@@ -127,12 +125,7 @@
   let isScrollingToMessage = $state(false)
   let historyLoadToken: symbol | null = null
   let historyInlayPreload: { roomKey: string; loadPages: number; promise: Promise<void> } | null = null
-  let {
-    openModuleList = $bindable(false),
-    openChatList = $bindable(false),
-    customStyle = '',
-    portalTarget,
-  }: Props = $props()
+  let { customStyle = '', portalTarget }: Props = $props()
   let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
   let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
   let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
@@ -984,8 +977,6 @@
         {persistDraftNow}
         bind:messageInput
         bind:fileInput
-        bind:openChatList
-        bind:openModuleList
         activePersonaName={persona?.name || 'User'}
         onOnboarding={activeOnboarding
           ? () => {

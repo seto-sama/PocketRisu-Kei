@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { createEntityId } from 'src/ts/id'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { language } from 'src/lang'
   import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import { exportChat, importChat } from 'src/ts/characters'
-  import { changeChatTo, createPersistedChat, requestImmediateSave } from 'src/ts/globalApi.svelte'
-  import { newChatModelDefaults, type ChatFolder } from 'src/ts/storage/database.svelte'
+  import { changeChatTo, createNewChat, requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import type { ChatFolder } from 'src/ts/storage/database.svelte'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import { deleteChat as deleteChatWithUndo } from 'src/ts/chatUndo'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
@@ -97,19 +96,10 @@
     }
   }
 
-  async function createNewChat() {
+  async function addChat() {
     if (!character) return
-    const newChat = {
-      message: [],
-      note: '',
-      name: `${language.newChat} ${character.chats.length + 1}`,
-      localLore: [],
-      fmIndex: -1,
-      id: createEntityId(),
-      ...newChatModelDefaults(),
-    }
     try {
-      await createPersistedChat(character, newChat)
+      await createNewChat(character)
       close()
     } catch (error) {
       notifyError(error instanceof Error ? error.message : String(error))
@@ -159,7 +149,7 @@
     {/snippet}
 
     <PresetPickerActions
-      onCreate={createNewChat}
+      onCreate={addChat}
       onImport={() => {
         void importChat()
       }}
