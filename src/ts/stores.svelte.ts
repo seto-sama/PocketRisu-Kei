@@ -167,7 +167,6 @@ interface MessageScrollTarget {
   characterId: string
   chatId: string
   messageId?: string
-  exact?: boolean
   excerpt?: MessageExcerpt
 }
 export const messageScroll = $state({ target: null as MessageScrollTarget | null })

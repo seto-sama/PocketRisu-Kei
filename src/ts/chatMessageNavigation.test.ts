@@ -58,7 +58,6 @@ describe('shared chat message navigation', () => {
         characterId: 'character-1',
         chatIndex: 1,
         messageIndex: 0,
-        exact: false,
       }),
     ).toBe(true)
     expect(getChatPage(mocks.db.characters[0])).toBe(1)

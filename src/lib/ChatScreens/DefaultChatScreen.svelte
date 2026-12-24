@@ -123,7 +123,6 @@
   let fixedComposerLeft = $state(0)
   let fixedComposerWidth = $state(0)
   let chatScrollController: ChatScrollController | null = null
-  let isScrollingToMessage = $state(false)
   let historyLoadToken: symbol | null = null
   let historyInlayPreload: { roomKey: string; loadPages: number; promise: Promise<void> } | null = null
   let { customStyle = '', portalTarget }: Props = $props()
@@ -627,34 +626,29 @@
       // Let history reset and wrappers mount.
       await tick()
       await tick()
-      if (inRoom()) await scrollToMessage(index, target.exact, target.excerpt)
+      if (inRoom()) await scrollToMessage(index, target.excerpt)
     })()
   })
 
-  async function scrollToMessage(index: number, skipLoadingVeil = false, excerpt?: MessageExcerpt) {
-    if (!skipLoadingVeil) isScrollingToMessage = true
-    try {
-      const totalMessages = currentChat.length
-      const neededLoadPages = totalMessages - index + 5
-      if (loadPages < neededLoadPages) {
-        loadPages = neededLoadPages
-        await tick()
-      }
-      let element: Element | null = null
-      for (let i = 0; i < 50; i++) {
-        element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
-        if (element && chatScrollController) break
-        await sleep(100)
-      }
-      if (element && chatScrollController) {
-        chatScrollController.scrollToElement(element as HTMLElement, {
-          behavior: 'instant',
-          followLayout: true,
-          excerpt,
-        })
-      }
-    } finally {
-      if (!skipLoadingVeil) isScrollingToMessage = false
+  async function scrollToMessage(index: number, excerpt?: MessageExcerpt) {
+    const totalMessages = currentChat.length
+    const neededLoadPages = totalMessages - index + 5
+    if (loadPages < neededLoadPages) {
+      loadPages = neededLoadPages
+      await tick()
+    }
+    let element: Element | null = null
+    for (let i = 0; i < 50; i++) {
+      element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
+      if (element && chatScrollController) break
+      await sleep(100)
+    }
+    if (element && chatScrollController) {
+      chatScrollController.scrollToElement(element as HTMLElement, {
+        behavior: 'instant',
+        followLayout: true,
+        excerpt,
+      })
     }
   }
 
@@ -937,13 +931,6 @@
         <span class:text-xs={vertical} class:writing-mode-vertical={vertical}>{language.newMessage}</span>
       {/if}
     </button>
-  {/if}
-  {#if isScrollingToMessage}
-    <div
-      class="risu-layer-chrome absolute inset-0 flex items-center justify-center bg-themeblack/50 text-themewhite text-xl font-bold backdrop-blur-sm"
-    >
-      {language.loading}
-    </div>
   {/if}
   {#if selIdState.selId < 0}
     <MainMenu />

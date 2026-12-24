@@ -58,7 +58,7 @@
         <div class="grid gap-3">
           {#each shown as lore, index (index)}
             {@const position = insertPosition(lore)}
-            <article class="flex flex-col gap-2 rounded-xl border border-darkborderc bg-lightbg p-3">
+            <article class="flex flex-col gap-2 rounded-md border border-darkborderc bg-lightbg p-3">
               <div class="flex min-w-0 flex-col gap-0.5">
                 <h3 class="text-base text-maintext [overflow-wrap:anywhere]">{lore.source}</h3>
                 <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs text-subtext">

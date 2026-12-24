@@ -11,7 +11,6 @@ export interface ChatMessageNavigationTarget {
   chatIndex: number
   messageIndex: number | null
   messageId?: string
-  exact?: boolean
   excerpt?: MessageExcerpt
 }
 
@@ -22,7 +21,6 @@ export function navigateToChatMessage(target: ChatMessageNavigationTarget): bool
   if (target.messageIndex !== null && target.messageIndex >= 0) {
     messageScroll.target = {
       index: target.messageIndex,
-      exact: target.exact,
       excerpt: target.excerpt,
       characterId: character.chaId,
       chatId: chat.id,
