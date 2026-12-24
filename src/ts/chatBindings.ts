@@ -1,7 +1,16 @@
 import { createEntityId } from 'src/ts/id'
 import { language } from 'src/lang'
+import { ensureModelBinding } from './chatBindingState'
 import { notifySuccess } from './alert.svelte'
-import { getCurrentChat, getDatabase } from './storage/database.svelte'
+import type { ModelSlot } from './preset/types'
+import { getCurrentChat, getDatabase, type Chat } from './storage/database.svelte'
+
+export function selectModelPreset(id: string, slot: ModelSlot, chat: Chat | null) {
+  const db = getDatabase()
+  const binding = ensureModelBinding(db, db.showModelInSidebar === false ? null : chat)
+  if (slot === 'main' || slot === 'sub') binding[slot] = id
+  else binding.aux[slot] = id
+}
 
 export function bindPromptPresetToCurrentChat(presetId: string): boolean {
   const chat = getCurrentChat()

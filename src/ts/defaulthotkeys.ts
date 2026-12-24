@@ -70,6 +70,22 @@ export const defaultHotkeys: Hotkey[] = [
   { key: 'c', ctrl: true, shift: true, action: 'systemCopy' },
 ]
 
+export function hotkeyKeyLabel(key: string): string {
+  return key === ' ' ? 'SPACE' : (key?.toLocaleUpperCase() ?? '')
+}
+
+export const hotkeyMetaLabel = isApplePlatform ? 'Command' : 'Win'
+
+export function hotkeyLabels(hotkey: Hotkey): string[] {
+  return [
+    hotkey.meta && hotkeyMetaLabel,
+    hotkey.ctrl && 'Ctrl',
+    hotkey.alt && 'Alt',
+    hotkey.shift && 'Shift',
+    hotkeyKeyLabel(hotkey.key),
+  ].filter(label => typeof label === 'string')
+}
+
 export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
 const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)
 

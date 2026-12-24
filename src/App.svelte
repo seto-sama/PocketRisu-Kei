@@ -19,6 +19,7 @@
   import Dialog from './lib/UI/components/Dialog.svelte'
   import BookmarkList from './lib/Others/BookmarkList.svelte'
   import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte'
+  import CommandPalette from './lib/Others/CommandPalette.svelte'
   import Settings from './lib/Setting/Settings.svelte'
   import { importFiles } from './ts/characterCards'
   import { language } from './lang'
@@ -267,6 +268,15 @@
   {/if}
   {#if uiState.loaded}
     <KeiClipboardPicker />
+    <CommandPalette
+      chatCovered={gridOpen || driveOpen}
+      openGrid={openCharacterGrid}
+      openDrive={openServerDrive}
+      onNavigate={() => {
+        gridOpen = false
+        driveOpen = false
+      }}
+    />
   {/if}
   {#if overlayState.bookmarkListOpen}
     <BookmarkList />

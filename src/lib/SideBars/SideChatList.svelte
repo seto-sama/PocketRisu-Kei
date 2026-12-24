@@ -15,10 +15,9 @@
     SettingsIcon,
   } from '@lucide/svelte'
   import type { Chat, ChatFolder, character } from 'src/ts/storage/database.svelte'
-  import { newChatModelDefaults } from 'src/ts/storage/database.svelte'
   import { ensureChatHydrated } from 'src/ts/storage/chatStorage'
   import { deleteChat } from 'src/ts/chatUndo'
-  import { DBState, selIdState, uiState, overlayState } from 'src/ts/stores.svelte'
+  import { DBState, uiState, overlayState } from 'src/ts/stores.svelte'
   import Button from '../UI/components/Button.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
@@ -37,7 +36,7 @@
   import PersonaBind from './PersonaBind.svelte'
   import PromptBind from './PromptBind.svelte'
   import ModelBind from './ModelBind.svelte'
-  import { changeChatTo, createPersistedChat, createPersistedChatCopy } from 'src/ts/globalApi.svelte'
+  import { changeChatTo, createNewChat, createPersistedChatCopy } from 'src/ts/globalApi.svelte'
   import { getFolderColorStyle } from './folderColors'
   import { folderIconComponent } from './folderIcons'
   import { openChatFolderMenu } from './sidebarFolderMenu.svelte'
@@ -118,23 +117,6 @@
       },
       ...folders,
     ]
-  }
-
-  async function createNewChat() {
-    const newChat: Chat = {
-      message: [],
-      note: '',
-      name: `${language.newChat} ${chara.chats.length + 1}`,
-      localLore: [],
-      fmIndex: -1,
-      id: createEntityId(),
-      ...newChatModelDefaults(),
-    }
-    try {
-      await createPersistedChat(chara, newChat)
-    } catch (error) {
-      alertError(error)
-    }
   }
 
   async function copyChat(chat: Chat) {
@@ -244,7 +226,7 @@
 
 <div class="flex flex-col w-full">
   <div class="relative bottom-2 flex items-stretch gap-1">
-    <Button className="min-w-0 flex-1" onclick={createNewChat}>
+    <Button className="min-w-0 flex-1" onclick={() => createNewChat(chara).catch(alertError)}>
       {language.newChat}
     </Button>
     <Button
@@ -435,15 +417,7 @@
       {/if}
       <Toggles />
       {#if DBState.db.showModuleSidebar}
-        <Button
-          className="w-full mt-2"
-          onclick={() => {
-            const char = DBState.db.characters[selIdState.selId]
-            if (!char) return
-            char.chats[getChatPage(char)].modules ??= []
-            overlayState.moduleListOpen = true
-          }}
-        >
+        <Button className="w-full mt-2" onclick={() => (overlayState.moduleListOpen = true)}>
           <PackageIcon class="shrink-0" />
           <span class="truncate">{language.module.plural}</span>
         </Button>

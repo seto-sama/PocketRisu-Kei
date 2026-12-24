@@ -155,6 +155,11 @@ export const helpKo = {
     '명시적으로 설정된 캐시 포인트가 없으면 최근 사용자 메시지 최대 3개에 캐시 포인트를 자동으로 지정합니다.',
   promptInfoInsideChatDesc: '채팅 메타데이터에 프롬프트 프리셋 이름과 활성화된 토글 정보를 저장합니다.',
   settingsCloseButtonSize: '설정 창 닫기(X) 버튼 크기입니다.',
+  commandPaletteBackground: '명령 팔레트 창 배경에 표시할 이미지입니다.',
+  commandPaletteBackgroundOpacity: '배경 이미지 자체의 불투명도입니다.',
+  commandPaletteBackgroundBlur: '배경 이미지에 적용되는 흐림 효과 강도입니다.',
+  commandPalettePanelOpacity: '명령 팔레트 배경색의 불투명도입니다.',
+  commandPaletteBackdropBlur: '명령 팔레트 창 뒤로 비치는 화면에 적용되는 흐림 효과 강도입니다.',
   hideAllImagesDesc: '캐릭터 아이콘, 이미지 에셋, RisuRealm 캐릭터 아이콘을 가립니다.',
   preloadChatImagesDesc:
     '스크롤할 때 화면이 튀지 않도록 주변 인레이와 채팅 이미지를 미리 불러옵니다. 끄면 브라우저의 지연 로딩에 맡깁니다.',

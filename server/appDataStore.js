@@ -1048,6 +1048,24 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
   }
 
+  // Chat revisions also change on reordering.
+  const listChatActivity = () => sql.all`
+      SELECT character_id AS characterId, chat_id AS chatId,
+        (SELECT MAX(payload_revision) FROM messages
+          WHERE character_id = chats.character_id AND chat_id = chats.chat_id) AS messageRevision,
+        (SELECT MAX(position) FROM messages
+          WHERE character_id = chats.character_id AND chat_id = chats.chat_id) AS lastPosition
+      FROM chats
+    `
+
+  function readMessageRange(characterId, chatId, from, to, bytes) {
+    return sql.all`
+      SELECT payload FROM messages WHERE character_id = ${characterId} AND chat_id = ${chatId}
+        AND position BETWEEN ${from} AND ${to} AND (${bytes} IS NULL OR instr(payload, ${bytes}) > 0)
+      ORDER BY position DESC
+    `.map(row => decodeValue(row.payload))
+  }
+
   function getChatProjection(characterId, chatId, field) {
     if (field === 'inlays') {
       if (!hasChat(characterId, chatId)) return undefined
@@ -1494,6 +1512,8 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     getChatProjection,
     getChatTailBody,
     hasChatMessage,
+    listChatActivity,
+    readMessageRange,
     getRootValue,
     getState,
     hasChat,

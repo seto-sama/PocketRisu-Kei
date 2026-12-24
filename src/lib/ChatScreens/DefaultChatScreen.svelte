@@ -16,8 +16,7 @@
     DBState,
     invalidateChatMessageRender,
     createSimpleCharacter,
-    ScrollToMessageStore,
-    clearMessageScrollRequest,
+    messageScroll,
     additionalFloatingActionButtons,
     chatPanelStore,
     selIdState,
@@ -28,6 +27,7 @@
   import Chat from './Chat.svelte'
   import { loadTogglesFromChat, type Chat as ChatData, type Message } from '../../ts/storage/database.svelte'
   import { ensureMessageId } from 'src/ts/storage/messageIdentity'
+  import type { MessageExcerpt } from 'src/ts/storage/nodeStorage'
   import { getCharImage } from '../../ts/characters'
   import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from '../../ts/process/index.svelte'
   import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation'
@@ -102,8 +102,6 @@
   import TranslationDialog from './TranslationDialog.svelte'
 
   interface Props {
-    openModuleList?: boolean
-    openChatList?: boolean
     customStyle?: string
     portalTarget?: HTMLElement | null
   }
@@ -128,12 +126,7 @@
   let isScrollingToMessage = $state(false)
   let historyLoadToken: symbol | null = null
   let historyInlayPreload: { roomKey: string; loadPages: number; promise: Promise<void> } | null = null
-  let {
-    openModuleList = $bindable(false),
-    openChatList = $bindable(false),
-    customStyle = '',
-    portalTarget,
-  }: Props = $props()
+  let { customStyle = '', portalTarget }: Props = $props()
   let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
   let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
   let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
@@ -621,34 +614,24 @@
     return promise
   }
   $effect(() => {
-    if (ScrollToMessageStore.value !== -1) {
-      const requestedIndex = ScrollToMessageStore.value
-      const exact = ScrollToMessageStore.exact
-      const targetCharacterId = ScrollToMessageStore.targetCharacterId
-      const targetChatId = ScrollToMessageStore.targetChatId
-      const targetMessageId = ScrollToMessageStore.targetMessageId
-
-      // Keep the request pending through stale room renders and lazy hydration.
-      if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
-      if (targetChatId && currentChatSlot?.id !== targetChatId) return
-      if (!currentChatReady) return
-      const index = targetMessageId
-        ? currentChat.findIndex(message => message?.chatId === targetMessageId)
-        : requestedIndex
-      clearMessageScrollRequest()
-      if (index < 0) return
-      void (async () => {
-        // Let history reset and wrappers mount before controller polling starts.
-        await tick()
-        await tick()
-        if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
-        if (targetChatId && currentChatSlot?.id !== targetChatId) return
-        await scrollToMessage(index, exact)
-      })()
-    }
+    const target = messageScroll.target
+    if (!target) return
+    const inRoom = () => currentCharacter?.chaId === target.characterId && currentChatSlot?.id === target.chatId
+    if (!currentChatReady || !inRoom()) return
+    const index = target.messageId
+      ? currentChat.findIndex(message => message.chatId === target.messageId)
+      : target.index
+    messageScroll.target = null
+    if (index < 0) return
+    void (async () => {
+      // Let history reset and wrappers mount.
+      await tick()
+      await tick()
+      if (inRoom()) await scrollToMessage(index, target.exact, target.excerpt)
+    })()
   })
 
-  async function scrollToMessage(index: number, skipLoadingVeil = false) {
+  async function scrollToMessage(index: number, skipLoadingVeil = false, excerpt?: MessageExcerpt) {
     if (!skipLoadingVeil) isScrollingToMessage = true
     try {
       const totalMessages = currentChat.length
@@ -667,6 +650,7 @@
         chatScrollController.scrollToElement(element as HTMLElement, {
           behavior: 'instant',
           followLayout: true,
+          excerpt,
         })
       }
     } finally {
@@ -987,8 +971,6 @@
         {persistDraftNow}
         bind:messageInput
         bind:fileInput
-        bind:openChatList
-        bind:openModuleList
         activePersonaName={persona?.name || 'User'}
         onOnboarding={activeOnboarding
           ? () => {

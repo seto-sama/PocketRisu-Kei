@@ -29,7 +29,7 @@
   import TranslationDialog from '../ChatScreens/TranslationDialog.svelte'
   import ModelPresetList from '../UI/ModelPresetList.svelte'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
-  import { DBState, overlayState, requestMessageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
+  import { DBState, overlayState, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
@@ -154,7 +154,7 @@
     }
     const message = chat.message[start]
     if (action === 'jump') {
-      requestMessageScroll({ index: start, characterId, chatId: chat.id, messageId: message.chatId })
+      messageScroll.target = { index: start, characterId, chatId: chat.id, messageId: message.chatId }
       overlayState.assistantOpen = false
     } else if (action === 'summarize') {
       overlayState.manualSummaryRange = { start, end }

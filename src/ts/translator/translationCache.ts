@@ -153,6 +153,28 @@ export async function setLLMCache(key: string, value: string, options?: { undo?:
   }
 }
 
+interface LLMCacheEdit {
+  key: string
+  before: string
+  after: string
+}
+
+export async function editLLMCacheEntries(edits: LLMCacheEdit[], label: (stored: number) => string) {
+  const results = await Promise.allSettled(edits.map(({ key, after }) => storeLLMTranslation(key, after)))
+  const stored = edits.filter((_, index) => results[index].status === 'fulfilled')
+  recordPatchUndo({
+    before: stored.map(({ before }) => before),
+    after: stored.map(({ after }) => after),
+    read: () => Promise.all(stored.map(({ key }) => getLLMCache(key))),
+    write: async restored => {
+      await Promise.all(stored.map(({ key }, index) => storeLLMTranslation(key, restored[index])))
+    },
+    message: label(stored.length),
+  })
+  const failure = results.find(result => result.status === 'rejected')
+  if (failure) throw failure.reason
+}
+
 export async function deleteLLMCache(key: string): Promise<void> {
   await removePersistentKey(await translationStorageKey(key))
   llmTranslateCache.delete(key)

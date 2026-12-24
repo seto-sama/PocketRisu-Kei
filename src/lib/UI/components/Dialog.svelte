@@ -26,6 +26,7 @@
     onConfirm?: () => void
     role?: 'dialog' | 'alertdialog'
     contentClass?: string
+    contentStyle?: string
     headerClass?: string
     titleClass?: string
     bodyClass?: string
@@ -51,6 +52,7 @@
     onConfirm,
     role = 'dialog',
     contentClass = '',
+    contentStyle = '',
     headerClass = '',
     titleClass = '',
     bodyClass = '',
@@ -307,7 +309,7 @@
             ],
         contentClass,
       )}
-      style={overlayStyle}
+      style={overlayStyle + contentStyle}
       escapeKeydownBehavior={dismissible ? 'close' : 'ignore'}
       interactOutsideBehavior={dismissible ? 'close' : 'ignore'}
       onEscapeKeydown={handleEscapeKeydown}

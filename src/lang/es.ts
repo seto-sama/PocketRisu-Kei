@@ -618,6 +618,7 @@ export const languageSpanish = {
   options: 'Opciones',
   lowLevelAccessConfirm:
     'Este contenido usa Acceso de Bajo Nivel. lo que significa que este contenido puede acceder al modelo de IA y a tu almacenamiento directamente. ¿Realmente deseas importar este contenido?',
+  find: 'Buscar',
   search: 'Buscar',
   goCharacterOnImport: 'Ir al Personaje al Importar desde Realm',
   format: 'Formato',
@@ -804,7 +805,7 @@ export const languageSpanish = {
     toggleCSS: 'Alternar CSS',
     prevChar: 'Personaje Anterior',
     nextChar: 'Siguiente Personaje',
-    quickMenu: 'Menú Rápido',
+    quickMenu: 'Paleta de comandos',
     quickSettings: 'Configuración Rápida',
     toggleLog: 'Registro de solicitudes',
     previewRequest: 'Vista Previa de Solicitud',

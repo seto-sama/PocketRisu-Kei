@@ -12,7 +12,7 @@
     forgetBookmarkTag,
     renameBookmark,
   } from 'src/ts/bookmarks/bookmarkService.svelte'
-  import { navigateToBookmark } from 'src/ts/bookmarks/bookmarkNavigation'
+  import { navigateToStoredMessage } from 'src/ts/chatMessageNavigation'
   import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
   import { language } from 'src/lang'
   import { togglePresetTag } from 'src/ts/preset/tags'
@@ -67,7 +67,7 @@
     if (!bookmark || busyKey) return
     busyKey = bookmarkKey(bookmark)
     try {
-      if (await navigateToBookmark(bookmark)) close()
+      if (await navigateToStoredMessage(bookmark)) close()
       else alertError(language.bookmarkTargetMissing)
     } catch (error) {
       console.error('[bookmarks] Bookmark navigation failed', error)

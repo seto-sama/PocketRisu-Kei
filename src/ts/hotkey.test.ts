@@ -50,12 +50,13 @@ vi.mock('./characters', () => ({ changeChar: vi.fn() }))
 vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
 import { hotkeyMatches, type Hotkey } from './defaulthotkeys'
-import { findMostVisibleMessageAction, initHotkey } from './hotkey'
+import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
+import { findMostVisibleMessageAction, initHotkey, runHotkeyAction } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
-import { getDatabase } from './storage/database.svelte'
-import { uiState } from './stores.svelte'
+import { getCurrentChat, getDatabase, type Chat, type Database } from './storage/database.svelte'
+import { overlayState, uiState } from './stores.svelte'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -96,6 +97,19 @@ describe('hotkeyMatches', () => {
         new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
       ),
     ).toBe(false)
+  })
+})
+
+describe('binding hotkeys', () => {
+  it.each([true, false])('bind to the chat only with chat bindings enabled=%s', enabled => {
+    vi.mocked(getDatabase).mockReturnValue({ showPresetInSidebar: enabled, showPersonaInSidebar: enabled } as Database)
+    vi.mocked(getCurrentChat)
+      .mockReturnValueOnce({} as Chat)
+      .mockReturnValueOnce({} as Chat)
+    runHotkeyAction('presets', null)
+    runHotkeyAction('persona', null)
+    expect(overlayState.presetSelectCallback).toBe(enabled ? bindPromptPresetToCurrentChat : null)
+    expect(overlayState.personaSelectCallback).toBe(enabled ? bindPersonaToCurrentChat : null)
   })
 })
 

@@ -10,7 +10,7 @@ import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
 import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
-import { DBState, overlayState, selectCharacter, ScrollToMessageStore } from 'src/ts/stores.svelte'
+import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/stores.svelte'
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
@@ -82,7 +82,7 @@ it('opens the selected range in manual summary and only sends it to memory on us
   overlayState.hypaV3ModalOpen = false
   await tick()
   button(language.goToChat + ' · #1').click()
-  expect(ScrollToMessageStore).toMatchObject({ value: 1, targetMessageId: 'm1' })
+  expect(messageScroll.target).toMatchObject({ index: 1, messageId: 'm1' })
 })
 
 it('opens the translator with the range without changing the regular translation draft', async () => {

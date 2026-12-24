@@ -158,6 +158,13 @@ describe('server route composition', () => {
   })
   const chatPath = () => `${base}/api/chat-content/${characterId}/${chatId}`
 
+  const searchBodies = (query: string) =>
+    fetch(base + '/api/chat-content/search', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ query }),
+    })
+
   async function readEntityBootstrap({
     binary = false,
     extraHeaders = {},
@@ -886,6 +893,26 @@ describe('server route composition', () => {
     expect((decode(new Uint8Array(await tail.arrayBuffer())) as any).message).toEqual(message.slice(1))
   })
 
+  it('searches cached translations only while messages are translated by a model', async () => {
+    const initial = await readChat()
+    const source = 'The keeper lit the lamp at dusk.'
+    const message = [{ chatId: 'translated', role: 'char', data: source }]
+    expect((await patchChat(initial, { ...initial, message })).status).toBe(200)
+    const saved = await fetch(base + getAssetDataUrl('cache/llm-translate/route-test.json'), {
+      method: 'PUT',
+      headers: { ...headers, 'content-type': 'application/octet-stream' },
+      body: JSON.stringify({ key: source, value: '등대지기가 해 질 녘에 불을 켰다.' }),
+    })
+    expect(saved.status).toBe(200)
+    const hits = async () => (await (await searchBodies('등대')).json()).hits
+    expect(await hits()).toEqual([])
+    const before = await readEntityDatabase()
+    const translating = { ...before, translator: 'ko', translatorType: 'llm' }
+    expect((await patchEntitySnapshot(before, translating)).status).toBe(200)
+    expect(await hits()).toMatchObject([{ chatId, messageId: 'translated', match: '등대' }])
+    expect((await patchChat(await readChat(), initial)).status).toBe(200)
+  })
+
   it('checkpoints and prepares a compressed snapshot with progress', async () => {
     await writeInlay('backup-size-test')
     const before = await readEntityDatabase()
@@ -1047,6 +1074,8 @@ describe('server route composition', () => {
         body: JSON.stringify({ enabled: false, password }),
       })
     expect(await listInlays()).toContain('inlay/guard-inlay')
+    expect((await searchBodies('a')).status).toBe(400)
+    expect((await (await searchBodies('THREE')).json()).hits).toMatchObject([{ characterId, chatId, match: 'three' }])
     expect(
       (
         await fetch(base + '/api/privacy-guard', {
@@ -1060,6 +1089,7 @@ describe('server route composition', () => {
     expect(await visibleCharacters()).toEqual([])
     expect((await project('hypaSummaries')).status).toBe(404)
     expect((await exportRows()).status).toBe(404)
+    expect(await (await searchBodies('three')).json()).toEqual({ hits: [], more: false })
     expect(await listInlays()).not.toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('incorrect')
     expect(await listPrivateDrive()).toBe(404)

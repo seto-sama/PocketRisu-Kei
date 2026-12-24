@@ -581,6 +581,7 @@ export const languageGerman = {
   options: 'Optionen',
   lowLevelAccessConfirm:
     'Dieser Inhalt verwendet Low-Level-Zugriff. Das bedeutet, dass dieser Inhalt direkt auf das KI-Modell und Ihren Speicher zugreifen kann. Möchten Sie diesen Inhalt wirklich importieren?',
+  find: 'Suchen',
   search: 'Suche',
   goCharacterOnImport: 'Nach Realm-Import zum Charakter gehen',
   format: 'Format',
@@ -766,7 +767,7 @@ export const languageGerman = {
     toggleCSS: 'CSS umschalten',
     prevChar: 'Vorheriger Charakter',
     nextChar: 'Nächster Charakter',
-    quickMenu: 'Schnellmenü',
+    quickMenu: 'Befehlspalette',
     quickSettings: 'Schnelleinstellungen',
     toggleLog: 'Anfrageprotokoll',
     previewRequest: 'Vorschau Anfrage',

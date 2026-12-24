@@ -658,6 +658,7 @@ installChatsRoutes(app, {
   ensureCanonicalStorage,
   isPrivacyGuardActive,
   appDataStore,
+  kvPage,
   requireSyncClientId,
   canonicalChatService,
   getSyncClientIdFromRequest,

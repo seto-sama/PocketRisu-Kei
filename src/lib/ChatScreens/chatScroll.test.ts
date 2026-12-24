@@ -860,6 +860,50 @@ describe('forward chat scroll controller', () => {
     controller.destroy()
   })
 
+  it('centers the search match above the composer as the message renders and is translated', () => {
+    const { observers, container, addMessage, paragraph } = createRerenderLayout()
+    const bold = [new DOMRect(80, 0, 20, 16), new DOMRect(0, 20, 60, 16)]
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([
+      new DOMRect(50, 0, 30, 16),
+      ...bold,
+      ...bold,
+    ] as unknown as DOMRectList)
+    const composer = document.createElement('div')
+    composer.setAttribute('data-chat-composer', '')
+    composer.getBoundingClientRect = () => new DOMRect(0, 160, 300, 40)
+    document.body.append(composer)
+    const message = addMessage(300, 1500)
+    const body = document.createElement('div')
+    body.className = 'chattext'
+    message.append(body)
+    container.scrollTo = (({ top }: ScrollToOptions) => (container.scrollTop = top!)) as typeof container.scrollTo
+    const controller = createController(container)
+    const excerpt = { before: 'under the ', match: 'lantern', after: ' at dusk' }
+    controller.scrollToElement(message, { behavior: 'instant', followLayout: true, excerpt })
+    expect(container.scrollTop).toBe(300)
+    const render = (...paragraphs: HTMLElement[]) => {
+      body.replaceChildren(...paragraphs)
+      observers.notifyMutation()
+    }
+    render(paragraph('A lantern.', 320), paragraph('They met under the lantern at dusk.', 700))
+    expect(container.scrollTop).toBe(640)
+    const marks = () => [...message.querySelectorAll<HTMLElement>('.risu-search-highlight span')]
+    expect(marks().map(({ style }) => [style.left, style.top, style.width])).toEqual([
+      ['50px', '0px', '50px'],
+      ['0px', '20px', '60px'],
+    ])
+    render(paragraph('Unrelated.', 320))
+    expect(container.scrollTop).toBe(300)
+    expect(marks()).toEqual([])
+    render(paragraph('They met under the lantern at dusk.', 700))
+    expect(marks()).toHaveLength(2)
+    message.querySelector('.risu-search-highlight')!.dispatchEvent(new Event('animationend'))
+    render(paragraph('A lantern.', 320), paragraph('They met under the lantern at dusk.', 900))
+    expect(container.scrollTop).toBe(840)
+    expect(message.querySelector('.risu-search-highlight')).toBeNull()
+    controller.destroy()
+  })
+
   it('pins a growing reply on the device grid until the reader takes over', () => {
     const { observers, container, layout, target, end, controller, resizeReply } = createFractionalLayout()
     layout.above = 800.3

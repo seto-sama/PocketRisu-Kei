@@ -227,6 +227,7 @@ export interface ModelBindingSet {
   separateAux?: boolean
   aux: { memory?: string; translate?: string; otherAx?: string }
 }
+export type ModelSlot = 'main' | 'sub' | keyof ModelBindingSet['aux']
 
 // Defined primitives keep Svelte bindings from seeing undefined.
 export function emptyModelBinding(): ModelBindingSet {

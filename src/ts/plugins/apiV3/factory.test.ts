@@ -12,6 +12,7 @@ afterEach(async () => {
   await loadV3Plugins([])
   keiClipboard.entries = []
   keiClipboardPicker.open = false
+  keiClipboardPicker.target = null
   vi.restoreAllMocks()
   document.body.replaceChildren()
   localStorage.clear()
@@ -163,7 +164,7 @@ describe('SandboxHost guest bridge', () => {
     document.body.appendChild(search)
     search.focus()
     keiClipboardPicker.open = false
-    applyKeiClipboardChoice({ ...entry, text: 'history' })
+    applyKeiClipboardChoice({ ...entry, text: 'history' }, keiClipboardPicker.target)
     await expect.poll(() => field.value).toBe('before historyafter')
     DBState.db.keiClipboard = false
     await tick()

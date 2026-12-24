@@ -82,6 +82,11 @@ export const helpZhHant = {
   promptInfoInsideChatDesc:
     '啟用後會將提示詞預設集資訊存入對話中繼資料，包括預設集名稱、啟用中的開關與提示詞文字。可能略微增加處理時間與儲存空間用量',
   settingsCloseButtonSize: '調整設定視窗右上角關閉（X）按鈕大小。預設為 24',
+  commandPaletteBackground: '顯示在命令面板與 Keiboard 視窗背景的圖片。',
+  commandPaletteBackgroundOpacity: '背景圖片的不透明度。數值越低，圖片越淡。',
+  commandPaletteBackgroundBlur: '背景圖片本身的模糊程度。',
+  commandPalettePanelOpacity: '視窗背景色的不透明度。數值越低，後方畫面越清楚可見。',
+  commandPaletteBackdropBlur: '視窗後方畫面的模糊程度。面板不透明度為 100% 時不會顯示效果。',
   hideAllImagesDesc: '隱藏角色圖示、角色圖片資源與 RisuRealm 封面圖片',
   embedding:
     "嵌入模型用於多個功能中的相似度搜尋：\n\n- **長期記憶**: HypaV3 (啟用 HypaMemory 時)\n- **額外描述**: 基於上下文匹配角色附加資訊\n- **動態資源**: 當未找到精確匹配時尋找相似的資源名稱\n- **情緒立繪**: 當情緒方式設定為 'embedding' 時\n- **觸發式**: 觸發式中的相似度條件\n- **檔案附件**: 在 PDF/TXT/XML 附件中搜尋",

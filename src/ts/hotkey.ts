@@ -1,4 +1,4 @@
-import { alertConfirm, alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from './alert.svelte'
+import { alertConfirm, alertRequestData, doingAlert, requestDiagnosticsTabs } from './alert.svelte'
 import { getCurrentChat, getDatabase } from './storage/database.svelte'
 import { changeChar } from './characters'
 import { QuickSettings, uiState, overlayState, selectCharacter, selIdState } from './stores.svelte'
@@ -119,16 +119,19 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
       return true
     case 'presets':
       if (!getCurrentChat()) return false
-      overlayState.presetSelectCallback = bindPromptPresetToCurrentChat
+      overlayState.presetSelectCallback =
+        getDatabase().showPresetInSidebar === false ? null : bindPromptPresetToCurrentChat
       overlayState.presetListOpen = !overlayState.presetListOpen
       return true
     case 'persona':
       if (!getCurrentChat()) return false
-      overlayState.personaSelectCallback = bindPersonaToCurrentChat
+      overlayState.personaSelectCallback =
+        getDatabase().showPersonaInSidebar === false ? null : bindPersonaToCurrentChat
       overlayState.personaListOpen = !overlayState.personaListOpen
       return true
     case 'modelSelect':
       if (!getCurrentChat()) return false
+      overlayState.modelPresetListTarget = { slot: 'main', global: false }
       overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
       return true
     case 'toggleCSS':
@@ -140,7 +143,7 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
     case 'nextChar':
       return selectAdjacentCharacter(1)
     case 'quickMenu':
-      if (!doingAlert()) void quickMenu()
+      if (!doingAlert()) overlayState.commandPalette = overlayState.commandPalette ? null : 'all'
       return true
     case 'previewRequest':
       overlayState.requestPreviewOpen = true
@@ -288,46 +291,4 @@ function selectAdjacentCharacter(direction: -1 | 1): boolean {
   if (!changeChar(sidebarOrder[nextIndex])) return false
   overlayState.realmOpen = false
   return true
-}
-
-export async function quickMenu() {
-  const db = getDatabase()
-  const showHypaV3 = db.hypaV3 && db.hypaV3Presets?.length > 1
-  const items = [
-    {
-      label: language.modelPresetMenu,
-      select: () => {
-        overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
-      },
-    },
-    {
-      label: `${language.promptPresetMenu} ${language.presets}`,
-      select: () => {
-        overlayState.presetListOpen = !overlayState.presetListOpen
-      },
-    },
-    {
-      label: language.persona,
-      select: () => {
-        overlayState.personaListOpen = !overlayState.personaListOpen
-        overlayState.personaSelectCallback = null
-      },
-    },
-    {
-      label: language.themePresets,
-      select: () => {
-        overlayState.themePresetListOpen = !overlayState.themePresetListOpen
-      },
-    },
-  ]
-  if (showHypaV3) {
-    items.push({
-      label: language.longTermMemory + ' ' + language.presets,
-      select: () => {
-        overlayState.hypaV3PresetListOpen = true
-      },
-    })
-  }
-  const selected = await alertSelect([...items.map(item => item.label), language.cancel])
-  items[parseInt(selected)]?.select()
 }

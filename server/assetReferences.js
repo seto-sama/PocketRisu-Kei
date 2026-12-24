@@ -61,6 +61,7 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
   }
   if (!dbObj) return references
   add(dbObj.customBackground)
+  add(dbObj.commandPalette?.background)
   add(dbObj.userIcon)
   add(dbObj.messageSound)
   add(dbObj.translateSound)

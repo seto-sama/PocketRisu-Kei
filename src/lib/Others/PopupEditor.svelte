@@ -463,8 +463,8 @@
                   autocomplete="off"
                   enterkeyhint="search"
                   className="h-[1.625rem] min-h-[1.625rem] border-0 bg-lightbg py-0 pl-6 pr-1.5 text-xs shadow-none outline-none"
-                  placeholder={language.search}
-                  aria-label={language.search}
+                  placeholder={language.find}
+                  aria-label={language.find}
                   oninput={handlePreviewSearchInput}
                   onkeydown={handlePreviewSearchKeydown}
                 />
@@ -670,7 +670,7 @@
             {#if popUpEditorStore.mode === 'cbs'}
               <DropdownMenu.Item onSelect={openSearch} disabled={busy}>
                 <SearchIcon />
-                <span>{language.search}</span>
+                <span>{language.find}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Item onSelect={togglePreview} disabled={busy}>
                 {#if previewing}<SquarePenIcon />{:else}<EyeIcon />{/if}

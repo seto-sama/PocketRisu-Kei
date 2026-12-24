@@ -1,29 +1,33 @@
 // @vitest-environment happy-dom
 import { mount, tick, unmount } from 'svelte'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { character, Chat } from 'src/ts/storage/database.svelte'
+import type { Chat, Database } from 'src/ts/storage/database.svelte'
 import { language } from 'src/lang'
-import { overlayState } from 'src/ts/stores.svelte'
+import { paletteGroups } from 'src/ts/commandPalette'
+import { applyDatabaseDefaults } from 'src/ts/storage/databaseDefaults'
+import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { postChatFile } from 'src/ts/process/files/multisend'
 import ChatComposer from './ChatComposer.svelte'
 
-vi.mock('src/ts/stores.svelte', () => ({
-  DBState: { db: { assistantEnabled: true, sendKeyPC: 'ctrl-enter', sendKeyMobile: 'ctrl-enter' } },
-  additionalChatMenu: [],
-  overlayState: { assistantOpen: false },
-}))
-vi.mock('src/ts/alert.svelte', () => ({ notifyError: vi.fn() }))
-vi.mock('src/ts/process/index.svelte', () => ({ chatProcessState: {} }))
-vi.mock('src/ts/process/tts', () => ({ stopTTS: vi.fn() }))
 vi.mock('src/ts/process/files/multisend', () => ({ postChatFile: vi.fn() }))
 vi.mock('src/ts/process/files/inlays', () => ({ getInlayAsset: async () => ({ type: 'image', data: '' }) }))
-vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ keiClipboardEnabled: () => false }))
 
 function mountComposer() {
   const target = document.createElement('div')
+  const db = {
+    assistantEnabled: true,
+    sendKeyPC: 'ctrl-enter',
+    sendKeyMobile: 'ctrl-enter',
+    characters: [
+      { chaId: 'a', type: 'character', name: 'Alpha', chats: [{ id: 'first', name: 'First', message: [] }] },
+    ],
+  } as unknown as Database
+  applyDatabaseDefaults(db)
+  DBState.db = db
+  selectCharacter(0)
   const props = $state({
-    currentCharacter: {} as character,
-    currentChatSlot: { id: 'first', message: [] } as Chat,
+    currentCharacter: DBState.db.characters[0],
+    currentChatSlot: DBState.db.characters[0].chats[0],
     currentChatReady: true,
     activePersonaName: 'Sender',
     imageGenerationOpen: false,
@@ -35,8 +39,6 @@ function mountComposer() {
     workflowCancelInFlight: false,
     messageInput: '',
     fileInput: [] as string[],
-    openChatList: false,
-    openModuleList: false,
     send: vi.fn(),
     reroll: vi.fn(),
     abortChat: vi.fn(),
@@ -60,6 +62,30 @@ it('toggles the assistant from the chat menu', async () => {
     await tick()
     expect(overlayState.assistantOpen).toBe(open)
   }
+})
+
+it('opens the composer tools from palette search and hides unavailable tools', async () => {
+  const { props } = mountComposer()
+  const shell = { chatCovered: false, openGrid: vi.fn(), openDrive: vi.fn(), onNavigate: vi.fn() }
+  const command = (label: string) =>
+    paletteGroups(label, 'all', DBState.db, shell)
+      .find(group => group.id === 'command')
+      ?.entries.find(entry => entry.label === label)
+  await tick()
+  command(language.imageGeneration)!.run!()
+  command(language.module.plural)!.run!()
+  command(language.translator)!.run!()
+  command(language.chatList)!.run!()
+  expect(overlayState).toMatchObject({ moduleListOpen: true, chatListOpen: true })
+  overlayState.chatListOpen = false
+  overlayState.moduleListOpen = false
+  expect(props).toMatchObject({ imageGenerationOpen: true, translationOpen: true })
+  vi.mocked(postChatFile).mockResolvedValueOnce([{ type: 'asset', data: 'new-image' }])
+  await command(language.postFile)!.run!()
+  expect(props.fileInput).toEqual(['new-image'])
+  expect(command(language.onboarding)).toBeUndefined()
+  shell.chatCovered = true
+  expect(command(language.imageGeneration)).toBeUndefined()
 })
 
 it('keeps Enter available for composition and sends only on the selected shortcut', () => {

@@ -912,6 +912,43 @@ html {
   }
 }
 
+.risu-chat:has(> .risu-search-highlight) {
+  position: relative;
+}
+
+.risu-search-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: risu-search-fade calc(2s * var(--risu-animation-duration-multiplier)) ease-out both;
+}
+
+:root[data-color-scheme='light'] .risu-search-highlight {
+  mix-blend-mode: multiply;
+}
+
+.risu-search-highlight > span {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -1px -3px;
+  padding: 1px 3px;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--risu-theme-primary) 40%, transparent);
+}
+
+@keyframes risu-search-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  60% {
+    opacity: 1;
+  }
+}
+
 /* Hidden-image SVGs have no intrinsic size; zero-specificity defaults yield to card dimensions. */
 :where(img[data-risu-hidden-image]) {
   max-width: 100%;

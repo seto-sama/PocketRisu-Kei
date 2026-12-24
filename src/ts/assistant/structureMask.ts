@@ -1,3 +1,4 @@
+import { findCbsClose } from '../parser/cbsTags'
 import { ToolError } from './toolError'
 
 // Masks prose in CBS and Lua so an assistant sees only structure; unmask restores the original text locally.
@@ -115,7 +116,7 @@ export function maskCbs(session: MaskSession, text: string): string {
   let i = 0
   while (i < text.length) {
     const open = text.indexOf('{{', i)
-    const close = open < 0 ? -1 : findClose(text, open)
+    const close = open < 0 ? -1 : findCbsClose(text, open)
     if (close < 0) {
       out += maskProse(session, text.slice(i))
       break
@@ -255,20 +256,6 @@ function mapParts(text: string, separator: RegExp, mask: (part: string) => strin
     }
   }
   return out + mask(text.slice(start))
-}
-
-function findClose(text: string, open: number): number {
-  let depth = 0
-  for (let i = open; i < text.length - 1; i++) {
-    if (text.startsWith('{{', i)) {
-      depth++
-      i++
-    } else if (text.startsWith('}}', i)) {
-      if (--depth === 0) return i
-      i++
-    }
-  }
-  return -1
 }
 
 function longBracketAt(code: string, i: number) {

@@ -214,6 +214,7 @@ function installBackupRoutes(
     if (!database) return null
     const imageDatabase = {
       customBackground: database.customBackground,
+      commandPalette: database.commandPalette,
       userIcon: database.userIcon,
       characters: (database.characters ?? []).map(character => ({
         image: character?.image,
