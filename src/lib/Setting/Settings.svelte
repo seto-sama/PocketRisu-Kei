@@ -14,7 +14,7 @@
     SailboatIcon,
     ScrollTextIcon,
     SearchIcon,
-    CircleXIcon,
+    XIcon,
     FileBoxIcon,
     ArchiveIcon,
   } from '@lucide/svelte'
@@ -36,6 +36,7 @@
   import RemoteAccessSettings from './Pages/RemoteAccessSettings.svelte'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import AddonSettings from './Pages/AddonSettings.svelte'
+  import IconButton from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
   import { normalizeSettingsMenuOrder, settingsMenuKey, SETTINGS_MENU_SEARCH } from 'src/ts/settingsMenuOrder'
@@ -87,6 +88,17 @@
   }
   if (mdViewport.current && settingsMenu.index === SettingsRoute.None) settingsMenu.index = SettingsRoute.ModelPreset
 </script>
+
+{#snippet closeButton(onclick: () => void)}
+  <IconButton
+    data-risu-dialog-close
+    aria-label={language.close}
+    icon={XIcon}
+    size="xl"
+    class="absolute z-10 top-1 right-1 md:right-3 text-maintext"
+    {onclick}
+  />
+{/snippet}
 
 <div class="setting-bg h-full w-full flex justify-center rs-setting-cont">
   <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
@@ -143,32 +155,15 @@
           {/each}
         </IconButtonGroup>
         {#if !mdViewport.current}
-          <button
-            data-risu-dialog-close
-            class="absolute top-2 right-2 risu-interactive-accent text-maintext"
-            onclick={() => {
-              uiState.settingsOpen = false
-            }}
-          >
-            <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
-          </button>
+          {@render closeButton(() => (uiState.settingsOpen = false))}
         {/if}
       </div>
     {/if}
     {#if mdViewport.current || settingsMenu.index !== SettingsRoute.None}
-      <button
-        data-risu-dialog-close
-        class="absolute z-10 top-2 right-2 risu-interactive-accent text-maintext"
-        onclick={() => {
-          if (mdViewport.current) {
-            uiState.settingsOpen = false
-          } else {
-            settingsMenu.index = SettingsRoute.None
-          }
-        }}
-      >
-        <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
-      </button>
+      {@render closeButton(() => {
+        if (mdViewport.current) uiState.settingsOpen = false
+        else settingsMenu.index = SettingsRoute.None
+      })}
       {#key settingsMenu.index}
         <div
           class="grow py-6 px-4 flex flex-col text-maintext overflow-y-auto relative rs-setting-cont-4 risu-list-action-scroll-root risu-surface-light min-w-0"

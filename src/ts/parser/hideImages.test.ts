@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
 import type { character, Database } from '../storage/database.svelte'
 
 //#region module mocks
@@ -43,6 +44,7 @@ import { IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
 import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from './parser'
 import { trimMarkdown } from './htmlSanitize'
 import { language } from 'src/lang'
+import AdditionalAssetsEditor from 'src/lib/UI/AdditionalAssetsEditor.svelte'
 import type { simpleCharacterArgument } from './types'
 import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages } from './hideImages'
 
@@ -50,6 +52,8 @@ beforeEach(() => {
   mocks.DBState.db.hideAllImages = true
   mocks.DBState.db.colorScheme = undefined
 })
+
+afterEach(cleanupMounted)
 
 const noticeChar: simpleCharacterArgument = {
   type: 'simple',
@@ -167,4 +171,18 @@ describe('image notices', () => {
     expect(html).toContain('url(b.png)')
     expect(html).not.toContain(hiddenImageSrc)
   })
+})
+
+it('hides thumbnails in the asset editor', async () => {
+  const mountEditor = () => {
+    const target = createTarget()
+    mountTest(AdditionalAssetsEditor, { target, props: { assets: noticeChar.additionalAssets!, onChange: () => {} } })
+    return target
+  }
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const hidden = mountEditor()
+  mocks.DBState.db.hideAllImages = false
+  const shown = mountEditor()
+  await vi.waitFor(() => expect(shown.querySelector('img')?.getAttribute('src')).toBe('/resolved/shared.png'))
+  expect(hidden.querySelector('img')).toBeNull()
 })

@@ -277,10 +277,6 @@ export const displaySizeItems: SettingItem[] = [
     options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
     keywords: ['animation', 'speed'],
   }),
-  setting('slider', 'settingsCloseButtonSize', {
-    options: { min: 16, max: 48, step: 1 },
-    keywords: ['settings', 'close', 'button', 'size'],
-  }),
 ]
 
 export const displayHomeItems: SettingItem[] = [
@@ -342,10 +338,6 @@ export const displayChatImageItems: SettingItem[] = [
     onChange: invalidateDisplay,
     keywords: ['images', 'hide'],
   },
-  setting('check', 'useAdditionalAssetsPreview', {
-    condition: showChatImageSettings,
-    keywords: ['additional', 'assets', 'preview'],
-  }),
   {
     id: 'display.preloadChatImages',
     type: 'check',
@@ -369,16 +361,6 @@ export const displayChatImageItems: SettingItem[] = [
     condition: showChatImageSettings,
     keywords: ['asset', 'difference', 'matching'],
   },
-  setting('slider', 'assetWidth', {
-    onChange: invalidateDisplay,
-    options: {
-      min: -1,
-      max: 40,
-      step: 1,
-      customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
-    },
-    keywords: ['asset', 'width'],
-  }),
   {
     id: 'display.iconsize',
     type: 'slider',

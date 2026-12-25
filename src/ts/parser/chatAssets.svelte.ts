@@ -146,10 +146,6 @@ export async function parseAdditionalAssets(
   arg: { ch: number; showImages?: boolean },
 ) {
   const hideImages = DBState.db.hideAllImages && !arg.showImages
-  const assetWidthString =
-    (DBState.db.assetWidth && DBState.db.assetWidth !== -1) || DBState.db.assetWidth === 0
-      ? `max-width:${DBState.db.assetWidth}rem;`
-      : ''
   const assetPaths = ensureAssetsCache(char)
   let needsSourceAccess = false
   let cx: number | null = null
@@ -159,7 +155,7 @@ export async function parseAdditionalAssets(
     const displayName = name.trim()
     name = name.toLocaleLowerCase()
     const assetNotice = (kind: ImageNoticeKind, detail = '') => {
-      const html = imageNoticeHtml(kind, detail, assetWidthString)
+      const html = imageNoticeHtml(kind, detail)
       return type === 'image' ? `<div class="risu-inlay-image">${html}</div>\n` : html
     }
     if (hideImages && imageCBS.includes(type)) {
@@ -207,6 +203,7 @@ export async function parseAdditionalAssets(
       pSrc = match.srcPaths[selIndex]
     }
     const p = await getFileSrcCached(pSrc)
+    // Card display regexes match this markup; keep upstream's empty style attributes.
     switch (type) {
       case 'raw':
       case 'path':
@@ -215,11 +212,11 @@ export async function parseAdditionalAssets(
       case 'emotion':
         if (fromAssetPrompt) {
           const dynamic = char.prebuiltAssetStyle === 'dynamic' ? ' x-risu-asset-prompt-image-dynamic' : ''
-          return `<img class="x-risu-asset-prompt-image${dynamic}" src="${p}" alt="${p}" style="${assetWidthString} "/>`
+          return `<img class="x-risu-asset-prompt-image${dynamic}" src="${p}" alt="${p}"/>`
         }
-        return `<img src="${p}" alt="${p}" style="${assetWidthString} "/>`
+        return `<img src="${p}" alt="${p}" style=" "/>`
       case 'image':
-        return `<div class="risu-inlay-image"><img src="${p}" alt="${p}" style="${assetWidthString}"/></div>\n`
+        return `<div class="risu-inlay-image"><img src="${p}" alt="${p}" style=""/></div>\n`
       case 'video':
         return `<video controls autoplay loop><source src="${p}" type="video/mp4"></video>\n`
       case 'video-img':
@@ -240,7 +237,7 @@ export async function parseAdditionalAssets(
         if (match.ext && videoExtensions.includes(match.ext)) {
           return `<video autoplay muted loop><source src="${p}" type="video/mp4"></video>\n`
         }
-        return `<img src="${p}" alt="${p}" style="${assetWidthString} "/>\n`
+        return `<img src="${p}" alt="${p}" style=" "/>\n`
       }
     }
     return ''

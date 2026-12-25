@@ -197,7 +197,6 @@ export const helpEn = {
     'When no cache point is explicitly configured, automatically adds cache points to up to the 3 most recent user messages.',
   promptInfoInsideChatDesc:
     'When enabled, this stores prompt preset information in the chat metadata. The stored data includes the preset name, active toggles, and the prompt text. This may slightly increase processing time and storage usage.',
-  settingsCloseButtonSize: 'Size of the settings close button.',
   commandPaletteBackground: 'Image shown behind the contents of the command palette and Keiboard windows.',
   commandPaletteBackgroundOpacity: 'Opacity of the background image. Lower values make the image fainter.',
   commandPaletteBackgroundBlur: 'How strongly the background image itself is blurred.',
@@ -269,7 +268,6 @@ export const helpEn = {
   enableBlockPartialEdit: 'Show per-block edit controls when hovering over a paragraph/block in a message.',
   showInputActionBar: 'Show a bottom toolbar on multiline text fields with copy, reset, and expand-to-editor buttons.',
   enableDragPartialEdit: 'Allow editing only the text selected by dragging inside a message.',
-  botSettingAtStart: 'Open the bot settings page automatically whenever the app starts.',
   goCharacterOnImport: 'After importing a character card, switch to that character automatically.',
   localActivationInGlobalLorebook:
     'Show an "Always active in this chat" option on character lorebook entries. Enabled entries stay active in the current chat regardless of keyword matches.',
@@ -331,7 +329,6 @@ export const helpEn = {
     'Height step for editing text boxes (character, lorebook, prompt, etc.). Does not affect the chat input.',
   textAreaTextSize: 'Text size step inside those editing text boxes. Does not affect the chat input.',
   sideBarSize: 'Sidebar width step.',
-  assetWidth: 'Maximum width for in-chat asset images.',
   animationDurationMultiplier:
     'Duration multiplier for UI transitions and animations. 0 makes transitions instant, 1 uses the default durations, and 2 doubles them. Loading indicators and character particles are unaffected.',
   hideRecentChats: 'Hide the recent-chats list shown in the sidebar while no character is selected.',
@@ -346,8 +343,6 @@ export const helpEn = {
     'Draw the text outline behind the glyph fill so it stays outside the letters and remains readable over background images.',
   showSavingIcon:
     'Show a small saving indicator while data is being saved. Helpful on pages where frequent saves happen.',
-  useAdditionalAssetsPreview:
-    "Show previews when displaying a character's additional-assets list (images/videos/audio).",
   unformatQuotes:
     'Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in {{setting}}.',
   blockquoteStyling: 'Render content enclosed in quotation marks with a styled design.',

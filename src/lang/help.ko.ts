@@ -154,7 +154,6 @@ export const helpKo = {
   automaticCachePoint:
     '명시적으로 설정된 캐시 포인트가 없으면 최근 사용자 메시지 최대 3개에 캐시 포인트를 자동으로 지정합니다.',
   promptInfoInsideChatDesc: '채팅 메타데이터에 프롬프트 프리셋 이름과 활성화된 토글 정보를 저장합니다.',
-  settingsCloseButtonSize: '설정 창 닫기(X) 버튼 크기입니다.',
   commandPaletteBackground: '명령 팔레트 창 배경에 표시할 이미지입니다.',
   commandPaletteBackgroundOpacity: '배경 이미지 자체의 불투명도입니다.',
   commandPaletteBackgroundBlur: '배경 이미지에 적용되는 흐림 효과 강도입니다.',
@@ -205,7 +204,6 @@ export const helpKo = {
   enableBlockPartialEdit: '메시지 문단 위에 마우스를 올려서 해당 문단만 따로 편집할 수 있게 합니다.',
   showInputActionBar: '큰 입력창 하단에 복사·초기화·편집기 확대 버튼이 있는 도구 모음을 표시합니다.',
   enableDragPartialEdit: '메시지 텍스트를 드래그로 선택한 뒤 그 부분만 편집할 수 있게 합니다.',
-  botSettingAtStart: '캐릭터를 클릭했을 때 채팅 목록이 아닌 캐릭터 설정 페이지를 엽니다.',
   goCharacterOnImport: '캐릭터 카드를 가져온 직후 그 캐릭터로 자동 이동합니다.',
   localActivationInGlobalLorebook:
     '캐릭터 로어북 항목에 "이 채팅에서 항상 활성화" 옵션을 표시합니다. 활성화한 항목은 키워드와 관계없이 현재 채팅에서 항상 적용됩니다.',
@@ -259,7 +257,6 @@ export const helpKo = {
   textAreaSize: '캐릭터·로어북·프롬프트 등 편집용 텍스트 박스의 높이입니다.',
   textAreaTextSize: '편집용 텍스트 박스 안의 글자 크기입니다.',
   sideBarSize: '사이드바의 너비입니다.',
-  assetWidth: '채팅 안 에셋 이미지의 최대 너비입니다.',
   animationDurationMultiplier:
     'UI 전환과 애니메이션의 재생 시간 배율입니다. 0을 입력하면 애니메이션 효과 없이 즉시 UI가 전환됩니다.',
   hideRecentChats: '캐릭터를 선택하지 않았을 때 사이드바에 표시되는 최근 대화 목록을 숨깁니다.',
@@ -272,7 +269,6 @@ export const helpKo = {
   textScreenColor: 'Waifulike 및 Mobile Chat 테마의 메시지 텍스트 영역 배경색을 지정합니다.',
   textBorder: '글자 바깥쪽에 윤곽선을 그려 가독성을 높입니다.',
   showSavingIcon: '데이터를 저장하는 중일 때 화면 우측 상단에 저장 아이콘을 표시합니다.',
-  useAdditionalAssetsPreview: '캐릭터의 추가 에셋(이미지/비디오/오디오) 목록을 보여줄 때 미리보기를 표시합니다.',
   unformatQuotes:
     '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 {{setting}}에서 지정할 수 있습니다.',
   blockquoteStyling: '따옴표로 감싸진 내용을 디자인된 스타일로 렌더합니다.',

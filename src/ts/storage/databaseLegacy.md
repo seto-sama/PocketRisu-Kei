@@ -107,6 +107,7 @@ RP  antiServerOverloads: boolean
 RP  apiType: string
 R   applyAdditionalParamsToAll: boolean
 R   askRemoval: boolean
+RP  assetWidth: number
 RP  autoContinueChat: boolean
 RP  autoContinueMinTokens: number
 RP  autoSuggestClean: boolean
@@ -116,6 +117,7 @@ RP  autofillRequestUrl: boolean
 RP  auxModelUnderModelSettings: boolean
 RP  betaMobileGUI: boolean
 RP  botPresetsId: number
+RP  botSettingAtStart: false
 RP  chainOfThought?: boolean
  P  chatCompression: boolean
 RP  checkCorruption?: boolean
@@ -300,6 +302,7 @@ RP  saveTime?: number
 RP  sdCFG: number
 RP  sdConfig: sdConfig
 RP  sdSteps: number
+RP  settingsCloseButtonSize: number
 RP  showDeprecatedTriggerV1: boolean
 RP  showDeprecatedTriggerV2: boolean
 RP  showFolderName: boolean
@@ -326,6 +329,7 @@ RP  textgenWebUIStreamURL: string
 RP  thinkingType: "off" | "budget" | "adaptive"
 RP  toggleConfirmRecommendedPreset?: boolean
 RP  translatorMaxResponse: number
+RP  useAdditionalAssetsPreview: boolean
 RP  useAutoSuggestions: boolean
 RP  useAutoTranslateInput: boolean
 RP  useChatCopy: boolean
@@ -689,6 +693,7 @@ RP  width: number
 
 ```text
  P  animationSpeed: number
+ P  assetWidth: number
  P  betaMobileGUI: boolean
  P  hideApiKey: boolean
  P  hideMessagePageCount?: boolean
@@ -696,11 +701,13 @@ RP  width: number
  P  menuSideBar: boolean
  P  nodeOnlyStandardChatWidth?: "standard" | "wide" | "full"
  P  roundIcons: boolean
+ P  settingsCloseButtonSize: number
  P  showFolderName: boolean
  P  showMemoryLimit: boolean
  P  showPromptComparison: boolean
  P  textScreenBorder?: string
  P  textScreenRounded?: boolean
+ P  useAdditionalAssetsPreview: boolean
  P  useChatCopy: boolean
  P  useChatSticker: boolean
  P  waifuWidth2: number

@@ -93,7 +93,6 @@ export const accessibilityMenuBarItems: SettingItem[] = [
 ]
 
 export const accessibilityBehaviorItems: SettingItem[] = [
-  setting('check', 'botSettingAtStart', { keywords: ['bot', 'setting', 'start', 'open'] }),
   setting('check', 'goCharacterOnImport', { keywords: ['character', 'import', 'navigate'] }),
   setting('check', 'createFolderOnBranch', { keywords: ['create', 'folder', 'branch'] }),
 ]

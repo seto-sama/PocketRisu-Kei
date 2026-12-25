@@ -102,8 +102,6 @@ export const helpDe = {
     'Wenn kein Cache-Punkt ausdrücklich festgelegt ist, werden automatisch Cache-Punkte für bis zu 3 der neuesten Benutzernachrichten gesetzt.',
   promptInfoInsideChatDesc:
     'Wenn aktiviert, werden Informationen zur Anweisungsvoreinstellung in den Chat-Metadaten gespeichert. Die gespeicherten Daten umfassen den Namen der Voreinstellung, aktive Schalter und den Anweisungstext. Dies kann die Verarbeitungszeit und den Speicherverbrauch leicht erhöhen.',
-  settingsCloseButtonSize:
-    'Passt die Größe der Schließen-Schaltfläche (X) in der oberen rechten Ecke des Einstellungsfensters an. Standard ist 24.',
   hideAllImagesDesc: 'Blendet Bot-Symbole, Bot-Bild-Assets und RisuRealm-Coverbilder aus.',
   embedding:
     "Das Embedding-Modell wird für die Ähnlichkeitssuche in mehreren Funktionen verwendet:\n\n- **Langzeitgedächtnis**: HypaV3 (bei aktiviertem HypaMemory)\n- **Zusätzlicher Text**: Abgleich zusätzlicher Charakterinformationen basierend auf dem Kontext\n- **Dynamische Assets**: Finden ähnlicher Asset-Namen, wenn keine exakte Übereinstimmung gefunden wird\n- **Emotionsbilder**: Wenn die Emotionsmethode auf 'Embedding' gesetzt ist\n- **Trigger-Skripte**: Ähnlichkeitsbedingungen in Trigger-Skripten\n- **Dateianhänge**: Suche in PDF/TXT/XML-Anhängen",
@@ -116,8 +114,6 @@ export const helpDe = {
     'Lege Schriftdateien im Ordner public/assets/fonts ab, damit die Oberfläche auf allen Geräten in dieser Schriftart angezeigt werden kann.',
   hideRealm:
     'Startet den Bereich mit neuen RisuRealm-Charakteren auf dem Startbildschirm eingeklappt, damit die erste Ansicht schneller lädt.',
-  useAdditionalAssetsPreview:
-    'Zeigt Vorschauen an, wenn die Liste der zusätzlichen Assets eines Charakters (Bilder/Videos/Audio) angezeigt wird.',
   unformatQuotes:
     'Wendet Formatierungen wie Kursivschrift und Farben auf Text in Anführungszeichen an. Die Farben können unter {{setting}} festgelegt werden.',
   blockquoteStyling: 'Stellt Text in Anführungszeichen mit dem gestalteten Stil dar.',

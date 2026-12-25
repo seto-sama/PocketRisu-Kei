@@ -134,15 +134,12 @@ export interface Database {
   inlayImageLossy: boolean
   inlayImageQuality: number
   classicMaxWidth: boolean
-  useAdditionalAssetsPreview: boolean
   memoryAlgorithmType: string
   personaPrompt: string
   selectedPersona: number
   personas: RisuPersona[]
   personaTags?: PresetTag[]
-  assetWidth: number
   animationDurationMultiplier: number
-  botSettingAtStart: false
   blockedRealmCreators: RealmMuteEntry[]
   blockedRealmCharacters: RealmMuteEntry[]
   hideRealm: boolean
@@ -284,7 +281,6 @@ export interface Database {
   showInputActionBar?: boolean
   chatLoadInitialPages: number
   chatLoadAdditionalPages: number
-  settingsCloseButtonSize: number
   promptDiffPrefs: PromptDiffPrefs
   hideAllImages?: boolean
   preloadChatImages?: boolean
@@ -399,9 +395,7 @@ export interface themePreset extends PresetTagFields {
   textAreaSize: number
   textAreaTextSize: number
   sideBarSize: number
-  assetWidth: number
   animationDurationMultiplier: number
-  settingsCloseButtonSize: number
   showFirstMessagePages: boolean
   hideRealm: boolean
   hideAllImages?: boolean
@@ -411,7 +405,6 @@ export interface themePreset extends PresetTagFields {
   textBorder?: boolean
   textBorderColor?: string
   showSavingIcon: boolean
-  useAdditionalAssetsPreview: boolean
   useLegacyGUI: boolean
   unformatQuotes: boolean
   blockquoteStyling?: boolean

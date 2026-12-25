@@ -227,12 +227,13 @@
   {:else}
     {#each displayedAssets as asset, i}
       {const extension = $derived(extensionOf(asset))}
+      {const thumbnail = $derived(DBState.db.hideAllImages ? undefined : assetFilePaths[asset[1]])}
       <div class="flex min-w-0 items-start gap-2 py-2 {i > 0 ? 'border-t border-darkborderc/20' : ''}">
         <div
           class="w-14 h-14 shrink-0 overflow-hidden rounded-md border border-darkborderc bg-darkbg flex items-center justify-center text-subtext"
-          {@attach lazyLoadAssetPreview(asset[1], DBState.db.useAdditionalAssetsPreview)}
+          {@attach lazyLoadAssetPreview(asset[1], !DBState.db.hideAllImages)}
         >
-          {#if assetFilePaths[asset[1]] && DBState.db.useAdditionalAssetsPreview}
+          {#if thumbnail}
             {#if previewableImageExtensions.includes(extension)}
               <button
                 class="w-full h-full cursor-zoom-in"
@@ -241,7 +242,7 @@
                 aria-label={asset[0]}
               >
                 <img
-                  src={assetFilePaths[asset[1]]}
+                  src={thumbnail}
                   class="w-full h-full object-cover object-top"
                   alt={asset[0]}
                   loading="lazy"
@@ -251,7 +252,7 @@
               </button>
             {:else if ['mp4', 'webm'].includes(extension)}
               <video class="w-full h-full object-cover" preload="none">
-                <source src={assetFilePaths[asset[1]]} />
+                <source src={thumbnail} />
               </video>
             {:else if extension === 'mp3'}
               <FileMusicIcon size={22} />

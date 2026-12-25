@@ -128,7 +128,6 @@ export async function loadData() {
       updateGuisize()
       initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
-      if (db.botSettingAtStart) uiState.botMakerMode = true
       if (db.useRapidCBS) await loadRapidCBS()
       try {
         const settings = await getBackupPolicy()
