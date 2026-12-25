@@ -1348,7 +1348,7 @@ export const languageChineseTraditional = {
   accSectionChatPanel: '對話面板',
   accSectionInput: '輸入',
   accSectionMenuBar: '選單列',
-  imageGenerationRemainingQuota: '剩餘額度',
+  remainingQuota: '剩餘額度',
   imageGenerationQuotaHelp: '這是 NAI V5 新增的用量限制下剩餘的額度，每分鐘會恢復少許。',
   imageGenerationQuotaRemainingTime: '預估完全恢復所需時間',
   imageGenerationQuotaTimeUnavailable: '無法取得恢復時間。',

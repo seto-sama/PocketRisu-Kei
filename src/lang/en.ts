@@ -720,7 +720,7 @@ export const languageEnglish = {
   presets: 'Presets',
   themePresets: 'Theme Presets',
   imageGeneration: 'Image Generation',
-  imageGenerationRemainingQuota: 'Remaining quota',
+  remainingQuota: 'Remaining quota',
   imageGenerationQuotaHelp:
     'This is the remaining allowance for the usage limit introduced in NAI V5. The allowance replenishes a little every minute.',
   imageGenerationQuotaRemainingTime: 'Time until fully recharged (estimated)',
@@ -1821,6 +1821,7 @@ export const languageEnglish = {
     noPlanUsage: 'ChatGPT plan usage was not granted. Sign in again with Codex.',
     signOut: 'Sign out',
     codexModel: 'ChatGPT model',
+    usageReset: (when: string) => `resets ${when}`,
     translation: 'Translation',
     apiModel: 'API model',
     modelList: 'Model list',

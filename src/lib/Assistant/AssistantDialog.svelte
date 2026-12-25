@@ -44,6 +44,7 @@
   import SelectOption from '../UI/components/SelectOption.svelte'
   import AssistantImage from './AssistantImage.svelte'
   import AssistantProposal from './AssistantProposal.svelte'
+  import AssistantUsage from './AssistantUsage.svelte'
   import AssistantWindow from './AssistantWindow.svelte'
   import {
     assistantState,
@@ -290,6 +291,9 @@
   {modelName}
   onNewSession={assistantState.turns.length ? newSession : undefined}
 >
+  {#snippet usage()}
+    {#if assistantState.usage.length}<AssistantUsage usage={assistantState.usage} />{/if}
+  {/snippet}
   {#snippet settings()}
     <div class="flex flex-col gap-2">
       <h3 class="font-medium">

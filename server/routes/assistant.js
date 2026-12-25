@@ -1,6 +1,6 @@
 import { assistantTools } from '../../shared/assistantTool.mjs'
 import { AssistantError } from '../assistant/chatgptAuth.js'
-import { listModels, streamResponse } from '../assistant/responses.js'
+import { getUsage, listModels, streamResponse } from '../assistant/responses.js'
 
 const API_PATH = '/api/assistant'
 const MAX_MESSAGES = 200
@@ -111,6 +111,10 @@ function installAssistantRoutes(app, { checkAuth, assistantAuth, sessions, fetch
     res.status(204).end()
   })
   route('get', '/models', async (_req, res) => res.json(await listModels(assistantAuth, { fetchImpl })))
+  route('get', '/usage', async (_req, res) => {
+    res.set('cache-control', 'no-store')
+    res.json(await getUsage(assistantAuth, { fetchImpl }))
+  })
   route('post', '/chat', async (req, res) => {
     const request = chatRequest(req.body)
     if (!request) return res.status(400).json({ error: 'Invalid request to Theseus', code: 'invalid_request' })

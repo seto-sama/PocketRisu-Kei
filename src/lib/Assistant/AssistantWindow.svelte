@@ -13,6 +13,7 @@
     fullscreen,
     modelName,
     onNewSession,
+    usage,
     settings,
     history,
     children,
@@ -21,6 +22,7 @@
     fullscreen: boolean
     modelName: string
     onNewSession?: () => void
+    usage?: Snippet
     settings: Snippet
     history: Snippet<[() => void]>
     children: Snippet<[() => void]>
@@ -142,6 +144,7 @@
           {language.assistant.move}
         </Tooltip>
       {/if}
+      {@render usage?.()}
       {#if !page && expanded}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>

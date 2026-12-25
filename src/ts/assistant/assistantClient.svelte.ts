@@ -40,6 +40,7 @@ export type AssistantStatus = {
   email: string | null
   pendingLogin: { redirectUri: string } | null
 }
+export type UsageWindow = { remaining: number; minutes: number; resetsAt: number }
 export type AssistantProvider = 'codex' | 'api'
 const MAX_TITLE = 200
 export type Turn = {
@@ -101,6 +102,7 @@ The same placeholder always stands for the same text, and the app restores it in
 export const assistantState = $state({
   status: null as AssistantStatus | null,
   models: [] as { id: string; name: string }[],
+  usage: [] as UsageWindow[],
   provider: 'codex' as AssistantProvider,
   get preset() {
     const db = getDatabase()
@@ -196,9 +198,14 @@ export const refreshModels = () =>
     assistantState.models = await api('/models')
   })
 
+async function refreshUsage() {
+  assistantState.usage = assistantState.status?.connected ? await api<UsageWindow[]>('/usage').catch(() => []) : []
+}
+
 export const refreshStatus = () =>
   guard(async () => {
     assistantState.status = await api<AssistantStatus>('/status')
+    void refreshUsage()
     if (assistantState.status.connected && !assistantState.models.length) {
       await refreshModels()
     }
@@ -210,6 +217,7 @@ export const startLogin = (legacy = false) =>
 export const completeLogin = (callbackUrl: string) =>
   guard(async () => {
     assistantState.status = await api<AssistantStatus>('/login/complete', postJson({ callbackUrl }))
+    void refreshUsage()
     await refreshModels()
   })
 
@@ -219,6 +227,7 @@ export const logout = () =>
     closeSession('codex')
     assistantState.status = await api<AssistantStatus>('/logout', postJson({}))
     assistantState.models = []
+    assistantState.usage = []
   })
 
 export async function sendTurn(question: string, codexModel: string, attachments: PendingAttachment[] = []) {
@@ -280,6 +289,7 @@ export async function sendTurn(question: string, codexModel: string, attachments
     controller = null
     session.running--
     void save(session)
+    if (turnSession) void refreshUsage()
   }
 }
 
