@@ -5,6 +5,7 @@
   import { getCurrentChat } from 'src/ts/storage/database.svelte'
   import { SlidersHorizontalIcon } from '@lucide/svelte'
   import Button from '../UI/components/Button.svelte'
+  import PresetBindingTrigger from '../UI/PresetBindingTrigger.svelte'
   import Tooltip from '../UI/components/Tooltip.svelte'
   import { helpTooltipClass } from '../Others/Help.svelte'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
@@ -25,13 +26,13 @@
 </script>
 
 <div class="text-[11px] text-subtext mt-4 px-1">{language.promptBindingLabel}</div>
-<div class="flex gap-1 mt-1 items-stretch">
-  <Button
-    className={`flex-1 min-w-0 justify-start ${boundPreset ? 'border-selected text-maintext' : 'text-subtext opacity-75 risu-interactive-reveal'}`}
-    onclick={handlePresetBindClick}
-  >
-    <span class="truncate">{displayPreset?.name ?? language.none}</span>
-  </Button>
+<div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-1">
+  <PresetBindingTrigger
+    label={language.promptBindingLabel}
+    activeName={displayPreset?.name ?? language.none}
+    state={boundPreset ? 'selected' : 'empty'}
+    onOpen={handlePresetBindClick}
+  />
   <Tooltip className={helpTooltipClass}>
     {#snippet trigger(props)}
       <!-- aria-disabled instead of disabled so the help tooltip still opens while the global setting forces this on -->

@@ -6,13 +6,14 @@
   interface Props {
     label: string
     activeName: string
+    note?: string
     state: 'selected' | 'empty' | 'warning'
     compact?: boolean
     disabled?: boolean
     onOpen: () => void
     onEdit?: () => void
   }
-  let { label, activeName, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
+  let { label, activeName, note, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
 
   function handleContextMenu(event: MouseEvent) {
     if (disabled || !onEdit) return
@@ -43,13 +44,17 @@
 {:else}
   <Button
     variant={state === 'warning' ? 'warning' : 'default'}
-    className={`@container w-full min-w-0 justify-start ${className}`}
+    className={`w-full min-w-0 justify-start ${className}`}
     {disabled}
     onclick={onOpen}
     {@attach onEdit && contextAction(handleContextMenu)}
   >
-    <span class="line-clamp-2 grow text-left text-sm leading-tight whitespace-normal wrap-anywhere @max-[7rem]:text-xs">
+    <!-- Side-by-side triggers are too narrow for a single line. -->
+    <span
+      class="grow truncate text-left wrap-anywhere in-data-paired:line-clamp-2 in-data-paired:text-xs in-data-paired:whitespace-normal"
+    >
       {activeName}
+      {#if note}<span class="text-xs opacity-60">({note})</span>{/if}
     </span>
   </Button>
 {/if}

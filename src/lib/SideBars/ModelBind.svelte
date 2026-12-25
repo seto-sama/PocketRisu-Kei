@@ -23,7 +23,7 @@
 <div class="text-[11px] text-subtext mt-4 px-1">{language.modelPresetBindingTitle}</div>
 {#if currentChat?.modelBinding}
   <Collapsible.Root class="mt-1">
-    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1">
+    <div data-paired class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1">
       <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.main} />
       <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.sub} />
       <Collapsible.Trigger>
