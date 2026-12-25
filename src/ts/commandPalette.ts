@@ -257,9 +257,7 @@ function commandEntries(
       }),
     )
   }
-  if (db.assistantEnabled) {
-    entries.push(menuCommand('assistant', SparklesIcon, () => (overlayState.assistantOpen = true)))
-  }
+  entries.push(menuCommand('assistant', SparklesIcon, () => (overlayState.assistantOpen = true)))
   if (field) entries.push(shortcut('popupEditor', MaximizeIcon))
   if (canUndo()) entries.push(shortcut('undo', Undo2Icon))
   entries.push(

@@ -13,7 +13,7 @@
 
 {#await additionalStyle}
   {#if interactive}
-    <button type="button" onclick={onClick} class="ico" aria-label={label} title={label}>
+    <button type="button" onclick={onClick} class="ico" aria-label={label}>
       {@render children?.()}
     </button>
   {:else}
@@ -21,7 +21,7 @@
   {/if}
 {:then as}
   {#if interactive}
-    <button type="button" onclick={onClick} class="ico" style={as} aria-label={label} title={label}>
+    <button type="button" onclick={onClick} class="ico" style={as} aria-label={label}>
       {#if as || children}{@render children?.()}{:else}<AvatarFallback
           className="h-full w-full rounded-md"
           iconSize={30}

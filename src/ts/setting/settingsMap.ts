@@ -6,7 +6,6 @@ import type { SettingItem, SettingMeta } from './types'
 import {
   accessibilityChatPanelItems,
   accessibilityEditingItems,
-  accessibilityInputItems,
   accessibilityMenuBarItems,
   accessibilityOtherItems,
   accessibilityScrollItems,
@@ -277,7 +276,6 @@ export const settingsPages = {
         label: () => language.accTabSidebar,
         sections: [
           { title: () => language.accSectionChatPanel, items: accessibilityChatPanelItems },
-          { title: () => language.accSectionInput, items: accessibilityInputItems },
           { title: () => language.accSectionMenuBar, items: accessibilityMenuBarItems },
         ],
       },

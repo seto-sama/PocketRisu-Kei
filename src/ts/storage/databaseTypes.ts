@@ -151,7 +151,6 @@ export interface Database {
   colorSchemeName: string
   promptTemplate: PromptItem[]
   hypaModel: HypaModel
-  showMenuChatList?: boolean
   translatorType: TranslatorType
   translatorInputLanguage?: string
   htmlTranslation?: boolean
@@ -173,7 +172,6 @@ export interface Database {
   moduleTags?: PresetTag[]
   enabledModules: string[]
   personaEnabledModules: Record<string, string[]>
-  sideMenuRerollButton?: boolean
   requestInfoInsideChat?: boolean
   stickyChatToolbar?: boolean
   additionalParams: [string, string][]
@@ -300,9 +298,10 @@ export interface Database {
   sidebarMenuOrder?: string[]
   sidebarMenuHidden?: string[]
   settingsMenuOrder?: string[]
+  composerMenuOrder: string[]
+  composerMenuHidden: string[]
   serverDriveShortcuts: string[]
   useServerDriveForFileImport?: boolean
-  assistantEnabled?: boolean
   assistantModel?: string
   assistantModelPresetId?: string
   useRapidCBS?: boolean

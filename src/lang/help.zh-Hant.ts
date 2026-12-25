@@ -208,9 +208,7 @@ export const helpZhHant = {
   showInputActionBar: '在多行文字欄位底部顯示工具列，提供複製、重設與展開至編輯器等按鈕',
   enableDragPartialEdit: '允許只編輯在訊息中拖曳選取的文字',
   botSettingAtStart: '每次啟動應用程式時自動開啟「Bot 設定」頁面',
-  showMenuChatList: '直接在側邊選單中顯示目前角色的對話清單',
   goCharacterOnImport: '匯入角色卡後自動切換至該角色',
-  sideMenuRerollButton: '在對話側邊選單顯示重新生成按鈕',
   localActivationInGlobalLorebook:
     '在角色 Lorebook 條目顯示「在此對話中一律啟用」選項。開啟後，即使關鍵字不符，條目也會在此對話持續啟用。',
   requestInfoInsideChat: '允許在對話區域顯示 LLM 請求資訊，例如送出的提示詞與 Token 數',

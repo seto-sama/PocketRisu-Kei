@@ -713,7 +713,6 @@ export const languageKorean = {
   accTabScroll: '스크롤',
   accTabSidebar: '사이드바',
   accSectionChatPanel: '채팅 패널',
-  accSectionInput: '입력창',
   accSectionMenuBar: '메뉴 바',
   presets: '프리셋',
   themePresets: '테마 프리셋',
@@ -1135,7 +1134,6 @@ export const languageKorean = {
     missingChatEnd: '범위 끝이 "채팅 끝까지"인 과거 채팅 항목이 없습니다.',
     unconnectedChatRanges: (ranges: string) => `과거 채팅 범위가 연결되지 않았습니다: [${ranges}]`,
   },
-  showMenuChatList: '햄버거 메뉴에 채팅 리스트 보이기',
   translatorLanguage: '번역기 언어',
   translatorType: '번역기 타입',
   htmlTranslation: 'HTML 번역',
@@ -1183,7 +1181,6 @@ export const languageKorean = {
   chatModulesInfo:
     '모듈을 이 채팅 한정으로 활성화/비활성화합니다. 우클릭 또는 길게 눌러 캐릭터 한정으로 활성화/비활성화할 수 있습니다.',
   personaModuleBinding: '페르소나 연동 설정',
-  sideMenuRerollButton: '햄버거 메뉴 리롤 버튼',
   unsupportedFileType: '지원하지 않는 파일 형식입니다',
   enable: '활성화',
   postFile: '파일 업로드',
@@ -1790,7 +1787,6 @@ export const languageKorean = {
   assetPromptIncluded: '에셋 프롬프트에 포함됨. 클릭하면 제외합니다.',
   assetPromptExcluded: '에셋 프롬프트에서 제외됨. 클릭하면 포함합니다.',
   useServerDriveForFileImport: '파일 불러오기 시 서버 드라이브 사용',
-  assistantEnabled: '테세우스',
   assistant: {
     summaryBusy: '진행 중인 요약을 마치거나 취소한 뒤 범위를 다시 선택하세요.',
     title: '테세우스',

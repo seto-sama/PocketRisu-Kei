@@ -715,7 +715,6 @@ export const languageEnglish = {
   accTabScroll: 'Scroll',
   accTabSidebar: 'Sidebar',
   accSectionChatPanel: 'Chat Panel',
-  accSectionInput: 'Input',
   accSectionMenuBar: 'Menu Bar',
   presets: 'Presets',
   themePresets: 'Theme Presets',
@@ -1139,7 +1138,6 @@ export const languageEnglish = {
     missingChatEnd: 'No Past Chats entry ends at "Until Chat End".',
     unconnectedChatRanges: (ranges: string) => `Past Chats ranges are not connected: [${ranges}]`,
   },
-  showMenuChatList: 'Show Menu Chat List',
   translatorLanguage: 'Translator Language',
   translatorType: 'Translator Type',
   htmlTranslation: 'HTML Translate',
@@ -1187,7 +1185,6 @@ export const languageEnglish = {
   chatModulesInfo:
     'You can enable or disable modules for this chat. You can also enable for this character by right clicking or long pressing the enable button.',
   personaModuleBinding: 'Persona Module Binding',
-  sideMenuRerollButton: 'Side Menu Reroll Button',
   unsupportedFileType: 'Unsupported file type',
   enable: 'Enable',
   postFile: 'Post File',
@@ -1804,7 +1801,6 @@ export const languageEnglish = {
   assetPromptIncluded: 'Included in the asset prompt. Click to exclude.',
   assetPromptExcluded: 'Excluded from the asset prompt. Click to include.',
   useServerDriveForFileImport: 'Use Server Drive when loading files',
-  assistantEnabled: 'Theseus',
   assistant: {
     summaryBusy: 'Finish or cancel the current summary before selecting a new range.',
     title: 'Theseus',

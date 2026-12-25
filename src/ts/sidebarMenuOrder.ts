@@ -47,7 +47,7 @@ export function normalizeSidebarMenuOrder(value: unknown): string[] {
   return normalized
 }
 
-export function normalizeSidebarMenuHidden(value: unknown): string[] {
+export function normalizeMenuKeys(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.filter((key): key is string => typeof key === 'string'))]
 }
@@ -111,11 +111,7 @@ type SidebarMenuPersistence = {
   sidebarMenuPluginOwners?: Record<string, string>
 }
 
-export function rememberPluginSidebarMenuItem(
-  state: SidebarMenuPersistence,
-  menuKey: string,
-  pluginName: string,
-): void {
+export function rememberPluginMenuItem(state: SidebarMenuPersistence, menuKey: string, pluginName: string): void {
   state.sidebarMenuPluginOwners ??= {}
   if (state.sidebarMenuPluginOwners[menuKey] !== pluginName) state.sidebarMenuPluginOwners[menuKey] = pluginName
 }
@@ -125,12 +121,17 @@ export function removeSidebarMenuKeys(state: SidebarMenuPersistence, keys: Itera
   if (removed.size === 0) return
   state.sidebarMenuOrder = (state.sidebarMenuOrder ?? []).filter(key => !removed.has(key))
   state.sidebarMenuHidden = (state.sidebarMenuHidden ?? []).filter(key => !removed.has(key))
-  for (const key of removed) delete state.sidebarMenuPluginOwners?.[key]
 }
 
-export function removePluginSidebarMenuItems(state: SidebarMenuPersistence, pluginName: string): void {
+export function removePluginMenuItems(
+  state: SidebarMenuPersistence & { composerMenuOrder: string[]; composerMenuHidden: string[] },
+  pluginName: string,
+): void {
   const ownedKeys = Object.entries(state.sidebarMenuPluginOwners ?? {})
     .filter(([, owner]) => owner === pluginName)
     .map(([key]) => key)
   removeSidebarMenuKeys(state, ownedKeys)
+  state.composerMenuOrder = state.composerMenuOrder.filter(key => !ownedKeys.includes(key))
+  state.composerMenuHidden = state.composerMenuHidden.filter(key => !ownedKeys.includes(key))
+  for (const key of ownedKeys) delete state.sidebarMenuPluginOwners?.[key]
 }

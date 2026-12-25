@@ -40,7 +40,7 @@ import { defaultHotkeys } from 'src/ts/defaulthotkeys'
 import {
   automaticPluginSidebarMenuKey,
   pluginSidebarMenuKey,
-  rememberPluginSidebarMenuItem,
+  rememberPluginMenuItem,
   removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
@@ -1004,21 +1004,18 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       validateMenu(name, iconType)
       if (typeof icon !== 'string') throw new Error('icon must be a string')
       const id = providedId || createEntityId()
-      let sidebarKey: string | undefined
-      if (location === 'hamburger') {
+      let menuKey: string | undefined
+      if (location === 'hamburger' || location === 'chat') {
         if (providedId) {
-          sidebarKey = pluginSidebarMenuKey(providedId)
+          menuKey = pluginSidebarMenuKey(providedId)
         } else {
-          const count = additionalHamburgerMenu.filter(
-            item => item.pluginName === plugin.name && item.name === name,
-          ).length
-          sidebarKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
+          const menus = location === 'chat' ? additionalChatMenu : additionalHamburgerMenu
+          const count = menus.filter(item => item.pluginName === plugin.name && item.name === name).length
+          menuKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
         }
       }
-      const store = storeButton({ name, pluginName: plugin.name, sidebarKey, icon, iconType, callback, id }, location)
-      if (store === additionalHamburgerMenu && sidebarKey) {
-        rememberPluginSidebarMenuItem(DBState.db, sidebarKey, plugin.name)
-      }
+      const store = storeButton({ name, pluginName: plugin.name, menuKey, icon, iconType, callback, id }, location)
+      if (menuKey) rememberPluginMenuItem(DBState.db, menuKey, plugin.name)
       onUnload(() => removeById(store, id))
       return { id }
     },
@@ -1050,7 +1047,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       removeById(additionalSettingsMenu, id)
       removeById(additionalFloatingActionButtons, id)
       const hamburger = removeById(additionalHamburgerMenu, id)
-      if (hamburger) removeSidebarMenuKeys(DBState.db, [hamburger.sidebarKey ?? pluginSidebarMenuKey(id)])
+      if (hamburger) removeSidebarMenuKeys(DBState.db, [hamburger.menuKey ?? pluginSidebarMenuKey(id)])
       removeById(additionalChatMenu, id)
       removeById(chatPanelStore, id)
     },

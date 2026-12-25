@@ -508,7 +508,6 @@ export const languageGerman = {
   innerFormat: 'Inner-Format',
   HypaMemory: 'HypaMemory',
   ToggleHypaMemory: 'HypaMemory umschalten',
-  showMenuChatList: 'Menü-Chatliste anzeigen',
   translatorLanguage: 'Übersetzer-Sprache',
   translatorType: 'Übersetzer-Typ',
   htmlTranslation: 'HTML-Übersetzung',
@@ -542,7 +541,6 @@ export const languageGerman = {
   enableGlobal: 'Global aktivieren',
   chatModulesInfo:
     'Sie können Module für diesen Chat aktivieren oder deaktivieren. Sie können sie auch für diesen Charakter aktivieren, indem Sie mit der rechten Maustaste auf die Aktivieren-Schaltfläche klicken oder sie lange drücken.',
-  sideMenuRerollButton: 'Seitenmenü-Regenerieren-Schaltfläche',
   enable: 'Aktivieren',
   postFile: 'Datei senden',
   requestInfoInsideChat: 'Anfrageinfo im Chat anzeigen',

@@ -82,11 +82,6 @@ export const accessibilityChatPanelItems: SettingItem[] = [
   setting('check', 'showModuleSidebar', { keywords: ['sidebar', 'module', 'show', 'select'] }),
 ]
 
-export const accessibilityInputItems: SettingItem[] = [
-  setting('check', 'showMenuChatList', { keywords: ['menu', 'chat', 'list', 'show'] }),
-  setting('check', 'sideMenuRerollButton', { keywords: ['side', 'menu', 'reroll', 'button'] }),
-]
-
 export const accessibilityMenuBarItems: SettingItem[] = [
   setting('check', 'hamburgerButtonBottom', {
     keywords: ['hamburger', 'button', 'bottom', 'menu', 'sidebar', 'accessibility'],

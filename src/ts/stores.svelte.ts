@@ -252,6 +252,8 @@ const menuLabels = {
   translator: t => t.translator,
   modules: t => t.module.plural,
   onboarding: t => t.onboarding,
+  clipboardHistory: t => t.keiClipboardHistory,
+  reroll: t => t.reroll,
 } satisfies Record<string, (t: typeof language) => string>
 
 export function menuCommand(id: keyof typeof menuLabels, icon: Component, run: () => unknown, filePicker?: boolean) {
@@ -264,7 +266,7 @@ export const composerMenu = $state({ commands: [] as MenuCommand[] })
 export type MenuDef = {
   name: string
   pluginName?: string
-  sidebarKey?: string
+  menuKey?: string
   icon: string
   iconType: 'html' | 'img' | 'none'
   callback: () => unknown

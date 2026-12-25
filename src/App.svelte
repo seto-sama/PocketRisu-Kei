@@ -55,7 +55,7 @@
   import { initializePwaInstall } from './ts/pwaInstall.svelte'
   import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
   let gridOpen = $state(false)
-  const assistantFullscreen = $derived(DBState.db.assistantEnabled && overlayState.assistantFullscreen)
+  const assistantFullscreen = $derived(overlayState.assistantFullscreen)
   const chatInert = $derived(assistantFullscreen || uiState.settingsOpen || (DynamicGUI.current && gridOpen))
   let driveOpen = $state(false)
   let keepAliveAudio = $state.raw<HTMLAudioElement | null>(null)
@@ -295,9 +295,7 @@
       <HypaV3Modal />
     {/key}
   {/if}
-  {#if DBState.db.assistantEnabled}
-    <AssistantDialog />
-  {/if}
+  <AssistantDialog />
   <SavePopupIconComp />
   {#if overlayState.hypaV3Progress.open}
     <HypaV3Progress />

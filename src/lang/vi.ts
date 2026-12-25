@@ -498,7 +498,6 @@ export const languageVietnamese = {
   innerFormat: 'Định dạng bên trong',
   HypaMemory: 'HypaBộ nhớ',
   ToggleHypaMemory: 'Chuyển đổi HypaMemory',
-  showMenuChatList: 'Hiển thị Menu Danh sách Trò chuyện',
   translatorLanguage: 'Ngôn ngữ dịch',
   translatorType: 'Loại dịch giả',
   htmlTranslation: 'Dịch HTML',
@@ -532,7 +531,6 @@ export const languageVietnamese = {
   enableGlobal: 'Bật toàn cầu',
   chatModulesInfo:
     'Bạn có thể bật hoặc tắt mô-đun cho cuộc trò chuyện này. Bạn cũng có thể bật cho nhân vật này bằng cách nhấp chuột phải hoặc nhấn và giữ nút bật.',
-  sideMenuRerollButton: 'Nút Reroll menu bên',
   enable: 'Bật',
   postFile: 'Đăng tập tin',
   requestInfoInsideChat: 'Hiển thị thông tin yêu cầu trong trò chuyện',

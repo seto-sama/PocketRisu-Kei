@@ -304,9 +304,11 @@ RP  showDeprecatedTriggerV1: boolean
 RP  showDeprecatedTriggerV2: boolean
 RP  showFolderName: boolean
 RP  showMemoryLimit: boolean
+RP  showMenuChatList?: boolean
 RP  showMenuHypaMemoryModal: boolean
 RP  showPromptComparison: boolean
 RP  showUnrecommended: boolean
+RP  sideMenuRerollButton?: boolean
 R   skipSavingAssetsOnWebSync?: boolean
 R   splitChatSaving?: boolean
 RP  stabilityKey: string

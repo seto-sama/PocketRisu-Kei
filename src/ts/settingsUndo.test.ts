@@ -49,7 +49,9 @@ function makeDatabase() {
     currentPluginProvider: 'plugin-1',
     sidebarMenuOrder: ['home', 'plugin-menu', 'other-menu'],
     sidebarMenuHidden: ['plugin-menu'],
-    sidebarMenuPluginOwners: { 'plugin-menu': 'plugin-1', 'other-menu': 'plugin-2' },
+    sidebarMenuPluginOwners: { 'plugin-menu': 'plugin-1', 'other-menu': 'plugin-2', 'chat-menu': 'plugin-1' },
+    composerMenuOrder: ['chat-menu', 'other-menu'],
+    composerMenuHidden: ['chat-menu', 'other-menu'],
     pluginCustomStorage: { userData: 'keep me' },
   }
 }
@@ -94,22 +96,28 @@ describe('settings action undo', () => {
     expect(db.promptTemplate[0].text).toBe('new edit')
   })
 
-  it('restores a plugin, provider and sidebar preferences and reloads its runtime without touching stored data', async () => {
+  it('restores a plugin, provider and menu preferences and reloads its runtime without touching stored data', async () => {
     const db = mocks.DBState.db
     const original = structuredClone(db)
     await deletePluginWithUndo('plugin-1')
     expect(db.plugins.map(plugin => plugin.name)).toEqual(['plugin-2'])
     expect(db.currentPluginProvider).toBe('')
     expect(db.sidebarMenuOrder).toEqual(['home', 'other-menu'])
+    expect(db.composerMenuOrder).toEqual(['other-menu'])
+    expect(db.composerMenuHidden).toEqual(['other-menu'])
     db.plugins[0].script = 'edited another plugin'
     db.pluginCustomStorage.userData = 'changed data'
+    db.sidebarMenuHidden = ['home']
+    db.composerMenuHidden = ['other-menu', 'new-menu']
     expect(await undoLastAction()).toBe(true)
     expect(db.plugins[0]).toEqual(original.plugins[0])
     expect(db.plugins[1].script).toBe('edited another plugin')
     expect(db.currentPluginProvider).toBe('plugin-1')
     expect(db.sidebarMenuOrder).toEqual(original.sidebarMenuOrder)
-    expect(db.sidebarMenuHidden).toEqual(original.sidebarMenuHidden)
+    expect(db.sidebarMenuHidden.toSorted()).toEqual(['home', 'plugin-menu'])
     expect(db.sidebarMenuPluginOwners).toEqual(original.sidebarMenuPluginOwners)
+    expect(db.composerMenuOrder).toEqual(original.composerMenuOrder)
+    expect(db.composerMenuHidden.toSorted()).toEqual(['chat-menu', 'new-menu', 'other-menu'])
     expect(db.pluginCustomStorage.userData).toBe('changed data')
   })
 })

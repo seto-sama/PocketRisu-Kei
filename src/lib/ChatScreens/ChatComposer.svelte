@@ -25,6 +25,7 @@
     composerMenu,
     menuCommand,
     type MenuCommand,
+    type MenuDef,
     overlayState,
     showPopupEditor,
   } from 'src/ts/stores.svelte'
@@ -38,6 +39,10 @@
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
+  import SortableList from '../UI/components/SortableList.svelte'
+  import { completeMenuOrder } from 'src/ts/composerMenuOrder'
+  import { mergeVisibleSidebarMenuOrder, pluginSidebarMenuKey } from 'src/ts/sidebarMenuOrder'
+  import { contextAction } from 'src/ts/gui/longtouch'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { stopTTS } from 'src/ts/process/tts'
@@ -151,6 +156,54 @@
       onOnboarding && menuCommand('onboarding', CompassIcon, onOnboarding),
     ].filter(Boolean),
   )
+  type ComposerMenuItem = Pick<MenuCommand, 'id' | 'label' | 'run'> &
+    Partial<Pick<MenuCommand, 'icon' | 'filePicker'>> & { plugin?: MenuDef }
+  const availableMenuItems = $derived<ComposerMenuItem[]>(
+    [
+      stopSpeech,
+      chatList,
+      ...additionalChatMenu.map(plugin => ({
+        id: plugin.menuKey ?? pluginSidebarMenuKey(plugin.id),
+        label: plugin.name,
+        plugin,
+        run: () => plugin.callback(),
+      })),
+      menuCommand('assistant', BotIcon, () => (overlayState.assistantOpen = !overlayState.assistantOpen)),
+      DBState.db.hypaV3 && menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)),
+      ...tools,
+      keiClipboardEnabled() &&
+        menuCommand('clipboardHistory', ClipboardListIcon, () => openKeiClipboardPicker(inputEle)),
+      menuCommand('reroll', RefreshCcwIcon, reroll),
+    ].filter(Boolean),
+  )
+  const menuOrder = $derived(
+    completeMenuOrder(
+      DBState.db.composerMenuOrder,
+      availableMenuItems.map(item => item.id),
+    ),
+  )
+  const menuItems = $derived(
+    menuOrder.map(id => availableMenuItems.find(item => item.id === id)).filter(item => item !== undefined),
+  )
+  let menuOpen = $state(false)
+  let menuEditing = $state(false)
+  let menuTrigger = $state<HTMLElement | null>(null)
+
+  function toggleMenuEdit(event: MouseEvent) {
+    event.preventDefault()
+    if (menuOpen && menuEditing) menuOpen = false
+    else menuEditing = menuOpen = true
+  }
+
+  function reorderMenu(visibleOrder: string[]) {
+    DBState.db.composerMenuOrder = mergeVisibleSidebarMenuOrder(menuOrder, visibleOrder)
+  }
+
+  function toggleMenuItem(id: string) {
+    const hidden = DBState.db.composerMenuHidden
+    DBState.db.composerMenuHidden = hidden.includes(id) ? hidden.filter(key => key !== id) : [...hidden, id]
+  }
+
   $effect(() => {
     composerMenu.commands = [stopSpeech, chatList, ...tools].filter(Boolean)
     return () => {
@@ -206,10 +259,8 @@
   })
 </script>
 
-{#snippet menuItem(command: MenuCommand)}
-  <DropdownMenu.Item data-file-picker={command.filePicker} onSelect={() => command.run()}>
-    <command.icon /><span>{command.label}</span>
-  </DropdownMenu.Item>
+{#snippet menuItemContent(item: ComposerMenuItem)}
+  {#if item.plugin}<PluginDefinedIcon ico={item.plugin} />{:else}<item.icon />{/if}<span>{item.label}</span>
 {/snippet}
 
 <div
@@ -230,53 +281,64 @@
       size="lg"
       className="risu-field-border risu-chat-composer-field items-end gap-1 rounded-3xl bg-lightbg px-2 py-1.5 plugin-compat-items-stretch"
     >
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
+      <DropdownMenu.Root
+        bind:open={menuOpen}
+        onOpenChange={open => {
+          if (open) menuEditing = false
+        }}
+      >
+        <DropdownMenu.Trigger bind:ref={menuTrigger}>
           {#snippet child({ props })}
             <button
               {...props}
               aria-label={language.menu}
               class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors"
+              class:pointer-events-auto={menuOpen}
+              {@attach contextAction(toggleMenuEdit)}
             >
               <MenuIcon />
             </button>
           {/snippet}
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content side="top" align="start" class="min-w-48">
+        <DropdownMenu.Content
+          side="top"
+          align="start"
+          class="min-w-48"
+          dimmed={menuOpen && menuEditing}
+          onInteractOutside={event => {
+            // The click ending a long press must not close the menu.
+            if (menuTrigger.contains(event.target as Node)) event.preventDefault()
+          }}
+        >
           <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
-            {#if stopSpeech}{@render menuItem(stopSpeech)}{/if}
-            {#if DBState.db.showMenuChatList}{@render menuItem(chatList)}{/if}
-            {#each additionalChatMenu as menu (menu.id)}
-              <DropdownMenu.Item onSelect={() => menu.callback()}>
-                <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
-              </DropdownMenu.Item>
-            {/each}
-            {#if DBState.db.assistantEnabled}
-              <DropdownMenu.Item onSelect={() => (overlayState.assistantOpen = !overlayState.assistantOpen)}>
-                <BotIcon /><span>{language.assistant.title}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if DBState.db.hypaV3}
-              <DropdownMenu.Item onSelect={() => (overlayState.hypaV3ModalOpen = true)}>
-                <BrainIcon /><span>{language.hypaMemoryV3Modal}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#each tools as tool (tool.id)}
-              {@render menuItem(tool)}
-            {/each}
-            {#if keiClipboardEnabled()}
-              <DropdownMenu.Item onSelect={() => openKeiClipboardPicker(inputEle)}>
-                <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if DBState.db.sideMenuRerollButton}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  reroll()
-                }}
-              >
-                <RefreshCcwIcon /><span>{language.reroll}</span>
-              </DropdownMenu.Item>
+            {#if menuEditing}
+              <SortableList onReorder={reorderMenu}>
+                {#each menuItems as item (item.id)}
+                  {const shown = $derived(!DBState.db.composerMenuHidden.includes(item.id))}
+                  <!-- Releasing a press from elsewhere would also select an item. -->
+                  <DropdownMenu.Item
+                    closeOnSelect={false}
+                    data-sortable-key={item.id}
+                    onpointerup={event => event.preventDefault()}
+                    oncontextmenu={event => event.preventDefault()}
+                    onSelect={() => toggleMenuItem(item.id)}
+                  >
+                    {#snippet child({ props })}
+                      <div {...props} role="menuitemcheckbox" aria-checked={shown}>
+                        <span class="flex items-center gap-2" class:text-subtext={!shown}>
+                          {@render menuItemContent(item)}
+                        </span>
+                      </div>
+                    {/snippet}
+                  </DropdownMenu.Item>
+                {/each}
+              </SortableList>
+            {:else}
+              {#each menuItems.filter(item => !DBState.db.composerMenuHidden.includes(item.id)) as item (item.id)}
+                <DropdownMenu.Item data-file-picker={item.filePicker} onSelect={() => item.run()}>
+                  {@render menuItemContent(item)}
+                </DropdownMenu.Item>
+              {/each}
             {/if}
           </IconButtonGroup>
         </DropdownMenu.Content>

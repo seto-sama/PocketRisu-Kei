@@ -4,7 +4,7 @@ import { requestImmediateSave } from './globalApi.svelte'
 import { cloneChatValue } from './storage/chatWorkingCopy'
 import { clearCharacterModuleConnections } from './process/moduleSelection'
 import { removePresetItem } from './preset/collection'
-import { removePluginSidebarMenuItems } from './sidebarMenuOrder'
+import { removePluginMenuItems } from './sidebarMenuOrder'
 import { recordPatchUndo, recordUndo } from './undo'
 import { valuesEqual } from '../../shared/guardedDelta.mjs'
 import { loadPlugins } from './plugins/plugins.svelte'
@@ -96,14 +96,20 @@ export function deletePromptBlockWithUndo(index: number): boolean {
   return true
 }
 
+// Entries with IDs let undo merge with later menu edits.
+const menuEntries = (keys: string[] = []) => keys.map(id => ({ id }))
+const menuKeys = (entries: { id: string }[]) => entries.map(({ id }) => id)
+
 function pluginState(name: string) {
   const db = DBState.db
   return cloneChatValue({
     plugin: db.plugins.find(plugin => plugin.name === name) ?? null,
     currentPluginProvider: db.currentPluginProvider,
-    sidebarMenuOrder: db.sidebarMenuOrder,
-    sidebarMenuHidden: db.sidebarMenuHidden,
+    sidebarMenuOrder: menuEntries(db.sidebarMenuOrder),
+    sidebarMenuHidden: menuEntries(db.sidebarMenuHidden),
     sidebarMenuPluginOwners: db.sidebarMenuPluginOwners,
+    composerMenuOrder: menuEntries(db.composerMenuOrder),
+    composerMenuHidden: menuEntries(db.composerMenuHidden),
   })
 }
 
@@ -112,7 +118,7 @@ export async function deletePluginWithUndo(name: string): Promise<void> {
   const index = db.plugins.findIndex(plugin => plugin.name === name)
   if (index < 0) return
   const before = pluginState(name)
-  removePluginSidebarMenuItems(DBState.db, name)
+  removePluginMenuItems(DBState.db, name)
   if (DBState.db.currentPluginProvider === name) DBState.db.currentPluginProvider = ''
   db.plugins.splice(index, 1)
   const after = pluginState(name)
@@ -127,7 +133,12 @@ export async function deletePluginWithUndo(name: string): Promise<void> {
     read: () => pluginState(name),
     write: async restored => {
       const { plugin, ...preferences } = restored
-      Object.assign(DBState.db, preferences)
+      Object.assign(DBState.db, preferences, {
+        sidebarMenuOrder: menuKeys(preferences.sidebarMenuOrder),
+        sidebarMenuHidden: menuKeys(preferences.sidebarMenuHidden),
+        composerMenuOrder: menuKeys(preferences.composerMenuOrder),
+        composerMenuHidden: menuKeys(preferences.composerMenuHidden),
+      })
       if (!DBState.db.plugins.some(item => item.name === name)) {
         DBState.db.plugins.splice(Math.min(index, DBState.db.plugins.length), 0, plugin)
       }

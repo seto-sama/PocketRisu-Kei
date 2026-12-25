@@ -206,9 +206,7 @@ export const helpKo = {
   showInputActionBar: '큰 입력창 하단에 복사·초기화·편집기 확대 버튼이 있는 도구 모음을 표시합니다.',
   enableDragPartialEdit: '메시지 텍스트를 드래그로 선택한 뒤 그 부분만 편집할 수 있게 합니다.',
   botSettingAtStart: '캐릭터를 클릭했을 때 채팅 목록이 아닌 캐릭터 설정 페이지를 엽니다.',
-  showMenuChatList: '햄버거 메뉴에 현재 캐릭터의 채팅 목록 버튼을 표시합니다.',
   goCharacterOnImport: '캐릭터 카드를 가져온 직후 그 캐릭터로 자동 이동합니다.',
-  sideMenuRerollButton: '햄버거 메뉴에 메시지 재생성(리롤) 버튼을 표시합니다.',
   localActivationInGlobalLorebook:
     '캐릭터 로어북 항목에 "이 채팅에서 항상 활성화" 옵션을 표시합니다. 활성화한 항목은 키워드와 관계없이 현재 채팅에서 항상 적용됩니다.',
   requestInfoInsideChat: '채팅 메시지 영역에 LLM 요청 정보(전송된 프롬프트, 토큰 수 등)를 표시할 수 있게 합니다.',
@@ -228,7 +226,6 @@ export const helpKo = {
   loreBookToken: '로어북이 차지할 수 있는 최대 토큰 수입니다. 한도를 넘으면 우선순위가 낮은 항목부터 잘립니다.',
   assetMaxDifference:
     '지정된 에셋 이름이 에셋 목록에 없을 때, 해당 옵션 수치만큼 글자 수가 다른 에셋을 매칭할 수 있도록 허용합니다.',
-  assistantEnabled: '채팅 입력창 햄버거 메뉴에 캐릭터 및 설정 어시스턴트 테세우스와 대화할 수 있는 버튼을 추가합니다.',
   useServerDriveForFileImport:
     '파일을 불러올 때 서버 드라이브 창을 띄웁니다. 설정이 꺼져 있으면 파일 탐색기를 열고, 우클릭으로 서버 드라이브를 열 수 있습니다.',
   useRapidCBS:

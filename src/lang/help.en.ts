@@ -270,9 +270,7 @@ export const helpEn = {
   showInputActionBar: 'Show a bottom toolbar on multiline text fields with copy, reset, and expand-to-editor buttons.',
   enableDragPartialEdit: 'Allow editing only the text selected by dragging inside a message.',
   botSettingAtStart: 'Open the bot settings page automatically whenever the app starts.',
-  showMenuChatList: "Show the current character's chat list directly in the sidebar menu.",
   goCharacterOnImport: 'After importing a character card, switch to that character automatically.',
-  sideMenuRerollButton: 'Show a regenerate/reroll button in the chat side menu.',
   localActivationInGlobalLorebook:
     'Show an "Always active in this chat" option on character lorebook entries. Enabled entries stay active in the current chat regardless of keyword matches.',
   requestInfoInsideChat:
@@ -296,8 +294,6 @@ export const helpEn = {
     'Maximum number of tokens lorebook entries may occupy in one response. When the limit is exceeded, lower-priority entries are cut first.',
   assetMaxDifference:
     'Allowed difference when matching asset names. Higher values match more loosely, but may pick the wrong asset. The default is usually best.',
-  assistantEnabled:
-    'Adds a button to the chat input menu for talking with Theseus, the character and settings assistant.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
   useRapidCBS:

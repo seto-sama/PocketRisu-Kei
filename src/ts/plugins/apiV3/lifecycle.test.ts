@@ -246,6 +246,20 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
 })
 
+it('keeps the owner and chat menu preferences of a button registered under the same name in both menus', async () => {
+  await loadPlugins()
+  const api = bridge.apis[0]
+  const button = { name: 'Tool', icon: '', iconType: 'none' as const }
+  api.registerButton({ ...button, location: 'chat' }, vi.fn())
+  const { id } = api.registerButton({ ...button, location: 'hamburger' }, vi.fn())
+  const [key] = Object.keys(DBState.db.sidebarMenuPluginOwners!)
+  Object.assign(DBState.db, { sidebarMenuHidden: [key], composerMenuHidden: [key] })
+  api.unregisterUIPart(id)
+  expect(DBState.db.sidebarMenuHidden).toEqual([])
+  expect(DBState.db.composerMenuHidden).toEqual([key])
+  expect(DBState.db.sidebarMenuPluginOwners).toEqual({ [key]: 'current' })
+})
+
 it('removes every provider registration owned by a plugin when it reloads', async () => {
   DBState.db.plugins[0].script = ''
   await loadPlugins()

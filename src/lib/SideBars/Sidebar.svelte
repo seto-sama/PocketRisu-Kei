@@ -140,7 +140,7 @@
   let sidebarMenuHidden = $derived(DBState.db.sidebarMenuHidden ?? [])
   let sidebarMenuHiddenSet = $derived(new Set(sidebarMenuHidden))
   let sidebarMenuPluginsByKey = $derived(
-    new Map(additionalHamburgerMenu.map(menu => [menu.sidebarKey ?? pluginSidebarMenuKey(menu.id), menu])),
+    new Map(additionalHamburgerMenu.map(menu => [menu.menuKey ?? pluginSidebarMenuKey(menu.id), menu])),
   )
   let sidebarMenuPluginKeys = $derived([...sidebarMenuPluginsByKey.keys()])
   let visibleSidebarMenuOrder = $derived(
@@ -253,9 +253,7 @@
     DBState.db.sidebarMenuOrder = [...sidebarMenuOrder, dividerSidebarMenuKey(createEntityId())]
   }
 
-  function removeSidebarMenuDivider(key: string, event: MouseEvent) {
-    event.preventDefault()
-    if (!editMode || !isSidebarMenuDivider(key)) return
+  function removeSidebarMenuDivider(key: string) {
     DBState.db.sidebarMenuOrder = sidebarMenuOrder.filter(item => item !== key)
   }
 
@@ -263,36 +261,43 @@
     return sidebarMenuHiddenSet.has(key)
   }
 
-  function toggleSidebarMenuVisibility(key: string, event: MouseEvent) {
-    if (!editMode) return
-    event.preventDefault()
+  function clickSidebarMenuItem(key: string, open: () => unknown) {
+    if (!editMode) {
+      open()
+      return
+    }
     DBState.db.sidebarMenuHidden = isSidebarMenuHidden(key)
       ? sidebarMenuHidden.filter(item => item !== key)
       : [...sidebarMenuHidden, key]
   }
 
+  function preventMenuInEditor(event: MouseEvent) {
+    if (editMode) event.preventDefault()
+  }
+
   function toggleSidebarMenuEdit(event: MouseEvent) {
     event.preventDefault()
     event.stopPropagation()
-    if (menuMode !== 1) return
     editMode = !editMode
   }
 
   function openHome() {
-    if (editMode) return
     reseter()
     selectCharacter(-1)
     overlayState.realmOpen = false
   }
 
   function openCharacters() {
-    if (editMode) return
     reseter()
     openGrid()
   }
 
+  function openBookmarks() {
+    reseter()
+    overlayState.bookmarkListOpen = true
+  }
+
   function openSettings() {
-    if (editMode) return
     if (uiState.settingsOpen) {
       reseter()
       uiState.settingsOpen = false
@@ -419,7 +424,6 @@
             class:cursor-pointer={!editMode}
             class:cursor-default={editMode}
             class:max-md:hidden={uiState.leftBarCollapsed}
-            aria-disabled={editMode}
             onclick={() => {
               if (editMode) return
               menuMode = 1 - menuMode
@@ -442,7 +446,7 @@
       </div>
 
       <div class="sidebar-content relative flex min-h-0 w-full flex-1">
-        {#if menuMode === 1}
+        {#if menuMode === 1 || editMode}
           <SortableList
             disabled={!editMode}
             className="absolute left-0 w-20 min-w-20 flex max-h-full bg-lightbg flex-col items-center gap-2 {editMode
@@ -456,7 +460,7 @@
               <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
                 <IconButton
                   size="default"
-                  title={language.sidebarMenuAddDivider}
+                  aria-label={language.sidebarMenuAddDivider}
                   onclick={addSidebarMenuDivider}
                   icon={PlusIcon}
                 />
@@ -471,67 +475,74 @@
                   aria-orientation="horizontal"
                   data-sidebar-menu-key={menuKey}
                   data-sortable-no-scale
-                  title={editMode ? language.sidebarMenuDeleteDivider : undefined}
-                  {@attach contextAction(event => removeSidebarMenuDivider(menuKey, event))}
+                  oncontextmenu={preventMenuInEditor}
                 >
-                  <div class="h-px w-10 bg-selected"></div>
+                  {#if editMode}
+                    <button
+                      type="button"
+                      class="flex h-full w-full items-center justify-center"
+                      aria-label={language.sidebarMenuDeleteDivider}
+                      onclick={() => removeSidebarMenuDivider(menuKey)}
+                    >
+                      <span class="h-px w-10 bg-selected"></span>
+                    </button>
+                  {:else}
+                    <div class="h-px w-10 bg-selected"></div>
+                  {/if}
                 </div>
               {:else}
+                {const editLabel = $derived(
+                  !editMode
+                    ? undefined
+                    : isSidebarMenuHidden(menuKey)
+                      ? language.sidebarMenuShowIcon
+                      : language.sidebarMenuHideIcon,
+                )}
                 <div
                   class:sidebar-menu-edit-item={editMode}
                   role="listitem"
                   data-sidebar-menu-key={menuKey}
                   data-sortable-no-scale
-                  title={editMode
-                    ? isSidebarMenuHidden(menuKey)
-                      ? language.sidebarMenuShowIcon
-                      : language.sidebarMenuHideIcon
-                    : undefined}
-                  {@attach contextAction(event => toggleSidebarMenuVisibility(menuKey, event))}
+                  oncontextmenu={preventMenuInEditor}
                 >
                   <div class:opacity-40={editMode && isSidebarMenuHidden(menuKey)}>
                     {#if menuKey === SIDEBAR_MENU_HOME}
-                      <BarIcon onClick={openHome}>
+                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openHome)}>
                         <HomeIcon />
                       </BarIcon>
                     {:else if menuKey === SIDEBAR_MENU_CHARACTERS}
-                      <BarIcon onClick={openCharacters}>
+                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openCharacters)}>
                         <LayoutGridIcon />
                       </BarIcon>
                     {:else if menuKey === SIDEBAR_MENU_BOOKMARKS}
-                      <BarIcon
-                        onClick={() => {
-                          if (editMode) return
-                          reseter()
-                          overlayState.bookmarkListOpen = true
-                        }}
-                      >
+                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openBookmarks)}>
                         <BookmarkCheckIcon />
                       </BarIcon>
                     {:else if menuKey === SIDEBAR_MENU_DRIVE}
                       <BarIcon
-                        label={language.serverDrive.title}
-                        onClick={() => {
-                          if (editMode) return
-                          reseter()
-                          openDrive()
-                        }}
+                        label={editLabel ?? language.serverDrive.title}
+                        onClick={() =>
+                          clickSidebarMenuItem(menuKey, () => {
+                            reseter()
+                            openDrive()
+                          })}
                       >
                         <HardDriveIcon />
                       </BarIcon>
                     {:else if menuKey === SIDEBAR_MENU_SETTINGS}
-                      <BarIcon onClick={openSettings}>
+                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openSettings)}>
                         <SettingsIcon />
                       </BarIcon>
                     {:else}
                       {const menu = $derived(pluginMenuForKey(menuKey))}
                       {#if menu}
                         <BarIcon
-                          onClick={() => {
-                            if (editMode) return
-                            reseter()
-                            menu.callback()
-                          }}
+                          label={editLabel}
+                          onClick={() =>
+                            clickSidebarMenuItem(menuKey, () => {
+                              reseter()
+                              menu.callback()
+                            })}
                         >
                           <PluginDefinedIcon ico={menu} />
                         </BarIcon>
@@ -545,7 +556,7 @@
               <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
                 <IconButton
                   size="default"
-                  title={language.sidebarMenuAddDivider}
+                  aria-label={language.sidebarMenuAddDivider}
                   onclick={addSidebarMenuDivider}
                   icon={PlusIcon}
                 />

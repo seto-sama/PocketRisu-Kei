@@ -8,7 +8,8 @@ import { applyModelPresetDefaults } from '../preset/dbDefaults'
 import { clonePresetWithNewId } from '../preset/collection'
 import { defaultHotkeys, defaultMobileGestures } from '../defaulthotkeys'
 import { defaultCommandPaletteAppearance } from '../gui/commandPaletteAppearance'
-import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
+import { DEFAULT_COMPOSER_MENU_HIDDEN } from '../composerMenuOrder'
+import { normalizeMenuKeys, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder'
 import {
   normalizeComfyConfig,
@@ -296,8 +297,10 @@ export function applyDatabaseDefaults(data: Database) {
   data.createFolderOnBranch ??= true
   data.hamburgerButtonBottom ??= false
   data.sidebarMenuOrder = normalizeSidebarMenuOrder(data.sidebarMenuOrder)
-  data.sidebarMenuHidden = normalizeSidebarMenuHidden(data.sidebarMenuHidden)
+  data.sidebarMenuHidden = normalizeMenuKeys(data.sidebarMenuHidden)
   data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)
+  data.composerMenuOrder = normalizeMenuKeys(data.composerMenuOrder)
+  data.composerMenuHidden = normalizeMenuKeys(data.composerMenuHidden ?? DEFAULT_COMPOSER_MENU_HIDDEN)
   data.blockedRealmCreators ??= []
   data.blockedRealmCharacters ??= []
   data.serverDriveShortcuts = Array.isArray(data.serverDriveShortcuts)

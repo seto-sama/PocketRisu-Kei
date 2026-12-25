@@ -15,7 +15,6 @@ vi.mock('src/ts/process/files/inlays', () => ({ getInlayAsset: async () => ({ ty
 function mountComposer() {
   const target = document.createElement('div')
   const db = {
-    assistantEnabled: true,
     sendKeyPC: 'ctrl-enter',
     sendKeyMobile: 'ctrl-enter',
     characters: [
@@ -62,6 +61,44 @@ it('toggles the assistant from the chat menu', async () => {
     await tick()
     expect(overlayState.assistantOpen).toBe(open)
   }
+})
+
+it('edits which chat menu items are shown from a right-click', async () => {
+  const { target } = mountComposer()
+  document.body.appendChild(target)
+  onTestFinished(() => target.remove())
+  const menu = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.menu}"]`)!
+  const items = (role: string) => [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)]
+  const find = (role: string, label: string) => items(role).find(item => item.textContent.trim() === label)
+  menu.click()
+  await tick()
+  expect(find('menuitem', language.translator)).toBeDefined()
+  expect(find('menuitem', language.reroll)).toBeUndefined()
+
+  const rightClick = (element: Element) =>
+    element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  rightClick(menu)
+  await tick()
+  expect(find('menuitemcheckbox', language.reroll)!.getAttribute('aria-checked')).toBe('false')
+  find('menuitemcheckbox', language.reroll)!.click()
+  find('menuitemcheckbox', language.translator)!.click()
+  rightClick(find('menuitemcheckbox', language.module.plural)!)
+  find('menuitemcheckbox', language.module.plural)!.dispatchEvent(
+    new PointerEvent('pointerup', { button: 2, bubbles: true, cancelable: true }),
+  )
+  await tick()
+  expect(find('menuitemcheckbox', language.reroll)!.getAttribute('aria-checked')).toBe('true')
+  expect(find('menuitemcheckbox', language.translator)!.getAttribute('aria-checked')).toBe('false')
+  expect(find('menuitemcheckbox', language.module.plural)!.getAttribute('aria-checked')).toBe('true')
+  rightClick(menu)
+  await tick()
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+
+  menu.click()
+  await tick()
+  expect(items('menuitemcheckbox')).toEqual([])
+  expect(find('menuitem', language.reroll)).toBeDefined()
+  expect(find('menuitem', language.translator)).toBeUndefined()
 })
 
 it('opens the composer tools from palette search and hides unavailable tools', async () => {
