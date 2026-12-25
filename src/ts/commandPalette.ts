@@ -25,6 +25,7 @@ import {
   PaintbrushIcon,
   PaletteIcon,
   PanelLeftIcon,
+  PanelLeftOpenIcon,
   PencilIcon,
   RefreshCwIcon,
   ReplaceIcon,
@@ -229,6 +230,7 @@ function commandEntries(
       }),
     )
   }
+  if (!uiState.settingsOpen) entries.push(shortcut('toggleSidebar', PanelLeftOpenIcon))
   if (card) {
     if (uiState.sideBarOpen) {
       if (uiState.botMakerMode) entries.push(shortcut('quickSettings', SlidersHorizontalIcon))

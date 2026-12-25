@@ -158,6 +158,10 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
       }
       // Prevent Ctrl+Q from falling through to the browser or desktop host while chat is active.
       return true
+    case 'toggleSidebar':
+      // Settings cover the sidebar, but Ctrl+B must still not reach the browser's bookmark shortcut.
+      if (!uiState.settingsOpen) toggleSidebar()
+      return true
     case 'toggleSidebarView':
       if (!isSelectedCharacterSidebarAvailable()) return false
       if (uiState.botMakerMode) {
@@ -184,6 +188,12 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
     default:
       return false
   }
+}
+
+export function toggleSidebar() {
+  // Sidebar clears sideBarOpen itself once its closing animation ends.
+  uiState.sideBarClosing = uiState.sideBarOpen && !uiState.sideBarClosing
+  uiState.sideBarOpen = true
 }
 
 function isSelectedCharacterSidebarAvailable(): boolean {

@@ -1771,6 +1771,7 @@ export const languageEnglish = {
     nextChar: 'Next Character',
     quickMenu: 'Command Palette',
     quickSettings: 'Quick Settings',
+    toggleSidebar: 'Open/Close Sidebar',
     toggleSidebarView: 'Toggle Chat/Character Sidebar',
     toggleLog: 'Request Log',
     previewRequest: 'Preview Request',

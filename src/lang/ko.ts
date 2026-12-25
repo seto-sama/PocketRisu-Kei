@@ -1756,6 +1756,7 @@ export const languageKorean = {
     nextChar: '다음 캐릭터',
     quickMenu: '명령 팔레트',
     quickSettings: '빠른 설정',
+    toggleSidebar: '사이드바 열기/닫기',
     toggleSidebarView: '챗/캐릭터 사이드바 전환',
     toggleLog: '리퀘스트 로그',
     previewRequest: '요청 미리보기',

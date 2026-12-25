@@ -16,6 +16,7 @@ export const hotkeyActionGroups = {
   menu: ['home', 'settings', 'quickMenu', 'previewRequest', 'toggleLog'],
   features: ['undo', 'popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
   sidebar: [
+    'toggleSidebar',
     'quickSettings',
     'toggleSidebarView',
     'presets',
@@ -58,6 +59,7 @@ export const defaultHotkeys: Hotkey[] = [
   { key: '[', ctrl: true, action: 'prevChar' },
   { key: ']', ctrl: true, action: 'nextChar' },
   { key: '`', ctrl: true, action: 'quickMenu' },
+  { key: 'b', ctrl: true, action: 'toggleSidebar' },
   { key: 'q', ctrl: true, action: 'quickSettings' },
   { key: 'q', ctrl: true, alt: true, action: 'toggleSidebarView' },
   { key: 'l', ctrl: true, action: 'toggleLog' },
