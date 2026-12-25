@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../shared/thoughts.mjs'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
@@ -462,7 +463,7 @@ export function simplifySchema(
 }
 
 export const jsonOutputTrimmer = (data: string) => {
-  data = data.replace(/<Thoughts>(.+?)<\/Thoughts>/gms, '').trim()
+  data = stripThoughts(data).trim()
   if (data.startsWith('```json') && data.endsWith('```')) data = data.slice(7, -3).trim()
   return data.trim()
 }

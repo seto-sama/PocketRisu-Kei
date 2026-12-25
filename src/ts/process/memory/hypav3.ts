@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../../../shared/thoughts.mjs'
 import { isDebugEnabled } from 'src/ts/debug'
 import { type HypaModel, DEFAULT_HYPA_MODEL } from './hypamemory'
 import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
@@ -371,7 +372,7 @@ export async function recoverHypaV3SummaryJobs(
         const serialData: SerializableHypaV3Data = room.hypaV3Data ?? { summaries: [] }
         const alreadyApplied = serialData.summaries.some(summary => sameMemoSet(summary.chatMemos, context.chatMemos))
         if (!alreadyApplied) {
-          const text = projectedContent.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '').trim()
+          const text = stripThoughts(projectedContent).trim()
           if (text) {
             serialData.summaries.push({
               text,
@@ -821,8 +822,7 @@ export async function summarize(
   if (response.type === 'streaming' || response.type === 'multiline') throw new Error('Unexpected response type')
   if (response.type === 'fail') throw new Error(response.result)
   if (!response.result || response.result.trim().length === 0) throw new Error('Empty summary returned')
-  const thoughtsRegex = /<Thoughts>[\s\S]*?<\/Thoughts>/g
-  const result = response.result.replace(thoughtsRegex, '').trim()
+  const result = stripThoughts(response.result).trim()
   if (result.length === 0) throw new Error('Empty summary after removing thoughts content')
   return result
 }

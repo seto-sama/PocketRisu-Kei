@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../../shared/thoughts.mjs'
 import { Buffer } from 'buffer'
 import { readImage } from '../globalApi.svelte'
 import { chatCbsParser } from '../parser/cbsParser'
@@ -40,12 +41,9 @@ export async function buildChatPromptMessage(
   }
   const thoughts: string[] = []
   const assetReads: Promise<void>[] = []
-  const content = inlays.content
-    .replace(/<Thoughts>(.+)<\/Thoughts>/gms, (_match, thought: string) => {
-      thoughts.push(thought)
-      return ''
-    })
-    .replace(/\{\{asset_?prompt::(.+?)\}\}/gimsu, (_match, name: string) => {
+  const content = stripThoughts(inlays.content, thoughts).replace(
+    /\{\{asset_?prompt::(.+?)\}\}/gimsu,
+    (_match, name: string) => {
       const asset = (char.additionalAssets ?? [])
         .concat(getModuleAssets(char, chat))
         .find(([assetName]) => assetName === name)
@@ -61,7 +59,8 @@ export async function buildChatPromptMessage(
         )
       }
       return ''
-    })
+    },
+  )
   await Promise.all(assetReads)
   return {
     role: msg.role === 'user' ? 'user' : 'assistant',
