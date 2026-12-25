@@ -17,14 +17,6 @@
 
 .pocketrisu-standard {
   background-color: var(--no-chat-background);
-  /* 메시지 카드와 제작자 코멘트가 함께 따라갈 가로폭 변수 (display.standardChatWidth와 동기화) */
-  --no-chat-max-width: 48rem;
-}
-.pocketrisu-standard.no-chat-width-wide {
-  --no-chat-max-width: 72rem;
-}
-.pocketrisu-standard.no-chat-width-full {
-  --no-chat-max-width: 100%;
 }
 
 /* 메시지 바깥 배경 */
@@ -35,11 +27,4 @@
 /* 고정 툴바의 둥근 아래 모서리 뒤로 채팅 바깥 배경이 보이게 함 */
 .pocketrisu-standard .chat-toolbar-sticky-footer-layer {
   background-color: var(--no-chat-background);
-}
-
-.pocketrisu-standard .creator-quote {
-  background-color: var(--risu-theme-lightbg) !important;
-  width: 100%;
-  max-width: var(--no-chat-max-width);
-  margin-inline: auto;
 }

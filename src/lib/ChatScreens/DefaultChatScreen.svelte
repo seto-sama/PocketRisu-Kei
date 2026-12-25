@@ -975,8 +975,6 @@
       onkeydowncapture={handleChatScreenAction}
       onerrorcapture={handleChatImageError}
       class:pocketrisu-standard={DBState.db.theme === ''}
-      class:no-chat-width-wide={DBState.db.theme === '' && DBState.db.standardChatWidth === 'wide'}
-      class:no-chat-width-full={DBState.db.theme === '' && DBState.db.standardChatWidth === 'full'}
       onscroll={e => {
         if (DBState.db.scrollButtonType !== 'off') {
           bumpScrollNav()
