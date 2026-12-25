@@ -24,7 +24,7 @@ import { getModuleRegexScripts } from './modules'
 import { runLuaEditTrigger } from './scriptings'
 import { pluginRuntime } from '../plugins/pluginRuntime'
 import { runTrigger } from './triggers'
-import { applyRegexScripts, type ScriptMode } from './regexScriptCore'
+import { applyRegexScripts, parseScriptCBS, type ScriptMode } from './regexScriptCore'
 
 export type { ScriptMode }
 
@@ -122,7 +122,7 @@ export async function processScriptFull(
   const scope = target && char.type !== 'simple' ? { character: char, chat: target } : undefined
   const cbs = scope ? chatCbsParser(scope.character, target) : risuChatParser
   const parse = (text: string) => cbs(text, { chatID, cbsConditions })
-  data = parse(data)
+  data = parseScriptCBS(data, parse)
   const scripts = regexScriptsFor(char, target).filter(script => script.type === mode)
   if (!scripts.length) return { data }
   // The cache only follows changes to the open chat.
@@ -169,7 +169,7 @@ export async function previewOutputScripts(
   if (!char) return data
   data = await runPluginEditHandlers('editoutput', data)
   const parse = (text: string) => risuChatParser(text, { chatID, cbsConditions })
-  data = parse(data)
+  data = parseScriptCBS(data, parse)
   const scripts = regexScriptsFor(char)
   if (scripts.length === 0) return data
   return applyRegexScripts(data, scripts, 'editoutput', {

@@ -36,6 +36,15 @@ export function parseRegexScript(script: customscript) {
   return { script, order, actions, flag, move, moveTop }
 }
 
+export function parseScriptCBS(text: string, parse: RegexScriptEnv['parse']): string {
+  for (let pass = 0; pass < 5; pass++) {
+    const next = parse(text)
+    if (next === text || (!next.includes('{') && !next.includes('<'))) return next
+    text = next
+  }
+  return text
+}
+
 export function applyRegexScripts(
   data: string,
   scripts: customscript[],
@@ -89,9 +98,8 @@ export function applyRegexScripts(
                 }
               }
             }
-            data = parse(data)
           } else {
-            data = parse(data.replace(reg, outScript))
+            data = data.replace(reg, outScript)
           }
         } else {
           if ((outScript.startsWith('@@repeat_back') || actions.includes('repeat_back')) && chatID !== -1) {
@@ -128,7 +136,7 @@ export function applyRegexScripts(
           }
         }
       } else {
-        data = parse(data.replace(reg, outScript))
+        data = data.replace(reg, outScript)
       }
     }
   }
@@ -136,7 +144,9 @@ export function applyRegexScripts(
   if (parsedScripts.some(item => item.order)) parsedScripts.sort((a, b) => b.order - a.order)
   for (const script of parsedScripts) {
     try {
+      const before = data
       executeScript(script)
+      if (data !== before) data = parseScriptCBS(data, parse)
     } catch (error) {
       env.onError(error)
     }

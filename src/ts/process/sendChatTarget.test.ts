@@ -149,9 +149,9 @@ it('renders the sending chat before and after its start trigger', async () => {
     'greeting calm',
     'deep bright',
     'one',
-    alpha.firstMessage,
+    'greeting bright',
     'bright word calm',
-    alpha.firstMessage,
+    'greeting bright',
     'trigger bright',
   ])
   expect(new Set(encode.mock.calls.map(([, tokenizer]) => tokenizer))).toEqual(new Set(['gemma']))
