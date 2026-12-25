@@ -1,6 +1,13 @@
 import { isRecord } from '../../util/isRecord.ts'
 import type { ModelPreset } from '../types.ts'
-import { hasCustomFlag, hasCustomModelIdToken, hasPresetFlag, isCustomPreset } from './customPreset.ts'
+import {
+  isDeepSeek,
+  isKimiK3,
+  hasCustomFlag,
+  hasCustomModelIdToken,
+  hasPresetFlag,
+  isCustomPreset,
+} from './customPreset.ts'
 import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
@@ -64,7 +71,7 @@ export async function sendChatRequest(
   credential?: AdapterCredential,
 ): Promise<AdapterChatResponse> {
   const prepared = await prepareOpenAiBody(preset, options, credential, false)
-  return sendPreparedChatRequest(prepared, options, openAiChatResponseDecoder(preset, false))
+  return sendPreparedChatRequest(prepared, options, openAiChatResponseDecoder(preset, false, prepared.body))
 }
 
 export async function* streamChatRequest(
@@ -76,16 +83,32 @@ export async function* streamChatRequest(
   yield* streamPreparedChatRequest(
     prepared,
     options,
-    openAiChatResponseDecoder(preset, true),
+    openAiChatResponseDecoder(preset, true, prepared.body),
     'OpenAI-compatible stream response has no body',
   )
 }
 
-export function openAiChatResponseDecoder(preset: ModelPreset, stream: boolean): AdapterResponseDecoder {
+function replayReasoning(preset: ModelPreset, body: Record<string, unknown>): boolean {
+  const thinking = body.thinking
+  return (
+    isKimiK3(preset) ||
+    (isDeepSeek(preset) &&
+      Array.isArray(body.tools) &&
+      body.tools.length > 0 &&
+      !(isRecord(thinking) && thinking.type === 'disabled'))
+  )
+}
+
+export function openAiChatResponseDecoder(
+  preset: ModelPreset,
+  stream: boolean,
+  body?: Record<string, unknown>,
+): AdapterResponseDecoder {
   return {
     adapterKind: 'openai-compatible',
     stream,
     reasoning: resolveReasoningOutputOptions(preset),
+    ...(body && replayReasoning(preset, body) ? { replayReasoning: true } : {}),
     ...(isDirectImageGenerationPreset(preset) ? { imageGeneration: true } : {}),
   }
 }
@@ -164,10 +187,19 @@ async function prepareOpenAiBody(
     }
     return prepared
   }
+  // Tool availability follows the request, including when the toggle is off.
+  if (options.tools?.length) {
+    prepared.body.tools = options.tools.map(toWireToolDef)
+  } else {
+    delete prepared.body.tools
+    delete prepared.body.parallel_tool_calls
+    delete prepared.body.tool_choice
+  }
   const imageDetail = resolveImageDetail(preset)
   const lastMessageIndex = options.messages.length - 1
   const assistantPrefillMode =
     options.messages[lastMessageIndex]?.role === 'assistant' ? resolveAssistantPrefillMode(preset) : undefined
+  const allReasoning = replayReasoning(preset, prepared.body)
   const includeDeepSeekThinkingInput =
     assistantPrefillMode === 'deepseek' && hasPresetFlag(preset, 'deepSeekThinkingInput')
   applyDirectDeepSeekPrefillEndpoint(prepared, assistantPrefillMode)
@@ -177,7 +209,7 @@ async function prepareOpenAiBody(
       supportsPromptCacheBreakpoints,
       imageDetail,
       index === lastMessageIndex ? assistantPrefillMode : undefined,
-      index === lastMessageIndex && includeDeepSeekThinkingInput,
+      allReasoning || (index === lastMessageIndex && includeDeepSeekThinkingInput),
     ),
   )
   prepared.body.model = modelId
@@ -200,14 +232,6 @@ async function prepareOpenAiBody(
     delete prepared.body.response_format
   }
   if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-  // Tool availability follows the request, including when the toggle is off.
-  if (options.tools?.length) {
-    prepared.body.tools = options.tools.map(toWireToolDef)
-  } else {
-    delete prepared.body.tools
-    delete prepared.body.parallel_tool_calls
-    delete prepared.body.tool_choice
-  }
   if (preset.profileSnapshot.endpoint.kind === 'amazon-bedrock-mantle') {
     return applyBedrockAuthentication(prepared, credential, resolveBedrockRegion(preset))
   }
@@ -230,13 +254,13 @@ function toWireMessage(
   supportsPromptCacheBreakpoints = false,
   imageDetail?: OpenAiImageDetail,
   assistantPrefillMode?: AssistantPrefillMode,
-  includeDeepSeekThinkingInput = false,
+  includeThinkingInput = false,
 ): WireMessage {
   // Re-send captured assistant messages verbatim; tool follow-ups may need provider-specific fields.
   if (message.role === 'assistant' && isRecord(message.providerEcho)) {
     const wire = { ...message.providerEcho } as unknown as WireMessage
     applyAssistantPrefill(wire, assistantPrefillMode)
-    applyDeepSeekThinkingInput(wire, message.reasoning, includeDeepSeekThinkingInput)
+    if (includeThinkingInput) applyThinkingInput(wire, message)
     return wire
   }
   const wire: WireMessage = {
@@ -269,7 +293,7 @@ function toWireMessage(
     if (message.thoughtContext?.extraContent) wire.extra_content = message.thoughtContext.extraContent
     if (message.thoughtContext?.reasoningDetails) wire.reasoning_details = message.thoughtContext.reasoningDetails
     applyAssistantPrefill(wire, assistantPrefillMode)
-    applyDeepSeekThinkingInput(wire, message.reasoning, includeDeepSeekThinkingInput)
+    if (includeThinkingInput) applyThinkingInput(wire, message)
   }
   return wire
 }
@@ -299,13 +323,13 @@ function applyAssistantPrefill(wire: WireMessage, mode: AssistantPrefillMode | u
   else if (mode === 'deepseek') wire.prefix = true
 }
 
-function applyDeepSeekThinkingInput(
-  wire: WireMessage,
-  reasoning: AdapterReasoningPart[] | undefined,
-  enabled: boolean,
-): void {
-  if (!enabled) return
-  const text = reasoning
+function applyThinkingInput(wire: WireMessage, message: AdapterChatMessage): void {
+  if (wire.reasoning_content !== undefined) return
+  if (message.thoughtContext?.reasoningContent !== undefined) {
+    wire.reasoning_content = message.thoughtContext.reasoningContent
+    return
+  }
+  const text = message.reasoning
     ?.map(part => part.text)
     .filter((part): part is string => typeof part === 'string' && part.length > 0)
     .join('\n')
@@ -480,10 +504,9 @@ function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): Adap
 function resolveReasoningOutputOptions(preset: ModelPreset): ReasoningOutputOptions {
   const enabled = hasPresetFlag(preset, 'deepSeekThinkingOutput')
   const isDeepSeekProfile =
-    preset.profileSnapshot.providerBaseId === 'deepseek' ||
+    isDeepSeek(preset) ||
     (!isCustomPreset(preset) &&
-      preset.profileSnapshot.schema.some(field => field.key === 'customFlag_deepSeekThinkingOutput')) ||
-    hasCustomModelIdToken(preset, 'deepseek')
+      preset.profileSnapshot.schema.some(field => field.key === 'customFlag_deepSeekThinkingOutput'))
   return {
     includeNative: !isDeepSeekProfile || enabled,
     thinkTagFallback: enabled,

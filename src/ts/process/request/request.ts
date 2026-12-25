@@ -55,6 +55,7 @@ import {
   type CompiledPluginModelPreset,
 } from 'src/ts/preset/runtime/compilePreset'
 import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from './presetStreamPump'
+import { isDeepSeek } from 'src/ts/preset/adapter/customPreset'
 import { openAiChatResponseDecoder } from 'src/ts/preset/adapter/openaiCompatible'
 import {
   formatAdapterReasoning,
@@ -65,7 +66,7 @@ import { buildEchoRequest } from 'src/ts/preset/runtime/echo'
 import { cancelOnOutputRepetition, normalizeOutputRepetitionLimit } from './repetitionDetector'
 import { requestRetryDelayMs } from './retryPolicy'
 import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from './modelPresetBinding'
-import { expandAdapterMessages, getPromptResponseId, toAdapterMessage, toolResponseText } from './modelPresetMessages'
+import { expandAdapterMessages, getPromptResponseId, toolResponseText } from './modelPresetMessages'
 import { pluginArgumentValues, pluginProviderName } from 'src/ts/preset/pluginModels'
 import { createLLMTransportFetch } from 'src/ts/network/llmTransport'
 import {
@@ -883,25 +884,14 @@ async function requestModelPreset(
   } catch (err) {
     return { type: 'fail', result: err instanceof Error ? err.message : String(err), model: preset.name }
   }
-  const includeDeepSeekThinkingInput = compiled.behavior.deepSeekThinkingInput
-  let messages = tools
-    ? await expandAdapterMessages(
-        arg.formated,
-        decodeToolCall,
-        supportsVision,
-        includeDeepSeekThinkingInput,
-        supportsAudioInput,
-        supportsVideoInput,
-      )
-    : arg.formated.map((m, index) =>
-        toAdapterMessage(
-          m,
-          supportsVision,
-          includeDeepSeekThinkingInput && index === arg.formated.length - 1,
-          supportsAudioInput,
-          supportsVideoInput,
-        ),
-      )
+  let messages = await expandAdapterMessages(
+    arg.formated,
+    tools ? decodeToolCall : undefined,
+    supportsVision,
+    tools && kind === 'openai-compatible' && isDeepSeek(preset) ? 'all' : compiled.behavior.reasoningInput,
+    supportsAudioInput,
+    supportsVideoInput,
+  )
   messages = restoreThoughtSignatures(messages, contexts)
   if (compiled.behavior.developerRole) {
     for (const message of messages) {

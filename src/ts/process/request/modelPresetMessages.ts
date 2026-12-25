@@ -13,21 +13,32 @@ export function getPromptResponseId(message: OpenAIChat): string | undefined {
 
 export async function expandAdapterMessages(
   formated: OpenAIChat[],
-  decode: DecodeToolCall,
+  decode: DecodeToolCall | undefined,
   includeImages = false,
-  includeReasoning = false,
+  includeReasoning: boolean | 'all' = false,
   includeAudio = false,
   includeVideo = false,
 ): Promise<AdapterChatMessage[]> {
   const out: AdapterChatMessage[] = []
   for (let index = 0; index < formated.length; index++) {
     const m = formated[index]
-    if (m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('<tool_call>')) {
-      out.push(...(await expandToolCallMessage(m, decode)))
+    if (decode && m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('<tool_call>')) {
+      const expanded = await expandToolCallMessage(m, decode)
+      if (includeReasoning === 'all' && expanded.length) {
+        const first = expanded[0]
+        Object.assign(first, toAdapterMessage({ ...m, content: first.content, cachePoint: false }, false, true))
+      }
+      out.push(...expanded)
       continue
     }
     out.push(
-      toAdapterMessage(m, includeImages, includeReasoning && index === formated.length - 1, includeAudio, includeVideo),
+      toAdapterMessage(
+        m,
+        includeImages,
+        includeReasoning === 'all' || (includeReasoning && index === formated.length - 1),
+        includeAudio,
+        includeVideo,
+      ),
     )
   }
   return out
