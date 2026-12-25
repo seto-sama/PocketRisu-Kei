@@ -725,6 +725,31 @@ if (await Risuai.requestPluginPermission('dbWrite')) {
 
 Use `setDatabase()` when also updating the plugin list; `setDatabaseLite()` ignores plugin-list changes.
 
+**Partial reads and writes:** characters carry their chats and modules carry their lorebooks. Filter fields on read and write single values with `patchDatabase()`:
+
+```javascript
+const db = await Risuai.getDatabase(['characters'], {
+  include: { characters: ['name', 'modules'] }, // or exclude: { characters: ['chats'] }
+});
+
+const index = 0;
+const character = db.characters[index];
+await Risuai.patchDatabase([
+  { op: 'test', path: ['characters', index, 'chaId'], value: character.chaId },
+  { op: 'test', path: ['characters', index, 'modules'], value: character.modules },
+  { op: 'replace', path: ['characters', index, 'modules'], value: [...(character.modules ?? []), moduleId] },
+]);
+```
+
+- `chaId` (characters) and `id` (modules) are always kept. Unknown options and database keys throw; field names are not checked.
+- A `path` is the chain of keys and array indexes on a `getDatabase()` result, starting with an allowed database key. `replace` creates a missing object field, but everything before it, and any array index, must exist.
+- `test` compares the current value and rejects the patch if it is different. Entries can move between your read and your patch, so test the entry's id and the value you are replacing.
+- If any operation fails, `patchDatabase()` throws and nothing is written. It returns `false` if the user declines `dbWrite`, or `db` for a patch with a `test`.
+- `plugins` cannot be written. A chat with `_placeholder: true` is not loaded: only its metadata, such as `name`, can be written. Use `getChatFromIndex()` and `setChatToIndex()` for its messages.
+- For plugins that also run on RisuAI, do not write the same place twice in one patch or write `pluginCustomStorage` as a whole. RisuAI rejects both.
+
+**Do not write filtered data back whole.** `setDatabase()` and `setDatabaseLite()` ignore the keys listed in `__partialKeys` of the returned object. That protection is lost if you copy filtered items into another object or pass a filtered character to `setCharacter()` or `setCharacterToIndex()`: the fields you did not read are deleted.
+
 **Allowed database keys:**
 - `characters`
 - `modules`
@@ -1160,7 +1185,7 @@ Some APIs require explicit user consent. Use `requestPluginPermission` to reques
 
 **Available permissions:** `'fetchLogs'`, `'db'`, `'dbWrite'`, `'mainDom'`, `'replacer'`, `'provider'`, `'sendChat'`, `'inlay'`
 
-`'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions. If the user allows it, the write that waited for the dialog still rejects without applying, so read the data again and retry.
+`'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `patchDatabase`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions. If the user allows it, the write that waited for the dialog still rejects without applying, so read the data again and retry.
 
 ### Fetch Logs
 

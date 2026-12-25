@@ -411,6 +411,34 @@ type DatabaseWriteSubset = Omit<DatabaseSubset, 'modules'> & {
   modules?: (Omit<RisuModule, 'id'> & { id?: string })[]
 }
 
+/**
+ * Field filters for getDatabase: database keys mapped to field names of each array item,
+ * or of the object itself for non-array values. If a key is in both lists, include wins.
+ */
+interface GetDatabaseOptions {
+  /** Return only these fields. `chaId` (characters) and `id` (modules) are always kept */
+  include?: Record<string, string[]>
+  /** Return every field except these */
+  exclude?: Record<string, string[]>
+}
+
+/** DatabaseSubset with field filters applied. Only `chaId` and `id` are certain to be present. */
+type FieldFilteredDatabaseSubset = {
+  modules?: ({ id: string } & Partial<RisuModule>)[]
+} & {
+  [K in Exclude<keyof DatabaseSubset, 'modules'>]?: DatabaseSubset[K] extends (infer Item)[] | undefined
+    ? Partial<Item>[]
+    : Partial<DatabaseSubset[K]>
+} & {
+  /** Keys the filter removed fields from. setDatabase and setDatabaseLite ignore these keys */
+  __partialKeys?: string[]
+}
+
+/** `path` is the chain of keys and array indexes on a getDatabase result: `['characters', 3, 'name']`. */
+type DatabasePatchOperation =
+  | { op: 'replace'; path: (string | number)[]; value: unknown }
+  | { op: 'test'; path: (string | number)[]; value?: unknown }
+
 // ============================================================================
 // Color Scheme & Text Theme Types
 // ============================================================================
@@ -1524,6 +1552,46 @@ interface RisuaiPluginAPI {
    * ```
    */
   getDatabase(includeOnly: string[] | 'all' = 'all'): Promise<DatabaseSubset | null>
+
+  /**
+   * Gets the database without heavy nested fields such as chats or lorebooks.
+   * Throws if the options or a filtered key are not recognized.
+   *
+   * Filtered keys hold partial data: change them with patchDatabase. setDatabase and
+   * setDatabaseLite ignore the keys listed in `__partialKeys`, but filtered items copied into
+   * another object, or passed to setCharacter, replace the full data.
+   *
+   * @example
+   * ```typescript
+   * const lite = await risuai.getDatabase(['characters'], {
+   *   include: { characters: ['name', 'modules'] }
+   * });
+   * ```
+   */
+  getDatabase(includeOnly: string[] | 'all', options: GetDatabaseOptions): Promise<FieldFilteredDatabaseSubset | null>
+
+  /**
+   * Writes single values without sending the rest of the database.
+   * - `replace` sets the value. Everything before the last step of the path must exist.
+   *   A missing object field is created; an array index must exist.
+   * - `test` rejects the patch if the current value is different. A missing last field
+   *   counts as `undefined`.
+   *
+   * Tests run against the database as it is before the patch. If anything fails, the call
+   * throws and nothing is written. `plugins` and the messages of an unloaded chat
+   * (`_placeholder: true`) cannot be written; use setChatToIndex for those chats.
+   * A write that waited for the `dbWrite` dialog rejects without applying; read the data again and retry.
+   * @returns true if applied, false if the user declines `dbWrite`, or `db` for a patch with a `test`
+   *
+   * @example
+   * ```typescript
+   * await risuai.patchDatabase([
+   *   { op: 'test', path: ['characters', 0, 'chaId'], value: character.chaId },
+   *   { op: 'replace', path: ['characters', 0, 'name'], value: 'New Name' }
+   * ]);
+   * ```
+   */
+  patchDatabase(operations: DatabasePatchOperation[]): Promise<boolean>
 
   /**
    * Sets the database (lightweight save)

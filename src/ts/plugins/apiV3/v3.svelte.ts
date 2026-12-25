@@ -1,6 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
-import { createPluginApis } from '../pluginApi.svelte'
+import { allowedDbKeys, createPluginApis, saveWrittenCharacters } from '../pluginApi.svelte'
+import { omitPartialKeys, parseDatabasePatch, parseFieldFilter } from '../databaseFieldAccess'
 import {
   pluginProviderRequestContextKey,
   pluginRuntime,
@@ -102,10 +103,10 @@ function debugPlugin(name: string, message: string) {
 }
 
 function prepareDatabaseWrite(db: Record<string, unknown>): Record<string, unknown> {
-  const prepared = { ...db }
+  const prepared = omitPartialKeys(db)
   for (const field of ['modules', 'personas']) {
-    if (!Object.hasOwn(db, field)) continue
-    const items = $state.snapshot(db[field])
+    if (!Object.hasOwn(prepared, field)) continue
+    const items = $state.snapshot(prepared[field])
     ensureUniqueEntityIds(items)
     prepared[field] = items
   }
@@ -679,8 +680,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
   }
   const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
   const withDbWrite =
-    <A extends unknown[]>(write: (...args: A) => unknown) =>
-    async (...args: A): Promise<void> => {
+    <A extends unknown[], R>(write: (...args: A) => R) =>
+    async (...args: A): Promise<Awaited<R> | undefined> => {
       const { granted, waited } = await getPermissionDecision('dbWrite')
       if (!granted) return
       // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
@@ -691,8 +692,9 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
             ' Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.',
         )
       }
-      await write(...args)
+      return await write(...args)
     }
+  const patchDatabase = withDbWrite(apis.patchDatabase)
   const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
   const fetchPluginNetwork = (url: string, options: FetchNativeArgs, legacyStringBody?: string) => {
     const token = getRpcAbortSignalMetadata(options.signal, providerRequestContextMetadataKey)
@@ -843,9 +845,16 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name })
     },
     saveAsset: apis.saveAsset,
-    getDatabase: async (includeOnly: string[] | 'all' = 'all') => {
+    getDatabase: async (includeOnly: string[] | 'all' = 'all', options?: unknown) => {
+      const filter = parseFieldFilter(options, allowedDbKeys)
       if (!(await getPermission('db'))) return null
-      return apis.getDatabaseSnapshot(includeOnly)
+      return apis.getDatabaseSnapshot(includeOnly, filter)
+    },
+    patchDatabase: async (operations: unknown) => {
+      const patch = parseDatabasePatch(operations, allowedDbKeys)
+      // A test lets the plugin probe a value without calling getDatabase.
+      if (patch.tests.length && !(await getPermission('db'))) return false
+      return (await patchDatabase(patch)) ?? false
     },
     installPlugin: handlePluginInstallViaPlugin,
     changeColorScheme,
@@ -905,6 +914,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       initializeChatSelection(char, true)
       logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
       DBState.db.characters[id] = char
+      saveWrittenCharacters([char])
     }),
     getChatFromIndex,
     parseRisuChat: async (
