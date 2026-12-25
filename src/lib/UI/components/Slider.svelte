@@ -15,6 +15,7 @@
     placeholder?: string
     className?: string
     format?: (value: number) => string
+    clampInput?: boolean
   }
   let {
     value = $bindable(),
@@ -28,13 +29,16 @@
     placeholder,
     className = '',
     format,
+    clampInput = false,
   }: Props = $props()
   const inputPlaceholder = $derived(placeholder ?? language.disabled ?? '—')
 
-  // The input can store values outside the thumb's range.
+  const clamp = (n: number) => Math.min(max, Math.max(min, n))
+
+  // Without clampInput, typed values may exceed the thumb's range.
   function getClampedValue() {
     const current = value
-    return typeof current === 'number' ? Math.min(max, Math.max(min, current)) : min
+    return typeof current === 'number' ? clamp(current) : min
   }
 
   // Coarsen drag steps on wide ranges to reduce updates. The input keeps the configured step.
@@ -87,7 +91,7 @@
     if (el.value === '') return
     const n = el.valueAsNumber
     if (Number.isNaN(n)) return // Preserve partial input such as "1." or "-".
-    value = n
+    value = clampInput ? clamp(n) : n
   }
 
   function normalizeField(el: HTMLInputElement) {

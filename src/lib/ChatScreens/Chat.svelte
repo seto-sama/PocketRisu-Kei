@@ -92,9 +92,7 @@
   const stickyChatToolbarVariant = $derived(getStickyChatToolbarVariant(DBState.db.theme))
   const generationInfoAlignsLeft = $derived(DBState.db.theme === '')
   const floatingToolbarBackground = $derived(
-    DBState.db.theme === 'waifu'
-      ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80`
-      : 'color-mix(in srgb, var(--risu-theme-lightbg) 72%, transparent)',
+    DBState.db.theme === 'waifu' ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80` : undefined,
   )
   let activeTranslationTasks = $state(0)
   let cancelTranslationRequest: (() => void) | null = $state(null)
@@ -820,8 +818,8 @@
 {#snippet floatingChatToolbar()}
   <div class="chat-toolbar-sticky-layer chat-toolbar-floating-layer" {@attach trackFloatingToolbar}>
     <div
-      class="chat-toolbar-floating-card chat-toolbar-row"
-      style:--chat-toolbar-floating-bg={floatingToolbarBackground}
+      class="chat-toolbar-floating-card chat-toolbar-row before:risu-glass-lightbg"
+      style:--risu-glass-bg={floatingToolbarBackground}
     >
       <div class="chat-message-actions chat-toolbar-actions">
         {@render iconButtons()}
@@ -1386,10 +1384,7 @@
     z-index: -1;
     border: 1px solid color-mix(in srgb, var(--risu-theme-lightborderc) 50%, transparent);
     border-radius: 0.5rem;
-    background: var(--chat-toolbar-floating-bg);
     box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--risu-theme-darkbg) 40%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(1.15);
-    backdrop-filter: blur(12px) saturate(1.15);
     pointer-events: none;
   }
 

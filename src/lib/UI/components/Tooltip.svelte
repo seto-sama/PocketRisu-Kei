@@ -106,7 +106,7 @@
       'tooltip-bubble risu-layer-overlay',
       hasArrow && 'tooltip-arrow',
       variant === 'solid' && 'tooltip-solid',
-      variant === 'glass' && 'tooltip-glass',
+      variant === 'glass' && 'risu-glass-darkbg',
       size === 'compact' && 'tooltip-compact',
     ),
   )
@@ -174,12 +174,6 @@
 
   :global(.tooltip-bubble.tooltip-compact) {
     border-radius: 0.25rem;
-  }
-
-  :global(.tooltip-bubble.tooltip-glass) {
-    background: color-mix(in srgb, var(--risu-theme-darkbg) 75%, transparent);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
   }
 
   :global(.tooltip-bubble.tooltip-arrow[data-side='right']) {

@@ -111,6 +111,12 @@
     }
   })
   $effect(() => {
+    if (!uiState.loaded) return
+    const { style } = document.documentElement
+    style.setProperty('--risu-glass-opacity', `${DBState.db.glassOpacity}%`)
+    style.setProperty('--risu-glass-blur', `${DBState.db.glassBlur}px`)
+  })
+  $effect(() => {
     if (!DynamicGUI.current || !uiState.settingsOpen) return
     uiState.sideBarClosing = false
     uiState.sideBarOpen = false

@@ -177,7 +177,6 @@ function applyAppearanceDefaults(data: Database) {
   data.waifuWidth ??= 100
   data.showFirstMessagePages ??= false
   data.classicMaxWidth ??= false
-  data.assetWidth ??= -1
   data.colorSchemeName ??= 'default'
   data.textAreaSize ??= 0
   data.sideBarSize ??= 0
@@ -190,7 +189,8 @@ function applyAppearanceDefaults(data: Database) {
   data.customQuotes ??= false
   data.customQuotesData ??= ['“', '”', '‘', '’']
   data.showSavingIcon ??= false
-  data.settingsCloseButtonSize ??= 24
+  data.glassOpacity ??= 75
+  data.glassBlur ??= 8
   data.hideAllImages ??= false
   data.preloadChatImages ??= true
   data.stickyChatToolbar ??= false
@@ -280,6 +280,7 @@ export function applyDatabaseDefaults(data: Database) {
   data.hidePublicStats ??= true
   data.banCharacterset ??= []
   data.returnCSSError ??= true
+  data.useRapidCBS ??= true
   data.seperateModelsForAxModels ??= false
   data.seperateModels ??= { memory: '', emotion: '', translate: '', otherAx: '' }
   data.authRefreshes ??= []

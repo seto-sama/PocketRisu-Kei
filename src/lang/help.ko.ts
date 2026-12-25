@@ -154,7 +154,8 @@ export const helpKo = {
   automaticCachePoint:
     '명시적으로 설정된 캐시 포인트가 없으면 최근 사용자 메시지 최대 3개에 캐시 포인트를 자동으로 지정합니다.',
   promptInfoInsideChatDesc: '채팅 메타데이터에 프롬프트 프리셋 이름과 활성화된 토글 정보를 저장합니다.',
-  settingsCloseButtonSize: '설정 창 닫기(X) 버튼 크기입니다.',
+  glassOpacity: '스크롤 버튼 및 이미지 정보 등 흐림 효과가 적용되는 UI의 배경색 불투명도입니다.',
+  glassBlur: '스크롤 버튼 및 이미지 정보 등 흐림 효과가 적용되는 UI의 효과 강도입니다.',
   commandPaletteBackground: '명령 팔레트 창 배경에 표시할 이미지입니다.',
   commandPaletteBackgroundOpacity: '배경 이미지 자체의 불투명도입니다.',
   commandPaletteBackgroundBlur: '배경 이미지에 적용되는 흐림 효과 강도입니다.',
@@ -205,7 +206,6 @@ export const helpKo = {
   enableBlockPartialEdit: '메시지 문단 위에 마우스를 올려서 해당 문단만 따로 편집할 수 있게 합니다.',
   showInputActionBar: '큰 입력창 하단에 복사·초기화·편집기 확대 버튼이 있는 도구 모음을 표시합니다.',
   enableDragPartialEdit: '메시지 텍스트를 드래그로 선택한 뒤 그 부분만 편집할 수 있게 합니다.',
-  botSettingAtStart: '캐릭터를 클릭했을 때 채팅 목록이 아닌 캐릭터 설정 페이지를 엽니다.',
   goCharacterOnImport: '캐릭터 카드를 가져온 직후 그 캐릭터로 자동 이동합니다.',
   localActivationInGlobalLorebook:
     '캐릭터 로어북 항목에 "이 채팅에서 항상 활성화" 옵션을 표시합니다. 활성화한 항목은 키워드와 관계없이 현재 채팅에서 항상 적용됩니다.',
@@ -245,9 +245,8 @@ export const helpKo = {
   unrecommendedNewGoogleTrans: '번역 요청 엔드포인트를 구글 번역 모바일 페이지로 변경하는 실험적 옵션입니다.',
   themePresets:
     '현재 "소리 및 디스플레이" 설정(레이아웃, 색상/폰트, 크기, 소리 토글 등)을 묶어 프리셋으로 저장하고 전환합니다. 아래 옵션을 수정하면 현재 프리셋에 자동 반영되며, 버튼을 누르면 프리셋 목록 창이 열려 추가·전환·이름 변경·삭제를 할 수 있습니다.',
-  theme: '전체 채팅 화면 레이아웃 테마입니다.',
-  waifuWidth: 'Waifulike 테마의 채팅 영역 너비입니다.',
-  standardChatWidth: 'PocketRisu Standard 테마에서 메시지 카드의 최대 가로폭입니다.',
+  theme: '미리 세팅된 전체 화면 레이아웃을 사용하거나, 직접 화면 구성을 설정할 수 있습니다.',
+  standardChatWidth: '채팅 메시지가 차지하는 영역의 가로폭입니다.',
   colorScheme: '화면을 표시할 때 사용하는 색 목록입니다.',
   darkMode: '기본 텍스트 색상 테마, 토스트 알림 배경, 메인 테마 색 버튼의 글자색 등을 어두운 테마에 맞게 변경합니다.',
   textColor: '채팅 내용을 표시할 때 사용하는 색 목록입니다.',
@@ -259,7 +258,6 @@ export const helpKo = {
   textAreaSize: '캐릭터·로어북·프롬프트 등 편집용 텍스트 박스의 높이입니다.',
   textAreaTextSize: '편집용 텍스트 박스 안의 글자 크기입니다.',
   sideBarSize: '사이드바의 너비입니다.',
-  assetWidth: '채팅 안 에셋 이미지의 최대 너비입니다.',
   animationDurationMultiplier:
     'UI 전환과 애니메이션의 재생 시간 배율입니다. 0을 입력하면 애니메이션 효과 없이 즉시 UI가 전환됩니다.',
   hideRecentChats: '캐릭터를 선택하지 않았을 때 사이드바에 표시되는 최근 대화 목록을 숨깁니다.',
@@ -268,13 +266,12 @@ export const helpKo = {
     '포켓리스 통계 서버 및 OpenRouter 요청에 포켓리스 식별자를 전송하고, 메인 화면에 포켓리스 사용자 통계를 표시합니다.',
   showRequestStatus:
     '생성 요청 중 우상단에 진행 상태(요청 중 / 사고 중 / 응답 중 / 멈춤), 사고·응답 토큰 수, 초당 토큰 속도를 알려주는 토스트를 표시합니다.',
-  customBackground: 'Waifulike 및 Mobile Chat 테마의 채팅 배경에 사용할 커스텀 이미지입니다.',
-  textScreenColor: 'Waifulike 및 Mobile Chat 테마의 메시지 텍스트 영역 배경색을 지정합니다.',
+  customBackground: '채팅 화면 배경에 사용할 이미지입니다.',
+  textScreenColor: '커스텀 배경 이미지 위에 덮을 배경색입니다.',
   textBorder: '글자 바깥쪽에 윤곽선을 그려 가독성을 높입니다.',
   showSavingIcon: '데이터를 저장하는 중일 때 화면 우측 상단에 저장 아이콘을 표시합니다.',
-  useAdditionalAssetsPreview: '캐릭터의 추가 에셋(이미지/비디오/오디오) 목록을 보여줄 때 미리보기를 표시합니다.',
   unformatQuotes:
-    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 색상 팔레트 쪽에서 지정할 수 있습니다.',
+    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 {{setting}}에서 지정할 수 있습니다.',
   blockquoteStyling: '따옴표로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   cornerBracketStyling: '낫표 등 일본식 문장 부호로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   customQuotes:
@@ -298,9 +295,9 @@ export const helpKo = {
   personaName: '현재 페르소나 이름. 채팅의 `{{user}}` 변수에 들어가며, 캐릭터가 사용자를 부르는 이름이 됩니다.',
   personaNote: '같은 이름의 여러 페르소나를 운용할 때 사용하는 구분용 식별자로, 프롬프트에 포함되지 않습니다.',
   personaDescription: '페르소나 정보. 사용자가 조작하는 캐릭터의 프로필을 입력하는 곳입니다.',
-  personaLargePortrait: 'Waifulike 등 일부 테마에서 페르소나 아이콘 대신 큰 초상화를 표시합니다.',
-  personaExport: '현재 페르소나를 png 확장자로 내보냅니다.',
-  personaDelete: '현재 페르소나를 삭제합니다. 페르소나는 캐릭터와 달리 휴지통으로 가지 않고 바로 삭제되니 주의하세요.',
+  personaLargePortrait: '페르소나 아이콘을 세로로 긴 비율로 표시합니다.',
+  personaExport: '페르소나를 png 확장자로 내보냅니다.',
+  personaDelete: '페르소나를 삭제합니다. 페르소나는 캐릭터와 달리 휴지통으로 가지 않고 바로 삭제되니 주의하세요.',
   novelaiToken:
     'NovelAI API에 사용하는 토큰입니다. 텍스트 생성, 이미지 생성 및 음성 합성에 동일한 토큰을 사용할 수 있습니다.',
   maxContextSize:

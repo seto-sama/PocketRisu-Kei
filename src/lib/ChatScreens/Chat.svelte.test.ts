@@ -164,7 +164,7 @@ import BackgroundDom from './BackgroundDom.svelte'
 import Chats from './Chats.svelte'
 import { DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
-import { displayOtherQuoteItems } from 'src/ts/setting/displaySettingsData.svelte'
+import { displayChatTextItems } from 'src/ts/setting/displaySettingsData.svelte'
 import { normalizeMessageMenuOrder } from 'src/ts/messageMenuOrder'
 import PopupMenuHost from '../UI/PopupMenuHost.svelte'
 import { setSettingValue } from 'src/ts/setting/utils'
@@ -399,7 +399,7 @@ describe('Chat and Chats', () => {
     }
     const { target, destroy } = mountChat(props)
     await waitForText(target, '«Dialogue.»')
-    const setting = displayOtherQuoteItems.find(item => item.id === 'display.leadingDoubleQuote')!
+    const setting = displayChatTextItems.find(item => item.id === 'display.leadingDoubleQuote')!
     setSettingValue(setting, '《', { db: DBState.db })
     await waitForText(target, '《Dialogue.»', '«Dialogue.»')
     await destroy()

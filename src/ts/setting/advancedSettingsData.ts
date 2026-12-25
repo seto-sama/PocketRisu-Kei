@@ -75,6 +75,14 @@ export const advancedDataDisplayItems: SettingItem[] = [
     bindKey: 'promptInfoInsideChat',
     helpKey: 'promptInfoInsideChatDesc',
   },
+  setting('check', 'useRapidCBS', {
+    id: 'adv.rapidCbs',
+    keywords: ['cbs', 'parser'],
+    onChange: async enabled => {
+      if (enabled) await loadRapidCBS()
+      invalidateDisplay()
+    },
+  }),
   setting('check', 'returnCSSError', { id: 'adv.cssErr', onChange: invalidateDisplay }),
 ]
 
@@ -105,12 +113,4 @@ export const advancedLaboratoryItems: SettingItem[] = [
     options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
   },
   setting('check', 'useServerDriveForFileImport', { id: 'adv.serverDriveFileImport' }),
-  setting('check', 'useRapidCBS', {
-    id: 'adv.rapidCbs',
-    keywords: ['cbs', 'parser'],
-    onChange: async enabled => {
-      if (enabled) await loadRapidCBS()
-      invalidateDisplay()
-    },
-  }),
 ]

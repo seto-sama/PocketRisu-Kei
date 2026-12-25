@@ -27,6 +27,7 @@ const memory = (hypaModel: Database['hypaModel']) => (db: Database) => Object.as
 
 it.each([
   ['display', DisplaySettings, 0],
+  ['display', DisplaySettings, 1],
   ['display', DisplaySettings, 2],
   ['display', DisplaySettings, 3],
   ['hotkey', HotkeySettings, 0],
@@ -71,6 +72,45 @@ it.each([
     await vi.waitFor(() => expect(missing()).toEqual([]))
   },
 )
+
+it('opens the setting linked from a description', async () => {
+  setDatabase({} as Database)
+  settingsMenu.display = 1
+  const target = createTarget()
+  target.classList.add('rs-setting-cont')
+  mountTest(DisplaySettings, { target })
+  flushSync()
+  const row = target.querySelector('[data-setting-id="display.unformatQuotes"]')!
+  expect(row.textContent).not.toContain('{{setting}}')
+  row.querySelector<HTMLButtonElement>('p button')!.click()
+  await vi.waitFor(() =>
+    expect(target.querySelector('[data-setting-id="display.textTheme"][data-setting-highlight]')).not.toBeNull(),
+  )
+})
+
+it('keeps typed opacity within its range but lets other sliders go past theirs', () => {
+  setDatabase({} as Database)
+  const target = createTarget()
+  mountTest(DisplaySettings, { target })
+  const type = (tab: number, id: string, text: string) => {
+    settingsMenu.display = tab
+    flushSync()
+    const input = target.querySelector<HTMLInputElement>(`[data-setting-id="${id}"] input`)!
+    input.dispatchEvent(new Event('focus'))
+    input.value = text
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    return input
+  }
+  const opacity = type(2, 'display.glassOpacity', '350')
+  expect(DBState.db.glassOpacity).toBe(100)
+  expect(opacity.value).toBe('350')
+  opacity.dispatchEvent(new Event('blur'))
+  expect(opacity.value).toBe('100')
+
+  type(1, 'display.zoomsize', '250')
+  expect(DBState.db.zoomsize).toBe(250)
+})
 
 it('leaves no setting row outside the map, where search cannot find it', () => {
   const pages = import.meta.glob<string>('./Pages/**/*.svelte', { query: '?raw', import: 'default', eager: true })

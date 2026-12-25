@@ -57,15 +57,20 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     },
     keywords: ['chat', 'width', 'pocketrisu', 'standard'],
   }),
-  setting('slider', 'waifuWidth', {
+  {
+    id: 'display.waifuWidth',
+    type: 'slider',
+    labelKey: 'standardChatWidth',
+    helpKey: 'standardChatWidth',
+    bindKey: 'waifuWidth',
     condition: ctx => ctx.db.theme === 'waifu',
     options: {
       min: 50,
       max: 200,
-      customText: value => `${value}%`,
+      clampInput: true,
     },
     keywords: ['waifu', 'width'],
-  }),
+  },
   {
     id: 'display.customBackground',
     type: 'custom',
@@ -203,7 +208,7 @@ const sizeStepItem = (key: 'textAreaTextSize' | 'sideBarSize', rest: Partial<Set
     ...rest,
   })
 
-export const displaySizeSettingsItems: SettingItem[] = [
+export const displayChatTextItems: SettingItem[] = [
   {
     id: 'display.zoomsize',
     type: 'slider',
@@ -218,95 +223,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
     keywords: ['line', 'height', 'spacing'],
   }),
   {
-    id: 'display.iconsize',
-    type: 'slider',
-    labelKey: 'iconSize',
-    helpKey: 'iconSize',
-    bindKey: 'iconsize',
-    options: { min: 50, max: 200 },
-    keywords: ['icon', 'size'],
-  },
-  setting('slider', 'textAreaSize', {
-    options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
-    keywords: ['textarea', 'input', 'size'],
-  }),
-  sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),
-  sizeStepItem('sideBarSize', { onChange: () => updateGuisize(), keywords: ['sidebar', 'size'] }),
-  setting('slider', 'assetWidth', {
-    onChange: invalidateDisplay,
-    options: {
-      min: -1,
-      max: 40,
-      step: 1,
-      customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
-    },
-    keywords: ['asset', 'width'],
-  }),
-  setting('slider', 'animationDurationMultiplier', {
-    setValue: (db, value) => {
-      db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
-    },
-    onChange: () => updateAnimationDurationMultiplier(),
-    options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
-    keywords: ['animation', 'speed'],
-  }),
-  setting('slider', 'settingsCloseButtonSize', {
-    options: { min: 16, max: 48, step: 1 },
-    keywords: ['settings', 'close', 'button', 'size'],
-  }),
-]
-
-export const displayOtherHomeItems: SettingItem[] = [
-  setting('check', 'showSavingIcon', { keywords: ['saving', 'icon'] }),
-  setting('check', 'showRequestStatus', { keywords: ['request', 'status', 'toast', 'token', 'thinking'] }),
-  setting('check', 'hideRecentChats', { keywords: ['recent', 'chats', 'conversation', 'list', 'hide'] }),
-  setting('check', 'hideRealm', { keywords: ['realm', 'hide'] }),
-  setting('check', 'hidePublicStats', {
-    options: { reverse: true },
-    onChange: hidden => {
-      void syncPublicStatsVisibility(!!hidden)
-    },
-    keywords: ['statistics', 'stats', 'privacy', 'network', 'send', 'openrouter'],
-  }),
-]
-
-const paletteSlider = (
-  key: Exclude<keyof CommandPaletteAppearance, 'background'>,
-  helpKey: SettingItem['helpKey'],
-  max: number,
-  unit: string,
-  condition?: SettingItem['condition'],
-): SettingItem => ({
-  id: `display.commandPalette.${key}`,
-  type: 'slider',
-  labelKey: `commandPalette.${key}`,
-  helpKey,
-  bindPath: `commandPalette.${key}`,
-  options: { min: 0, max, customText: value => `${value}${unit}` },
-  condition,
-})
-const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette.background
-export const commandPaletteItems: SettingItem[] = [
-  {
-    id: 'display.commandPalette.background',
-    type: 'custom',
-    labelKey: 'commandPalette.background',
-    helpKey: 'commandPaletteBackground',
-    component: CustomBackgroundToggle,
-    componentProps: {
-      read: () => DBState.db.commandPalette.background,
-      write: (path: string) => (DBState.db.commandPalette.background = path),
-    },
-  },
-  paletteSlider('backgroundOpacity', 'commandPaletteBackgroundOpacity', 100, '%', hasPaletteBackground),
-  paletteSlider('backgroundBlur', 'commandPaletteBackgroundBlur', 40, 'px', hasPaletteBackground),
-  paletteSlider('panelOpacity', 'commandPalettePanelOpacity', 100, '%'),
-  paletteSlider('backdropBlur', 'commandPaletteBackdropBlur', 60, 'px'),
-]
-
-const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
-export const displayOtherChatItems: SettingItem[] = [
-  {
     id: 'display.textBorder',
     type: 'custom',
     labelKey: 'textBorder',
@@ -319,48 +235,10 @@ export const displayOtherChatItems: SettingItem[] = [
     },
     keywords: ['text', 'outline', 'shadow', 'color'],
   },
-  {
-    id: 'display.hideAllImages',
-    type: 'check',
-    labelKey: 'hideAllImages',
-    helpKey: 'hideAllImagesDesc',
-    bindKey: 'hideAllImages',
-    onChange: invalidateDisplay,
-    keywords: ['images', 'hide'],
-  },
-  setting('check', 'useAdditionalAssetsPreview', {
-    condition: showChatImageSettings,
-    keywords: ['additional', 'assets', 'preview'],
-  }),
-  {
-    id: 'display.preloadChatImages',
-    type: 'check',
-    labelKey: 'preloadChatImages',
-    helpKey: 'preloadChatImagesDesc',
-    bindKey: 'preloadChatImages',
-    condition: showChatImageSettings,
-    keywords: ['images', 'preload', 'assets', 'inlays'],
-  },
-  {
-    id: 'display.assetMaxDifference',
-    type: 'slider',
-    labelKey: 'assetMaxDifference',
-    helpKey: 'assetMaxDifference',
-    getValue: db => (db.assetMaxDifference <= 0 ? -1000 : Math.min(db.assetMaxDifference, 8)),
-    setValue: (db, value: number) => {
-      db.assetMaxDifference = value === -1000 ? 0 : Math.min(Math.max(value, 1), 8)
-    },
-    onChange: invalidateDisplay,
-    options: { min: 1, max: 8, step: 1, disableable: true, defaultValue: 4 },
-    condition: showChatImageSettings,
-    keywords: ['asset', 'difference', 'matching'],
-  },
-]
-
-export const displayOtherQuoteItems: SettingItem[] = [
   setting('check', 'unformatQuotes', {
     onChange: invalidateDisplay,
     options: { reverse: true },
+    helpLink: { labelKey: 'textColorPalette', settingId: 'display.textTheme' },
     keywords: ['quotes', 'formatting', 'enable'],
   }),
   setting('check', 'blockquoteStyling', { onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] }),
@@ -387,6 +265,126 @@ export const displayOtherQuoteItems: SettingItem[] = [
     onChange: invalidateDisplay,
     keywords: ['quote', ...keywords],
   })),
+]
+
+export const displaySizeItems: SettingItem[] = [
+  setting('slider', 'textAreaSize', {
+    options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
+    keywords: ['textarea', 'input', 'size'],
+  }),
+  sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),
+  sizeStepItem('sideBarSize', { onChange: () => updateGuisize(), keywords: ['sidebar', 'size'] }),
+  setting('slider', 'animationDurationMultiplier', {
+    setValue: (db, value) => {
+      db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
+    },
+    onChange: () => updateAnimationDurationMultiplier(),
+    options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
+    keywords: ['animation', 'speed'],
+  }),
+]
+
+export const displayHomeItems: SettingItem[] = [
+  setting('check', 'showSavingIcon', { keywords: ['saving', 'icon'] }),
+  setting('check', 'showRequestStatus', { keywords: ['request', 'status', 'toast', 'token', 'thinking'] }),
+  setting('check', 'hideRecentChats', { keywords: ['recent', 'chats', 'conversation', 'list', 'hide'] }),
+  setting('check', 'hideRealm', { keywords: ['realm', 'hide'] }),
+  setting('check', 'hidePublicStats', {
+    options: { reverse: true },
+    onChange: hidden => {
+      void syncPublicStatsVisibility(!!hidden)
+    },
+    keywords: ['statistics', 'stats', 'privacy', 'network', 'send', 'openrouter'],
+  }),
+]
+
+const paletteSlider = (
+  key: Exclude<keyof CommandPaletteAppearance, 'background'>,
+  helpKey: SettingItem['helpKey'],
+  max: number,
+  condition?: SettingItem['condition'],
+): SettingItem => ({
+  id: `display.commandPalette.${key}`,
+  type: 'slider',
+  labelKey: `commandPalette.${key}`,
+  helpKey,
+  bindPath: `commandPalette.${key}`,
+  options: { min: 0, max, clampInput: true },
+  condition,
+})
+const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette.background
+export const commandPaletteItems: SettingItem[] = [
+  {
+    id: 'display.commandPalette.background',
+    type: 'custom',
+    labelKey: 'commandPalette.background',
+    helpKey: 'commandPaletteBackground',
+    component: CustomBackgroundToggle,
+    componentProps: {
+      read: () => DBState.db.commandPalette.background,
+      write: (path: string) => (DBState.db.commandPalette.background = path),
+    },
+  },
+  paletteSlider('backgroundOpacity', 'commandPaletteBackgroundOpacity', 100, hasPaletteBackground),
+  paletteSlider('backgroundBlur', 'commandPaletteBackgroundBlur', 40, hasPaletteBackground),
+  paletteSlider('panelOpacity', 'commandPalettePanelOpacity', 100),
+  paletteSlider('backdropBlur', 'commandPaletteBackdropBlur', 60),
+]
+
+const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
+export const displayChatImageItems: SettingItem[] = [
+  {
+    id: 'display.hideAllImages',
+    type: 'check',
+    labelKey: 'hideAllImages',
+    helpKey: 'hideAllImagesDesc',
+    bindKey: 'hideAllImages',
+    onChange: invalidateDisplay,
+    keywords: ['images', 'hide'],
+  },
+  {
+    id: 'display.preloadChatImages',
+    type: 'check',
+    labelKey: 'preloadChatImages',
+    helpKey: 'preloadChatImagesDesc',
+    bindKey: 'preloadChatImages',
+    condition: showChatImageSettings,
+    keywords: ['images', 'preload', 'assets', 'inlays'],
+  },
+  {
+    id: 'display.assetMaxDifference',
+    type: 'slider',
+    labelKey: 'assetMaxDifference',
+    helpKey: 'assetMaxDifference',
+    getValue: db => (db.assetMaxDifference <= 0 ? -1000 : Math.min(db.assetMaxDifference, 8)),
+    setValue: (db, value: number) => {
+      db.assetMaxDifference = value === -1000 ? 0 : Math.min(Math.max(value, 1), 8)
+    },
+    onChange: invalidateDisplay,
+    options: { min: 1, max: 8, step: 1, disableable: true, defaultValue: 4 },
+    condition: showChatImageSettings,
+    keywords: ['asset', 'difference', 'matching'],
+  },
+  {
+    id: 'display.iconsize',
+    type: 'slider',
+    labelKey: 'iconSize',
+    helpKey: 'iconSize',
+    bindKey: 'iconsize',
+    options: { min: 50, max: 200 },
+    keywords: ['icon', 'size'],
+  },
+]
+
+export const displayBlurItems: SettingItem[] = [
+  setting('slider', 'glassOpacity', {
+    options: { min: 0, max: 100, clampInput: true },
+    keywords: ['glass', 'opacity', 'transparent', 'toolbar', 'tooltip', '투명', '툴바', '툴팁'],
+  }),
+  setting('slider', 'glassBlur', {
+    options: { min: 0, max: 40, clampInput: true },
+    keywords: ['glass', 'blur', 'backdrop', 'toolbar', 'tooltip', '흐림', '툴바', '툴팁'],
+  }),
 ]
 
 export const notificationItems: SettingItem[] = [

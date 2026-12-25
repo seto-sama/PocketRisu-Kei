@@ -18,6 +18,9 @@
   let { items, target, hideFirstDivider = true, compact, control: pageControl }: Props = $props()
   const ctx = $derived({ db: DBState.db, target })
 
+  // Lazy because the search index imports components that import this one.
+  const openLinkedSetting = async (id: string) => (await import('src/ts/setting/searchIndex')).openSettingItem(id)
+
   const isStacked = (item: SettingItem | SettingMeta) =>
     'type' in item && (item.type === 'textarea' || item.type === 'radio' || item.options?.stacked)
 </script>
@@ -29,6 +32,10 @@
         title={getLabel(item)}
         description={item.helpKey && language.help[item.helpKey]}
         helpKey={item.helpKey}
+        settingLink={item.helpLink && {
+          label: getLabel(item.helpLink),
+          open: () => void openLinkedSetting(item.helpLink!.settingId),
+        }}
         settingId={item.id}
         stacked={isStacked(item)}
         {compact}

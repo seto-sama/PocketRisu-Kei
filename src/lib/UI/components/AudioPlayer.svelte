@@ -62,9 +62,7 @@
   })
 </script>
 
-<div
-  class="w-full max-w-lg rounded-lg border border-darkborderc/50 bg-darkbg/50 p-2.5 text-maintext shadow-lg backdrop-blur-sm"
->
+<div class="w-full max-w-lg rounded-lg border border-darkborderc/50 risu-glass-darkbg p-2.5 text-maintext shadow-lg">
   <audio
     class="hidden"
     bind:this={audioElement}

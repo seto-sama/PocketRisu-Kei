@@ -17,6 +17,7 @@ export const accessibilityEditingItems: SettingItem[] = [
   setting('check', 'showInputActionBar', {
     keywords: ['input', 'action', 'bar', 'toolbar', 'copy', 'reset', 'expand', 'editor'],
   }),
+  setting('check', 'keiClipboard', { keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'] }),
 ]
 
 export const accessibilityScrollItems: SettingItem[] = [
@@ -91,11 +92,12 @@ export const accessibilityMenuBarItems: SettingItem[] = [
   }),
 ]
 
-export const accessibilityOtherItems: SettingItem[] = [
-  setting('check', 'botSettingAtStart', { keywords: ['bot', 'setting', 'start', 'open'] }),
+export const accessibilityBehaviorItems: SettingItem[] = [
   setting('check', 'goCharacterOnImport', { keywords: ['character', 'import', 'navigate'] }),
   setting('check', 'createFolderOnBranch', { keywords: ['create', 'folder', 'branch'] }),
-  setting('check', 'keiClipboard', { keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'] }),
+]
+
+export const accessibilityBrowserItems: SettingItem[] = [
   setting('check', 'keepSessionAlive', { keywords: ['session', 'alive', 'sound', 'browser', 'background'] }),
   setting('check', 'disableMobileBackNavigation', {
     keywords: ['mobile', 'browser', 'back', 'navigation', 'history', 'disable'],

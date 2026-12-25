@@ -2,7 +2,6 @@ import { language } from 'src/lang'
 import { DBState } from '../stores.svelte'
 import { INLAY_VIEWER_ID_ATTRIBUTE } from '../util/inlayTokens'
 import { hiddenImageDataUri, hiddenImageIcon, isSpacerImage } from './hideImages'
-import { escapeHtml } from '../util/html'
 
 export type ImageNoticeKind = 'hidden' | 'missingInlay' | 'missingImage'
 export const HIDE_ALL_IMAGES_LINK_ATTRIBUTE = 'data-risu-hide-all-images-link'
@@ -14,7 +13,7 @@ function escapeNoticeText(text: string): string {
   return text.replace(/[^\p{L}\p{N} ]/gu, char => `&#${char.codePointAt(0)};`)
 }
 
-export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''): string {
+export function imageNoticeHtml(kind: ImageNoticeKind, detail = ''): string {
   let message: string
   if (kind === 'hidden') {
     const [before = '', after = ''] = language.hideAllImagesNotice.split('{{setting}}')
@@ -26,9 +25,8 @@ export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''):
   }
   if (detail.length > IMAGE_NOTICE_DETAIL_MAX) detail = detail.slice(0, IMAGE_NOTICE_DETAIL_MAX) + '\u2026'
   const detailHtml = detail ? `<span class="x-risu-risu-image-notice-detail">${escapeNoticeText(detail)}</span>` : ''
-  const styleAttribute = style ? ` style="${escapeHtml(style)}"` : ''
   return (
-    `<span class="x-risu-risu-image-notice" ${IMAGE_NOTICE_ATTRIBUTE}="${kind}"${styleAttribute}>` +
+    `<span class="x-risu-risu-image-notice" ${IMAGE_NOTICE_ATTRIBUTE}="${kind}">` +
     '<span class="x-risu-risu-image-notice-body">' +
     `<svg class="x-risu-risu-image-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${hiddenImageIcon}</svg>` +
     `<span class="x-risu-risu-image-notice-caption"><span class="x-risu-risu-image-notice-text">${message}</span>${detailHtml}</span>` +

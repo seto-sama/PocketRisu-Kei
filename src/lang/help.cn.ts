@@ -79,7 +79,6 @@ export const helpCn = {
   automaticCachePoint: '如果没有明确设置缓存点，则自动为最近最多 3 条用户消息指定缓存点。',
   promptInfoInsideChatDesc:
     '启用后，这会将提示预设信息存储在聊天元数据中。存储的数据包括预设名称、活动切换和提示文本。这可能会略微增加处理时间和存储使用量。',
-  settingsCloseButtonSize: '调整设置窗口右上角关闭(X)按钮的大小。默认值为24。',
   hideAllImagesDesc: '隐藏机器人图标、机器人图片资源和RisuRealm封面图片。',
   embedding:
     "嵌入模型用于多个功能中的相似度搜索：\n\n- **长期记忆**: HypaV3 (启用 HypaMemory 时)\n- **附加文本**: 基于上下文匹配角色附加信息\n- **动态资产**: 当未找到精确匹配时查找相似的资产名称\n- **情感图片**: 当情感方式设置为 'embedding' 时\n- **触发脚本**: 触发脚本中的相似度条件\n- **文件附件**: 在 PDF/TXT/XML 附件中搜索",
@@ -88,8 +87,7 @@ export const helpCn = {
   font: '以所选字体显示界面。',
   customFont: '将字体文件放入 public/assets/fonts 文件夹，即可在所有设备上使用该字体显示界面。',
   hideRealm: '让主页的 RisuRealm 新角色区以折叠状态启动，以加快初始加载。',
-  useAdditionalAssetsPreview: '显示角色额外资源（图片/视频/音频）列表时，同时显示预览。',
-  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在颜色主题中设置。',
+  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在{{setting}}中设置。',
   blockquoteStyling: '将引号括起来的内容以带样式的设计渲染。',
   cornerBracketStyling: '将用直角引号等日式标点括起来的内容以带样式的设计渲染。',
   customQuotes: '将引号替换为其他字符。适用于强制使用日语、韩语引号等特定字符。',

@@ -81,7 +81,8 @@ export const helpZhHant = {
   automaticCachePoint: '如果沒有明確設定快取點，則自動為最近最多 3 則使用者訊息指定快取點。',
   promptInfoInsideChatDesc:
     '啟用後會將提示詞預設集資訊存入對話中繼資料，包括預設集名稱、啟用中的開關與提示詞文字。可能略微增加處理時間與儲存空間用量',
-  settingsCloseButtonSize: '調整設定視窗右上角關閉（X）按鈕大小。預設為 24',
+  glassOpacity: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的背景不透明度。',
+  glassBlur: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的模糊程度。',
   commandPaletteBackground: '顯示在命令面板與 Keiboard 視窗背景的圖片。',
   commandPaletteBackgroundOpacity: '背景圖片的不透明度。數值越低，圖片越淡。',
   commandPaletteBackgroundBlur: '背景圖片本身的模糊程度。',
@@ -131,8 +132,7 @@ export const helpZhHant = {
   font: '以所選字型顯示介面。',
   customFont: '將字型檔案放入 public/assets/fonts 資料夾，即可在所有裝置上使用該字型顯示介面。',
   hideRealm: '讓首頁的 RisuRealm 新角色區以摺疊狀態啟動，以加快初始載入。',
-  useAdditionalAssetsPreview: '顯示角色額外資源（圖片/影片/音訊）清單時，同時顯示預覽。',
-  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在色彩主題中設定。',
+  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在{{setting}}中設定。',
   blockquoteStyling: '將引號括住的內容以帶樣式的設計呈現。',
   cornerBracketStyling: '將以直角引號等日式標點括住的內容以帶樣式的設計呈現。',
   customQuotes: '將引號替換為其他字元。適合用來強制使用日文、韓文引號等特定字元。',
@@ -207,7 +207,6 @@ export const helpZhHant = {
   enableBlockPartialEdit: '滑鼠移到訊息中的段落／區塊上時，顯示各區塊的編輯控制項',
   showInputActionBar: '在多行文字欄位底部顯示工具列，提供複製、重設與展開至編輯器等按鈕',
   enableDragPartialEdit: '允許只編輯在訊息中拖曳選取的文字',
-  botSettingAtStart: '每次啟動應用程式時自動開啟「Bot 設定」頁面',
   goCharacterOnImport: '匯入角色卡後自動切換至該角色',
   localActivationInGlobalLorebook:
     '在角色 Lorebook 條目顯示「在此對話中一律啟用」選項。開啟後，即使關鍵字不符，條目也會在此對話持續啟用。',
@@ -242,8 +241,7 @@ export const helpZhHant = {
   themePresets:
     '將目前的「顯示與音訊」設定（版面、顏色／字型、大小、音效開關等）儲存為預設集並快速切換。目前使用中的預設集會自動同步下方設定的變更；點選後可開啟預設集清單，進行新增、切換、重新命名或刪除',
   theme: '整體對話版面主題',
-  waifuWidth: 'Waifulike 主題的對話區域寬度。',
-  standardChatWidth: 'PocketRisu Standard 主題的對話卡片最大寬度。',
+  standardChatWidth: '對話訊息所占區域的寬度。',
   colorScheme: 'Risu UI 全域使用的配色',
   darkMode:
     '自訂調色盤使用深色背景時請開啟，淺色背景時請關閉。使用預設或高對比文字色彩時，開啟會讓對話本文呈淺色，關閉則呈深色。浮動通知背景與色票邊框也會改變。主色按鈕文字在開啟時使用白色色調，關閉時使用黑色色調。調色盤與自訂文字色彩不受影響。',
@@ -254,7 +252,6 @@ export const helpZhHant = {
   textAreaSize: '角色、Lorebook、提示詞等編輯用文字框的高度級距。不影響對話輸入框',
   textAreaTextSize: '上述編輯用文字框中的文字大小級距。不影響對話輸入框',
   sideBarSize: '側邊欄寬度級距',
-  assetWidth: '對話內資源圖片的最大寬度',
   animationDurationMultiplier:
     '介面轉場與動畫的時長倍率。0 表示立即完成，1 使用預設時長，2 為兩倍時長。不影響載入指示器與角色粒子效果。',
   hideRecentChats: '未選取角色時，隱藏側邊欄中的最近對話清單',
@@ -263,7 +260,7 @@ export const helpZhHant = {
   showRequestStatus:
     '發出模型預設集與圖片生成請求時，顯示浮動通知，列出即時階段（連線、思考、回應或停滯）、思考與回應的 Token 數及每秒 Token 數。資料僅保留在記憶體中。關閉後完全停止顯示。',
   customBackground: 'Waifulike 和 Mobile Chat 主題使用的自訂對話背景。',
-  textScreenColor: '設定 Waifulike 和 Mobile Chat 主題的訊息文字區背景色。',
+  textScreenColor: '覆蓋在自訂背景圖片上的背景色。',
   textBorder: '將文字外框繪製在字形填色後方，讓外框留在字形外側，方便在背景圖片上閱讀。',
   showSavingIcon: '資料儲存期間顯示小型儲存中指示圖示。頻繁儲存的頁面特別實用',
   UiLanguage: '以所選語言顯示介面。',
