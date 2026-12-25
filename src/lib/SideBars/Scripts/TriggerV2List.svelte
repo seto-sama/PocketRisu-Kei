@@ -19,7 +19,7 @@
   import Sortable, { type Options, type SortableEvent } from 'sortablejs'
   import { selectFileByDom, sleep, sortableOptions } from 'src/ts/util'
   import { getAnimationDuration } from 'src/ts/gui/animation'
-  import { removeWithUndo } from 'src/ts/listUndo'
+  import { editListsWithUndo } from 'src/ts/listUndo'
   import { escapeHtml } from 'src/ts/util/html'
   import TriggerV2EffectData from './TriggerV2EffectData.svelte'
   import SortableList from '../../UI/components/SortableList.svelte'
@@ -119,7 +119,7 @@
   const removeTriggerAt = (index: number) => {
     const trigger = value?.[index]
     if (!trigger || index === 0) return
-    void removeWithUndo(
+    void editListsWithUndo(
       [value],
       () => {
         openedTriggers.delete(trigger)
@@ -205,7 +205,7 @@
   const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
     const effect = value[triggerIndex]?.effect[effectIndex]
     if (!effect) return
-    void removeWithUndo(
+    void editListsWithUndo(
       [value],
       () => {
         value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)

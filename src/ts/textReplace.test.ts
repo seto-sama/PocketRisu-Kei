@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRangeFinder, excerptRanges, replaceRanges } from './textReplace'
+import { createRangeFinder, createReplacer, excerptRanges, replaceRanges } from './textReplace'
 
 function replace(text: string, find: string, replacement: string, options = {}) {
   const ranges = createRangeFinder({ find, caseSensitive: true, protectMarkup: true, ...options })(text)
@@ -38,4 +38,22 @@ it('elides the text between distant matches in an excerpt', () => {
   const parts = excerptRanges(text, ranges, 3)
   expect(parts.filter(part => part.match).map(part => part.text)).toEqual(['X', 'X', 'X'])
   expect(parts.map(part => part.text).join('')).toMatch(/^… a+Xb+Xc+… c+Xd+…$/)
+})
+
+describe('createReplacer', () => {
+  const options = { caseSensitive: false, regex: false }
+
+  it('replaces literally and tells a text without matches apart', () => {
+    const replacer = createReplacer({ ...options, find: 'a.', replacement: '$&' })
+    expect(replacer('A.b a.')).toBe('$&b $&')
+    expect(replacer('ab')).toBeNull()
+    expect(createReplacer({ ...options, find: 'a', replacement: 'b', caseSensitive: true })('A')).toBeNull()
+  })
+
+  it('expands groups in regular expressions and rejects invalid ones', () => {
+    const regex = { ...options, regex: true }
+    expect(createReplacer({ ...regex, find: '^(\\w+)_(\\w+)$', replacement: '$2_$1' })('cat_happy')).toBe('happy_cat')
+    expect(createReplacer({ ...regex, find: '^', replacement: 'cat_' })('happy')).toBe('cat_happy')
+    expect(() => createReplacer({ ...regex, find: '(', replacement: '' })).toThrow()
+  })
 })

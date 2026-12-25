@@ -856,6 +856,8 @@ export const languageEnglish = {
   triggerDeleted: 'Trigger deleted',
   triggerEffectDeleted: 'Trigger effect deleted',
   assetDeleted: 'Asset deleted',
+  renameAssets: 'Rename assets',
+  assetsRenamed: (count: number) => (count === 1 ? '1 asset renamed' : `${count} assets renamed`),
   rerollMessageDeleted: 'Regenerated message deleted',
   messageEdited: 'Message saved',
   deletionUndoUnavailable: 'The original character or chat is no longer available.',

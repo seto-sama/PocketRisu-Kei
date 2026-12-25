@@ -30,8 +30,10 @@ function markupRanges(text: string): TextRange[] {
   return ranges
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 export function createRangeFinder({ find, caseSensitive, protectMarkup }: FindOptions) {
-  const pattern = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'gu' : 'giu')
+  const pattern = new RegExp(escapeRegExp(find), caseSensitive ? 'gu' : 'giu')
   return (text: string): TextRange[] => {
     if (!find) return []
     const ranges: TextRange[] = []
@@ -61,6 +63,22 @@ export function replaceRanges(text: string, ranges: TextRange[], replacement: st
     copiedUntil = end
   }
   return result + text.slice(copiedUntil)
+}
+
+interface ReplacerOptions {
+  find: string
+  replacement: string
+  caseSensitive: boolean
+  regex: boolean
+}
+
+/** Returns null for a text without matches. Throws when the regular expression is invalid. */
+export function createReplacer({ find, replacement, caseSensitive, regex }: ReplacerOptions) {
+  const pattern = new RegExp(regex ? find : escapeRegExp(find), caseSensitive ? 'gu' : 'giu')
+  return (text: string): string | null => {
+    if (text.search(pattern) < 0) return null
+    return regex ? text.replace(pattern, replacement) : text.replace(pattern, () => replacement)
+  }
 }
 
 const contextLength = 40

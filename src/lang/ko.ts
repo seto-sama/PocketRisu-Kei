@@ -853,6 +853,8 @@ export const languageKorean = {
   triggerDeleted: '트리거 삭제됨',
   triggerEffectDeleted: '트리거 효과 삭제됨',
   assetDeleted: '에셋 삭제됨',
+  renameAssets: '이름 일괄 변경',
+  assetsRenamed: (count: number) => `에셋 ${count}개 이름 변경됨`,
   rerollMessageDeleted: '스와이프 삭제됨',
   messageEdited: '메시지 저장됨',
   deletionUndoUnavailable: '원래 캐릭터나 채팅방을 찾을 수 없어요.',

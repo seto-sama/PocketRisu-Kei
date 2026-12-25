@@ -13,7 +13,7 @@ vi.mock('./alert.svelte', () => ({ alertConfirm: mocks.confirm, notifySuccess: v
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 
-import { removeWithUndo } from './listUndo'
+import { editListsWithUndo } from './listUndo'
 import { clearUndoHistory, undoLastAction } from './undo'
 
 beforeEach(() => {
@@ -21,7 +21,7 @@ beforeEach(() => {
   mocks.confirm.mockReset()
 })
 
-describe('removeWithUndo', () => {
+describe('editListsWithUndo', () => {
   it('restores into the owning character after the selection moved on', async () => {
     const db = {
       modules: [],
@@ -32,7 +32,7 @@ describe('removeWithUndo', () => {
     }
     mocks.db = db
     const greetings = db.characters[0].alternateGreetings
-    await removeWithUndo([greetings], () => greetings.splice(0, 1), 'removed', 'confirm?')
+    await editListsWithUndo([greetings], () => greetings.splice(0, 1), 'removed', 'confirm?')
     db.characters.reverse()
     expect(await undoLastAction()).toBe(true)
     expect(db.characters[1].alternateGreetings).toEqual(['one', 'two'])
@@ -52,7 +52,7 @@ describe('removeWithUndo', () => {
       ],
     }
     mocks.db = db
-    await removeWithUndo(
+    await editListsWithUndo(
       [db.presetRegex],
       () => {
         db.presetRegex = db.presetRegex.slice(0, 1)
@@ -84,7 +84,7 @@ describe('removeWithUndo', () => {
     }
     mocks.db = db
     const lore = db.characters[0].globalLore
-    await removeWithUndo([lore], () => lore.splice(0, 1), 'removed', 'confirm?')
+    await editListsWithUndo([lore], () => lore.splice(0, 1), 'removed', 'confirm?')
     lore[0].key = 'edited'
     expect(await undoLastAction()).toBe(true)
     expect(db.characters[0].globalLore).toEqual([
