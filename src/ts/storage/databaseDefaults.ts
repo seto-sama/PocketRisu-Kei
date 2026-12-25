@@ -188,6 +188,8 @@ function applyAppearanceDefaults(data: Database) {
   data.customQuotes ??= false
   data.customQuotesData ??= ['“', '”', '‘', '’']
   data.showSavingIcon ??= false
+  data.glassOpacity ??= 75
+  data.glassBlur ??= 8
   data.hideAllImages ??= false
   data.preloadChatImages ??= true
   data.stickyChatToolbar ??= false

@@ -33,6 +33,7 @@
       {step}
       fixed={options.fixed}
       format={options.customText}
+      clampInput={options.clampInput}
       inputWidth="w-16"
       bind:value={
         () => (typeof localValue === 'number' ? round(localValue * multiplier) : min),

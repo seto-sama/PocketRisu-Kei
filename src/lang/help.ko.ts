@@ -154,6 +154,10 @@ export const helpKo = {
   automaticCachePoint:
     '명시적으로 설정된 캐시 포인트가 없으면 최근 사용자 메시지 최대 3개에 캐시 포인트를 자동으로 지정합니다.',
   promptInfoInsideChatDesc: '채팅 메타데이터에 프롬프트 프리셋 이름과 활성화된 토글 정보를 저장합니다.',
+  glassOpacity:
+    '고정된 메시지 툴바, 스크롤 버튼, 오디오 플레이어, 이미지 정보, 캐릭터 이름 툴팁의 배경 불투명도입니다. Waifulike 테마의 툴바는 채팅 패널의 불투명도를 따릅니다.',
+  glassBlur:
+    '고정된 메시지 툴바, 스크롤 버튼, 오디오 플레이어, 이미지 정보, 캐릭터 이름 툴팁의 뒤쪽을 흐리게 하는 정도입니다. 배경 불투명도가 100%이면 보이지 않습니다.',
   commandPaletteBackground: '명령 팔레트 창 배경에 표시할 이미지입니다.',
   commandPaletteBackgroundOpacity: '배경 이미지 자체의 불투명도입니다.',
   commandPaletteBackgroundBlur: '배경 이미지에 적용되는 흐림 효과 강도입니다.',

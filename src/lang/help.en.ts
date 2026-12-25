@@ -197,6 +197,8 @@ export const helpEn = {
     'When no cache point is explicitly configured, automatically adds cache points to up to the 3 most recent user messages.',
   promptInfoInsideChatDesc:
     'When enabled, this stores prompt preset information in the chat metadata. The stored data includes the preset name, active toggles, and the prompt text. This may slightly increase processing time and storage usage.',
+  glassOpacity: 'Background opacity of blurred elements, such as the scroll buttons and image details.',
+  glassBlur: 'Blur strength of blurred elements, such as the scroll buttons and image details.',
   commandPaletteBackground: 'Image shown behind the contents of the command palette and Keiboard windows.',
   commandPaletteBackgroundOpacity: 'Opacity of the background image. Lower values make the image fainter.',
   commandPaletteBackgroundBlur: 'How strongly the background image itself is blurred.',

@@ -20,6 +20,7 @@ import {
 import { backupActions, backupScheduleItems } from './backupSettingsData'
 import { lastBackupSettings } from '../drive/backupSettings'
 import {
+  displayBlurItems,
   displayChatImageItems,
   displayChatTextItems,
   displayHomeItems,
@@ -262,6 +263,7 @@ export const settingsPages = {
         sections: [
           { title: () => language.sectionHomeList, items: displayHomeItems },
           { title: () => language.sizeAndSpeed, items: displaySizeItems },
+          { title: () => language.sectionBlur, items: displayBlurItems },
         ],
       },
       {

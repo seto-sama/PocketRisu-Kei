@@ -62,7 +62,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     options: {
       min: 50,
       max: 200,
-      customText: value => `${value}%`,
+      clampInput: true,
     },
     keywords: ['waifu', 'width'],
   }),
@@ -297,7 +297,6 @@ const paletteSlider = (
   key: Exclude<keyof CommandPaletteAppearance, 'background'>,
   helpKey: SettingItem['helpKey'],
   max: number,
-  unit: string,
   condition?: SettingItem['condition'],
 ): SettingItem => ({
   id: `display.commandPalette.${key}`,
@@ -305,7 +304,7 @@ const paletteSlider = (
   labelKey: `commandPalette.${key}`,
   helpKey,
   bindPath: `commandPalette.${key}`,
-  options: { min: 0, max, customText: value => `${value}${unit}` },
+  options: { min: 0, max, clampInput: true },
   condition,
 })
 const hasPaletteBackground = ({ db }: SettingContext) => !!db.commandPalette.background
@@ -321,10 +320,10 @@ export const commandPaletteItems: SettingItem[] = [
       write: (path: string) => (DBState.db.commandPalette.background = path),
     },
   },
-  paletteSlider('backgroundOpacity', 'commandPaletteBackgroundOpacity', 100, '%', hasPaletteBackground),
-  paletteSlider('backgroundBlur', 'commandPaletteBackgroundBlur', 40, 'px', hasPaletteBackground),
-  paletteSlider('panelOpacity', 'commandPalettePanelOpacity', 100, '%'),
-  paletteSlider('backdropBlur', 'commandPaletteBackdropBlur', 60, 'px'),
+  paletteSlider('backgroundOpacity', 'commandPaletteBackgroundOpacity', 100, hasPaletteBackground),
+  paletteSlider('backgroundBlur', 'commandPaletteBackgroundBlur', 40, hasPaletteBackground),
+  paletteSlider('panelOpacity', 'commandPalettePanelOpacity', 100),
+  paletteSlider('backdropBlur', 'commandPaletteBackdropBlur', 60),
 ]
 
 const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
@@ -370,6 +369,17 @@ export const displayChatImageItems: SettingItem[] = [
     options: { min: 50, max: 200 },
     keywords: ['icon', 'size'],
   },
+]
+
+export const displayBlurItems: SettingItem[] = [
+  setting('slider', 'glassOpacity', {
+    options: { min: 0, max: 100, clampInput: true },
+    keywords: ['glass', 'opacity', 'transparent', 'toolbar', 'tooltip', '투명', '툴바', '툴팁'],
+  }),
+  setting('slider', 'glassBlur', {
+    options: { min: 0, max: 40, clampInput: true },
+    keywords: ['glass', 'blur', 'backdrop', 'toolbar', 'tooltip', '흐림', '툴바', '툴팁'],
+  }),
 ]
 
 export const notificationItems: SettingItem[] = [

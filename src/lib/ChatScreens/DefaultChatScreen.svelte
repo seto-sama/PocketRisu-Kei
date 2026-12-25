@@ -895,7 +895,7 @@
   {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
     <Portal>
       <div
-        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg bg-lightbg/70 backdrop-blur-sm border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
+        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
         class:opacity-0={!showScrollNav}
         class:pointer-events-none={!showScrollNav}
       >

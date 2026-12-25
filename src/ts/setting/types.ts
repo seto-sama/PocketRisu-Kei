@@ -29,7 +29,8 @@ export interface SettingOptions {
   step?: number
   fixed?: number // Decimal places for slider
   disableable?: boolean // Allow -1000 to disable (slider/number)
-  customText?: (value: number) => string
+  customText?: (value: number) => string // Replaces the slider's number input
+  clampInput?: boolean
   multiple?: number // Multiplier for display value
   selectOptions?: SelectOption[]
   // Functions are for translated text, which must not be read at module load.

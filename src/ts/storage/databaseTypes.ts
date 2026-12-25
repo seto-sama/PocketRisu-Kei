@@ -281,6 +281,8 @@ export interface Database {
   showInputActionBar?: boolean
   chatLoadInitialPages: number
   chatLoadAdditionalPages: number
+  glassOpacity: number
+  glassBlur: number
   promptDiffPrefs: PromptDiffPrefs
   hideAllImages?: boolean
   preloadChatImages?: boolean

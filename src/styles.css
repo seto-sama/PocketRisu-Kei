@@ -145,6 +145,8 @@
 
 :root {
   --risu-control-width: min(12rem, 40vw);
+  --risu-glass-opacity: 75%;
+  --risu-glass-blur: 8px;
 }
 
 @utility risu-layer-sticky {
@@ -243,6 +245,12 @@
 
 @utility risu-list-action-scroll-root {
   --list-action-bar-footer-offset: -1.5rem;
+}
+
+@utility risu-glass-* {
+  background-color: var(--risu-glass-bg, color-mix(in srgb, --value(--color-*) var(--risu-glass-opacity), transparent));
+  -webkit-backdrop-filter: blur(var(--risu-glass-blur));
+  backdrop-filter: blur(var(--risu-glass-blur));
 }
 
 @utility risu-surface-dark {

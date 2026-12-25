@@ -81,6 +81,8 @@ export const helpZhHant = {
   automaticCachePoint: '如果沒有明確設定快取點，則自動為最近最多 3 則使用者訊息指定快取點。',
   promptInfoInsideChatDesc:
     '啟用後會將提示詞預設集資訊存入對話中繼資料，包括預設集名稱、啟用中的開關與提示詞文字。可能略微增加處理時間與儲存空間用量',
+  glassOpacity: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的背景不透明度。',
+  glassBlur: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的模糊程度。',
   commandPaletteBackground: '顯示在命令面板與 Keiboard 視窗背景的圖片。',
   commandPaletteBackgroundOpacity: '背景圖片的不透明度。數值越低，圖片越淡。',
   commandPaletteBackgroundBlur: '背景圖片本身的模糊程度。',
