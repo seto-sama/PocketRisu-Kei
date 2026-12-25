@@ -96,7 +96,8 @@
         : `calc(${composerTop}px - 100% - 0.5rem)`}
   >
     <header
-      class="flex h-11 shrink-0 items-center gap-2 border-b border-darkborderc bg-darkbutton px-2 text-sm font-semibold"
+      class="flex h-11 shrink-0 items-center gap-2 border-darkborderc bg-darkbutton px-2 text-sm font-semibold"
+      class:border-b={expanded}
     >
       {#if page && expanded}
         <IconButton
