@@ -2,9 +2,6 @@
   "src/lib/ChatScreens/BackgroundDom.svelte": {
     "svelte/no-at-html-tags": {
       "count": 2
-    },
-    "svelte/require-each-key": {
-      "count": 1
     }
   },
   "src/lib/ChatScreens/ChatBody.svelte": {
