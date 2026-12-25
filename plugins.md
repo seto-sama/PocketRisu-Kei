@@ -508,7 +508,7 @@ await observer.observe(body, {
 });
 ```
 
-Note: `getAddedNodes()`/`getRemovedNodes()` contain HTML element nodes only; text nodes and SVG elements are excluded.
+Note: `getAddedNodes()`/`getRemovedNodes()` contain HTML element nodes only; text nodes and SVG elements are excluded. For `characterData` changes, `getTarget()` returns the parent element of the text node.
 
 ### SafeClassArray
 

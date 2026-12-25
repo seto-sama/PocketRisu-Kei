@@ -423,9 +423,9 @@ class SafeMutationRecord {
   #target: SafeElement
   #addedNodes: SafeClassArray<SafeElement>
   #removedNodes: SafeClassArray<SafeElement>
-  constructor(mutation: MutationRecord, pluginName: string) {
+  constructor(mutation: MutationRecord, target: Element, pluginName: string) {
     this.#type = mutation.type
-    this.#target = new SafeElement(mutation.target as HTMLElement, pluginName)
+    this.#target = new SafeElement(target as HTMLElement, pluginName)
     this.#addedNodes = safeElements(mutation.addedNodes, pluginName)
     this.#removedNodes = safeElements(mutation.removedNodes, pluginName)
   }
@@ -449,7 +449,12 @@ class SafeMutationObserver {
   readonly __classType = 'REMOTE_REQUIRED' as const
   constructor(callback: SafeMutationCallback, pluginName: string) {
     this.#observer = new MutationObserver(mutations => {
-      callback(new SafeClassArray(mutations.map(mutation => new SafeMutationRecord(mutation, pluginName))))
+      const records = mutations.flatMap(mutation => {
+        // Text changes target a text node, which SafeElement cannot wrap.
+        const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement
+        return target ? [new SafeMutationRecord(mutation, target, pluginName)] : []
+      })
+      callback(new SafeClassArray(records))
     })
   }
   observe(element: SafeElement, options: MutationObserverInit) {
