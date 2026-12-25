@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 import { tick } from 'svelte'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { language } from 'src/lang'
 import { alertState } from 'src/ts/alert.svelte'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
-import { assistantState, openCharacter, resetConversation, type Turn } from 'src/ts/assistant/assistantClient.svelte'
+import {
+  assistantState,
+  MAX_QUESTION_CHARS,
+  openCharacter,
+  resetConversation,
+  type Turn,
+} from 'src/ts/assistant/assistantClient.svelte'
 import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
@@ -15,6 +21,7 @@ import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
 import * as memory from 'src/ts/process/memory/hypav3'
+import { installFilePickerContextMenu, serverDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
 import HypaV3Modal from '../Others/HypaV3Modal.svelte'
 import AssistantDialog from './AssistantDialog.svelte'
 
@@ -31,7 +38,10 @@ vi.mock('src/ts/storage/client', () => ({
   },
 }))
 
+vi.mock('src/ts/assistant/assetImage', () => ({ encodeImage: vi.fn(), dataUrl: () => 'data:sample' }))
+
 beforeEach(async () => {
+  assistantState.error = ''
   DBState.db = { characters: [createBlankChar()] } as typeof DBState.db
   selectCharacter(0)
   await openCharacter(DBState.db.characters[0].chaId)
@@ -233,6 +243,23 @@ async function openWithDraft() {
   return target
 }
 
+it('attaches files from Server Drive on right-click', async () => {
+  onTestFinished(installFilePickerContextMenu())
+  const target = await openDialog()
+  const pick = (...files: [content: string, name: string][]) => {
+    button(language.assistant.attach).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const type = 'application/octet-stream'
+    serverDriveFileRequest.current.finish(files.map(([content, name]) => new File([content], name, { type })))
+  }
+  pick(['sample', 'note.txt'], ['\0', 'picture.png'])
+  await expect.poll(() => target.querySelector('img')?.src).toBe('data:sample')
+  expect(target.textContent).toContain('note.txt')
+  // Fits alone, but not with the text already attached.
+  pick(['a'.repeat(MAX_QUESTION_CHARS - 1), 'long.txt'])
+  await expect.poll(() => assistantState.error).toBe(language.assistant.questionTooLong(MAX_QUESTION_CHARS))
+  expect(target.textContent).not.toContain('long.txt')
+})
+
 it('keeps the API draft and conversation separate when switching to ChatGPT and signing out', async () => {
   const target = await openWithDraft()
   await choose(language.settings)
@@ -250,6 +277,7 @@ it('keeps the API draft and conversation separate when switching to ChatGPT and 
 
 it('clears the chat and draft only after confirmation and lets users resume the session', async () => {
   const target = await openWithDraft()
+  assistantState.session.title = 'past title'
   await choose(language.assistant.newSession)
   alertState.confirmations.at(-1).complete(false)
   await tick()
@@ -260,9 +288,7 @@ it('clears the chat and draft only after confirmation and lets users resume the 
   await expect.poll(() => target.textContent).not.toContain('sample')
   expect(target.querySelector('textarea')?.value).toBe('')
   await choose(language.assistant.previousSessions)
-  const past = [...target.querySelectorAll('button')].find(el =>
-    el.textContent.includes(language.assistant.sessionTurns(0)),
-  )!
+  const past = [...target.querySelectorAll('button')].find(el => el.textContent.includes('past title'))!
   past.click()
   await tick()
   expect(button(language.menu)).toBeTruthy()

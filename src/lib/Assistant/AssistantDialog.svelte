@@ -33,6 +33,7 @@
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
+  import { selectFileByDom } from 'src/ts/util'
   import Alert from '../UI/components/Alert.svelte'
   import Button from '../UI/components/Button.svelte'
   import ChoiceGroup from '../UI/components/ChoiceGroup.svelte'
@@ -43,6 +44,7 @@
   import SelectOption from '../UI/components/SelectOption.svelte'
   import AssistantImage from './AssistantImage.svelte'
   import AssistantProposal from './AssistantProposal.svelte'
+  import AssistantUsage from './AssistantUsage.svelte'
   import AssistantWindow from './AssistantWindow.svelte'
   import {
     assistantState,
@@ -164,7 +166,7 @@
       alertRequestData({ genInfo: generationInfo, idx: start, initialTab: requestDiagnosticsTabs[action] })
     }
   }
-  const canSend = $derived(ready && !assistantState.loading && !assistantState.streaming && !!draft.question.trim())
+  const canSend = $derived(ready && !busy && !!draft.question.trim())
 
   $effect(() => {
     if (overlayState.assistantOpen) void refreshStatus()
@@ -224,17 +226,24 @@
     },
   })
 
-  let fileInput = $state<HTMLInputElement>()
+  function exceedsQuestionLimit({ question, attachments }: typeof draft, added = '') {
+    const size = attachments.reduce((total, file) => total + (file.text?.length ?? 0), question.length)
+    if (size + added.length <= MAX_QUESTION_CHARS) return false
+    assistantState.error = language.assistant.questionTooLong(MAX_QUESTION_CHARS)
+    return true
+  }
+
   async function attach(files: Iterable<File>) {
-    const target = attachments
+    const target = draft
     for (const file of files) {
-      if (target !== attachments) return
-      if (attachments.length >= MAX_ATTACHMENTS) {
-        assistantState.error = language.assistant.attachmentLimit(MAX_ATTACHMENTS)
-        return
-      }
       try {
-        target.push(await readAttachment(file))
+        const attachment = await readAttachment(file)
+        if (target !== draft) return
+        if (target.attachments.length >= MAX_ATTACHMENTS) {
+          assistantState.error = language.assistant.attachmentLimit(MAX_ATTACHMENTS)
+          return
+        }
+        if (!exceedsQuestionLimit(target, attachment.text)) target.attachments.push(attachment)
       } catch (error) {
         assistantState.error = error instanceof Error ? error.message : String(error)
       }
@@ -263,12 +272,7 @@
   }
 
   async function send() {
-    if (!canSend) return
-    const size = draft.question.length + attachments.reduce((total, file) => total + (file.text?.length ?? 0), 0)
-    if (size > MAX_QUESTION_CHARS) {
-      assistantState.error = language.assistant.questionTooLong(MAX_QUESTION_CHARS)
-      return
-    }
+    if (!canSend || exceedsQuestionLimit(draft)) return
     const { question, attachments: files } = draft
     drafts[assistantState.provider] = emptyDraft()
     await sendTurn(question, modelId, files)
@@ -287,6 +291,9 @@
   {modelName}
   onNewSession={assistantState.turns.length ? newSession : undefined}
 >
+  {#snippet usage()}
+    {#if assistantState.usage.length}<AssistantUsage usage={assistantState.usage} />{/if}
+  {/snippet}
   {#snippet settings()}
     <div class="flex flex-col gap-2">
       <h3 class="font-medium">
@@ -408,7 +415,7 @@
         >
           <span class="line-clamp-2 break-keep break-words text-maintext">{past.title}</span>
           <span class="text-xs text-subtext">
-            {formatTimestamp(past.savedAt)} · {language.assistant.sessionTurns(past.questions)}
+            {formatTimestamp(past.savedAt)}
           </span>
         </button>
         <IconButton
@@ -585,19 +592,10 @@
               icon={PaperclipIcon}
               title={language.assistant.attach}
               disabled={attachments.length >= MAX_ATTACHMENTS}
-              onclick={() => fileInput?.click()}
+              data-file-picker
+              onclick={async () => attach(await selectFileByDom(['*'], 'multiple'))}
             />
           </div>
-          <input
-            bind:this={fileInput}
-            type="file"
-            multiple
-            class="hidden"
-            onchange={event => {
-              void attach(event.currentTarget.files ?? [])
-              event.currentTarget.value = ''
-            }}
-          />
           <textarea
             bind:this={input}
             bind:value={draft.question}

@@ -13,6 +13,7 @@
     fullscreen,
     modelName,
     onNewSession,
+    usage,
     settings,
     history,
     children,
@@ -21,6 +22,7 @@
     fullscreen: boolean
     modelName: string
     onNewSession?: () => void
+    usage?: Snippet
     settings: Snippet
     history: Snippet<[() => void]>
     children: Snippet<[() => void]>
@@ -96,7 +98,8 @@
         : `calc(${composerTop}px - 100% - 0.5rem)`}
   >
     <header
-      class="flex h-11 shrink-0 items-center gap-2 border-b border-darkborderc bg-darkbutton px-2 text-sm font-semibold"
+      class="flex h-11 shrink-0 items-center gap-2 border-darkborderc bg-darkbutton px-2 text-sm font-semibold"
+      class:border-b={expanded}
     >
       {#if page && expanded}
         <IconButton
@@ -141,6 +144,7 @@
           {language.assistant.move}
         </Tooltip>
       {/if}
+      {@render usage?.()}
       {#if !page && expanded}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>

@@ -10,7 +10,6 @@ export type SessionInfo = {
   provider: AssistantProvider
   open: boolean
   title: string
-  questions: number
   savedAt: number
   // The saved version this copy continues from; 0 before the first save.
   revision: number
@@ -37,7 +36,6 @@ export const newSession = (provider: AssistantProvider, characterId: string): Se
   provider,
   open: true,
   title: '',
-  questions: 0,
   revision: 0,
   turns: [],
   mask: null,
@@ -49,16 +47,16 @@ export const newSession = (provider: AssistantProvider, characterId: string): Se
 })
 
 export const infoOf = (session: Session): SessionInfo => {
-  const { id, characterId, provider, open, title, questions, revision } = session
-  return { id, characterId, provider, open, title, questions, revision, savedAt: Date.now() }
+  const { id, characterId, provider, open, title, revision } = session
+  return { id, characterId, provider, open, title, revision, savedAt: Date.now() }
 }
 
 export const isSettled = (session: Session) => !session.running && session.sent === session.stored
 
 // Proposal callbacks are dropped by JSON and cannot be restored.
-function serialize({ characterId, provider, open, title, questions, turns, mask, masker }: Session) {
+function serialize({ characterId, provider, open, title, turns, mask, masker }: Session) {
   const kept = turns.slice(-STORED_TURNS)
-  return JSON.stringify({ characterId, provider, open, title, questions, turns: kept, mask: masker?.export() ?? mask })
+  return JSON.stringify({ characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask })
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -109,8 +107,8 @@ export const listSessions = (characterId: string): Promise<SessionInfo[]> =>
 export function loadSession(id: string): Promise<Session> {
   return enqueue(async () => {
     const saved = await (await request('/' + id)).json()
-    const { characterId, provider, open, title, questions, revision, turns, mask } = saved
-    const session = { ...newSession(provider, characterId), id, open, title, questions, revision, turns, mask }
+    const { characterId, provider, open, title, revision, turns, mask } = saved
+    const session = { ...newSession(provider, characterId), id, open, title, revision, turns, mask }
     for (const turn of session.turns as Turn[]) {
       for (const change of turn.proposals ?? []) if (change.status === 'pending') change.status = 'stale'
       for (const image of turn.images ?? []) if (image.status === 'generating') image.status = 'failed'

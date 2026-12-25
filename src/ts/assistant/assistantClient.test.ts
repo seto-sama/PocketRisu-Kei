@@ -1,6 +1,6 @@
 import { requestModelPresetData } from '../process/request/request'
 import type { Chat, Database } from '../storage/database.svelte'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   assistantState,
   sendTurn,
@@ -201,6 +201,23 @@ it('continues a tool call with masked data and restores the answer only on the d
   expect(inspection.output).not.toMatch(/synthetic|secret/)
   expect(assistantState.turns.at(-1)).toMatchObject({ reads: ['profile'], shown: description })
   await echoMaskedReply()
+})
+
+it('updates the usage after each reply and clears it when the lookup fails', async () => {
+  assistantState.status = { connected: true, planUsage: true, email: null, pendingLogin: null }
+  onTestFinished(() => {
+    assistantState.status = null
+    assistantState.usage = []
+  })
+  const usage = [{ remaining: 62, minutes: 300, resetsAt: 0 }]
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' })).mockResolvedValueOnce(Response.json(usage))
+  await sendTurn('question', 'model')
+  await expect.poll(() => assistantState.usage).toEqual(usage)
+  chat
+    .mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
+    .mockResolvedValueOnce(Response.json({}, { status: 502 }))
+  await sendTurn('question', 'model')
+  await expect.poll(() => assistantState.usage).toEqual([])
 })
 
 it('offers local message actions without returning text, IDs or summaries to Codex', async () => {
@@ -655,7 +672,7 @@ it('saves each session on its own, only when it changed, and reopens the latest 
     { open: true, revision: 1 },
     { title: 'second', open: true, revision: 1 },
   ])
-  expect(assistantState.history).toMatchObject({ codex: [{ title: 'first', questions: 1 }], api: [] })
+  expect(assistantState.history).toMatchObject({ codex: [{ title: 'first' }], api: [] })
 })
 
 it('keeps a session whose saves failed and stores it when the character is opened again', async () => {

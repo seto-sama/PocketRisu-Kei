@@ -9,7 +9,7 @@ export const helpEn = {
   translationDialogClearAfterConfirm:
     'Clears the translation input after the translated content has been appended to the message input.',
   assistantProvider:
-    '- In **ChatGPT mode**, the assistant can see character, persona and preset names. The app masks prompt text and character descriptions. The assistant cannot read chat messages or summaries.\n- In **API mode**, the assistant receives all requested text without masking.\n\nBoth modes send anything you type, paste or attach without masking. Check for private information before sending.',
+    '- In **ChatGPT mode**, the assistant can see character, persona and preset names. The app masks prompt text and character descriptions. The assistant cannot read chat messages or summaries.\n- In **API mode**, the assistant receives all requested text without masking. Character, module and preset files (charx, risum, risup) can only be attached in this mode.\n\nBoth modes send anything you type, paste or attach without masking. Check for private information before sending.',
   translationDialog:
     'Translates the entered text. After translation, select Confirm to append the result to the chat input.',
   banCharacterset: 'Automatically regenerates the response if it contains any character from a selected character set.',

@@ -60,23 +60,9 @@ export async function encodeModuleLegacy(
     apb.append(lenbuf)
   }
   const writeByte = (byte: number) => apb.append(Uint8Array.of(byte))
-  module = structuredClone(module)
-  const assets = module.assets ?? []
-  module.assets = assets.map(asset => {
-    return [asset[0], '', asset[2]] as [string, string, string]
-  })
-  const mainbuf = await encodeRPack(
-    utf8ToBytes(
-      JSON.stringify(
-        {
-          module: module,
-          type: 'risuModule',
-        },
-        null,
-        2,
-      ),
-    ),
-  )
+  const assets = structuredClone(module.assets ?? [])
+  const content = { ...module, assets: assets.map(([name, , ext]) => [name, '', ext]) }
+  const mainbuf = await encodeRPack(utf8ToBytes(JSON.stringify({ module: content, type: 'risuModule' }, null, 2)))
   writeByte(111)
   writeByte(0)
   writeLength(mainbuf.length)
@@ -99,9 +85,14 @@ export async function encodeModuleLegacy(
 }
 
 export async function exportModuleLegacy(module: RisuModule) {
-  const fileName = `${module.name}.risum`
-  const encoded = await encodeModuleLegacy(module, showExportAssetProgress)
-  await exportPresetFile(fileName, encoded)
+  await exportPresetFile(`${module.name}.risum`, await encodeModuleLegacy(module, showExportAssetProgress))
+}
+
+export async function decodeModule(buf: Uint8Array): Promise<{ module: RisuModule; end: number } | null> {
+  if (buf[0] !== 111 || buf[1] !== 0) return null
+  const end = 6 + new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(2, true)
+  const { type, module } = JSON.parse(bytesToUtf8(await decodeRPack(buf.subarray(6, end))))
+  return type === 'risuModule' ? { module, end } : null
 }
 
 // prepare runs before any asset is saved, so a declined import leaves no orphan assets.
@@ -109,7 +100,12 @@ export async function readModule(
   buf: Uint8Array,
   prepare: (module: RisuModule) => Promise<RisuModule | null> = async module => module,
 ): Promise<RisuModule | null> {
-  let pos = 0
+  const decoded = await decodeModule(buf)
+  if (!decoded) {
+    alertError(language.errors.noData)
+    return null
+  }
+  let pos = decoded.end
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
   const readLength = () => {
     const len = view.getUint32(pos, true)
@@ -122,25 +118,7 @@ export async function readModule(
     pos += len
     return data
   }
-  if (readByte() !== 111) {
-    console.error('Invalid magic number')
-    alertError(language.errors.noData)
-    return null
-  }
-  if (readByte() !== 0) {
-    console.error('Invalid version')
-    alertError(language.errors.noData)
-    return null
-  }
-  const mainLen = readLength()
-  const mainData = readData(mainLen)
-  const main: { type: 'risuModule'; module: RisuModule } = JSON.parse(bytesToUtf8(await decodeRPack(mainData)))
-  if (main.type !== 'risuModule') {
-    console.error('Invalid module type')
-    alertError(language.errors.noData)
-    return null
-  }
-  const module = await prepare(main.module)
+  const module = await prepare(decoded.module)
   if (!module) return null
   const maxConcurrentAssetSaves = 10
   const retryDelayMs = 5000
@@ -150,7 +128,6 @@ export async function readModule(
 
   type AssetTask = { index: number; data: Uint8Array }
   const runAssetTasks = async (tasks: AssetTask[]) => {
-    if (tasks.length === 0) return []
     const inFlight = new Set<Promise<void>>()
     const failed: AssetTask[] = []
     const runTask = (task: AssetTask) => {
@@ -179,28 +156,17 @@ export async function readModule(
     return failed
   }
   const tasks: AssetTask[] = []
-  let i = 0
-  while (true) {
-    const mark = readByte()
-    if (mark === 0) break
+  for (let mark = readByte(); mark !== 0; mark = readByte()) {
     if (mark !== 1) {
       alertError(language.errors.noData)
       return null
     }
-    const len = readLength()
-    const data = readData(len)
-    tasks.push({
-      index: i,
-      data,
-    })
-    i++
+    tasks.push({ index: tasks.length, data: readData(readLength()) })
   }
   try {
     let failed = await runAssetTasks(tasks)
-    let retryCount = 0
-    while (failed.length > 0 && retryCount < maxRetries) {
+    for (let retry = 0; failed.length > 0 && retry < maxRetries; retry++) {
       await sleep(retryDelayMs)
-      retryCount += 1
       failed = await runAssetTasks(failed)
     }
     if (failed.length > 0) throw new Error(`Failed to save ${failed.length} assets`)
@@ -250,52 +216,22 @@ export function getModules(character = getCurrentCharacter(), chat = getCurrentC
 }
 
 export function getModuleLorebooks(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let lorebooks: loreBook[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.lorebook) lorebooks = lorebooks.concat(module.lorebook)
-  }
-  return lorebooks
+  return getModules(character, chat).flatMap(module => module.lorebook ?? [])
 }
 
 export function getModuleAssets(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let assets: [string, string, string][] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.assets) assets = assets.concat(module.assets)
-  }
-  return assets
+  return getModules(character, chat).flatMap(module => module.assets ?? [])
 }
 
-export function getModuleTriggers(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let triggers: triggerscript[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.trigger) {
-      // Runtime attribution must not leak into exported module data.
-      triggers = triggers.concat(
-        module.trigger.map(trigger => ({
-          ...trigger,
-          lowLevelAccess: module.lowLevelAccess,
-          moduleId: module.id,
-        })),
-      )
-    }
-  }
-  return triggers
+// Runtime attribution must not leak into exported module data.
+export function getModuleTriggers(character?: character, chat?: Chat): triggerscript[] {
+  return getModules(character, chat).flatMap(({ id: moduleId, lowLevelAccess, trigger }) =>
+    (trigger ?? []).map(item => ({ ...item, lowLevelAccess, moduleId })),
+  )
 }
 
 export function getModuleRegexScripts(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let customscripts: customscript[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.regex) customscripts = customscripts.concat(module.regex)
-  }
-  return customscripts
+  return getModules(character, chat).flatMap(module => module.regex ?? [])
 }
 
 export function getModuleMcps(character?: character, chat?: Chat) {
@@ -303,14 +239,9 @@ export function getModuleMcps(character?: character, chat?: Chat) {
 }
 
 export function moduleUpdate() {
-  const m = getModules()
-  let moduleHideIcon = false
-  let backgroundEmbedding = ''
-  m.forEach(module => {
-    if (!module) return
-    if (module.hideIcon) moduleHideIcon = true
-    if (module.backgroundEmbedding) backgroundEmbedding += '\n' + module.backgroundEmbedding + '\n'
-  })
-  uiState.moduleBackgroundEmbedding = backgroundEmbedding
-  uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || moduleHideIcon
+  const modules = getModules()
+  uiState.moduleBackgroundEmbedding = modules
+    .map(({ backgroundEmbedding }) => (backgroundEmbedding ? `\n${backgroundEmbedding}\n` : ''))
+    .join('')
+  uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || modules.some(module => module.hideIcon)
 }

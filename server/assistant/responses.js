@@ -61,6 +61,23 @@ export async function listModels(auth, { fetchImpl = globalThis.fetch } = {}) {
     .filter(model => typeof model.id === 'string' && model.id.trim())
 }
 
+// OpenAI rejects tokens from the ChatGPT sign-in here and offers no other way to read the remaining usage.
+export async function getUsage(auth, { fetchImpl = globalThis.fetch } = {}) {
+  const { legacy } = await auth.requestAuth()
+  if (!legacy) return []
+  const response = await authorizedFetch(auth, fetchImpl, '../wham/usage', {
+    method: 'GET',
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!response.ok) throw await upstreamError(response)
+  const { rate_limit: limit } = await response.json()
+  return [limit?.primary_window, limit?.secondary_window].filter(Boolean).map(window => ({
+    remaining: Math.max(0, 100 - window.used_percent),
+    minutes: Math.round(window.limit_window_seconds / 60),
+    resetsAt: window.reset_at * 1000,
+  }))
+}
+
 async function* sseEvents(body) {
   const decoder = new TextDecoder()
   let buffer = ''

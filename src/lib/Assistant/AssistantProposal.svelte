@@ -41,9 +41,6 @@
     <p class="border-y border-darkborderc px-2 py-1 text-xs text-subtext">{language.assistant.translation}</p>
     <AssistantDiff before={change.translation.before} after={change.translation.after} />
   {/if}
-  {#if change.target.includes('.module.') || change.target.startsWith('modules.')}
-    <p class="border-t border-darkborderc px-2 py-1 text-xs text-warning">{language.assistant.shared}</p>
-  {/if}
   {#if change.status === 'stale' || change.error}
     <p class="border-t border-darkborderc px-2 py-1 text-xs text-warning">
       {change.error ? language.assistant.revertFailed : language.assistant.stale}

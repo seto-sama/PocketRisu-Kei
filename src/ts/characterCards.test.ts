@@ -151,7 +151,6 @@ vi.mock('./routing', () => ({
   SettingsRoute: {},
 }))
 vi.mock('./process/zip', () => ({ zip: {} }))
-vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
 vi.mock('./download', async importOriginal => ({
   ...(await importOriginal<typeof import('./download')>()),
   downloadFile: mocks.downloadFile,

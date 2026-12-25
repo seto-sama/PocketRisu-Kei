@@ -719,7 +719,7 @@ export const languageEnglish = {
   presets: 'Presets',
   themePresets: 'Theme Presets',
   imageGeneration: 'Image Generation',
-  imageGenerationRemainingQuota: 'Remaining quota',
+  remainingQuota: 'Remaining quota',
   imageGenerationQuotaHelp:
     'This is the remaining allowance for the usage limit introduced in NAI V5. The allowance replenishes a little every minute.',
   imageGenerationQuotaRemainingTime: 'Time until fully recharged (estimated)',
@@ -1817,6 +1817,7 @@ export const languageEnglish = {
     noPlanUsage: 'ChatGPT plan usage was not granted. Sign in again with Codex.',
     signOut: 'Sign out',
     codexModel: 'ChatGPT model',
+    usageReset: (when: string) => `resets ${when}`,
     translation: 'Translation',
     apiModel: 'API model',
     modelList: 'Model list',
@@ -1824,7 +1825,6 @@ export const languageEnglish = {
     noModels: (model: string) => `No models listed. Enter a model ID or try the default ${model}.`,
     retryModels: 'Reload models',
     settings: 'Theseus settings',
-    shared: 'Editing a shared module may affect other cards.',
     applied: 'Applied',
     rejected: 'Cancelled',
     stale: 'The target changed or is unavailable. Request a new proposal.',
@@ -1847,8 +1847,11 @@ export const languageEnglish = {
     saveFailed: 'The conversation could not be saved.',
     summary: 'Earlier conversation, summarized',
     attach: 'Attach files',
-    attachmentBinary: (name: string) => `${name}: only text files and images can be attached.`,
-    attachmentTooLong: (name: string) => `${name}: files over 200,000 characters cannot be attached.`,
+    attachmentBinary: (name: string) =>
+      `${name}: only text, image, character (charx), module (risum) and preset (risup) files can be attached.`,
+    attachmentApiOnly: (name: string) =>
+      `${name}: character, module and preset files can only be attached in API mode.`,
+    attachmentUnreadable: (name: string) => `${name}: could not read the file.`,
     attachmentLimit: (count: number) => `Up to ${count} attachments at a time.`,
     removeAttachment: 'Remove attachment',
     questionTooLong: (count: number) =>
@@ -1857,7 +1860,6 @@ export const languageEnglish = {
     confirmNewSession: 'Move the current conversation to previous sessions and start a new one?',
     previousSessions: 'Previous sessions',
     noPreviousSessions: 'No previous sessions for this character.',
-    sessionTurns: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'}`,
     deleteSession: 'Delete session',
     confirmDeleteSession: irreversible(deleteConfirm('this session')),
     questionPlaceholder: 'Type a question or paste code (sent as written)',

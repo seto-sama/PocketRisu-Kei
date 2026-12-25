@@ -109,11 +109,11 @@
       data-risu-help
       class="flex min-h-5 w-42 items-center gap-1.5 text-xs font-normal text-subtext cursor-help"
     >
-      <span class="shrink-0">{language.imageGenerationRemainingQuota}</span>
+      <span class="shrink-0">{language.remainingQuota}</span>
       <div
         class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full border border-darkborderc bg-transparent"
         role="meter"
-        aria-label={language.imageGenerationRemainingQuota}
+        aria-label={language.remainingQuota}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={fill}
