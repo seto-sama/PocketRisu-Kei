@@ -11,7 +11,7 @@ export const tokenizerList = [
   ['tik', 'Tiktoken'],
   ['claude', 'Claude'],
   ['llama3', 'Llama3'],
-  ['gemma', 'Gemma 3'],
+  ['gemma', 'Gemma 4'],
   ['deepseek', 'DeepSeek'],
 ] as const
 
