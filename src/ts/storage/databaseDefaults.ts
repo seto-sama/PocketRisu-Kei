@@ -279,6 +279,7 @@ export function applyDatabaseDefaults(data: Database) {
   data.hidePublicStats ??= true
   data.banCharacterset ??= []
   data.returnCSSError ??= true
+  data.useRapidCBS ??= true
   data.seperateModelsForAxModels ??= false
   data.seperateModels ??= { memory: '', emotion: '', translate: '', otherAx: '' }
   data.authRefreshes ??= []
