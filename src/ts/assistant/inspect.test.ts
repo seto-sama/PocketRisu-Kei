@@ -168,6 +168,7 @@ it('keeps message numbers and bookmark positions available without granting acce
       name: 'hidden title',
       customName: 'hidden title',
       preview: 'hidden preview',
+      messageIndex: 0,
       sortOrder: 0,
     }
     bookmarks.push(

@@ -27,6 +27,7 @@ describe('server bookmark catalog projection', () => {
           chatId: 'room-1',
           messageId: 'message-1',
           name: 'Saved',
+          messageIndex: 0,
           preview: 'Body',
           sortOrder: 0,
           tagIds: [],
