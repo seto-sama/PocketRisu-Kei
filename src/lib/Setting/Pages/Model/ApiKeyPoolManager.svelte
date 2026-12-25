@@ -179,12 +179,6 @@
 
 <ActionBar mode="footer">
   <IconButtonGroup>
-    <IconButton
-      size="lg"
-      onclick={openAdd}
-      disabled={formOpen && editId === null}
-      title={language.apiKeyAdd}
-      icon={PlusIcon}
-    />
+    <IconButton onclick={openAdd} disabled={formOpen && editId === null} title={language.apiKeyAdd} icon={PlusIcon} />
   </IconButtonGroup>
 </ActionBar>

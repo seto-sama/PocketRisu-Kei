@@ -699,9 +699,8 @@
 
       <ActionBar mode="footer">
         <IconButtonGroup>
-          <IconButton size="lg" onclick={createNew} title={language.modelPresetCreate} icon={PlusIcon} />
+          <IconButton onclick={createNew} title={language.modelPresetCreate} icon={PlusIcon} />
           <IconButton
-            size="lg"
             onclick={refreshAllPresetProfiles}
             disabled={refreshingAllPresets}
             title={language.modelPresetRefreshAll}
