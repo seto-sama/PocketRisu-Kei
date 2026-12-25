@@ -180,6 +180,33 @@ describe('plugin-backed ModelPreset dispatch', () => {
     }
   })
 
+  test.each([
+    { noRetry: true, calls: 1 },
+    { noRetry: undefined, calls: 3 },
+  ])('calls a failing provider $calls times when noRetry is $noRetry', async ({ noRetry, calls }) => {
+    registerTestProvider()
+    const preset = pluginPreset()
+    Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2 })
+    const provider = vi.fn(async () => ({ success: false, content: 'Rejected', noRetry }))
+    pluginRuntime.providers.set('test-provider', provider)
+    try {
+      const result = await requestChatData(
+        {
+          formated: [{ role: 'user', content: 'Synthetic' }],
+          bias: {},
+          tools: [],
+          modelPresetOverrideId: preset.id,
+        },
+        'translate',
+      )
+      expect(provider).toHaveBeenCalledTimes(calls)
+      expect(result).toMatchObject({ type: 'fail', result: 'Rejected' })
+    } finally {
+      delete mockDb.modelPresets
+      delete mockDb.requestRetrys
+    }
+  })
+
   test('restarts hooks from the original prompt after failure and banned output', async () => {
     const preset = pluginPreset()
     Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2, banCharacterset: ['Hangul'] })

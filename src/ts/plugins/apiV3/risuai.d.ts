@@ -1216,6 +1216,8 @@ interface ProviderResponse {
   success: boolean
   /** Generated content (string or stream) */
   content: string | ReadableStream<string>
+  /** Set to true on a failure a retry cannot fix, such as an invalid request, to report it without retrying */
+  noRetry?: boolean
 }
 
 /**
@@ -2153,9 +2155,15 @@ interface RisuaiPluginAPI {
    *   the user's plugin-supplied main or auxiliary model (e.g. a TTS
    *   preprocessor rewriting text with the configured otherAx model).
    *   Loop avoidance becomes the opting-in plugin's responsibility.
+   * @param options.abortSignal - Aborting it cancels the request, like the chat stop button
    * @returns The model's response, which may be a string or a stream depending on the mode
    */
-  runLLMModel(options: { messages: any[]; mode: string; allowPlugins?: boolean }): Promise<any>
+  runLLMModel(options: {
+    messages: any[]
+    mode: string
+    allowPlugins?: boolean
+    abortSignal?: AbortSignal
+  }): Promise<any>
 
   /**
    * Sends a chat message as if it were sent by the user, triggering the normal chat processing flow.

@@ -618,6 +618,7 @@ async function requestPluginPresetProvider(
         type: 'fail',
         result:
           response.content instanceof ReadableStream ? await new Response(response.content).text() : response.content,
+        noRetry: response.noRetry === true,
         model: modelId,
       }
     }

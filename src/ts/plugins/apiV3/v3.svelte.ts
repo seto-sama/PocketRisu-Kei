@@ -1141,7 +1141,12 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       pluginStorage: storageAliases('PluginStorage'),
       safeLocalStorage: storageAliases('SafeLocalStorage'),
     }),
-    runLLMModel: async (options: { mode: ModelModeExtended; messages: OpenAIChat[]; allowPlugins?: boolean }) => {
+    runLLMModel: async (options: {
+      mode: ModelModeExtended
+      messages: OpenAIChat[]
+      allowPlugins?: boolean
+      abortSignal?: AbortSignal
+    }) => {
       return requestChatDataMain(
         {
           formated: options.messages,
@@ -1151,6 +1156,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
           blockPlugins: !options.allowPlugins,
         },
         retireEmotionMode(options.mode),
+        options.abortSignal,
       )
     },
     sendChat: async (message: string) => {

@@ -1092,6 +1092,11 @@ await Risuai.addProvider(
 - `min_p`, `repetition_penalty`, `top_k`, `top_p`
 - `mode` — generation mode string
 
+**`ProviderResponse` fields:**
+- `success` — `false` reports a failure, with `content` as the error message
+- `content` — generated text, or a `ReadableStream<string>` for streaming
+- `noRetry` — optional; `true` on a failure that a retry cannot fix, such as an invalid request, reports it without retrying
+
 ### MCP Integration
 
 Register a custom [Model Context Protocol](https://modelcontextprotocol.io/) module to expose tools the AI can call:

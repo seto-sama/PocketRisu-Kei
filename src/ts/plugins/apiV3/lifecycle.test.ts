@@ -54,6 +54,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
+import * as request from '../../process/request/request'
 import { type PluginProviderArgument, pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
@@ -252,6 +253,20 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(v3ProviderModels).toHaveLength(0)
   expect(bridge.terminate).toHaveBeenCalledOnce()
   expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
+})
+
+it('passes the abort signal of a plugin request to the model', async () => {
+  await loadPlugins()
+  const controller = new AbortController()
+  vi.spyOn(request, 'requestChatDataMain').mockImplementation(async (_, _mode, signal) => {
+    controller.abort()
+    signal.throwIfAborted()
+    return { type: 'success', result: 'ok' }
+  })
+  const messages = [{ role: 'user' as const, content: 'Synthetic' }]
+  await expect(
+    bridge.apis[0].runLLMModel({ mode: 'model', messages, abortSignal: controller.signal }),
+  ).rejects.toMatchObject({ name: 'AbortError' })
 })
 
 it('keeps the owner and chat menu preferences of a button registered under the same name in both menus', async () => {
