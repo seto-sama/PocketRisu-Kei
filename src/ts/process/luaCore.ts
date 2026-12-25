@@ -1,11 +1,18 @@
 import type { loreBook, Message } from '../storage/database.svelte.ts'
 import { ensureMessageId } from '../storage/messageIdentity.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
+import { selectedFirstMessage } from './selectedFirstMessage.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type LuaCoreMessage = Partial<Message>
-export type LuaCoreChat = { message: LuaCoreMessage[]; note?: string }
-export type LuaCoreCharacter = { name?: string; desc?: string; firstMessage?: string; backgroundHTML?: string }
+export type LuaCoreChat = { message: LuaCoreMessage[]; fmIndex?: number; note?: string }
+export type LuaCoreCharacter = {
+  name?: string
+  desc?: string
+  firstMessage?: string
+  alternateGreetings?: string[]
+  backgroundHTML?: string
+}
 export type LuaCoreAdapter = {
   canSetVariable: (accessKey: string) => boolean
   canMutate: (accessKey: string) => boolean
@@ -241,7 +248,11 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
     adapter.getCharacter().desc = normalized
     adapter.markCharacterMutation?.('desc', normalized)
   })
-  declare('getCharacterFirstMessage', () => getAdapter().getCharacter().firstMessage ?? '')
+  declare('getCharacterFirstMessage', (_, index) => {
+    const character = getAdapter().getCharacter()
+    if (index == null || index === -1) return character.firstMessage ?? ''
+    return typeof index === 'number' ? (character.alternateGreetings?.[index] ?? '') : ''
+  })
   declare('setCharacterFirstMessage', (accessKey, value) => {
     const adapter = getAdapter()
     if (!adapter.canMutate(String(accessKey)) || typeof value !== 'string') return false
@@ -251,10 +262,10 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
   })
   declare('getCharacterLastMessage', () => {
     const adapter = getAdapter()
+    const chat = adapter.getChat()
     return (
-      adapter.getChat().message.findLast(message => message.role === 'char')?.data ??
-      adapter.getCharacter().firstMessage ??
-      ''
+      chat.message.findLast(message => message.role === 'char')?.data ??
+      selectedFirstMessage(adapter.getCharacter(), chat.fmIndex)
     )
   })
   declare(
