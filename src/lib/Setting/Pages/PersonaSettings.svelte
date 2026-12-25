@@ -41,7 +41,7 @@
       labelKey: 'note',
       helpKey: 'personaNote',
       bindKey: 'userNote',
-      options: { placeholder: '[Alternate Hunters persona]' },
+      options: { placeholder: () => language.personaNotePlaceholder },
     },
     {
       id: 'persona.largePortrait',
@@ -62,7 +62,7 @@
       helpKey: 'personaDescription',
       bindKey: 'personaPrompt',
       options: {
-        placeholder: 'Put the description of this persona here.\nExample: [<user> is a 20 year old girl.]',
+        placeholder: () => language.personaDescriptionPlaceholder,
         showTokenCount: true,
       },
     },

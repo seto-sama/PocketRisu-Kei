@@ -394,7 +394,7 @@ export const languageGerman = {
     'Sie versuchen, das Plugin „{plugin}“ über ein anderes Plugin zu installieren. Das kann gefährlich sein, wenn das Quell-Plugin nicht vertrauenswürdig ist. Möchten Sie fortfahren?',
   confirmReplacePluginViaPlugin:
     'Ein anderes Plugin versucht, das installierte Plugin „{plugin}“ durch ein anderes Skript zu ersetzen. Das kann gefährlich sein, wenn das Quell-Plugin nicht vertrauenswürdig ist. Möchten Sie fortfahren?',
-  waifuWidth: 'Breite des Waifu Chat-Bereichs',
+  standardChatWidth: 'Breite des Chat-Bereichs',
   files: 'Daten',
   backupConfirm: 'Möchten Sie wirklich die Sicherung speichern?',
   backupLoadConfirm: 'Möchten Sie wirklich das Backup laden? Alle Daten gehen verloren!',
@@ -777,6 +777,9 @@ export const languageGerman = {
   claudeBatching: 'Claude Batching',
   claude1HourCaching: 'Claude 1 Stunde Caching',
   personaNote: 'Persona-Notiz',
+  personaNotePlaceholder: 'z. B. Jäger-Persona',
+  personaDescriptionPlaceholder:
+    'z. B. Der Benutzer ist 20 Jahre alt und schwört auf Stoßlüften, auch bei Minusgraden.',
   mcpAccessPrompt: (tool: string, action: string) => `${tool} versucht, "${action}". Möchten Sie dies zulassen?`,
   rememberToolUsage: 'Tool-Nutzung merken',
   simplifiedToolUse: 'Vereinfachte Tool-Nutzung',

@@ -433,7 +433,7 @@ export const languageSpanish = {
     'Estás intentando instalar el plugin "{plugin}" mediante otro plugin. Puede ser peligroso si el plugin de origen no es de confianza. ¿Quieres continuar?',
   confirmReplacePluginViaPlugin:
     'Otro plugin está intentando reemplazar el plugin instalado "{plugin}" por un script diferente. Puede ser peligroso si el plugin de origen no es de confianza. ¿Quieres continuar?',
-  waifuWidth: 'Ancho del Chat Waifu',
+  standardChatWidth: 'Ancho del Chat',
   files: 'Archivos',
   backupConfirm: '¿Realmente deseas guardar el respaldo?',
   backupLoadConfirm: '¿Realmente deseas cargar el respaldo? ¡Todos los datos se perderán!',
@@ -815,6 +815,8 @@ export const languageSpanish = {
   claudeBatching: 'Batching de Claude',
   claude1HourCaching: 'Caché de Claude de 1 Hora',
   personaNote: 'Nota de Persona',
+  personaNotePlaceholder: 'Ej.: Persona de cazador',
+  personaDescriptionPlaceholder: 'Ej.: El usuario tiene 20 años y defiende a muerte la tortilla con cebolla.',
   mcpAccessPrompt: (tool: string, action: string) => `${tool} está intentando "${action}". ¿deseas permitir esto?`,
   rememberToolUsage: 'Recordar uso de herramienta',
   simplifiedToolUse: 'Uso simplificado de herramientas',

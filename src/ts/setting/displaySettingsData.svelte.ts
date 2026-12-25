@@ -57,7 +57,12 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     },
     keywords: ['chat', 'width', 'pocketrisu', 'standard'],
   }),
-  setting('slider', 'waifuWidth', {
+  {
+    id: 'display.waifuWidth',
+    type: 'slider',
+    labelKey: 'standardChatWidth',
+    helpKey: 'standardChatWidth',
+    bindKey: 'waifuWidth',
     condition: ctx => ctx.db.theme === 'waifu',
     options: {
       min: 50,
@@ -65,7 +70,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
       clampInput: true,
     },
     keywords: ['waifu', 'width'],
-  }),
+  },
   {
     id: 'display.customBackground',
     type: 'custom',

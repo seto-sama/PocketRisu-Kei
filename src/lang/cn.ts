@@ -345,7 +345,7 @@ export const languageChinese = {
     '你正在尝试通过另一个插件安装插件“{plugin}”。如果来源插件不可信，可能会有危险。确定要继续吗？',
   confirmReplacePluginViaPlugin:
     '另一个插件正在尝试用不同的脚本替换已安装的插件“{plugin}”。如果来源插件不可信，可能会有危险。确定要继续吗？',
-  waifuWidth: '角色对话框宽度',
+  standardChatWidth: '对话框宽度',
   files: '文件',
   backupConfirm: '你确定要保存备份吗？',
   backupLoadConfirm: '你确定要读取备份吗？所有数据将被覆盖！',
@@ -718,6 +718,8 @@ export const languageChinese = {
   claudeBatching: 'Claude 批处理',
   claude1HourCaching: 'Claude 1 小时缓存',
   personaNote: '用户备注',
+  personaNotePlaceholder: '例如：猎人用',
+  personaDescriptionPlaceholder: '例如：用户今年20岁，用着动漫头像，代码写得好到可疑。',
   mcpAccessPrompt: (tool: string, action: string) => `${tool} 正在尝试 "${action}"。您要允许吗？`,
   rememberToolUsage: '记住工具使用情况',
   simplifiedToolUse: '简化工具使用',

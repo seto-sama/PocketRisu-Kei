@@ -315,8 +315,7 @@ export const helpEn = {
   themePresets:
     'Bundle the current Sound & Display settings (layout, color/font, sizes, sound toggles, etc.) as a preset and switch between them. The active preset auto-syncs with edits you make below; clicking opens the preset list to add, switch, rename, or delete.',
   theme: 'Overall chat layout theme.',
-  waifuWidth: 'Width of the chat area in the Waifulike theme.',
-  standardChatWidth: 'Maximum chat card width in the PocketRisu Standard theme.',
+  standardChatWidth: 'Width of the area that chat messages take up.',
   colorScheme: 'Color palette used across the Risu UI.',
   darkMode:
     'Turn on if your custom palette has a dark background; turn off for a light background. With the default or high-contrast text colors, chat body text is light when on and dark when off. Toast backgrounds and color swatch borders also change, and text on Primary-colored buttons uses White Tone when on and Black Tone when off. Your palette colors and custom text colors stay unchanged.',
@@ -340,7 +339,7 @@ export const helpEn = {
   showRequestStatus:
     'Show a floating toast during model-preset and image-generation requests with the live phase (connecting / thinking / responding / stalled), thinking and response token counts, and tokens-per-second. Memory-only; turning it off stops the display entirely.',
   customBackground: 'A custom chat background used by the Waifulike and Mobile Chat themes.',
-  textScreenColor: 'Set the message text-area background color used by the Waifulike and Mobile Chat themes.',
+  textScreenColor: 'Background color laid over the custom background image.',
   textBorder:
     'Draw the text outline behind the glyph fill so it stays outside the letters and remains readable over background images.',
   showSavingIcon:

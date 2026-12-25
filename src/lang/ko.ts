@@ -693,7 +693,6 @@ export const languageKorean = {
     '다른 플러그인이 "{plugin}" 플러그인을 설치하려고 합니다. 요청한 플러그인을 신뢰할 수 없다면 위험할 수 있습니다. 계속하시겠습니까?',
   confirmReplacePluginViaPlugin:
     '다른 플러그인이 설치된 "{plugin}" 플러그인을 다른 스크립트로 바꾸려고 합니다. 요청한 플러그인을 신뢰할 수 없다면 위험할 수 있습니다. 계속하시겠습니까?',
-  waifuWidth: 'Waifu 채팅창 넓이',
   files: '파일',
   backupConfirm: '백업 파일을 저장하시겠습니까?',
   backupLoadConfirm: '백업을 불러오시겠습니까?\n현재 데이터가 전부 덮어씌워집니다.',
@@ -1273,7 +1272,7 @@ export const languageKorean = {
     'Character Card V2는 다른 채팅 프론트엔드 호환용 포맷입니다. 최신 기능과 일부 에셋은 포함되지 않을 수 있습니다. 가능하면 V3를 사용하세요.',
   font: '폰트',
   customFont: '커스텀 폰트 이름',
-  lineHeight: '줄간격',
+  lineHeight: '줄 간격',
   notCharxWarn:
     '이 캐릭터는 여러 에셋을 사용합니다. 더 나은 호환성을 위해 이 캐릭터를 CharX 포맷으로 엑스포트하는 것이 좋습니다.',
   noPlugins: missingItem('설치된 플러그인'),
@@ -1775,6 +1774,8 @@ export const languageKorean = {
   claudeBatching: 'Claude 배칭',
   claude1HourCaching: 'Claude 1시간 캐싱',
   personaNote: '페르소나 노트',
+  personaNotePlaceholder: '예: 얼헌용',
+  personaDescriptionPlaceholder: '예: 유저는 20살 군필여고생이며 호날두를 좋아합니다.',
   mcpAccessPrompt: (tool: string, action: string) =>
     `${appendKoreanJosa(tool, '이/가')} ${appendKoreanJosa(`"${action}"`, '을/를')} 시도하고 있습니다. 허용하시겠습니까?`,
   rememberToolUsage: '도구 사용 기억하기',
@@ -1865,7 +1866,7 @@ export const languageKorean = {
   bookmarkOperationFailed: '북마크 작업에 실패했습니다.',
   hideErrorDetails: '오류 세부사항 숨기기',
   showErrorDetails: '오류 세부사항 보이기',
-  glassOpacity: '블러 배경 불투명도',
+  glassOpacity: '배경 불투명도',
   glassBlur: '블러 강도',
   translating: '번역 중...',
   stackTraceTranslationFailed: '스택 트레이스 번역에 실패했습니다. 아래에 원래 난독화된 스택 트레이스를 표시합니다.',

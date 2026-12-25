@@ -241,8 +241,7 @@ export const helpZhHant = {
   themePresets:
     '將目前的「顯示與音訊」設定（版面、顏色／字型、大小、音效開關等）儲存為預設集並快速切換。目前使用中的預設集會自動同步下方設定的變更；點選後可開啟預設集清單，進行新增、切換、重新命名或刪除',
   theme: '整體對話版面主題',
-  waifuWidth: 'Waifulike 主題的對話區域寬度。',
-  standardChatWidth: 'PocketRisu Standard 主題的對話卡片最大寬度。',
+  standardChatWidth: '對話訊息所占區域的寬度。',
   colorScheme: 'Risu UI 全域使用的配色',
   darkMode:
     '自訂調色盤使用深色背景時請開啟，淺色背景時請關閉。使用預設或高對比文字色彩時，開啟會讓對話本文呈淺色，關閉則呈深色。浮動通知背景與色票邊框也會改變。主色按鈕文字在開啟時使用白色色調，關閉時使用黑色色調。調色盤與自訂文字色彩不受影響。',
@@ -261,7 +260,7 @@ export const helpZhHant = {
   showRequestStatus:
     '發出模型預設集與圖片生成請求時，顯示浮動通知，列出即時階段（連線、思考、回應或停滯）、思考與回應的 Token 數及每秒 Token 數。資料僅保留在記憶體中。關閉後完全停止顯示。',
   customBackground: 'Waifulike 和 Mobile Chat 主題使用的自訂對話背景。',
-  textScreenColor: '設定 Waifulike 和 Mobile Chat 主題的訊息文字區背景色。',
+  textScreenColor: '覆蓋在自訂背景圖片上的背景色。',
   textBorder: '將文字外框繪製在字形填色後方，讓外框留在字形外側，方便在背景圖片上閱讀。',
   showSavingIcon: '資料儲存期間顯示小型儲存中指示圖示。頻繁儲存的頁面特別實用',
   UiLanguage: '以所選語言顯示介面。',

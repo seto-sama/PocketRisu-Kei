@@ -385,7 +385,7 @@ export const languageVietnamese = {
     'Bạn đang cố cài đặt plugin "{plugin}" thông qua một plugin khác. Việc này có thể nguy hiểm nếu plugin nguồn không đáng tin cậy. Bạn có muốn tiếp tục không?',
   confirmReplacePluginViaPlugin:
     'Một plugin khác đang cố thay thế plugin đã cài đặt "{plugin}" bằng một tập lệnh khác. Việc này có thể nguy hiểm nếu plugin nguồn không đáng tin cậy. Bạn có muốn tiếp tục không?',
-  waifuWidth: 'Chiều rộng trò chuyện Waifu',
+  standardChatWidth: 'Chiều rộng trò chuyện',
   files: 'Các tập tin',
   backupConfirm: 'Bạn có thực sự muốn lưu bản sao lưu?',
   backupLoadConfirm: 'Bạn có thực sự muốn tải bản sao lưu? Tất cả dữ liệu sẽ bị mất!',
@@ -765,6 +765,8 @@ export const languageVietnamese = {
   claudeBatching: 'Xử lý hàng loạt Claude',
   claude1HourCaching: 'Lưu trữ đệm Claude 1 giờ',
   personaNote: 'Ghi chú Persona',
+  personaNotePlaceholder: 'Ví dụ: Persona thợ săn',
+  personaDescriptionPlaceholder: 'Ví dụ: Người dùng 20 tuổi, luôn nhắn "5 phút nữa tới" khi còn chưa ra khỏi giường.',
   mcpAccessPrompt: (tool: string, action: string) =>
     `${tool} đang cố gắng "${action}". Bạn có muốn cho phép điều này không?`,
   rememberToolUsage: 'Ghi nhớ việc sử dụng công cụ',

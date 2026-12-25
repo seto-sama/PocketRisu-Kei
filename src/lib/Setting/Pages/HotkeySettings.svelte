@@ -24,7 +24,7 @@
 
 <SettingPage title={language.hotkey}>
   <SettingTabs tabs={settingTabs(settingsPages.hotkey)} bind:selected={settingsMenu.hotkey} />
-  <SettingSections tab={settingsPages.hotkey.tabs[settingsMenu.hotkey]} compact>
+  <SettingSections tab={settingsPages.hotkey.tabs[settingsMenu.hotkey]} compact={settingsMenu.hotkey !== 2}>
     {#snippet control(id)}
       {@const hotkey = DBState.db.hotkeys.find(({ action }) => id === `hotkey.${action}`)}
       {#if id === 'gesture.motionPermission'}
