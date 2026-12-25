@@ -87,8 +87,6 @@ it('edits which chat menu items are shown from a right-click', async () => {
     new PointerEvent('pointerup', { button: 2, bubbles: true, cancelable: true }),
   )
   await tick()
-  expect(find('menuitemcheckbox', language.reroll)!.getAttribute('aria-checked')).toBe('true')
-  expect(find('menuitemcheckbox', language.translator)!.getAttribute('aria-checked')).toBe('false')
   expect(find('menuitemcheckbox', language.module.plural)!.getAttribute('aria-checked')).toBe('true')
   rightClick(menu)
   await tick()

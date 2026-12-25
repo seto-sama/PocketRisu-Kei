@@ -588,4 +588,6 @@ export const helpEn = {
     'Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class.',
   privacyGuardMode:
     'Privacy mode. Hides folders marked to hide, their inlay images and the Server Drive private folder, and asks for the password on every visit.',
+  messageMenuNarrow: 'These items move into the hamburger menu only on narrow screens.',
+  messageMenuAlways: 'These items are always in the hamburger menu.',
 }

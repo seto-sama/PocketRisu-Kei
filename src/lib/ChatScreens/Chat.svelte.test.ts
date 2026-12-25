@@ -73,6 +73,7 @@ vi.mock('src/ts/util', () => ({
   getPersonaPrompt: () => '',
   pickHashRand: () => 0,
   sleep: async () => {},
+  sortableOptions: {},
 }))
 vi.mock('../../lang', () => ({
   language: new Proxy(
@@ -164,6 +165,8 @@ import Chats from './Chats.svelte'
 import { DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
 import { displayOtherQuoteItems } from 'src/ts/setting/displaySettingsData.svelte'
+import { normalizeMessageMenuOrder } from 'src/ts/messageMenuOrder'
+import PopupMenuHost from '../UI/PopupMenuHost.svelte'
 import { setSettingValue } from 'src/ts/setting/utils'
 import { renderHighlightableMarkdown } from 'src/ts/parser/markdownRender'
 
@@ -203,6 +206,8 @@ beforeEach(({ task }) => {
     useStreaming: false,
     zoomsize: 100,
     lineHeight: 1.25,
+    messageMenuOrder: normalizeMessageMenuOrder([]),
+    messageMenuHidden: [],
     characters: [
       {
         chaId: 'character-1',
@@ -494,6 +499,39 @@ describe('Chat and Chats', () => {
     await tick()
     expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
     expect(target.querySelector('.message-edit-area')).toBeNull()
+  })
+
+  it('edits the message buttons from a right-click on the menu button', async () => {
+    trackComponent(mount(PopupMenuHost, { target: document.body }))
+    const { target } = mountChat()
+    await tick()
+    const menuButton = target.querySelector<HTMLButtonElement>('.button-icon-menu')!
+    const items = (role: string) => [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)]
+    const labels = (role: string) => items(role).map(item => item.textContent.trim())
+    const rightClick = async () => {
+      menuButton.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      await tick()
+    }
+    menuButton.click()
+    await tick()
+    expect(labels('menuitem')).toContain('branch')
+    expect(labels('menuitem')).not.toContain('delete')
+
+    await rightClick()
+    // Actions this message cannot use are listed too, so none cross a divider unseen.
+    expect(labels('menuitemcheckbox')).toEqual(expect.arrayContaining(['translate', 'TTS']))
+    items('menuitemcheckbox')
+      .find(item => item.textContent.trim() === 'Edit')!
+      .click()
+    await rightClick()
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false')
+
+    // Hotkeys still click the hidden button, and the toolbar shows it until the edit ends.
+    const editButton = () => target.querySelector<HTMLButtonElement>('.button-icon-edit')!
+    expect(editButton().closest('[hidden]')).toBeTruthy()
+    editButton().click()
+    await expect.poll(() => target.querySelector('textarea')).toBeTruthy()
+    expect(editButton().closest('[hidden]')).toBeNull()
   })
 
   it('locks controls only for the message owned by generation', async () => {

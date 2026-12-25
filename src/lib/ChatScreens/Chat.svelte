@@ -6,18 +6,13 @@
 </script>
 
 <script lang="ts">
-  import { contextAction } from 'src/ts/gui/longtouch'
   import {
     ArrowLeftIcon,
     ArrowRightIcon,
     BotIcon,
-    CopyIcon,
-    LanguagesIcon,
     LinkIcon,
-    SquarePenIcon,
     RefreshCcwIcon,
     TrashIcon,
-    Volume2Icon,
     EyeOffIcon,
   } from '@lucide/svelte'
   import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo'
@@ -74,9 +69,13 @@
   import { copyChatMessage } from 'src/ts/clipboard/chatClipboard'
   import { hasSharedTranslationTask, subscribeTranslationResume } from './chatBodyRenderController.svelte'
   import type { ChatScrollController } from './chatScroll'
-  import ChatAdaptiveAction from './ChatAdaptiveAction.svelte'
+  import ChatAdaptiveAction, { messageActionDisplay } from './ChatAdaptiveAction.svelte'
   import AvatarFallback from '../UI/AvatarFallback.svelte'
-  import ChatMessageMenu from './ChatMessageMenu.svelte'
+  import ChatMessageAction from './ChatMessageAction.svelte'
+  import MenuEditList from '../UI/components/MenuEditList.svelte'
+  import { isMessageAction, placeMessageActions, type MessageActionId } from 'src/ts/messageMenuOrder'
+  import { isSidebarMenuDivider } from 'src/ts/sidebarMenuOrder'
+  import Help from '../Others/Help.svelte'
   import CustomChatLayout from './CustomChatLayout.svelte'
   import { formatTimestamp } from 'src/ts/util/dateTime'
   import { chatWidthClass, trackFloatingToolbar } from './chatLayout'
@@ -104,7 +103,6 @@
   let messageEditTextAreaStyle = $derived(
     `font-size:${0.875 * (DBState.db.zoomsize / 100)}rem;line-height:${(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem`,
   )
-  const translationDisabledClasses = 'disabled:opacity-50 disabled:cursor-not-allowed'
   interface Props {
     message?: string
     name?: string
@@ -438,6 +436,16 @@
       (translated && DBState.db.translatorType === 'llm' && !revenantTranslationInspectionReady),
     messageChange: generationOwned || currentTextEditActive || translationBusy,
   }))
+
+  const hotkeyActions: MessageActionId[] = ['translate', 'edit', 'remove']
+  const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())
+  const actionPlacement = $derived(
+    placeMessageActions(DBState.db.messageMenuOrder, DBState.db.messageMenuHidden, {
+      narrow: !mdViewport.current,
+      editing: currentTextEditActive,
+      hasMenu,
+    }),
+  )
 
   function updateTranslationTasks(delta: 1 | -1) {
     activeTranslationTasks = Math.max(0, activeTranslationTasks + delta)
@@ -967,25 +975,22 @@
       </IconButton>
     {:else}
       <IconButtonGroup size="lg" className="justify-end">
-        {const desktop = $derived(mdViewport.current)}
-        {const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())}
-        {#if desktop}{@render ttsButton(false)}{/if}
-        {@render translationButton()}
-        {#if desktop || !hasMenu}
-          {@render copyButton(false)}
-          {#if !desktop}{@render ttsButton(false)}{/if}
-          {@render deleteButton(false)}
-        {/if}
+        {#each actionPlacement.toolbar as id (id)}
+          {@render messageAction(id, false)}
+        {/each}
         {#if hasMenu}
-          <PopupButton>
-            {#if !desktop}
-              {@render copyButton(true)}
-              {@render ttsButton(true)}
-              {@render deleteButton(true)}
-            {/if}
-            <ChatMessageMenu {idx} {name} {disabled} {generationOwned} {isImageGeneration} bind:addingAsset />
+          <PopupButton editor={messageMenuEditor}>
+            {#each actionPlacement.menu as id (id)}
+              {@render messageAction(id, true)}
+            {/each}
           </PopupButton>
         {/if}
+        <!-- Hotkeys and gestures (hotkey.ts) click these, wherever the user placed them. -->
+        <div hidden>
+          {#each hotkeyActions.filter(id => !actionPlacement.toolbar.includes(id)) as id (id)}
+            {@render messageAction(id, false)}
+          {/each}
+        </div>
         {#if firstMessage}
           <IconButton
             className={disabled === true ? 'text-danger' : ''}
@@ -1010,81 +1015,67 @@
   </div>
 {/snippet}
 
-{#snippet copyButton(showNames: boolean)}
-  {#if !blankMessage}
-    <ChatAdaptiveAction menu={showNames} className="button-icon-copy" onclick={copyMessage}>
-      <CopyIcon />
-      {#if showNames}
-        <span>{language.copy}</span>
+{#snippet messageMenuEditor()}
+  <MenuEditList
+    keys={DBState.db.messageMenuOrder}
+    hidden={DBState.db.messageMenuHidden}
+    onReorder={keys => (DBState.db.messageMenuOrder = keys)}
+    onHiddenChange={hidden => (DBState.db.messageMenuHidden = hidden)}
+  >
+    {#snippet item(key)}
+      {#if isMessageAction(key)}
+        {const { icon: Icon, label } = $derived(messageActionDisplay[key])}
+        <Icon /><span>{label()}</span>
+      {:else}
+        {const first = $derived(DBState.db.messageMenuOrder.find(isSidebarMenuDivider))}
+        {const section = $derived(key === first ? 'messageMenuNarrow' : 'messageMenuAlways')}
+        <span>{language[section]}<Help key={section} name={language[section]} /></span>
       {/if}
-    </ChatAdaptiveAction>
-  {/if}
+    {/snippet}
+  </MenuEditList>
 {/snippet}
 
-{#snippet ttsButton(showNames: boolean)}
-  {#if idx > -1 && DBState.db.ttsEnabled && getCurrentCharacter()?.ttsPresetId}
-    <ChatAdaptiveAction
-      menu={showNames}
-      className="button-icon-tts"
-      onclick={() => {
-        return sayTTS(null, message)
-      }}
-    >
-      <Volume2Icon />
-      {#if showNames}
-        <span>TTS</span>
-      {/if}
-    </ChatAdaptiveAction>
-  {/if}
-{/snippet}
-
-{#snippet deleteButton(showNames: boolean)}
-  {#if idx > -1}
-    <ChatAdaptiveAction
-      menu={showNames}
-      tone="destructive"
-      className="button-icon-remove"
-      disabled={generationOwned}
-      onclick={removeMessage}
-    >
-      <TrashIcon />
-
-      {#if showNames}
-        <span>{language.delete}</span>
-      {/if}
-    </ChatAdaptiveAction>
-  {/if}
-{/snippet}
-
-{#snippet translationButton()}
-  {#if DBState.db.translator !== '' && !blankMessage}
-    <IconButton
-      size="lg"
-      active={translated}
-      activeColor={translationSourceScoped ? 'scoped' : 'primary'}
-      tone={cancelTranslationRequest ? 'destructive' : 'default'}
-      className={'button-icon-translate ' + translationDisabledClasses + (translationPending ? ' translating' : '')}
-      disabled={controlDisabled.translationToggle}
-      aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-      onclick={handleTranslationButton}
-      {@attach contextAction(toggleScopedTranslationSource)}
-    >
-      <LanguagesIcon />
-    </IconButton>
-  {/if}
-  {#if idx > -1}
-    <IconButton
-      size="lg"
-      active={currentTextEditActive}
-      activeColor="primary"
-      className={'button-icon-edit ' + translationDisabledClasses}
-      disabled={controlDisabled.edit}
-      aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
-      onclick={toggleCurrentTextEdit}
-      {@attach contextAction(editOppositeText)}
-    >
-      <SquarePenIcon />
-    </IconButton>
+{#snippet messageAction(id: MessageActionId, menu: boolean)}
+  {#if id === 'translate'}
+    {#if DBState.db.translator !== '' && !blankMessage}
+      <ChatAdaptiveAction
+        {id}
+        {menu}
+        active={translated}
+        activeColor={translationSourceScoped ? 'scoped' : 'primary'}
+        tone={cancelTranslationRequest ? 'destructive' : 'default'}
+        disabled={controlDisabled.translationToggle}
+        label={cancelTranslationRequest ? language.cancel : undefined}
+        onclick={handleTranslationButton}
+        oncontext={toggleScopedTranslationSource}
+      />
+    {/if}
+  {:else if id === 'edit'}
+    {#if idx > -1}
+      <ChatAdaptiveAction
+        {id}
+        {menu}
+        active={currentTextEditActive}
+        disabled={controlDisabled.edit}
+        label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : undefined}
+        onclick={toggleCurrentTextEdit}
+        oncontext={editOppositeText}
+      />
+    {/if}
+  {:else if id === 'copy'}
+    {#if !blankMessage}
+      <ChatAdaptiveAction {id} {menu} onclick={copyMessage} />
+    {/if}
+  {:else if id === 'tts'}
+    {#if idx > -1 && DBState.db.ttsEnabled && getCurrentCharacter()?.ttsPresetId}
+      <ChatAdaptiveAction {id} {menu} onclick={() => sayTTS(null, message)} />
+    {/if}
+  {:else if id === 'remove'}
+    {#if idx > -1}
+      <ChatAdaptiveAction {id} {menu} tone="destructive" disabled={generationOwned} onclick={removeMessage} />
+    {/if}
+  {:else if hasMenu}
+    <ChatMessageAction {id} {menu} {idx} {name} {disabled} {generationOwned} {isImageGeneration} bind:addingAsset />
   {/if}
 {/snippet}
 

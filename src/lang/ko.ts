@@ -2457,6 +2457,8 @@ export const languageKorean = {
   supportPhishingWarn:
     '포켓리스 케이는 패트리온 등 현금성 후원을 받지 않으며, 현금 후원을 요구하는 경우 100% 피싱입니다.',
   recentChatsSearchPlaceholder: '캐릭터 이름으로 검색...',
+  messageMenuNarrow: '모바일만 햄부기',
+  messageMenuAlways: '언제나 햄부기',
   sidebarMenuAddDivider: '구분선 추가',
   sidebarMenuExitEdit: '사이드바 메뉴 편집 닫기',
   sidebarMenuDeleteDivider: '구분선 삭제',

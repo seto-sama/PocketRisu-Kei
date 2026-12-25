@@ -2367,6 +2367,8 @@ export const languageChineseTraditional = {
   supportNotice: 'PocketRisu Kei 衍生自 RisuAI 與 PocketRisu。下方連結可用來支持原版開發者。',
   supportPhishingWarn: 'PocketRisu Kei 不接受 Patreon 等金錢贊助。任何以此名義索取贊助的行為都是詐騙，請提高警覺。',
   recentChatsSearchPlaceholder: '依角色名稱搜尋…',
+  messageMenuNarrow: '窄螢幕時收進選單',
+  messageMenuAlways: '一律收進選單',
   sidebarMenuAddDivider: '新增分隔線',
   sidebarMenuExitEdit: '關閉側邊欄選單編輯器',
   sidebarMenuDeleteDivider: '刪除分隔線',

@@ -446,4 +446,6 @@ export const helpZhHant = {
     '在元素上使用 risu-change-var-name 與 risu-change-var-value 設定對話變數。點選的元素會加上 .selected 類別。',
   privacyGuardMode:
     '隱私模式會隱藏標記為隱藏的資料夾、其中的內嵌圖片及伺服器雲端硬碟的私人資料夾，並在每次造訪時要求輸入密碼。',
+  messageMenuNarrow: '這些項目只在窄螢幕時收進漢堡選單。',
+  messageMenuAlways: '這些項目一律收進漢堡選單。',
 }

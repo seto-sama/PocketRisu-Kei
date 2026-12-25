@@ -2502,6 +2502,8 @@ export const languageEnglish = {
   supportPhishingWarn:
     'PocketRisu Kei does not accept cash donations such as Patreon. If anyone asks you for a donation, it is 100% phishing — be careful.',
   recentChatsSearchPlaceholder: 'Search by character name...',
+  messageMenuNarrow: 'In the menu on narrow screens',
+  messageMenuAlways: 'Always in the menu',
   sidebarMenuAddDivider: 'Add divider',
   sidebarMenuExitEdit: 'Close sidebar menu editor',
   sidebarMenuDeleteDivider: 'Delete divider',

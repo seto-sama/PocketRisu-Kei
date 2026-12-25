@@ -1,13 +1,5 @@
 <script lang="ts">
-  import {
-    ArrowLeftRightIcon,
-    BookmarkIcon,
-    ImagePlusIcon,
-    MessageSquareOffIcon,
-    MessageSquarePlusIcon,
-    ScissorsIcon,
-    SplitIcon,
-  } from '@lucide/svelte'
+  import { MessageSquarePlusIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { alertConfirmMulti, alertError, alertInput, notifyInfo, notifySuccess } from 'src/ts/alert.svelte'
   import {
@@ -18,21 +10,21 @@
     ensureBookmarkCatalog,
   } from 'src/ts/bookmarks/bookmarkService.svelte'
   import { createPersistedChatCopy, requestImmediateSave } from 'src/ts/globalApi.svelte'
-  import { contextAction } from 'src/ts/gui/longtouch'
   import { createEntityId } from 'src/ts/id'
   import {
     addChatInlaysToCharacterAssets,
     addGeneratedInlayToCharacter,
     GeneratedInlayAssetError,
   } from 'src/ts/imageGeneration/addInlayToCharacter'
+  import type { MessageActionId } from 'src/ts/messageMenuOrder'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
   import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte'
   import { getUserName } from 'src/ts/util'
-  import { closePopupMenu } from '../UI/PopupMenuHost.svelte'
-  import { Item } from '../UI/components/dropdown-menu'
-  import DropdownMenuHelp from '../UI/components/DropdownMenuHelp.svelte'
+  import ChatAdaptiveAction from './ChatAdaptiveAction.svelte'
 
   interface Props {
+    id: Exclude<MessageActionId, 'translate' | 'edit' | 'copy' | 'tts' | 'remove'>
+    menu: boolean
     idx: number
     name: string
     disabled: boolean | 'allBefore'
@@ -40,12 +32,12 @@
     isImageGeneration: boolean
     addingAsset: boolean
   }
-  let { idx, name, disabled, generationOwned, isImageGeneration, addingAsset = $bindable() }: Props = $props()
+  let { id, menu, idx, name, disabled, generationOwned, isImageGeneration, addingAsset = $bindable() }: Props = $props()
   const message = $derived(getCurrentChat()?.message[idx])
   const isBookmarked = $derived.by(() => {
     const messageId = message?.chatId
     return (
-      messageId &&
+      !!messageId &&
       bookmarkState.keys.has(
         bookmarkKey({
           characterId: getCurrentCharacter().chaId,
@@ -98,7 +90,6 @@
 
   function addChatImages(event: MouseEvent) {
     event.preventDefault()
-    closePopupMenu()
     return addImages(true)
   }
 
@@ -158,49 +149,43 @@
   }
 </script>
 
-{#if isImageGeneration}
-  <Item
-    disabled={generationOwned || addingAsset}
-    onSelect={() => addImages(false)}
-    {@attach contextAction(addChatImages)}
-  >
-    <ImagePlusIcon />
-    <span>{language.addInlayImageToAssets}</span>
-  </Item>
+{#if id === 'addImage'}
+  {#if isImageGeneration}
+    <ChatAdaptiveAction
+      {id}
+      {menu}
+      disabled={generationOwned || addingAsset}
+      onclick={() => addImages(false)}
+      oncontext={addChatImages}
+    />
+  {/if}
+{:else if id === 'role'}
+  {#if !isImageGeneration}
+    <ChatAdaptiveAction {id} {menu} disabled={generationOwned} onclick={toggleMessageRole} />
+  {/if}
+{:else if id === 'bookmark'}
+  <ChatAdaptiveAction {id} {menu} active={isBookmarked} disabled={generationOwned} onclick={toggleBookmark} />
+{:else if id === 'branch'}
+  <ChatAdaptiveAction {id} {menu} disabled={generationOwned} onclick={branch} />
+{:else if id === 'disable'}
+  <ChatAdaptiveAction
+    {id}
+    {menu}
+    icon={disabled === true ? MessageSquarePlusIcon : undefined}
+    label={disabled === true ? language.enableMessage : undefined}
+    disabled={generationOwned}
+    onclick={() => {
+      if (message) message.disabled = !message.disabled
+    }}
+  />
 {:else}
-  <Item disabled={generationOwned} onSelect={toggleMessageRole}>
-    <ArrowLeftRightIcon />
-    <span>{language.changeMessageRole}</span>
-  </Item>
+  <ChatAdaptiveAction
+    {id}
+    {menu}
+    help={language.disableAboveHelp}
+    disabled={generationOwned}
+    onclick={() => {
+      if (message) message.disabled = message.disabled === 'allBefore' ? false : 'allBefore'
+    }}
+  />
 {/if}
-<Item
-  disabled={generationOwned}
-  class={isBookmarked ? 'button-icon-bookmark text-primary' : 'button-icon-bookmark'}
-  onSelect={toggleBookmark}
->
-  <BookmarkIcon />
-  <span>{language.bookmark.singular}</span>
-</Item>
-<Item disabled={generationOwned} onSelect={branch}>
-  <SplitIcon />
-  <span>{language.branch}</span>
-</Item>
-<Item
-  disabled={generationOwned}
-  onSelect={() => {
-    if (message) message.disabled = !message.disabled
-  }}
->
-  {#if disabled === true}<MessageSquarePlusIcon />{:else}<MessageSquareOffIcon />{/if}
-  <span>{disabled === true ? language.enableMessage : language.disableMessage}</span>
-</Item>
-<Item
-  disabled={generationOwned}
-  onSelect={() => {
-    if (message) message.disabled = message.disabled === 'allBefore' ? false : 'allBefore'
-  }}
->
-  <ScissorsIcon />
-  <span>{language.disableAbove}</span>
-  <DropdownMenuHelp text={language.disableAboveHelp} />
-</Item>

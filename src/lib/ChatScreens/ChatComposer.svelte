@@ -39,7 +39,7 @@
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
-  import SortableList from '../UI/components/SortableList.svelte'
+  import MenuEditList from '../UI/components/MenuEditList.svelte'
   import { completeMenuOrder } from 'src/ts/composerMenuOrder'
   import { mergeVisibleSidebarMenuOrder, pluginSidebarMenuKey } from 'src/ts/sidebarMenuOrder'
   import { contextAction } from 'src/ts/gui/longtouch'
@@ -199,11 +199,6 @@
     DBState.db.composerMenuOrder = mergeVisibleSidebarMenuOrder(menuOrder, visibleOrder)
   }
 
-  function toggleMenuItem(id: string) {
-    const hidden = DBState.db.composerMenuHidden
-    DBState.db.composerMenuHidden = hidden.includes(id) ? hidden.filter(key => key !== id) : [...hidden, id]
-  }
-
   $effect(() => {
     composerMenu.commands = [stopSpeech, chatList, ...tools].filter(Boolean)
     return () => {
@@ -312,28 +307,16 @@
         >
           <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
             {#if menuEditing}
-              <SortableList onReorder={reorderMenu}>
-                {#each menuItems as item (item.id)}
-                  {const shown = $derived(!DBState.db.composerMenuHidden.includes(item.id))}
-                  <!-- Releasing a press from elsewhere would also select an item. -->
-                  <DropdownMenu.Item
-                    closeOnSelect={false}
-                    data-sortable-key={item.id}
-                    class="hover:bg-selected"
-                    onpointerup={event => event.preventDefault()}
-                    oncontextmenu={event => event.preventDefault()}
-                    onSelect={() => toggleMenuItem(item.id)}
-                  >
-                    {#snippet child({ props })}
-                      <div {...props} role="menuitemcheckbox" aria-checked={shown}>
-                        <span class="flex items-center gap-2" class:text-subtext={!shown}>
-                          {@render menuItemContent(item)}
-                        </span>
-                      </div>
-                    {/snippet}
-                  </DropdownMenu.Item>
-                {/each}
-              </SortableList>
+              <MenuEditList
+                keys={menuItems.map(item => item.id)}
+                hidden={DBState.db.composerMenuHidden}
+                onReorder={reorderMenu}
+                onHiddenChange={hidden => (DBState.db.composerMenuHidden = hidden)}
+              >
+                {#snippet item(id)}
+                  {@render menuItemContent(menuItems.find(item => item.id === id))}
+                {/snippet}
+              </MenuEditList>
             {:else}
               {#each menuItems.filter(item => !DBState.db.composerMenuHidden.includes(item.id)) as item (item.id)}
                 <DropdownMenu.Item data-file-picker={item.filePicker} onSelect={() => item.run()}>

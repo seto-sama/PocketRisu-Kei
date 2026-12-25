@@ -475,4 +475,6 @@ export const helpKo = {
   onboardingHTMLHint:
     '요소에 risu-change-var-name과 risu-change-var-value를 사용해 채팅 변수를 설정하세요. 클릭된 요소에는 .selected 클래스가 붙습니다.',
   privacyGuardMode: '사생활 보호 모드입니다. 지정한 폴더 내부 데이터를 숨기고, 접속할 때마다 비밀번호를 묻습니다.',
+  messageMenuNarrow: '이 항목들은 좁은 화면에서만 햄버거 메뉴 안으로 들어갑니다.',
+  messageMenuAlways: '이 항목들은 늘 햄버거 메뉴 안으로 들어갑니다.',
 }
