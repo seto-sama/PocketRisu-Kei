@@ -40,7 +40,7 @@ export async function buildChatPromptMessage(
     }
   }
   const thoughts: string[] = []
-  const assetReads: Promise<void>[] = []
+  const assetReads: Promise<MultiModal>[] = []
   const content = stripThoughts(inlays.content, thoughts).replace(
     /\{\{asset_?prompt::(.+?)\}\}/gimsu,
     (_match, name: string) => {
@@ -50,18 +50,16 @@ export async function buildChatPromptMessage(
       const uri = asset ? asset[1] : name === 'icon' ? (char.image ?? '') : undefined
       if (uri !== undefined) {
         assetReads.push(
-          readImage(uri).then(data => {
-            multimodals.push({
-              type: 'image',
-              base64: `data:image/png;base64,${Buffer.from(data).toString('base64')}`,
-            })
-          }),
+          readImage(uri).then(data => ({
+            type: 'image',
+            base64: `data:image/png;base64,${Buffer.from(data).toString('base64')}`,
+          })),
         )
       }
       return ''
     },
   )
-  await Promise.all(assetReads)
+  multimodals.push(...(await Promise.all(assetReads)))
   return {
     role: msg.role === 'user' ? 'user' : 'assistant',
     content,
