@@ -349,7 +349,7 @@ export const helpEn = {
   useAdditionalAssetsPreview:
     "Show previews when displaying a character's additional-assets list (images/videos/audio).",
   unformatQuotes:
-    'Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in the color palette.',
+    'Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in {{setting}}.',
   blockquoteStyling: 'Render content enclosed in quotation marks with a styled design.',
   cornerBracketStyling:
     'Render content enclosed in corner brackets and other Japanese-style punctuation with a styled design.',

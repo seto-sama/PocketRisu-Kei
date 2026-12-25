@@ -119,7 +119,7 @@ export const helpDe = {
   useAdditionalAssetsPreview:
     'Zeigt Vorschauen an, wenn die Liste der zusätzlichen Assets eines Charakters (Bilder/Videos/Audio) angezeigt wird.',
   unformatQuotes:
-    'Wendet Formatierungen wie Kursivschrift und Farben auf Text in Anführungszeichen an. Die Farben können in der Farbpalette festgelegt werden.',
+    'Wendet Formatierungen wie Kursivschrift und Farben auf Text in Anführungszeichen an. Die Farben können unter {{setting}} festgelegt werden.',
   blockquoteStyling: 'Stellt Text in Anführungszeichen mit dem gestalteten Stil dar.',
   cornerBracketStyling: 'Stellt Text in Eckklammern und anderen japanischen Satzzeichen mit dem gestalteten Stil dar.',
   customQuotes:

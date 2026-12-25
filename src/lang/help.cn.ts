@@ -89,7 +89,7 @@ export const helpCn = {
   customFont: '将字体文件放入 public/assets/fonts 文件夹，即可在所有设备上使用该字体显示界面。',
   hideRealm: '让主页的 RisuRealm 新角色区以折叠状态启动，以加快初始加载。',
   useAdditionalAssetsPreview: '显示角色额外资源（图片/视频/音频）列表时，同时显示预览。',
-  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在颜色主题中设置。',
+  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在{{setting}}中设置。',
   blockquoteStyling: '将引号括起来的内容以带样式的设计渲染。',
   cornerBracketStyling: '将用直角引号等日式标点括起来的内容以带样式的设计渲染。',
   customQuotes: '将引号替换为其他字符。适用于强制使用日语、韩语引号等特定字符。',

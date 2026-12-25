@@ -113,7 +113,7 @@ export const helpVi = {
   useAdditionalAssetsPreview:
     'Hiển thị bản xem trước khi hiển thị danh sách tài sản bổ sung (hình ảnh/video/âm thanh) của nhân vật.',
   unformatQuotes:
-    'Áp dụng định dạng như chữ nghiêng và màu sắc cho nội dung được đặt trong dấu trích dẫn. Có thể chọn màu trong bảng màu.',
+    'Áp dụng định dạng như chữ nghiêng và màu sắc cho nội dung được đặt trong dấu trích dẫn. Có thể chọn màu trong {{setting}}.',
   blockquoteStyling: 'Hiển thị nội dung nằm trong dấu trích dẫn bằng kiểu thiết kế.',
   cornerBracketStyling: 'Hiển thị nội dung nằm trong ngoặc góc và các dấu câu kiểu Nhật khác bằng kiểu thiết kế.',
   customQuotes:

@@ -274,7 +274,7 @@ export const helpKo = {
   showSavingIcon: '데이터를 저장하는 중일 때 화면 우측 상단에 저장 아이콘을 표시합니다.',
   useAdditionalAssetsPreview: '캐릭터의 추가 에셋(이미지/비디오/오디오) 목록을 보여줄 때 미리보기를 표시합니다.',
   unformatQuotes:
-    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 색상 팔레트 쪽에서 지정할 수 있습니다.',
+    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 {{setting}}에서 지정할 수 있습니다.',
   blockquoteStyling: '따옴표로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   cornerBracketStyling: '낫표 등 일본식 문장 부호로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   customQuotes:

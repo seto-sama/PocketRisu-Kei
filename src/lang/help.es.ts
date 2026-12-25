@@ -118,7 +118,7 @@ export const helpEs = {
   useAdditionalAssetsPreview:
     'Muestra vistas previas al mostrar la lista de recursos adicionales del personaje (imágenes/vídeos/audio).',
   unformatQuotes:
-    'Aplica formato, como cursiva y colores, al contenido entre comillas. Los colores se pueden configurar en la paleta de colores.',
+    'Aplica formato, como cursiva y colores, al contenido entre comillas. Los colores se pueden configurar en {{setting}}.',
   blockquoteStyling: 'Muestra el contenido entre comillas con un estilo decorativo.',
   cornerBracketStyling:
     'Muestra con un estilo decorativo el contenido entre comillas japonesas y otros signos de puntuación japoneses.',

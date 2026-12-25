@@ -132,7 +132,7 @@ export const helpZhHant = {
   customFont: '將字型檔案放入 public/assets/fonts 資料夾，即可在所有裝置上使用該字型顯示介面。',
   hideRealm: '讓首頁的 RisuRealm 新角色區以摺疊狀態啟動，以加快初始載入。',
   useAdditionalAssetsPreview: '顯示角色額外資源（圖片/影片/音訊）清單時，同時顯示預覽。',
-  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在色彩主題中設定。',
+  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在{{setting}}中設定。',
   blockquoteStyling: '將引號括住的內容以帶樣式的設計呈現。',
   cornerBracketStyling: '將以直角引號等日式標點括住的內容以帶樣式的設計呈現。',
   customQuotes: '將引號替換為其他字元。適合用來強制使用日文、韓文引號等特定字元。',

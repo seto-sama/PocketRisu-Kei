@@ -51,6 +51,8 @@ export interface SettingMeta {
   // For labels that are not a single key.
   label?: () => string
   helpKey?: keyof typeof language.help
+  // Target and label of the {{setting}} link in the help text.
+  helpLink?: { labelKey: string; settingId: string }
   keywords?: string[]
   condition?: (ctx: SettingContext) => boolean
 }

@@ -203,7 +203,7 @@ const sizeStepItem = (key: 'textAreaTextSize' | 'sideBarSize', rest: Partial<Set
     ...rest,
   })
 
-export const displaySizeSettingsItems: SettingItem[] = [
+export const displayChatTextItems: SettingItem[] = [
   {
     id: 'display.zoomsize',
     type: 'slider',
@@ -218,30 +218,57 @@ export const displaySizeSettingsItems: SettingItem[] = [
     keywords: ['line', 'height', 'spacing'],
   }),
   {
-    id: 'display.iconsize',
-    type: 'slider',
-    labelKey: 'iconSize',
-    helpKey: 'iconSize',
-    bindKey: 'iconsize',
-    options: { min: 50, max: 200 },
-    keywords: ['icon', 'size'],
+    id: 'display.textBorder',
+    type: 'custom',
+    labelKey: 'textBorder',
+    helpKey: 'textBorder',
+    component: NullableTextColorToggle,
+    componentProps: {
+      field: 'textBorderColor',
+      toggleField: 'textBorder',
+      defaultColor: DEFAULT_TEXT_BORDER_COLOR,
+    },
+    keywords: ['text', 'outline', 'shadow', 'color'],
   },
+  setting('check', 'unformatQuotes', {
+    onChange: invalidateDisplay,
+    options: { reverse: true },
+    helpLink: { labelKey: 'textColorPalette', settingId: 'display.textTheme' },
+    keywords: ['quotes', 'formatting', 'enable'],
+  }),
+  setting('check', 'blockquoteStyling', { onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] }),
+  setting('check', 'cornerBracketStyling', { onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] }),
+  setting('check', 'customQuotes', { onChange: invalidateDisplay, keywords: ['custom', 'quotes'] }),
+  ...(
+    [
+      ['leadingDoubleQuote', 'customQuotesDoubleLeading', ['double', 'leading']],
+      ['trailingDoubleQuote', 'customQuotesDoubleTrailing', ['double', 'trailing']],
+      ['leadingSingleQuote', 'customQuotesSingleLeading', ['single', 'leading']],
+      ['trailingSingleQuote', 'customQuotesSingleTrailing', ['single', 'trailing']],
+    ] as const
+  ).map(([labelKey, helpKey, keywords], index): SettingItem => ({
+    id: `display.${labelKey}`,
+    type: 'text',
+    labelKey,
+    helpKey,
+    condition: ({ db }) => db.customQuotes,
+    getValue: db => db.customQuotesData?.[index] ?? '',
+    setValue: (db, value: string) => {
+      db.customQuotesData ??= ['"', '"', "'", "'"]
+      db.customQuotesData[index] = value
+    },
+    onChange: invalidateDisplay,
+    keywords: ['quote', ...keywords],
+  })),
+]
+
+export const displaySizeItems: SettingItem[] = [
   setting('slider', 'textAreaSize', {
     options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
     keywords: ['textarea', 'input', 'size'],
   }),
   sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),
   sizeStepItem('sideBarSize', { onChange: () => updateGuisize(), keywords: ['sidebar', 'size'] }),
-  setting('slider', 'assetWidth', {
-    onChange: invalidateDisplay,
-    options: {
-      min: -1,
-      max: 40,
-      step: 1,
-      customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
-    },
-    keywords: ['asset', 'width'],
-  }),
   setting('slider', 'animationDurationMultiplier', {
     setValue: (db, value) => {
       db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
@@ -256,7 +283,7 @@ export const displaySizeSettingsItems: SettingItem[] = [
   }),
 ]
 
-export const displayOtherHomeItems: SettingItem[] = [
+export const displayHomeItems: SettingItem[] = [
   setting('check', 'showSavingIcon', { keywords: ['saving', 'icon'] }),
   setting('check', 'showRequestStatus', { keywords: ['request', 'status', 'toast', 'token', 'thinking'] }),
   setting('check', 'hideRecentChats', { keywords: ['recent', 'chats', 'conversation', 'list', 'hide'] }),
@@ -305,20 +332,7 @@ export const commandPaletteItems: SettingItem[] = [
 ]
 
 const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
-export const displayOtherChatItems: SettingItem[] = [
-  {
-    id: 'display.textBorder',
-    type: 'custom',
-    labelKey: 'textBorder',
-    helpKey: 'textBorder',
-    component: NullableTextColorToggle,
-    componentProps: {
-      field: 'textBorderColor',
-      toggleField: 'textBorder',
-      defaultColor: DEFAULT_TEXT_BORDER_COLOR,
-    },
-    keywords: ['text', 'outline', 'shadow', 'color'],
-  },
+export const displayChatImageItems: SettingItem[] = [
   {
     id: 'display.hideAllImages',
     type: 'check',
@@ -355,38 +369,25 @@ export const displayOtherChatItems: SettingItem[] = [
     condition: showChatImageSettings,
     keywords: ['asset', 'difference', 'matching'],
   },
-]
-
-export const displayOtherQuoteItems: SettingItem[] = [
-  setting('check', 'unformatQuotes', {
+  setting('slider', 'assetWidth', {
     onChange: invalidateDisplay,
-    options: { reverse: true },
-    keywords: ['quotes', 'formatting', 'enable'],
-  }),
-  setting('check', 'blockquoteStyling', { onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] }),
-  setting('check', 'cornerBracketStyling', { onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] }),
-  setting('check', 'customQuotes', { onChange: invalidateDisplay, keywords: ['custom', 'quotes'] }),
-  ...(
-    [
-      ['leadingDoubleQuote', 'customQuotesDoubleLeading', ['double', 'leading']],
-      ['trailingDoubleQuote', 'customQuotesDoubleTrailing', ['double', 'trailing']],
-      ['leadingSingleQuote', 'customQuotesSingleLeading', ['single', 'leading']],
-      ['trailingSingleQuote', 'customQuotesSingleTrailing', ['single', 'trailing']],
-    ] as const
-  ).map(([labelKey, helpKey, keywords], index): SettingItem => ({
-    id: `display.${labelKey}`,
-    type: 'text',
-    labelKey,
-    helpKey,
-    condition: ({ db }) => db.customQuotes,
-    getValue: db => db.customQuotesData?.[index] ?? '',
-    setValue: (db, value: string) => {
-      db.customQuotesData ??= ['"', '"', "'", "'"]
-      db.customQuotesData[index] = value
+    options: {
+      min: -1,
+      max: 40,
+      step: 1,
+      customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
     },
-    onChange: invalidateDisplay,
-    keywords: ['quote', ...keywords],
-  })),
+    keywords: ['asset', 'width'],
+  }),
+  {
+    id: 'display.iconsize',
+    type: 'slider',
+    labelKey: 'iconSize',
+    helpKey: 'iconSize',
+    bindKey: 'iconsize',
+    options: { min: 50, max: 200 },
+    keywords: ['icon', 'size'],
+  },
 ]
 
 export const notificationItems: SettingItem[] = [

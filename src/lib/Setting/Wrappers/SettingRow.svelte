@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { cn } from 'src/lib/utils'
   import { language } from 'src/lang'
-  import Help from 'src/lib/Others/Help.svelte'
+  import Help, { settingLinkClass, type SettingLink } from 'src/lib/Others/Help.svelte'
 
   interface Props {
     title?: string
@@ -10,6 +10,7 @@
     stacked?: boolean
     compact?: boolean
     helpKey?: keyof typeof language.help
+    settingLink?: SettingLink
     className?: string
     settingId?: string
     control?: Snippet
@@ -20,10 +21,14 @@
     stacked = false,
     compact = false,
     helpKey,
+    settingLink,
     className = '',
     settingId,
     control,
   }: Props = $props()
+  const [beforeLink, afterLink] = $derived(
+    settingLink && description ? description.split('{{setting}}') : [description],
+  )
   const helpIcon = $derived(compact && !!helpKey)
 </script>
 
@@ -37,10 +42,14 @@
 >
   <div class="flex flex-col min-w-0">
     <span class="text-sm text-maintext">
-      {title}{#if helpIcon}<span class="md:hidden"><Help key={helpKey!} name={title} /></span>{/if}
+      {title}{#if helpIcon}<span class="md:hidden"><Help key={helpKey!} name={title} {settingLink} /></span>{/if}
     </span>
     {#if description}
-      <p class={cn('text-xs text-subtext mt-0.5 risu-plain-text', helpIcon && 'max-md:hidden')}>{description}</p>
+      <p class={cn('text-xs text-subtext mt-0.5 risu-plain-text', helpIcon && 'max-md:hidden')}>
+        {beforeLink}{#if settingLink}<button type="button" class={settingLinkClass} onclick={settingLink.open}>
+            {settingLink.label}
+          </button>{afterLink}{/if}
+      </p>
     {/if}
   </div>
   {#if stacked}
