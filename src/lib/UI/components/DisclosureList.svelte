@@ -160,8 +160,7 @@
     transform-origin: center;
   }
 
-  :global(.risu-drag-item [data-disclosure-toggle].risu-interactive-accent),
-  :global(.risu-ghost-item [data-disclosure-toggle].risu-interactive-accent) {
+  :global(.risu-chosen-item [data-disclosure-toggle].risu-interactive-accent) {
     color: var(--risu-theme-primary);
   }
 

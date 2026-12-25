@@ -319,6 +319,7 @@
                   <DropdownMenu.Item
                     closeOnSelect={false}
                     data-sortable-key={item.id}
+                    class="hover:bg-selected"
                     onpointerup={event => event.preventDefault()}
                     oncontextmenu={event => event.preventDefault()}
                     onSelect={() => toggleMenuItem(item.id)}

@@ -6,9 +6,8 @@
 
 @plugin '@tailwindcss/typography';
 
-/* Apply hover utilities to keyboard focus as well as pointer hover. */
 @custom-variant hover {
-  &:focus-visible {
+  &:is(:focus-visible, .risu-chosen-item) {
     @slot;
   }
 
@@ -228,8 +227,8 @@
     @apply from-selected/30 to-selected/30;
   }
 
-  /* An inline action taking keyboard focus must still show which row it acts on. */
-  &:has(:focus-visible) {
+  &:has(:focus-visible),
+  .risu-chosen-item > & {
     @apply from-selected/30 to-selected/30;
   }
 
@@ -442,6 +441,11 @@
 }
 
 @layer base {
+  /* Sortable appends its touch drag copy to body. */
+  .risu-drag-item {
+    color: var(--risu-theme-maintext);
+  }
+
   *,
   ::after,
   ::before,
