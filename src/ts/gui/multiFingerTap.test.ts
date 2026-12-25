@@ -1,46 +1,51 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installMultiFingerTap } from './multiFingerTap'
 
-type Point = { id: number; x: number; y: number }
+const points = [
+  { identifier: 0, clientX: 100, clientY: 100 },
+  { identifier: 1, clientX: 140, clientY: 100 },
+]
+const onTap = vi.fn(() => true)
+let uninstall: () => void
 
-function touchEvent(type: string, changed: Point[], active: Point[]) {
-  const event = new Event(type, { bubbles: true, cancelable: true })
-  const list = (points: Point[]) => points.map(p => ({ identifier: p.id, clientX: p.x, clientY: p.y }))
-  Object.defineProperty(event, 'changedTouches', { value: list(changed) })
-  Object.defineProperty(event, 'touches', { value: list(active) })
-  return event
+function touch(type: string, changedTouches: typeof points, touches: typeof points) {
+  document.body.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { changedTouches, touches }))
 }
 
-function tap(fingers: number, dragFirstBy = 0) {
-  const points = Array.from({ length: fingers }, (_, id) => ({ id, x: id * 40, y: 0 }))
-  points.forEach((point, index) => {
-    document.body.dispatchEvent(touchEvent('touchstart', [point], points.slice(0, index + 1)))
-  })
-  if (dragFirstBy) document.body.dispatchEvent(touchEvent('touchmove', [{ ...points[0], y: dragFirstBy }], points))
-  points.forEach((point, index) => {
-    document.body.dispatchEvent(touchEvent('touchend', [point], points.slice(index + 1)))
-  })
+function twoFingers(during?: () => void) {
+  touch('touchstart', points, points)
+  during?.()
+  touch('touchend', points, [])
 }
 
-let uninstall: (() => void) | undefined
+beforeEach(() => {
+  uninstall = installMultiFingerTap(onTap)
+})
 
-afterEach(() => uninstall?.())
+afterEach(() => {
+  uninstall()
+  onTap.mockClear()
+  vi.unstubAllGlobals()
+})
 
-describe('installMultiFingerTap', () => {
-  it('ignores single touches, moved taps like pinch or scroll, and cancelled taps', () => {
-    const onTap = vi.fn((_fingers: number, _target: EventTarget | null) => true)
-    uninstall = installMultiFingerTap(onTap)
-    tap(1)
-    tap(2, 40)
-    // The browser cancels one of two contacts; the other lifting normally is no tap.
-    const [first, second] = [
-      { id: 0, x: 0, y: 0 },
-      { id: 1, x: 40, y: 0 },
-    ]
-    document.body.dispatchEvent(touchEvent('touchstart', [first, second], [first, second]))
-    document.body.dispatchEvent(touchEvent('touchcancel', [first], [second]))
-    document.body.dispatchEvent(touchEvent('touchend', [second], []))
-    expect(onTap).not.toHaveBeenCalled()
+it('ignores single touches, moved taps, and partly cancelled taps', () => {
+  touch('touchstart', [points[0]], [points[0]])
+  touch('touchend', [points[0]], [])
+  twoFingers(() => touch('touchmove', [{ ...points[0], clientY: 140 }], points))
+  twoFingers(() => touch('touchcancel', [points[0]], [points[1]]))
+  expect(onTap).not.toHaveBeenCalled()
+})
+
+it('tells a tap from a pinch on a zoomed page, where the page follows the fingers', () => {
+  const viewport = { offsetLeft: 90, offsetTop: 90, scale: 5 }
+  vi.stubGlobal('visualViewport', viewport)
+  twoFingers(() => touch('touchmove', points, points))
+  expect(onTap).toHaveBeenCalledOnce()
+
+  twoFingers(() => {
+    Object.assign(viewport, { offsetLeft: 60, offsetTop: 60, scale: 2 })
+    touch('touchmove', points, points)
   })
+  expect(onTap).toHaveBeenCalledOnce()
 })
