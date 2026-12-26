@@ -82,7 +82,7 @@ function createLegacyRestoreService({ kvGet, logger }) {
         logger.error(`[ColdStorage] unexpected character cold data format for key: ${key}`)
         return false
       }
-      Object.assign(character, entry.coldData.character)
+      Object.assign(character, entry.coldData.character, { trashTime: character.trashTime })
       delete character.coldstorage
       delete character.coldStoragedChats
       return true
@@ -182,7 +182,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
         if (coldData.scriptstate) chat.scriptstate = coldData.scriptstate
         if (coldData.localLore) chat.localLore = coldData.localLore
       }
-      chat.lastDate = Date.now()
       return true
     } catch (error) {
       logger.error(`[ColdStorage] restore failed for key ${key}:`, error.message)

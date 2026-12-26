@@ -73,10 +73,18 @@
       />
     </div>
 
+    {#if character.onboarding.floatingButton}
+      <span class="text-sm text-subtext">{language.onboardingFloatingHTML}</span>
+      <Textarea margin="none" bind:value={character.onboarding.floatingButtonHTML} />
+    {/if}
     <span class="text-sm text-subtext">{language.onboardingTitle}</span>
     <Input size="sm" bind:value={character.onboarding.title} placeholder={character.name} />
 
     {#if character.onboarding.mode === 'html'}
+      <div class="flex items-center justify-between gap-3">
+        <span>{language.onboardingFullHTML}</span>
+        <Switch size="sm" bind:checked={character.onboarding.fullCustomHTML} ariaLabel={language.onboardingFullHTML} />
+      </div>
       <span class="text-sm text-subtext">HTML</span>
       <Textarea
         margin="none"

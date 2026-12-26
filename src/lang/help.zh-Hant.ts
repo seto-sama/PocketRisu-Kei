@@ -112,9 +112,9 @@ export const helpZhHant = {
   hypaV3AlwaysToggleOn: '啟用後，選擇角色時會自動開啟 HypaMemory',
   hypaV3SummarizationMaxConcurrent: '可同時進行的摘要模型請求上限。僅在摘要模型設為「輔助模型」時生效',
   hypaV3EmbeddingMaxConcurrent: '相似度搜尋可同時進行的 Embedding 模型請求上限',
-  inlayImageCompression: '啟用後，新嵌入圖片會依照下方設定壓縮；關閉後則以原始尺寸的無損 PNG 儲存。',
+  inlayImageCompression: '伺服器會收到原始圖片及其中繼資料。啟用時依下方設定壓縮，關閉時以原始尺寸的無損 PNG 儲存。',
   inlayImageSize: '1K、2K、4K 分別限制為約 100 萬、400 萬及 1,600 萬像素；僅縮小超過限制的圖片並維持比例。',
-  inlayImageFormat: '將嵌入圖片儲存為 WebP 或無損 PNG。',
+  inlayImageFormat: 'WebP 和無損 PNG 都會保留原圖內嵌的 ComfyUI 工作流程和 API 提示詞。分享圖片時也會分享這些資訊。',
   inlayImageLossy: '使用有損 WebP 壓縮；關閉後會儲存為無損 WebP。',
   inlayImageQuality: '設定有損 WebP 的品質；數值越高，檔案越大。',
   showModelInSidebar: '在側邊欄顯示目前 AI 模型名稱，方便快速確認',
@@ -176,7 +176,7 @@ export const helpZhHant = {
   additionalParamsHelp: '每行一項。支援 `key=value`、`key=json::{...}`、`header::Name=value`、`key={{none}}`。',
   tokenizerOverrideHelp: '用於計算 Token。保留「自動」即可使用設定檔建議值。',
   onboarding:
-    '開場引導像一份簡短表單，讓使用者在對話前選擇選項。每個答案都會存為對話變數，可用 `{{getvar::name}}` 或觸發器讀取。\n\n完成或略過前，對話會顯示可開啟引導的橫幅。之後也能從對話選單重新開啟。\n\n**表單**模式可建立選擇題與文字題。多選答案會存為 JSON 陣列。\n\n**HTML** 模式可自訂版面，支援 CBS、額外資源和 `<style>`，並套用與對話訊息相同的過濾規則。為元素加上 `risu-change-var-name="varname"` 和 `risu-change-var-value="value"`，點選時即可設定變數，該元素也會加上 `selected` 類別。對於 `<input>`、`<select>` 和 `<textarea>`，變數會跟隨輸入值。按下「完成」才會儲存選擇，因此引導內的 `{{getvar::name}}` 等 CBS 顯示的是開啟前的值。',
+    '開場引導像一份簡短表單，讓使用者在對話前選擇選項。每個答案都會存為對話變數，可用 `{{getvar::name}}` 或觸發器讀取。\n\n完成或略過前，對話會顯示可開啟引導的橫幅。之後也能從對話選單重新開啟。\n\n**表單**模式可建立選擇題與文字題。多選答案會存為 JSON 陣列。\n\n**HTML** 模式可自訂版面，支援 CBS、額外資源和 `<style>`，並套用與對話訊息相同的過濾規則。為元素加上 `risu-change-var-name="varname"` 和 `risu-change-var-value="value"`，點選時即可設定變數，該元素也會加上 `selected` 類別。對於 `<input>`、`<select>` 和 `<textarea>`，變數會跟隨輸入值。表單在完成時儲存。HTML 選擇會立即儲存並更新 CBS，即使略過或關閉也會保留。全螢幕和浮動按鈕 HTML 也支援 CBS。',
   hypaPresetIntegration:
     '輸入 HypaMemory 預設集名稱，將此提示詞預設集連結至其摘要設定。名稱會區分大小寫與空白。若有同名預設集，則選擇清單中的第一個。',
   presetSendPastChatsAsSystem:
@@ -252,6 +252,7 @@ export const helpZhHant = {
   textAreaSize: '角色、Lorebook、提示詞等編輯用文字框的高度級距。不影響對話輸入框',
   textAreaTextSize: '上述編輯用文字框中的文字大小級距。不影響對話輸入框',
   sideBarSize: '側邊欄寬度級距',
+  radiusScale: '調整按鈕、輸入框等元件的圓角程度。0 為直角，1 為預設值。',
   animationDurationMultiplier:
     '介面轉場與動畫的時長倍率。0 表示立即完成，1 使用預設時長，2 為兩倍時長。不影響載入指示器與角色粒子效果。',
   hideRecentChats: '未選取角色時，隱藏側邊欄中的最近對話清單',
@@ -440,7 +441,7 @@ export const helpZhHant = {
   pluginStorageBackendIdbDesc: '透過 getLocalPluginStorage 儲存 · 不包含在原版 RisuAI 相容備份中',
   modelPresetCredentialHelp: '從 API 金鑰清單選擇憑證，或直接輸入。',
   onboardingHTMLHint:
-    '在元素上使用 risu-change-var-name 與 risu-change-var-value 設定對話變數。點選的元素會加上 .selected 類別。',
+    '在元素上使用 risu-change-var-name 與 risu-change-var-value 設定對話變數。點選的元素會加上 .selected 類別。多選請使用 risu-change-var-mode="toggle"。使用 risu-onboarding-action="done"、"skip" 或 "close" 來完成、略過或關閉。',
   privacyGuardMode:
     '隱私模式會隱藏標記為隱藏的資料夾、其中的內嵌圖片及伺服器雲端硬碟的私人資料夾，並在每次造訪時要求輸入密碼。',
   messageMenuNarrow: '這些項目只在窄螢幕時收進漢堡選單。',

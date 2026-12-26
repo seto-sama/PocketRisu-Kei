@@ -99,7 +99,7 @@
   .edge-bar {
     width: 5px;
     height: 36px;
-    border-radius: 4px 0 0 4px;
+    border-radius: calc(4px * var(--risu-radius-scale)) 0 0 calc(4px * var(--risu-radius-scale));
     background: currentColor;
     transition: width calc(150ms * var(--risu-animation-duration-multiplier));
   }

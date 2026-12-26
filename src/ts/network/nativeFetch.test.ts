@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ generation: vi.fn(), auth: vi.fn() }))
 vi.mock('../process/revenant/transport', () => ({ fetchViaGenerationJob: mocks.generation }))
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, bodyIntercepterStore: [] }))
 vi.mock('../storage/client', () => ({ forageStorage: { createAuth: mocks.auth } }))
-import { fetchNative } from './nativeFetch'
+import { fetchNative, sessionRequestIds } from './nativeFetch'
 import { DBState } from '../stores.svelte'
 import { WORKFLOW_LLM_EXECUTION } from './transportTypes'
 
@@ -143,14 +143,14 @@ it('respects a longer request timeout for a response body that stops sending dat
   expect(fetchMock).toHaveBeenCalledOnce()
 })
 
-it('leaves durable generation deadlines with Revenant', async () => {
+it('leaves durable generation deadlines and response streaming with Revenant', async () => {
   let finish: (response: Response) => void
-  mocks.generation.mockImplementationOnce(
-    () =>
-      new Promise(resolve => {
-        finish = resolve
-      }),
-  )
+  mocks.generation.mockImplementationOnce((_, options) => {
+    options.onJobCreated('job', 1)
+    return new Promise(resolve => {
+      finish = resolve
+    })
+  })
   const request = fetchNative('https://provider.example/generate', {
     body: '{}',
     interceptor: 'model_preset',
@@ -161,8 +161,12 @@ it('leaves durable generation deadlines with Revenant', async () => {
     },
   })
   await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS * 2)
-  finish!(new Response('done'))
-  expect(await (await request).text()).toBe('done')
+  const response = new Response('done')
+  finish!(response)
+  const result = await request
+  expect(response.body.locked).toBe(false)
+  expect(await result.text()).toBe('done')
+  expect(sessionRequestIds.delete('job')).toBe(true)
   expect(fetchMock).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })

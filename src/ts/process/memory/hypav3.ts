@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../../../shared/thoughts.mjs'
 import { isDebugEnabled } from 'src/ts/debug'
 import { type HypaModel, DEFAULT_HYPA_MODEL } from './hypamemory'
 import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
@@ -371,7 +372,7 @@ export async function recoverHypaV3SummaryJobs(
         const serialData: SerializableHypaV3Data = room.hypaV3Data ?? { summaries: [] }
         const alreadyApplied = serialData.summaries.some(summary => sameMemoSet(summary.chatMemos, context.chatMemos))
         if (!alreadyApplied) {
-          const text = projectedContent.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '').trim()
+          const text = stripThoughts(projectedContent).trim()
           if (text) {
             serialData.summaries.push({
               text,
@@ -494,15 +495,13 @@ async function hypaMemoryV3Main(
   if (!settings.preserveOrphanedMemory) cleanOrphanedSummary(chats, data)
   let startIdx = 0
   if (data.summaries.length > 0) {
-    const lastSummary = data.summaries.at(-1)
-    const lastMemo = [...lastSummary.chatMemos].at(-1)
-    const lastChatIndex = chats.findIndex(chat => chat.memo === lastMemo)
-    if (lastChatIndex !== -1) {
-      startIdx = lastChatIndex + 1
-      for (let i = 0; i < startIdx; i++) {
-        currentTokens -= await tokenizer.tokenizeChat(chats[i])
+    const positions = new Map(chats.map((chat, index) => [chat.memo, index + 1]))
+    for (let i = data.summaries.length - 1; i >= 0 && !startIdx; i--) {
+      for (const memo of data.summaries[i].chatMemos) {
+        startIdx = positions.get(memo) ?? startIdx
       }
     }
+    for (let i = 0; i < startIdx; i++) currentTokens -= await tokenizer.tokenizeChat(chats[i])
   }
   const emptyMemoryTokens = await tokenizer.tokenizeChat({
     role: 'system',
@@ -658,7 +657,7 @@ async function hypaMemoryV3Main(
       data.summaries,
       {
         tokenize: content => tokenizer.tokenizeChat({ role: 'system', content }),
-        embedder: createClientHypaEmbedder(embeddingLimiter),
+        embedder: createClientHypaEmbedder(embeddingLimiter, tokenizer.getRevenantSpec().tokenizer),
       },
     )
   } catch (error) {
@@ -821,8 +820,7 @@ export async function summarize(
   if (response.type === 'streaming' || response.type === 'multiline') throw new Error('Unexpected response type')
   if (response.type === 'fail') throw new Error(response.result)
   if (!response.result || response.result.trim().length === 0) throw new Error('Empty summary returned')
-  const thoughtsRegex = /<Thoughts>[\s\S]*?<\/Thoughts>/g
-  const result = response.result.replace(thoughtsRegex, '').trim()
+  const result = stripThoughts(response.result).trim()
   if (result.length === 0) throw new Error('Empty summary after removing thoughts content')
   return result
 }

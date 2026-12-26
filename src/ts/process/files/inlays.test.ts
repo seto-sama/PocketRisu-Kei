@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
 import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { decodeInlayAsset } from '../../storage/inlayTransport'
-import { normalizeInlayInfo } from '../../storage/inlayInfo'
+import { decodeInlayAsset, encodeInlayAsset } from '../../storage/inlayTransport'
+import { decodeBinaryMessage } from '../../network/binaryMessage'
+import { writePngText } from '../../pngChunk'
+
+const onePixelPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
+  'base64',
+)
 
 let inlays!: typeof import('./inlays')
 
@@ -12,18 +18,6 @@ const { createVideoThumbnailMock, saveVideoThumbnailMock } = vi.hoisted(() => ({
   saveVideoThumbnailMock: vi.fn(),
 }))
 vi.mock('./videoThumbnail', () => ({ createVideoThumbnail: createVideoThumbnailMock }))
-
-// happy-dom canvas getContext returns null
-let canvasEncodeFails = false
-const origCreateElement = document.createElement.bind(document)
-vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
-  const el = origCreateElement(tag, options)
-  if (el instanceof HTMLCanvasElement) {
-    Object.assign(el, { getContext: () => ({ drawImage() {} }) })
-    el.toBlob = (cb, type) => cb(canvasEncodeFails ? null : new Blob(['fake-image'], { type: type || 'image/png' }))
-  }
-  return el
-})
 
 const { nodeStorageMap } = vi.hoisted(() => ({ nodeStorageMap: new Map<string, Uint8Array>() }))
 
@@ -43,14 +37,6 @@ vi.mock('src/ts/storage/nodeStorage', () => {
     saveInlayVideoThumbnail = saveVideoThumbnailMock
     async setItem(key: string, value: Uint8Array) {
       nodeStorageMap.set(key, value)
-      if (key.startsWith('inlay/')) {
-        const id = key.slice('inlay/'.length)
-        const info = normalizeInlayInfo(id, decodeInlayAsset(value).metadata)
-        nodeStorageMap.set(`inlay_info/${id}`, new TextEncoder().encode(JSON.stringify(info)))
-      }
-    }
-    async encodeInlayWebp() {
-      return new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' })
     }
     async getItem(key: string) {
       return nodeStorageMap.get(key) ?? null
@@ -100,26 +86,18 @@ vi.mock(
     }) as typeof import('src/ts/util'),
 )
 
-function stubDecodedImage(width: number, height: number) {
-  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
-  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(width)
-  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(height)
-  return new Blob(['image'], { type: 'image/jpeg' })
-}
-
 beforeEach(async () => {
   vi.clearAllMocks()
-  canvasEncodeFails = false
   createVideoThumbnailMock.mockReset().mockResolvedValue(null)
   saveVideoThumbnailMock.mockReset().mockResolvedValue(undefined)
   nodeStorageMap.clear()
   getDatabaseMock.mockReturnValue({
     characters: [],
     inlayImageCompression: true,
-    inlayImageSize: '1k',
+    inlayImageSize: '2k',
     inlayImageFormat: 'webp',
     inlayImageLossy: true,
-    inlayImageQuality: 0.85,
+    inlayImageQuality: 0.72,
   })
   vi.resetModules()
   inlays = await import('./inlays')
@@ -155,65 +133,49 @@ describe('postInlayAsset', () => {
   test('saves the browser-generated video thumbnail with the uploaded asset', async () => {
     const thumbnail = new Blob(['frame'], { type: 'image/png' })
     createVideoThumbnailMock.mockResolvedValueOnce(thumbnail)
-    const id = await inlays.postInlayAsset({ name: 'clip.mp4', data: new Uint8Array([1, 2]) })
+    const id = await inlays.postInlayAsset({ name: 'clip.MP4', data: new Uint8Array([1, 2]) })
     expect(saveVideoThumbnailMock).toHaveBeenCalledWith(id, thumbnail)
-    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.mp4' })
+    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.MP4' })
   })
 
   test('keeps the original video when saving its thumbnail fails', async () => {
     createVideoThumbnailMock.mockResolvedValueOnce(new Blob(['frame'], { type: 'image/png' }))
     saveVideoThumbnailMock.mockRejectedValueOnce(new Error('Network failure'))
-    const id = await inlays.postInlayAsset({ name: 'clip.mp4', data: new Uint8Array([1, 2]) })
-    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.mp4' })
+    const id = await inlays.postInlayAsset({ name: 'clip.MP4', data: new Uint8Array([1, 2]) })
+    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.MP4' })
   })
 })
 
 describe('writeInlayImage', () => {
-  test.each([
-    { compression: undefined, ext: 'webp' },
-    { compression: false, ext: 'png' },
-  ])(
-    'stores the original dimensions and custom id as $ext with compression=$compression',
-    async ({ compression, ext }) => {
-      if (compression !== undefined) {
-        getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: compression })
-      }
-      const id = 'custom-id'
-      const name = 'photo.jpg'
-      expect(await inlays.writeInlayImage(stubDecodedImage(200, 100), { name, id })).toBe(id)
-      expect(await inlays.getInlayAssetBlob(id)).toMatchObject({
-        data: expect.any(Blob),
-        ext,
-        height: 100,
-        name,
-        type: 'image',
-        width: 200,
-      })
-    },
-  )
-
-  test('uses the configured PNG format and 2K size budget', async () => {
-    getDatabaseMock.mockReturnValue({
-      characters: [],
-      inlayImageCompression: true,
-      inlayImageSize: '2k',
-      inlayImageFormat: 'png',
-      inlayImageLossy: true,
-      inlayImageQuality: 0.85,
+  test('uploads the original image and selected conversion settings', async () => {
+    const source = writePngText(onePixelPng, 'workflow', '{"nodes":[]}')
+    const id = await inlays.postInlayAsset({ name: 'workflow.png', data: source })
+    const { metadata, bytes } = decodeBinaryMessage(nodeStorageMap.get(`inlay/${id}`)!)
+    expect(metadata).toMatchObject({
+      name: 'workflow.png',
+      settings: { size: '2k', format: 'webp', lossy: true, quality: 0.72 },
     })
-    await inlays.writeInlayImage(stubDecodedImage(3000, 2000), { id: 'png-2k' })
-    const stored = await inlays.getInlayAssetBlob('png-2k')
-    expect(stored).toMatchObject({ ext: 'png', type: 'image' })
-    expect(stored!.width! * stored!.height!).toBeLessThanOrEqual(2048 * 2048)
+    expect(bytes).toEqual(new Uint8Array(source))
   })
 
-  test('rejects images the browser cannot decode or encode without storing them', async () => {
-    vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'))
-    await expect(inlays.writeInlayImage(new Blob(['not an image']), { id: 'broken' })).rejects.toThrow('decode')
-    canvasEncodeFails = true
-    await expect(inlays.writeInlayImage(stubDecodedImage(200, 100), { id: 'empty' })).rejects.toThrow('encode')
-    expect(await inlays.getInlayAssetBlob('broken')).toBeNull()
-    expect(await inlays.getInlayAssetBlob('empty')).toBeNull()
+  test('requests full-size PNG and invalidates cached bytes on replacement', async () => {
+    const id = 'replaced'
+    getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: false })
+    await inlays.setInlayAsset(id, { name: id, ext: 'png', type: 'image', data: new Blob([onePixelPng]) })
+    expect(await inlays.writeInlayImage(onePixelPng, { id })).toBe(id)
+    expect(decodeBinaryMessage(nodeStorageMap.get('inlay/' + id)!).metadata.settings).toMatchObject({
+      size: 'original',
+      format: 'png',
+    })
+    const stored = writePngText(onePixelPng, 'prompt', 'sample prompt')
+    nodeStorageMap.set(
+      'inlay/' + id,
+      encodeInlayAsset({ name: id, type: 'image', ext: 'png', mime: 'image/png' }, stored),
+    )
+    const forModel = await inlays.getInlayAsset(id, true)
+    expect(Buffer.from(forModel.data.split(',')[1], 'base64')).toEqual(onePixelPng)
+    const download = await inlays.getInlayAssetBlob(id)
+    expect(Buffer.from(await download.data.arrayBuffer())).toEqual(stored)
   })
 })
 

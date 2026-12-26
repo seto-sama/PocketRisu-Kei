@@ -36,7 +36,8 @@ function installBookmarksRoutes(
     return !visible || visible.has(chatKey(characterId, chatId))
   }
 
-  function filterBookmarkCatalogForVisibleChats(catalog, visible) {
+  function visibleCatalog(visible) {
+    const catalog = bookmarkStore.catalog({ includeMessageIndex: true })
     if (!visible) return catalog
     return {
       ...catalog,
@@ -47,7 +48,7 @@ function installBookmarksRoutes(
     if (!(await checkAuth(req, res))) return
     await ensureCanonicalStorage()
     const visible = await visibleBookmarkChatKeys()
-    res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
+    res.json(visibleCatalog(visible))
   })
   app.put(BOOKMARKS_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
@@ -60,7 +61,7 @@ function installBookmarksRoutes(
     if (!message) return sendBookmarkNotFound(res)
     bookmarkStore.upsertBookmarkEntry({ characterId, chatId, messageId, name, preview: message.data, tagIds })
     broadcastBookmarksInvalidated(req)
-    res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
+    res.json(visibleCatalog(visible))
   })
   app.patch(BOOKMARKS_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
@@ -73,7 +74,7 @@ function installBookmarksRoutes(
       return sendBookmarkNotFound(res)
     }
     broadcastBookmarksInvalidated(req)
-    res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
+    res.json(visibleCatalog(visible))
   })
   app.delete(BOOKMARKS_API_PATH, async (req, res) => {
     if (!(await checkAuth(req, res))) return
@@ -84,7 +85,7 @@ function installBookmarksRoutes(
     if (!isVisibleBookmarkTarget(visible, characterId, chatId)) return sendBookmarkNotFound(res)
     if (!bookmarkStore.removeBookmarkEntry({ characterId, chatId, messageId })) return sendBookmarkNotFound(res)
     broadcastBookmarksInvalidated(req)
-    res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible))
+    res.json(visibleCatalog(visible))
   })
   app.post(`${BOOKMARKS_API_PATH}/compatibility`, async (req, res) => {
     if (!(await checkAuth(req, res))) return

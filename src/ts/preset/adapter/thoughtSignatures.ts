@@ -7,6 +7,7 @@ export interface ThoughtSignatureContext {
   geminiParts?: GeminiPart[]
   textPartIndex?: number
   extraContent?: Record<string, unknown>
+  reasoningContent?: string
   reasoningDetails?: Record<string, unknown>[]
   toolCalls?: ToolSignature[]
 }
@@ -34,7 +35,8 @@ export function supportsThoughtSignatures(adapterKind: string): boolean {
   return adapterKind === 'google-gemini' || adapterKind === 'openai-compatible'
 }
 
-export function createThoughtSignatureCollector(adapterKind: string) {
+export function createThoughtSignatureCollector(adapterKind: string, replayReasoning = false) {
+  let reasoningContent: string | undefined
   const parts: GeminiPart[] = []
   const toolCalls = new Map<number, ToolSignature>()
   const details: Record<string, unknown>[] = []
@@ -66,6 +68,9 @@ export function createThoughtSignatureCollector(adapterKind: string) {
       if (!object(choice)) return
       const delta = object(choice.message) ? choice.message : choice.delta
       if (!object(delta)) return
+      if (replayReasoning && typeof delta.reasoning_content === 'string') {
+        reasoningContent = (reasoningContent ?? '') + delta.reasoning_content
+      }
       if (googleSignature(delta.extra_content)) {
         extraContent = structuredClone(delta.extra_content) as Record<string, unknown>
       }
@@ -97,8 +102,16 @@ export function createThoughtSignatureCollector(adapterKind: string) {
         return { geminiParts: parts, ...(textPartIndex !== undefined ? { textPartIndex } : {}) }
       }
       const calls = [...toolCalls.values()]
-      if (!extraContent && details.length === 0 && !calls.some(call => !!call.signature)) return
+      if (
+        reasoningContent === undefined &&
+        !extraContent &&
+        details.length === 0 &&
+        !calls.some(call => !!call.signature)
+      ) {
+        return
+      }
       return {
+        ...(reasoningContent !== undefined ? { reasoningContent } : {}),
         ...(extraContent ? { extraContent } : {}),
         ...(details.length ? { reasoningDetails: details } : {}),
         ...(calls.length ? { toolCalls: calls } : {}),

@@ -113,6 +113,7 @@ function createBookmarkStore(db) {
       characterId: row.character_id,
       chatId: row.chat_id,
       messageId: row.message_id,
+      messageIndex: row.position,
       customName: row.custom_name,
       preview: row.preview,
       sortOrder: row.sort_order,
@@ -158,15 +159,20 @@ function createBookmarkStore(db) {
       sql.all`SELECT * FROM bookmark_tag_bindings WHERE character_id = ${characterId} AND chat_id = ${chatId}
             ORDER BY rowid`,
     )
-  const allRows = () =>
+  const allRows = includeMessageIndex =>
     withTags(
-      sql.all`SELECT * FROM bookmarks ORDER BY rowid`,
+      includeMessageIndex
+        ? sql.all`SELECT b.*, m.position FROM bookmarks b
+            JOIN messages m ON m.character_id = b.character_id AND m.chat_id = b.chat_id
+              AND m.message_key = b.message_id
+            ORDER BY b.rowid`
+        : sql.all`SELECT * FROM bookmarks ORDER BY rowid`,
       sql.all`SELECT * FROM bookmark_tag_bindings ORDER BY rowid`,
     )
-  function catalog() {
+  function catalog({ includeMessageIndex = false } = {}) {
     return {
       revision: revision(),
-      entries: allRows().map(row => ({
+      entries: allRows(includeMessageIndex).map(row => ({
         ...row,
         name: row.customName || row.preview || row.messageId,
       })),

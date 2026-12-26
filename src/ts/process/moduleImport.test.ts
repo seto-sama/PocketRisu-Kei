@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ confirm: vi.fn(), saveAsset: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  confirm: vi.fn(),
+  cardAssetInfo: async (keys: string[]) => ({ sizes: keys.map(() => null) }),
+  saveCardAssets: vi.fn(),
+}))
 vi.mock(import('../alert.svelte'), () => ({
   alertClear: vi.fn(),
   alertConfirm: mocks.confirm,
@@ -9,13 +13,14 @@ vi.mock(import('../alert.svelte'), () => ({
   alertWait: vi.fn(),
   notifySuccess: vi.fn(),
 }))
-vi.mock(import('../globalApi.svelte'), () => ({ saveAsset: mocks.saveAsset }) as never)
+vi.mock(import('../globalApi.svelte'), () => ({}) as never)
+vi.mock(import('../storage/client'), () => ({ forageStorage: mocks }) as never)
 vi.mock(import('../rpack/rpack_js'), () => ({ decodeRPack: async (data: Uint8Array) => data, encodeRPack: vi.fn() }))
 
 import { Buffer } from 'buffer'
 import { prepareImportedModule, readModule, type RisuModule } from './modules'
 
-function risum(module: RisuModule, asset: Uint8Array) {
+function risum(module: RisuModule, ...assets: Uint8Array[]) {
   const main = Buffer.from(JSON.stringify({ type: 'risuModule', module }))
   const length = (value: number) => {
     const bytes = Buffer.alloc(4)
@@ -26,9 +31,7 @@ function risum(module: RisuModule, asset: Uint8Array) {
     Buffer.from([111, 0]),
     length(main.length),
     main,
-    Buffer.from([1]),
-    length(asset.length),
-    asset,
+    ...assets.flatMap(asset => [Buffer.from([1]), length(asset.length), asset]),
     Buffer.from([0]),
   ])
 }
@@ -43,7 +46,7 @@ const importedModule = (fields: Partial<RisuModule> = {}): RisuModule => ({
 describe('prepareImportedModule', () => {
   beforeEach(() => {
     mocks.confirm.mockReset()
-    mocks.saveAsset.mockReset()
+    mocks.saveCardAssets.mockReset()
   })
 
   it('drops a bundled MCP server and unknown fields and assigns a new id without asking', async () => {
@@ -62,10 +65,31 @@ describe('prepareImportedModule', () => {
     expect(module?.lowLevelAccess).toBe(true)
   })
 
+  it('saves .risum assets together without buffering the whole file', async () => {
+    const assets: RisuModule['assets'] = [
+      ['first', '', 'png'],
+      ['second', '', 'png'],
+    ]
+    const images = [Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5)]
+    const file = new File([risum(importedModule({ assets }), ...images)], 'test.risum')
+    const readAll = vi.spyOn(file, 'arrayBuffer')
+    const module = await readModule(file)
+    const keys = module.assets.map(asset => asset[1])
+    expect(new Set(keys).size).toBe(2)
+    expect(mocks.saveCardAssets).toHaveBeenCalledExactlyOnceWith(images.map((value, i) => ({ key: keys[i], value })))
+    expect(readAll).not.toHaveBeenCalled()
+  })
+
+  it('saves no assets from a truncated .risum', async () => {
+    const bytes = risum(importedModule({ assets: [['image', '', 'png']] }), Uint8Array.of(1, 2, 3))
+    expect(await readModule(bytes.subarray(0, -2))).toBeNull()
+    expect(mocks.saveCardAssets).not.toHaveBeenCalled()
+  })
+
   it('cancels a declined .risum import before saving its assets', async () => {
     mocks.confirm.mockResolvedValueOnce(false)
     const file = risum(importedModule({ lowLevelAccess: true, assets: [['image', '', 'png']] }), Uint8Array.of(1, 2, 3))
     expect(await readModule(file, prepareImportedModule)).toBeNull()
-    expect(mocks.saveAsset).not.toHaveBeenCalled()
+    expect(mocks.saveCardAssets).not.toHaveBeenCalled()
   })
 })

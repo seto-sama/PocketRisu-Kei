@@ -100,7 +100,7 @@
 
     overflow: hidden;
     border: 1px solid var(--request-log-border);
-    border-radius: 0.375rem;
+    border-radius: var(--radius-md);
   }
 
   details.request-log-wrapper .request-log-block,

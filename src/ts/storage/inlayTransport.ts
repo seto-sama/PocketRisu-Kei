@@ -8,8 +8,7 @@ export function encodeInlayAsset(metadata: InlayMetadata, bytes: Uint8Array) {
   return encodeBinaryMessage({ ...metadata }, bytes)
 }
 
-export function decodeInlayAsset(message: Uint8Array): { metadata: InlayMetadata; bytes: Uint8Array } {
-  const { metadata, bytes } = decodeBinaryMessage(message)
+export function parseInlayMetadata(metadata: Record<string, unknown>) {
   if (
     typeof metadata.ext !== 'string' ||
     typeof metadata.name !== 'string' ||
@@ -21,5 +20,10 @@ export function decodeInlayAsset(message: Uint8Array): { metadata: InlayMetadata
   ) {
     throw new Error('Invalid inlay metadata')
   }
-  return { metadata: metadata as unknown as InlayMetadata, bytes }
+  return metadata as unknown as InlayMetadata
+}
+
+export function decodeInlayAsset(message: Uint8Array) {
+  const { metadata, bytes } = decodeBinaryMessage(message)
+  return { metadata: parseInlayMetadata(metadata), bytes }
 }

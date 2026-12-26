@@ -161,6 +161,7 @@ describe('relational projection boundary (real server)', () => {
         chatId: 'chat-b',
         messageId: 'chat-b-message-0',
         name: 'Imported',
+        messageIndex: 0,
         preview: 'B0',
         tagIds: ['tag-1', 'tag-2', 'pending-tag'],
       }),

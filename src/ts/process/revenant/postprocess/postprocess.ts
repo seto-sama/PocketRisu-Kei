@@ -1,6 +1,6 @@
 import { cloneJson } from '../../../../../shared/guardedDelta.mjs'
 import type { Chat } from '../../../storage/database.svelte.ts'
-import { applyRegexScripts } from '../../regexScriptCore.ts'
+import { applyRegexScripts, parseScriptCBS } from '../../regexScriptCore.ts'
 import { createRevenantRenderer } from './headlessParser.ts'
 import type { RevenantPostprocessRecipe } from '../types.ts'
 
@@ -26,7 +26,7 @@ export function runRevenantOutputTransform(
     ...(recipe.character.customscript ?? []),
     ...(recipe.moduleRegexScripts ?? []),
   ]
-  const text = applyRegexScripts(parse(content), scripts, 'editoutput', {
+  const text = applyRegexScripts(parseScriptCBS(content, parse), scripts, 'editoutput', {
     chatID,
     parse,
     getTarget: () => ({ chat, character: recipe.character }),

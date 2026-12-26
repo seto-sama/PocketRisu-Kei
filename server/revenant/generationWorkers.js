@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../shared/thoughts.mjs'
 import { resolveRevenantWorkflowRequestBody } from './generation.js'
 import { selectHypaMemory } from './hypaExecutor.js'
 import { GENERATION_REQUEST_DEFAULT_TIMEOUT_MS } from './generationConfig.js'
@@ -244,12 +245,7 @@ function createGenerationWorkers(options) {
               }),
             )
             .then(result => {
-              if (
-                !result.success ||
-                !String(result.result ?? '')
-                  .replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '')
-                  .trim()
-              ) {
+              if (!result.success || !stripThoughts(String(result.result ?? '')).trim()) {
                 throw new Error(result.result || 'Empty Hypa summary')
               }
             })
@@ -322,7 +318,7 @@ function createGenerationWorkers(options) {
               .map(request => {
                 const job = byOperation.get(request.operationId)
                 return {
-                  text: job.projection.content.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '').trim(),
+                  text: stripThoughts(job.projection.content).trim(),
                   chatMemos: [...request.chatMemos],
                   isImportant: false,
                 }
@@ -330,10 +326,7 @@ function createGenerationWorkers(options) {
           ]
           const queryOperationId = recipe.summaryRequests.find(request => request.purpose === 'query')?.operationId
           const querySummary = queryOperationId
-            ? byOperation
-                .get(queryOperationId)
-                .projection.content.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '')
-                .trim()
+            ? stripThoughts(byOperation.get(queryOperationId).projection.content).trim()
             : undefined
           const result = await selectMemory({ ...recipe, querySummary }, summaries, {
             sanitizeUrl: sanitizeGenerationTargetUrl,

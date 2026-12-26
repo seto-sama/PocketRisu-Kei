@@ -9,6 +9,7 @@ import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getAssetUrl, getAssetDataUrl, decodeAssetBatch, encodeAssetBatch } from '../../src/ts/storage/assetTransport'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
+import { writePngText } from '../../src/ts/pngChunk'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import {
   databaseToEntities,
@@ -729,6 +730,27 @@ describe('server route composition', () => {
       expect((await fetch(dataUrl, { headers })).status).toBe(204)
     },
   )
+
+  it('converts an uploaded inlay and leaves it intact if the replacement fails', async () => {
+    const url = base + getAssetDataUrl('inlay/converted')
+    const upload = (bytes: Uint8Array) =>
+      fetch(url, {
+        method: 'PUT',
+        headers: { ...headers, 'content-type': 'application/octet-stream' },
+        body: encodeBinaryMessage({ name: 'photo.png', settings: { format: 'webp', lossy: false } }, bytes),
+      })
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
+      'base64',
+    )
+    const response = await upload(writePngText(png, 'workflow', '{"nodes":[]}'))
+    expect(response.status, await response.text()).toBe(200)
+    expect((await upload(inlayBytes)).status).toBe(400)
+    const read = await fetch(url, { headers })
+    const { metadata, bytes } = decodeInlayAsset(new Uint8Array(await read.arrayBuffer()))
+    expect(metadata).toMatchObject({ name: 'photo.png', ext: 'webp', mime: 'image/webp', width: 1, height: 1 })
+    expect(Buffer.from(bytes).includes('workflow:{"nodes":[]}')).toBe(true)
+  })
 
   it('restores database and inlay data through the mounted backup routes', async () => {
     await writeInlay('backup-test')

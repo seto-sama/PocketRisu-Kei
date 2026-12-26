@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../../shared/thoughts.mjs'
 import { Buffer } from 'buffer'
 import { readImage } from '../globalApi.svelte'
 import { chatCbsParser } from '../parser/cbsParser'
@@ -30,7 +31,7 @@ export async function buildChatPromptMessage(
   const inlays = extractLuaLlmInlays({ role: msg.role === 'char' ? 'assistant' : 'user', content: rendered.data })
   const multimodals: MultiModal[] = []
   for (const id of inlays.inlayIds) {
-    const inlay = await getInlayAsset(id)
+    const inlay = await getInlayAsset(id, true)
     if (inlay?.type === 'image' && vision) {
       multimodals.push({ type: 'image', base64: inlay.data, width: inlay.width, height: inlay.height })
     }
@@ -39,30 +40,26 @@ export async function buildChatPromptMessage(
     }
   }
   const thoughts: string[] = []
-  const assetReads: Promise<void>[] = []
-  const content = inlays.content
-    .replace(/<Thoughts>(.+)<\/Thoughts>/gms, (_match, thought: string) => {
-      thoughts.push(thought)
-      return ''
-    })
-    .replace(/\{\{asset_?prompt::(.+?)\}\}/gimsu, (_match, name: string) => {
+  const assetReads: Promise<MultiModal>[] = []
+  const content = stripThoughts(inlays.content, thoughts).replace(
+    /\{\{asset_?prompt::(.+?)\}\}/gimsu,
+    (_match, name: string) => {
       const asset = (char.additionalAssets ?? [])
         .concat(getModuleAssets(char, chat))
         .find(([assetName]) => assetName === name)
       const uri = asset ? asset[1] : name === 'icon' ? (char.image ?? '') : undefined
       if (uri !== undefined) {
         assetReads.push(
-          readImage(uri).then(data => {
-            multimodals.push({
-              type: 'image',
-              base64: `data:image/png;base64,${Buffer.from(data).toString('base64')}`,
-            })
-          }),
+          readImage(uri).then(data => ({
+            type: 'image',
+            base64: `data:image/png;base64,${Buffer.from(data).toString('base64')}`,
+          })),
         )
       }
       return ''
-    })
-  await Promise.all(assetReads)
+    },
+  )
+  multimodals.push(...(await Promise.all(assetReads)))
   return {
     role: msg.role === 'user' ? 'user' : 'assistant',
     content,

@@ -73,6 +73,7 @@ it('carries recent messages and their summaries into an independent room and pro
     name: 'New',
     preview: '',
     tagIds: [],
+    messageIndex: 0,
     sortOrder: 0,
   })
   expect(await undo()).toBe(false)

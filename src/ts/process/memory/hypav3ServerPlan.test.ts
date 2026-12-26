@@ -50,7 +50,6 @@ vi.mock('../revenant', () => ({
   createRevenantOperation: (value: unknown) => value,
   isRevenantHypaV3SummaryOperation: () => true,
 }))
-vi.mock('./contextualEmbedding', () => ({ isContextModel: () => true, getContextProvider: vi.fn() }))
 vi.mock('./hypaSelectionEmbedder', () => ({
   createClientHypaEmbedder: () => ({
     documents: async (chunks: { content: string }[]) =>
@@ -127,6 +126,7 @@ describe('Hypa planning before durable main registration', () => {
           createHypaV3Preset('Test', {
             useExperimentalImpl: experimental,
             queryChatCount: 2,
+            preserveOrphanedMemory: true,
             memoryTokensRatio: 0.3,
             extraSummarizationRatio: 0,
           }),
@@ -162,6 +162,8 @@ describe('Hypa planning before durable main registration', () => {
         room,
         source.message.map(message => message.chatId),
       )
+      room.hypaV3Data.summaries[0].chatMemos.push('deleted')
+      room.hypaV3Data.summaries.push({ text: 'orphan', isImportant: false, chatMemos: ['gone'] })
       const chats = room.message.map(message => ({
         role: 'assistant' as const,
         content: message.data,

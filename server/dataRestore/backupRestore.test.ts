@@ -355,9 +355,11 @@ describe('createBackupRestoreService', () => {
           JSON.stringify({
             character: {
               name: 'Restored character',
+              trashTime: 100,
               chats: [
                 {
                   id: 'chat-1',
+                  lastDate: 200,
                   message: [{ data: `\uEF01COLDSTORAGE\uEF01${chatColdId}` }],
                 },
               ],
@@ -389,11 +391,13 @@ describe('createBackupRestoreService', () => {
       'memory/restored': { entries: [3] },
       'other/value': 'kept inline',
     })
+    expect(database.characters[0].trashTime).toBeUndefined()
     expect(database.characters[0]).toMatchObject({
       name: 'Restored character',
       chats: [
         {
           id: 'chat-1',
+          lastDate: 200,
           message: [{ data: 'restored chat body' }],
           localLore: ['restored lore'],
         },
@@ -611,6 +615,7 @@ describe('createLegacyRestoreService', () => {
         {
           name: 'Stub',
           chaId: 'char-1',
+          trashTime: 300,
           coldstorage: id,
           coldStoragedChats: [],
           chats: [],
@@ -619,6 +624,7 @@ describe('createLegacyRestoreService', () => {
     }
     service.restoreColdStorageInDb(database)
     expect(database.characters[0].name).toBe('Restored')
+    expect(database.characters[0].trashTime).toBe(300)
     expect(database.characters[0].coldstorage).toBeUndefined()
   })
 })

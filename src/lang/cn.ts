@@ -428,6 +428,7 @@ export const languageChinese = {
   deletePermanently: '永久删除',
   remove: '移除',
   able: '激活',
+  radiusScale: '圆角程度',
   animationDurationMultiplier: 'UI 动画时长倍率',
   cancel: '取消',
   renameFolder: '重命名数据夹',
@@ -720,7 +721,6 @@ export const languageChinese = {
   personaNote: '用户备注',
   personaNotePlaceholder: '例如：猎人用',
   personaDescriptionPlaceholder: '例如：用户今年20岁，用着动漫头像，代码写得好到可疑。',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} 正在尝试 "${action}"。您要允许吗？`,
   rememberToolUsage: '记住工具使用情况',
   simplifiedToolUse: '简化工具使用',
   toolCalled: "工具 '{{tool}}' 被调用",
@@ -772,6 +772,8 @@ export const languageChinese = {
     `插件 ${pluginName} 正在请求访问 Provider 的权限，这可能允许它进行未授权的 API 调用。是否允许？`,
   sendChatConsent: (pluginName: string) =>
     `插件 ${pluginName} 正在请求代表您发送聊天消息的权限，这将触发 AI 回复。是否允许？`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `插件 ${pluginName} 正在请求使用您的嵌入模型进行相似度搜索的权限。文本可能会发送到外部服务并产生费用。是否允许？`,
   inlayPermissionConsent: (pluginName: string) =>
     `插件 ${pluginName} 正在请求访问内嵌资源（inlay）的权限，这可能会暴露聊天中附加的文件。是否允许？`,
   hamburgerButtonBottom: '将菜单按钮移至侧边栏底部',

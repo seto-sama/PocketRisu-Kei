@@ -1,3 +1,5 @@
+import { parseChatMLCore } from '../../parser/chatMLCore'
+import { compileModelPreset } from '../runtime/compilePreset'
 import { describe, expect, test } from 'vitest'
 import { createTestModelPreset as makePreset, createTestProfileSnapshot } from './__testFixtures'
 import { captureFetch, collectStream, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
@@ -140,6 +142,52 @@ describe('tool use (Stage 1)', () => {
     description: 'web search',
     parameters: { type: 'object', properties: { q: { type: 'string' } } },
   }
+
+  test.each([
+    ['enabled', true, true],
+    ['disabled', true, false],
+    ['enabled', false, false],
+    [undefined, true, true],
+  ] as const)('replays DeepSeek history for thinking=%s and tools=%s', async (type, tools, replay) => {
+    const preset = makePreset({
+      profileSnapshot: makeSnapshot({ providerBaseId: 'deepseek' }),
+      customBody: type ? { thinking: { type } } : {},
+    })
+    const messages: AdapterChatMessage[] = [
+      { role: 'assistant', content: 'first', reasoning: [{ text: 'plan' }] },
+      { role: 'user', content: 'next' },
+    ]
+    const prepared = await previewChatRequest(preset, { messages, tools: tools ? [toolDef] : [] }, { apiKey: 'sk' })
+    expect((prepared.body.messages as Record<string, unknown>[])[0].reasoning_content).toBe(replay ? 'plan' : undefined)
+  })
+
+  test('restores separate DeepSeek reasoning for a tool call and final answer', async () => {
+    const preset = makePreset({ profileSnapshot: makeSnapshot({ providerBaseId: 'deepseek' }) })
+    const call = { id: 'a', name: 'search', arguments: '{}' }
+    const first = createThoughtSignatureCollector('openai-compatible', true)
+    first.add({ choices: [{ delta: { reasoning_content: 'look ' } }] })
+    first.add({
+      choices: [{ delta: { reasoning_content: 'up', tool_calls: [{ id: 'a', function: { name: 'search' } }] } }],
+    })
+    const last = createThoughtSignatureCollector('openai-compatible', true)
+    last.add({ choices: [{ message: { reasoning_content: 'summarize' } }] })
+    const messages = restoreThoughtSignatures(
+      [
+        { role: 'assistant', responseId: 'r', content: '', toolCalls: [call], reasoning: [{ text: 'combined' }] },
+        { role: 'tool', responseId: 'r', content: 'result', toolCallId: 'a' },
+        { role: 'assistant', responseId: 'r', content: 'answer' },
+        { role: 'user', content: 'next' },
+      ],
+      [{ responseId: 'r', model: 'demo', adapterKind: 'openai-compatible', turns: [first.finish()!, last.finish()!] }],
+    )
+    const prepared = await previewChatRequest(preset, { messages, tools: [toolDef] }, { apiKey: 'sk' })
+    expect((prepared.body.messages as Record<string, unknown>[]).map(m => m.reasoning_content)).toEqual([
+      'look up',
+      undefined,
+      'summarize',
+      undefined,
+    ])
+  })
 
   test('serializes assistant toolCalls and tool results onto the wire', async () => {
     const { fetchImpl, calls } = captureFetch(
@@ -423,6 +471,25 @@ describe('previewChatRequest (no network)', () => {
     })
     const prepared = await previewChatRequest(preset, { messages }, { apiKey: 'sk' })
     expect(prepared.url).toBe(url)
+  })
+
+  test('keeps text between thoughts and sends reasoning for earlier K3 turns', async () => {
+    const preset = makePreset({ userValues: { modelId: 'moonshotai/kimi-k3' } })
+    const history = parseChatMLCore(
+      '<|im_start|>assistant A<Thoughts>x<Thoughts>y</Thoughts></Thoughts>\n\nB<Thoughts>z</Thoughts>C<|im_end|><|im_start|>user Next',
+      text => text,
+    )!
+    const messages = await expandAdapterMessages(
+      history,
+      undefined,
+      false,
+      compileModelPreset(preset).behavior.reasoningInput,
+    )
+    const prepared = await previewChatRequest(preset, { messages }, { apiKey: 'sk' })
+    expect(prepared.body.messages).toEqual([
+      { role: 'assistant', content: 'ABC', reasoning_content: 'x<Thoughts>y</Thoughts>\nz' },
+      { role: 'user', content: 'Next' },
+    ])
   })
 
   test('sends saved reasoning_content only for an enabled final DeepSeek prefill', async () => {

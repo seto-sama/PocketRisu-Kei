@@ -479,6 +479,7 @@ export const languageGerman = {
   deletePermanently: 'Endgültig löschen',
   remove: 'Entfernen',
   able: 'Aktiv',
+  radiusScale: 'Eckenrundung',
   animationDurationMultiplier: 'UI-Animationsdauer-Multiplikator',
   cancel: 'Abbrechen',
   renameFolder: 'Ordner umbenennen',
@@ -780,7 +781,6 @@ export const languageGerman = {
   personaNotePlaceholder: 'z. B. Jäger-Persona',
   personaDescriptionPlaceholder:
     'z. B. Der Benutzer ist 20 Jahre alt und schwört auf Stoßlüften, auch bei Minusgraden.',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} versucht, "${action}". Möchten Sie dies zulassen?`,
   rememberToolUsage: 'Tool-Nutzung merken',
   simplifiedToolUse: 'Vereinfachte Tool-Nutzung',
   toolCalled: "Tool '{{tool}}' aufgerufen",
@@ -834,6 +834,8 @@ export const languageGerman = {
     `Plugin ${pluginName} fordert die Berechtigung an, auf den Provider zuzugreifen, was unautorisierte API-Aufrufe ermöglichen könnte. Möchten Sie dies zulassen?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} fordert die Berechtigung an, in Ihrem Namen Chat-Nachrichten zu senden, was KI-Antworten auslöst. Möchten Sie dies zulassen?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} fordert die Berechtigung an, Ihr Einbettungsmodell für die Ähnlichkeitssuche zu verwenden. Dabei können Texte an einen externen Dienst gesendet werden und Kosten entstehen. Möchten Sie dies zulassen?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} fordert die Berechtigung an, auf Inlay-Assets zuzugreifen. Dadurch können an Chats angehängte Dateien offengelegt werden. Möchten Sie dies zulassen?`,
   newMessageButtonRightCenter: 'Mitte rechts',

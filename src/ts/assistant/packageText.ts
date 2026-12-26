@@ -10,10 +10,10 @@ type PackageType = 'character' | 'module' | 'preset'
 export async function readPackageText(type: PackageType, file: File): Promise<string> {
   let content: object
   if (/\.charx$/i.test(file.name)) content = await readCharX(type, file)
+  else if (type === 'module') content = (await decodeModule(file)).module
   else {
     const data = new Uint8Array(await file.arrayBuffer())
-    content =
-      type === 'module' ? (await decodeModule(data)).module : await readPromptPresetFiles([{ name: file.name, data }])
+    content = await readPromptPresetFiles([{ name: file.name, data }])
   }
   return JSON.stringify({ ...content, assets: undefined, icon: undefined, image: undefined })
 }

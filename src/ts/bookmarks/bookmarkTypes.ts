@@ -4,6 +4,7 @@ export interface BookmarkCatalogEntry {
   messageId: string
   name: string
   customName?: string | null
+  messageIndex: number
   preview: string
   tagIds: string[]
   sortOrder: number

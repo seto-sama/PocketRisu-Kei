@@ -1,19 +1,16 @@
+import {
+  chunkEmbeddingInputs,
+  groupSummaryChunks,
+  openAIEmbeddingModels,
+  remoteHypaModels,
+  voyageContextModels,
+} from '../../src/ts/process/memory/embeddingModels.ts'
 import { getO200kEncoding } from '../openAIEncoding.js'
 import { selectHypaSummaries } from '../../shared/hypaSelection.mjs'
 import { createTokenEncoder } from '../../src/ts/tokenizerCore.ts'
 import { loadTokenizerConfig } from '../tokenizerAssets.js'
 
-const EMBEDDING_BATCH_SIZE = 50
-const CONTEXTUAL_EMBEDDING_GROUP_BATCH_SIZE = 1000
-const REMOTE_HYPA_MODELS = new Set([
-  'custom',
-  'ada',
-  'openai3small',
-  'openai3large',
-  'voyage4large',
-  'voyageContext3',
-  'voyageContext4',
-])
+const REMOTE_HYPA_MODELS = new Set(remoteHypaModels)
 const encodeWithTokenizer = createTokenEncoder({
   loadTiktoken: async () => getO200kEncoding(),
   loadTokenizerConfig,
@@ -36,19 +33,13 @@ async function requestJson(fetchImpl, url, headers, body, signal) {
   return data
 }
 
-function chunk(values, size) {
-  const result = []
-  for (let index = 0; index < values.length; index += size) {
-    result.push(values.slice(index, index + size))
-  }
-  return result
-}
-
 function createRemoteEmbedder(config, deps = {}) {
   if (!REMOTE_HYPA_MODELS.has(config.model)) throw new Error(`Unsupported embedding model: ${config.model}`)
   const fetchImpl = deps.fetch || globalThis.fetch
   const sanitizeUrl = deps.sanitizeUrl || (value => value)
   const maxConcurrent = Number.isInteger(config.maxConcurrent) ? Math.max(1, config.maxConcurrent) : 1
+  const contextModel = voyageContextModels[config.model]
+  const count = async text => (await encodeWithTokenizer(text, config.tokenizer)).length
   let activeRequests = 0
   const requestQueue = []
 
@@ -74,7 +65,7 @@ function createRemoteEmbedder(config, deps = {}) {
   }
 
   async function standard(contents, inputType) {
-    const batches = chunk(contents, EMBEDDING_BATCH_SIZE)
+    const batches = await chunkEmbeddingInputs(contents, count)
     const results = await Promise.all(
       batches.map(batch =>
         runRequest(async () => {
@@ -93,14 +84,9 @@ function createRemoteEmbedder(config, deps = {}) {
             headers = { authorization: `Bearer ${config.apiKey}` }
             body = { input: batch, model: 'voyage-4-large', input_type: inputType }
           } else {
-            const models = {
-              ada: 'text-embedding-ada-002',
-              openai3small: 'text-embedding-3-small',
-              openai3large: 'text-embedding-3-large',
-            }
             url = 'https://api.openai.com/v1/embeddings'
             headers = { authorization: `Bearer ${config.apiKey}` }
-            body = { input: batch, model: models[config.model] }
+            body = { input: batch, model: openAIEmbeddingModels[config.model] }
           }
           const data = await requestJson(fetchImpl, url, headers, body, deps.signal)
           if (!Array.isArray(data.data)) throw new Error('Embedding response has no data array')
@@ -111,9 +97,8 @@ function createRemoteEmbedder(config, deps = {}) {
     return results.flat()
   }
 
-  async function contextualDocuments(groups) {
-    const model = config.model === 'voyageContext3' ? 'voyage-context-3' : 'voyage-context-4'
-    const batches = chunk(groups, CONTEXTUAL_EMBEDDING_GROUP_BATCH_SIZE)
+  async function contextual(inputs, inputType) {
+    const batches = await chunkEmbeddingInputs(inputs, count)
     const results = await Promise.all(
       batches.map(batch =>
         runRequest(async () => {
@@ -121,7 +106,11 @@ function createRemoteEmbedder(config, deps = {}) {
             fetchImpl,
             'https://api.voyageai.com/v1/contextualizedembeddings',
             { authorization: `Bearer ${config.apiKey}` },
-            { model, inputs: batch, input_type: 'document' },
+            {
+              model: contextModel,
+              inputs: inputType === 'query' ? batch.map(text => [text]) : batch,
+              input_type: inputType,
+            },
             deps.signal,
           )
           if (!Array.isArray(data.data)) throw new Error('Contextual embedding response has no data array')
@@ -132,61 +121,29 @@ function createRemoteEmbedder(config, deps = {}) {
     return results.flat()
   }
 
-  async function contextualQueries(contents) {
-    const model = config.model === 'voyageContext3' ? 'voyage-context-3' : 'voyage-context-4'
-    const results = await Promise.all(
-      chunk(contents, EMBEDDING_BATCH_SIZE).map(batch =>
-        runRequest(async () => {
-          const data = await requestJson(
-            fetchImpl,
-            'https://api.voyageai.com/v1/contextualizedembeddings',
-            { authorization: `Bearer ${config.apiKey}` },
-            { model, inputs: batch.map(value => [value]), input_type: 'query' },
-            deps.signal,
-          )
-          if (!Array.isArray(data.data)) throw new Error('Contextual embedding response has no data array')
-          return data.data.map(group => group.data[0].embedding)
-        }),
-      ),
-    )
-    return results.flat()
-  }
   return {
     async documents(chunksWithParent) {
-      if (!['voyageContext3', 'voyageContext4'].includes(config.model)) {
+      if (!contextModel) {
         return standard(
           chunksWithParent.map(item => item.content),
           'document',
         )
       }
-      const groups = []
-      const positions = []
-      const groupBySummary = new Map()
-      for (let itemIndex = 0; itemIndex < chunksWithParent.length; itemIndex++) {
-        const item = chunksWithParent[itemIndex]
-        let groupIndex = groupBySummary.get(item.summaryIndex)
-        if (groupIndex === undefined) {
-          groupIndex = groups.length
-          groups.push([])
-          positions.push({ summaryIndex: item.summaryIndex, chunkIndexes: [] })
-          groupBySummary.set(item.summaryIndex, groupIndex)
-        }
-        groups[groupIndex].push(item.content)
-        positions[groupIndex].chunkIndexes.push(itemIndex)
-      }
-      const embeddedGroups = await contextualDocuments(groups)
+      const groups = groupSummaryChunks(chunksWithParent)
+      const embedded = await contextual(
+        groups.map(group => group.texts),
+        'document',
+      )
       const flattened = new Array(chunksWithParent.length)
-      for (let groupIndex = 0; groupIndex < positions.length; groupIndex++) {
-        for (let index = 0; index < positions[groupIndex].chunkIndexes.length; index++) {
-          flattened[positions[groupIndex].chunkIndexes[index]] = embeddedGroups[groupIndex][index]
-        }
-      }
+      groups.forEach(({ indexes }, i) => {
+        indexes.forEach((index, j) => {
+          flattened[index] = embedded[i][j]
+        })
+      })
       return flattened
     },
-    queries(contents) {
-      return ['voyageContext3', 'voyageContext4'].includes(config.model)
-        ? contextualQueries(contents)
-        : standard(contents, 'query')
+    async queries(contents) {
+      return contextModel ? (await contextual(contents, 'query')).map(group => group[0]) : standard(contents, 'query')
     },
   }
 }
@@ -198,6 +155,7 @@ async function selectHypaMemory(recipe, summaries, deps = {}) {
     createRemoteEmbedder(
       {
         ...recipe.embedding,
+        tokenizer: recipe.tokenizer.tokenizer,
         maxConcurrent: recipe.settings.embeddingMaxConcurrent,
       },
       deps,

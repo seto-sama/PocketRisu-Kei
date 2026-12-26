@@ -1,4 +1,4 @@
-import { type character, type Chat, getCurrentCharacter } from './storage/database.svelte'
+import { type character, type Chat } from './storage/database.svelte'
 import type { MultiModal, OpenAIChat } from './process/index.svelte'
 import { risuChatParser } from './parser/cbsParser'
 import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from './process/models/modelString'
@@ -11,7 +11,7 @@ export const tokenizerList = [
   ['tik', 'Tiktoken'],
   ['claude', 'Claude'],
   ['llama3', 'Llama3'],
-  ['gemma', 'Gemma 3'],
+  ['gemma', 'Gemma 4'],
   ['deepseek', 'DeepSeek'],
 ] as const
 
@@ -29,7 +29,7 @@ const MAX_COUNT_CHARS = 1024 * 1024
 const tokenCounts = new Map<string, number>()
 let cachedChars = 0
 
-async function countTokens(data: string, tokenizer: string) {
+export async function countTokens(data: string, tokenizer: string) {
   const key = `${tokenizer}::${data}`
   const cached = tokenCounts.get(key)
   if (cached !== undefined) {
@@ -118,30 +118,17 @@ export class ChatTokenizer {
   }
 }
 
-export async function getCharToken(char?: character | null) {
-  let persistant = 0
-  let dynamic = 0
-  if (!char) {
-    const c = getCurrentCharacter()
-    char = c
-  }
-  const basicTokenize = async (data: string) => {
-    data = data.replace(/{{char}}/g, char.name).replace(/<char>/g, char.name)
-    return await tokenize(data)
-  }
-  persistant += await basicTokenize(char.desc)
+export async function getCharacterLoreToken(char: character) {
+  let tokens = 0
   for (const lore of char.globalLore) {
-    const cont = lore.content
+    const content = lore.content
       .split('\n')
-      .filter(line => {
-        if (line.startsWith('@@')) return false
-        if (line === '') return false
-        return true
-      })
+      .filter(line => line !== '' && !line.startsWith('@@'))
       .join('\n')
-    dynamic += await basicTokenize(cont)
+      .replace(/{{char}}|<char>/g, char.name)
+    tokens += await tokenize(content)
   }
-  return { persistant, dynamic }
+  return tokens
 }
 
 export async function getChatToken(chat: Chat) {

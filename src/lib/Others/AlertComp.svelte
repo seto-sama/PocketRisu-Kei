@@ -482,7 +482,7 @@
     gap: 1rem;
     padding: 0.625rem 1rem;
     border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     background-color: transparent;
     color: var(--risu-theme-maintext);
     transition-property: background-color, color;
@@ -515,7 +515,7 @@
     background-color: var(--risu-theme-lightbg);
     color: var(--risu-theme-subtext);
     border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
     padding: 0.75rem 2.75rem 0.75rem 0.75rem;
     font-family: monospace;
     font-size: 0.75rem;
@@ -535,7 +535,7 @@
     width: 1.75rem;
     height: 1.75rem;
     border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 0.375rem;
+    border-radius: var(--radius-md);
     background-color: var(--risu-theme-darkbg);
     color: var(--risu-theme-subtext);
     transition-property: background-color, color, border-color;

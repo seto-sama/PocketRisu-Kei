@@ -227,14 +227,16 @@ describe('SandboxHost guest bridge', () => {
     host.terminate()
   })
 
-  it('reports added and removed elements through plugin mutation callbacks', async () => {
+  it('reports element and text changes through plugin mutation callbacks', async () => {
     vi.spyOn(forageStorage, 'getItem').mockResolvedValue(null)
     vi.spyOn(forageStorage, 'setItem').mockResolvedValue(undefined)
     vi.spyOn(forageStorage, 'removeItem').mockResolvedValue(undefined)
     vi.spyOn(alerts, 'alertConfirm').mockResolvedValue(true)
     const target = document.createElement('div')
     target.id = 'observed'
-    target.appendChild(document.createElement('p'))
+    const text = document.createTextNode('before')
+    const detachedText = document.createTextNode('before')
+    target.append(document.createElement('p'), text, detachedText)
     document.body.appendChild(target)
     const { messages } = await runPluginGuest(`
             const root = await window.risuai.getRootDocument();
@@ -254,15 +256,21 @@ describe('SandboxHost guest bridge', () => {
                 }
                 window.parent.postMessage({ type: 'test-records', summary }, '*')
             });
-            await observer.observe(target, { childList: true });
+            await observer.observe(target, { childList: true, characterData: true, subtree: true });
         `)
-    target.replaceChildren(document.createElement('span'))
+    text.data = 'after'
+    detachedText.data = 'after'
+    detachedText.remove()
+    target.querySelector('p').replaceWith(document.createElement('span'))
     await vi.waitFor(() => {
       const records = messages.find(message => message.type === 'test-records')?.summary
       if (!Array.isArray(records)) throw new Error('Missing mutation records')
       expect(records.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
       expect(records.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
       expect(records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]))
+      expect(records.filter((record: { type: string }) => record.type === 'characterData')).toEqual([
+        { type: 'characterData', target: 'DIV', added: [], removed: [] },
+      ])
     })
     await resetAllPluginPermissions()
   })

@@ -877,7 +877,7 @@
     padding: 0;
     background: var(--risu-theme-maintext);
     border: 1px solid var(--risu-theme-maintext);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--risu-radius-scale));
     cursor: pointer;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--risu-theme-maintext) 15%, transparent);
     transition-property: color, background-color, border-color;
@@ -907,7 +907,7 @@
     padding: 12px;
     background: color-mix(in srgb, var(--risu-theme-darkbg) 60%, transparent);
     border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--risu-radius-scale));
     font-size: 13px;
     color: var(--risu-theme-maintext);
     max-height: 100px;
@@ -929,7 +929,7 @@
     width: 100%;
     text-align: left;
     border: 1px solid var(--risu-theme-darkborderc);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--risu-radius-scale));
     background: var(--risu-theme-lightbg);
     color: var(--risu-theme-maintext);
     cursor: pointer;
@@ -965,7 +965,7 @@
 
   .match-highlight {
     padding: 0 2px;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--risu-radius-scale));
     background: color-mix(in srgb, var(--risu-theme-primary) 15%, transparent);
     color: var(--risu-theme-primary);
     font-weight: 500;

@@ -168,6 +168,8 @@ export interface CharacterOnboarding {
   description?: string
   questions: OnboardingQuestion[]
   html?: string
+  fullCustomHTML?: boolean
+  floatingButtonHTML?: string
   floatingButton?: boolean
 }
 export type { ChatStub } from './chatStub'

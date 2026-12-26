@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Database } from '../storage/database.svelte'
 
@@ -14,7 +15,7 @@ const storeMocks = vi.hoisted(() => ({
 
 vi.mock(import('../stores.svelte'), () => ({ DBState: storeMocks.DBState }) as never)
 
-import { renderHighlightableMarkdown } from './markdownRender'
+import { applyMarkdownToNode, renderHighlightableMarkdown } from './markdownRender'
 import { codePlaceholder } from './codePlaceholder'
 
 describe('quote styling', () => {
@@ -61,4 +62,12 @@ describe('quote styling', () => {
     expect(rendered).toContain('&quot;x&quot;')
     expect(rendered).not.toContain('&amp;')
   })
+})
+
+it('keeps translated emphasis inside its original paragraph', () => {
+  const p = document.createElement('p')
+  p.textContent = '**sample**'
+  applyMarkdownToNode(p)
+  expect(p.querySelector('strong')?.textContent).toBe('sample')
+  expect(p.querySelector('p')).toBeNull()
 })

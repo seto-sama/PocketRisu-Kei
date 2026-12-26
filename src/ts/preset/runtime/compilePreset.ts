@@ -4,6 +4,7 @@ import {
   type ModelPresetAdapterDefinition,
 } from '../adapter/registry.ts'
 import {
+  isKimiK3,
   hasCustomFlag,
   hasPresetFlag,
   hasPresetImageOutput,
@@ -39,7 +40,7 @@ export interface CompiledPresetBehavior {
   readonly alternateRole: boolean
   readonly startWithUserInput: boolean
   readonly developerRole: boolean
-  readonly deepSeekThinkingInput: boolean
+  readonly reasoningInput: boolean | 'all'
 }
 interface CompiledModelPresetBase {
   /** The persisted object. It is never mutated by compilation. */
@@ -126,7 +127,12 @@ export function compileModelPreset(
     developerRole:
       hasCustomFlag(preset, 'DeveloperRole') &&
       (adapterKind === 'openai-compatible' || adapterKind === 'openai-responses'),
-    deepSeekThinkingInput: adapterKind === 'openai-compatible' && hasPresetFlag(preset, 'deepSeekThinkingInput'),
+    reasoningInput:
+      adapterKind !== 'openai-compatible'
+        ? false
+        : isKimiK3(preset)
+          ? 'all'
+          : hasPresetFlag(preset, 'deepSeekThinkingInput'),
   }
   const common = {
     sourcePreset,

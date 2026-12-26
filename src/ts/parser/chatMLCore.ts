@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../../shared/thoughts.mjs'
 import type { OpenAIChat } from '../process/index.svelte.ts'
 
 export function parseChatMLCore(data: string, render: (text: string) => string): OpenAIChat[] | null {
@@ -33,10 +34,7 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
       v = v.trim()
       v = v.replaceAll(ender, '')
       const thoughts: string[] = []
-      v = v.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (_, p1) => {
-        thoughts.push(p1)
-        return ''
-      })
+      v = stripThoughts(v, thoughts)
       return {
         role: role,
         content: render(v),

@@ -518,6 +518,7 @@ export const languageSpanish = {
   deletePermanently: 'Eliminar permanentemente',
   remove: 'Quitar',
   able: 'Habilitar',
+  radiusScale: 'Redondeo de esquinas',
   animationDurationMultiplier: 'Multiplicador de duración de animaciones de la interfaz',
   cancel: 'Cancelar',
   renameFolder: 'Renombrar Carpeta',
@@ -817,7 +818,6 @@ export const languageSpanish = {
   personaNote: 'Nota de Persona',
   personaNotePlaceholder: 'Ej.: Persona de cazador',
   personaDescriptionPlaceholder: 'Ej.: El usuario tiene 20 años y defiende a muerte la tortilla con cebolla.',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} está intentando "${action}". ¿deseas permitir esto?`,
   rememberToolUsage: 'Recordar uso de herramienta',
   simplifiedToolUse: 'Uso simplificado de herramientas',
   toolCalled: "Herramienta '{{tool}}' Llamada",
@@ -870,6 +870,8 @@ export const languageSpanish = {
     `El plugin ${pluginName} está solicitando permiso para acceder al proveedor, lo que podría permitirle realizar llamadas API no autorizadas. ¿Desea permitir esto?`,
   sendChatConsent: (pluginName: string) =>
     `El plugin ${pluginName} está solicitando permiso para enviar mensajes de chat en su nombre, lo que activará respuestas de IA. ¿Desea permitir esto?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `El plugin ${pluginName} está solicitando permiso para usar su modelo de embedding en búsquedas por similitud. El texto podría enviarse a un servicio externo y generar costes. ¿Desea permitir esto?`,
   inlayPermissionConsent: (pluginName: string) =>
     `El plugin ${pluginName} está solicitando permiso para acceder a los recursos inlay, lo que podría exponer archivos adjuntos a los chats. ¿Desea permitir esto?`,
   disableAbove: 'Mensajes cortados para la IA',

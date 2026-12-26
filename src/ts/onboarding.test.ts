@@ -53,6 +53,11 @@ describe('onboarding', () => {
     expect(mocks.characters[0].chats[1]).not.toHaveProperty('onboardingDone')
   })
 
+  it('preserves full-screen HTML and its floating button', () => {
+    const options = { mode: 'html', fullCustomHTML: true, floatingButton: true, floatingButtonHTML: '<b>Open</b>' }
+    expect(normalizeOnboarding(options)).toMatchObject(options)
+  })
+
   it('does not write to a deleted or unloaded chat', async () => {
     mocks.characters[0].chats[0]._placeholder = true
     await expect(applyOnboardingAnswers({ characterId: 'char', chatId: 'opened' }, {})).resolves.toBe(false)

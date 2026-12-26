@@ -543,6 +543,7 @@ export const languageChineseTraditional = {
   deletePermanently: '永久刪除',
   remove: '移除',
   able: '啟用',
+  radiusScale: '圓角程度',
   animationDurationMultiplier: 'UI 動畫時長倍率',
   cancel: '取消',
   renameFolder: '重新命名資料夾',
@@ -869,7 +870,6 @@ export const languageChineseTraditional = {
   personaNote: '使用者備註',
   personaNotePlaceholder: '例如：獵人用',
   personaDescriptionPlaceholder: '例如：使用者是一名20歲的工程師，堅信機器旁放綠色乖乖就不會當機。',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} 正在嘗試 "${action}"。您要允許此操作嗎？`,
   rememberToolUsage: '保留工具使用結果',
   simplifiedToolUse: '簡化工具使用',
   toolCalled: '已呼叫工具「{{tool}}」',
@@ -923,6 +923,8 @@ export const languageChineseTraditional = {
     `外掛 ${pluginName} 正在請求存取供應商的權限，此操作可能允許未授權的 API 呼叫。是否允許？`,
   sendChatConsent: (pluginName: string) =>
     `外掛 ${pluginName} 正在請求以您的名義發送對話訊息的權限，這將觸發 AI 回應。是否允許？`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `外掛 ${pluginName} 正在請求使用您的嵌入模型進行相似度搜尋的權限。文字可能會傳送到外部服務並產生費用。是否允許？`,
   inlayPermissionConsent: (pluginName: string) =>
     `外掛 ${pluginName} 正在請求存取內嵌資源（inlay）的權限，這可能會暴露對話中附加的檔案。是否允許？`,
   createFolderOnBranch: '建立分支時自動建立資料夾',
@@ -1215,12 +1217,7 @@ export const languageChineseTraditional = {
     addressPlaceholder: 'https://example.com/mcp',
     alreadyImported: '已匯入此 MCP。',
     builtIn: {
-      aiAccess: '呼叫 LLM',
-      risuAccess: 'Risu 存取權',
-      fileSystem: '檔案系統存取權',
-      googleSearch: 'Google 搜尋',
       dice: '骰子',
-      graphMemory: '圖形記憶',
     },
   },
   autopilot: '自動駕駛',
@@ -1678,6 +1675,8 @@ export const languageChineseTraditional = {
   trashEmptied: '已從垃圾桶永久刪除 {count} 個角色。',
   onboarding: '開場引導',
   onboardingEnable: '啟用開場引導',
+  onboardingFullHTML: '全螢幕 HTML',
+  onboardingFloatingHTML: '浮動按鈕 HTML',
   onboardingFloatingButton: '顯示浮動按鈕',
   onboardingAvailable: '此角色有開場引導',
   onboardingAvailableDesc: '請選擇幾個選項來設定此對話。',

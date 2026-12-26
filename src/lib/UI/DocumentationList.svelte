@@ -50,7 +50,7 @@
               <div class="mt-3 flex flex-wrap items-center gap-1.5">
                 <span class="mr-1 text-xs text-subtext">{aliasesLabel}</span>
                 {#each item.aliases as alias}
-                  <code class="rounded-full bg-darkbg px-2 py-1 text-xs text-subtext">{alias}</code>
+                  <code class="rounded-md bg-darkbg px-2 py-1 text-xs text-subtext">{alias}</code>
                 {/each}
               </div>
             {/if}

@@ -140,6 +140,7 @@ export interface Database {
   selectedPersona: number
   personas: RisuPersona[]
   personaTags?: PresetTag[]
+  radiusScale: number
   animationDurationMultiplier: number
   blockedRealmCreators: RealmMuteEntry[]
   blockedRealmCharacters: RealmMuteEntry[]
@@ -400,6 +401,7 @@ export interface themePreset extends PresetTagFields {
   textAreaSize: number
   textAreaTextSize: number
   sideBarSize: number
+  radiusScale: number
   animationDurationMultiplier: number
   showFirstMessagePages: boolean
   hideRealm: boolean

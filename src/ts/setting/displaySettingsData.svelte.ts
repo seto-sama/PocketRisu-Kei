@@ -7,7 +7,7 @@ import CustomBackgroundToggle from 'src/lib/Setting/Pages/Display/CustomBackgrou
 import NullableTextColorToggle from 'src/lib/Setting/Pages/Display/NullableTextColorToggle.svelte'
 import { settingGroup } from './boundSetting'
 import type { SettingContext, SettingItem } from './types'
-import { normalizeAnimationDurationMultiplier } from '../storage/themePresets'
+import { normalizeThemeScale, themeScaleMax } from '../storage/themePresets'
 import { updateAnimationDurationMultiplier } from '../gui/animation'
 import { updateGuisize } from '../gui/guisize'
 import { languageEnglish } from 'src/lang/en'
@@ -267,6 +267,17 @@ export const displayChatTextItems: SettingItem[] = [
   })),
 ]
 
+function themeScale(key: keyof typeof themeScaleMax, keywords: string[], onChange?: () => void) {
+  return setting('slider', key, {
+    setValue: (db, value) => {
+      db[key] = normalizeThemeScale(key, value)
+    },
+    onChange,
+    options: { min: 0, max: themeScaleMax[key], step: 0.05, fixed: 2, defaultValue: 1 },
+    keywords,
+  })
+}
+
 export const displaySizeItems: SettingItem[] = [
   setting('slider', 'textAreaSize', {
     options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
@@ -274,14 +285,8 @@ export const displaySizeItems: SettingItem[] = [
   }),
   sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),
   sizeStepItem('sideBarSize', { onChange: () => updateGuisize(), keywords: ['sidebar', 'size'] }),
-  setting('slider', 'animationDurationMultiplier', {
-    setValue: (db, value) => {
-      db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
-    },
-    onChange: () => updateAnimationDurationMultiplier(),
-    options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
-    keywords: ['animation', 'speed'],
-  }),
+  themeScale('radiusScale', ['corner', 'radius', 'roundness']),
+  themeScale('animationDurationMultiplier', ['animation', 'speed'], updateAnimationDurationMultiplier),
 ]
 
 export const displayHomeItems: SettingItem[] = [

@@ -34,6 +34,11 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
     }),
   }
 })
+vi.mock('src/ts/globalApi.svelte', async importOriginal => ({
+  ...(await importOriginal<typeof import('src/ts/globalApi.svelte')>()),
+  requestImmediateSave: vi.fn(),
+  globalFetch: vi.fn(),
+}))
 vi.mock('src/ts/alert.svelte', async importOriginal => {
   const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
   return { ...actual, alertConfirm: vi.fn(async () => true), alertNormalWait: vi.fn(async () => {}) }
@@ -43,6 +48,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
   return {
     ...actual,
     readPersistentJson: vi.fn(async () => null),
+    readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(async () => {}),
     removePersistentKey: vi.fn(async () => {}),
   }
@@ -50,11 +56,16 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
+import * as request from '../../process/request/request'
+import { hypaVectorCache } from '../../process/memory/hypamemory'
 import { type PluginProviderArgument, pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/client'
+import { cloneStoredValue } from '../../storage/cloneStoredValue'
+import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../storage/chatWorkingCopy'
 import { alertConfirm } from 'src/ts/alert.svelte'
+import { globalFetch, requestImmediateSave } from 'src/ts/globalApi.svelte'
 
 beforeEach(() => {
   bridge.apis.length = 0
@@ -72,6 +83,7 @@ afterEach(async () => {
   await resetAllPluginPermissions()
   document.body.replaceChildren()
   localStorage.clear()
+  discardAllChatWorkingCopies()
   vi.restoreAllMocks()
 })
 
@@ -246,6 +258,69 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
 })
 
+describe('embedding search', () => {
+  const vectors: Record<string, number[]> = { near: [1, 0], far: [0, 1], query: [1, 0] }
+  const embedded: string[] = []
+
+  beforeEach(async () => {
+    hypaVectorCache.clear()
+    embedded.length = 0
+    DBState.db.hypaModel = 'openai3small'
+    DBState.db.supaMemoryKey = 'test'
+    vi.mocked(globalFetch).mockImplementation(async (_, { body }) => {
+      const { input } = body as { input: string | string[] }
+      const texts = [input].flat()
+      embedded.push(...texts)
+      return { ok: true, status: 200, headers: {}, data: { data: texts.map(text => ({ embedding: vectors[text] })) } }
+    })
+    await loadPlugins()
+  })
+
+  it('returns each document once, most similar first', async () => {
+    const results = await bridge.apis[0].similaritySearchScored('query', ['far', 'near', 'far'])
+    expect(results).toEqual([
+      ['near', 1],
+      ['far', 0],
+    ])
+  })
+
+  it('indexes a text once when it is added concurrently and recovers from a failed addition', async () => {
+    const index = await bridge.apis[0].createEmbeddingIndex()
+    vi.mocked(globalFetch).mockRejectedValueOnce(new Error('Embedding failed'))
+    await expect(index.addText(['near'])).rejects.toThrow('Embedding failed')
+    await Promise.all([index.addText(['near']), index.addText(['near', 'far'])])
+    expect(embedded.sort()).toEqual(['far', 'near'])
+    expect(await index.similaritySearchScored('query')).toEqual([
+      ['near', 1],
+      ['far', 0],
+    ])
+  })
+
+  it('embeds nothing without permission or for malformed input', async () => {
+    const api = bridge.apis[0]
+    await expect(api.similaritySearchScored(null, ['near'])).rejects.toThrow('query')
+    await expect(api.similaritySearchScored('query', 'near' as never)).rejects.toThrow('array of strings')
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    expect(await api.similaritySearchScored('query', ['near'])).toEqual([])
+    expect(await api.createEmbeddingIndex()).toBeNull()
+    expect(globalFetch).not.toHaveBeenCalled()
+  })
+})
+
+it('passes the abort signal of a plugin request to the model', async () => {
+  await loadPlugins()
+  const controller = new AbortController()
+  vi.spyOn(request, 'requestChatDataMain').mockImplementation(async (_, _mode, signal) => {
+    controller.abort()
+    signal.throwIfAborted()
+    return { type: 'success', result: 'ok' }
+  })
+  const messages = [{ role: 'user' as const, content: 'Synthetic' }]
+  await expect(
+    bridge.apis[0].runLLMModel({ mode: 'model', messages, abortSignal: controller.signal }),
+  ).rejects.toMatchObject({ name: 'AbortError' })
+})
+
 it('keeps the owner and chat menu preferences of a button registered under the same name in both menus', async () => {
   await loadPlugins()
   const api = bridge.apis[0]
@@ -295,6 +370,7 @@ describe('database write permissions', () => {
     await api.setDatabaseLite({ temperature: 1.1 })
     const character = { chaId: 'char-a', name: 'Changed', chats: [] } as character
     await api.setDatabase({ temperature: 1.2 })
+    expect(await api.patchDatabase([{ op: 'replace', path: ['temperature'], value: 1.3 }])).toBe(false)
     await api.setCharacter(character)
     await api.setChar(character)
     await api.setCharacterToIndex(0, character)
@@ -327,6 +403,150 @@ describe('database write permissions', () => {
     await api.setDatabaseLite({ temperature: 1.1 })
     expect(DBState.db.temperature).toBe(1.1)
     expect(alertConfirm).toHaveBeenCalledOnce()
+  })
+})
+
+describe('partial database access', () => {
+  const chat = (id: string, fields = {}) => ({ id, name: id, message: [], note: '', localLore: [], ...fields })
+  const loadedChat = () => chat('loaded', { message: [{ chatId: 'm', role: 'user', data: 'hi' }] })
+
+  beforeEach(async () => {
+    DBState.db = {
+      plugins: [{ name: 'writer', version: '3.0', script: 'writer source', enabled: true }],
+      characters: [
+        {
+          chaId: 'char-a',
+          name: 'A',
+          desc: 'long',
+          chats: [loadedChat(), chat('unloaded', { _placeholder: true })],
+        },
+        { chaId: 'char-b', name: 'B', chats: [] },
+      ],
+      modules: [{ id: 'module-a', name: 'Module', lorebook: [{ key: 'k' }] }],
+      personas: [],
+      pluginCustomStorage: { other: 'kept' },
+      temperature: 70,
+    } as unknown as typeof DBState.db
+    await loadPlugins()
+    await bridge.apis[0].requestPluginPermission('dbWrite')
+  })
+
+  it.each(['setDatabase', 'setDatabaseLite'] as const)(
+    'filters fields and protects partial keys on %s',
+    async write => {
+      const api = bridge.apis[0]
+      const before = cloneStoredValue(DBState.db.characters)
+      const db = await api.getDatabase(['characters', 'modules', 'temperature'], {
+        include: { characters: ['name'] },
+        exclude: { modules: ['id', 'lorebook'], characters: ['name'] },
+      })
+      expect(db).toEqual({
+        characters: [
+          { chaId: 'char-a', name: 'A' },
+          { chaId: 'char-b', name: 'B' },
+        ],
+        modules: [{ id: 'module-a', name: 'Module' }],
+        temperature: 70,
+        __partialKeys: ['characters', 'modules'],
+      })
+      await api[write]({ ...db, temperature: 80 })
+      expect(cloneStoredValue(DBState.db.characters)).toEqual(before)
+      expect(DBState.db.modules[0].lorebook).toHaveLength(1)
+      expect(DBState.db.temperature).toBe(80)
+      expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept' })
+    },
+  )
+
+  it.each([
+    { exlude: { characters: ['chats'] } },
+    { exclude: { charcters: ['chats'] } },
+    { exclude: { characters: 'chats' } },
+  ])('rejects %j before prompting for read access', async options => {
+    vi.mocked(alertConfirm).mockClear()
+    await expect(bridge.apis[0].getDatabase('all', options)).rejects.toThrow()
+    expect(alertConfirm).not.toHaveBeenCalled()
+  })
+
+  it('writes single values in place and leaves the rest untouched', async () => {
+    const character = DBState.db.characters[0]
+    const applied = await bridge.apis[0].patchDatabase([
+      { op: 'replace', path: ['characters', 0, 'name'], value: 'Renamed' },
+      { op: 'test', path: ['characters', 0, 'name'], value: 'A' },
+      { op: 'test', path: ['characters', 0, 'chatPage'], value: 0 },
+      { op: 'test', path: ['characters', 0, 'missing'], value: undefined },
+      { op: 'replace', path: ['characters', 0, 'chats', 1, 'name'], value: 'Renamed chat' },
+      { op: 'replace', path: ['pluginCustomStorage', 'mine'], value: { a: 1 } },
+      { op: 'replace', path: ['modules'], value: [{ name: 'No id' }] },
+    ])
+    expect(applied).toBe(true)
+    expect(DBState.db.characters[0]).toBe(character)
+    expect(character).toMatchObject({ name: 'Renamed', desc: 'long' })
+    expect(character.chats[1]).toMatchObject({ name: 'Renamed chat', _placeholder: true })
+    expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept', mine: { a: 1 } })
+    expect(DBState.db.modules).toMatchObject([{ id: expect.any(String), name: 'No id' }])
+  })
+
+  it('saves written characters even when they are not open', async () => {
+    const api = bridge.apis[0]
+    await api.patchDatabase([{ op: 'replace', path: ['characters', 1, 'name'], value: 'Patched' }])
+    expect(requestImmediateSave).toHaveBeenLastCalledWith({ characterIds: ['char-b'] })
+    vi.mocked(requestImmediateSave).mockClear()
+    await api.setCharacterToIndex(1, { ...(await api.getCharacterFromIndex(1)), name: 'Set by index' })
+    expect(requestImmediateSave).toHaveBeenLastCalledWith({ characterIds: ['char-b'] })
+    for (const write of [api.setDatabaseLite, api.setDatabase]) {
+      vi.mocked(requestImmediateSave).mockClear()
+      await write(await api.getDatabase(['characters']))
+      expect(requestImmediateSave).toHaveBeenCalledWith({ characterIds: ['char-a', 'char-b'] })
+    }
+    vi.mocked(requestImmediateSave).mockClear()
+    await api.setDatabase({ temperature: 1 })
+    expect(requestImmediateSave).not.toHaveBeenCalled()
+  })
+
+  it('marks a chat for saving only when its messages change', async () => {
+    const api = bridge.apis[0]
+    await api.patchDatabase([{ op: 'replace', path: ['characters', 0, 'chats', 0, 'name'], value: 'Renamed' }])
+    expect(isChatWorkingCopyDirty('char-a', 'loaded')).toBe(false)
+    await api.patchDatabase([
+      { op: 'replace', path: ['characters', 0, 'chats', 0, 'message', 0, 'data'], value: 'edited' },
+    ])
+    expect(isChatWorkingCopyDirty('char-a', 'loaded')).toBe(true)
+  })
+
+  it.each([
+    { op: 'test', path: ['temperature'], value: 1 },
+    { op: 'replace', path: ['characters', 9, 'name'], value: 'x' },
+    { op: 'replace', path: ['characters', 2], value: {} },
+    { op: 'replace', path: ['characters', 0, 'toString'], value: 'x' },
+    { op: 'replace', path: ['language'], value: 'x' },
+    { op: 'replace', path: ['plugins', 0, 'script'], value: 'x' },
+    { op: 'replace', path: ['temperature'] },
+    { op: 'replace', path: ['modules'], value: [{ id: 'm' }, { id: 'm' }] },
+    { op: 'replace', path: ['characters', 1, 'chaId'], value: 'char-a' },
+    { op: 'replace', path: ['characters', 0, 'chats', 1, 'message'], value: [{ role: 'user', data: 'x' }] },
+    { op: 'replace', path: ['characters', 0, 'chats', 1, 'id'], value: 'x' },
+    { op: 'replace', path: ['characters', 0, 'chats', 0], value: chat('loaded', { _placeholder: true }) },
+    { op: 'replace', path: ['characters', 0, 'chats', 1], value: chat('unloaded') },
+  ])('rejects %j without applying any part of the patch', async operation => {
+    const before = cloneStoredValue(DBState.db)
+    const patch = [
+      { op: 'replace', path: ['characters', 0, 'name'], value: 'x' },
+      { op: 'replace', path: ['pluginCustomStorage', 'new'], value: 'x' },
+      operation,
+    ]
+    await expect(bridge.apis[0].patchDatabase(patch)).rejects.toThrow()
+    expect(requestImmediateSave).not.toHaveBeenCalled()
+    expect(cloneStoredValue(DBState.db)).toEqual(before)
+  })
+
+  it('needs read consent only for patches with a test', async () => {
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    const api = bridge.apis[0]
+    const write = { op: 'replace', path: ['temperature'], value: 1 }
+    expect(await api.patchDatabase([{ op: 'test', path: ['temperature'], value: 70 }, write])).toBe(false)
+    expect(DBState.db.temperature).toBe(70)
+    expect(await api.patchDatabase([write])).toBe(true)
+    expect(DBState.db.temperature).toBe(1)
   })
 })
 

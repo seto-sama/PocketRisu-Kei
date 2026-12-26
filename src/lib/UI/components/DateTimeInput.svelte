@@ -159,7 +159,7 @@
   .segment {
     flex: 1 1 0;
     min-width: 0;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
     padding: 0.125rem 0.1rem;
     cursor: pointer;
     line-height: 1.25rem;

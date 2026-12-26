@@ -33,6 +33,7 @@ export function parseAdapterResponseDecoder(value: unknown): AdapterResponseDeco
     }
     decoder.reasoning = { includeNative: reasoning.includeNative, thinkTagFallback: reasoning.thinkTagFallback }
   }
+  if (input.replayReasoning === true) decoder.replayReasoning = true
   if (input.inferred === true) decoder.inferred = true
   if (input.imageGeneration === true) decoder.imageGeneration = true
   if (input.batchCustomId !== undefined) {
@@ -97,7 +98,7 @@ export async function decodeAdapterResponseBody(
   const definition = getModelPresetAdapterDefinition(decoder.adapterKind)
   const signatures =
     onThoughtContext && supportsThoughtSignatures(decoder.adapterKind)
-      ? createThoughtSignatureCollector(decoder.adapterKind)
+      ? createThoughtSignatureCollector(decoder.adapterKind, decoder.replayReasoning)
       : undefined
   try {
     if (decoder.stream) {

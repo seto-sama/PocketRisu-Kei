@@ -459,12 +459,7 @@ export const languageKorean = {
     addressPlaceholder: 'https://example.com/mcp',
     alreadyImported: '이미 가져온 MCP입니다.',
     builtIn: {
-      aiAccess: 'LLM 호출',
-      risuAccess: 'Risu 접근',
-      fileSystem: '파일 시스템 접근',
-      googleSearch: 'Google 검색',
       dice: '주사위',
-      graphMemory: '그래프 메모리',
     },
   },
   confirm: '확인',
@@ -1068,6 +1063,7 @@ export const languageKorean = {
   save: '저장',
   remove: '제거',
   able: '활성화됨',
+  radiusScale: '모서리 둥글기',
   animationDurationMultiplier: 'UI 애니메이션 시간 배율',
   cancel: '취소',
   renameFolder: '폴더 이름 변경하기',
@@ -1236,6 +1232,8 @@ export const languageKorean = {
   customPromptTemplateToggle: '커스텀 토글',
   onboarding: '온보딩',
   onboardingEnable: '온보딩 사용',
+  onboardingFullHTML: '전체 화면 HTML',
+  onboardingFloatingHTML: '플로팅 버튼 HTML',
   onboardingFloatingButton: '플로팅 버튼 표시',
   onboardingAvailable: '이 캐릭터에는 온보딩이 있습니다',
   onboardingAvailableDesc: '몇 가지 선택지를 골라 채팅을 설정하세요.',
@@ -1779,8 +1777,6 @@ export const languageKorean = {
   personaNote: '페르소나 노트',
   personaNotePlaceholder: '예: 얼헌용',
   personaDescriptionPlaceholder: '예: 유저는 20살 군필여고생이며 호날두를 좋아합니다.',
-  mcpAccessPrompt: (tool: string, action: string) =>
-    `${appendKoreanJosa(tool, '이/가')} ${appendKoreanJosa(`"${action}"`, '을/를')} 시도하고 있습니다. 허용하시겠습니까?`,
   rememberToolUsage: '도구 사용 기억하기',
   simplifiedToolUse: '단순화된 도구 사용',
   toolCalled: "도구 '{{tool}}' 호출됨",
@@ -1961,6 +1957,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 프로바이더 접근 권한을 요청합니다. 무단 API 호출이 발생할 수 있습니다. 허용하시겠습니까?`,
   sendChatConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 사용자 대신 채팅 메시지를 전송할 권한을 요청합니다. AI 응답이 트리거됩니다. 허용하시겠습니까?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 임베딩 모델을 사용한 유사도 검색 권한을 요청합니다. 텍스트가 외부 서비스로 전송되고 비용이 발생할 수 있습니다. 허용하시겠습니까?`,
   inlayPermissionConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 인레이 에셋 접근 권한을 요청합니다. 채팅에 첨부된 파일이 노출될 수 있습니다. 허용하시겠습니까?`,
   pluginPermissionDenyGuide:

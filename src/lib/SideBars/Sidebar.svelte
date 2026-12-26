@@ -1076,7 +1076,7 @@
   }
   :global(.hamburger-menu) {
     top: 0;
-    border-radius: 0 0 0.375rem 0.375rem;
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
     scrollbar-width: none;
     overscroll-behavior: none;
   }
@@ -1128,7 +1128,7 @@
     top: auto;
     bottom: calc(-1 * var(--sidebar-menu-gap));
     padding-bottom: var(--sidebar-menu-gap);
-    border-radius: 0.375rem 0.375rem 0 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
   .sidebar-menu-bottom :global(.sidebar-character-root) {
     padding-bottom: 0;

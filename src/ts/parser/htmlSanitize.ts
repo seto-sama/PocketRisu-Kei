@@ -5,17 +5,10 @@ import cssSelectorParser from 'postcss-selector-parser'
 import { DBState } from '../stores.svelte'
 import { INLAY_ID_ATTRIBUTE } from '../util/inlayTokens'
 import { risuChatParser } from './cbsParser'
-import {
-  applyHiddenImageTheme,
-  hiddenImageSrc,
-  hideCssImageUrls,
-  hideStyleRuleImages,
-  hideStyleSheetImages,
-  isSpacerImage,
-} from './hideImages'
+import { applyHiddenImageTheme, hiddenImageSrc, hideCssImageUrls, isSpacerImage } from './hideImages'
 import { createImageNotice, keepsImageElement } from './imageNotice'
 import { escapeHtml } from '../util/html'
-import { renderChatMarkdown } from './markdownRender'
+import { renderMarkdown } from './markdownRender'
 
 // Sanitizer hooks get no render context, so onboarding flips this while it sanitizes.
 let showImagesForOnboarding = false
@@ -55,7 +48,7 @@ function hideElementImages(node: Element, tagName: string) {
     }
   } else if (tagName === 'style') {
     // Raw <style> blocks that skipped encodeStyle, e.g. <style type="text/css">
-    node.textContent = hideStyleSheetImages(node.textContent ?? '')
+    node.textContent = hideCssImageUrls(node.textContent ?? '')
   }
 }
 
@@ -185,7 +178,13 @@ export function trimMarkdown(data: string, showHiddenNotices = false) {
 // Onboarding may bind clicks and inputs to chat variables; messages never may.
 const onboardingPurifyConfig = {
   ...trimPurifyConfig,
-  ADD_ATTR: [...trimPurifyConfig.ADD_ATTR, 'risu-change-var-name', 'risu-change-var-value'],
+  ADD_ATTR: [
+    ...trimPurifyConfig.ADD_ATTR,
+    'risu-change-var-name',
+    'risu-change-var-value',
+    'risu-change-var-mode',
+    'risu-onboarding-action',
+  ],
 }
 
 export function sanitizeOnboardingHtml(data: string) {
@@ -233,7 +232,7 @@ export function parseMarkdownSafe(
     forbidTags?: string[]
   } = {},
 ) {
-  return DOMPurify.sanitize(renderChatMarkdown(data), {
+  return DOMPurify.sanitize(renderMarkdown(data), {
     ADD_ATTR: ['risu-mark'],
     FORBID_TAGS: ['a', 'style', ...(arg.forbidTags || [])],
     FORBID_ATTR: ['style', 'href', 'class'],
@@ -286,9 +285,9 @@ function decodeStyleContent(hexText: string): { css?: string; fallback?: string 
     const rules = ast.stylesheet.rules
     for (let i = 0; i < rules.length; i++) {
       rules[i] = decodeStyleRule(rules[i])
-      if (shouldHideImages()) hideStyleRuleImages(rules[i])
     }
-    return { css: css.stringify(ast, { indent: '', compress: true }) }
+    const sheet = css.stringify(ast, { indent: '', compress: true })
+    return { css: shouldHideImages() ? hideCssImageUrls(sheet) : sheet }
   } catch (error) {
     return {
       fallback: DBState.db.returnCSSError ? `CSS ERROR: ${error}` : '',

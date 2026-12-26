@@ -21,6 +21,7 @@
     chatPanelStore,
     selIdState,
     uiState,
+    renderRevision,
   } from '../../ts/stores.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -89,6 +90,8 @@
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import Portal from '../UI/components/overlay/Portal.svelte'
   import OnboardingDialog from '../Others/OnboardingDialog.svelte'
+  import { deepTouch } from 'src/ts/gui/deepTouch.svelte'
+  import { parseOnboardingHTML } from 'src/ts/parser/parser'
   import { getActiveOnboarding } from 'src/ts/onboarding'
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
@@ -110,6 +113,14 @@
   let translationOpen = $state(false)
   let composer = $state<ReturnType<typeof ChatComposer>>()
   let onboardingOpen = $state(false)
+  const floatingHTML = $derived.by(() => {
+    const html = activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()
+    if (!html) return null
+    void renderRevision.display
+    void currentChatSlot.onboardingDone
+    deepTouch(currentChatSlot.scriptstate)
+    return parseOnboardingHTML(html, currentCharacter)
+  })
   let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
   let loadPages = $state(DBState.db.chatLoadInitialPages)
   let fileInput: string[] = $state([])
@@ -182,44 +193,41 @@
     if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? '')) return
     replaceBrokenChatImage(target)
   }
-  const trackFixedComposerBounds =
-    (enabled: boolean): Attachment<HTMLElement> =>
-    node => {
-      if (!enabled) return
-      const update = () => {
-        const bounds = node.getBoundingClientRect()
-        if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
-        if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
-      }
-      const scheduler = createFrameScheduler(update)
-      let resizeObserver: ResizeObserver | null = null
-      if (typeof ResizeObserver === 'undefined') {
-        window.addEventListener('resize', scheduler.schedule)
-      } else {
-        const observedWidths = new WeakMap<Element, number>()
-        resizeObserver = new ResizeObserver(entries => {
-          let horizontalLayoutChanged = false
-          for (const entry of entries) {
-            const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
-            if (observedWidths.get(entry.target) !== width) {
-              observedWidths.set(entry.target, width)
-              horizontalLayoutChanged = true
-            }
+  const trackFixedComposerBounds: Attachment<HTMLElement> = node => {
+    const update = () => {
+      const bounds = node.getBoundingClientRect()
+      if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
+      if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
+    }
+    const scheduler = createFrameScheduler(update)
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', scheduler.schedule)
+    } else {
+      const observedWidths = new WeakMap<Element, number>()
+      resizeObserver = new ResizeObserver(entries => {
+        let horizontalLayoutChanged = false
+        for (const entry of entries) {
+          const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
+          if (observedWidths.get(entry.target) !== width) {
+            observedWidths.set(entry.target, width)
+            horizontalLayoutChanged = true
           }
-          if (horizontalLayoutChanged) scheduler.schedule()
-        })
-        for (let current: Element | null = node; current; current = current.parentElement) {
-          observedWidths.set(current, current.getBoundingClientRect().width)
-          resizeObserver.observe(current)
         }
-      }
-      untrack(update)
-      return () => {
-        resizeObserver?.disconnect()
-        window.removeEventListener('resize', scheduler.schedule)
-        scheduler.cancel()
+        if (horizontalLayoutChanged) scheduler.schedule()
+      })
+      for (let current: Element | null = node; current; current = current.parentElement) {
+        observedWidths.set(current, current.getBoundingClientRect().width)
+        resizeObserver.observe(current)
       }
     }
+    untrack(update)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', scheduler.schedule)
+      scheduler.cancel()
+    }
+  }
 
   function lastActiveMessage(messages: Message[], role?: Message['role']) {
     return messages.findLast(message => !message.isComment && !message.disabled && (!role || message.role === role))
@@ -551,12 +559,12 @@
       : messageNav,
   )
   const newMessageStyles: Record<string, string> = {
-    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full gap-2',
-    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-full gap-2',
-    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-full gap-2',
+    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg gap-2',
+    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-lg gap-2',
+    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-lg gap-2',
     'floating-circle': 'bottom-36 right-4 w-12 h-12 rounded-full justify-center',
     'right-center': 'top-1/2 right-2 -translate-y-1/2 px-2 py-3 rounded-l-lg flex-col gap-1',
-    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-full gap-2 text-sm',
+    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-lg gap-2 text-sm',
   }
   const newMessageStyle = $derived(DBState.db.newMessageButtonStyle || 'bottom-center')
 
@@ -881,7 +889,6 @@
   class:pocketrisu-standard-chat-surface={DBState.db.theme === '' && selIdState.selId >= 0}
   style={customStyle}
   style:--chat-fixed-composer-height={DBState.db.fixedChatTextarea ? `${composerToolbarOffset}px` : '0px'}
-  {@attach trackFixedComposerBounds(DBState.db.fixedChatTextarea)}
 >
   {#if currentCharacter?.type === 'character'}
     <ImageGenerationDialog bind:open={imageGenerationOpen} character={currentCharacter} />
@@ -1150,7 +1157,12 @@
       {/if}
 
       {#if DBState.db.fixedChatTextarea}
-        <div class="w-full shrink-0" style:height={`${composerHeight}px`} aria-hidden="true"></div>
+        <div
+          class="w-full shrink-0"
+          style:height={`${composerHeight}px`}
+          aria-hidden="true"
+          {@attach trackFixedComposerBounds}
+        ></div>
       {:else}
         {@render composerCluster()}
       {/if}
@@ -1171,14 +1183,23 @@
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
       {#if activeOnboarding?.floatingButton}
         <button
-          class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
-          title={language.onboarding}
-          aria-label={language.onboarding}
+          class={floatingHTML
+            ? 'chattext max-w-[260px] max-h-[160px] overflow-hidden'
+            : 'bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors'}
+          title={activeOnboarding.title || language.onboarding}
+          aria-label={activeOnboarding.title || language.onboarding}
           onclick={() => {
             onboardingOpen = true
           }}
         >
-          <CompassIcon size={20} />
+          {#if floatingHTML}
+            {#await floatingHTML then html}
+              {#if html}
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -- parseOnboardingHTML sanitizes card HTML after CBS expansion. -->
+                {@html html}
+              {:else}<CompassIcon size={20} />{/if}
+            {:catch}<CompassIcon size={20} />{/await}
+          {:else}<CompassIcon size={20} />{/if}
         </button>
       {/if}
       {#each additionalFloatingActionButtons as button (button.id)}

@@ -1,35 +1,21 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { flushSync, mount, tick, unmount } from 'svelte'
-import type { character, Chat } from 'src/ts/storage/database.svelte'
+import { afterEach, expect, it, vi } from 'vitest'
+import { flushSync, tick } from 'svelte'
+import { cleanupMounted, mountTest } from 'src/lib/__testMount'
+import { normalizeOnboarding } from 'src/ts/onboarding'
+import { makeTestChat } from 'src/ts/storage/__testChat'
+import type { Chat, Database } from 'src/ts/storage/database.svelte'
+import { discardAllChatWorkingCopies } from 'src/ts/storage/chatWorkingCopy'
+import { DBState } from 'src/ts/stores.svelte'
+import OnboardingDialog from './OnboardingDialog.svelte'
 
-const mocks = vi.hoisted(() => ({ applyOnboardingAnswers: vi.fn(async () => true) }))
-
-vi.mock('src/ts/onboarding', async importOriginal => ({
-  ...(await importOriginal<typeof import('src/ts/onboarding')>()),
-  applyOnboardingAnswers: mocks.applyOnboardingAnswers,
-}))
-vi.mock('src/ts/stores.svelte', () => ({ invalidateDisplay: vi.fn() }))
-vi.mock('src/ts/process/triggerOrigin', () => ({}))
-vi.mock('src/ts/parser/chatVar.svelte', () => ({
-  getChatVarOf: (chat: Chat, key: string) => String(chat.scriptstate?.[`$${key}`] ?? ''),
-  setChatVarOf: vi.fn(),
-}))
+vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('src/ts/parser/parser', () => ({ parseOnboardingHTML: async (html: string) => html }))
 vi.mock('src/ts/alert.svelte', () => ({ alertError: vi.fn() }))
 
-import OnboardingDialog from './OnboardingDialog.svelte'
-
-let component: ReturnType<typeof mount> | undefined
-
-beforeEach(() => {
-  mocks.applyOnboardingAnswers.mockClear()
-})
-
-afterEach(async () => {
-  if (component) await unmount(component)
-  component = undefined
-  document.body.replaceChildren()
+afterEach(() => {
+  discardAllChatWorkingCopies()
+  return cleanupMounted()
 })
 
 function button(label: string) {
@@ -37,25 +23,25 @@ function button(label: string) {
 }
 
 function setup(onboarding: object, scriptstate?: Chat['scriptstate']) {
-  const opened: Chat = {
-    id: 'opened',
-    message: [],
-    note: '',
-    name: '',
-    localLore: [],
-    ...(scriptstate && { scriptstate }),
-  }
-  const char = {
-    chaId: 'char',
-    name: 'Char',
-    chats: [opened],
-    onboarding: { enabled: true, ...onboarding },
-  } as unknown as character
-  return { opened, char }
+  DBState.db = {
+    characters: [
+      {
+        chaId: 'char',
+        name: 'Char',
+        chats: [makeTestChat({ id: 'opened', scriptstate }), makeTestChat({ id: 'other' })],
+        onboarding: normalizeOnboarding({ enabled: true, ...onboarding }),
+      },
+    ],
+    templateDefaultVariables: '',
+  } as Database
+  const [character] = DBState.db.characters
+  const props = $state({ open: true, character, chat: character.chats[0] })
+  mountTest(OnboardingDialog, { target: document.body, props })
+  return props
 }
 
 it('requires answers before writing them to the chat it was opened for', async () => {
-  const { opened, char } = setup({
+  const props = setup({
     mode: 'form',
     questions: [
       {
@@ -68,24 +54,24 @@ it('requires answers before writing them to the chat it was opened for', async (
       },
     ],
   })
-  const props = $state({ open: true, character: char, chat: opened as Chat | undefined })
-  component = mount(OnboardingDialog, { target: document.body, props })
   await tick()
   button('Done').click()
   await tick()
-  expect(mocks.applyOnboardingAnswers).not.toHaveBeenCalled()
-  props.chat = { ...opened, id: 'selected-later' }
+  const { chats } = props.character
+  expect(props.open).toBe(true)
+  expect(chats[0].onboardingDone).toBeFalsy()
+  props.chat = chats[1]
   flushSync()
   ;(document.body.querySelector('[role="radio"]') as HTMLElement).click()
   await tick()
   button('Done').click()
-  await expect
-    .poll(() => mocks.applyOnboardingAnswers)
-    .toHaveBeenCalledWith({ characterId: 'char', chatId: 'opened' }, { route: 'a' })
+  await expect.poll(() => props.open).toBe(false)
+  expect(chats[0]).toMatchObject({ onboardingDone: true, scriptstate: { $route: 'a' } })
+  expect(chats[1].onboardingDone).toBeFalsy()
 })
 
-it('updates HTML choices for the edited variable and submits the staged answers', async () => {
-  const { opened, char } = setup(
+it('saves HTML choices immediately and marks completion separately', async () => {
+  const props = setup(
     {
       mode: 'html',
       questions: [],
@@ -98,26 +84,46 @@ it('updates HTML choices for the edited variable and submits the staged answers'
     },
     { $route: 'a', $name: 'Original' },
   )
-  const props = $state({ open: true, character: char, chat: opened })
-  component = mount(OnboardingDialog, { target: document.body, props })
   await expect.poll(() => button('A').classList.contains('x-risu-selected')).toBe(true)
   const input = document.body.querySelector('input')!
   expect(input.value).toBe('Original')
+  const { chats } = props.character
   button('B').querySelector('span')!.click()
+  expect(chats[0].scriptstate.$route).toBe('b')
   expect(button('A').classList.contains('x-risu-selected')).toBe(false)
   expect(button('B').classList.contains('x-risu-selected')).toBe(true)
   expect(input.value).toBe('Original')
   input.value = 'Updated'
   input.dispatchEvent(new Event('input', { bubbles: true }))
   expect(button('Updated name').classList.contains('x-risu-selected')).toBe(true)
-  expect(opened.scriptstate).toEqual({ $route: 'a', $name: 'Original' })
+  expect(chats[0].scriptstate).toEqual({ $route: 'b', $name: 'Updated' })
+  expect(chats[0].onboardingDone).toBeFalsy()
   button('Done').click()
-  await expect
-    .poll(() => mocks.applyOnboardingAnswers)
-    .toHaveBeenCalledWith({ characterId: 'char', chatId: 'opened' }, { route: 'b', name: 'Updated' })
-  props.open = false
-  await tick()
+  await expect.poll(() => props.open).toBe(false)
+  expect(chats[0]).toMatchObject({ onboardingDone: true, scriptstate: { $route: 'b', $name: 'Updated' } })
+
+  props.chat = chats[1]
   props.open = true
-  await expect.poll(() => button('A').classList.contains('x-risu-selected')).toBe(true)
-  expect(document.body.querySelector('input')!.value).toBe('Original')
+  await expect.poll(() => document.querySelector('input')?.value).toBe('')
+  expect(button('B').classList.contains('x-risu-selected')).toBe(false)
+})
+
+it('toggles multiple values in full-screen HTML and closes without completing', async () => {
+  const props = setup(
+    {
+      mode: 'html',
+      fullCustomHTML: true,
+      html: '<button risu-change-var-name="items" risu-change-var-mode="toggle" risu-change-var-value="x">Toggle</button><button risu-onboarding-action="close">Exit</button>',
+    },
+    { $items: '["y"]' },
+  )
+  await expect.poll(() => button('Exit')).toBeTruthy()
+  expect(button('Done')).toBeUndefined()
+  button('Toggle').click()
+  button('Exit').click()
+  await tick()
+  expect(props.open).toBe(false)
+  const [chat] = props.character.chats
+  expect(JSON.parse(String(chat.scriptstate.$items))).toEqual(['y', 'x'])
+  expect(chat.onboardingDone).toBeFalsy()
 })

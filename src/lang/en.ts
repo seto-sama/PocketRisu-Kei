@@ -464,12 +464,7 @@ export const languageEnglish = {
     addressPlaceholder: 'https://example.com/mcp',
     alreadyImported: 'This MCP is already imported.',
     builtIn: {
-      aiAccess: 'LLM Call',
-      risuAccess: 'Risu Access',
-      fileSystem: 'File System Access',
-      googleSearch: 'Google Search',
       dice: 'Dice',
-      graphMemory: 'Graph Memory',
     },
   },
   confirm: 'Confirm',
@@ -1072,6 +1067,7 @@ export const languageEnglish = {
   save: 'Save',
   remove: 'Remove',
   able: 'Able',
+  radiusScale: 'Corner Roundness',
   animationDurationMultiplier: 'UI Animation Duration Multiplier',
   cancel: 'Cancel',
   renameFolder: 'Rename Folder',
@@ -1242,6 +1238,8 @@ export const languageEnglish = {
   customPromptTemplateToggle: 'Custom Toggles',
   onboarding: 'Onboarding',
   onboardingEnable: 'Enable Onboarding',
+  onboardingFullHTML: 'Full-screen HTML',
+  onboardingFloatingHTML: 'Floating button HTML',
   onboardingFloatingButton: 'Show Floating Button',
   onboardingAvailable: 'This character has an onboarding',
   onboardingAvailableDesc: 'Choose a few options to set up this chat.',
@@ -1794,7 +1792,6 @@ export const languageEnglish = {
   personaNote: 'Persona Note',
   personaNotePlaceholder: 'e.g. Hunter persona',
   personaDescriptionPlaceholder: 'e.g. The user is 20 years old and uses Arch, btw.',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} is trying to "${action}". do you want to allow this?`,
   rememberToolUsage: 'Remember tool usage',
   simplifiedToolUse: 'Simplified tool usage',
   toolCalled: "Tool '{{tool}}' Called",
@@ -1936,6 +1933,8 @@ export const languageEnglish = {
     `Plugin ${pluginName} is requesting permission to access the provider, which may allow it to make unauthorized API calls. Do you want to allow this?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} is requesting permission to send chat messages on your behalf, which will trigger AI responses. Do you want to allow this?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} is requesting permission to use your embedding model for similarity search. Text may be sent to an external service and incur costs. Do you want to allow this?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} is requesting permission to access inlay assets, which may expose files attached to chats. Do you want to allow this?`,
   pluginPermissionDenyGuide:

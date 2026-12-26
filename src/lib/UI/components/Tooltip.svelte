@@ -161,7 +161,7 @@
     --tooltip-arrow-half-width: 6px;
 
     overflow: visible;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-md);
   }
 
   :global(.tooltip-bubble.tooltip-solid) {
@@ -173,7 +173,7 @@
   }
 
   :global(.tooltip-bubble.tooltip-compact) {
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
   }
 
   :global(.tooltip-bubble.tooltip-arrow[data-side='right']) {

@@ -18,7 +18,11 @@ vi.mock(import('../stores.svelte'), async importOriginal => ({ ...(await importO
 vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
 vi.mock(
   import('../parser/cbsParser'),
-  () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never,
+  () =>
+    ({
+      risuChatParser: (text: string) =>
+        text.replaceAll('{{value}}', mocks.cbsValue).replaceAll('{{outer}}', '{{value}}'),
+    }) as never,
 )
 vi.mock(import('./modules'), () => ({ getModuleRegexScripts: () => [], getModuleTriggers: () => [] }) as never)
 vi.mock(
@@ -32,7 +36,28 @@ vi.mock(
 vi.mock(import('./triggers'), () => ({ runTrigger: vi.fn() }) as never)
 
 import { invalidateChatRoom, invalidateDisplay } from '../stores.svelte'
+import { applyRegexScripts } from './regexScriptCore'
 import { previewOutputScripts, processScriptFull } from './scripts'
+
+describe('applyRegexScripts', () => {
+  it('skips unchanged text and caps recursive replacements', () => {
+    const script = { comment: '', type: 'editdisplay' as const, in: 'seed' }
+    const scripts = [
+      { ...script, in: 'absent', out: 'unused' },
+      { ...script, out: '$&' },
+      { ...script, out: '{{loop}}' },
+    ]
+    const result = applyRegexScripts('seed', scripts, 'editdisplay', {
+      chatID: -1,
+      parse: text => text + '!',
+      getTarget: () => undefined,
+      onError: error => {
+        throw error
+      },
+    })
+    expect(result).toBe('{{loop}}!!!!!')
+  })
+})
 
 describe('previewOutputScripts', () => {
   it('writes injected output to the active swipe only after preview', async () => {
@@ -58,6 +83,21 @@ describe('previewOutputScripts', () => {
 })
 
 describe('processScriptFull', () => {
+  it.each([
+    ['{{outer}}', 'seed', '@@move_top {{outer}}', 'done'],
+    ['seed', 'seed', '@@move_top {{outer}}', 'done\n'],
+    ['{{ou-seed-ter}}', '-seed-', '@@inject', 'done'],
+  ])('resolves nested CBS in %s with %s and %s', async (text, input, out, expected) => {
+    mocks.cbsValue = 'done'
+    const char = {
+      chatPage: 0,
+      chats: [{ message: [{ role: 'char', data: text }] }],
+      customscript: [{ type: 'editdisplay', in: input, out }],
+    } as unknown as character
+    mocks.db = { characters: [char] } as Database
+    expect((await processScriptFull(char, text, 'editdisplay', 0)).data).toBe(expected)
+  })
+
   it.each([{ out: '@@inject' }, { out: '', flag: 'g<inject>', ableFlag: true }])(
     'removes matches only from the display for %o',
     async options => {

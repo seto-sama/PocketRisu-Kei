@@ -71,12 +71,11 @@ test('parses consecutive ChatML segments without ending tokens', () => {
 })
 
 test('extracts thoughts', () => {
-  // FIXME: Empty thoughts leak <Thoughts> tag
   expect(parseChatML('<|im_start|>assistant<|im_sep|><Thoughts></Thoughts> OK')).toEqual([
     {
       role: 'assistant',
-      content: '<Thoughts></Thoughts> OK',
-      thoughts: [],
+      content: ' OK',
+      thoughts: [''],
     },
   ])
   fc.assert(

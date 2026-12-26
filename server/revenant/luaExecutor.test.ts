@@ -410,6 +410,26 @@ describe('revenant headless Lua executor', () => {
     expect(completed.chat.scriptstate).toEqual({ $result: 'generated status' })
   })
 
+  it('distinguishes indexed greetings from the selected chat greeting', async () => {
+    const input = recipe('http')
+    Object.assign(input.character, { firstMessage: 'default', alternateGreetings: ['one', 'two'] })
+    const result = await executeRevenantLua({
+      code: `
+        function onOutput(id)
+          setChatVar(id, 'base', getCharacterFirstMessage(id, -1))
+          setChatVar(id, 'alt', getCharacterFirstMessage(id, 0))
+          setChatVar(id, 'missing', getCharacterFirstMessage(id, 2))
+          setChatVar(id, 'last', getCharacterLastMessage(id))
+        end
+      `,
+      mode: 'output',
+      data: '',
+      recipe: input,
+      chat: { ...input.chat, message: [], fmIndex: 1 },
+    })
+    expect(result.chat.scriptstate).toMatchObject({ $base: 'default', $alt: 'one', $missing: '', $last: 'two' })
+  })
+
   it('supports canonical character, chat, and local lorebook APIs', async () => {
     const input = recipe('http') as any
     input.character.firstMessage = 'first'

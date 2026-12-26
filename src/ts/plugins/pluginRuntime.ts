@@ -27,7 +27,7 @@ export type PluginProviderArgument = {
 export type PluginProviderFunction = (
   arg: PluginProviderArgument,
   abortSignal?: AbortSignal,
-) => Promise<{ success: boolean; content: string | ReadableStream<string> }>
+) => Promise<{ success: boolean; content: string | ReadableStream<string>; noRetry?: boolean }>
 
 export type EditFunction = (content: string) => string | null | undefined | Promise<string | null | undefined>
 export type ReplacerFunction = (content: OpenAIChat[], type: string) => OpenAIChat[] | Promise<OpenAIChat[]>

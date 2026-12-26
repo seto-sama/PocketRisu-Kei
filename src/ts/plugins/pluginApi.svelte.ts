@@ -1,6 +1,6 @@
-import type { character, Database } from '../storage/database.svelte'
+import type { character, Chat, Database } from '../storage/database.svelte'
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
-import { ensureDatabaseIds } from '../id'
+import { ensureDatabaseIds, ensureUniqueEntityIds } from '../id'
 import { normalizeCharacterChats } from '../storage/chatNormalization'
 import { normalizePresetTags } from '../preset/tags'
 import { mergeWithConflictChoices } from '../storage/patchRebase'
@@ -9,11 +9,19 @@ import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatS
 import { markChatWorkingCopyDirty, cloneChatValue } from '../storage/chatWorkingCopy'
 import { getChatServerEtag, mergeHydratedChatWithMetadata, stubToPlaceholder, chatToStub } from '../storage/chatStorage'
 import { initializeChatSelection, withChatSelection } from '../storage/chatSelection.svelte'
-import { fetchNative, globalFetch, readImage, saveAsset } from '../globalApi.svelte'
+import { fetchNative, globalFetch, readImage, requestImmediateSave, saveAsset } from '../globalApi.svelte'
 import { DBState, selIdState } from '../stores.svelte'
 import { SafeLocalStorage } from './pluginSafeClass'
 import { pluginRuntime, type EditFunction, type ReplacerFunction, type ChatOutputListener } from './pluginRuntime'
 import { handlePluginInstallViaPlugin, loadPlugins } from './plugins.svelte'
+import {
+  applyDatabasePatch,
+  assertPatchTests,
+  filterFields,
+  partialKeysField,
+  type DatabaseFieldFilter,
+  type DatabasePatch,
+} from './databaseFieldAccess'
 
 type PluginDatabase = Record<string, unknown> & {
   characters?: character[]
@@ -68,21 +76,45 @@ function mergePluginCharacters(baseline: character[] | null, incoming: character
   })
 }
 
-function markPluginChatChanges(currentCharacters: Map<string, character>, nextCharacters: character[]) {
-  for (const character of nextCharacters) {
-    const previous = currentCharacters.get(character.chaId)
-    const chats = new Map((previous?.chats ?? []).map(chat => [chat.id, chat]))
-    for (const chat of character.chats ?? []) {
-      if (chat._placeholder || !Array.isArray(chat.message)) continue
-      if (
-        createDelta(chats.get(chat.id), cloneChatValue(chat), {
-          ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields],
-        }).length
-      ) {
-        markChatWorkingCopyDirty(character.chaId, chat.id, getChatServerEtag(character.chaId, chat.id))
-      }
+function chatBodyChanged(previous: Chat | undefined, chat: Chat) {
+  return (
+    createDelta(previous, cloneChatValue(chat), {
+      ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields],
+    }).length > 0
+  )
+}
+
+function* pairWithPreviousChats(previousCharacters: Map<string, character>, characters: character[]) {
+  for (const character of characters) {
+    const chats = new Map((previousCharacters.get(character.chaId)?.chats ?? []).map(chat => [chat.id, chat]))
+    for (const chat of character.chats ?? []) yield { character, chat, previous: chats.get(chat.id) }
+  }
+}
+
+/** An unloaded chat holds no real messages, so only its metadata can be written. */
+function assertUnloadedChatsKept(previousCharacters: Map<string, character>, characters: character[]) {
+  for (const { chat, previous } of pairWithPreviousChats(previousCharacters, characters)) {
+    if (!chat._placeholder && !previous?._placeholder) continue
+    if (!chat._placeholder || !previous?._placeholder || chatBodyChanged(previous, chat)) {
+      throw new Error(
+        'patchDatabase cannot write the messages or id of an unloaded chat: use getChatFromIndex and setChatToIndex',
+      )
     }
   }
+}
+
+function markPluginChatChanges(previousCharacters: Map<string, character>, characters: character[]) {
+  for (const { character, chat, previous } of pairWithPreviousChats(previousCharacters, characters)) {
+    if (chat._placeholder || !Array.isArray(chat.message)) continue
+    if (chatBodyChanged(previous, chat)) {
+      markChatWorkingCopyDirty(character.chaId, chat.id, getChatServerEtag(character.chaId, chat.id))
+    }
+  }
+}
+
+/** Autosave only follows the open character. */
+export function saveWrittenCharacters(characters: character[]) {
+  void requestImmediateSave({ characterIds: characters.map(character => character.chaId) })
 }
 
 function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null, lite = false) {
@@ -97,6 +129,7 @@ function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null,
     }
     markPluginChatChanges(current, characters)
     db.characters = characters
+    saveWrittenCharacters(characters)
   }
   for (const key of Object.keys(newDb)) {
     if (key === 'characters') continue
@@ -110,15 +143,45 @@ export const createPluginApis = (pluginName: string) => {
   let characterSnapshot: character[] | null = null
   const characterReads = new Map<string, character>()
   return {
-    getDatabaseSnapshot: (includeOnly: string[] | 'all' = 'all') => {
+    getDatabaseSnapshot: (includeOnly: string[] | 'all' = 'all', filter: DatabaseFieldFilter = {}) => {
+      const db = getDatabase()
       const result: PluginDatabase = {}
+      const partialKeys: string[] = []
       for (const key of allowedDbKeys) {
         if (includeOnly !== 'all' && !includeOnly.includes(key)) continue
-        const value = $state.snapshot(getDatabase()[key])
-        result[key] = key === 'characters' ? (value ?? []).map(withChatSelection) : value
+        const source = key === 'characters' ? (db.characters ?? []).map(withChatSelection) : db[key]
+        const value = filterFields(key, source, filter)
+        if (value !== source) partialKeys.push(key)
+        result[key] = $state.snapshot(value)
       }
-      if (result.characters) characterSnapshot = cloneChatValue(result.characters)
+      if (partialKeys.length) result[partialKeysField] = partialKeys
+      if (result.characters && !partialKeys.includes('characters')) {
+        characterSnapshot = cloneChatValue(result.characters)
+      }
       return result
+    },
+    patchDatabase: ({ tests, writes }: DatabasePatch) => {
+      const db = getDatabase()
+      if (tests.length) {
+        const needsSelection = tests.some(({ path }) => path[0] === 'characters')
+        assertPatchTests(needsSelection ? { ...db, characters: db.characters.map(withChatSelection) } : db, tests)
+      }
+      if (!writes.length) return true
+      const indexes = new Set(writes.flatMap(({ path }) => (path[0] === 'characters' ? [path[1]] : [])))
+      const writtenCharacters = () =>
+        indexes.has(undefined) ? db.characters : db.characters.filter((_, i) => indexes.has(i))
+      const current = new Map(writtenCharacters().map(character => [character.chaId, cloneChatValue(character)]))
+      const characters = applyDatabasePatch(db, writes, () => {
+        const characters = writtenCharacters()
+        assertUnloadedChatsKept(current, characters)
+        if (writes.some(({ path }) => path[0] === 'modules')) ensureUniqueEntityIds(db.modules)
+        for (const character of characters) initializeChatSelection(character, true)
+        setDatabaseLite(db)
+        markPluginChatChanges(current, characters)
+        return characters
+      })
+      if (indexes.size) saveWrittenCharacters(characters)
+      return true
     },
     risuFetch: globalFetch,
     nativeFetch: fetchNative,

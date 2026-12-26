@@ -469,6 +469,7 @@ export const languageVietnamese = {
   deletePermanently: 'Xóa vĩnh viễn',
   remove: 'Gỡ bỏ',
   able: 'Có thể',
+  radiusScale: 'Độ bo góc',
   animationDurationMultiplier: 'Hệ số thời lượng hoạt ảnh giao diện',
   cancel: 'Hủy bỏ',
   renameFolder: 'Đổi tên thư mục',
@@ -767,8 +768,6 @@ export const languageVietnamese = {
   personaNote: 'Ghi chú Persona',
   personaNotePlaceholder: 'Ví dụ: Persona thợ săn',
   personaDescriptionPlaceholder: 'Ví dụ: Người dùng 20 tuổi, luôn nhắn "5 phút nữa tới" khi còn chưa ra khỏi giường.',
-  mcpAccessPrompt: (tool: string, action: string) =>
-    `${tool} đang cố gắng "${action}". Bạn có muốn cho phép điều này không?`,
   rememberToolUsage: 'Ghi nhớ việc sử dụng công cụ',
   simplifiedToolUse: 'Sử dụng công cụ đơn giản hóa',
   toolCalled: "Công cụ '{{tool}}' đã được gọi",
@@ -820,6 +819,8 @@ export const languageVietnamese = {
     `Plugin ${pluginName} đang yêu cầu quyền truy cập Provider, điều này có thể cho phép nó thực hiện các lệnh gọi API trái phép. Bạn có muốn cho phép không?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} đang yêu cầu quyền gửi tin nhắn trò chuyện thay mặt bạn, điều này sẽ kích hoạt phản hồi AI. Bạn có muốn cho phép không?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} đang yêu cầu quyền dùng mô hình embedding của bạn để tìm kiếm theo độ tương đồng. Văn bản có thể được gửi đến dịch vụ bên ngoài và phát sinh chi phí. Bạn có muốn cho phép không?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} đang yêu cầu quyền truy cập tài nguyên inlay, điều này có thể làm lộ các tệp đính kèm trong cuộc trò chuyện. Bạn có muốn cho phép không?`,
   newMessageButtonRightCenter: 'Trung tâm bên phải',
