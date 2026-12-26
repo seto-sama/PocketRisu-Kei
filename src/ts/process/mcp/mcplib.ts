@@ -1,3 +1,4 @@
+import { parseSseStream } from '../../preset/adapter/sse'
 import { textResult } from './internalmcp'
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
@@ -51,80 +52,28 @@ export class MCPClient {
     this.url = url
   }
   async connectSSE(stream: ReadableStream, abortController?: AbortController) {
-    const reader = stream.getReader()
-    const decoder = new TextDecoder('utf-8')
-    let buffer = ''
-    this.sses.push({
-      stream: stream,
-      abortController: abortController,
-    })
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const parts = buffer.split('\n\n')
-      buffer = parts.pop() || ''
-      for (const part of parts) {
-        const lines = part.split('\n')
-        let data = ''
-        let eventName = ''
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            data += line.slice(6) + '\n'
-          } else if (line.startsWith('event: ')) eventName = line.slice(7).trim()
+    this.sses.push({ stream, abortController })
+    for await (const { event, data } of parseSseStream(stream)) {
+      if (!data) continue
+      if (isDebugEnabled()) console.debug('MCP SSE Data', { event, data })
+      let rpc: JsonRPC | JsonPing
+      if (event === 'endpoint') {
+        rpc = { jsonrpc: '2.0', id: 'connected', result: { endpoint: data.trim() } }
+      } else {
+        try {
+          rpc = JSON.parse(data)
+        } catch {
+          continue
         }
-        data = data.trim()
-        if (data) {
-          if (isDebugEnabled()) console.debug('MCP SSE Data', { eventName: eventName, data: data })
-          if (eventName === 'endpoint') {
-            const sseEventDetail: SseEventDetail = {
-              mcpClientObjectId: this.mcpClientObjectId,
-              data: {
-                jsonrpc: '2.0',
-                id: 'connected',
-                result: {
-                  endpoint: data,
-                },
-              },
-            }
-            document.dispatchEvent(
-              new CustomEvent('mcp-sse', {
-                detail: sseEventDetail,
-              }),
-            )
-          } else {
-            try {
-              const jsonData = JSON.parse(data) as JsonRPC | JsonPing
-              if (this.sseIdDone.has(jsonData.id)) continue
-
-              //@ts-expect-error JsonRPC type doesn't have method property, but JsonPing does
-              if (jsonData.method === 'ping') {
-                await this.request(
-                  'response',
-                  {},
-                  {
-                    notifications: true,
-                    initMethod: 'none',
-                    id: jsonData.id,
-                  },
-                )
-                this.sseIdDone.add(jsonData.id)
-                continue
-              }
-              const sseEventDetail: SseEventDetail = {
-                mcpClientObjectId: this.mcpClientObjectId,
-                data: jsonData,
-              }
-              document.dispatchEvent(
-                new CustomEvent('mcp-sse', {
-                  detail: sseEventDetail,
-                }),
-              )
-              this.sseIdDone.add(jsonData.id)
-            } catch {}
-          }
+        if (!rpc || typeof rpc !== 'object' || this.sseIdDone.has(rpc.id)) continue
+        this.sseIdDone.add(rpc.id)
+        if ('method' in rpc && rpc.method === 'ping') {
+          await this.request('response', {}, { notifications: true, id: rpc.id })
+          continue
         }
       }
+      const detail: SseEventDetail = { mcpClientObjectId: this.mcpClientObjectId, data: rpc }
+      document.dispatchEvent(new CustomEvent('mcp-sse', { detail }))
     }
   }
   async request(
@@ -385,24 +334,23 @@ export class MCPClient {
     }
   }
   async oauthLogin() {
-    if (this.getRefreshToken) {
-      const refreshTokenData = await this.getRefreshToken()
-      if (refreshTokenData) {
-        const tokenResponse = await fetchNative(refreshTokenData.tokenUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: refreshTokenData.refreshToken,
-            client_id: refreshTokenData.clientId,
-            client_secret: refreshTokenData.clientSecret,
-          }).toString(),
-        })
-        if (tokenResponse.status !== 200) {
-          const tokenData = await tokenResponse.json()
-          this.accessToken = tokenData.access_token
+    const refresh = await this.getRefreshToken?.()
+    if (refresh) {
+      const response = await fetchNative(refresh.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: refresh.refreshToken,
+          client_id: refresh.clientId,
+          client_secret: refresh.clientSecret,
+        }).toString(),
+      })
+      if (response.ok) {
+        const token = await response.json()
+        if (token.access_token) {
+          this.accessToken = token.access_token
+          if (token.refresh_token) this.registerRefreshToken?.({ ...refresh, refreshToken: token.refresh_token })
           return
         }
       }
@@ -451,7 +399,8 @@ export class MCPClient {
     authUrl.searchParams.set('response_type', 'code')
     authUrl.searchParams.set('redirect_uri', redirectURL)
     authUrl.searchParams.set('scope', '')
-    authUrl.searchParams.set('state', createEntityId())
+    const state = createEntityId()
+    authUrl.searchParams.set('state', state)
     authUrl.searchParams.set('code_challenge', code_challenge)
     authUrl.searchParams.set('code_challenge_method', 'S256')
     openURL(authUrl.toString())
@@ -468,6 +417,7 @@ export class MCPClient {
     const authHelperResponseJson = await authHelperResponse.json()
     if (authHelperResponseJson.success !== true) throw new Error('Failed to get authorization code from helper')
     const payload = authHelperResponseJson.payload
+    if (payload?.state !== state) throw new Error('OAuth state mismatch')
     const tokenResponse = await fetchNative(discoveryURLS.token_endpoint, {
       method: 'POST',
       headers: {
@@ -484,8 +434,8 @@ export class MCPClient {
     })
     if (tokenResponse.status !== 200) throw new Error('Failed to exchange authorization code for access token')
     const tokenData = await tokenResponse.json()
-    if (this.registerRefreshToken) {
-      this.registerRefreshToken({
+    if (tokenData.refresh_token) {
+      this.registerRefreshToken?.({
         clientId: clientData.client_id,
         clientSecret: clientData.client_secret,
         refreshToken: tokenData.refresh_token,

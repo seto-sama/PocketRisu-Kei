@@ -60,8 +60,13 @@ async function initializeMCPs(mcpUrls: string[]) {
     try {
       if (!mcpUrl.startsWith('https://') && !mcpUrl.startsWith('http://')) throw new Error('Invalid MCP URL')
       const mcpClient = new MCPClient(mcpUrl)
-      mcpClient.registerRefreshToken = arg => DBState.db.authRefreshes.push({ url: mcp, ...arg })
-      mcpClient.getRefreshToken = async () => DBState.db.authRefreshes.find(refresh => refresh.url === mcp)
+      const storedToken = () => DBState.db.authRefreshes.find(refresh => refresh.url === mcp)
+      mcpClient.getRefreshToken = async () => storedToken()
+      mcpClient.registerRefreshToken = token => {
+        const current = storedToken()
+        if (current) Object.assign(current, token)
+        else DBState.db.authRefreshes.push({ url: mcp, ...token })
+      }
       await mcpClient.checkHandshake()
       MCPs[mcp] = mcpClient
     } catch (error) {
