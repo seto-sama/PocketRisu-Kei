@@ -657,7 +657,7 @@ async function hypaMemoryV3Main(
       data.summaries,
       {
         tokenize: content => tokenizer.tokenizeChat({ role: 'system', content }),
-        embedder: createClientHypaEmbedder(embeddingLimiter),
+        embedder: createClientHypaEmbedder(embeddingLimiter, tokenizer.getRevenantSpec().tokenizer),
       },
     )
   } catch (error) {

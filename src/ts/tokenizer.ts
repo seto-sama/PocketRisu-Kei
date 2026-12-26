@@ -29,7 +29,7 @@ const MAX_COUNT_CHARS = 1024 * 1024
 const tokenCounts = new Map<string, number>()
 let cachedChars = 0
 
-async function countTokens(data: string, tokenizer: string) {
+export async function countTokens(data: string, tokenizer: string) {
   const key = `${tokenizer}::${data}`
   const cached = tokenCounts.get(key)
   if (cached !== undefined) {

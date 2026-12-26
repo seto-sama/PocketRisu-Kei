@@ -4,8 +4,12 @@ import { readPersistentJsonBatch } from 'src/ts/storage/persistentKv'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
 import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
-import { getContextProvider } from './contextualEmbedding'
+import { chunkEmbeddingInputs } from './embeddingModels'
 
+vi.mock('../../tokenizer', () => ({
+  countTokens: async (text: string) => text.length,
+  tokenize: async (text: string) => text.length,
+}))
 const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
@@ -16,10 +20,6 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => ({
   makeHashedStorageKey: vi.fn(async (_prefix: string, key: string) => key),
   readPersistentJsonBatch: vi.fn(async () => new Map()),
   writePersistentJson: vi.fn(async () => undefined),
-}))
-vi.mock('./contextualEmbedding', () => ({
-  isContextModel: () => false,
-  getContextProvider: vi.fn(() => null),
 }))
 vi.mock('src/ts/network/localNetwork', () => ({ isLocalNetworkUrl: vi.fn(() => false) }))
 vi.mock('src/ts/util', () => ({
@@ -37,7 +37,7 @@ describe('Hypa embedding infrastructure', () => {
       voyageApiKey: '',
     }
   })
-  const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }))
+  const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }), 'tik')
 
   it('bounds the shared vector cache without losing persisted embeddings', async () => {
     for (let index = 0; index < 600; index++) {
@@ -86,43 +86,20 @@ describe('Hypa embedding infrastructure', () => {
   })
 
   it('shares the vector cache between the processor and the selection embedder', async () => {
-    const warm = { content: 'warm', embedding: [1, 0] }
-    const persisted = { content: 'persisted', embedding: [0, 1] }
-    hypaVectorCache.set('warm|custom', warm)
-    vi.mocked(readPersistentJsonBatch).mockResolvedValueOnce(
-      new Map([['persisted|custom', { key: 'persisted|custom', value: persisted }]]),
-    )
-    const processor = new HypaProcesser('custom', 'https://embedding.test')
-    const embed = vi.spyOn(processor, 'embedDocuments').mockResolvedValue([[1, 1]])
-    await processor.addText(['warm', 'persisted', 'missing', 'warm'])
-    expect(embed).toHaveBeenCalledWith(['missing'])
-    expect(processor.vectors.map(vector => vector.content).sort()).toEqual(['missing', 'persisted', 'warm'])
-    expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
-    await processor.addText(['warm', 'persisted', 'missing'])
-    expect(processor.vectors).toHaveLength(3)
-    expect(embed).toHaveBeenCalledTimes(1)
-    expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
-    vi.mocked(globalFetch).mockResolvedValueOnce({
-      ok: true,
-      headers: {},
-      status: 200,
-      data: { data: [{ embedding: [0, 1] }] },
+    state.db.hypaCustomSettings.url = 'https://embedding.test'
+    const processor = new HypaProcesser()
+    const vectors = { a: [1, 0], b: [0, 1], c: [1, 1] }
+    vi.mocked(globalFetch).mockImplementation(async (_, { body }) => {
+      const { input } = body as { input: (keyof typeof vectors)[] }
+      return { ok: true, status: 200, headers: {}, data: { data: input.map(text => ({ embedding: vectors[text] })) } }
     })
-    expect((await processor.similaritySearchScored('query')).map(([, score]) => score)).toEqual([1, 1, 0])
-    hypaVectorCache.clear()
-    vi.mocked(readPersistentJsonBatch).mockClear()
-    vi.mocked(readPersistentJsonBatch).mockResolvedValueOnce(
-      new Map([
-        ['persisted|custom', { key: 'persisted|custom', value: persisted }],
-        ['warm|custom', { key: 'warm|custom', value: warm }],
-      ]),
-    )
-    const vectors = await embedder().documents([
-      { content: 'warm', summaryIndex: 0 },
-      { content: 'persisted', summaryIndex: 1 },
+    expect(await processor.addText(['a', 'b', 'a'])).toEqual([vectors.a, vectors.b, vectors.a])
+    const chunks = ['b', 'c', 'a'].map((content, summaryIndex) => ({ content, summaryIndex }))
+    expect(await embedder().documents(chunks)).toEqual([vectors.b, vectors.c, vectors.a])
+    expect(vi.mocked(globalFetch).mock.calls.map(([, request]) => request.body)).toEqual([
+      { input: ['a', 'b'] },
+      { input: ['c'] },
     ])
-    expect(vectors).toEqual([warm.embedding, persisted.embedding])
-    expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
   })
 
   it('bounds document and query embedding together by the configured concurrency', async () => {
@@ -150,34 +127,46 @@ describe('Hypa embedding infrastructure', () => {
     expect(peak).toBe(1)
   })
 
+  it('keeps contextual groups intact at the token limit', async () => {
+    const count = async (text: string) => Number(text)
+    const group = ['50000', '60000']
+    expect(await chunkEmbeddingInputs([group, ['1']], count)).toEqual([[group], [['1']]])
+    expect(await chunkEmbeddingInputs([...group, '1'], count)).toEqual([group, ['1']])
+    await expect(chunkEmbeddingInputs([['110000', '1']], count)).rejects.toThrow('request limit')
+  })
+
   it('keeps a separate contextual vector for each repeated chunk', async () => {
-    state.db.hypaModel = 'voyageContext3'
-    const embedDocumentGroups = vi.fn(async (groups: string[][]) =>
-      groups.map(group => group.map((_, position) => [position, 1])),
-    )
-    vi.mocked(getContextProvider).mockReturnValue({
-      modelId: 'voyage-context-3',
-      embedDocumentGroups,
-      embedQueries: vi.fn(),
-      getCacheKeySuffix: (texts?: string[]) => `|ctx:${texts?.length}`,
+    state.db.hypaModel = 'voyageContext4'
+    state.db.voyageApiKey = 'test'
+    vi.mocked(globalFetch).mockImplementation(async (_url, init) => {
+      const { inputs } = init.body as { inputs: string[][] }
+      return {
+        ok: true,
+        status: 200,
+        headers: {},
+        data: {
+          data: inputs.map(group => ({ data: group.map((_, position) => ({ embedding: [position, group.length] })) })),
+        },
+      }
     })
     const chunks = [
       { content: 'same', summaryIndex: 0 },
       { content: 'same', summaryIndex: 0 },
       { content: 'same', summaryIndex: 1 },
     ]
-    expect(await embedder().documents(chunks)).toEqual([
+    const expected = [
+      [0, 2],
+      [1, 2],
       [0, 1],
-      [1, 1],
-      [0, 1],
+    ]
+    expect(await embedder().documents(chunks)).toEqual(expected)
+    expect(await embedder().queries(['query'])).toEqual([[0, 1]])
+    expect(vi.mocked(globalFetch).mock.calls.map(([, init]) => init.body)).toMatchObject([
+      { model: 'voyage-context-4', input_type: 'document', inputs: [['same', 'same'], ['same']] },
+      { model: 'voyage-context-4', input_type: 'query', inputs: [['query']] },
     ])
-    expect(embedDocumentGroups).toHaveBeenCalledWith([['same', 'same'], ['same']])
-    expect([...hypaVectorCache.keys()]).toEqual(['same|ctx:2|chunk:0', 'same|ctx:2|chunk:1', 'same|ctx:1'])
-    expect(await embedder().documents(chunks)).toEqual([
-      [0, 1],
-      [1, 1],
-      [0, 1],
-    ])
-    expect(embedDocumentGroups).toHaveBeenCalledTimes(1)
+    vi.mocked(globalFetch).mockClear()
+    expect(await embedder().documents(chunks)).toEqual(expected)
+    expect(globalFetch).not.toHaveBeenCalled()
   })
 })
