@@ -106,7 +106,7 @@ describe('upstream-compatible backup export', () => {
       {
         name: `plugin-storage/localStorage/${Buffer.from('plugin-a/image', 'utf-8').toString('base64url')}`,
         data: encodeMessagePack({
-          value: encodeMessagePack('assets/plugin-reference.png'),
+          value: encodeMessagePack('assets/plugin-reference.webp'),
           owner: 'plugin-a',
         }),
       },
@@ -118,7 +118,7 @@ describe('upstream-compatible backup export', () => {
         data: Buffer.from(JSON.stringify({ version: 1, namespaces: ['localStorage', 'localForage'] })),
       },
       ...encodedPluginEntries,
-      { name: 'plugin-reference.png', data: Buffer.from('referenced image') },
+      { name: 'plugin-reference.webp', data: Buffer.from('referenced image') },
     ])
     expect((await source.importBackup(seeded)).ok).toBe(true)
     const currentResponse = await source.fetch('/api/cosmos/bootstrap')
@@ -156,7 +156,7 @@ describe('upstream-compatible backup export', () => {
     const settingsEntries = decodeBackup(
       Buffer.from(await (await source.fetch('/api/backup/export?mode=settings')).arrayBuffer()),
     )
-    expect(settingsEntries.map(entry => entry.name)).toContain('plugin-reference.png')
+    expect(settingsEntries.map(entry => entry.name)).toContain('plugin-reference.webp')
     expect(settingsEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(true)
     const estimate = await (await source.fetch('/api/backup/export/settings-estimate')).json()
     expect(estimate.pluginStorageBytes).toBe(
@@ -172,12 +172,12 @@ describe('upstream-compatible backup export', () => {
     const upstreamSettings = await source.fetch('/api/backup/export?mode=settings&target=upstream')
     expect(upstreamSettings.status).toBe(200)
     const upstreamSettingsEntries = decodeBackup(Buffer.from(await upstreamSettings.arrayBuffer()))
-    expect(upstreamSettingsEntries.map(entry => entry.name)).not.toContain('plugin-reference.png')
+    expect(upstreamSettingsEntries.map(entry => entry.name)).not.toContain('plugin-reference.webp')
     expect(upstreamSettingsEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
     const partialEntries = decodeBackup(
       Buffer.from(await (await source.fetch('/api/backup/export?mode=partial')).arrayBuffer()),
     )
-    expect(partialEntries.map(entry => entry.name)).toContain('plugin-reference.png')
+    expect(partialEntries.map(entry => entry.name)).toContain('plugin-reference.webp')
     expect(partialEntries.some(entry => entry.name.startsWith('plugin-storage/'))).toBe(false)
     expect((await target.importBackup(fullBackup)).ok).toBe(true)
     const targetEntries = decodeBackup(await target.exportBackup()).filter(entry =>
@@ -201,7 +201,7 @@ describe('upstream-compatible backup export', () => {
       .map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
-    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, {
+    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.webp').toString('hex')}`, {
       method: 'DELETE',
     })
     expect(removed.status).toBe(200)
@@ -213,7 +213,7 @@ describe('upstream-compatible backup export', () => {
       .map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })
     const restoredImage = await source.fetch(
-      `/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}/data`,
+      `/api/assets/${Buffer.from('assets/plugin-reference.webp').toString('hex')}/data`,
     )
     expect(Buffer.from(await restoredImage.arrayBuffer())).toEqual(Buffer.from('referenced image'))
   })

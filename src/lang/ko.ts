@@ -1990,10 +1990,10 @@ export const languageKorean = {
   serverBackupLoadBackup: '백업 불러오기',
   serverBackupRestoreAssets: '에셋 복원하기',
   serverBackupAssetsRestoring: '백업에서 누락된 에셋을 복원하는 중...',
-  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number) =>
-    unavailable > 0
-      ? `누락된 에셋 ${restored}개를 복원했습니다. 참조된 에셋 ${unavailable}개는 이 백업에 없습니다.`
-      : `누락된 에셋 ${restored}개를 복원했습니다.`,
+  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number, mismatched: number) =>
+    `누락된 에셋 ${restored}개를 복원했습니다.` +
+    (unavailable ? ` 참조된 에셋 ${unavailable}개는 이 백업에 없습니다.` : '') +
+    (mismatched ? ` 해시가 일치하지 않는 에셋 ${mismatched}개는 건너뛰었습니다.` : ''),
   serverBackupDownload: '다운로드',
   serverBackupRestoring: '서버 백업에서 복원 중...',
   browserDownloadStarted: '다운로드를 시작합니다.',

@@ -943,10 +943,10 @@ export const languageChineseTraditional = {
   serverBackupLoadBackup: '載入備份',
   serverBackupRestoreAssets: '還原資源',
   serverBackupAssetsRestoring: '正在從備份還原缺少的資源...',
-  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number) =>
-    unavailable > 0
-      ? `已還原 ${restored} 個缺少的資源。此備份中找不到 ${unavailable} 個被引用的資源。`
-      : `已還原 ${restored} 個缺少的資源。`,
+  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number, mismatched: number) =>
+    `已還原 ${restored} 個缺少的資源。` +
+    (unavailable ? `此備份中找不到 ${unavailable} 個被引用的資源。` : '') +
+    (mismatched ? `已略過 ${mismatched} 個雜湊值不符的資源。` : ''),
   serverBackupDownload: '下載',
   serverBackupRestoring: '正在從伺服器還原備份...',
   browserDownloadStarted: '已將下載交給瀏覽器。請在瀏覽器的下載清單中查看進度與完成狀態。',

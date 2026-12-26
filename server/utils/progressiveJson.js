@@ -1,15 +1,17 @@
 import { setImmediate } from 'node:timers/promises'
 import { normalizeApiError } from './apiErrors.js'
 
+export function startNdjson(res) {
+  res.setHeader('content-type', 'application/x-ndjson')
+  res.setHeader('cache-control', 'no-store, no-transform')
+  res.setHeader('x-accel-buffering', 'no')
+  res.flushHeaders()
+}
+
 function createProgressiveJson(req, res) {
   const streaming = String(req.headers.accept ?? '').includes('application/x-ndjson')
   const closed = () => res.destroyed || res.writableEnded
-  if (streaming) {
-    res.setHeader('content-type', 'application/x-ndjson')
-    res.setHeader('cache-control', 'no-store, no-transform')
-    res.setHeader('x-accel-buffering', 'no')
-    res.flushHeaders()
-  }
+  if (streaming) startNdjson(res)
   return {
     get closed() {
       return closed()

@@ -1,4 +1,4 @@
-import { createHash, createCipheriv } from 'node:crypto'
+import { createCipheriv, createHash, hash } from 'node:crypto'
 import { cpSync } from 'node:fs'
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -53,7 +53,7 @@ async function fullRestoreHarness(
   prepareDatabaseProjection: (
     raw: Buffer,
     context: { getStagedValue(key: string): Buffer | null },
-  ) => Promise<{ install(): unknown; coldStorageFailed?: number; pluginStorageColdFailed?: number }>,
+  ) => Promise<{ install(): unknown }>,
   overrides: Record<string, any> = {},
 ) {
   const root = await makeTemporaryDirectory('pocketrisu-full-restore-')
@@ -93,8 +93,14 @@ async function fullRestoreHarness(
     checkpointWal: () => {},
     createBackupAndRotate: () => {},
     syncTrashRetention: () => {},
-    prepareDatabaseProjection,
+    prepareDatabaseProjection: async (raw: Buffer, context: { getStagedValue(key: string): Buffer | null }) => ({
+      coldStorageFailed: 0,
+      pluginStorageColdFailed: 0,
+      skippedSaveBlocks: [],
+      ...(await prepareDatabaseProjection(raw, context)),
+    }),
     normalizeInlayExt: (ext: string) => ext || 'bin',
+    isInlayCompressionRunning: () => false,
     isSafeInlayId: (id: string) => /^[a-zA-Z0-9_-]+$/.test(id),
     ensureInlayDir: () => mkdir(inlayDir, { recursive: true }),
     normalizeColdStorageStorageKey: coldStorage.normalizeColdStorageStorageKey,
@@ -106,74 +112,57 @@ async function fullRestoreHarness(
 }
 
 describe('restoreMissingAssetsFromBackupFile', () => {
-  it('restores target assets only and never overwrites an existing row', async () => {
+  it('restores only missing targets and leaves hash mismatches available for retry', async () => {
     const dir = await makeTemporaryDirectory('pocketrisu-asset-restore-')
     const missingValue = Buffer.from('missing asset')
-    const missingName = `${createHash('sha256').update(missingValue).digest('hex')}.png`
+    const missingName = `${hash('sha256', missingValue)}.png`
+    const original = Buffer.from('original')
+    const retryName = `${hash('sha256', original)}.webp`
     const existingValue = Buffer.from('newer current asset')
-    const backupExistingValue = Buffer.from('older backup asset')
-    const existingName = `${createHash('sha256').update(backupExistingValue).digest('hex')}.png`
-    const unrelatedValue = Buffer.from('unrelated')
-    const unrelatedName = `${createHash('sha256').update(unrelatedValue).digest('hex')}.png`
     const filePath = join(dir, 'risu-backup-1.bin')
     await writeFile(
       filePath,
       Buffer.concat([
+        backupEntry(retryName, original),
+        backupEntry(retryName, Buffer.from('modified')),
         backupEntry(missingName, missingValue),
-        backupEntry(existingName, backupExistingValue),
-        backupEntry(unrelatedName, unrelatedValue),
+        backupEntry('existing.png', Buffer.from('older backup asset')),
+        backupEntry('unrelated.png', Buffer.from('unrelated')),
         backupEntry('database.risudat', Buffer.from('database')),
       ]),
     )
     const db = freshDb()
-    db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 1)').run(`assets/${existingName}`, existingValue)
+    db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run('assets/existing.png', existingValue)
     const result = await restoreMissingAssetsFromBackupFile({
       db,
       filePath,
-      missingBasenames: new Set([missingName, existingName, 'not-in-backup.png']),
+      missingBasenames: new Set([retryName, missingName, 'existing.png', 'not-in-backup.png']),
     })
     expect(result).toEqual({
-      referencedMissing: 3,
-      assetsFound: 2,
+      referencedMissing: 4,
+      assetsFound: 3,
       assetsUnavailable: 1,
       assetsRestored: 1,
       restoredBytes: missingValue.length,
       skippedExisting: 1,
+      skippedHashMismatch: 1,
     })
-    expect(Buffer.from(db.prepare('SELECT value FROM kv WHERE key = ?').get(`assets/${missingName}`).value)).toEqual(
-      missingValue,
-    )
-    expect(Buffer.from(db.prepare('SELECT value FROM kv WHERE key = ?').get(`assets/${existingName}`).value)).toEqual(
-      existingValue,
-    )
-    expect(db.prepare('SELECT value FROM kv WHERE key = ?').get(`assets/${unrelatedName}`)).toBeUndefined()
-  })
+    const get = db.prepare('SELECT value FROM kv WHERE key = ?')
+    expect(Buffer.from(get.get(`assets/${missingName}`).value)).toEqual(missingValue)
+    expect(Buffer.from(get.get('assets/existing.png').value)).toEqual(existingValue)
+    expect(get.get('assets/unrelated.png')).toBeUndefined()
+    expect(get.get(`assets/${retryName}`)).toBeUndefined()
 
-  it('rejects a hash-mismatched target without writing any target', async () => {
-    const dir = await makeTemporaryDirectory('pocketrisu-asset-restore-')
-    const goodValue = Buffer.from('good')
-    const goodName = `${createHash('sha256').update(goodValue).digest('hex')}.png`
-    const badName = `${'0'.repeat(64)}.png`
-    const filePath = join(dir, 'risu-backup-2.bin')
-    await writeFile(
-      filePath,
-      Buffer.concat([backupEntry(goodName, goodValue), backupEntry(badName, Buffer.from('does not match'))]),
-    )
-    const db = freshDb()
-    await expect(
-      restoreMissingAssetsFromBackupFile({
-        db,
-        filePath,
-        missingBasenames: new Set([goodName, badName]),
-      }),
-    ).rejects.toThrow('hash mismatch')
-    expect(db.prepare('SELECT COUNT(*) count FROM kv').get().count).toBe(0)
+    const retryPath = join(dir, 'risu-backup-2.bin')
+    await writeFile(retryPath, backupEntry(retryName, original))
+    await restoreMissingAssetsFromBackupFile({ db, filePath: retryPath, missingBasenames: new Set([retryName]) })
+    expect(Buffer.from(get.get(`assets/${retryName}`).value)).toEqual(original)
   })
 
   it('rejects truncated framing before opening a write transaction', async () => {
     const dir = await makeTemporaryDirectory('pocketrisu-asset-restore-')
     const value = Buffer.from('complete asset')
-    const name = `${createHash('sha256').update(value).digest('hex')}.png`
+    const name = `${hash('sha256', value)}.png`
     const complete = backupEntry(name, value)
     const filePath = join(dir, 'risu-backup-3.bin')
     await writeFile(filePath, Buffer.concat([complete, Buffer.from([1, 2])]))
@@ -194,7 +183,7 @@ describe('createBackupRestoreService', () => {
     const restoredPluginStorage: Array<Array<{ namespace: string; key: string; value: Buffer; owner?: string }>> = []
     const harness = await fullRestoreHarness(async () => ({ install() {} }), {
       replacePluginStorage: (entries: Iterable<any>) => {
-        restoredPluginStorage.push([...entries])
+        restoredPluginStorage.push(Array.from(entries, entry => ({ ...entry, value: Buffer.from(entry.value) })))
       },
     })
     const manifest = backupEntry(
@@ -212,58 +201,40 @@ describe('createBackupRestoreService', () => {
       pluginStorageBackupEntry('localForage', '', Buffer.from('opaque-localforage-bytes')),
       backupEntry('database.risudat', Buffer.from('database')),
     ])
-    async function* chunks(value: Buffer) {
-      yield value
-    }
-    await harness.service.importBackupFromSource(chunks(backup))
+    await harness.service.importBackupFromSource([backup])
     expect(restoredPluginStorage[0]).toEqual([
       { namespace: 'localStorage', key: 'plugin/a:設定', value: Buffer.from([0, 255, 12]), owner: 'plugin-a' },
       { namespace: 'localForage', key: '', value: Buffer.from('opaque-localforage-bytes') },
     ])
     const emptySnapshot = Buffer.concat([manifest, backupEntry('database.risudat', Buffer.from('database'))])
-    await harness.service.importBackupFromSource(chunks(emptySnapshot))
+    await harness.service.importBackupFromSource([emptySnapshot])
     expect(restoredPluginStorage[1]).toEqual([])
-    await harness.service.importBackupFromSource(chunks(backupEntry('database.risudat', Buffer.from('database'))))
+    await harness.service.importBackupFromSource([backupEntry('database.risudat', Buffer.from('database'))])
     expect(restoredPluginStorage).toHaveLength(2)
     const unmarkedEntry = Buffer.concat([
       pluginStorageBackupEntry('localStorage', 'new-key', Buffer.from('value')),
       backupEntry('database.risudat', Buffer.from('database')),
     ])
-    await expect(harness.service.importBackupFromSource(chunks(unmarkedEntry))).rejects.toThrow(
+    await expect(harness.service.importBackupFromSource([unmarkedEntry])).rejects.toThrow(
       'Plugin storage backup entries require a manifest',
     )
     expect(restoredPluginStorage).toHaveLength(2)
   })
 
-  it('owns the full backup restore flow and replaces the old asset set', async () => {
+  it('replaces the old asset set and restores only the last entry for each filename', async () => {
     const newAsset = Buffer.from('new asset')
-    const database = Buffer.from('database')
-    let preparedRaw: Buffer | null = null
-    let stagedAssetSeen: Buffer | null = null
-    let liveAssetSeenDuringInstall: Buffer | null = null
-    let db!: ReturnType<typeof freshDb>
-    let get!: any
-    const harness = await fullRestoreHarness(async (raw, context) => {
-      preparedRaw = Buffer.from(raw)
-      stagedAssetSeen = context.getStagedValue('assets/new.png')
-      return {
-        install() {
-          const live = get.get('assets/new.png')?.value
-          liveAssetSeenDuringInstall = live ? Buffer.from(live) : null
-          db.prepare('UPDATE canonical_projection SET value = ? WHERE id = 1').run('new projection')
-        },
-      }
-    })
-    ;({ db, get } = harness)
-    const backup = Buffer.concat([backupEntry('new.png', newAsset), backupEntry('database.risudat', database)])
-    async function* chunks() {
-      yield backup.subarray(0, 7)
-      yield backup.subarray(7, 19)
-      yield backup.subarray(19)
-    }
-    const result = await harness.service.importBackupFromSource(chunks(), {
-      totalBytes: backup.length,
-    })
+    const { db, get, service } = await fullRestoreHarness(async raw => ({
+      install() {
+        db.prepare('UPDATE canonical_projection SET value = ? WHERE id = 1').run(raw.toString())
+      },
+    }))
+    const backup = Buffer.concat([
+      backupEntry('new.png', Buffer.from('superseded')),
+      backupEntry('new.png', newAsset),
+      backupEntry('database.risudat', Buffer.from('new projection')),
+    ])
+    const chunks = Array.from(backup, (_, i) => backup.subarray(i, i + 1))
+    const result = await service.importBackupFromSource(chunks, { totalBytes: backup.length })
     expect(result).toEqual({
       assetsRestored: 1,
       bytesReceived: backup.length,
@@ -271,9 +242,6 @@ describe('createBackupRestoreService', () => {
       pluginStorageColdFailed: 0,
       skippedSaveBlocks: [],
     })
-    expect(preparedRaw).toEqual(database)
-    expect(stagedAssetSeen).toEqual(newAsset)
-    expect(liveAssetSeenDuringInstall).toEqual(newAsset)
     expect(get.get('assets/old.png')).toBeUndefined()
     expect(Buffer.from(get.get('assets/new.png').value)).toEqual(newAsset)
     expect(db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value).toBe('new projection')
@@ -296,10 +264,9 @@ describe('createBackupRestoreService', () => {
       ]
       const media = backupEntry('inlay/image.png', Buffer.from('image'))
       const entries = metadataFirst ? [...metadata, media] : [media, ...metadata.reverse()]
-      async function* chunks() {
-        yield Buffer.concat([...entries, backupEntry('database.risudat', Buffer.from('database'))])
-      }
-      await harness.service.importBackupFromSource(chunks())
+      await harness.service.importBackupFromSource([
+        Buffer.concat([...entries, backupEntry('database.risudat', Buffer.from('database'))]),
+      ])
       expect(JSON.parse(await readFile(join(harness.inlayDir, 'image.meta.json'), 'utf8'))).toMatchObject({
         ext: 'png',
         name: 'named image',
@@ -377,10 +344,7 @@ describe('createBackupRestoreService', () => {
       backupEntry('coldstorage/unreferenced.json', Buffer.from(JSON.stringify({ unused: true }))),
       backupEntry('database.risudat', Buffer.from('database')),
     ])
-    async function* chunks() {
-      yield backup
-    }
-    const result = await harness.service.importBackupFromSource(chunks())
+    const result = await harness.service.importBackupFromSource([backup])
     expect(result.coldStorageFailed).toBe(0)
     expect(result.pluginStorageColdFailed).toBe(2)
     expect(result.assetsRestored).toBe(0)
@@ -468,10 +432,7 @@ describe('createBackupRestoreService', () => {
       backupEntry('coldstorage_legacy-stale-id.json', Buffer.from(JSON.stringify('stale fallback'))),
       backupEntry('coldstorage_trash-id.json', Buffer.from(JSON.stringify('deleted value'))),
     ])
-    async function* chunks() {
-      yield backup
-    }
-    expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({
+    expect(await harness.service.importBackupFromSource([backup])).toMatchObject({
       coldStorageFailed: 0,
       pluginStorageColdFailed: 2,
     })
@@ -499,11 +460,10 @@ describe('createBackupRestoreService', () => {
       return kvDel
     }
     await writeFile(join(harness.inlayDir, 'old.png'), Buffer.from('old inlay'))
-    async function* chunks() {
-      yield backupEntry('inlay/new.png', Buffer.from('new inlay'))
-      yield backupEntry('database.risudat', Buffer.from('database'))
-    }
-    await harness.service.importBackupFromSource(chunks())
+    await harness.service.importBackupFromSource([
+      backupEntry('inlay/new.png', Buffer.from('new inlay')),
+      backupEntry('database.risudat', Buffer.from('database')),
+    ])
     expect(await readdir(join(crashedPath, 'inlays'))).toContain('new.png')
     expect(rollBack(crashedPath, true)).toHaveBeenCalledWith(INLAY_SWAP_KEY)
     expect(await readdir(join(crashedPath, 'inlays'))).toEqual(['old.png'])
@@ -535,13 +495,14 @@ describe('createBackupRestoreService', () => {
       .prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 1)')
       .run('coldstorage/old-cold-id', oldColdValue)
     await writeFile(join(harness.inlayDir, 'old.png'), Buffer.from('old inlay'))
-    async function* chunks() {
-      yield backupEntry('new.png', Buffer.from('new asset'))
-      yield backupEntry('inlay/new.png', Buffer.from('new inlay'))
-      yield backupEntry(`coldstorage/${coldId}.json`, Buffer.from(JSON.stringify({ new: true })))
-      yield backupEntry('database.risudat', Buffer.from('database'))
-    }
-    await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow('projection install failed')
+    await expect(
+      harness.service.importBackupFromSource([
+        backupEntry('new.png', Buffer.from('new asset')),
+        backupEntry('inlay/new.png', Buffer.from('new inlay')),
+        backupEntry(`coldstorage/${coldId}.json`, Buffer.from(JSON.stringify({ new: true }))),
+        backupEntry('database.risudat', Buffer.from('database')),
+      ]),
+    ).rejects.toThrow('projection install failed')
     expect(Buffer.from(harness.get.get('assets/old.png').value)).toEqual(Buffer.from('old'))
     expect(harness.get.get('assets/new.png')).toBeUndefined()
     expect(Buffer.from(harness.get.get('coldstorage/old-cold-id').value)).toEqual(oldColdValue)
@@ -552,7 +513,16 @@ describe('createBackupRestoreService', () => {
   })
 
   it.each([
+    ['oversized entry name', Buffer.from([1, 4, 0, 0]), 'Invalid backup entry name length'],
     ['missing database', Buffer.alloc(0), 'does not contain database.risudat'],
+    [
+      'duplicate database',
+      Buffer.concat([
+        backupEntry('database.risudat', Buffer.from('first')),
+        backupEntry('database.risudat', Buffer.from('second')),
+      ]),
+      'Duplicate backup entry',
+    ],
     [
       'Windows inlay path',
       backupEntry('inlay/..\\outside.png', Buffer.from('image')),
@@ -569,10 +539,7 @@ describe('createBackupRestoreService', () => {
       backupEntry(`asset-${index}.bin`, Buffer.from([index % 251])),
     )
     const backup = Buffer.concat([...entries, ending])
-    async function* chunks() {
-      yield backup
-    }
-    await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow(expectedError)
+    await expect(harness.service.importBackupFromSource([backup])).rejects.toThrow(expectedError)
     expect(
       harness.db
         .prepare('SELECT key, value FROM kv ORDER BY key')

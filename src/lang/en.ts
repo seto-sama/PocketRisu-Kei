@@ -1969,10 +1969,10 @@ export const languageEnglish = {
   serverBackupLoadBackup: 'Load backup',
   serverBackupRestoreAssets: 'Restore assets',
   serverBackupAssetsRestoring: 'Restoring missing assets from backup...',
-  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number) =>
-    unavailable > 0
-      ? `Restored ${restored} missing assets. ${unavailable} referenced assets were not in this backup.`
-      : `Restored ${restored} missing assets.`,
+  serverBackupAssetsRestoreSuccess: (restored: number, unavailable: number, mismatched: number) =>
+    `Restored ${restored} missing assets.` +
+    (unavailable ? ` ${unavailable} referenced assets were not in this backup.` : '') +
+    (mismatched ? ` Skipped ${mismatched} assets with mismatched hashes.` : ''),
   serverBackupDownload: 'Download',
   serverBackupRestoring: 'Restoring backup from server...',
   browserDownloadStarted:

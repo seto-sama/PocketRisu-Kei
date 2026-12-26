@@ -958,6 +958,7 @@ export class NodeStorage {
     assetsRestored: number
     restoredBytes: number
     skippedExisting: number
+    skippedHashMismatch: number
   }> {
     const da = await this.authFetch(`${serverBackupPath(filename)}/restore-assets`, {
       method: 'POST',

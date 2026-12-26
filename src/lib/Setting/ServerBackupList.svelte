@@ -11,6 +11,7 @@
     alertWait,
     alertProgress,
     notifySuccess,
+    notifyWarning,
     notifyError,
   } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
@@ -102,7 +103,9 @@
           })
         }
       })
-      notifySuccess(language.serverBackupAssetsRestoreSuccess(result.assetsRestored, result.assetsUnavailable))
+      const { assetsRestored, assetsUnavailable, skippedHashMismatch } = result
+      const notify = skippedHashMismatch ? notifyWarning : notifySuccess
+      notify(language.serverBackupAssetsRestoreSuccess(assetsRestored, assetsUnavailable, skippedHashMismatch))
     } catch (error) {
       alertError(error instanceof Error ? error.message : 'Asset restore failed')
     }
