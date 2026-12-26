@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { stripThoughts } from '../../../../shared/thoughts.mjs'
   import SettingPage from '../../UI/components/SettingPage.svelte'
+  import { getChatDatabase } from 'src/ts/storage/chatPromptState.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
   import SettingTabs from '../../UI/components/SettingTabs.svelte'
@@ -7,8 +9,9 @@
   import { settingsPages, settingTabs } from 'src/ts/setting/settingsMap'
   import { DBState, settingsMenu, selIdState } from 'src/ts/stores.svelte'
   import { untrack } from 'svelte'
-  import { tokenizePreset } from 'src/ts/process/prompt'
-  import { ChatTokenizer, getCharToken } from 'src/ts/tokenizer'
+  import { tokenizePreset, type PromptItem } from 'src/ts/process/prompt'
+  import { getAuthorNoteDefaultText, getPersonaPrompt } from 'src/ts/util'
+  import { ChatTokenizer, getCharacterLoreToken } from 'src/ts/tokenizer'
   import {
     getRecentContextToken,
     selectActiveChatMessages,
@@ -44,12 +47,12 @@
   })
 
   async function getMaxMemoryRatio(): Promise<number> {
-    const promptTemplate = DBState.db.promptTemplate
     const char = DBState.db.characters[selIdState.selId]
     const chat = char?.chats?.[getChatPage(char)]
     if (!char || !chat) return 0
     const settings = DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings
     if (!settings) return 0
+    const { promptTemplate } = getChatDatabase(chat)
     const maxLoreToken = char.loreSettings?.tokenBudget ?? DBState.db.loreBookToken
     const tokenizer = new ChatTokenizer(getGenerationModelPreset('model', chat))
     const selectedMessages = selectActiveChatMessages(chat, settings.queryChatCount)
@@ -63,24 +66,35 @@
       const firstMessage = selectedFirstMessage(char, chat.fmIndex)
       recentCandidates.push({
         role: 'assistant',
-        content: risuChatParser(firstMessage, { chara: char }),
+        content: stripThoughts(risuChatParser(firstMessage, { chara: char })),
       })
     }
     recentCandidates.push(
       ...recentMessages.map(message => ({
         role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
-        content: risuChatParser(message.data, { chara: char, role: message.role }),
+        content: stripThoughts(risuChatParser(message.data, { chara: char, role: message.role })),
       })),
     )
-    const [promptTemplateToken, charToken] = await Promise.all([tokenizePreset(promptTemplate), getCharToken(char)])
+    const cardTexts: Partial<Record<PromptItem['type'], string>> = {
+      description: char.desc,
+      persona: getPersonaPrompt(chat),
+      authornote: chat.note || getAuthorNoteDefaultText(chat),
+    }
+    const cardMessages = promptTemplate.flatMap(({ type }) =>
+      cardTexts[type] ? [{ role: 'system' as const, content: risuChatParser(cardTexts[type], { chara: char }) }] : [],
+    )
+    const [promptTemplateToken, loreToken] = await Promise.all([
+      tokenizePreset(promptTemplate.filter(card => card.type !== 'jailbreak' || DBState.db.jailbreakToggle)),
+      getCharacterLoreToken(char),
+    ])
     const recentChatToken = await getRecentContextToken(recentCandidates, settings.queryChatCount, tokenizer)
-    const requiredToken =
-      promptTemplateToken + charToken.persistant + Math.min(charToken.dynamic, maxLoreToken) + recentChatToken
+    const cardToken = await getRecentContextToken(cardMessages, cardMessages.length, tokenizer)
+    const requiredToken = promptTemplateToken + cardToken + Math.min(loreToken, maxLoreToken) + recentChatToken
     const maxContext = resolveChatMaxContextTokens(chat)
     if (maxContext === 0) return 0
-    return parseFloat(Math.max((maxContext - requiredToken) / maxContext, 0).toFixed(2))
+    return Math.floor(Math.max((maxContext - requiredToken) / maxContext, 0) * 100) / 100
   }
-  const maxMemoryRatio = $derived.by(() => getMaxMemoryRatio())
+  const maxMemoryRatio = $derived(getMaxMemoryRatio())
 </script>
 
 <SettingPage title={embedded ? undefined : language.otherBots}>
