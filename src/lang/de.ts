@@ -780,7 +780,6 @@ export const languageGerman = {
   personaNotePlaceholder: 'z. B. Jäger-Persona',
   personaDescriptionPlaceholder:
     'z. B. Der Benutzer ist 20 Jahre alt und schwört auf Stoßlüften, auch bei Minusgraden.',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} versucht, "${action}". Möchten Sie dies zulassen?`,
   rememberToolUsage: 'Tool-Nutzung merken',
   simplifiedToolUse: 'Vereinfachte Tool-Nutzung',
   toolCalled: "Tool '{{tool}}' aufgerufen",

@@ -720,7 +720,6 @@ export const languageChinese = {
   personaNote: '用户备注',
   personaNotePlaceholder: '例如：猎人用',
   personaDescriptionPlaceholder: '例如：用户今年20岁，用着动漫头像，代码写得好到可疑。',
-  mcpAccessPrompt: (tool: string, action: string) => `${tool} 正在尝试 "${action}"。您要允许吗？`,
   rememberToolUsage: '记住工具使用情况',
   simplifiedToolUse: '简化工具使用',
   toolCalled: "工具 '{{tool}}' 被调用",

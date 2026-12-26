@@ -459,12 +459,7 @@ export const languageKorean = {
     addressPlaceholder: 'https://example.com/mcp',
     alreadyImported: '이미 가져온 MCP입니다.',
     builtIn: {
-      aiAccess: 'LLM 호출',
-      risuAccess: 'Risu 접근',
-      fileSystem: '파일 시스템 접근',
-      googleSearch: 'Google 검색',
       dice: '주사위',
-      graphMemory: '그래프 메모리',
     },
   },
   confirm: '확인',
@@ -1779,8 +1774,6 @@ export const languageKorean = {
   personaNote: '페르소나 노트',
   personaNotePlaceholder: '예: 얼헌용',
   personaDescriptionPlaceholder: '예: 유저는 20살 군필여고생이며 호날두를 좋아합니다.',
-  mcpAccessPrompt: (tool: string, action: string) =>
-    `${appendKoreanJosa(tool, '이/가')} ${appendKoreanJosa(`"${action}"`, '을/를')} 시도하고 있습니다. 허용하시겠습니까?`,
   rememberToolUsage: '도구 사용 기억하기',
   simplifiedToolUse: '단순화된 도구 사용',
   toolCalled: "도구 '{{tool}}' 호출됨",

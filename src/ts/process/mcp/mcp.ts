@@ -19,32 +19,7 @@ import { makeEncodedStorageKey, readPersistentJson, writePersistentJson } from '
 export type MCPToolWithURL = MCPTool & { mcpURL: string }
 const MCPs: Record<string, MCPClient | MCPClientLike> = Object.create(null)
 export const builtInMCPs = [
-  {
-    id: 'internal:aiaccess',
-    label: 'aiAccess',
-    create: async () => new (await import('./aiaccess')).AIAccessClient(),
-  },
-  {
-    id: 'internal:risuai',
-    label: 'risuAccess',
-    create: async () => new (await import('./risuaccess')).RisuAccessClient(),
-  },
-  {
-    id: 'internal:fs',
-    label: 'fileSystem',
-    create: async () => new (await import('./filesystemclient')).FileSystemClient(),
-  },
-  {
-    id: 'internal:googlesearch',
-    label: 'googleSearch',
-    create: async () => new (await import('./googlesearchclient')).GoogleSearchClient(),
-  },
   { id: 'internal:dice', label: 'dice', create: async () => new (await import('./dice')).DiceClient() },
-  {
-    id: 'internal:graphmem',
-    label: 'graphMemory',
-    create: async () => new (await import('./graphmem')).GraphMemClient(),
-  },
 ] as const
 
 // Keep ids only so inactive chats can be unloaded.
@@ -131,7 +106,7 @@ export async function callTool(
 ): Promise<RPCToolCallContent[]> {
   for (const [, client] of await getClients(character, chat)) {
     if (!(await client.getToolList()).some(tool => tool.name === methodName)) continue
-    return client.callTool(methodName, args, { character, chat })
+    return client.callTool(methodName, args)
   }
   return textResult(`Tool ${methodName} not found on any MCP`)
 }

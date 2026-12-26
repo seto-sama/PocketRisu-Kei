@@ -767,8 +767,6 @@ export const languageVietnamese = {
   personaNote: 'Ghi chú Persona',
   personaNotePlaceholder: 'Ví dụ: Persona thợ săn',
   personaDescriptionPlaceholder: 'Ví dụ: Người dùng 20 tuổi, luôn nhắn "5 phút nữa tới" khi còn chưa ra khỏi giường.',
-  mcpAccessPrompt: (tool: string, action: string) =>
-    `${tool} đang cố gắng "${action}". Bạn có muốn cho phép điều này không?`,
   rememberToolUsage: 'Ghi nhớ việc sử dụng công cụ',
   simplifiedToolUse: 'Sử dụng công cụ đơn giản hóa',
   toolCalled: "Công cụ '{{tool}}' đã được gọi",
