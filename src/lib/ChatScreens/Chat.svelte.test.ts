@@ -165,7 +165,7 @@ import Chats from './Chats.svelte'
 import { DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
 import { displayChatTextItems } from 'src/ts/setting/displaySettingsData.svelte'
-import { normalizeMessageMenuOrder } from 'src/ts/messageMenuOrder'
+import { normalizeMessageActions } from 'src/ts/messageActions'
 import PopupMenuHost from '../UI/PopupMenuHost.svelte'
 import { setSettingValue } from 'src/ts/setting/utils'
 import { renderHighlightableMarkdown } from 'src/ts/parser/markdownRender'
@@ -206,8 +206,7 @@ beforeEach(({ task }) => {
     useStreaming: false,
     zoomsize: 100,
     lineHeight: 1.25,
-    messageMenuOrder: normalizeMessageMenuOrder([]),
-    messageMenuHidden: [],
+    messageActions: normalizeMessageActions([]),
     characters: [
       {
         chaId: 'character-1',

@@ -73,8 +73,13 @@
   import AvatarFallback from '../UI/AvatarFallback.svelte'
   import ChatMessageAction from './ChatMessageAction.svelte'
   import MenuEditList from '../UI/components/MenuEditList.svelte'
-  import { isMessageAction, placeMessageActions, type MessageActionId } from 'src/ts/messageMenuOrder'
-  import { isSidebarMenuDivider } from 'src/ts/sidebarMenuOrder'
+  import {
+    isMessageAction,
+    messageActionsFromLayout,
+    messageMenuLayout,
+    placeMessageActions,
+    type MessageActionId,
+  } from 'src/ts/messageActions'
   import Help from '../Others/Help.svelte'
   import CustomChatLayout from './CustomChatLayout.svelte'
   import { formatTimestamp } from 'src/ts/util/dateTime'
@@ -438,7 +443,7 @@
   const hotkeyActions: MessageActionId[] = ['translate', 'edit', 'remove']
   const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())
   const actionPlacement = $derived(
-    placeMessageActions(DBState.db.messageMenuOrder, DBState.db.messageMenuHidden, {
+    placeMessageActions(DBState.db.messageActions, {
       narrow: !mdViewport.current,
       editing: currentTextEditActive,
       hasMenu,
@@ -1014,19 +1019,19 @@
 {/snippet}
 
 {#snippet messageMenuEditor()}
+  {const { keys, hidden } = $derived(messageMenuLayout(DBState.db.messageActions))}
   <MenuEditList
-    keys={DBState.db.messageMenuOrder}
-    hidden={DBState.db.messageMenuHidden}
-    onReorder={keys => (DBState.db.messageMenuOrder = keys)}
-    onHiddenChange={hidden => (DBState.db.messageMenuHidden = hidden)}
+    {keys}
+    {hidden}
+    onReorder={keys => (DBState.db.messageActions = messageActionsFromLayout(keys, hidden))}
+    onHiddenChange={hidden => (DBState.db.messageActions = messageActionsFromLayout(keys, hidden))}
   >
     {#snippet item(key)}
       {#if isMessageAction(key)}
         {const { icon: Icon, label } = $derived(messageActionDisplay[key])}
         <Icon /><span>{label()}</span>
       {:else}
-        {const first = $derived(DBState.db.messageMenuOrder.find(isSidebarMenuDivider))}
-        {const section = $derived(key === first ? 'messageMenuNarrow' : 'messageMenuAlways')}
+        {const section = $derived(key === 'divider:narrow' ? 'messageMenuNarrow' : 'messageMenuAlways')}
         <span>{language[section]}<Help key={section} name={language[section]} /></span>
       {/if}
     {/snippet}

@@ -16,7 +16,7 @@
     addGeneratedInlayToCharacter,
     GeneratedInlayAssetError,
   } from 'src/ts/imageGeneration/addInlayToCharacter'
-  import type { MessageActionId } from 'src/ts/messageMenuOrder'
+  import type { MessageActionId } from 'src/ts/messageActions'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
   import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte'
   import { getUserName } from 'src/ts/util'

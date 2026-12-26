@@ -12,7 +12,7 @@ import type { HypaModel } from '../process/memory/embeddingModels'
 import type { TranslatorPreset } from '../translator/presets'
 import type { TranslatorType } from '../translator/types'
 import type { Hotkey, MobileGestures } from '../defaulthotkeys'
-import type { MessageMenuKey } from '../messageMenuOrder'
+import type { MessageActionSetting } from '../messageActions'
 import type { CommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import type { ImageGenerationPreset } from '../imageGeneration/presets'
 import type { TTSPreset } from '../tts/presets'
@@ -298,8 +298,7 @@ export interface Database {
   settingsMenuOrder?: string[]
   composerMenuOrder: string[]
   composerMenuHidden: string[]
-  messageMenuOrder: MessageMenuKey[]
-  messageMenuHidden: string[]
+  messageActions: MessageActionSetting[]
   serverDriveShortcuts: string[]
   useServerDriveForFileImport?: boolean
   assistantModel?: string

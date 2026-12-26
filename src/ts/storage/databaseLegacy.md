@@ -228,7 +228,6 @@ RP  memoryLimitThickness?: number
  P  memoryPresetId: string
  P  memoryPresets: MemoryPreset[]
 RP  menuSideBar: boolean
-R   messageActions?: MessageActionSetting[]
 RP  mistralKey?: string
  P  modelPresetFolders?: PromptPresetFolder[]
  P  modelPresetMigrationAppliedAt?: number

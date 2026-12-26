@@ -10,7 +10,7 @@ import { clonePresetWithNewId } from '../preset/collection'
 import { defaultHotkeys, defaultMobileGestures } from '../defaulthotkeys'
 import { defaultCommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import { DEFAULT_COMPOSER_MENU_HIDDEN } from '../composerMenuOrder'
-import { normalizeMessageMenuOrder } from '../messageMenuOrder'
+import { normalizeMessageActions } from '../messageActions'
 import { normalizeMenuKeys, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder'
 import {
@@ -303,8 +303,7 @@ export function applyDatabaseDefaults(data: Database) {
   data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)
   data.composerMenuOrder = normalizeMenuKeys(data.composerMenuOrder)
   data.composerMenuHidden = normalizeMenuKeys(data.composerMenuHidden ?? DEFAULT_COMPOSER_MENU_HIDDEN)
-  data.messageMenuOrder = normalizeMessageMenuOrder(data.messageMenuOrder)
-  data.messageMenuHidden = normalizeMenuKeys(data.messageMenuHidden)
+  data.messageActions = normalizeMessageActions(data.messageActions)
   data.blockedRealmCreators ??= []
   data.blockedRealmCharacters ??= []
   data.serverDriveShortcuts = Array.isArray(data.serverDriveShortcuts)

@@ -14,7 +14,7 @@
     Volume2Icon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import type { MessageActionId } from 'src/ts/messageMenuOrder'
+  import type { MessageActionId } from 'src/ts/messageActions'
 
   export const messageActionDisplay: Record<MessageActionId, { icon: Component; label: () => string }> = {
     translate: { icon: LanguagesIcon, label: () => language.translate },
@@ -27,7 +27,7 @@
     bookmark: { icon: BookmarkIcon, label: () => language.bookmark.singular },
     branch: { icon: SplitIcon, label: () => language.branch },
     disable: { icon: MessageSquareOffIcon, label: () => language.disableMessage },
-    disableAbove: { icon: ScissorsIcon, label: () => language.disableAbove },
+    cut: { icon: ScissorsIcon, label: () => language.disableAbove },
   }
 </script>
 
