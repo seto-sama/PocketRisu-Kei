@@ -763,7 +763,6 @@ export async function summarize(
       currentChar: target?.character ?? getCurrentCharacter(),
       currentChat: target?.chat,
       useStreaming: false,
-      noMultiGen: true,
       revenantOperationContext: revenantTarget
         ? createRevenantOperation({
             kind: 'hypav3-summary',
@@ -781,7 +780,7 @@ export async function summarize(
     'memory',
     signal,
   )
-  if (response.type === 'streaming' || response.type === 'multiline') throw new Error('Unexpected response type')
+  if (response.type === 'streaming') throw new Error('Unexpected response type')
   if (response.type === 'fail') throw new Error(response.result)
   if (!response.result || response.result.trim().length === 0) throw new Error('Empty summary returned')
   const result = stripThoughts(response.result).trim()

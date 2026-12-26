@@ -370,7 +370,6 @@ export async function runTrigger(
                   currentChar: char,
                   currentChat: chat,
                   useStreaming: payload.streaming === true,
-                  noMultiGen: true,
                   moduleId: trigger.moduleId,
                 },
                 payload.mode as 'model' | 'submodel',

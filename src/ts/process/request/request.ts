@@ -125,7 +125,6 @@ export interface requestDataArgument {
   frequencyPenalty?: number
   useStreaming?: boolean
   chatId?: string
-  noMultiGen?: boolean
   schema?: string
   extractJson?: string
   previewBody?: boolean
@@ -181,7 +180,6 @@ export type requestDataResponse =
       model?: string
     }
   | { type: 'streaming'; result: ReadableStream<StreamResponseChunk>; model?: string }
-  | { type: 'multiline'; result: ['user' | 'char', string][]; model?: string }
 
 export interface StreamResponseChunk {
   [key: string]: string
@@ -374,11 +372,9 @@ async function executeModelPresetRequest(
       }),
     }
   }
-  if (completesMainResult && (response.type === 'success' || response.type === 'multiline')) {
+  if (completesMainResult && response.type === 'success') {
     try {
-      await completeMainResult(
-        response.type === 'multiline' ? response.result.map(message => message[1]).join('\n') : response.result,
-      )
+      await completeMainResult(response.result)
     } catch (error) {
       // Replaying the provider could execute completed tools twice.
       return {
