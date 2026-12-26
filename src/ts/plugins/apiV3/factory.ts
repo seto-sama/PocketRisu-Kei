@@ -91,6 +91,7 @@ function collectTransferables(
   return transferables
 }
 
+// Both stream helpers are injected into the guest via toString() and must be self-contained.
 function replaceStreamsWithPorts(
   obj: unknown,
   release: () => void,
@@ -141,7 +142,7 @@ function replaceStreamsWithPorts(
         }
       } catch (e) {
         try {
-          ch.port1.postMessage({ done: true, error: errorMessage(e) })
+          ch.port1.postMessage({ done: true, error: e instanceof Error ? e.message : String(e) })
         } catch {}
         finish()
       } finally {
@@ -165,6 +166,49 @@ function replaceStreamsWithPorts(
     return { result: ports.length ? out : obj, ports }
   }
   return { result: obj, ports }
+}
+
+function reconstructStreamsFromPorts(obj: unknown, ports: readonly MessagePort[], active?: Set<() => void>): unknown {
+  if (!obj || typeof obj !== 'object' || ports.length === 0) return obj
+  const reconstruct = (val: unknown) => {
+    const { __type, portIndex } = (val ?? {}) as { __type?: unknown; portIndex?: unknown }
+    if (__type !== 'STREAM_PORT' || typeof portIndex !== 'number') return val
+    const port = ports[portIndex]
+    if (!port) throw new Error('Stream port at index ' + portIndex + ' not received')
+    let terminate: () => void
+    const close = () => {
+      port.onmessage = null
+      port.close()
+      active?.delete(terminate)
+    }
+    return new ReadableStream({
+      start(controller) {
+        port.onmessage = (e: MessageEvent) => {
+          if (!e.data.done) {
+            controller.enqueue(e.data.value)
+            return
+          }
+          if ('error' in e.data) controller.error(new Error(e.data.error))
+          else controller.close()
+          close()
+        }
+        terminate = () => {
+          controller.error(new Error('Sandbox terminated'))
+          close()
+        }
+        active?.add(terminate)
+      },
+      pull() {
+        port.postMessage({ pull: true })
+      },
+      cancel() {
+        port.postMessage({ cancel: true })
+        close()
+      },
+    })
+  }
+  if ('__type' in obj && obj.__type === 'STREAM_PORT') return reconstruct(obj)
+  return Object.fromEntries(Object.entries(obj).map(([key, val]) => [key, reconstruct(val)]))
 }
 
 const GUEST_BRIDGE_SCRIPT = `
@@ -259,44 +303,7 @@ await (async function() {
 
     const replaceStreamsWithPorts = ${replaceStreamsWithPorts.toString()};
 
-    function reconstructStreamsFromPorts(obj, ports) {
-        if (!obj || typeof obj !== 'object' || ports.length === 0) return obj;
-
-        function reconstruct(val) {
-            if (!val || val.__type !== 'STREAM_PORT' || typeof val.portIndex !== 'number') return val;
-
-            const port = ports[val.portIndex];
-            if (!port) throw new Error('Stream port at index ' + val.portIndex + ' not received');
-
-            return new ReadableStream({
-                start(controller) {
-                    port.onmessage = (e) => {
-                        if (e.data.done) {
-                            if (e.data.error) controller.error(new Error(e.data.error));
-                            else controller.close();
-                            port.onmessage = null;
-                            port.close();
-                        } else {
-                            controller.enqueue(e.data.value);
-                        }
-                    };
-                },
-                pull() {
-                    port.postMessage({ pull: true });
-                },
-                cancel() {
-                    port.postMessage({ cancel: true });
-                    port.onmessage = null;
-                    port.close();
-                }
-            });
-        }
-
-        if (obj.__type === 'STREAM_PORT') return reconstruct(obj);
-        const out = {};
-        for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
-        return out;
-    }
+    const reconstructStreamsFromPorts = ${reconstructStreamsFromPorts.toString()};
 
     function send(payload, transferables = []) {
         window.parent.postMessage(payload, '*', transferables);
@@ -653,56 +660,6 @@ export class SandboxHost {
       return arg
     })
   }
-  private reconstructStreamsFromPorts(obj: unknown, ports: readonly MessagePort[]): unknown {
-    if (!obj || typeof obj !== 'object' || ports.length === 0) return obj
-    const reconstruct = (val: unknown) => {
-      if (!hasTag(val, 'STREAM_PORT') || !('portIndex' in val) || typeof val.portIndex !== 'number') return val
-      const port = ports[val.portIndex]
-      if (!port) throw new Error(`Stream port at index ${val.portIndex} not received`)
-      const cleanups = this.activeStreamCleanups
-      let cleanup: (() => void) | null = null
-      const unregister = () => {
-        if (cleanup) {
-          cleanups.delete(cleanup)
-          cleanup = null
-        }
-      }
-      return new ReadableStream({
-        start(controller) {
-          port.onmessage = (e: MessageEvent) => {
-            if (e.data.done) {
-              if (e.data.error) controller.error(new Error(e.data.error))
-              else controller.close()
-              port.onmessage = null
-              port.close()
-              unregister()
-            } else {
-              controller.enqueue(e.data.value)
-            }
-          }
-          cleanup = () => {
-            controller.error(new Error('Sandbox terminated'))
-            port.onmessage = null
-            port.close()
-          }
-          cleanups.add(cleanup)
-        },
-        pull() {
-          port.postMessage({ pull: true })
-        },
-        cancel() {
-          port.postMessage({ cancel: true })
-          port.onmessage = null
-          port.close()
-          unregister()
-        },
-      })
-    }
-    if (hasTag(obj, 'STREAM_PORT')) return reconstruct(obj)
-    const out: Record<string, unknown> = {}
-    for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k])
-    return out
-  }
   private closeActiveStreams() {
     for (const cleanup of [...this.activeStreamCleanups]) {
       try {
@@ -737,7 +694,7 @@ export class SandboxHost {
           if (data.error) req.reject(new Error(data.error))
           else {
             try {
-              req.resolve(this.reconstructStreamsFromPorts(data.result, event.ports))
+              req.resolve(reconstructStreamsFromPorts(data.result, event.ports, this.activeStreamCleanups))
             } catch (e) {
               req.reject(e)
             }
