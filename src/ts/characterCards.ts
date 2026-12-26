@@ -409,7 +409,7 @@ export async function characterURLImport() {
   if (hash.startsWith('#share_module')) {
     const data = await fetch('/sw/share/module')
     if (data.status !== 200) return
-    const module = new Uint8Array(await data.arrayBuffer())
+    const module = new File([await data.blob()], 'shared.risum')
     if (await importModule({ name: 'shared.risum', data: module })) openAddonSettings(AddonSettingsTab.Module)
   }
   if (hash.startsWith('#share_preset')) {
@@ -1207,8 +1207,7 @@ export async function importModule(input?: { name: string; data: Uint8Array | Fi
       if (!char || typeof char === 'number') throw new Error('No character data in the module file')
       module = normalizePresetTagFields(convertCharacterToModule(char))
     } else {
-      const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
-      module = await readModule(bytes, prepareImportedModule)
+      module = await readModule(data, prepareImportedModule)
       if (!module) return false
     }
     getDatabase().modules.push(module)
