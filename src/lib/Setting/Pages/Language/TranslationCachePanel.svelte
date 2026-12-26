@@ -132,10 +132,6 @@
     editingCacheValue = entry.value
   }
 
-  function cancelEditTranslationCacheEntry() {
-    resetTranslationCacheEditState()
-  }
-
   async function saveEditingTranslationCacheEntry() {
     if (!editingCacheKey) return
     try {
@@ -355,7 +351,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap gap-2">
                     {#if editingCacheKey === entry.key}
-                      <Button variant="outline" size="sm" onclick={cancelEditTranslationCacheEntry}>
+                      <Button variant="outline" size="sm" onclick={resetTranslationCacheEditState}>
                         <span>{language.cancel}</span>
                       </Button>
                       <Button variant="primary" size="sm" onclick={saveEditingTranslationCacheEntry}>

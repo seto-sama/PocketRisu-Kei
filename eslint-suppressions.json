@@ -259,7 +259,7 @@
   },
   "src/lib/UI/components/SchemaFieldRenderer.svelte": {
     "svelte/require-each-key": {
-      "count": 5
+      "count": 4
     }
   },
   "src/lib/UI/components/SchemaFormRenderer.svelte": {

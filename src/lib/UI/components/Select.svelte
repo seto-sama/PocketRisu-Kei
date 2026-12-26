@@ -47,10 +47,6 @@
     value = nextValue
   }
 
-  function handleOpenChange(nextOpen: boolean) {
-    open = nextOpen
-  }
-
   // Option labels can change without the value changing, and touch devices never open the popup.
   $effect(() => {
     if (!selectEl) return
@@ -92,7 +88,7 @@
     {value}
     items={options}
     {open}
-    onOpenChange={handleOpenChange}
+    onOpenChange={nextOpen => (open = nextOpen)}
     onValueChange={selectValue}
   >
     <Select.Trigger
