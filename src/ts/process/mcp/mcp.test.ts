@@ -98,6 +98,36 @@ it('reads SSE endpoints and RPC messages with CRLF and CR separators', async () 
   await expect(handshake).resolves.toMatchObject({ serverInfo: { name: 'test' } })
 })
 
+it('keeps the session of an SSE handshake, renews it once expired and fails calls whose stream closes unanswered', async () => {
+  const client = new MCPClient('https://mcp.test')
+  const sent: string[] = []
+  let session = 0
+  vi.mocked(fetchNative).mockImplementation(async (_url, { body, headers }) => {
+    const { id, method } = JSON.parse(String(body))
+    const current = new Headers(headers).get('Mcp-Session-Id')
+    sent.push(current ? `${method} ${current}` : method)
+    if (method === 'tools/call' && current === 'session-1') return new Response(null, { status: 404 })
+    if (method === 'initialize') session++
+    const result = {
+      protocolVersion: '2025-03-26',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'test', version: '1' },
+    }
+    return new Response(method === 'initialize' ? `data:${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n` : '', {
+      headers: { 'Content-Type': 'text/event-stream', 'Mcp-Session-Id': `session-${session}` },
+    })
+  })
+  expect(await client.callTool('any', {})).toMatchObject([{ text: expect.stringContaining('Connection closed') }])
+  expect(sent).toEqual([
+    'initialize',
+    'notifications/initialized session-1',
+    'tools/call session-1',
+    'initialize',
+    'notifications/initialized session-2',
+    'tools/call session-2',
+  ])
+})
+
 it('uses a refreshed MCP token without reopening login', async () => {
   const client = new MCPClient('https://mcp.test')
   const refresh = {
