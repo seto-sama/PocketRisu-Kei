@@ -34,7 +34,7 @@
   import { getInlayAsset, inlayExtensions } from 'src/ts/process/files/inlays'
   import { createFrameScheduler } from 'src/ts/util'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
-  import { chatWidthClass } from './chatLayout'
+  import { chatCardClass } from './chatLayout'
   import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte'
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
@@ -91,7 +91,7 @@
   const willResend = $derived(
     messageInput === '' && fileInput.length === 0 && currentChatSlot?.message?.at(-1)?.role === 'user',
   )
-  const composerWidthClass = $derived(DBState.db.theme === '' ? chatWidthClass(DBState.db.standardChatWidth) : '')
+  const standardTheme = $derived(DBState.db.theme === '')
   let inputHeight = $state('auto')
   let inputOverflow = $state(false)
   let inputEle = $state<HTMLTextAreaElement>()
@@ -283,11 +283,13 @@
   }}
   {@attach trackComposerMetrics}
 >
-  <div class="mx-auto w-full {composerWidthClass} px-2">
+  <div class={standardTheme ? 'px-2 sm:px-4' : 'px-2'}>
     <!-- Plugins locate the composer through div[class*="items-stretch"]. -->
     <IconButtonGroup
       size="lg"
-      className="risu-field-border risu-chat-composer-field items-end gap-1 rounded-3xl bg-lightbg px-2 py-1.5 plugin-compat-items-stretch"
+      className="risu-field-border risu-chat-composer-field rounded-3xl items-end gap-1 p-1.5 plugin-compat-items-stretch {standardTheme
+        ? chatCardClass(DBState.db.standardChatWidth)
+        : 'sm:rounded-md bg-lightbg'}"
     >
       <DropdownMenu.Root
         bind:open={menuOpen}
@@ -300,7 +302,7 @@
             <button
               {...props}
               aria-label={language.menu}
-              class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors"
+              class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors"
               class:pointer-events-auto={menuOpen}
               {@attach contextAction(toggleMenuEdit)}
             >
@@ -358,7 +360,7 @@
         <button
           aria-label={language.cancel}
           disabled={workflowCancelInFlight}
-          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50"
+          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50"
           onclick={abortChat}
         >
           <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
@@ -368,7 +370,7 @@
           onclick={send}
           disabled={!currentChatReady}
           aria-label={willResend ? language.reroll : language.send}
-          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
+          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
         >
           {#if willResend}
             <RefreshCcwIcon />

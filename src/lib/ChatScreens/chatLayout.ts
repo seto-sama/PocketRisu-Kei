@@ -4,6 +4,10 @@ export function chatWidthClass(width: Database['standardChatWidth']) {
   return width === 'full' ? 'max-w-full' : width === 'wide' ? 'max-w-6xl' : 'max-w-3xl'
 }
 
+export function chatCardClass(width: Database['standardChatWidth']) {
+  return `mx-auto w-full bg-lightbg sm:rounded-lg ${chatWidthClass(width)}`
+}
+
 const toolbarObservers = new WeakMap<
   HTMLElement,
   { observer: IntersectionObserver; toolbars: Map<Element, HTMLElement> }

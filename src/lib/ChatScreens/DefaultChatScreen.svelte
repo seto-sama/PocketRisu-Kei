@@ -193,44 +193,41 @@
     if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? '')) return
     replaceBrokenChatImage(target)
   }
-  const trackFixedComposerBounds =
-    (enabled: boolean): Attachment<HTMLElement> =>
-    node => {
-      if (!enabled) return
-      const update = () => {
-        const bounds = node.getBoundingClientRect()
-        if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
-        if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
-      }
-      const scheduler = createFrameScheduler(update)
-      let resizeObserver: ResizeObserver | null = null
-      if (typeof ResizeObserver === 'undefined') {
-        window.addEventListener('resize', scheduler.schedule)
-      } else {
-        const observedWidths = new WeakMap<Element, number>()
-        resizeObserver = new ResizeObserver(entries => {
-          let horizontalLayoutChanged = false
-          for (const entry of entries) {
-            const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
-            if (observedWidths.get(entry.target) !== width) {
-              observedWidths.set(entry.target, width)
-              horizontalLayoutChanged = true
-            }
+  const trackFixedComposerBounds: Attachment<HTMLElement> = node => {
+    const update = () => {
+      const bounds = node.getBoundingClientRect()
+      if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
+      if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
+    }
+    const scheduler = createFrameScheduler(update)
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', scheduler.schedule)
+    } else {
+      const observedWidths = new WeakMap<Element, number>()
+      resizeObserver = new ResizeObserver(entries => {
+        let horizontalLayoutChanged = false
+        for (const entry of entries) {
+          const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
+          if (observedWidths.get(entry.target) !== width) {
+            observedWidths.set(entry.target, width)
+            horizontalLayoutChanged = true
           }
-          if (horizontalLayoutChanged) scheduler.schedule()
-        })
-        for (let current: Element | null = node; current; current = current.parentElement) {
-          observedWidths.set(current, current.getBoundingClientRect().width)
-          resizeObserver.observe(current)
         }
-      }
-      untrack(update)
-      return () => {
-        resizeObserver?.disconnect()
-        window.removeEventListener('resize', scheduler.schedule)
-        scheduler.cancel()
+        if (horizontalLayoutChanged) scheduler.schedule()
+      })
+      for (let current: Element | null = node; current; current = current.parentElement) {
+        observedWidths.set(current, current.getBoundingClientRect().width)
+        resizeObserver.observe(current)
       }
     }
+    untrack(update)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', scheduler.schedule)
+      scheduler.cancel()
+    }
+  }
 
   function lastActiveMessage(messages: Message[], role?: Message['role']) {
     return messages.findLast(message => !message.isComment && !message.disabled && (!role || message.role === role))
@@ -892,7 +889,6 @@
   class:pocketrisu-standard-chat-surface={DBState.db.theme === '' && selIdState.selId >= 0}
   style={customStyle}
   style:--chat-fixed-composer-height={DBState.db.fixedChatTextarea ? `${composerToolbarOffset}px` : '0px'}
-  {@attach trackFixedComposerBounds(DBState.db.fixedChatTextarea)}
 >
   {#if currentCharacter?.type === 'character'}
     <ImageGenerationDialog bind:open={imageGenerationOpen} character={currentCharacter} />
@@ -1161,7 +1157,12 @@
       {/if}
 
       {#if DBState.db.fixedChatTextarea}
-        <div class="w-full shrink-0" style:height={`${composerHeight}px`} aria-hidden="true"></div>
+        <div
+          class="w-full shrink-0"
+          style:height={`${composerHeight}px`}
+          aria-hidden="true"
+          {@attach trackFixedComposerBounds}
+        ></div>
       {:else}
         {@render composerCluster()}
       {/if}

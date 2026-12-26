@@ -78,7 +78,7 @@
   import Help from '../Others/Help.svelte'
   import CustomChatLayout from './CustomChatLayout.svelte'
   import { formatTimestamp } from 'src/ts/util/dateTime'
-  import { chatWidthClass, trackFloatingToolbar } from './chatLayout'
+  import { chatCardClass, chatWidthClass, trackFloatingToolbar } from './chatLayout'
   import { canonicalizeInlayTokens } from 'src/ts/util/inlayTokens'
 
   type OriginalEditor = { kind: 'original'; text: string; key: string | null; keepTranslation: boolean }
@@ -1141,9 +1141,9 @@
     >
       {#if !blankMessage}
         <div
-          class="chat-message-shell flex flex-col w-full min-w-0 {chatWidthClass(
+          class="chat-message-shell flex flex-col min-w-0 {chatCardClass(
             DBState.db.standardChatWidth,
-          )} mx-auto bg-lightbg sm:rounded-lg md:[--chat-shell-inline-padding:2rem]"
+          )} md:[--chat-shell-inline-padding:2rem]"
           class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
           style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
