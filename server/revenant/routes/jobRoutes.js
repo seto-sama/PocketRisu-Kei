@@ -201,23 +201,20 @@ function installRevenantJobRoutes(app, deps) {
       clientId: String(req.headers['x-sync-client-id'] || '').slice(0, 6),
       platform: /Android|iPhone|iPad|iPod|Mobile/i.test(req.headers['user-agent'] || '') ? 'Mobile' : 'Desktop',
     }
-    const requestSpec =
-      dispatchPolicy || workflowDependency
-        ? {
-            serverProviderAuth: req.body?.serverProviderAuth,
-            targetUrl: url,
-            headers: forwardHeaders,
-            method,
-            body,
-            timeoutMs: req.body?.timeoutMs,
-            heartbeatSec: req.body?.heartbeatSec,
-            usageProviderId,
-            usageModelId,
-            usageServiceTier,
-            requestLog,
-            ...(workflowDependency ? { workflowDependency } : {}),
-          }
-        : undefined
+    const durable = !!(dispatchPolicy || workflowDependency)
+    const providerRequest = {
+      serverProviderAuth: req.body?.serverProviderAuth,
+      targetUrl: url,
+      headers: forwardHeaders,
+      method,
+      body,
+      timeoutMs: req.body?.timeoutMs,
+      heartbeatSec: req.body?.heartbeatSec,
+      usageProviderId,
+      usageModelId,
+      usageServiceTier,
+      requestLog,
+    }
     let persistedJob
     try {
       const createJob = workflowId
@@ -240,7 +237,9 @@ function installRevenantJobRoutes(app, deps) {
         responseDecoder: parseAdapterResponseDecoder(req.body?.responseDecoder),
         dispatchGroup: dispatchPolicy?.dispatchGroup || (workflowDependency ? `${workflowId}:main` : undefined),
         dispatchMaxConcurrent: dispatchPolicy?.maxConcurrent || (workflowDependency ? 1 : undefined),
-        requestSpec,
+        requestSpec: durable
+          ? { ...providerRequest, ...(workflowDependency ? { workflowDependency } : {}) }
+          : undefined,
       })
       workflowId = persistedJob.workflowId
       if (
@@ -297,23 +296,11 @@ function installRevenantJobRoutes(app, deps) {
       heartbeatSec: req.body?.heartbeatSec,
       timeoutMs: req.body?.timeoutMs,
     })
-    if (dispatchPolicy || workflowDependency) {
+    if (durable) {
       job.waitingDispatch = true
       scheduleGenerationDispatch()
     } else {
-      job.runPromise = runGenerationProviderJob(job, {
-        serverProviderAuth: req.body?.serverProviderAuth,
-        targetUrl: url,
-        headers: forwardHeaders,
-        method,
-        body,
-        adapterKind: req.body?.adapterKind,
-        usageProviderId,
-        usageModelId,
-        usageServiceTier,
-        requestLog,
-      })
-      void job.runPromise
+      job.runPromise = runGenerationProviderJob(job, { ...providerRequest, adapterKind: req.body?.adapterKind })
     }
     res.send({
       jobId,
