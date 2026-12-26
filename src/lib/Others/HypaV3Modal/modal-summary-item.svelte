@@ -261,10 +261,6 @@
         }
   }
 
-  function toggleSummaryCollapse(): void {
-    onToggleCollapse(summaryIndex)
-  }
-
   function isCollapsed(): boolean {
     return collapsedSummaries.has(summaryIndex)
   }
@@ -460,7 +456,7 @@
         class="flex items-center gap-2 text-sm text-subtext transition-colors risu-interactive-foreground"
         tabindex="-1"
         aria-expanded={!isCollapsed()}
-        onclick={toggleSummaryCollapse}
+        onclick={() => onToggleCollapse(summaryIndex)}
       >
         {#if isCollapsed()}
           <ChevronDownIcon size={18} />
