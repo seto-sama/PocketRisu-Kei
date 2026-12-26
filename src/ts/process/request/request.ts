@@ -917,7 +917,7 @@ async function requestModelPreset(
   // Preview can still refresh an expired service-account token.
   if (arg.previewBody) {
     try {
-      const prepared = await adapter.preview(
+      const prepared = await adapter.prepare(
         preset,
         { messages, tools: tools?.map(toAdapterToolDef), structuredOutput, fetchImpl },
         credential,

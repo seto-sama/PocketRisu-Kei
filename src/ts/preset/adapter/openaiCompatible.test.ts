@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { createTestModelPreset as makePreset, createTestProfileSnapshot } from './__testFixtures'
 import { captureFetch, collectStream, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
 import type { ResolvedModelProfileSnapshot } from '../types'
-import { sendChatRequest, streamChatRequest, previewChatRequest } from './openaiCompatible'
+import { sendChatRequest, streamChatRequest, prepareOpenAiBody } from './openaiCompatible'
 import { createThoughtSignatureCollector, restoreThoughtSignatures } from './thoughtSignatures'
 import { expandAdapterMessages } from '../../process/request/modelPresetMessages'
 import type { AdapterChatMessage } from './types'
@@ -157,7 +157,7 @@ describe('tool use (Stage 1)', () => {
       { role: 'assistant', content: 'first', reasoning: [{ text: 'plan' }] },
       { role: 'user', content: 'next' },
     ]
-    const prepared = await previewChatRequest(preset, { messages, tools: tools ? [toolDef] : [] }, { apiKey: 'sk' })
+    const prepared = await prepareOpenAiBody(preset, { messages, tools: tools ? [toolDef] : [] }, { apiKey: 'sk' })
     expect((prepared.body.messages as Record<string, unknown>[])[0].reasoning_content).toBe(replay ? 'plan' : undefined)
   })
 
@@ -180,7 +180,7 @@ describe('tool use (Stage 1)', () => {
       ],
       [{ responseId: 'r', model: 'demo', adapterKind: 'openai-compatible', turns: [first.finish()!, last.finish()!] }],
     )
-    const prepared = await previewChatRequest(preset, { messages, tools: [toolDef] }, { apiKey: 'sk' })
+    const prepared = await prepareOpenAiBody(preset, { messages, tools: [toolDef] }, { apiKey: 'sk' })
     expect((prepared.body.messages as Record<string, unknown>[]).map(m => m.reasoning_content)).toEqual([
       'look up',
       undefined,
@@ -400,7 +400,7 @@ describe('reasoning display (Stage 4a)', () => {
   })
 })
 
-describe('previewChatRequest (no network)', () => {
+describe('prepareOpenAiBody (no network)', () => {
   test('uses the Images API body and parses generated GPT Image data', async () => {
     const preset = makePreset({
       profileSnapshot: makeSnapshot({
@@ -439,7 +439,7 @@ describe('previewChatRequest (no network)', () => {
   ] as const)(
     'automatically applies the %s provider assistant-prefill extension for current profiles',
     async (providerBaseId, modelId, extension) => {
-      const prepared = await previewChatRequest(
+      const prepared = await prepareOpenAiBody(
         makePreset({ profileSnapshot: makeSnapshot({ providerBaseId, modelId }), userValues: { modelId } }),
         {
           messages: [
@@ -469,7 +469,7 @@ describe('previewChatRequest (no network)', () => {
       }),
       userValues: { modelId: 'deepseek-chat' },
     })
-    const prepared = await previewChatRequest(preset, { messages }, { apiKey: 'sk' })
+    const prepared = await prepareOpenAiBody(preset, { messages }, { apiKey: 'sk' })
     expect(prepared.url).toBe(url)
   })
 
@@ -485,7 +485,7 @@ describe('previewChatRequest (no network)', () => {
       false,
       compileModelPreset(preset).behavior.reasoningInput,
     )
-    const prepared = await previewChatRequest(preset, { messages }, { apiKey: 'sk' })
+    const prepared = await prepareOpenAiBody(preset, { messages }, { apiKey: 'sk' })
     expect(prepared.body.messages).toEqual([
       { role: 'assistant', content: 'ABC', reasoning_content: 'x<Thoughts>y</Thoughts>\nz' },
       { role: 'user', content: 'Next' },
@@ -493,7 +493,7 @@ describe('previewChatRequest (no network)', () => {
   })
 
   test('sends saved reasoning_content only for an enabled final DeepSeek prefill', async () => {
-    const prepared = await previewChatRequest(
+    const prepared = await prepareOpenAiBody(
       makePreset({
         profileSnapshot: makeSnapshot({
           providerBaseId: 'deepseek',
@@ -581,7 +581,7 @@ test('replays stored Gemini reasoning and tool signatures with edited history', 
       turns: [collector.finish()!, final.finish()!],
     },
   ])
-  const prepared = await previewChatRequest(makePreset(), { messages: restored }, { apiKey: 'test' })
+  const prepared = await prepareOpenAiBody(makePreset(), { messages: restored }, { apiKey: 'test' })
   expect(prepared.body.messages).toEqual([
     {
       role: 'assistant',

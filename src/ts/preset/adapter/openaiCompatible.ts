@@ -11,7 +11,6 @@ import {
 import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
-import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
   AdapterChatMessage,
@@ -28,12 +27,8 @@ import type {
   AdapterUsage,
 } from './types.ts'
 import { resolveWireModelId } from './wireInvariants.ts'
-import {
-  applyOpenAiApiModeEndpoint,
-  resolveModelPresetAdapterKind,
-  supportsOpenAiPromptCacheControls,
-} from './openaiApiMode.ts'
-import { applyBedrockAuthentication, resolveBedrockRegion } from './amazonBedrock.ts'
+import { resolveModelPresetAdapterKind } from './openaiApiMode.ts'
+import { authenticateOpenAiRequest, prepareOpenAiRequest, toDataUrl } from './openaiRequest.ts'
 
 interface WireToolCall {
   id: string
@@ -151,34 +146,15 @@ export async function* decodeChatCompletionStream(
   }
 }
 
-export function previewChatRequest(
+export async function prepareOpenAiBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareOpenAiBody(preset, options, credential, false)
-}
-
-async function prepareOpenAiBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<AdapterPreparedRequest> {
   const modelId = resolveWireModelId(preset, { vendorName: 'OpenAI-compatible' })
   const directImageGeneration = isDirectImageGenerationPreset(preset)
-  const supportsPromptCacheBreakpoints = supportsOpenAiPromptCacheControls(modelId)
-  const prepared = await prepareAdapterRequest({
-    preset,
-    credential,
-    tokenCache: options.tokenCache,
-    abortSignal: options.abortSignal,
-    generatedBodyDefaults:
-      supportsPromptCacheBreakpoints && options.promptCacheKey
-        ? { prompt_cache_key: options.promptCacheKey }
-        : undefined,
-  })
-  applyOpenAiApiModeEndpoint(preset, prepared)
+  const { prepared, supportsPromptCacheBreakpoints } = await prepareOpenAiRequest(preset, options, credential, modelId)
   // Apply wire fields after merging preset parameters so they cannot be overridden.
   if (directImageGeneration) {
     prepared.body = {
@@ -187,14 +163,7 @@ async function prepareOpenAiBody(
     }
     return prepared
   }
-  // Tool availability follows the request, including when the toggle is off.
-  if (options.tools?.length) {
-    prepared.body.tools = options.tools.map(toWireToolDef)
-  } else {
-    delete prepared.body.tools
-    delete prepared.body.parallel_tool_calls
-    delete prepared.body.tool_choice
-  }
+  if (options.tools?.length) prepared.body.tools = options.tools.map(toWireToolDef)
   const imageDetail = resolveImageDetail(preset)
   const lastMessageIndex = options.messages.length - 1
   const assistantPrefillMode =
@@ -231,11 +200,7 @@ async function prepareOpenAiBody(
   } else {
     delete prepared.body.response_format
   }
-  if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-  if (preset.profileSnapshot.endpoint.kind === 'amazon-bedrock-mantle') {
-    return applyBedrockAuthentication(prepared, credential, resolveBedrockRegion(preset))
-  }
-  return prepared
+  return authenticateOpenAiRequest(preset, prepared, credential)
 }
 
 function toWireToolDef(tool: AdapterToolDef): Record<string, unknown> {
@@ -377,9 +342,6 @@ function resolveImageDetail(preset: ModelPreset): OpenAiImageDetail | undefined 
   return value === 'auto' || value === 'low' || value === 'high' ? value : undefined
 }
 
-function toDataUrl(img: AdapterImagePart): string {
-  return `data:${img.mime ?? 'image/png'};base64,${img.base64}`
-}
 type ReasoningOutputOptions = NonNullable<AdapterResponseDecoder['reasoning']>
 const DEFAULT_REASONING_OUTPUT: ReasoningOutputOptions = {
   includeNative: true,

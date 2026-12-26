@@ -39,3 +39,11 @@ export function collectSystemAndChat(messages: AdapterChatMessage[]): {
   }
   return { system: systems.join('\n\n'), chat, systemCachePoint }
 }
+
+export function parseToolArgs(args: string): unknown {
+  try {
+    return JSON.parse(args)
+  } catch {
+    return {}
+  }
+}

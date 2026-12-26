@@ -19,7 +19,7 @@ import type {
   AdapterToolDef,
   AdapterUsage,
 } from './types.ts'
-import { collectSystemAndChat, resolveWireModelId } from './wireInvariants.ts'
+import { collectSystemAndChat, parseToolArgs, resolveWireModelId } from './wireInvariants.ts'
 import { restoreGeminiParts } from './thoughtSignatures.ts'
 import {
   hasCustomFlag,
@@ -146,19 +146,11 @@ export async function* decodeGeminiStream(
   }
 }
 
-export function previewGoogleChatRequest(
+export async function prepareGeminiBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareGeminiBody(preset, options, credential, false)
-}
-
-async function prepareGeminiBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<GeminiPreparedRequest> {
   const prepared = await prepareAdapterRequest({
     preset,
@@ -275,7 +267,7 @@ function toGeminiContents(chat: AdapterChatMessage[]): { contents: GeminiContent
     if (message.role === 'assistant') {
       const parts = Array.isArray(message.providerEcho)
         ? (message.providerEcho as GeminiPart[])
-        : (restoreGeminiParts(message, parseToolArgs) ?? toModelParts(message))
+        : (restoreGeminiParts(message) ?? toModelParts(message))
       out.push({ role: 'model', parts })
     } else {
       out.push({ role: 'user', parts: toUserParts(message) })
@@ -322,15 +314,6 @@ function toModelParts(message: AdapterChatMessage): GeminiPart[] {
   }
   if (parts.length === 0) parts.push({ text: '' })
   return parts
-}
-
-function parseToolArgs(args: string): unknown {
-  if (!args) return {}
-  try {
-    return JSON.parse(args)
-  } catch {
-    return {}
-  }
 }
 
 function parseGeminiResponse(raw: unknown): AdapterChatResponse {

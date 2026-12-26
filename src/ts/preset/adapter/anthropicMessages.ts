@@ -24,7 +24,7 @@ import type {
   AdapterToolDef,
   AdapterUsage,
 } from './types.ts'
-import { collectSystemAndChat, resolveWireModelId } from './wireInvariants.ts'
+import { collectSystemAndChat, parseToolArgs, resolveWireModelId } from './wireInvariants.ts'
 import { isCustomPreset } from './customPreset.ts'
 
 // Old snapshots may lack required max_tokens; preserve explicit overrides.
@@ -113,19 +113,11 @@ export async function* decodeAnthropicStream(
   }
 }
 
-export function previewAnthropicChatRequest(
+export async function prepareAnthropicBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareAnthropicBody(preset, options, credential, false)
-}
-
-async function prepareAnthropicBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<AdapterPreparedRequest> {
   const prepared = await prepareAdapterRequest({
     preset,
@@ -291,15 +283,6 @@ function toAssistantBlocks(message: AdapterChatMessage): AnthropicContentBlock[]
   }
   if (blocks.length === 0) blocks.push({ type: 'text', text: '' })
   return blocks
-}
-
-function parseToolArgs(args: string): unknown {
-  if (!args) return {}
-  try {
-    return JSON.parse(args)
-  } catch {
-    return {}
-  }
 }
 
 async function sendAnthropicBatch(
