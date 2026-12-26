@@ -18,7 +18,6 @@ import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
 import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
 import { buildPersonaPng, readPersonaPng, type PersonaCard } from './media/personaPng'
 import { finalizeImportedBookmarks } from './bookmarks/bookmarkService.svelte'
-import { readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
 import { prepareChatImport } from './chatImport'
 
@@ -333,8 +332,6 @@ export async function exportCharacterPackage(
       progress(language.characterPackageProgressCharacter)
       const virtualWriter = new VirtualWriter()
       const charClone = { ...char, chats: [] }
-      charClone.image = charClone.image || ''
-      if (!charClone.image) charClone.image = await saveAsset(await readDefaultAvatarImage())
       await exportCharacterCard(charClone, 'charx', {
         writer: virtualWriter,
         spec: 'v3',
