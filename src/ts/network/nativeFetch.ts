@@ -8,6 +8,7 @@ import type { LLMExecutionPolicy } from './transportTypes'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import { fetchViaGenerationJob } from '../process/revenant/transport'
 import { DBState, bodyIntercepterStore } from '../stores.svelte'
+import { sessionRequestIds } from '../requestLogStore'
 import { fetchServerProxy } from './proxy'
 
 export interface FetchNativeArgs {
@@ -25,8 +26,6 @@ export interface FetchNativeArgs {
   llmExecutionPolicy?: LLMExecutionPolicy
   redirect?: 'error'
 }
-// Plugins may read only requests started in this session.
-export const sessionRequestIds = new Set<string>()
 
 export async function fetchNative(url: string, input: FetchNativeArgs): Promise<Response> {
   const arg = { ...input, method: input.method ?? 'POST' } as FetchNativeArgs & {

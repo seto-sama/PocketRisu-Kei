@@ -4,22 +4,20 @@ import { tick } from 'svelte'
 import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import RequestLogsPanel from './RequestLogsPanel.svelte'
 import {
-  clearFetchLogs,
   clearServerFetchLogs,
   deleteServerFetchLog,
   getServerFetchLogById,
   getServerFetchLogs,
-} from 'src/ts/globalApi.svelte'
-import type { FetchLog, FetchLogPage } from 'src/ts/requestLogStore'
+  type FetchLog,
+  type FetchLogPage,
+} from 'src/ts/requestLogStore'
 import { language } from 'src/lang'
 import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert.svelte'
 
-vi.mock('src/ts/globalApi.svelte', () => ({
+vi.mock('src/ts/requestLogStore', () => ({
   getServerFetchLogs: vi.fn(),
   getServerFetchLogById: vi.fn(),
-  clearFetchLogs: vi.fn(),
   clearServerFetchLogs: vi.fn(),
-  deleteFetchLog: vi.fn(),
   deleteServerFetchLog: vi.fn(),
 }))
 vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ writeSystemClipboard: vi.fn() }))
@@ -52,7 +50,6 @@ beforeEach(() => {
   vi.mocked(alertConfirmMulti).mockReset()
   vi.mocked(alertConfirm).mockReset().mockResolvedValue(true)
   vi.mocked(notifyError).mockReset()
-  vi.mocked(clearFetchLogs).mockReset()
   vi.mocked(clearServerFetchLogs).mockReset()
   vi.mocked(deleteServerFetchLog).mockReset()
 })
@@ -156,11 +153,9 @@ describe('request log clearing', () => {
     await expect.poll(() => target.textContent).toContain('Visible model')
     await clickAction(target, language.deleteAll)
     await expect.poll(() => clearServerFetchLogs).toHaveBeenCalledWith('payload')
-    expect(clearFetchLogs).not.toHaveBeenCalled()
     expect(getServerFetchLogs).toHaveBeenCalledOnce()
     finishClear()
     await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2)
-    expect(clearFetchLogs).toHaveBeenCalledWith('payload')
     expect(target.textContent).toContain('Visible model')
   })
 
@@ -175,7 +170,6 @@ describe('request log clearing', () => {
     await expect.poll(() => target.textContent).toContain(language.noRequestLogs)
     expect(getServerFetchLogs).toHaveBeenCalledTimes(2)
     expect(clearServerFetchLogs).toHaveBeenCalledWith('all')
-    expect(clearFetchLogs).toHaveBeenCalledWith('all')
   })
 
   test('ignores a detail response that arrives after a clear and reload', async () => {

@@ -1,4 +1,15 @@
-import { getSyncClientId } from './storage/nodeStorage'
+import { forageStorage } from './storage/client'
+import { TaskConcurrencyLimiter } from './process/memory/taskConcurrencyLimiter'
+
+// Plugins may read only requests started in this session.
+export const sessionRequestIds = new Set<string>()
+
+export async function getFetchLogs() {
+  const { results } = await new TaskConcurrencyLimiter({ failFast: false }).executeBatch(
+    [...sessionRequestIds].reverse().map(id => () => getServerFetchLogById(id)),
+  )
+  return results.flatMap(result => (result.data ? [result.data] : []))
+}
 
 export interface FetchLogSummary {
   id: string
@@ -38,25 +49,21 @@ export interface RequestLogStorage {
 }
 export type RequestLogClearScope = 'payload' | 'all'
 
-type CreateAuth = () => Promise<string | undefined>
 export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string; chatId?: string }
 
-export async function getServerFetchLogs(
-  createAuth: CreateAuth,
-  options: FetchLogPageOptions = {},
-): Promise<FetchLogPage> {
-  const auth = await createAuth()
-  if (!auth) return { content: [], total: 0, storage: null }
+async function requestLogs(path = '', init?: RequestInit): Promise<Response> {
+  const res = await forageStorage.authFetch(`/api/logs/requests${path}`, init)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res
+}
+
+export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Promise<FetchLogPage> {
   const params = new URLSearchParams()
   if (options.limit) params.set('limit', String(options.limit))
   if (options.beforeId) params.set('before_id', options.beforeId)
   if (options.search) params.set('q', options.search)
   if (options.chatId) params.set('chat_id', options.chatId)
-  const res = await fetch(`/api/logs/requests?${params.toString()}`, {
-    headers: { 'risu-auth': auth },
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const json = await res.json()
+  const json = await (await requestLogs(`?${params}`)).json()
   return {
     content: (json.content ?? []) as FetchLogSummary[],
     total: Number(json.total) || 0,
@@ -64,56 +71,25 @@ export async function getServerFetchLogs(
   }
 }
 
-export async function setServerFetchLogLimit(createAuth: CreateAuth, maxBytes: number): Promise<RequestLogStorage> {
-  const auth = await createAuth()
-  if (!auth) throw new Error('Node auth unavailable')
-  const res = await fetch('/api/logs/requests/limits', {
+export async function setServerFetchLogLimit(maxBytes: number): Promise<RequestLogStorage> {
+  const res = await requestLogs('/limits', {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'risu-auth': auth,
-      'x-sync-client-id': getSyncClientId(),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ maxBytes }),
   })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return (await res.json()) as RequestLogStorage
+  return res.json()
 }
 
-export async function getServerFetchLogById(id: string, createAuth: CreateAuth): Promise<FetchLog> {
-  const auth = await createAuth()
-  if (!auth) throw new Error('Node auth unavailable')
-  const res = await fetch(`/api/logs/requests/${encodeURIComponent(id)}`, {
-    headers: { 'risu-auth': auth },
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const json = await res.json()
-  return json.content as FetchLog
+export async function getServerFetchLogById(id: string): Promise<FetchLog> {
+  return (await (await requestLogs(`/${encodeURIComponent(id)}`)).json()).content
 }
 
-export async function clearServerFetchLogs(createAuth: CreateAuth, scope: RequestLogClearScope) {
-  const auth = await createAuth()
-  if (!auth) return
-  const params = new URLSearchParams({ scope })
-  const res = await fetch(`/api/logs/requests?${params.toString()}`, {
-    method: 'DELETE',
-    headers: {
-      'risu-auth': auth,
-      'x-sync-client-id': getSyncClientId(),
-    },
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+export async function clearServerFetchLogs(scope: RequestLogClearScope) {
+  await requestLogs(`?${new URLSearchParams({ scope })}`, { method: 'DELETE' })
+  if (scope === 'all') sessionRequestIds.clear()
 }
 
-export async function deleteServerFetchLog(id: string, createAuth: CreateAuth) {
-  const auth = await createAuth()
-  if (!auth) throw new Error('Node auth unavailable')
-  const res = await fetch(`/api/logs/requests/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: {
-      'risu-auth': auth,
-      'x-sync-client-id': getSyncClientId(),
-    },
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+export async function deleteServerFetchLog(id: string) {
+  await requestLogs(`/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  sessionRequestIds.delete(id)
 }

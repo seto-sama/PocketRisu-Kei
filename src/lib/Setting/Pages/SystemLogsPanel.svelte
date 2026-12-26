@@ -26,6 +26,8 @@
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
   import { language } from 'src/lang'
+  import { LogPager } from './logPager.svelte'
+  import LoadMoreButton from './LoadMoreButton.svelte'
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
 
   type LogLevel = 'error' | 'warning' | 'info'
@@ -45,13 +47,8 @@
     userAgent?: string
   }
   const LIST_LIMIT = 100
-  let entries = $state<LogEntry[]>([])
-  let totalCount = $state(0)
-  let loading = $state(false)
-  let loadingMore = $state(false)
-  // Track server pagination independently of client-side filters.
-  let hasMore = $state(false)
-  let loadError = $state<string | null>(null)
+  // The server sorts by ID, which keeps entries with identical timestamps pageable.
+  const pager = new LogPager((entry: LogEntry) => entry.id)
 
   // Captured automatically by console/error hooks, unlike explicit logger calls.
   const BACKGROUND_SOURCES = new Set(['console', 'uncaught', 'promise', 'express'])
@@ -86,70 +83,27 @@
     excludeOrigins: originFilter ? (['client', 'server'] as LogOrigin[]).filter(origin => origin !== originFilter) : [],
     excludeBackground: explicitOnly,
   })
-  let fetchGen = 0
 
   async function loadInitial() {
     // Read before the first await so Svelte tracks serverFilter in the calling effect.
     const filter = serverFilter
-    const gen = ++fetchGen
-    loading = true
-    loadError = null
-    try {
-      const data = await fetchLogs({ limit: LIST_LIMIT, filter })
-      if (gen !== fetchGen) return
-      entries = data.rows
-      totalCount = data.total
-      hasMore = data.rows.length > 0 && data.rows.length < data.total
-      expanded = {}
-    } catch (err) {
-      if (gen !== fetchGen) return
-      loadError = err instanceof Error ? err.message : String(err)
-    } finally {
-      if (gen === fetchGen) loading = false
-    }
+    if (await pager.load(beforeId => fetchLogs(filter, beforeId))) expanded = {}
   }
 
-  async function loadMore() {
-    if (loading || loadingMore || !hasMore || entries.length === 0) return
-    const filter = serverFilter
-    const gen = fetchGen
-    loadingMore = true
-    try {
-      // The server sorts by ID, which keeps entries with identical timestamps pageable.
-      const oldestId = entries[entries.length - 1].id
-      const data = await fetchLogs({ limit: LIST_LIMIT, beforeId: oldestId, filter })
-      if (gen !== fetchGen) return
-      const existing = new Set(entries.map(e => e.id))
-      const fresh = data.rows.filter(r => !existing.has(r.id))
-      entries = [...entries, ...fresh]
-      totalCount = data.total
-      hasMore = fresh.length > 0 && entries.length < data.total
-    } catch (err) {
-      if (gen !== fetchGen) return
-      loadError = err instanceof Error ? err.message : String(err)
-    } finally {
-      loadingMore = false
-    }
-  }
-
-  async function fetchLogs(opts: { limit?: number; beforeId?: number; filter?: ServerFilter } = {}) {
+  async function fetchLogs(filter: ServerFilter, beforeId?: number) {
     const auth = await forageStorage.createAuth()
-    const params = new URLSearchParams()
-    if (opts.limit) params.set('limit', String(opts.limit))
-    if (opts.beforeId) params.set('before_id', String(opts.beforeId))
-    const f = opts.filter
-    if (f) {
-      if (f.excludeLevels.length) params.set('exclude_levels', f.excludeLevels.join(','))
-      if (f.excludeOrigins.length) params.set('exclude_origins', f.excludeOrigins.join(','))
-      if (f.excludeBackground) params.set('exclude_background', '1')
-      if (f.search) params.set('q', f.search)
-    }
+    const params = new URLSearchParams({ limit: String(LIST_LIMIT) })
+    if (beforeId) params.set('before_id', String(beforeId))
+    if (filter.excludeLevels.length) params.set('exclude_levels', filter.excludeLevels.join(','))
+    if (filter.excludeOrigins.length) params.set('exclude_origins', filter.excludeOrigins.join(','))
+    if (filter.excludeBackground) params.set('exclude_background', '1')
+    if (filter.search) params.set('q', filter.search)
     const res = await fetch(`/api/logs/system?${params.toString()}`, {
       headers: { 'risu-auth': auth },
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const json = await res.json()
-    return { rows: (json.content ?? []) as LogEntry[], total: json.total ?? 0 }
+    return { content: (json.content ?? []) as LogEntry[], total: json.total ?? 0 }
   }
 
   async function handleClearAll() {
@@ -162,9 +116,7 @@
         headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      entries = []
-      totalCount = 0
-      hasMore = false
+      pager.clear()
       expanded = {}
     } catch (err) {
       notifyError(language.systemLogsFailedLoad, {
@@ -184,8 +136,7 @@
         headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      entries = entries.filter(e => e.id !== entry.id)
-      totalCount = Math.max(0, totalCount - 1)
+      pager.remove(entry.id)
       const { [entry.id]: _, ...rest } = expanded
       expanded = rest
     } catch (err) {
@@ -207,7 +158,7 @@
   const availableSources = $derived.by(() => {
     const seen: string[] = []
     const set = new Set<string>()
-    for (const e of entries) {
+    for (const e of pager.entries) {
       const k = sourceKey(e)
       if (!set.has(k)) {
         set.add(k)
@@ -219,7 +170,7 @@
   const availableDevices = $derived.by(() => {
     const seen: Array<{ key: string; entry: LogEntry }> = []
     const set = new Set<string>()
-    for (const e of entries) {
+    for (const e of pager.entries) {
       const k = deviceKey(e)
       if (!set.has(k)) {
         set.add(k)
@@ -229,7 +180,7 @@
     return seen
   })
   const displayed = $derived.by(() => {
-    return entries.filter(e => {
+    return pager.entries.filter(e => {
       if (levelFilter && e.level !== levelFilter) return false
       if (originFilter && e.origin !== originFilter) return false
       if (explicitOnly && e.source && BACKGROUND_SOURCES.has(e.source)) return false
@@ -359,17 +310,17 @@
 <SettingLayout
   variant="status"
   shownCount={displayed.length}
-  {totalCount}
-  {loading}
-  error={loadError ? `${language.systemLogsFailedLoad}: ${loadError}` : null}
+  totalCount={pager.total}
+  loading={pager.loading}
+  error={pager.error ? `${language.systemLogsFailedLoad}: ${pager.error}` : null}
 />
 
-{#if !loading && !loadError && displayed.length === 0}
+{#if !pager.loading && !pager.error && displayed.length === 0}
   <div
     class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30"
   >
     <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
-    {#if search.trim() || activeFilterCount > 0 || entries.length > 0}
+    {#if search.trim() || activeFilterCount > 0 || pager.entries.length > 0}
       <EmptyState />
     {:else}
       <EmptyState title={language.systemLogsEmpty} description={language.systemLogsEmptyDesc} />
@@ -485,10 +436,4 @@
   </SettingLayout>
 {/if}
 
-{#if hasMore}
-  <div class="flex justify-center mt-3">
-    <Button variant="outline" size="sm" disabled={loadingMore} onclick={loadMore}>
-      {loadingMore ? language.systemLogsLoading : language.systemLogsLoadMore}
-    </Button>
-  </div>
-{/if}
+<LoadMoreButton {pager} />

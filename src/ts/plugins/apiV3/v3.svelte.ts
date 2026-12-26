@@ -49,7 +49,8 @@ import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
 import { asBuffer, sleep } from 'src/ts/util'
 import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
-import { checkCharOrder, getFetchLogs } from 'src/ts/globalApi.svelte'
+import { checkCharOrder } from 'src/ts/globalApi.svelte'
+import { getFetchLogs } from 'src/ts/requestLogStore'
 import {
   changeColorScheme,
   normalizeColorScheme,

@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../../shared/requestTimeout.mjs'
 import { PROXY_PATH } from '../../../shared/proxy.mjs'
 
-const mocks = vi.hoisted(() => ({ generation: vi.fn(), auth: vi.fn() }))
+const mocks = vi.hoisted(() => ({ generation: vi.fn(), auth: vi.fn(), authFetch: vi.fn() }))
 vi.mock('../process/revenant/transport', () => ({ fetchViaGenerationJob: mocks.generation }))
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, bodyIntercepterStore: [] }))
-vi.mock('../storage/client', () => ({ forageStorage: { createAuth: mocks.auth } }))
-import { fetchNative, sessionRequestIds } from './nativeFetch'
+vi.mock('../storage/client', () => ({ forageStorage: { createAuth: mocks.auth, authFetch: mocks.authFetch } }))
+import { fetchNative } from './nativeFetch'
+import { clearServerFetchLogs, deleteServerFetchLog, getFetchLogs } from '../requestLogStore'
 import { DBState } from '../stores.svelte'
 import { WORKFLOW_LLM_EXECUTION } from './transportTypes'
 
@@ -143,15 +144,8 @@ it('respects a longer request timeout for a response body that stops sending dat
   expect(fetchMock).toHaveBeenCalledOnce()
 })
 
-it('leaves durable generation deadlines and response streaming with Revenant', async () => {
-  let finish: (response: Response) => void
-  mocks.generation.mockImplementationOnce((_, options) => {
-    options.onJobCreated('job', 1)
-    return new Promise(resolve => {
-      finish = resolve
-    })
-  })
-  const request = fetchNative('https://provider.example/generate', {
+function generate() {
+  return fetchNative('https://provider.example/generate', {
     body: '{}',
     interceptor: 'model_preset',
     llmExecutionPolicy: WORKFLOW_LLM_EXECUTION,
@@ -160,13 +154,42 @@ it('leaves durable generation deadlines and response streaming with Revenant', a
       workflow: { workflowId: 'w', executionId: 'e', stepKey: 'model.main' },
     },
   })
+}
+
+it('leaves durable generation deadlines and response streaming with Revenant', async () => {
+  let finish: (response: Response) => void
+  mocks.generation.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve
+      }),
+  )
+  const request = generate()
   await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS * 2)
   const response = new Response('done')
   finish!(response)
   const result = await request
   expect(response.body.locked).toBe(false)
   expect(await result.text()).toBe('done')
-  expect(sessionRequestIds.delete('job')).toBe(true)
   expect(fetchMock).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('lists recent generation logs first and skips deleted or unavailable requests', async () => {
+  mocks.authFetch.mockImplementation(async (path: string) => {
+    const id = path.split('/').at(-1)
+    return id === 'missing' ? new Response(null, { status: 404 }) : Response.json({ content: { id } })
+  })
+  for (const id of ['first', 'removed', 'missing', 'last']) {
+    mocks.generation.mockImplementationOnce(async (_, options) => {
+      options.onJobCreated(id, 1)
+      return new Response()
+    })
+    await generate()
+  }
+  await deleteServerFetchLog('removed')
+  await clearServerFetchLogs('payload')
+  expect(await getFetchLogs()).toEqual([{ id: 'last' }, { id: 'first' }])
+  await clearServerFetchLogs('all')
+  expect(await getFetchLogs()).toEqual([])
 })

@@ -17,27 +17,19 @@
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { language, getCurrentLocale } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'
+  import { LogPager } from './logPager.svelte'
+  import LoadMoreButton from './LoadMoreButton.svelte'
   import { getModelsDevCatalog } from 'src/ts/preset/registry/remote'
-  import { estimateModelsDevUsageCost, totalInputTokens } from 'src/ts/model/usagePricing'
+  import { estimateModelsDevUsageCost, totalInputTokens, type UsagePricingInput } from 'src/ts/model/usagePricing'
   import HorizontalWheelScroller from '../../UI/components/HorizontalWheelScroller.svelte'
 
   type UsagePeriod = 'day' | 'week' | 'month' | 'custom'
   const LIST_LIMIT = 100
   const MAX_CHART_BUCKETS = 60
 
-  interface UsageEntry {
+  interface UsageEntry extends UsagePricingInput {
     jobId: string
     timestamp: number
-    provider?: string
-    model?: string
-    promptTokens?: number
-    completionTokens?: number
-    cachedTokens?: number
-    cacheReadTokens?: number
-    cacheCreationTokens?: number
-    reasoningTokens?: number
-    serviceTier?: string
-    gatewayCost?: number
     estimatedCostUsd?: number
   }
 
@@ -53,17 +45,10 @@
     reasoningTokens: number
     estimatedCostUsd: number
   }
-  let entries = $state<UsageEntry[]>([])
+  const pager = new LogPager((entry: UsageEntry) => entry.jobId)
   let summaryEntries = $state<UsageSummaryEntry[]>([])
-  let totalCount = $state(0)
-  let loading = $state(false)
-  let loadingMore = $state(false)
-  let hasMore = $state(false)
-  let loadError = $state<string | null>(null)
   let entrySearch = $state('')
   const entryQuery = $derived(entrySearch.trim())
-  // Paging must keep the query its first page was fetched with.
-  let loadedQuery = ''
   let summaryRangeKey = ''
   let period = $state<UsagePeriod>('week')
   let filtersOpen = $state(false)
@@ -107,7 +92,7 @@
   })
   const rangeEntries = $derived.by(() => {
     if (range.end < range.start) return []
-    return entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
+    return pager.entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
   })
   const totals = $derived.by(() => {
     const result = {
@@ -243,7 +228,7 @@
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const json = await response.json()
     return {
-      entries: (json.content ?? []) as UsageEntry[],
+      content: (json.content ?? []) as UsageEntry[],
       total: Number(json.total) || 0,
     }
   }
@@ -269,60 +254,25 @@
     const entry = { ...raw, promptTokens: totalInputTokens(raw) }
     return { ...entry, estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry) }
   }
-  let usageFetchGeneration = 0
 
   async function loadUsage(targetRange: { start: number; end: number }, query: string, refreshSummary = false) {
-    const generation = ++usageFetchGeneration
     const rangeKey = `${targetRange.start}:${targetRange.end}`
-    loading = true
-    loadError = null
-    try {
+    const needsSummary = refreshSummary || rangeKey !== summaryRangeKey
+    const loaded = await pager.load(async beforeId => {
       const [page, summary, catalog] = await Promise.all([
-        fetchUsagePage(targetRange, query),
-        refreshSummary || rangeKey !== summaryRangeKey ? fetchUsageSummary(targetRange) : null,
+        fetchUsagePage(targetRange, query, beforeId),
+        needsSummary && !beforeId ? fetchUsageSummary(targetRange) : null,
         getModelsDevCatalog(),
       ])
-      if (generation !== usageFetchGeneration) return
-      loadedQuery = query
-      entries = page.entries.map(entry => normalizeEntry(entry, catalog))
-      if (summary) {
-        summaryRangeKey = rangeKey
-        summaryEntries = summary.map(entry => normalizeEntry(entry, catalog))
+      return {
+        content: page.content.map(entry => normalizeEntry(entry, catalog)),
+        total: page.total,
+        summary: summary?.map(entry => normalizeEntry(entry, catalog)),
       }
-      totalCount = page.total
-      hasMore = page.entries.length > 0 && page.entries.length < page.total
-    } catch (error) {
-      if (generation !== usageFetchGeneration) return
-      loadError = error instanceof Error ? error.message : String(error)
-    } finally {
-      if (generation === usageFetchGeneration) loading = false
-    }
-  }
-
-  async function loadMoreUsage() {
-    if (loading || loadingMore || !hasMore || entries.length === 0) return
-    loadingMore = true
-    loadError = null
-    const targetRange = range
-    const generation = usageFetchGeneration
-    try {
-      const [page, catalog] = await Promise.all([
-        fetchUsagePage(targetRange, loadedQuery, entries[entries.length - 1].jobId),
-        getModelsDevCatalog(),
-      ])
-      if (generation !== usageFetchGeneration) return
-      const existing = new Set(entries.map(entry => entry.jobId))
-      const fresh = page.entries
-        .filter(entry => !existing.has(entry.jobId))
-        .map(entry => normalizeEntry(entry, catalog))
-      entries = [...entries, ...fresh]
-      totalCount = page.total
-      hasMore = fresh.length > 0 && entries.length < page.total
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      loadingMore = false
-    }
+    })
+    if (!loaded?.summary) return
+    summaryRangeKey = rangeKey
+    summaryEntries = loaded.summary
   }
 
   async function clearUsage() {
@@ -337,10 +287,8 @@
         },
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      entries = []
+      pager.clear()
       summaryEntries = []
-      totalCount = 0
-      hasMore = false
     } catch (error) {
       notifyError(error)
     }
@@ -358,7 +306,7 @@
         },
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      entries = entries.filter(item => item.jobId !== entry.jobId)
+      pager.remove(entry.jobId)
       await loadUsage(range, entryQuery, true)
     } catch (error) {
       notifyError(error)
@@ -420,7 +368,7 @@
     <SettingLayout variant="search">
       <Input bind:value={entrySearch} commitMode="debounce" placeholder={language.usageSearchPlaceholder} />
       {#snippet control()}
-        <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
+        <Button variant="destructive" size="default" onclick={clearUsage} disabled={pager.loading || pager.loadingMore}>
           <Trash2Icon />
           {language.deleteAll}
         </Button>
@@ -437,10 +385,10 @@
     {/each}
   </div>
 
-  {#if loading}
+  {#if pager.loading}
     <div class="text-subtext text-sm">{language.systemLogsLoading}</div>
-  {:else if loadError}
-    <div class="text-danger text-sm">{language.systemLogsFailedLoad}: {loadError}</div>
+  {:else if pager.error}
+    <div class="text-danger text-sm">{language.systemLogsFailedLoad}: {pager.error}</div>
   {:else}
     <div class="border border-darkborderc rounded-md bg-darkbg/30 p-3">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -562,14 +510,14 @@
         <ListIcon size={16} />
         {language.usageEntries}
       </h3>
-      <SettingLayout variant="status" shownCount={rangeEntries.length} {totalCount} />
+      <SettingLayout variant="status" shownCount={rangeEntries.length} totalCount={pager.total} />
 
       {#if rangeEntries.length === 0}
         <div
           class="flex flex-col items-center justify-center text-center py-12 border border-darkborderc rounded-md bg-darkbg/30"
         >
           <ChartNoAxesColumnIcon size={40} class="text-subtext mb-3 opacity-50" />
-          {#if entryQuery || entries.length > 0}
+          {#if entryQuery || pager.entries.length > 0}
             <EmptyState />
           {:else}
             <EmptyState title={language.usageEmpty} description={language.usageEmptyDesc} />
@@ -634,13 +582,7 @@
         </DatedLogList>
       {/if}
 
-      {#if hasMore}
-        <div class="flex justify-center mt-3">
-          <Button variant="outline" size="sm" disabled={loadingMore} onclick={loadMoreUsage}>
-            {loadingMore ? language.systemLogsLoading : language.systemLogsLoadMore}
-          </Button>
-        </div>
-      {/if}
+      <LoadMoreButton {pager} />
     </div>
   {/if}
 </div>
