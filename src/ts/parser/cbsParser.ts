@@ -92,7 +92,7 @@ const keiCommand = /\{\{\s*(?:risu|codeblock|char[\s_-]*display[\s_-]*asset)\s*[
 
 function canUseRapidCBS(da: string, arg: CbsParserArg) {
   const { db } = DBState
-  if (!rapidCBSParser || !db.useRapidCBS) return false
+  if (!rapidCBSParser || db.useLegacyCBS) return false
   // Editor previews supply their own variables.
   if (arg.variableOverrides || arg.functions || arg.var || arg.db) return false
   return !!da && hasCbsSyntax(da) && !keiCommand.test(da)

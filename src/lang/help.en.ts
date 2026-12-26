@@ -297,8 +297,8 @@ export const helpEn = {
     'Allowed difference when matching asset names. Higher values match more loosely, but may pick the wrong asset. The default is usually best.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
-  useRapidCBS:
-    'RapidCBS is a high-speed CBS engine written in Rust. It can significantly speed up computation-heavy CBS templates, such as complex status panels.',
+  useLegacyCBS:
+    'Use the original parser instead of RapidCBS. Computation-heavy CBS templates, such as complex status panels, may become slower.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
   pluginStorageWarningThreshold:

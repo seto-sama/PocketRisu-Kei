@@ -128,7 +128,7 @@ export async function loadData() {
       updateGuisize()
       initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
-      if (db.useRapidCBS) await loadRapidCBS()
+      if (!db.useLegacyCBS) await loadRapidCBS()
       try {
         const settings = await getBackupPolicy()
         let scheduledBackupRan = false

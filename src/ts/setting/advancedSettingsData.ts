@@ -75,11 +75,11 @@ export const advancedDataDisplayItems: SettingItem[] = [
     bindKey: 'promptInfoInsideChat',
     helpKey: 'promptInfoInsideChatDesc',
   },
-  setting('check', 'useRapidCBS', {
-    id: 'adv.rapidCbs',
-    keywords: ['cbs', 'parser'],
-    onChange: async enabled => {
-      if (enabled) await loadRapidCBS()
+  setting('check', 'useLegacyCBS', {
+    id: 'adv.legacyCbs',
+    keywords: ['cbs', 'parser', 'rapidcbs'],
+    onChange: async legacy => {
+      if (!legacy) await loadRapidCBS()
       invalidateDisplay()
     },
   }),

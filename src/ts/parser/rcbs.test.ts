@@ -57,7 +57,7 @@ const createDatabase = () => ({
 })
 
 function render(text: string, useRapidCBS: boolean, openChat: 'target' | 'other' | 'none' = 'target') {
-  DBState.db = { ...createDatabase(), useRapidCBS } as unknown as Database
+  DBState.db = { ...createDatabase(), useLegacyCBS: !useRapidCBS } as unknown as Database
   const [target, open] = DBState.db.characters
   selectCharacter({ target: 0, other: 1, none: -1 }[openChat])
   const parse = openChat === 'other' ? chatCbsParser(target, target.chats[0]) : risuChatParser

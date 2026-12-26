@@ -303,7 +303,7 @@ export interface Database {
   useServerDriveForFileImport?: boolean
   assistantModel?: string
   assistantModelPresetId?: string
-  useRapidCBS: boolean
+  useLegacyCBS: boolean
   sidebarMenuPluginOwners?: Record<string, string>
   hideLeftBarCollapseButton?: boolean
   blockquoteStyling?: boolean

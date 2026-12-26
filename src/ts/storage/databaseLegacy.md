@@ -346,7 +346,6 @@ RP  useChatSticker: boolean
  P  useCustomModelRegistry?: boolean
 RP  useExperimental: boolean
 RP  useInstructPrompt: boolean
-R   useLegacyCBS?: boolean
 R   useLegacyMacOSCtrlHotkeys: boolean
  P  useModelPresetByDefault?: boolean
 RP  usePlainFetch: boolean
