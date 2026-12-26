@@ -50,11 +50,6 @@ export function resolveChatModelBinding(
   return sub ? { kind: 'modelPreset', preset: sub } : { kind: 'block', reason: 'sub-unset' }
 }
 
-// Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
-export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?: number): number | undefined {
-  return getPresetMaxOutputTokens(preset, defaultValue)
-}
-
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
 export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined): number {
@@ -87,10 +82,9 @@ export function resolveChatMaxResponseTokens(
   // prompt-preset limits only reach main requests, as in applyPromptPresetParams
   if (isMain && db.modelPresetPromptPresetFirst) return db.maxResponse
   if (binding.kind === 'modelPreset') {
-    const presetOut = resolvePresetMaxOutputTokens(
-      binding.preset,
-      isMain ? db.modelPresetDefaultMaxResponse : undefined,
-    )
+    // Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
+    const defaultMaxResponse = isMain ? db.modelPresetDefaultMaxResponse : undefined
+    const presetOut = getPresetMaxOutputTokens(binding.preset, defaultMaxResponse)
     if (presetOut !== undefined) return presetOut
     if (isMain && isPositiveNumber(db.modelPresetDefaultMaxResponse)) return db.modelPresetDefaultMaxResponse
   }
@@ -140,7 +134,7 @@ export function applyPromptPresetParams(
         overrides[field.key] = db.maxResponse
       } else if (
         !db.modelPresetPromptPresetFirst &&
-        !Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key) &&
+        !Object.hasOwn(preset.userValues ?? {}, field.key) &&
         isPositiveNumber(db.modelPresetDefaultMaxResponse)
       ) {
         overrides[field.key] = db.modelPresetDefaultMaxResponse

@@ -360,7 +360,7 @@ export function pluginArgumentValues(
   const out: Record<string, unknown> = {}
   for (const field of profile.schema) {
     if (!PARAMETER_SCHEMA[field.key]) continue
-    const value = Object.prototype.hasOwnProperty.call(userValues, field.key)
+    const value = Object.hasOwn(userValues, field.key)
       ? userValues[field.key]
       : (field.default ?? profile.defaults[field.key])
     if (value !== undefined) out[field.key] = value

@@ -100,14 +100,10 @@ function formatReadableSseBlocks(blocks: ParsedSseBlock[], showEventName: boolea
   }
   return blocks
     .map(block => {
-      const content = block.data === undefined ? block.raw : formatReadableEventData(block.data)
+      const content = block.data === undefined ? block.raw : formatReadableValue(block.data, 0)
       return showEventName && block.event ? `event: ${block.event}\n\n${content}` : content
     })
     .join('\n\n---\n\n')
-}
-
-function formatReadableEventData(data: unknown): string {
-  return formatReadableValue(data, 0)
 }
 
 function formatReadableValue(value: unknown, depth: number): string {

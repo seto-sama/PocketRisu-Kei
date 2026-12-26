@@ -379,7 +379,7 @@ export class NodeStorage {
     if (data.status === 'unset') {
       const setupToken = readSetupToken()
       if (!setupToken) throw new Error(language.nodeSetupLinkRequired)
-      const input = await digestPassword(await alertPassword(language.setNodePassword))
+      const input = await sha256Hex(await alertPassword(language.setNodePassword))
       const response = await authRequest('/api/auth/set-password', jsonInit('POST', { password: input, setupToken }))
       if (response.status < 200 || response.status >= 300) {
         throw await apiRequestError(response, 'Failed to set node password')
@@ -390,7 +390,7 @@ export class NodeStorage {
       return
     }
     if (data.status === 'incorrect') {
-      const input = await digestPassword(await alertPassword(language.inputNodePassword))
+      const input = await sha256Hex(await alertPassword(language.inputNodePassword))
       await this.loginWithPassword(input)
       return
     }
@@ -737,7 +737,7 @@ export class NodeStorage {
       '/api/privacy-guard',
       jsonInit('PATCH', {
         enabled,
-        ...(password === undefined ? {} : { password: await digestPassword(password) }),
+        ...(password === undefined ? {} : { password: await sha256Hex(password) }),
       }),
     )
     if (!response.ok) throw await apiRequestError(response)
@@ -1135,5 +1135,3 @@ function serverBackupPath(filename: string) {
 function chatContentPath(chaId: string, chatId: string) {
   return `/api/chat-content/${encodeURIComponent(chaId)}/${encodeURIComponent(chatId)}`
 }
-
-const digestPassword = (message: string) => sha256Hex(message)

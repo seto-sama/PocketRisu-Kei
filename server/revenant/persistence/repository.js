@@ -312,7 +312,7 @@ function resolveGenerationWorkflowClientAction(workflowId, stepKey, actionId, cl
     const row = getWorkflowStepRow(workflowId, stepKey)
     if (!workflow || workflow.status !== 'active' || !row) return null
     const metadata = parseStepMetadata(row)
-    if (Object.prototype.hasOwnProperty.call(metadata.responses || {}, actionId)) return { alreadyResolved: true }
+    if (Object.hasOwn(metadata.responses || {}, actionId)) return { alreadyResolved: true }
     if (row.status !== 'waiting_client' || metadata.action?.actionId !== actionId) return null
     const now = Date.now()
     const claim = metadata.clientClaim

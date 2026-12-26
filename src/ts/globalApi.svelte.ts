@@ -882,46 +882,35 @@ export const chatFoldedState = $state<{
   data: null | { targetCharacterId: string; targetChatId: string; targetMessageId: string }
 }>({ data: null })
 
-// Exported, so $derived can't be used here.
-export const chatFoldedStateMessageIndex = $state({
-  index: -1,
+function isFoldedRoom(target: typeof chatFoldedState.data) {
+  const char = DBState.db.characters[selIdState.selId]
+  return target.targetCharacterId === char?.chaId && target.targetChatId === char.chats?.[getChatPage(char)]?.id
+}
+
+const foldedMessageIndex = $derived.by(() => {
+  const target = chatFoldedState.data
+  if (!target || !isFoldedRoom(target)) return -1
+  const char = DBState.db.characters[selIdState.selId]
+  return char.chats[getChatPage(char)].message.findIndex(v => v.chatId === target.targetMessageId)
 })
+export const chatFoldedStateMessageIndex = {
+  get index() {
+    return foldedMessageIndex
+  },
+}
 
 $effect.root(() => {
   $effect(() => {
-    const target = chatFoldedState.data
-    if (!target) {
-      chatFoldedStateMessageIndex.index = -1
-      return
-    }
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char?.chats?.[getChatPage(char)]
-    if (!chat || target.targetCharacterId !== char.chaId || target.targetChatId !== chat.id) {
-      chatFoldedState.data = null
-      return
-    }
-    const messageIndex = chat.message.findIndex(v => v.chatId === target.targetMessageId)
-    if (messageIndex === -1) console.warn('Target message for folding id' + target.targetMessageId + ' not found')
-    chatFoldedStateMessageIndex.index = messageIndex
+    if (chatFoldedState.data && !isFoldedRoom(chatFoldedState.data)) chatFoldedState.data = null
   })
 })
 
-export function foldChatToMessage(targetMessageIdOrIndex: string | number) {
-  let targetMessageId: string
-  if (typeof targetMessageIdOrIndex === 'number') {
-    const char = getCurrentCharacter()
-    const chat = char.chats[getChatPage(char)]
-    const message = chat.message[targetMessageIdOrIndex]
-    targetMessageId = message.chatId
-  } else {
-    targetMessageId = targetMessageIdOrIndex
-  }
+export function foldChatToMessage(targetMessageId: string) {
   const char = getCurrentCharacter()
-  const chat = char.chats[getChatPage(char)]
   chatFoldedState.data = {
     targetCharacterId: char.chaId,
-    targetChatId: chat.id,
-    targetMessageId: targetMessageId,
+    targetChatId: char.chats[getChatPage(char)].id,
+    targetMessageId,
   }
 }
 

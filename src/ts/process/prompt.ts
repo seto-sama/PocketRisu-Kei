@@ -2,6 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { tokenize, tokenizeAccurate } from '../tokenizer'
 import { parseChatMLCore } from '../parser/chatMLCore'
 import type { botPreset } from '../storage/database.svelte'
+import { normalizePromptRole } from '../storage/promptPresets'
 
 export type PromptItem =
   PromptItemPlain | PromptItemTyped | PromptItemChat | PromptItemAuthorNote | PromptItemChatML | PromptItemCache
@@ -78,12 +79,6 @@ export async function tokenizePreset(prompts: PromptItem[], mode: 'parsed' | 'ra
   return total
 }
 
-function normalizeImportedPromptRole(role: unknown): PromptRole {
-  if (role === 'user' || role === 'bot' || role === 'system') return role
-  if (role === 'assistant' || role === 'char') return 'bot'
-  return 'system'
-}
-
 export function detectPromptJSONType(text: string) {
   function notNull<T>(x: T | null): x is T {
     return x !== null && x !== undefined
@@ -119,7 +114,7 @@ export function stChatConvert(pre: {
             type: 'plain',
             type2: 'main',
             text: p.content ?? '',
-            role: normalizeImportedPromptRole(p.role),
+            role: normalizePromptRole(p.role),
           })
           break
         }
@@ -129,7 +124,7 @@ export function stChatConvert(pre: {
             type: 'jailbreak',
             type2: 'normal',
             text: p.content ?? '',
-            role: normalizeImportedPromptRole(p.role),
+            role: normalizePromptRole(p.role),
           })
           break
         }
@@ -173,7 +168,7 @@ export function stChatConvert(pre: {
             type: 'plain',
             type2: 'normal',
             text: p.content ?? '',
-            role: normalizeImportedPromptRole(p.role),
+            role: normalizePromptRole(p.role),
           })
         }
       }

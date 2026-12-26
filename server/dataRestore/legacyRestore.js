@@ -110,7 +110,7 @@ function createLegacyRestoreService({ kvGet, logger }) {
       !storage ||
       typeof storage !== 'object' ||
       Array.isArray(storage) ||
-      !RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))
+      !RESERVED_KEYS.some(key => Object.hasOwn(storage, key))
     ) {
       return result
     }

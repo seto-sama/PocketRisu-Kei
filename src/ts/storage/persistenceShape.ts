@@ -6,7 +6,7 @@ const serverOwnedCharacterFields = new Set(persistenceShape.serverOwnedCharacter
 const serverOwnedRootFields = persistenceShape.serverOwnedRootFields as Record<string, string[]>
 
 function getServerOwnedRootFields(key: string) {
-  return Object.prototype.hasOwnProperty.call(serverOwnedRootFields, key) ? serverOwnedRootFields[key] : undefined
+  return Object.hasOwn(serverOwnedRootFields, key) ? serverOwnedRootFields[key] : undefined
 }
 
 export function isClientWritableCharacterField(key: string): boolean {
@@ -31,29 +31,21 @@ export function visitClientWritableRootValues(key: string, value: unknown, visit
   }
 }
 
-/** Keep server-owned values fixed to the patch baseline while diffing. */
-export function rootValueWithServerBaseline(key: string, value: unknown, baseline: unknown) {
-  const serverOwned = getServerOwnedRootFields(key)
-  if (!serverOwned) return value
-  const next = value && typeof value === 'object' ? { ...value } : {}
-  for (const field of serverOwned) {
-    if (baseline && Object.prototype.hasOwnProperty.call(baseline, field)) {
-      next[field] = baseline[field]
-    } else {
-      delete next[field]
-    }
+/** Keep server-owned values fixed to the patch baseline while diffing; new entities have no baseline. */
+function restoreServerFields<T extends object>(next: T, fields: Iterable<string>, baseline: object | undefined): T {
+  for (const field of fields) {
+    if (baseline && Object.hasOwn(baseline, field)) next[field] = baseline[field]
+    else delete next[field]
   }
   return next
 }
 
-export function characterWithServerBaseline(character: object, baseline: unknown) {
-  const next = characterToPersistentShape(character) as Record<string, unknown>
-  for (const key of serverOwnedCharacterFields) {
-    if (baseline && Object.prototype.hasOwnProperty.call(baseline, key)) {
-      next[key] = baseline[key]
-    } else {
-      delete next[key]
-    }
-  }
-  return next
+export function rootValueWithServerBaseline(key: string, value: unknown, baseline: object | undefined) {
+  const serverOwned = getServerOwnedRootFields(key)
+  if (!serverOwned) return value
+  return restoreServerFields(value && typeof value === 'object' ? { ...value } : {}, serverOwned, baseline)
+}
+
+export function characterWithServerBaseline(character: object, baseline: object | undefined) {
+  return restoreServerFields(characterToPersistentShape(character), serverOwnedCharacterFields, baseline)
 }
