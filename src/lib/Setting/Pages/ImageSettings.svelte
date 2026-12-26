@@ -17,7 +17,7 @@
   import SettingSections from '../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
   import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
-  import ImageGenerationPresetPicker from 'src/lib/UI/ImageGenerationPresetPicker.svelte'
+  import IndexedPresetPicker from 'src/lib/UI/IndexedPresetPicker.svelte'
   import { getNAIImageBaseModel } from 'src/ts/imageGeneration/novelaiEffort'
   const imagePreset = $derived(DBState.db.imageGenerationPresets[DBState.db.imageGenerationPresetId])
   const settings = $derived(imagePreset.settings)
@@ -113,4 +113,4 @@
   {/snippet}
 </SettingSections>
 
-<ImageGenerationPresetPicker bind:open={presetPickerOpen} />
+<IndexedPresetPicker kind="imageGeneration" bind:open={presetPickerOpen} />

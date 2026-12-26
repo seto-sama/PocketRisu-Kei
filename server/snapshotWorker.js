@@ -1,7 +1,6 @@
 import { openDatabase, walPragmas, withTransaction } from './sqlite.js'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { createAppDataStore } from './appDataStore.js'
-import { createBookmarkStore } from './bookmarkStore.js'
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js'
 import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js'
 import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js'
@@ -69,11 +68,8 @@ function createRelationalSnapshot(options) {
   migrateMainDatabase(db)
   const appDataStore = createAppDataStore(db)
   if (!appDataStore.getState().initialized) throw new Error('Cannot create snapshot: relational database is missing')
-  const bookmarkStore = createBookmarkStore(db)
   const chunkStore = createChunkStore(db)
-  const value = withTransaction(db, () =>
-    Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))),
-  )
+  const value = withTransaction(db, () => encodeSnapshotRecord(captureSnapshot(appDataStore)), 'DEFERRED')
 
   // Do the CPU-heavy work before taking the writer lock so client writes only wait on row installation.
   const prepared = chunkStore.prepareValue(value)

@@ -1,4 +1,5 @@
 import express from 'express'
+import { requestGuard } from '../utils/requestGuard.js'
 
 import { addLogBatch, queryLogs, countLogs, clearLogs, deleteLog } from '../logs/logs.js'
 import {
@@ -24,14 +25,9 @@ import {
 
 const LOGS_POST_MAX_ENTRIES = 1000
 
-function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
+function installLogsRoutes(app, { authenticated, requireSyncClientId }) {
   const router = express.Router()
-  router.use(async (req, res, next) => {
-    if (await checkAuth(req, res)) next()
-  })
-  const syncClient = (req, res, next) => {
-    if (requireSyncClientId(req, res)) next()
-  }
+  const syncClient = requestGuard(requireSyncClientId)
   router.get('/system', (req, res) => {
     const parseCsv = v => (typeof v === 'string' && v.length ? v.split(',').filter(Boolean) : undefined)
     const filterArgs = {
@@ -159,7 +155,7 @@ function installLogsRoutes(app, { checkAuth, requireSyncClientId }) {
   router.delete('/usage/:jobId', syncClient, (req, res) => {
     res.send({ success: true, deleted: deleteUsage(req.params.jobId) })
   })
-  app.use('/api/logs', router)
+  app.use('/api/logs', authenticated, router)
 }
 
 export { installLogsRoutes }

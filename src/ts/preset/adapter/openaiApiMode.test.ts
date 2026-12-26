@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
-import { previewChatRequest } from './openaiCompatible'
-import { previewResponsesRequest } from './openaiResponses'
+import { prepareOpenAiBody } from './openaiCompatible'
+import { prepareResponsesBody } from './openaiResponses'
 import {
   applyOpenAiApiModeEndpoint,
   normalizeOpenAiResponsesBodyForMode,
@@ -75,8 +75,8 @@ describe('OpenAI API mode', () => {
 })
 
 describe.each([
-  { mode: 'completions', preview: previewChatRequest, messagesField: 'messages' },
-  { mode: 'responses', preview: previewResponsesRequest, messagesField: 'input' },
+  { mode: 'completions', preview: prepareOpenAiBody, messagesField: 'messages' },
+  { mode: 'responses', preview: prepareResponsesBody, messagesField: 'input' },
 ] as const)('OpenAI $mode prompt cache', ({ mode, preview, messagesField }) => {
   function cachePreset(modelId = 'gpt-6'): ModelPreset {
     const selected = preset(mode)

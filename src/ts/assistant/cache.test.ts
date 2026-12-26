@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { cacheReport } from './cache'
 import type { Context } from './types'
 
-vi.mock('../globalApi.svelte', () => ({
+vi.mock('../requestLogStore', () => ({
   getServerFetchLogs: async ({ chatId }) => ({
     content: [
       {

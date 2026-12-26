@@ -83,7 +83,6 @@ async function executeProviderAction(
           currentChat,
           useStreaming: true,
           forceStreaming: true,
-          noMultiGen: true,
           chatId,
           revenantWorkflowDependency: options.workflowDependency as RevenantWorkflowDependency,
           onRevenantJobCreated: lifecycle.onJobCreated,
@@ -136,7 +135,6 @@ async function executeProviderAction(
       currentChat,
       useStreaming,
       forceStreaming: useStreaming,
-      noMultiGen: true,
       revenantClientAction: {
         workflowId: workflow.workflowId,
         parentStepKey: stepKey,
@@ -150,7 +148,6 @@ async function executeProviderAction(
   )
   if (response.type === 'fail') return { success: false, result: `Error: ${response.result}` }
   if (response.type === 'streaming') return { success: true, result: await collectStreamingText(response.result) }
-  if (response.type === 'multiline') return { success: false, result: response.result }
   return { success: true, result: response.result }
 }
 

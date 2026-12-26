@@ -62,7 +62,7 @@ function applyMutationPatch(database, characterId, patch) {
     const character = database.characters?.find(item => item?.chaId === characterId)
     if (character) {
       for (const field of ['name', 'desc', 'firstMessage', 'backgroundHTML', 'replaceGlobalNote', 'globalLore']) {
-        if (Object.prototype.hasOwnProperty.call(patch.character, field)) {
+        if (Object.hasOwn(patch.character, field)) {
           character[field] = structuredClone(patch.character[field])
           changed = true
         }
@@ -71,7 +71,7 @@ function applyMutationPatch(database, characterId, patch) {
   }
   if (patch.database && typeof patch.database === 'object') {
     for (const field of ['personaPrompt', 'personas', 'globalChatVariables']) {
-      if (Object.prototype.hasOwnProperty.call(patch.database, field)) {
+      if (Object.hasOwn(patch.database, field)) {
         database[field] = structuredClone(patch.database[field])
         changed = true
       }

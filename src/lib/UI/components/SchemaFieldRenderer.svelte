@@ -52,13 +52,9 @@
     typeof userValues[fieldKey] === 'number' && Number.isFinite(userValues[fieldKey] as number),
   )
 
-  function readDisableableSlider(): number {
-    const value = userValues[fieldKey]
-    return typeof value === 'number' && Number.isFinite(value) ? value : sliderMin
-  }
-
-  function writeDisableableSlider(value: number) {
-    userValues[fieldKey] = value < sliderMin ? undefined : value
+  // Dragging a disableable slider one step below its minimum clears the value.
+  function writeSlider(value: number) {
+    userValues[fieldKey] = uiField.disableable && value < sliderMin ? undefined : value
   }
 
   function setSliderEnabled(enabled: boolean) {
@@ -131,19 +127,25 @@
   })
 </script>
 
+{#snippet labelText()}
+  {localizedLabel}
+  {#if schemaField.required}<span class="text-danger">*</span>{/if}
+{/snippet}
+
+{#snippet rowLabel()}
+  <div class="flex flex-col min-w-0">
+    <span class="text-sm text-maintext">{@render labelText()}</span>
+    {#if localizedDescription}
+      <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
+    {/if}
+  </div>
+{/snippet}
+
 {#if isAuthField && preset}
   <CredentialField {preset} {schemaField} {uiField} bind:userValues />
 {:else if uiField.widget === 'toggle'}
   <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-    <div class="flex flex-col min-w-0">
-      <span class="text-sm text-maintext">
-        {localizedLabel}
-        {#if schemaField.required}<span class="text-danger">*</span>{/if}
-      </span>
-      {#if localizedDescription}
-        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-      {/if}
-    </div>
+    {@render rowLabel()}
     <Switch
       checked={userValues[fieldKey] === true}
       ariaLabel={localizedLabel}
@@ -154,39 +156,19 @@
   </div>
 {:else if uiField.widget === 'slider' && uiField.layout === 'row'}
   <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-    <div class="flex flex-col min-w-0">
-      <span class="text-sm text-maintext">
-        {localizedLabel}
-        {#if schemaField.required}<span class="text-danger">*</span>{/if}
-      </span>
-      {#if localizedDescription}
-        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-      {/if}
-    </div>
+    {@render rowLabel()}
     <div class="flex shrink-0 items-center">
       {#if !uiField.disableable || sliderEnabled}
         <div class="w-(--risu-control-width)">
-          {#if uiField.disableable}
-            <Slider
-              bind:value={readDisableableSlider, writeDisableableSlider}
-              min={sliderMin - sliderStep}
-              max={schemaField.max ?? 100}
-              step={sliderStep}
-              fixed={uiField.fixed}
-              inputWidth="w-16"
-              placeholder={uiField.placeholder}
-            />
-          {:else}
-            <Slider
-              bind:value={userValues[fieldKey] as number}
-              min={sliderMin}
-              max={schemaField.max ?? 100}
-              step={sliderStep}
-              fixed={uiField.fixed}
-              inputWidth="w-16"
-              placeholder={uiField.placeholder}
-            />
-          {/if}
+          <Slider
+            bind:value={() => userValues[fieldKey] as number, writeSlider}
+            min={uiField.disableable ? sliderMin - sliderStep : sliderMin}
+            max={schemaField.max ?? 100}
+            step={sliderStep}
+            fixed={uiField.fixed}
+            inputWidth="w-16"
+            placeholder={uiField.placeholder}
+          />
         </div>
       {:else}
         <Switch checked={false} ariaLabel={localizedLabel} onCheckedChange={setSliderEnabled} />
@@ -196,8 +178,7 @@
 {:else if uiField.layout === 'row' && (uiField.widget === 'textarea' || uiField.widget === 'string-array')}
   <div class="py-3 border-t border-darkborderc">
     <span class="text-sm text-maintext">
-      {localizedLabel}
-      {#if schemaField.required}<span class="text-danger">*</span>{/if}
+      {@render labelText()}
     </span>
     {#if localizedDescription}
       <p class="text-xs text-subtext mt-0.5">{localizedDescription}</p>
@@ -226,15 +207,7 @@
   </div>
 {:else if uiField.layout === 'row' && compactRowWidgets.has(uiField.widget)}
   <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
-    <div class="flex flex-col min-w-0">
-      <span class="text-sm text-maintext">
-        {localizedLabel}
-        {#if schemaField.required}<span class="text-danger">*</span>{/if}
-      </span>
-      {#if localizedDescription}
-        <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
-      {/if}
-    </div>
+    {@render rowLabel()}
     <div class="w-(--risu-control-width) shrink-0">
       {#if uiField.widget === 'text'}
         <Input
@@ -297,8 +270,7 @@
   <div class="flex flex-col gap-1">
     <div class="flex items-center justify-between gap-2">
       <span class="text-sm text-maintext flex items-center gap-1">
-        {localizedLabel}
-        {#if schemaField.required}<span class="text-danger">*</span>{/if}
+        {@render labelText()}
       </span>
       {#if showReset}
         <button
@@ -345,13 +317,7 @@
         fixed={uiField.fixed}
         placeholder={uiField.placeholder}
       />
-    {:else if uiField.widget === 'select'}
-      <Select bind:value={userValues[fieldKey] as string}>
-        {#each (schemaField.enum ?? []).filter(Boolean) as opt}
-          <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>
-        {/each}
-      </Select>
-    {:else if uiField.widget === 'segmented'}
+    {:else if uiField.widget === 'select' || uiField.widget === 'segmented'}
       <Select bind:value={userValues[fieldKey] as string}>
         {#each (schemaField.enum ?? []).filter(Boolean) as opt}
           <SelectOption value={String(opt.value)}>{opt.label}</SelectOption>

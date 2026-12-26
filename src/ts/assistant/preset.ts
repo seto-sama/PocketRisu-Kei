@@ -71,7 +71,6 @@ export async function askPreset(
       ...presetTools(vision, localToolHandler),
       onToolStep: update,
       rememberToolUsage: false,
-      noMultiGen: true,
       useStreaming: false,
       blockPlugins: true,
     },
@@ -82,6 +81,5 @@ export async function askPreset(
   signal.throwIfAborted()
   if (result.type === 'fail') throw new Error(result.result)
   if (result.type === 'streaming') return collectStreamingText(result.result, update, signal)
-  if (result.type === 'multiline') return result.result.map(([, text]) => text).join('\n')
   return result.result
 }

@@ -54,7 +54,7 @@ import { readPngText } from './media/pngText'
 import { CharXImporter, CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from './process/modules'
-import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
+import { readAvatarImageOrDefault } from './avatarImage'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { normalizePresetTagFields } from './preset/tags'
 import { getImportType } from '../../shared/fileTypes.mjs'
@@ -457,19 +457,11 @@ export async function characterURLImport() {
   }
 }
 
-export async function exportChar(charaID: number): Promise<string> {
+export async function exportChar(charaID: number) {
   const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
-  if (!char.image) char.image = await saveAsset(await readDefaultAvatarImage())
-  const option = await alertCardExport()
-  if (option.type === '') {
-    const format = (['json', 'charx', 'charxJpeg'] as const).find(format => format === option.type2) ?? 'png'
-    await exportCharacterCard(char, format, { spec: 'v3' })
-  } else if (option.type === 'ccv2') {
-    await exportCharacterCard(char, 'png', { spec: 'v2' })
-  } else {
-    return option.type
-  }
-  return ''
+  const format = await alertCardExport()
+  if (format === 'ccv2') await exportCharacterCard(char, 'png', { spec: 'v2' })
+  else if (format) await exportCharacterCard(char, format, { spec: 'v3' })
 }
 
 async function importCharacterCardSpec(
@@ -1183,7 +1175,6 @@ export async function exportModule(module: RisuModule) {
   const moduleName = module.name
   const char = convertModuleToCharacter(module)
   if (!char.image) {
-    char.image = await saveAsset(await readDefaultAvatarImage())
     char.extentions ??= {}
     char.extentions['moduleNoneImage'] = true
   }

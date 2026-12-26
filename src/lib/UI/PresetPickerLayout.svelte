@@ -43,6 +43,15 @@
   import { focusAdjacentRow, isEventFromInteractiveChild } from 'src/lib/utils'
   import type { Database } from 'src/ts/storage/database.svelte'
   import { withPresetUndo } from 'src/ts/preset/undo'
+  import {
+    presetTagKeys,
+    removeTagFromItems,
+    toggleItemTag,
+    type PresetTagFields,
+    type TaggedPresetList,
+  } from 'src/ts/preset/tags'
+  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { DBState } from 'src/ts/stores.svelte'
 
   interface PresetFolder {
     id: string
@@ -55,8 +64,9 @@
   interface Props {
     title: string
     titleHelpKey?: keyof typeof language.help
-    folders: PresetFolder[]
-    itemFolderIds: (string | string[] | undefined)[]
+    collection?: TaggedPresetList
+    folders?: PresetFolder[]
+    itemFolderIds?: (string | string[] | undefined)[]
     itemDragDataKey: string
     selectedFolder?: string
     searchQuery?: string
@@ -64,12 +74,12 @@
     onOpenChange?: (open: boolean) => void
     onRequestClose?: () => void
     configure?: () => void
-    onFoldersChange: (folders: PresetFolder[]) => void
+    onFoldersChange?: (folders: PresetFolder[]) => void
     onMoveFolder?: (orderedIds: string[], draggedId: string) => void
-    onAssignItem: (index: number, folderId: string | undefined) => void
-    onDeleteFolder: (folderId: string) => void
+    onAssignItem?: (index: number, folderId: string | undefined) => void
+    onDeleteFolder?: (folderId: string) => void
     onFolderDragOver?: () => void
-    itemNames: string[]
+    itemNames?: string[]
     itemSearchTexts?: string[]
     searchPlaceholder?: string
     organizationKind?: 'folder' | 'tag'
@@ -79,8 +89,6 @@
     folderEditable?: boolean
     itemRenameable?: boolean
     allowItemDropOnReadOnlyFolders?: boolean
-    visibleItemIndexes?: number[]
-    emptyMessage?: string
     folderEmptyMessage?: string
     folderEmptySize?: ComponentProps<typeof EmptyState>['size']
     folderNamePrompt?: string
@@ -117,29 +125,28 @@
     onRequestClose,
     title: pickerTitle,
     titleHelpKey,
-    folders,
-    itemFolderIds,
+    collection,
+    folders = (collection && DBState.db[presetTagKeys[collection]]) ?? [],
+    itemFolderIds = collection ? DBState.db[collection].map(item => item.tagIds) : [],
     itemDragDataKey,
     selectedFolder = $bindable('all'),
     searchQuery = $bindable(''),
     configure,
-    onFoldersChange,
+    onFoldersChange = setTags,
     onMoveFolder,
-    onAssignItem,
-    onDeleteFolder,
+    onAssignItem = (index, tagId) => setTaggedItems(items => toggleItemTag(items, index, tagId)),
+    onDeleteFolder = tagId => setTaggedItems(items => removeTagFromItems(items, tagId)),
     onFolderDragOver = () => {},
-    itemNames,
+    itemNames = collection ? DBState.db[collection].map(item => item.name ?? '') : [],
     itemSearchTexts = itemNames,
     searchPlaceholder = language.presetSearch,
-    organizationKind = 'folder',
-    organizationUndoKeys = [],
+    organizationKind = collection ? 'tag' : 'folder',
+    organizationUndoKeys = collection ? [collection, presetTagKeys[collection]] : [],
     folderReadOnly = false,
     folderReorderable = !folderReadOnly,
     folderEditable = !folderReadOnly,
     itemRenameable = false,
     allowItemDropOnReadOnlyFolders = false,
-    visibleItemIndexes = $bindable([]),
-    emptyMessage = $bindable(''),
     folderEmptyMessage = organizationKind === 'tag' ? language.presetTagEmpty : language.presetFolderEmpty,
     folderEmptySize = 'default',
     folderNamePrompt = organizationKind === 'tag' ? language.presetTagNamePrompt : language.presetFolderNamePrompt,
@@ -172,6 +179,19 @@
     noneLabel = language.bindingNone,
     children,
   }: Props = $props()
+
+  function setTags(tags: PresetFolder[]) {
+    if (!collection) return
+    DBState.db[presetTagKeys[collection]] = tags
+    void requestImmediateSave()
+  }
+
+  function setTaggedItems(change: (items: PresetTagFields[]) => PresetTagFields[]) {
+    if (!collection) return
+    Object.assign(DBState.db, { [collection]: change(DBState.db[collection]) })
+    void requestImmediateSave()
+  }
+
   let draggingFolderId = $state<string | null>(null)
   let itemDropTarget = $state<string | null>(null)
   let itemDroppedOnFolder = false
@@ -194,7 +214,7 @@
   }
   const folderCounts = $derived.by(() => {
     const counts = new Map<string, number>([
-      ['all', itemFolderIds.length],
+      ['all', itemNames.length],
       ['uncategorized', 0],
     ])
     for (const value of itemFolderIds) {
@@ -206,13 +226,8 @@
     }
     return counts
   })
-  const autofocusIndex = $derived(
-    noneSelected ? -1 : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0],
-  )
-
-  // Update indexes before rendering so deleted items cannot leave stale rows.
-  $effect.pre(() => {
-    visibleItemIndexes = itemNames
+  const visibleItemIndexes = $derived(
+    itemNames
       .map((_, index) => index)
       .filter(index => {
         const folderId = itemFolderIds[index]
@@ -224,9 +239,11 @@
           (!normalizedSearchQuery ||
             (itemSearchTexts[index] ?? itemNames[index] ?? '').toLocaleLowerCase().includes(normalizedSearchQuery))
         )
-      })
-    emptyMessage = normalizedSearchQuery ? language.noSearchResults : folderEmptyMessage
-  })
+      }),
+  )
+  const autofocusIndex = $derived(
+    noneSelected ? -1 : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0],
+  )
 
   function folderCount(id: string) {
     return folderCounts.get(id) ?? 0
@@ -576,7 +593,7 @@
           />
         </div>
       </SettingLayout>
-      {#if itemContent && onSelectItem}
+      {#if itemContent}
         <SortableList
           className="relative grow min-h-0 overflow-y-auto flex flex-col gap-1 [&>*]:shrink-0"
           disabled={!onMoveItem && !allowFolderAssignmentDrag}
@@ -618,12 +635,12 @@
               data-selected={index === selectedItemIndex}
               data-risu-dialog-autofocus={index === autofocusIndex || undefined}
               class:cursor-grab={!!onMoveItem || allowFolderAssignmentDrag}
-              onclick={() => onSelectItem(index)}
+              onclick={() => onSelectItem?.(index)}
               onkeydown={e => {
                 if (isEventFromInteractiveChild(e)) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
-                  onSelectItem(index)
+                  onSelectItem?.(index)
                 }
               }}
             >
@@ -662,7 +679,7 @@
               <EmptyState
                 layout="overlay"
                 size={normalizedSearchQuery ? 'default' : folderEmptySize}
-                title={normalizedSearchQuery ? undefined : emptyMessage}
+                title={normalizedSearchQuery ? undefined : folderEmptyMessage}
                 description={normalizedSearchQuery ? undefined : ''}
               />
             {/if}

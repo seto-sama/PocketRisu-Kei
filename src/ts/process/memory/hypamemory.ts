@@ -13,8 +13,7 @@ import {
 import { getContextProvider } from './contextualEmbedding'
 import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
 
-import { DEFAULT_HYPA_MODEL, chunkEmbeddingInputs, openAIEmbeddingModels } from './embeddingModels'
-export { DEFAULT_HYPA_MODEL, type HypaModel } from './embeddingModels'
+import { chunkEmbeddingInputs, openAIEmbeddingModels } from './embeddingModels'
 
 export const hypaVectorCache = new Map<string, memoryVector>()
 export { hypaVectorCachePrefix }
@@ -102,7 +101,7 @@ export async function setPersistedHypaVector(cacheKey: string, value: memoryVect
 }
 
 export class HypaProcesser {
-  readonly model = getDatabase().hypaModel || DEFAULT_HYPA_MODEL
+  readonly model = getDatabase().hypaModel
   readonly contextual = getContextProvider(this.model)
   private vectors = new Map<string, VectorArray>()
 
@@ -138,7 +137,7 @@ export class HypaProcesser {
     } else if (Object.hasOwn(openAIEmbeddingModels, this.model)) {
       gf = await globalFetch('https://api.openai.com/v1/embeddings', {
         headers: {
-          Authorization: 'Bearer ' + db.supaMemoryKey?.trim(),
+          Authorization: 'Bearer ' + db.supaMemoryKey.trim(),
         },
         body: {
           input,

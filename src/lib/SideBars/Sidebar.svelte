@@ -240,10 +240,6 @@
     if (!isEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
   })
 
-  function pluginMenuForKey(key: string) {
-    return sidebarMenuPluginsByKey.get(key)
-  }
-
   function reorderSidebarMenu(orderedKeys: string[]) {
     const storedDirection = getSidebarMenuDisplayOrder(orderedKeys, !!DBState.db.hamburgerButtonBottom)
     DBState.db.sidebarMenuOrder = mergeVisibleSidebarMenuOrder(sidebarMenuOrder, storedDirection)
@@ -534,7 +530,7 @@
                         <SettingsIcon />
                       </BarIcon>
                     {:else}
-                      {const menu = $derived(pluginMenuForKey(menuKey))}
+                      {const menu = $derived(sidebarMenuPluginsByKey.get(menuKey))}
                       {#if menu}
                         <BarIcon
                           label={editLabel}

@@ -95,7 +95,7 @@ function insertByResultOrder(messages, resultMessages, resultIndex, message) {
 }
 
 function setResultField(target, source, key) {
-  if (Object.prototype.hasOwnProperty.call(source, key)) {
+  if (Object.hasOwn(source, key)) {
     target[key] = source[key]
   } else {
     delete target[key]

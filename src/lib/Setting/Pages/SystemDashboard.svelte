@@ -5,6 +5,7 @@
   import Button from '../../UI/components/Button.svelte'
   import Badge from '../../UI/components/Badge.svelte'
   import Alert from '../../UI/components/Alert.svelte'
+  import DiskUsageWarning from '../../UI/DiskUsageWarning.svelte'
   import Accordion from '../../UI/components/Accordion.svelte'
   import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
   import Switch from '../../UI/components/Switch.svelte'
@@ -319,12 +320,6 @@
   const diskFree = $derived(stats?.disk.free ?? null)
   const diskUsed = $derived(diskTotal != null && diskFree != null ? diskTotal - diskFree : null)
   const otherUsed = $derived(diskUsed != null ? Math.max(0, diskUsed - risuFootprint) : null)
-  const diskUsedPct = $derived(
-    diskTotal != null && diskUsed != null && diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null,
-  )
-  const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-    diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
-  )
   const barDenominator = $derived(showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint))
 
   const diskSegments = $derived(
@@ -420,17 +415,7 @@
       </span>
     </div>
 
-    {#if diskUsageLevel === 'crit' && diskUsedPct != null}
-      <Alert variant="destructive" className="mb-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
-    {:else if diskUsageLevel === 'warn' && diskUsedPct != null}
-      <Alert variant="warning" className="mb-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
-    {/if}
+    <DiskUsageWarning free={diskFree} total={diskTotal} className="mb-3" />
 
     <SegmentedBar segments={diskSegments} total={barDenominator} format={formatBytes} className="mb-3" />
 

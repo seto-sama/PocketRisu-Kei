@@ -52,10 +52,6 @@ export function getBlankPluginSource() {
 })();`
 }
 
-export async function createBlankPlugin(code = getBlankPluginSource()) {
-  return importPlugin(code)
-}
-
 const compareVersions = (v1: string, v2: string): 0 | 1 | -1 => {
   const v1parts = v1.split('.').map(Number)
   const v2parts = v2.split('.').map(Number)
@@ -143,7 +139,6 @@ export async function importPlugin(
     }
     const splitedJs = jsFile.split('\n')
     let name = ''
-    const showError = (msg: string) => alertError(msg)
     let displayName: string = undefined
     const arg: { [key: string]: 'int' | 'string' | string[] } = {}
     const realArg: { [key: string]: number | string } = {}
@@ -157,7 +152,7 @@ export async function importPlugin(
       if (line.startsWith('//@name')) {
         const provied = line.slice(7)
         if (provied === '') {
-          showError('plugin name must be longer than 0, did you put it correctly?')
+          alertError('plugin name must be longer than 0, did you put it correctly?')
           return false
         }
         name = provied.trim()
@@ -169,7 +164,7 @@ export async function importPlugin(
       if (line.startsWith('//@display-name')) {
         const provied = line.slice('//@display-name'.length + 1)
         if (provied === '') {
-          showError('plugin display name must be longer than 0, did you put it correctly?')
+          alertError('plugin display name must be longer than 0, did you put it correctly?')
           return false
         }
         displayName = provied.trim()
@@ -177,11 +172,11 @@ export async function importPlugin(
       if (line.startsWith('//@link')) {
         const link = line.split(' ')[1]
         if (!link || link === '') {
-          showError('plugin link is empty, did you put it correctly?')
+          alertError('plugin link is empty, did you put it correctly?')
           return false
         }
         if (!link.startsWith('https')) {
-          showError('plugin link must start with https, did you check it?')
+          alertError('plugin link must start with https, did you check it?')
           return false
         }
         const hoverText = line.split(' ').slice(2).join(' ').trim()
@@ -190,12 +185,12 @@ export async function importPlugin(
       if (line.startsWith('//@risu-arg') || line.startsWith('//@arg')) {
         const provied = line.trim().split(' ')
         if (provied.length < 3) {
-          showError('plugin argument is incorrect, did you put space in argument name?')
+          alertError('plugin argument is incorrect, did you put space in argument name?')
           return false
         }
         const provKey = provied[1]
         if (provied[2] !== 'int' && provied[2] !== 'string') {
-          showError(`plugin argument type is "${provied[2]}", which is an unknown type.`)
+          alertError(`plugin argument type is "${provied[2]}", which is an unknown type.`)
           return false
         }
         if (provied[2] === 'int') {
@@ -226,11 +221,11 @@ export async function importPlugin(
         try {
           const url = new URL(updateURL)
           if (url.protocol !== 'https:') {
-            showError('plugin update URL must start with https, did you put it correctly?')
+            alertError('plugin update URL must start with https, did you put it correctly?')
             return false
           }
         } catch {
-          showError('plugin update URL is not a valid URL, did you put it correctly?')
+          alertError('plugin update URL is not a valid URL, did you put it correctly?')
           return false
         }
       }
@@ -239,7 +234,7 @@ export async function importPlugin(
         const versionLocation = jsFile.indexOf('//@version')
         const numberOfBytesBefore = new TextEncoder().encode(jsFile.slice(0, versionLocation) + line).length
         if (numberOfBytesBefore > 500) {
-          showError(
+          alertError(
             'plugin version declaration must be within the first 512 Bytes of the file for proper parsing. move //@version line to the top of the file.',
           )
           return false
@@ -248,7 +243,7 @@ export async function importPlugin(
       if (line.startsWith('//@allowed-ipc')) {
         const provied = line.trim().split(' ')
         if (provied.length < 2) {
-          showError('plugin allowed IPC declaration is incorrect, did you put space after //@allowed-ipc?')
+          alertError('plugin allowed IPC declaration is incorrect, did you put space after //@allowed-ipc?')
           return false
         }
         const allowedIPCList = provied.slice(1)
@@ -256,26 +251,26 @@ export async function importPlugin(
       }
     }
     if (name.length === 0) {
-      showError('plugin name not found, did you put it correctly?')
+      alertError('plugin name not found, did you put it correctly?')
       return false
     }
     if (updateURL && versionOfPlugin.length === 0) {
-      showError('plugin version not found, did you put it correctly? It is required when update URL is provided.')
+      alertError('plugin version not found, did you put it correctly? It is required when update URL is provided.')
       return false
     }
     if (versionOfPlugin && compareVersions(versionOfPlugin, '0.0.1') === -1) {
-      showError('plugin version must be at least 0.0.1')
+      alertError('plugin version must be at least 0.0.1')
       return false
     }
     if (apiVersion !== supportedPluginApiVersion) {
-      showError(language.pluginApiUnsupported)
+      alertError(language.pluginApiUnsupported)
       return false
     }
     if (isTypescript) {
       try {
         jsFile = await pluginCodeTranspiler(jsFile)
       } catch (error) {
-        showError('Failed to transpile TypeScript code: ' + (error instanceof Error ? error.message : String(error)))
+        alertError('Failed to transpile TypeScript code: ' + (error instanceof Error ? error.message : String(error)))
         return false
       }
     }
@@ -297,7 +292,7 @@ export async function importPlugin(
     const oldPluginIndex = db.plugins.findIndex((p: RisuPlugin) => p.name === pluginData.name)
     const oldPlugin: RisuPlugin | undefined = oldPluginIndex !== -1 ? db.plugins[oldPluginIndex] : undefined
     if (originalPluginName && originalPluginName !== pluginData.name) {
-      showError(
+      alertError(
         `When updating plugin "${originalPluginName}", the plugin name cannot be changed to "${pluginData.name}". Please keep the original name to update.`,
       )
       return false

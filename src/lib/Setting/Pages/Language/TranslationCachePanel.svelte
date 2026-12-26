@@ -29,7 +29,7 @@
     notifyError,
     notifySuccess,
   } from 'src/ts/alert.svelte'
-  import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { copyText, notifyCopied } from 'src/ts/clipboard/keiClipboard.svelte'
   import {
     clearLLMCache,
     deleteLLMCache,
@@ -102,12 +102,7 @@
   }
 
   async function copyTranslationCacheEntry(entry: LLMCacheEntry) {
-    try {
-      await copyText(`${entry.key}\n\n---\n\n${entry.value}`)
-      notifySuccess(language.copied)
-    } catch (error) {
-      notifyError(error)
-    }
+    await notifyCopied(copyText(`${entry.key}\n\n---\n\n${entry.value}`))
   }
 
   async function deleteTranslationCacheEntry(entry: LLMCacheEntry) {
@@ -130,10 +125,6 @@
   function openEditTranslationCacheEntry(entry: LLMCacheEntry) {
     editingCacheKey = entry.key
     editingCacheValue = entry.value
-  }
-
-  function cancelEditTranslationCacheEntry() {
-    resetTranslationCacheEditState()
   }
 
   async function saveEditingTranslationCacheEntry() {
@@ -355,7 +346,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap gap-2">
                     {#if editingCacheKey === entry.key}
-                      <Button variant="outline" size="sm" onclick={cancelEditTranslationCacheEntry}>
+                      <Button variant="outline" size="sm" onclick={resetTranslationCacheEditState}>
                         <span>{language.cancel}</span>
                       </Button>
                       <Button variant="primary" size="sm" onclick={saveEditingTranslationCacheEntry}>

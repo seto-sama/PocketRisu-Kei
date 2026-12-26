@@ -11,39 +11,31 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { Collapsible } from 'bits-ui'
   import { CopyIcon, Trash2Icon, ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
-  import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
+  import { alertConfirm, alertConfirmMulti, notifyError, type AlertAction } from 'src/ts/alert.svelte'
   import {
-    clearFetchLogs,
     clearServerFetchLogs,
-    deleteFetchLog,
     deleteServerFetchLog,
     getServerFetchLogById,
     getServerFetchLogs,
     type FetchLog,
     type FetchLogSummary,
-  } from 'src/ts/globalApi.svelte'
+  } from 'src/ts/requestLogStore'
   import { language, getCurrentLocale } from 'src/lang'
-  import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { notifyCopied, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import { formatResponseBody } from 'src/ts/requestLogFormat'
+  import { LogPager } from './logPager.svelte'
+  import LoadMoreButton from './LoadMoreButton.svelte'
   import RequestLogDetail from 'src/lib/UI/RequestLogDetail.svelte'
   const LIST_LIMIT = 100
   let { revision = 0 }: { revision?: number } = $props()
   let requestExpanded = $state<Record<string, boolean>>({})
-  let serverRequestLogs = $state<FetchLogSummary[]>([])
-  let requestLogsTotal = $state(0)
+  const pager = new LogPager((log: FetchLogSummary) => log.id)
   let requestLogDetails = $state<Record<string, FetchLog>>({})
   let requestDetailLoading = $state<Record<string, boolean>>({})
   let requestDetailErrors = $state<Record<string, string>>({})
   let requestDetailRevision = 0
-  let requestLogsLoading = $state(false)
-  let requestLogsLoadingMore = $state(false)
-  let requestLogsHasMore = $state(false)
-  let requestLogsError = $state<string | null>(null)
   let requestSearch = $state('')
   const requestQuery = $derived(requestSearch.trim())
-  // Paging must keep the query its first page was fetched with.
-  let requestLoadedQuery = ''
-  let requestLoadGeneration = 0
   let filtersOpen = $state(false)
   let resultFilter = $state<'' | 'success' | 'failure'>('')
   let providerFilter = $state('')
@@ -54,7 +46,7 @@
     providerFilter = ''
     modelFilter = ''
   }
-  const requestLogs = $derived(serverRequestLogs)
+  const requestLogs = $derived(pager.entries)
   const uniqueSorted = (values: (string | undefined)[]) =>
     [...new Set(values.filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b))
   const availableProviders = $derived(uniqueSorted(requestLogs.map(log => log.provider)))
@@ -89,53 +81,13 @@
   }
 
   async function loadServerRequestLogs() {
-    const generation = ++requestLoadGeneration
-    const query = requestQuery
+    const search = requestQuery
     requestDetailRevision += 1
-    requestLogsLoading = true
-    requestLogsError = null
     requestExpanded = {}
     requestLogDetails = {}
     requestDetailLoading = {}
     requestDetailErrors = {}
-    try {
-      const page = await getServerFetchLogs({ limit: LIST_LIMIT, search: query })
-      if (generation !== requestLoadGeneration) return
-      requestLoadedQuery = query
-      serverRequestLogs = page.content
-      requestLogsTotal = page.total
-      requestLogsHasMore = page.content.length > 0 && page.content.length < page.total
-    } catch (err) {
-      if (generation !== requestLoadGeneration) return
-      requestLogsError = err instanceof Error ? err.message : String(err)
-    } finally {
-      if (generation === requestLoadGeneration) requestLogsLoading = false
-    }
-  }
-
-  async function loadMoreServerRequestLogs() {
-    if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
-    const generation = requestLoadGeneration
-    requestLogsLoadingMore = true
-    requestLogsError = null
-    try {
-      const page = await getServerFetchLogs({
-        limit: LIST_LIMIT,
-        beforeId: serverRequestLogs[serverRequestLogs.length - 1].id,
-        search: requestLoadedQuery,
-      })
-      if (generation !== requestLoadGeneration) return
-      const existing = new Set(serverRequestLogs.map(log => log.id))
-      const fresh = page.content.filter(log => !existing.has(log.id))
-      serverRequestLogs = [...serverRequestLogs, ...fresh]
-      requestLogsTotal = page.total
-      requestLogsHasMore = fresh.length > 0 && serverRequestLogs.length < page.total
-    } catch (err) {
-      if (generation !== requestLoadGeneration) return
-      requestLogsError = err instanceof Error ? err.message : String(err)
-    } finally {
-      requestLogsLoadingMore = false
-    }
+    await pager.load(beforeId => getServerFetchLogs({ limit: LIST_LIMIT, beforeId, search }))
   }
 
   async function loadRequestLogDetails(id: string) {
@@ -180,7 +132,6 @@
     if (!(await alertConfirm(confirmation))) return
     try {
       await clearServerFetchLogs(scope)
-      clearFetchLogs(scope)
       await loadServerRequestLogs()
     } catch (err) {
       notifyError(language.systemLogsFailedLoad, {
@@ -207,12 +158,7 @@
   }
 
   async function copyRequestLog(log: FetchLog) {
-    try {
-      await writeSystemClipboard(formatRequestLog(log))
-      notifySuccess(language.systemLogsCopied)
-    } catch (err) {
-      notifyError(String(err))
-    }
+    await notifyCopied(writeSystemClipboard(formatRequestLog(log)), language.systemLogsCopied)
   }
 
   async function deleteRequestLog(log: FetchLogSummary) {
@@ -220,10 +166,7 @@
     if (!ok) return
     try {
       await deleteServerFetchLog(log.id)
-      deleteFetchLog(log.id)
-      serverRequestLogs = serverRequestLogs.filter(entry => entry.id !== log.id)
-      requestLogsTotal = Math.max(0, requestLogsTotal - 1)
-      requestLogsHasMore = serverRequestLogs.length < requestLogsTotal
+      pager.remove(log.id)
       const { [log.id]: _, ...rest } = requestExpanded
       requestExpanded = rest
       const { [log.id]: _detail, ...remainingDetails } = requestLogDetails
@@ -298,12 +241,12 @@
 <SettingLayout
   variant="status"
   shownCount={displayedRequestLogs.length}
-  totalCount={requestLogsTotal}
-  loading={requestLogsLoading}
-  error={requestLogsError ? `${language.systemLogsFailedLoad}: ${requestLogsError}` : null}
+  totalCount={pager.total}
+  loading={pager.loading}
+  error={pager.error ? `${language.systemLogsFailedLoad}: ${pager.error}` : null}
 />
 
-{#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
+{#if !pager.loading && !pager.error && displayedRequestLogs.length === 0}
   <div
     class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30"
   >
@@ -398,10 +341,4 @@
   </DatedLogList>
 {/if}
 
-{#if requestLogsHasMore}
-  <div class="flex justify-center mt-3">
-    <Button variant="outline" size="sm" disabled={requestLogsLoadingMore} onclick={loadMoreServerRequestLogs}>
-      {requestLogsLoadingMore ? language.systemLogsLoading : language.systemLogsLoadMore}
-    </Button>
-  </div>
-{/if}
+<LoadMoreButton {pager} />

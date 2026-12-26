@@ -1,23 +1,11 @@
 import zlib from 'node:zlib'
+import { isInvalidPathSegment } from './pathSegment.js'
 import { RESERVED_KEYS, resolveUpstreamPluginStorage } from './upstreamPluginStorage.js'
 import { fillCharacterDefaults } from '../../shared/characterDefaults.mjs'
 
 const COLD_STORAGE_HEADER = '\uEF01COLDSTORAGE\uEF01'
 
 function createLegacyRestoreService({ kvGet, logger }) {
-  function isInvalidPathSegment(name) {
-    return (
-      !name ||
-      name.includes('\0') ||
-      name.includes('\\') ||
-      name.startsWith('/') ||
-      name.includes('../') ||
-      name.includes('/..') ||
-      name === '.' ||
-      name === '..'
-    )
-  }
-
   function normalizeColdStorageStorageKey(nameOrKey) {
     let key = String(nameOrKey || '')
     if (key.startsWith('coldstorage/')) key = key.slice('coldstorage/'.length)
@@ -122,7 +110,7 @@ function createLegacyRestoreService({ kvGet, logger }) {
       !storage ||
       typeof storage !== 'object' ||
       Array.isArray(storage) ||
-      !RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))
+      !RESERVED_KEYS.some(key => Object.hasOwn(storage, key))
     ) {
       return result
     }

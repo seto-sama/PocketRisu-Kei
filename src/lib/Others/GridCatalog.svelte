@@ -305,15 +305,7 @@
           {#each visibleCharacters as char (char.chaId)}
             {@render characterRow(char, true)}
           {:else}
-            <div
-              class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-            >
-              {#if search.trim()}
-                <EmptyState />
-              {:else}
-                <EmptyState title={language.trashEmpty} description="" />
-              {/if}
-            </div>
+            {@render emptyList(language.trashEmpty)}
           {/each}
         </div>
       {:else if viewMode === 'grid'}
@@ -331,15 +323,7 @@
             {/snippet}
           </HorizontalMasonry>
         {:else}
-          <div
-            class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-          >
-            {#if search.trim()}
-              <EmptyState />
-            {:else}
-              <EmptyState title={language.noCharacters} description="" />
-            {/if}
-          </div>
+          {@render emptyList(language.noCharacters)}
         {/if}
       {:else}
         <SortableList
@@ -421,21 +405,25 @@
               {@render characterRow(entry.character)}
             {/if}
           {:else}
-            <div
-              class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-            >
-              {#if search.trim()}
-                <EmptyState />
-              {:else}
-                <EmptyState title={language.noCharacters} description="" />
-              {/if}
-            </div>
+            {@render emptyList(language.noCharacters)}
           {/each}
         </SortableList>
       {/if}
     </div>
   </section>
 </div>
+
+{#snippet emptyList(title: string)}
+  <div
+    class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
+  >
+    {#if search.trim()}
+      <EmptyState />
+    {:else}
+      <EmptyState {title} description="" />
+    {/if}
+  </div>
+{/snippet}
 
 {#snippet characterRow(char: CatalogCharacter, trash = false)}
   <article

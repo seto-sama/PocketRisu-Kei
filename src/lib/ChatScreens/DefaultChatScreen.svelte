@@ -79,10 +79,8 @@
     subscribeRevenantWorkflowUpdates,
   } from 'src/ts/process/revenant/workflow'
   import { observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
-  import {
-    beginGenerationMessageProjection,
-    updateRevenantAuxiliaryRecoveryStatus,
-  } from 'src/ts/process/revenant/recovery'
+  import { observeRevenantWorkflowRequests } from 'src/ts/process/revenant/workflow/requestStatus'
+  import { beginGenerationMessageProjection } from 'src/ts/process/revenant/recovery'
   import Chats from './Chats.svelte'
   import PartialEditManager from './PartialEditManager.svelte'
   import Button from '../UI/components/Button.svelte'
@@ -483,7 +481,7 @@
               console.warn('[GenerationJob] Translation recovery list unavailable:', error)
               return []
             })
-          detachedTranslationJobs.forEach(job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
+          detachedTranslationJobs.forEach(job => observeRevenantWorkflowRequests(job.workflowId))
           const [recoveredTranslations, recoveredOther] = await Promise.all([
             detachedTranslationJobs.length > 0
               ? recoverAuxiliaryTranslationJobs(
@@ -492,7 +490,7 @@
                     characterId: char.chaId,
                     roomId: chat.id,
                   },
-                  job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id),
+                  job => observeRevenantWorkflowRequests(job.workflowId),
                 )
               : Promise.resolve(0),
             recoverRevenantGenerationsForChat(char, chat, {

@@ -1,6 +1,7 @@
 import { extractThinkTags } from '../thinkingTags.ts'
 import type { GeminiPart } from './googleGemini.ts'
 import type { AdapterChatMessage, AdapterToolCall } from './types.ts'
+import { parseToolArgs } from './wireInvariants.ts'
 
 type ToolSignature = Pick<AdapterToolCall, 'id' | 'name' | 'signature'>
 export interface ThoughtSignatureContext {
@@ -197,10 +198,7 @@ export function restoreThoughtSignatures(
   return out
 }
 
-export function restoreGeminiParts(
-  message: AdapterChatMessage,
-  parseToolArgs: (args: string) => unknown,
-): GeminiPart[] | undefined {
+export function restoreGeminiParts(message: AdapterChatMessage): GeminiPart[] | undefined {
   const saved = message.thoughtContext?.geminiParts
   if (!saved?.length) return
   const parts = structuredClone(saved)

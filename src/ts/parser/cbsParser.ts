@@ -1,7 +1,6 @@
 import { getDatabase, pocketKeiVer, type Chat, type character } from '../storage/database.svelte'
 import { DBState, selIdState, triggerRuntime } from '../stores.svelte'
 import { getChatVar, getChatVarOf, getGlobalChatVar, setChatVar, setChatVarOf } from './chatVar.svelte'
-import { calcString } from '../process/infunctions'
 import { calculateExpression } from '../process/calculate'
 import { createChatScopedCbs } from './cbsScoped'
 import { getPersonaPrompt, getUserName, pickHashRand } from '../util'
@@ -55,6 +54,8 @@ const browserMatcherDeps = (): Parameters<typeof registerCBSMatchers>[1] => ({
   isMobile: false,
   pocketKeiVer,
 })
+
+const calcString = (text: string) => calculateExpression(text, { chat: getChatVar, global: getGlobalChatVar })
 
 function initMatcher() {
   if (!matcherMap.size) registerCBSMatchers(matcherMap, browserMatcherDeps())

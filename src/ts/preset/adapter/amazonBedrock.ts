@@ -1,5 +1,5 @@
 import { isRecord } from '../../util/isRecord.ts'
-import { collectSystemAndChat } from './wireInvariants.ts'
+import { collectSystemAndChat, parseToolArgs } from './wireInvariants.ts'
 import { AwsV4Signer } from 'aws4fetch'
 import type { ModelPreset } from '../types.ts'
 import { BEDROCK_CUSTOM_PATH_REGION, buildBedrockConverseEndpointUrl } from './bedrockEndpoint.ts'
@@ -95,19 +95,11 @@ export async function* decodeAmazonBedrockStream(
   }
 }
 
-export function previewAmazonBedrockChatRequest(
+export async function prepareAmazonBedrockBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareAmazonBedrockBody(preset, options, credential, false)
-}
-
-async function prepareAmazonBedrockBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<AdapterPreparedRequest> {
   const prepared = await prepareAdapterRequest({
     preset,
@@ -278,7 +270,7 @@ function toBedrockContent(message: AdapterChatMessage): BedrockContentBlock[] {
       toolUse: {
         toolUseId: call.id,
         name: call.name,
-        input: parseToolArguments(call.arguments),
+        input: parseToolArgs(call.arguments),
       },
     })
   }
@@ -307,14 +299,6 @@ function toBedrockTool(tool: AdapterToolDef): Record<string, unknown> {
       ...(tool.description ? { description: tool.description } : {}),
       inputSchema: { json: tool.parameters },
     },
-  }
-}
-
-function parseToolArguments(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return {}
   }
 }
 

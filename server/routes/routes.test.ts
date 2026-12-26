@@ -2,7 +2,7 @@ import { hash } from 'node:crypto'
 import { ZipReader, Uint8ArrayReader } from '../utils/zip.js'
 import { Uint8ArrayWriter } from '@zip.js/zip.js/lib/zip-core-custom.js'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
@@ -20,8 +20,6 @@ import {
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
 import { decodeBackup } from '../testSupport/compat/decode'
-import { openDatabase } from '../sqlite.js'
-import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave } from '../utils/risuSave.js'
 import { workingSaveDirArgs } from '../childScripts'
 
@@ -935,7 +933,7 @@ describe('server route composition', () => {
     expect((await patchChat(await readChat(), initial)).status).toBe(200)
   })
 
-  it('checkpoints and prepares a compressed snapshot with progress', async () => {
+  it('prepares a compressed snapshot with progress', async () => {
     await writeInlay('backup-size-test')
     const before = await readEntityDatabase()
     const globalNote = 'Latest committed value for export'
@@ -956,13 +954,6 @@ describe('server route composition', () => {
     expect(events.at(-2)).toMatchObject({ type: 'progress', stage: 'ready' })
     expect(events.at(-1).type).toBe('done')
     const url = events.at(-1).url
-    const copyPath = join(directory, 'checkpointed.db')
-    copyFileSync(join(directory, 'save/risuai.db'), copyPath)
-    {
-      using checkpointed = openDatabase(copyPath)
-      const store = createAppDataStore(checkpointed)
-      expect(store.getRootValue('globalNote')).toBe(globalNote)
-    }
     const current = await readEntityDatabase()
     const updated = await patchEntitySnapshot(current, { ...current, globalNote: 'Changed after preparation' })
     expect(updated.status).toBe(200)
@@ -1056,6 +1047,14 @@ describe('server route composition', () => {
     const password = 'route-test-password'
     const json = { ...headers, 'content-type': 'application/json' }
     const database = await readEntityDatabase()
+    const bookmark = (method: string, name?: string) =>
+      fetch(base + '/api/bookmarks', {
+        method,
+        headers: json,
+        body: JSON.stringify({ characterId, chatId, messageId: 'tail-three', name }),
+      })
+    expect((await (await bookmark('PUT')).json()).entries).toMatchObject([{ preview: 'three', messageIndex: 2 }])
+    expect((await (await bookmark('PATCH', 'Pinned')).json()).entries).toMatchObject([{ name: 'Pinned' }])
     const hiddenOrder = {
       ...database,
       characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }],
@@ -1109,6 +1108,8 @@ describe('server route composition', () => {
     ).toBe(200)
     expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
     expect(await visibleCharacters()).toEqual([])
+    expect((await (await fetch(base + '/api/bookmarks', { headers })).json()).entries).toEqual([])
+    expect((await bookmark('DELETE')).status).toBe(404)
     expect((await project('hypaSummaries')).status).toBe(404)
     expect((await exportRows()).status).toBe(404)
     expect(await (await searchBodies('three')).json()).toEqual({ hits: [], more: false })
@@ -1118,6 +1119,7 @@ describe('server route composition', () => {
     expect((await disableGuard('wrong')).status).toBe(401)
     expect((await disableGuard(password)).status).toBe(200)
     expect(await visibleCharacters()).toEqual([characterId])
+    expect((await (await bookmark('DELETE')).json()).entries).toEqual([])
     expect(await listInlays()).toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('success')
     expect(await listPrivateDrive()).toBe(200)

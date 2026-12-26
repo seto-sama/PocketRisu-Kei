@@ -19,8 +19,7 @@
   import PresetPickerActions from '../UI/PresetPickerActions.svelte'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
   import AvatarFallback from '../UI/AvatarFallback.svelte'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
-  import { clonePresetWithNewId, duplicatePresetItem } from 'src/ts/preset/collection'
+  import { duplicateIndexedPreset } from 'src/ts/preset/indexedPresets'
 
   interface Props {
     open?: boolean
@@ -35,9 +34,6 @@
   }
   let selectedFolder = $state('all')
   let searchQuery = $state('')
-  let visibleItemIndexes = $state<number[]>([])
-  let emptyMessage = $state('')
-  const tags = $derived(DBState.db.personaTags ?? [])
   const selectedPersonaIndex = $derived.by(() => {
     if (!onSelect) return DBState.db.selectedPersona
     const persona = getChatBoundPersona(DBState.db, getCurrentChat())
@@ -50,23 +46,11 @@
     close()
   }
 
-  function assignPersonaToTag(index: number, tagId: string | undefined) {
-    if (!DBState.db.personas[index]) return
-    DBState.db.personas = toggleItemTag(DBState.db.personas, index, tagId)
-    void requestImmediateSave()
-  }
-
   function duplicatePersona(index: number) {
     saveUserPersona()
-    const result = duplicatePresetItem(DBState.db.personas, index, source => {
-      const copy = clonePresetWithNewId(source)
-      copy.name = `${source.name} ${language.copy}`
-      return copy
-    })
-    if (!result.changed) return
-    DBState.db.personas = result.items
-    changeUserPersona(result.selectedIndex, 'noSave')
-    onSelect?.(result.selectedIndex)
+    if (!duplicateIndexedPreset(DBState.db, 'personas', index, language.copy)) return
+    changeUserPersona(DBState.db.selectedPersona, 'noSave')
+    onSelect?.(DBState.db.selectedPersona)
     void requestImmediateSave()
   }
 
@@ -93,18 +77,12 @@
 
 <PresetPickerLayout
   title={language.persona}
-  folders={tags}
-  itemFolderIds={DBState.db.personas.map(persona => persona.tagIds)}
-  organizationKind="tag"
-  organizationUndoKeys={['personas', 'personaTags']}
-  itemNames={DBState.db.personas.map(persona => persona.name ?? '')}
+  collection="personas"
   itemSearchTexts={DBState.db.personas.map(persona => `${persona.name ?? ''}\n${persona.note ?? ''}`)}
   searchPlaceholder={language.personaSearch}
   itemDragDataKey="personaIndex"
   bind:selectedFolder
   bind:searchQuery
-  bind:visibleItemIndexes
-  bind:emptyMessage
   selectedItemIndex={selectedPersonaIndex}
   onSelectNone={onSelect ? () => selectPersona(-1) : undefined}
   noneSelected={selectedPersonaIndex < 0}
@@ -116,15 +94,6 @@
   itemDeleteLabel={language.personaDeleteAction}
   bind:open
   {onOpenChange}
-  onFoldersChange={next => {
-    DBState.db.personaTags = next
-    void requestImmediateSave()
-  }}
-  onAssignItem={assignPersonaToTag}
-  onDeleteFolder={tagId => {
-    DBState.db.personas = removeTagFromItems(DBState.db.personas, tagId)
-    void requestImmediateSave()
-  }}
   configure={!uiState.settingsOpen
     ? () => {
         close()

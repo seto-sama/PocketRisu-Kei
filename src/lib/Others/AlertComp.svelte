@@ -13,7 +13,7 @@
   import SelectOption from '../UI/components/SelectOption.svelte'
   import { language } from 'src/lang'
   import Switch from '../UI/components/Switch.svelte'
-  import { getActiveBotPreset, pocketKeiVer } from 'src/ts/storage/database.svelte'
+  import { pocketKeiVer } from 'src/ts/storage/database.svelte'
   import TogglePresetList from '../UI/TogglePresetList.svelte'
   import { alertClear, alertState, notifyError, setAlert } from 'src/ts/alert.svelte'
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
@@ -43,24 +43,14 @@
     return lines.join('\n')
   })
   let input = $state('')
-  let cardExportType = $state('realm')
-  let cardExportType2 = $state('')
+  let cardExportSpec = $state('v3')
+  let cardExportFormat = $state('png')
   let copiedKey: string | null = $state(null)
   let suppressInputFocusRestore = false
 
   function submitAlertInput(restoreFocus = true) {
     suppressInputFocusRestore = !restoreFocus
     setAlert({ type: 'none', msg: input })
-  }
-
-  function cancelCardExport() {
-    setAlert({
-      type: 'none',
-      msg: JSON.stringify({
-        type: 'cancel',
-        type2: cardExportType2,
-      }),
-    })
   }
 
   async function copyToClipboard(text: string, key: string) {
@@ -86,8 +76,8 @@
       input = alertState.current.defaultValue ?? ''
     }
     if (alertState.current.type !== 'cardexport') {
-      cardExportType = ''
-      cardExportType2 = ''
+      cardExportSpec = 'v3'
+      cardExportFormat = 'png'
     }
   })
   $effect(() => {
@@ -143,7 +133,7 @@
 />
 
 {#snippet exportTypeOption(value: string, label: string)}
-  {const selected = $derived((cardExportType || 'native') === value)}
+  {const selected = $derived(cardExportSpec === value)}
   <RadioGroup.Item {value}>
     {#snippet child({ props })}
       <Button
@@ -157,59 +147,35 @@
   </RadioGroup.Item>
 {/snippet}
 
-<Dialog
-  open={alertState.current.type === 'cardexport'}
-  size="lg"
-  onRequestClose={cancelCardExport}
-  bodyClass="flex flex-col"
->
+<Dialog open={alertState.current.type === 'cardexport'} size="lg" onRequestClose={alertClear} bodyClass="flex flex-col">
   {#snippet title()}
     {language.shareExport}
   {/snippet}
   <span class="text-maintext">{language.type}</span>
-  {#if cardExportType === ''}
-    {#if alertState.current.submsg === 'preset'}
-      {const activePromptPreset = $derived(getActiveBotPreset())}
-      {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
-        <span class="text-danger text-sm">
-          Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.
-        </span>
-      {/if}
-    {:else if alertState.current.submsg !== 'module' && cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
-      <span class="text-danger text-sm">{language.notCharxWarn}</span>
-    {/if}
-  {:else if cardExportType === 'json'}
-    <span class="text-subtext text-sm">{language.jsonDesc}</span>
-  {:else if cardExportType === 'ccv2'}
+  {#if cardExportSpec === 'ccv2'}
     <span class="text-danger text-sm">{language.v2Warning}</span>
+  {:else if !cardExportFormat.startsWith('charx') && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
+    <span class="text-danger text-sm">{language.notCharxWarn}</span>
   {/if}
-  <!-- '' is the native format; radio items need a non-empty value. -->
   <RadioGroup.Root
-    value={cardExportType || 'native'}
-    onValueChange={type => {
-      cardExportType = type === 'native' ? '' : type
-      if (cardExportType === '' && alertState.current.submsg === '') cardExportType2 = 'charxJpeg'
+    bind:value={cardExportSpec}
+    onValueChange={spec => {
+      if (spec === 'v3') cardExportFormat = 'charxJpeg'
     }}
     orientation="horizontal"
     aria-label={language.type}
     class="mt-2 flex flex-wrap items-center gap-2"
   >
-    {#if alertState.current.submsg === 'preset'}
-      {@render exportTypeOption('native', 'Risupreset')}
-    {:else if alertState.current.submsg === 'module'}
-      {@render exportTypeOption('native', 'RisuM')}
-    {:else}
-      {@render exportTypeOption('native', 'Character Card V3')}
-      {@render exportTypeOption('ccv2', 'Character Card V2')}
-    {/if}
+    {@render exportTypeOption('v3', 'Character Card V3')}
+    {@render exportTypeOption('ccv2', 'Character Card V2')}
   </RadioGroup.Root>
-  {#if alertState.current.submsg === '' && cardExportType === ''}
+  {#if cardExportSpec === 'v3'}
     <span class="text-maintext mt-4">{language.format}</span>
     <span class="text-subtext text-sm">{language.help.ccv3Format}</span>
-    <Select bind:value={cardExportType2} className="mt-2">
+    <Select bind:value={cardExportFormat} className="mt-2">
       <SelectOption value="charx">CHARX</SelectOption>
       <SelectOption value="charxJpeg">CHARX-JPEG</SelectOption>
-      <SelectOption value="">PNG</SelectOption>
+      <SelectOption value="png">PNG</SelectOption>
       <SelectOption value="json">JSON</SelectOption>
     </Select>
     <div class="mt-4 flex items-center justify-between gap-4">
@@ -222,15 +188,7 @@
   {/if}
   <Button
     className="mt-4"
-    onclick={() => {
-      setAlert({
-        type: 'none',
-        msg: JSON.stringify({
-          type: cardExportType,
-          type2: cardExportType2,
-        }),
-      })
-    }}
+    onclick={() => setAlert({ type: 'none', msg: cardExportSpec === 'v3' ? cardExportFormat : cardExportSpec })}
   >
     {language.export}
   </Button>

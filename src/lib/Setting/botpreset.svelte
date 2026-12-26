@@ -13,12 +13,10 @@
   import PresetPickerLayout from '../UI/PresetPickerLayout.svelte'
   import PresetPickerActions from '../UI/PresetPickerActions.svelte'
   import IconButton from '../UI/components/IconButton.svelte'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
   import { createEntityId } from 'src/ts/id'
   let selectedFolder = $state<string>('all')
-  const tags = $derived(DBState.db.promptPresetTags ?? [])
   const selectedPresetId = $derived(
     overlayState.presetSelectCallback
       ? (getChatBoundPromptPreset(DBState.db, getCurrentChat())?.id ?? '')
@@ -28,9 +26,6 @@
     selectedPresetId ? DBState.db.botPresets.findIndex(preset => preset.id === selectedPresetId) : -1,
   )
 
-  function assignPresetToTag(index: number, tagId: string | undefined) {
-    DBState.db.botPresets = toggleItemTag(DBState.db.botPresets, index, tagId)
-  }
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {
@@ -136,11 +131,7 @@
 
 <PresetPickerLayout
   title={language.promptPresets}
-  folders={tags}
-  itemFolderIds={DBState.db.botPresets.map(preset => preset.tagIds)}
-  organizationKind="tag"
-  organizationUndoKeys={['botPresets', 'promptPresetTags']}
-  itemNames={DBState.db.botPresets.map(preset => preset.name ?? '')}
+  collection="botPresets"
   bind:selectedFolder
   itemDragDataKey="presetIndex"
   bind:open
@@ -150,13 +141,6 @@
         openSettings(SettingsRoute.PromptPreset)
       }
     : undefined}
-  onFoldersChange={next => {
-    DBState.db.promptPresetTags = next
-  }}
-  onAssignItem={assignPresetToTag}
-  onDeleteFolder={tagId => {
-    DBState.db.botPresets = removeTagFromItems(DBState.db.botPresets, tagId)
-  }}
   selectedItemIndex={compareMode ? (firstPresetIndex ?? -1) : selectedPresetIndex}
   onSelectNone={overlayState.presetSelectCallback ? () => selectPreset(-1) : undefined}
   noneSelected={selectedPresetIndex < 0}

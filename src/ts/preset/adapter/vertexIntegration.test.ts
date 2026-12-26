@@ -3,7 +3,7 @@ import { buildModelsDevRegistry } from '../registry/modelsDev'
 import { resolveSnapshot } from '../registry/snapshot'
 import { resolveModelPresetCredential } from '../runtime/credential'
 import type { ModelPreset } from '../types'
-import { previewGoogleChatRequest } from './googleGemini'
+import { prepareGeminiBody } from './googleGemini'
 import { createServiceAccountTokenCache } from './googleServiceAccount/cache'
 import type { ExchangeServiceAccountInput } from './googleServiceAccount/token'
 import { prepareAdapterRequest } from './resolveCredential'
@@ -117,7 +117,7 @@ describe('Vertex Gemini models.dev recipe integration', () => {
       // Automatic profiles omit modelId, so stray values cannot redirect the fixed model.
       modelId: 'gemini-2.5-flash',
     })
-    const prepared = await previewGoogleChatRequest(
+    const prepared = await prepareGeminiBody(
       preset,
       { messages: [{ role: 'user', content: 'Synthetic prompt' }] },
       resolveModelPresetCredential(preset),

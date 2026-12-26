@@ -22,24 +22,22 @@ function recordProviderContext({ responseId, jobId, adapterKind, model, context,
   adapterKind = requireLabel(adapterKind, 'adapterKind')
   model = requireLabel(model, 'model')
   const timestamp = Number.isFinite(createdAt) ? Math.round(createdAt) : Date.now()
-  withTransaction(
-    db,
-    () => {
-      const existing = sql.get`
+  withTransaction(db, () => {
+    const existing = sql.get`
             SELECT adapter_kind AS adapterKind, model, turns_json AS turnsJson
             FROM thought_signatures WHERE response_id = ${responseId}
         `
-      const turns =
-        existing?.adapterKind === adapterKind && existing.model === model ? JSON.parse(existing.turnsJson) : []
-      const nextTurn = { jobId, createdAt: timestamp, context }
-      const sameJobIndex = turns.findIndex(turn => turn.jobId === jobId)
-      if (sameJobIndex >= 0) turns[sameJobIndex] = nextTurn
-      else turns.push(nextTurn)
-      turns.sort(
-        (left, right) =>
-          left.createdAt - right.createdAt || (left.jobId < right.jobId ? -1 : left.jobId > right.jobId ? 1 : 0),
-      )
-      sql.run`
+    const turns =
+      existing?.adapterKind === adapterKind && existing.model === model ? JSON.parse(existing.turnsJson) : []
+    const nextTurn = { jobId, createdAt: timestamp, context }
+    const sameJobIndex = turns.findIndex(turn => turn.jobId === jobId)
+    if (sameJobIndex >= 0) turns[sameJobIndex] = nextTurn
+    else turns.push(nextTurn)
+    turns.sort(
+      (left, right) =>
+        left.createdAt - right.createdAt || (left.jobId < right.jobId ? -1 : left.jobId > right.jobId ? 1 : 0),
+    )
+    sql.run`
             INSERT INTO thought_signatures (response_id, adapter_kind, model, created_at, turns_json)
             VALUES (${responseId}, ${adapterKind}, ${model}, ${timestamp}, ${JSON.stringify(turns)})
             ON CONFLICT(response_id) DO UPDATE SET
@@ -48,15 +46,13 @@ function recordProviderContext({ responseId, jobId, adapterKind, model, context,
                 created_at = MIN(thought_signatures.created_at, excluded.created_at),
                 turns_json = excluded.turns_json
         `
-      sql.run`
+    sql.run`
             DELETE FROM thought_signatures WHERE response_id NOT IN (
                 SELECT response_id FROM thought_signatures
                 ORDER BY created_at DESC, rowid DESC LIMIT ${PROVIDER_CONTEXT_LIMIT}
             )
         `
-    },
-    'IMMEDIATE',
-  )
+  })
 }
 
 function queryProviderContexts(responseIds, adapterKind, model) {

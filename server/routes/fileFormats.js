@@ -12,13 +12,10 @@ function sendFileFormatError(res, error) {
   })
 }
 
-function installFileFormatRoutes(app, { checkAuth }) {
-  const authenticate = async (req, res, next) => {
-    if (await checkAuth(req, res)) next()
-  }
+function installFileFormatRoutes(app, { authenticated }) {
   app.post(
     '/api/file-formats/:format/encode',
-    authenticate,
+    authenticated,
     binaryBodyParser(FILE_FORMAT_BODY_LIMIT),
     async (req, res) => {
       if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a MessagePack body' })
@@ -38,7 +35,7 @@ function installFileFormatRoutes(app, { checkAuth }) {
   )
   app.post(
     '/api/file-formats/:format/decode',
-    authenticate,
+    authenticated,
     binaryBodyParser(FILE_FORMAT_BODY_LIMIT),
     async (req, res) => {
       if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Request requires a native file body' })

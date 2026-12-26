@@ -2,7 +2,6 @@ import { isRecord } from '../../util/isRecord.ts'
 import type { ModelPreset } from '../types.ts'
 import { ModelPresetAdapterError, normalizeFetchError, normalizeProviderStreamError } from './error.ts'
 import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
-import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
   AdapterChatMessage,
@@ -18,12 +17,8 @@ import type {
   AdapterUsage,
 } from './types.ts'
 import { resolveWireModelId } from './wireInvariants.ts'
-import {
-  applyOpenAiApiModeEndpoint,
-  normalizeOpenAiResponsesBodyForMode,
-  supportsOpenAiPromptCacheControls,
-} from './openaiApiMode.ts'
-import { applyBedrockAuthentication, resolveBedrockRegion } from './amazonBedrock.ts'
+import { normalizeOpenAiResponsesBodyForMode } from './openaiApiMode.ts'
+import { authenticateOpenAiRequest, prepareOpenAiRequest, toDataUrl } from './openaiRequest.ts'
 
 type WireInputItem = Record<string, unknown>
 type OpenAiImageDetail = 'auto' | 'low' | 'high'
@@ -71,33 +66,14 @@ export async function* decodeResponsesStream(
   }
 }
 
-export function previewResponsesRequest(
+export async function prepareResponsesBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareResponsesBody(preset, options, credential, false)
-}
-
-async function prepareResponsesBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<AdapterPreparedRequest> {
   const modelId = resolveWireModelId(preset, { vendorName: 'OpenAI Responses' })
-  const supportsPromptCacheBreakpoints = supportsOpenAiPromptCacheControls(modelId)
-  const prepared = await prepareAdapterRequest({
-    preset,
-    credential,
-    tokenCache: options.tokenCache,
-    abortSignal: options.abortSignal,
-    generatedBodyDefaults:
-      supportsPromptCacheBreakpoints && options.promptCacheKey
-        ? { prompt_cache_key: options.promptCacheKey }
-        : undefined,
-  })
-  applyOpenAiApiModeEndpoint(preset, prepared)
+  const { prepared, supportsPromptCacheBreakpoints } = await prepareOpenAiRequest(preset, options, credential, modelId)
   normalizeOpenAiResponsesBodyForMode(preset, prepared.body)
   const imageDetail = resolveImageDetail(preset)
   prepared.body.model = modelId
@@ -105,7 +81,6 @@ async function prepareResponsesBody(
     toInputItems(message, supportsPromptCacheBreakpoints, imageDetail),
   )
   prepared.body.stream = stream
-  if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
   if (options.structuredOutput) {
     const text = isRecord(prepared.body.text) ? { ...prepared.body.text } : {}
     text.format = {
@@ -121,21 +96,12 @@ async function prepareResponsesBody(
     if (Object.keys(text).length > 0) prepared.body.text = text
     else delete prepared.body.text
   }
-  if (options.tools?.length) {
-    prepared.body.tools = options.tools.map(toWireTool)
-  } else {
-    delete prepared.body.tools
-    delete prepared.body.tool_choice
-    delete prepared.body.parallel_tool_calls
-  }
+  if (options.tools?.length) prepared.body.tools = options.tools.map(toWireTool)
   // These belong to Chat Completions and are invalid on /v1/responses.
   delete prepared.body.messages
   delete prepared.body.max_completion_tokens
   delete prepared.body.response_format
-  if (preset.profileSnapshot.endpoint.kind === 'amazon-bedrock-mantle') {
-    return applyBedrockAuthentication(prepared, credential, resolveBedrockRegion(preset))
-  }
-  return prepared
+  return authenticateOpenAiRequest(preset, prepared, credential)
 }
 
 function toWireTool(tool: AdapterToolDef): WireInputItem {
@@ -208,10 +174,6 @@ function resolveImageDetail(preset: ModelPreset): OpenAiImageDetail {
   if (preset.profileSnapshot.profileId !== 'openai-responses:official') return 'auto'
   const value = preset.gptVisionQuality
   return value === 'low' || value === 'high' ? value : 'auto'
-}
-
-function toDataUrl(image: AdapterImagePart): string {
-  return `data:${image.mime ?? 'image/png'};base64,${image.base64}`
 }
 
 function parseResponsesResponse(raw: unknown): AdapterChatResponse {

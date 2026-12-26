@@ -1,7 +1,8 @@
 <script lang="ts">
   import { alertConfirm, notifyError } from '../../ts/alert.svelte'
   import { language } from '../../lang'
-  import { changeToThemePreset, saveCurrentThemePreset, themePresetTemplate } from '../../ts/storage/database.svelte'
+  import { changeToThemePreset, themePresetTemplate } from '../../ts/storage/database.svelte'
+  import { saveThemePreset } from '../../ts/storage/themePresets'
   import { exportPreset, importPresets } from '../../ts/preset/transfer'
   import { DBState } from 'src/ts/stores.svelte'
   import InlineEditableName from '../UI/components/InlineEditableName.svelte'
@@ -10,17 +11,10 @@
   import { updateColorScheme, updateTextThemeAndCSS } from 'src/ts/gui/colorscheme'
   import { updateAnimationDurationMultiplier } from 'src/ts/gui/animation'
   import { updateGuisize } from 'src/ts/gui/guisize'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
-  import {
-    appendPresetItem,
-    clonePresetWithNewId,
-    duplicatePresetItem,
-    movePresetItem,
-    removePresetItem,
-  } from 'src/ts/preset/collection'
+  import { appendPresetItem, clonePresetWithNewId, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
+  import { commitIndexedPresets, duplicateIndexedPreset } from 'src/ts/preset/indexedPresets'
   import { withPresetUndo } from 'src/ts/preset/undo'
   let selectedFolder = $state('all')
-  const tags = $derived(DBState.db.themePresetTags ?? [])
   let { open = $bindable(true) }: { open?: boolean } = $props()
 
   function close() {
@@ -28,14 +22,8 @@
   }
 
   function movePreset(fromIndex: number, toIndex: number) {
-    const result = movePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, fromIndex, toIndex)
-    if (!result.changed) return
-    DBState.db.themePresets = result.items
-    DBState.db.themePresetsId = result.selectedIndex
-  }
-
-  function assignPresetToTag(index: number, tagId: string | undefined) {
-    DBState.db.themePresets = toggleItemTag(DBState.db.themePresets, index, tagId)
+    const { themePresets, themePresetsId } = DBState.db
+    commitIndexedPresets(DBState.db, 'themePresets', movePresetItem(themePresets, themePresetsId, fromIndex, toIndex))
   }
 
   function activatePreset(index: number, saveCurrent = true) {
@@ -59,8 +47,8 @@
       return
     }
     if (!(await alertConfirm(language.deleteConfirm(preset.name)))) return
-    saveCurrentThemePreset()
-    const result = removePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, index)
+    saveThemePreset(DBState.db)
+    const result = removePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, preset.id)
     if (!result.changed) return
     withPresetUndo(['themePresets'], () => {
       DBState.db.themePresets = result.items
@@ -69,36 +57,20 @@
   }
 
   function duplicatePreset(index: number) {
-    saveCurrentThemePreset()
-    const result = duplicatePresetItem(DBState.db.themePresets, index, source => {
-      const copy = clonePresetWithNewId(source)
-      copy.name += ` ${language.copy}`
-      return copy
-    })
-    if (!result.changed) return
-    DBState.db.themePresets = result.items
-    activatePreset(result.selectedIndex, false)
+    saveThemePreset(DBState.db)
+    if (duplicateIndexedPreset(DBState.db, 'themePresets', index, language.copy)) {
+      activatePreset(DBState.db.themePresetsId, false)
+    }
   }
 </script>
 
 <PresetPickerLayout
   title={language.themePresets}
   titleHelpKey="themePresets"
-  folders={tags}
-  itemFolderIds={DBState.db.themePresets.map(preset => preset.tagIds)}
-  organizationKind="tag"
-  organizationUndoKeys={['themePresets', 'themePresetTags']}
-  itemNames={DBState.db.themePresets.map(preset => preset.name ?? '')}
+  collection="themePresets"
   bind:selectedFolder
   itemDragDataKey="presetIndex"
   bind:open
-  onFoldersChange={next => {
-    DBState.db.themePresetTags = next
-  }}
-  onAssignItem={assignPresetToTag}
-  onDeleteFolder={tagId => {
-    DBState.db.themePresets = removeTagFromItems(DBState.db.themePresets, tagId)
-  }}
   selectedItemIndex={DBState.db.themePresetsId}
   onMoveItem={movePreset}
   onSelectItem={selectPreset}

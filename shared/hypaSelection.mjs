@@ -23,7 +23,6 @@ const SUMMARY_SEPARATOR = '\n\n'
  *   memoryTokens: number,
  *   shouldReserveMemoryTokens: boolean,
  *   maxContextTokens: number,
- *   randomSeed: string,
  * }} HypaSelectionRecipe
  * @typedef {{
  *   lastImportantSummaries: number[],
@@ -113,26 +112,6 @@ function parentRrf(rankedChunkIndexes, chunks) {
     scores.set(summaryIndex, (scores.get(summaryIndex) || 0) + 1 / (61 + index))
   }
   return [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([index]) => index)
-}
-
-function seededShuffle(values, seed) {
-  let state = 2166136261
-  for (const character of String(seed || 'revenant')) {
-    state ^= character.charCodeAt(0)
-    state = Math.imul(state, 16777619) >>> 0
-  }
-  const next = () => {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    return (state >>> 0) / 0x100000000
-  }
-  const result = [...values]
-  for (let index = result.length - 1; index > 0; index--) {
-    const target = Math.floor(next() * (index + 1))
-    ;[result[index], result[target]] = [result[target], result[index]]
-  }
-  return result
 }
 
 function buildQueries(recipe) {
@@ -227,11 +206,11 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
   const randomBudget = Math.floor(available * randomRatio) + (recentBudget - recentUsed) + (similarBudget - similarUsed)
   let randomUsed = 0
   if (randomRatio > 0) {
-    const candidates = seededShuffle(
-      summaries.map((_, index) => index).filter(index => !selected.has(index)),
-      recipe.randomSeed,
-    )
-    for (const summaryIndex of candidates) {
+    const candidates = summaries
+      .map((_, summaryIndex) => ({ summaryIndex, order: Math.random() }))
+      .filter(({ summaryIndex }) => !selected.has(summaryIndex))
+      .sort((a, b) => a.order - b.order)
+    for (const { summaryIndex } of candidates) {
       const tokens = await summaryTokens(summaryIndex)
       if (tokens + randomUsed > randomBudget) continue
       selected.add(summaryIndex)

@@ -10,15 +10,13 @@
   import Input from '../../UI/components/Input.svelte'
   import { displayAllowList, requestAllowList } from 'src/ts/process/triggers'
   import type { triggerEffectV2, triggerEffect, triggerscript } from 'src/ts/process/triggerTypes'
-  import { onDestroy } from 'svelte'
   import IconButton from '../../UI/components/IconButton.svelte'
   import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'
   import ActionBar from '../../UI/components/ActionBar.svelte'
   import RemoveAllButton from '../../UI/components/RemoveAllButton.svelte'
   import DisclosureList from '../../UI/components/DisclosureList.svelte'
-  import Sortable, { type Options, type SortableEvent } from 'sortablejs'
-  import { selectFileByDom, sleep, sortableOptions } from 'src/ts/util'
-  import { getAnimationDuration } from 'src/ts/gui/animation'
+  import type { Options, SortableEvent } from 'sortablejs'
+  import { selectFileByDom } from 'src/ts/util'
   import { editListsWithUndo } from 'src/ts/listUndo'
   import { escapeHtml } from 'src/ts/util/html'
   import TriggerV2EffectData from './TriggerV2EffectData.svelte'
@@ -40,9 +38,6 @@
   let { value = $bindable([]), lowLevelAble = false }: Props = $props()
   let selectedIndex = $state(0)
   let selectedCategory = $state('Control')
-  let triggerListElement = $state<HTMLDivElement | null>(null)
-  let triggerListSortable: Sortable | null = null
-  let triggerListKey = $state(0)
   const openedTriggers = new SvelteSet<triggerscript>()
   const openedEffects = new SvelteSet<triggerEffect>()
   let addingEffectForIndex = $state(-1)
@@ -161,33 +156,6 @@
     }
     trigger.comment = comment
   }
-  const destroyTriggerListSortable = () => {
-    try {
-      triggerListSortable?.destroy()
-    } catch {}
-    triggerListSortable = null
-  }
-  const createTriggerListSortable = () => {
-    if (!triggerListElement || triggerListSortable || openedTriggers.size > 0) return
-    triggerListSortable = Sortable.create(triggerListElement, {
-      onEnd: async () => {
-        const indexes = Array.from(triggerListElement?.querySelectorAll('[data-trigger-v2-index]') ?? []).map(element =>
-          Number(element.getAttribute('data-trigger-v2-index')),
-        )
-        value = [value[0], ...indexes.map(index => value[index]).filter(Boolean)]
-        destroyTriggerListSortable()
-        triggerListKey += 1
-        await sleep(1)
-        createTriggerListSortable()
-      },
-      ...sortableOptions,
-      handle: '[data-disclosure-toggle]',
-      animation: getAnimationDuration(150),
-      chosenClass: 'risu-chosen-item',
-      dragClass: 'risu-drag-item',
-      ghostClass: 'risu-ghost-item',
-    })
-  }
   const toggleEffect = (triggerIndex: number, effect: triggerEffect) => {
     selectedIndex = triggerIndex
     if (openedEffects.has(effect)) {
@@ -253,11 +221,6 @@
     addingEffectForIndex = -1
     value = [...value]
   }
-  $effect(() => {
-    if (openedTriggers.size > 0 && triggerListSortable) {
-      destroyTriggerListSortable()
-    } else if (openedTriggers.size === 0 && triggerListElement && !triggerListSortable) createTriggerListSortable()
-  })
   const importTriggers = async () => {
     const [file] = await selectFileByDom(['json'])
     if (!file) return
@@ -331,18 +294,24 @@
     }
     return `<div class="text-maintext line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
   }
-  $effect(() => {
-    triggerListSortable?.option('animation', getAnimationDuration(150))
-  })
-  onDestroy(destroyTriggerListSortable)
 </script>
 
 <div class="relative">
-  {#key triggerListKey}
-    <DisclosureList className="mt-2" bind:element={triggerListElement}>
-      {#if value.length <= 1}
-        <EmptyState title={language.noTriggerScripts} description="" layout="inline" />
-      {/if}
+  <DisclosureList className="mt-2">
+    {#if value.length <= 1}
+      <EmptyState title={language.noTriggerScripts} description="" layout="inline" />
+    {/if}
+    <SortableList
+      className="w-full"
+      draggable="[data-trigger-v2-index]"
+      dataAttribute="data-trigger-v2-index"
+      handle="[data-disclosure-toggle]"
+      disabled={openedTriggers.size > 0}
+      onReorder={indexes => {
+        // A sync during the drag may have added or removed triggers.
+        if (indexes.length === value.length - 1) value = [value[0], ...indexes.map(index => value[Number(index)])]
+      }}
+    >
       {#each value as trigger, i}
         {#if i > 0}
           {const topLevelDividerIndexes = $derived(getTriggerV2TopLevelDividerIndexes(trigger.effect))}
@@ -507,8 +476,8 @@
           </DisclosureList>
         {/if}
       {/each}
-    </DisclosureList>
-  {/key}
+    </SortableList>
+  </DisclosureList>
 
   <ActionBar mode="footer">
     <IconButtonGroup>

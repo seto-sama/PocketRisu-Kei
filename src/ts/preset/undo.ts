@@ -4,15 +4,12 @@ import { requestImmediateSave } from '../globalApi.svelte'
 import { cloneChatValue } from '../storage/chatWorkingCopy'
 import type { Database } from '../storage/database.svelte'
 import { recordPatchUndo } from '../undo'
+import { presetSelectionKeys, type IndexedPresetList } from './indexedPresets'
 
-const indexedSelections = [
-  ['personas', 'selectedPersona'],
-  ['themePresets', 'themePresetsId'],
-  ['hypaV3Presets', 'hypaV3PresetId'],
-  ['translatorPresets', 'translatorPresetId'],
-  ['imageGenerationPresets', 'imageGenerationPresetId'],
-  ['ttsPresets', 'ttsPresetId'],
-] as const
+const indexedSelections = Object.entries(presetSelectionKeys) as [
+  IndexedPresetList,
+  (typeof presetSelectionKeys)[IndexedPresetList],
+][]
 
 export function withPresetUndo<T>(keys: (keyof Database)[], change: () => T, message = language.presetDeleted): T {
   function read() {

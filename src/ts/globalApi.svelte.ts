@@ -78,19 +78,9 @@ import { updateColorScheme, updateTextThemeAndCSS } from './gui/colorscheme'
 import { language } from 'src/lang'
 import { updateGuisize } from './gui/guisize'
 import { deepTouch } from './gui/deepTouch.svelte'
-import {
-  clearServerFetchLogs as clearServerFetchLogsRequest,
-  setServerFetchLogLimit as setServerFetchLogLimitRequest,
-  deleteServerFetchLog as deleteServerFetchLogRequest,
-  getServerFetchLogById as getServerFetchLogByIdRequest,
-  getServerFetchLogs as getServerFetchLogsRequest,
-  type FetchLog,
-  type FetchLogPage,
-  type FetchLogPageOptions,
-  type RequestLogClearScope,
-} from './requestLogStore'
+import { getServerFetchLogById, getServerFetchLogs, type FetchLog } from './requestLogStore'
 import { configureRevenantGenerationClient } from './process/revenant/transport'
-import { sessionRequestIds, fetchNative, type FetchNativeArgs } from './network/nativeFetch'
+import { fetchNative, type FetchNativeArgs } from './network/nativeFetch'
 
 export { fetchNative, type FetchNativeArgs }
 
@@ -100,7 +90,6 @@ configureRevenantGenerationClient({
   getSyncClientId,
 })
 
-export type { FetchLog, FetchLogPage, FetchLogSummary, RequestLogStorage } from './requestLogStore'
 export { downloadFile } from './download'
 
 export async function getFileSrc(loc: string) {
@@ -813,46 +802,6 @@ export function checkCharOrder() {
   }
 }
 
-export async function getFetchLogs() {
-  const logs: FetchLog[] = []
-  for (const id of Array.from(sessionRequestIds).reverse()) {
-    try {
-      logs.push(await getServerFetchLogById(id))
-    } catch {
-      // The server can evict old requests independently.
-    }
-  }
-  return logs
-}
-
-export function clearFetchLogs(scope: RequestLogClearScope) {
-  if (scope === 'all') sessionRequestIds.clear()
-}
-
-export function deleteFetchLog(id: string) {
-  sessionRequestIds.delete(id)
-}
-
-export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Promise<FetchLogPage> {
-  return getServerFetchLogsRequest(() => forageStorage.createAuth(), options)
-}
-
-export async function getServerFetchLogById(id: string): Promise<FetchLog> {
-  return getServerFetchLogByIdRequest(id, () => forageStorage.createAuth())
-}
-
-export async function clearServerFetchLogs(scope: RequestLogClearScope) {
-  return clearServerFetchLogsRequest(() => forageStorage.createAuth(), scope)
-}
-
-export async function setServerFetchLogLimit(maxBytes: number) {
-  return setServerFetchLogLimitRequest(() => forageStorage.createAuth(), maxBytes)
-}
-
-export async function deleteServerFetchLog(id: string) {
-  return deleteServerFetchLogRequest(id, () => forageStorage.createAuth())
-}
-
 export function openURL(url: string) {
   window.open(url, '_blank')
 }
@@ -933,46 +882,35 @@ export const chatFoldedState = $state<{
   data: null | { targetCharacterId: string; targetChatId: string; targetMessageId: string }
 }>({ data: null })
 
-// Exported, so $derived can't be used here.
-export const chatFoldedStateMessageIndex = $state({
-  index: -1,
+function isFoldedRoom(target: typeof chatFoldedState.data) {
+  const char = DBState.db.characters[selIdState.selId]
+  return target.targetCharacterId === char?.chaId && target.targetChatId === char.chats?.[getChatPage(char)]?.id
+}
+
+const foldedMessageIndex = $derived.by(() => {
+  const target = chatFoldedState.data
+  if (!target || !isFoldedRoom(target)) return -1
+  const char = DBState.db.characters[selIdState.selId]
+  return char.chats[getChatPage(char)].message.findIndex(v => v.chatId === target.targetMessageId)
 })
+export const chatFoldedStateMessageIndex = {
+  get index() {
+    return foldedMessageIndex
+  },
+}
 
 $effect.root(() => {
   $effect(() => {
-    const target = chatFoldedState.data
-    if (!target) {
-      chatFoldedStateMessageIndex.index = -1
-      return
-    }
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char?.chats?.[getChatPage(char)]
-    if (!chat || target.targetCharacterId !== char.chaId || target.targetChatId !== chat.id) {
-      chatFoldedState.data = null
-      return
-    }
-    const messageIndex = chat.message.findIndex(v => v.chatId === target.targetMessageId)
-    if (messageIndex === -1) console.warn('Target message for folding id' + target.targetMessageId + ' not found')
-    chatFoldedStateMessageIndex.index = messageIndex
+    if (chatFoldedState.data && !isFoldedRoom(chatFoldedState.data)) chatFoldedState.data = null
   })
 })
 
-export function foldChatToMessage(targetMessageIdOrIndex: string | number) {
-  let targetMessageId: string
-  if (typeof targetMessageIdOrIndex === 'number') {
-    const char = getCurrentCharacter()
-    const chat = char.chats[getChatPage(char)]
-    const message = chat.message[targetMessageIdOrIndex]
-    targetMessageId = message.chatId
-  } else {
-    targetMessageId = targetMessageIdOrIndex
-  }
+export function foldChatToMessage(targetMessageId: string) {
   const char = getCurrentCharacter()
-  const chat = char.chats[getChatPage(char)]
   chatFoldedState.data = {
     targetCharacterId: char.chaId,
-    targetChatId: chat.id,
-    targetMessageId: targetMessageId,
+    targetChatId: char.chats[getChatPage(char)].id,
+    targetMessageId,
   }
 }
 

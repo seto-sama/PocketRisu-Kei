@@ -45,12 +45,11 @@ describe('tunnel installation', () => {
     installTunnelRoutes(
       {
         get: () => {},
-        put: (_url: string, handler: any) => {
+        put: (_url: string, _authenticated: any, handler: any) => {
           setTunnel = handler
         },
       },
       {
-        checkAuth: async () => true,
         tunnelState: state,
         stopTunnel: () => {
           clearTimeout(state.tunnelStartTimeout)

@@ -1,6 +1,7 @@
 import { textSearchCondition, textSearchNeedle, withTransaction } from '../sqlite.js'
 import { systemDb as db } from './logDatabases.js'
 import { debuglog } from 'node:util'
+import { formatLogArgs } from '../../shared/logEntry.mjs'
 
 const MAX_ROWS = 5000
 const MAX_DESCRIPTION_BYTES = 10 * 1024
@@ -110,54 +111,10 @@ const serverPlatform = `Node · ${nodePlatformLabel()}`
 // Older rows leaked the hostname as `Node · <hostname>`; normalize them.
 sql.run`UPDATE logs SET platform = ${serverPlatform} WHERE platform LIKE 'Node · %' AND platform != ${serverPlatform}`
 
-function formatErrorWithCause(err) {
-  // Walk the cause chain so context survives when a caller logs the outer error instead of err.cause.
-  let out = err.stack || err.message || String(err)
-  let seen = new Set([err])
-  let cause = err.cause
-  while (cause && !seen.has(cause)) {
-    seen.add(cause)
-    out += '\nCaused by: '
-    if (cause instanceof Error) {
-      out += cause.stack || cause.message || String(cause)
-      cause = cause.cause
-    } else {
-      out += String(cause)
-      break
-    }
-  }
-  return out
-}
-
-function formatArg(arg) {
-  if (arg instanceof Error) return formatErrorWithCause(arg)
-  if (arg === null || arg === undefined) return String(arg)
-  if (typeof arg === 'string') return arg
-  try {
-    return JSON.stringify(arg)
-  } catch {
-    return String(arg)
-  }
-}
-
-function normalizeArgs(args) {
-  if (args.length === 0) return { message: '', description: undefined }
-  if (args.length === 1) {
-    const a = args[0]
-    if (a instanceof Error) return { message: a.message || String(a), description: formatErrorWithCause(a) }
-    return { message: formatArg(a), description: undefined }
-  }
-  const [first, ...rest] = args
-  return {
-    message: formatArg(first),
-    description: rest.map(formatArg).join(' '),
-  }
-}
-
 function makeServerLogger() {
   function log(level, args) {
     try {
-      const { message, description } = normalizeArgs(args)
+      const { message, description } = formatLogArgs(args)
       addLog({
         timestamp: Date.now(),
         level,

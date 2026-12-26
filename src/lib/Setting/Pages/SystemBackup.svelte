@@ -4,6 +4,7 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Alert from '../../UI/components/Alert.svelte'
+  import DiskUsageWarning from '../../UI/DiskUsageWarning.svelte'
   import Dialog from '../../UI/components/Dialog.svelte'
   import Input from '../../UI/components/Input.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
@@ -102,12 +103,6 @@
   let diskFree = $state<number | null>(null)
   let diskTotal = $state<number | null>(null)
   let estimatedBackupSize = $state<number | null>(null)
-  const diskUsedPct = $derived(
-    diskFree != null && diskTotal != null && diskTotal > 0 ? ((diskTotal - diskFree) / diskTotal) * 100 : null,
-  )
-  const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-    diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
-  )
   const insufficientForBackup = $derived(
     estimatedBackupSize != null && diskFree != null && estimatedBackupSize > diskFree,
   )
@@ -454,16 +449,8 @@
       {#snippet icon()}<TriangleAlertIcon />{/snippet}
       {language.backupServerInsufficient}
     </Alert>
-  {:else if diskUsageLevel === 'crit' && diskUsedPct != null}
-    <Alert variant="destructive" className="mb-3">
-      {#snippet icon()}<TriangleAlertIcon />{/snippet}
-      {language.storageDiskUsageHighWarning(diskUsedPct)}
-    </Alert>
-  {:else if diskUsageLevel === 'warn' && diskUsedPct != null}
-    <Alert variant="warning" className="mb-3">
-      {#snippet icon()}<TriangleAlertIcon />{/snippet}
-      {language.storageDiskUsageHighWarning(diskUsedPct)}
-    </Alert>
+  {:else}
+    <DiskUsageWarning free={diskFree} total={diskTotal} className="mb-3" />
   {/if}
 
   <div class="mb-3 [&>*:first-child]:border-t-0">

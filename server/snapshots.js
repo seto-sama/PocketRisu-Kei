@@ -35,14 +35,13 @@ function createSnapshotService({
   kvList,
   snapshotSetUsage,
   appDataStore,
-  bookmarkStore,
   logger,
   backupLocation,
   queueStorageOperation,
-  prepareDatabaseExport,
   normalizeLegacyDatabaseProjection,
   syncTrashRetention,
 }) {
+  const { bookmarkStore } = appDataStore
   let lastBackupTime = null
   let backupRotationScheduled = false
 
@@ -150,7 +149,7 @@ function createSnapshotService({
     const key = storageKey(kind, id)
     const blob = kvGet(key)
     if (!blob) throw createApiError(codes.SNAPSHOT_NOT_FOUND, 404)
-    const record = decodeSnapshotRecord(Buffer.from(blob))
+    const record = decodeSnapshotRecord(blob)
     // Released automatic snapshots may keep bookmarks outside the record.
     record.bookmarks ??= bookmarkStore.getSnapshotCatalog(key)
     return record
@@ -174,16 +173,15 @@ function createSnapshotService({
   function saveManual(record, note, timestamp) {
     const key = createSnapshotKey(sqliteDb, SNAPSHOT_PREFIXES.manual + 'dbbackup-', timestamp)
     const id = key.slice(SNAPSHOT_PREFIXES.manual.length)
-    kvSetChunked(key, Buffer.from(encodeSnapshotRecord(record)))
+    kvSetChunked(key, encodeSnapshotRecord(record))
     writeNote(id, note)
     return info('manual', id)
   }
 
   function create(note = '') {
-    return queueStorageOperation(async () => {
-      await prepareDatabaseExport()
+    return queueStorageOperation(() => {
       if (!appDataStore.getState().initialized) throw createApiError(codes.DATABASE_NOT_FOUND, 404)
-      return withTransaction(sqliteDb, () => saveManual(captureSnapshot(appDataStore, bookmarkStore), note))
+      return withTransaction(sqliteDb, () => saveManual(captureSnapshot(appDataStore), note))
     })
   }
 
@@ -217,8 +215,7 @@ function createSnapshotService({
   }
 
   function restore(kind, id) {
-    return queueStorageOperation(async () => {
-      await prepareDatabaseExport()
+    return queueStorageOperation(() => {
       const record = read(kind, id)
       record.root = normalizeLegacyDatabaseProjection(record.root).database
       record.characters = record.characters.map(
@@ -229,15 +226,10 @@ function createSnapshotService({
         record.root.bookmarkTags = record.bookmarks.tags
       }
       withTransaction(sqliteDb, () => {
-        if (record.bookmarks) bookmarkStore.replaceCatalog(record.bookmarks)
-        else {
-          bookmarkStore.replaceDatabaseRecords([
-            record.root,
-            ...record.characters.map(character => ({ characters: [character] })),
-          ])
-        }
-        bookmarkStore.stripDatabaseCompatibility(record.root)
-        for (const character of record.characters) bookmarkStore.stripDatabaseCompatibility({ characters: [character] })
+        if (record.bookmarks) {
+          bookmarkStore.replaceCatalog(record.bookmarks)
+          bookmarkStore.stripDatabaseCompatibility(record)
+        } else bookmarkStore.replaceDatabaseCompatibility(record)
         appDataStore.replaceSnapshot(record)
       })
       syncTrashRetention()
@@ -245,16 +237,13 @@ function createSnapshotService({
   }
 
   function createBackupAndRotate() {
+    if (!appDataStore.getState().initialized) return
     const now = Date.now()
     if (lastBackupTime && now - lastBackupTime < BACKUP_INTERVAL_MS) return
     lastBackupTime = now
     withTransaction(sqliteDb, () => {
-      if (!appDataStore.getState().initialized) {
-        throw new Error('Cannot create snapshot: relational database is missing')
-      }
       const backupKey = createSnapshotKey(sqliteDb, DB_BACKUP_PREFIX)
-      const record = captureSnapshot(appDataStore, bookmarkStore)
-      kvSetChunked(backupKey, Buffer.from(encodeSnapshotRecord(record)))
+      kvSetChunked(backupKey, encodeSnapshotRecord(captureSnapshot(appDataStore)))
       trimSnapshotsToLimits()
     })
   }

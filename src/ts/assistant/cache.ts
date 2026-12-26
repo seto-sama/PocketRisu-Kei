@@ -55,7 +55,7 @@ function tokens(log: FetchLogSummary) {
 export async function cacheReport({ db, chat }: Context, offset: number) {
   loadedRoom(chat)
   if (!Number.isSafeInteger(offset) || offset < 0) throw new ToolError('Invalid message offset')
-  const { getServerFetchLogs, getServerFetchLogById } = await import('../globalApi.svelte')
+  const { getServerFetchLogs, getServerFetchLogById } = await import('../requestLogStore')
   const requests: { index: number; requestKey: string }[] = []
   let cursor = offset
   while (cursor < chat.message.length && requests.length < pageSize) {

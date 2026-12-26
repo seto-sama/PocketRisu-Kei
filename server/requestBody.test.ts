@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import express from 'express'
 import { installAuthenticatedBodyParsing } from './requestBody.js'
+import { requestGuard } from './utils/requestGuard.js'
 import { installProxyRoutes } from './routes/proxy.js'
 import { installAuthRoutes } from './routes/auth.js'
 import { createAuthService } from './auth.js'
@@ -22,7 +23,7 @@ async function startFixture(prepare?: (auth: ReturnType<typeof createAuthService
     privacyGuard: createPrivacyGuard({ savePath: directory }),
     broadcastPrivacyGuardChanged: () => {},
   })
-  installAuthenticatedBodyParsing(app, { checkAuth: auth.checkDownloadAuth })
+  installAuthenticatedBodyParsing(app, { downloadable: requestGuard(auth.checkDownloadAuth) })
   app.post('/api/body-check', (req: any, res: any) => res.json({ body: req.body ?? null }))
   installProxyRoutes(app, { checkAuth: auth.checkAuth })
   const server = app.listen(0, '127.0.0.1')

@@ -5,18 +5,9 @@
   import Dialog from '../UI/components/Dialog.svelte'
   import Button from '../UI/components/Button.svelte'
   import Alert from '../UI/components/Alert.svelte'
+  import DiskUsageWarning from '../UI/DiskUsageWarning.svelte'
   import { TriangleAlertIcon } from '@lucide/svelte'
   const data = $derived(overlayState.bootBackupPrompt)
-
-  // 90-94% → yellow warn, 95%+ → red crit. insufficient takes priority.
-  const diskUsedPct = $derived(
-    data && data.free != null && data.total != null && data.total > 0
-      ? ((data.total - data.free) / data.total) * 100
-      : null,
-  )
-  const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-    diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
-  )
 
   function decide(mode: 'skip' | 'snapshot' | 'full') {
     const d = overlayState.bootBackupPrompt
@@ -52,16 +43,8 @@
         {#snippet icon()}<TriangleAlertIcon />{/snippet}
         {language.backupServerInsufficient}
       </Alert>
-    {:else if diskUsageLevel === 'crit' && diskUsedPct != null}
-      <Alert variant="destructive" className="mt-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
-    {:else if diskUsageLevel === 'warn' && diskUsedPct != null}
-      <Alert variant="warning" className="mt-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
+    {:else}
+      <DiskUsageWarning free={data.free} total={data.total} className="mt-3" />
     {/if}
   </Dialog>
 {/if}

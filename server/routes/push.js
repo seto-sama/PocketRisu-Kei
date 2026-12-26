@@ -31,14 +31,12 @@ function parsePushSubscription(body) {
   }
 }
 
-function installPushRoutes(app, { checkAuth, webPush }) {
+function installPushRoutes(app, { authenticated, webPush }) {
   const PUSH_API_PATH = '/api/push'
-  app.get(PUSH_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get(PUSH_API_PATH, authenticated, async (req, res) => {
     res.json({ publicKey: webPush.publicKey })
   })
-  app.post(PUSH_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.post(PUSH_API_PATH, authenticated, async (req, res) => {
     const subscription = parsePushSubscription(req.body)
     if (!subscription) return res.status(400).json({ error: 'Unsupported push subscription' })
     if (!(await webPush.subscribe(subscription, req.authSession.id, req.body.confirm === true))) {
@@ -46,8 +44,7 @@ function installPushRoutes(app, { checkAuth, webPush }) {
     }
     res.json({ success: true })
   })
-  app.delete(PUSH_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.delete(PUSH_API_PATH, authenticated, async (req, res) => {
     webPush.remove(req.body?.endpoint)
     res.json({ success: true })
   })

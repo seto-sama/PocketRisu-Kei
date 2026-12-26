@@ -3,6 +3,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import wasm from 'vite-plugin-wasm'
 import tailwindcss from '@tailwindcss/vite'
 import { localFontsPlugin } from './vite.localFonts.ts'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tokenizerAssetMiddleware } from './server/tokenizerAssets.js'
 
@@ -38,6 +39,16 @@ export default defineConfig({
       },
       configurePreviewServer(server) {
         server.middlewares.use(tokenizerAssetMiddleware(resolve(server.config.root, server.config.build.outDir)))
+      },
+    },
+    {
+      // The translator's worker loads these by name from its own folder, so they must keep their names.
+      name: 'pocketrisu-bergamot-assets',
+      generateBundle() {
+        for (const name of ['bergamot-translator-worker.js', 'bergamot-translator-worker.wasm']) {
+          const source = readFileSync(resolve('node_modules/@browsermt/bergamot-translator/worker', name))
+          this.emitFile({ type: 'asset', fileName: `assets/${name}`, source })
+        }
       },
     },
     svelte(),

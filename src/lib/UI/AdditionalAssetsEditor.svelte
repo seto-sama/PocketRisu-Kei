@@ -19,7 +19,7 @@
   import { editListsWithUndo } from 'src/ts/listUndo'
   import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
   import { createReplacer } from 'src/ts/textReplace'
-  import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { copyText, notifyCopied } from 'src/ts/clipboard/keiClipboard.svelte'
   import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { selectMultipleFile } from 'src/ts/util'
@@ -205,12 +205,7 @@
   }
 
   async function copyRawReference(name: string) {
-    try {
-      await copyText(`{{raw::${name}}}`)
-      notifySuccess(language.copied)
-    } catch (error) {
-      notifyError(`${error}`)
-    }
+    await notifyCopied(copyText(`{{raw::${name}}}`))
   }
 
   async function downloadPreview() {

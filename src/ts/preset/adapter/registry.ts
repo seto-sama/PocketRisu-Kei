@@ -2,35 +2,35 @@ import type { AdapterKind, ModelPreset } from '../types.ts'
 import {
   decodeAmazonBedrockResponse,
   decodeAmazonBedrockStream,
-  previewAmazonBedrockChatRequest,
+  prepareAmazonBedrockBody,
   sendAmazonBedrockChatRequest,
   streamAmazonBedrockChatRequest,
 } from './amazonBedrock.ts'
 import {
   decodeAnthropicResponse,
   decodeAnthropicStream,
-  previewAnthropicChatRequest,
+  prepareAnthropicBody,
   sendAnthropicChatRequest,
   streamAnthropicChatRequest,
 } from './anthropicMessages.ts'
 import {
   decodeGeminiResponse,
   decodeGeminiStream,
-  previewGoogleChatRequest,
+  prepareGeminiBody,
   sendGoogleChatRequest,
   streamGoogleChatRequest,
 } from './googleGemini.ts'
 import {
   decodeChatCompletionResponse,
   decodeChatCompletionStream,
-  previewChatRequest,
+  prepareOpenAiBody,
   sendChatRequest,
   streamChatRequest,
 } from './openaiCompatible.ts'
 import {
   decodeResponsesResponse,
   decodeResponsesStream,
-  previewResponsesRequest,
+  prepareResponsesBody,
   sendResponsesRequest,
   streamResponsesRequest,
 } from './openaiResponses.ts'
@@ -66,11 +66,12 @@ export interface ModelPresetAdapterDefinition {
     options: AdapterChatOptions,
     credential?: AdapterCredential,
   ) => AsyncGenerator<AdapterChatStreamDelta, void, void>
-  readonly preview: (
+  readonly prepare: (
     preset: ModelPreset,
     options: AdapterChatOptions,
     credential?: AdapterCredential,
-  ) => AdapterPreparedRequest | Promise<AdapterPreparedRequest>
+    stream?: boolean,
+  ) => Promise<AdapterPreparedRequest>
   readonly decodeResponse: (
     body: string,
     decoder: AdapterResponseDecoder,
@@ -90,7 +91,7 @@ const MODEL_PRESET_ADAPTER_REGISTRY = {
     support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'always' },
     send: sendChatRequest,
     stream: streamChatRequest,
-    preview: previewChatRequest,
+    prepare: prepareOpenAiBody,
     decodeResponse: decodeChatCompletionResponse,
     decodeStream: decodeChatCompletionStream,
   },
@@ -99,7 +100,7 @@ const MODEL_PRESET_ADAPTER_REGISTRY = {
     support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'custom-only' },
     send: sendResponsesRequest,
     stream: streamResponsesRequest,
-    preview: previewResponsesRequest,
+    prepare: prepareResponsesBody,
     decodeResponse: decodeResponsesResponse,
     decodeStream: decodeResponsesStream,
   },
@@ -108,7 +109,7 @@ const MODEL_PRESET_ADAPTER_REGISTRY = {
     support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'never' },
     send: sendAnthropicChatRequest,
     stream: streamAnthropicChatRequest,
-    preview: previewAnthropicChatRequest,
+    prepare: prepareAnthropicBody,
     decodeResponse: decodeAnthropicResponse,
     decodeStream: decodeAnthropicStream,
   },
@@ -117,7 +118,7 @@ const MODEL_PRESET_ADAPTER_REGISTRY = {
     support: { ...sharedSupport, jsonSchema: true, systemPromptFolding: 'leading-only' },
     send: sendGoogleChatRequest,
     stream: streamGoogleChatRequest,
-    preview: previewGoogleChatRequest,
+    prepare: prepareGeminiBody,
     decodeResponse: (body, _decoder, onRaw) => decodeGeminiResponse(body, onRaw),
     decodeStream: (body, _decoder, onRaw) => decodeGeminiStream(body, onRaw),
   },
@@ -126,7 +127,7 @@ const MODEL_PRESET_ADAPTER_REGISTRY = {
     support: { ...sharedSupport, jsonSchema: false, systemPromptFolding: 'never' },
     send: sendAmazonBedrockChatRequest,
     stream: streamAmazonBedrockChatRequest,
-    preview: previewAmazonBedrockChatRequest,
+    prepare: prepareAmazonBedrockBody,
     decodeResponse: decodeAmazonBedrockResponse,
     decodeStream: decodeAmazonBedrockStream,
   },

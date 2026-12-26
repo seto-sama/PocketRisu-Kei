@@ -1,5 +1,4 @@
-import type { RevenantJobStatus, RevenantWorkflowStatus } from '../types'
-import { revenantTerminalRequestOutcome } from '../jobStatus'
+import type { RevenantWorkflowStatus } from '../types'
 
 export const MAIN_JOB_REGISTRATION_GRACE_MS = 5000
 
@@ -19,19 +18,6 @@ export function clientActionRecoveryMode(
   if (!hasWaitingClientStep) return 'none'
   return recoverableMainJobCount > 0 ? 'background' : 'blocking'
 }
-export type RecoveryStatusAction = 'start' | 'done' | 'failed' | 'aborted' | 'none'
-
-export function recoveryStatusAction(
-  status: RevenantJobStatus,
-  wasObserved: boolean,
-  options: { startQueued?: boolean } = {},
-): RecoveryStatusAction {
-  if (status === 'generating') return 'start'
-  if (status === 'queued') return options.startQueued === false ? 'none' : 'start'
-  if (!wasObserved) return 'none'
-  return revenantTerminalRequestOutcome(status) ?? 'none'
-}
-
 /** Terminal workflows cannot publish another generation result. */
 export function shouldDiscardTerminalWorkflowJob(
   workflowStatus: RevenantWorkflowStatus | undefined,

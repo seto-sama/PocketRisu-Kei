@@ -30,13 +30,9 @@ function normalizeLog(log) {
   }
 }
 
-function writeImmediately(fn) {
-  return withTransaction(db, fn, 'IMMEDIATE')
-}
-
 function addRequestLog(log) {
   const entry = normalizeLog(log)
-  writeImmediately(() => {
+  withTransaction(db, () => {
     sql.run`
             INSERT INTO requests (
                 id, timestamp, date, url, success, response_type, chat_id,
@@ -62,12 +58,12 @@ function getRequestLogStorage() {
 
 function setRequestLogMaxBytes(maxBytes) {
   saveRequestLogMaxBytes(maxBytes)
-  writeImmediately(() => scriptStore.trim())
+  withTransaction(db, () => scriptStore.trim())
   return getRequestLogStorage()
 }
 
 function clearRequestLogs(scope) {
-  writeImmediately(() => {
+  withTransaction(db, () => {
     scriptStore.clear()
     if (scope === 'all') sql.run`DELETE FROM requests`
   })
@@ -75,7 +71,7 @@ function clearRequestLogs(scope) {
 
 function deleteRequestLog(id) {
   const key = String(id).slice(0, 128)
-  return writeImmediately(() => {
+  return withTransaction(db, () => {
     scriptStore.delete(key)
     return sql.run`DELETE FROM requests WHERE id = ${key}`.changes === 1
   })
@@ -90,7 +86,7 @@ function updateRequestLogResponseById(id, response, status, success = true, comp
     status: Number.isInteger(status) ? status : null,
     completedAt: Number.isFinite(completedAt) ? Math.round(completedAt) : Date.now(),
   }
-  return writeImmediately(() => {
+  return withTransaction(db, () => {
     const { changes } = sql.run`
             UPDATE requests
             SET success = ${entry.success}, status = COALESCE(${entry.status}, status), response_type = 'stream',

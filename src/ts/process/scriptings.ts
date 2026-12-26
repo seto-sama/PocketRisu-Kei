@@ -265,9 +265,7 @@ async function executeScript(
 
 async function initializeScript(state: ScriptEngine, code: string) {
   const apis = new Map<string, LuaApiHandler>()
-  const declareAPI = (name: string, func: LuaApiHandler) => {
-    apis.set(name, func)
-  }
+  const declareAPI = (name: string, func: LuaApiHandler) => apis.set(name, func)
   registerLuaCoreApis(declareAPI, () => state.current!.core)
   const requestContext = () => {
     const { character, chat, moduleId } = state.current!
@@ -421,7 +419,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
         ...requestContext(),
         useStreaming: options.streaming === true,
         forceStreaming: options.streaming === true,
-        noMultiGen: true,
         revenantOperationContext: revenantCall.operationContext,
       },
       modelMode,
@@ -444,7 +441,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
         return JSON.stringify(luaLlmResult(false, error, true))
       }
     }
-    if (result.type === 'multiline') return JSON.stringify(luaLlmResult(false, result.result))
     await completeRevenantLuaCall(revenantCall.operationContext)
     return JSON.stringify(luaLlmResult(true, result.result))
   }
@@ -467,7 +463,6 @@ async function initializeScript(state: ScriptEngine, code: string) {
         bias: {},
         ...requestContext(),
         useStreaming: false,
-        noMultiGen: true,
         revenantOperationContext: revenantCall.operationContext,
       },
       'model',
@@ -480,7 +475,7 @@ async function initializeScript(state: ScriptEngine, code: string) {
       }
       return failure
     }
-    if (result.type === 'streaming' || result.type === 'multiline') return luaLlmResult(false, result.result)
+    if (result.type === 'streaming') return luaLlmResult(false, result.result)
     await completeRevenantLuaCall(revenantCall.operationContext)
     return luaLlmResult(true, result.result)
   })

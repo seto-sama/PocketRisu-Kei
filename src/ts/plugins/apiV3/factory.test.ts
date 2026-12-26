@@ -85,7 +85,8 @@ function startGuestBridge(iframe: HTMLIFrameElement) {
   const guestGlobal = guestWindow.eval('window') as Window
   const parentGlobal = guestWindow.eval('window.parent') as Window
   const guestDocument = iframe.contentDocument!
-  Object.assign(guestGlobal, { MessageChannel, ReadableStream })
+  // A proxy collected after teardown would post to a parent that no longer exists.
+  Object.assign(guestGlobal, { MessageChannel, ReadableStream, FinalizationRegistry: undefined })
   guestDocument.execCommand = vi.fn(() => false)
   const messages: { type: string; summary?: unknown }[] = []
   function cloneMessage(data: unknown, transfer: Transferable[]) {
@@ -172,7 +173,7 @@ describe('SandboxHost guest bridge', () => {
   })
 
   it('delivers host abort until the last provider stream ends', async () => {
-    let provider!: (signal: AbortSignal) => Promise<{ first: ReadableStream; second: ReadableStream }>
+    let provider!: (signal: AbortSignal) => Promise<Record<'first' | 'second' | 'failed', ReadableStream>>
     const aborted = vi.fn()
     const host = new SandboxHost({
       _getPropertiesForInitialization: () => ({ list: [] }),
@@ -187,7 +188,11 @@ describe('SandboxHost guest bridge', () => {
       `
             await window.risuai.listen(signal => {
                 signal.onabort = () => window.risuai.aborted()
-                return { first: new ReadableStream({ start(c) { c.close() } }), second: new ReadableStream() }
+                return {
+                    first: new ReadableStream({ start(c) { c.close() } }),
+                    second: new ReadableStream(),
+                    failed: new ReadableStream({ start(c) { c.error(new Error('synthetic failure')) } }),
+                }
             })
         `,
     )
@@ -195,6 +200,7 @@ describe('SandboxHost guest bridge', () => {
     const controller = new AbortController()
     const streams = await provider(controller.signal)
     await streams.first.getReader().read()
+    await expect(streams.failed.getReader().read()).rejects.toThrow('synthetic failure')
     controller.abort()
     await expect.poll(() => aborted.mock.calls.length).toBe(1)
     await streams.second.cancel()

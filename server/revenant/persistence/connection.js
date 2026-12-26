@@ -123,7 +123,6 @@ db.exec(`
     CREATE INDEX IF NOT EXISTS idx_zodiac_executions_status
         ON zodiac_executions(status, updated_at ASC);
 `)
-// Release process-local claims but keep durable queues, snapshots and journals to resume.
 const restartAt = Date.now()
 recoverInterruptedGenerationWork(db, restartAt)
 db.exec(`

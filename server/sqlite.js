@@ -29,7 +29,8 @@ function walPragmas(schema = 'main', synchronous = 'NORMAL') {
         PRAGMA ${schema}.journal_size_limit = ${WAL_SIZE_LIMIT};`
 }
 
-function withTransaction(db, fn, mode = 'DEFERRED') {
+// Take the write lock up front: a deferred transaction that reads first fails if another connection commits before it writes.
+function withTransaction(db, fn, mode = 'IMMEDIATE') {
   const savepoint = db.isTransaction ? `tx_${++savepointSequence}` : null
   db.exec(savepoint ? `SAVEPOINT ${savepoint}` : `BEGIN ${mode}`)
   try {

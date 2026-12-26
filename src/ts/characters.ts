@@ -4,6 +4,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
+import { escapeHtml } from './util/html'
 import {
   type character,
   getDatabase,
@@ -162,6 +163,8 @@ export async function exportChat(page: number) {
       return
     }
     const chat = char.chats[page]
+    const userName = getUserName(chat)
+    const firstMessage = selectedFirstMessage(char, chat.fmIndex)
     const date = new Date().toJSON()
     const bookmarkExport =
       mode === '0' || mode === '2'
@@ -171,12 +174,32 @@ export async function exportChat(page: number) {
     const htmlChatParse = async (v: string) => {
       v = parseMarkdownSafe(v)
       if (doTranslate) v = await translateHTML(v, false, '', -1)
-      if (anonymous) {
-        const excapedName = char.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
-        v = v.replace(new RegExp(`${excapedName}`, 'gi'), '×××')
+      if (anonymous && userName) {
+        const escapedName = userName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
+        const pattern = new RegExp(escapedName, 'gi')
+        const { body } = new DOMParser().parseFromString(v, 'text/html')
+        const texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+        while (texts.nextNode()) texts.currentNode.nodeValue = texts.currentNode.nodeValue.replace(pattern, '×××')
+        v = body.innerHTML
       }
       return v
     }
+    const renderMessages = async (render: (name: string, html: string) => string) => {
+      let result = ''
+      for (const [i, v] of chat.message.entries()) {
+        alertWait(`Translating... ${i}/${chat.message.length}`)
+        const name = v.saying
+          ? findCharacterbyId(v.saying).name
+          : v.role === 'char'
+            ? char.name
+            : anonymous
+              ? '×××'
+              : userName
+        result += render(escapeHtml(name), await htmlChatParse(v.data))
+      }
+      return result
+    }
+    const filename = `${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '')
     if (mode === '0') {
       let folders = []
       if (chat.folderId) folders = db.characters[selectedID].chatFolders?.filter(f => f.id === chat.folderId)
@@ -187,30 +210,20 @@ export async function exportChat(page: number) {
         folders: folders,
         bookmarkTags: bookmarkExport.tags,
       })
-      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
+      await downloadFile(filename + '.json', blob)
     } else if (mode === '2') {
       const theme = getCurrentExportTheme()
-      let chatContentHTML = ''
-      let i = 0
-      for (const v of chat.message) {
-        alertWait(`Translating... ${i++}/${chat.message.length}`)
-        const name = v.saying
-          ? findCharacterbyId(v.saying).name
-          : v.role === 'char'
-            ? char.name
-            : anonymous
-              ? '×××'
-              : getUserName()
-        chatContentHTML += `<div class="chat">
+      const chatContentHTML = await renderMessages(
+        (name, html) => `<div class="chat">
                     <h2>${name}</h2>
-                    <div>${await htmlChatParse(v.data)}</div>
-                </div>`
-      }
+                    <div>${html}</div>
+                </div>`,
+      )
       const doc = `
                 <!DOCTYPE html>
                 <html>
                     <head>
-                        <title>${char.name} Chat</title>
+                        <title>${escapeHtml(char.name)} Chat</title>
                         <style>
                             body{
                                 font-family: Arial, sans-serif;
@@ -284,36 +297,26 @@ export async function exportChat(page: number) {
                     <body>
                         <div class="container">
                             <div class="chat">
-                                <h2>${char.name}</h2>
-                                <div>${await htmlChatParse(selectedFirstMessage(char, chat.fmIndex))}</div>
+                                <h2>${escapeHtml(char.name)}</h2>
+                                <div>${await htmlChatParse(firstMessage)}</div>
                             </div>
                             ${chatContentHTML}
                         </div>
-                        <div class="idat">${JSON.stringify(compatibleChat).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
-                        <div class="idat ${BOOKMARK_TAG_DATA_CLASS}">${JSON.stringify(bookmarkExport.tags).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+                        <div class="idat">${escapeHtml(JSON.stringify(compatibleChat))}</div>
+                        <div class="idat ${BOOKMARK_TAG_DATA_CLASS}">${escapeHtml(JSON.stringify(bookmarkExport.tags))}</div>
                     </body>
                 </html>
             `
-      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.html', doc)
+      await downloadFile(filename + '.html', doc)
     } else if (mode === '3') {
       const theme = getCurrentExportTheme()
       const cellStyle = `padding: 0.75rem; border: 1px solid ${theme.border}; vertical-align: top; text-align: left;`
-      let chatContentHTML = ''
-      let i = 0
-      for (const v of chat.message) {
-        alertWait(`Translating... ${i++}/${chat.message.length}`)
-        const name = v.saying
-          ? findCharacterbyId(v.saying).name
-          : v.role === 'char'
-            ? char.name
-            : anonymous
-              ? '×××'
-              : getUserName()
-        chatContentHTML += `<tr>
+      const chatContentHTML = await renderMessages(
+        (name, html) => `<tr>
                     <td style="${cellStyle}">${name}</td>
-                    <td style="${cellStyle}">${await htmlChatParse(v.data)}</td>
-                </tr>`
-      }
+                    <td style="${cellStyle}">${html}</td>
+                </tr>`,
+      )
       const template = `
                 <div style="font-family: Arial, sans-serif; max-width: 800px; padding: 1rem; background: ${theme.background}; color: ${theme.text};">
                 <table style="width: 100%; border-collapse: collapse; background: ${theme.surface}; color: ${theme.text}; border: 1px solid ${theme.border};">
@@ -322,8 +325,8 @@ export async function exportChat(page: number) {
                         <th style="${cellStyle} background: ${theme.background}; color: ${theme.text};">Message</th>
                     </tr>
                     <tr>
-                        <td style="${cellStyle}">${char.name}</td>
-                        <td style="${cellStyle}">${await htmlChatParse(char.firstMessage)}</td>
+                        <td style="${cellStyle}">${escapeHtml(char.name)}</td>
+                        <td style="${cellStyle}">${await htmlChatParse(firstMessage)}</td>
                     </tr>
                     ${chatContentHTML}
                 </table>
@@ -338,17 +341,11 @@ export async function exportChat(page: number) {
       notifyInfo(language.clipboardSuccess)
       return
     } else {
-      let stringl = chat.message
-        .map(v => {
-          if (v.saying) {
-            return `--${findCharacterbyId(v.saying).name}\n${v.data}`
-          } else {
-            return `--${v.role === 'char' ? char.name : getUserName()}\n${v.data}`
-          }
-        })
-        .join('\n\n')
-      stringl = `--${char.name}\n${char.firstMessage}\n\n` + stringl
-      await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.txt', stringl)
+      const lines = chat.message.map(v => {
+        const name = v.saying ? findCharacterbyId(v.saying).name : v.role === 'char' ? char.name : userName
+        return `--${name}\n${v.data}`
+      })
+      await downloadFile(filename + '.txt', `--${char.name}\n${firstMessage}\n\n` + lines.join('\n\n'))
     }
     notifySuccess(language.browserDownloadStarted)
   } catch (error) {

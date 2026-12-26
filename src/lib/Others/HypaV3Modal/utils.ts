@@ -9,7 +9,7 @@ import { translateHTML } from 'src/ts/translator/translator'
 import { maskUntranslatable } from 'src/ts/translator/translationMask'
 import { getUserName } from 'src/ts/util'
 import { language } from 'src/lang'
-import type { Category } from './types'
+import type { Category, SummaryResultState } from './types'
 import {
   getCurrentHypaV3Preset,
   type SerializableHypaV3Data,
@@ -23,6 +23,23 @@ export async function alertConfirmTwice(firstMessage: string, secondMessage: str
 export function getFirstMessage(): string | null {
   const char = DBState.db.characters[selIdState.selId]
   return selectedFirstMessage(char, char.chats[getChatPage(char)].fmIndex) || null
+}
+
+export async function toggleResultTranslation(state: SummaryResultState, regenerate: boolean) {
+  if (!state.result || state.isTranslating) return
+  if (state.translation) {
+    state.translation = null
+    return
+  }
+  state.isTranslating = true
+  state.translation = language.loading
+  try {
+    state.translation = await translateHTML(state.result, false, '', -1, regenerate)
+  } catch (error) {
+    state.translation = `Translation failed: ${error}`
+  } finally {
+    state.isTranslating = false
+  }
 }
 
 // Messages are addressed by chat index; -1 is the greeting.

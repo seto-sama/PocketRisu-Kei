@@ -6,11 +6,5 @@ export function isProfileVisible(
   status: RegistryProfileStatus | undefined,
   level: ProfileVisibilityLevel | undefined,
 ): boolean {
-  const s = status ?? 'current'
-  switch (level) {
-    case 'hideDeprecated':
-      return s !== 'deprecated'
-    default:
-      return true
-  }
+  return level !== 'hideDeprecated' || status !== 'deprecated'
 }

@@ -9,7 +9,7 @@ function normalizeReplayActionId(rawActionId) {
 
 function resolveReplayAction(responses, rawActionId, kind, payload) {
   const actionId = normalizeReplayActionId(rawActionId)
-  if (Object.prototype.hasOwnProperty.call(responses || {}, actionId)) {
+  if (Object.hasOwn(responses || {}, actionId)) {
     return { available: true, actionId, value: responses[actionId] }
   }
   return { available: false, actionId, action: { schemaVersion: 1, actionId, kind, payload } }

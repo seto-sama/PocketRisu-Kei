@@ -5,7 +5,7 @@ export type RevenantAuxiliaryResultPolicy = 'automatic' | 'caller' | 'retain-suc
 // `retain-success` leaves the final success for its domain to commit; failures and superseded attempts are cleaned.
 export function auxiliaryResultJobIdsToConsume(
   policy: RevenantAuxiliaryResultPolicy,
-  responseType: 'success' | 'fail' | 'streaming' | 'multiline',
+  responseType: 'success' | 'fail' | 'streaming',
   jobIds: Iterable<string>,
 ): string[] {
   const ids = [...new Set(jobIds)]

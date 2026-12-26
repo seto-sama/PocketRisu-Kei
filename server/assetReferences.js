@@ -49,6 +49,18 @@ function extractAssetReferences(value) {
   return references
 }
 
+export function* assetPaths(assets) {
+  if (Array.isArray(assets)) for (const asset of assets) yield asset?.[1]
+}
+
+export function* characterMedia(character) {
+  yield character.image
+  yield* assetPaths(character.emotionImages)
+  yield* assetPaths(character.additionalAssets)
+  if (character.vits?.files) yield* Object.values(character.vits.files)
+  if (Array.isArray(character.ccAssets)) for (const asset of character.ccAssets) yield asset?.uri
+}
+
 function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModuleAssets = true } = {}) {
   const references = new Set()
   const add = value => {
@@ -77,32 +89,22 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
   if (Array.isArray(dbObj.characters)) {
     for (const character of dbObj.characters) {
       if (!character) continue
-      add(character.image)
-      if (Array.isArray(character.emotionImages)) for (const item of character.emotionImages) add(item?.[1])
-      if (Array.isArray(character.additionalAssets)) for (const item of character.additionalAssets) add(item?.[1])
-      if (character.vits?.files) for (const value of Object.values(character.vits.files)) add(value)
-      if (Array.isArray(character.ccAssets)) for (const asset of character.ccAssets) add(asset?.uri)
+      for (const path of characterMedia(character)) add(path)
       add(character.gptSoVitsConfig?.ref_audio_data?.assetId)
       add(character.trashFolder?.img)
       add(character.trashFolder?.imgFile)
     }
   }
-  if (Array.isArray(dbObj.modules)) {
-    for (const module of dbObj.modules) {
-      if (includeModuleAssets && Array.isArray(module?.assets)) {
-        for (const asset of module.assets) add(asset?.[1])
-      }
-      add(module?.icon)
-    }
+  function addModule(module) {
+    if (includeModuleAssets) for (const path of assetPaths(module?.assets)) add(path)
+    add(module?.icon)
   }
+  if (Array.isArray(dbObj.modules)) dbObj.modules.forEach(addModule)
   if (Array.isArray(dbObj.personas)) {
     for (const persona of dbObj.personas) {
       add(persona?.icon)
       add(persona?.image)
-      if (includeModuleAssets && Array.isArray(persona?.embeddedModule?.assets)) {
-        for (const asset of persona.embeddedModule.assets) add(asset?.[1])
-      }
-      add(persona?.embeddedModule?.icon)
+      addModule(persona?.embeddedModule)
     }
   }
   if (Array.isArray(dbObj.characterOrder)) {
@@ -123,8 +125,12 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
   return references
 }
 
-function collectStoredAssetBasenames(store, options = {}) {
-  const references = new Set()
+function collectStoredAssetBasenames(
+  store,
+  options = {},
+  plugins = collectPersistentPluginAssetBasenames(store.exportPluginStorage()),
+) {
+  const references = new Set(plugins)
   for (const { target, value } of store.iterateEntities()) {
     for (const basename of collectDatabaseAssetBasenames(entityToFields(target, value), options)) {
       references.add(basename)

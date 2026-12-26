@@ -12,25 +12,19 @@ export class TaskConcurrencyLimiter {
   public taskQueueChangeCallback: ((queuedCount: number) => void) | null = null
   private readonly maxConcurrentTasks: number
   private readonly failFast: boolean
-  private queuedTaskCountValue = 0
   public constructor(options: { maxConcurrentTasks?: number; failFast?: boolean } = {}) {
     this.maxConcurrentTasks = Math.max(1, Math.floor(options.maxConcurrentTasks ?? 5))
     this.failFast = options.failFast ?? true
-  }
-  public get queuedTaskCount(): number {
-    return this.queuedTaskCountValue
   }
   public async executeBatch<TData>(tasks: Array<() => Promise<TData>>): Promise<{ results: TaskResult<TData>[] }> {
     const results = new Array<TaskResult<TData>>(tasks.length)
     let nextIndex = 0
     let failed = false
-    this.queuedTaskCountValue = tasks.length
-    this.notifyQueueChange()
+    this.taskQueueChangeCallback?.(tasks.length)
     const worker = async () => {
       while (nextIndex < tasks.length) {
         const index = nextIndex++
-        this.queuedTaskCountValue--
-        this.notifyQueueChange()
+        this.taskQueueChangeCallback?.(tasks.length - nextIndex)
         if (failed && this.failFast) {
           results[index] = {
             success: false,
@@ -52,8 +46,5 @@ export class TaskConcurrencyLimiter {
     const workerCount = Math.min(this.maxConcurrentTasks, tasks.length)
     await Promise.all(Array.from({ length: workerCount }, worker))
     return { results }
-  }
-  private notifyQueueChange(): void {
-    this.taskQueueChangeCallback?.(this.queuedTaskCountValue)
   }
 }

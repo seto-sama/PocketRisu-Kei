@@ -8,7 +8,6 @@
   // Legacy characters omit ttsPresetId; a concrete Svelte 5 fallback rejects bound undefined.
   let { value = $bindable() }: { value?: string } = $props()
   let open = $state(false)
-  let visibleItemIndexes = $state<number[]>([])
   const presets = $derived(DBState.db.ttsPresets)
   const selectedIndex = $derived(presets.findIndex(preset => preset.id === value))
   const selectedPreset = $derived(selectedIndex >= 0 ? presets[selectedIndex] : undefined)
@@ -35,20 +34,14 @@
 {#if open}
   <PresetPickerLayout
     title={language.ttsPresetBinding}
-    folders={[]}
-    itemFolderIds={presets.map(() => undefined)}
     itemNames={presets.map(preset => preset.name)}
     itemDragDataKey="ttsBindingPresetIndex"
     showCreateFolder={false}
     showUncategorized={false}
     folderReadOnly
     allowItemReorder={false}
-    bind:visibleItemIndexes
     bind:open
     {configure}
-    onFoldersChange={() => {}}
-    onAssignItem={() => {}}
-    onDeleteFolder={() => {}}
     selectedItemIndex={selectedIndex}
     onSelectItem={select}
     onSelectNone={() => select(-1)}

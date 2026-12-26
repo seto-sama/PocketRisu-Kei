@@ -6,7 +6,7 @@ export function getEffectivePresetValue(
   key: string,
 ): unknown {
   const field = preset.profileSnapshot.schema.find(candidate => candidate.key === key)
-  if (Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, key)) {
+  if (Object.hasOwn(preset.userValues ?? {}, key)) {
     const value = preset.userValues?.[key]
     if (value !== undefined && isOfferedChoice(preset, field, value)) return value
   }
@@ -89,7 +89,7 @@ export function getPresetMaxOutputTokens(
   const outputFields = semanticFields.length > 0 ? semanticFields : schema.filter(field => isOutputTokenField(field))
   for (const field of outputFields) {
     if (field.mapsTo?.path) outputPaths.add(field.mapsTo.path)
-    const raw = Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key)
+    const raw = Object.hasOwn(preset.userValues ?? {}, field.key)
       ? preset.userValues?.[field.key]
       : isPositiveNumber(defaultValue)
         ? defaultValue
@@ -109,7 +109,7 @@ export function getPresetMaxOutputTokens(
 export function getPresetModelIdValue(preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>): unknown {
   const modelField = findPresetFieldBySemantic(preset, 'modelId', ['modelId'])
   if (modelField) {
-    if (Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, modelField.key)) {
+    if (Object.hasOwn(preset.userValues ?? {}, modelField.key)) {
       const userValue = preset.userValues?.[modelField.key]
       if (userValue !== undefined) return userValue
     }

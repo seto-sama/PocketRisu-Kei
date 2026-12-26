@@ -9,7 +9,6 @@
   import { manualSummaryStart } from 'src/ts/process/memory/manualSummary'
   import { type Message } from 'src/ts/storage/database.svelte'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
-  import { translateHTML } from 'src/ts/translator/translator'
   import SummaryResult from './summary-result.svelte'
   import type { SummaryResultState } from './types'
   import { getFirstMessage, processHypaV3Message, processMessageCBS, translateChatMessage } from './utils'
@@ -158,8 +157,10 @@
   }
 
   async function runManualSummary(failureLabel: string) {
+    let pending = manualSummaryState
     try {
       const { oaiMessages, chatMemos, selectedIndices } = await buildManualSummaryInput()
+      if (!enabled || manualSummaryState !== pending) return
       if (oaiMessages.length === 0) {
         await alertNormalWait(language.hypaV3Modal.manualSummarizeSelectAtLeastOne)
         return
@@ -172,10 +173,11 @@
         isTranslating: false,
         translation: null,
       }
+      pending = manualSummaryState
       const result = await summarize(oaiMessages, false, { signal: summarySignal, onRequestStatusActivate })
-      manualSummaryState = { ...manualSummaryState, isProcessing: false, result }
+      if (manualSummaryState === pending) manualSummaryState = { ...pending, isProcessing: false, result }
     } catch (error) {
-      if (summarySignal.aborted) return
+      if (summarySignal.aborted || manualSummaryState !== pending) return
       console.error(`${failureLabel}:`, error)
       manualSummaryState = null
       await alertNormalWait(`${failureLabel}: ${error?.message || error}`)
@@ -204,28 +206,6 @@
     resetManualSummaryState(true)
     enabled = false
     onApplied()
-  }
-
-  function cancelManualSummary() {
-    resetManualSummaryState()
-  }
-
-  async function toggleManualSummaryTranslation(regenerate: boolean) {
-    const state = manualSummaryState
-    if (!state?.result || state.isTranslating) return
-    if (state.translation) {
-      state.translation = null
-      return
-    }
-    state.isTranslating = true
-    state.translation = language.loading
-    try {
-      state.translation = await translateHTML(state.result, false, '', -1, regenerate)
-    } catch (error) {
-      state.translation = `Translation failed: ${error}`
-    } finally {
-      state.isTranslating = false
-    }
   }
 </script>
 
@@ -340,9 +320,8 @@
     title={language.hypaV3Modal.manualSummarizeResult}
     processingTitle={language.hypaV3Modal.manualSummarizing}
     fillHeight={enabled}
-    onToggleTranslation={toggleManualSummaryTranslation}
     onReroll={rerollManualSummary}
     onApply={applyManualSummary}
-    onCancel={cancelManualSummary}
+    onCancel={() => resetManualSummaryState()}
   />
 {/if}
