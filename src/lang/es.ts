@@ -471,8 +471,6 @@ export const languageSpanish = {
   ttsStop: 'Detener TTS',
   replaceGlobalNote: 'Reemplazo de Nota Global',
   accessibility: 'Accesibilidad',
-  sendWithEnter:
-    'Enviar con la Tecla Enter(Al desactivar la verificación, Shift + Enter cambia a Transmisión de Mensajes.)',
   fixedChatTextarea: 'Fijación en la parte inferior de la ventana de chat',
   clickToEdit: 'Haz Clic en el Texto para Editar',
   setNodePassword: 'Establece tu contraseña para la seguridad',
@@ -617,7 +615,6 @@ export const languageSpanish = {
   parameters: 'Parámetros',
   sizeAndSpeed: 'Tamaño y Velocidad',
   useLegacyGUI: 'Usar Interfaz Legacy',
-  claudeCachingExperimental: 'Claude Caching',
   unformatQuotes: 'Activar Formato de Citas',
   selectFile: 'Seleccionar Archivo',
   namespace: 'Namespace',

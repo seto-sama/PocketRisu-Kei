@@ -121,7 +121,6 @@ export interface Database {
   textBorderColor?: string
   characterOrder: (string | folder)[]
   novelai: { token: string; model: string }
-  sendWithEnter: boolean
   sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
   sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
   fixedChatTextarea: boolean
@@ -187,7 +186,6 @@ export interface Database {
   comfyConfig: ComfyConfig
   comfyUiUrl: string
   useLegacyGUI: boolean
-  claudeCachingExperimental: boolean
   unformatQuotes: boolean
   moduleIntergration: string
   hypaPresetIntegration?: string
@@ -313,7 +311,6 @@ export interface Database {
   scrollButtonType?: 'four' | 'two' | 'off'
   hideRecentChats?: boolean
   autoCleanAssets?: boolean
-  seperateParametersByModel?: boolean
   keepSessionAlive: boolean
   keiClipboard?: boolean
   /** Restored when the privacy guard stops forcing keiClipboard on. */

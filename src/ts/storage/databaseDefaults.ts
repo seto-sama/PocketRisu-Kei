@@ -197,7 +197,6 @@ function applyAppearanceDefaults(data: Database) {
 }
 
 function applyInputDefaults(data: Database) {
-  data.sendWithEnter ??= true
   data.sendKeyPC ??= 'enter'
   data.sendKeyMobile ??= 'ctrl-enter'
   data.enableBlockPartialEdit ??= false
