@@ -43,9 +43,6 @@
   onMount(() => {
     void refreshKeiClipboard().catch(reportKeiClipboardFailure)
   })
-  async function copyToSystem(entry: KeiClipboardEntry) {
-    await notifyCopied(writeSystemClipboard(entry.text), language.copiedToSystemClipboard)
-  }
 
   function handleRowActionKeydown(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -58,14 +55,11 @@
   }
 
   function handleSearchKeydown(event: KeyboardEvent) {
-    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !keyboardNavigating) {
+    if (!keyboardNavigating && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
       event.preventDefault()
       event.stopPropagation()
-      keyboardNavigating = true
-    } else if (event.key === 'Enter' && !keyboardNavigating) {
-      event.preventDefault()
-      event.stopPropagation()
-      if (filtered[0]) onChoose(filtered[0])
+      if (event.key !== 'Enter') keyboardNavigating = true
+      else if (filtered[0]) onChoose(filtered[0])
     } else if (event.key === 'Delete' && event.shiftKey && keyboardNavigating) {
       const index = filtered.findIndex(item => item.id === highlightedId)
       if (index < 0) return
@@ -94,9 +88,7 @@
   {/snippet}
   <Command.List
     class="min-h-0 flex-1 overflow-y-auto p-2"
-    onpointermove={() => {
-      keyboardNavigating = false
-    }}
+    onpointermove={() => (keyboardNavigating = false)}
     onkeydown={handleRowActionKeydown}
   >
     <Command.Viewport class="flex flex-col gap-1">
@@ -127,7 +119,7 @@
           >
             <IconButton
               title={language.keiClipboardCopyToSystem}
-              onclick={() => copyToSystem(entry)}
+              onclick={() => notifyCopied(writeSystemClipboard(entry.text), language.copiedToSystemClipboard)}
               icon={ClipboardCopyIcon}
             />
             <IconButton

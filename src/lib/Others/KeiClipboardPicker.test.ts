@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest } from 'src/lib/__testMount'
 import { forageStorage } from 'src/ts/storage/client'
 import { openKeiClipboardPickerFor, keiClipboard, keiClipboardPicker } from 'src/ts/clipboard/keiClipboard.svelte'
 import { DBState } from 'src/ts/stores.svelte'
@@ -11,7 +12,6 @@ import KeiClipboardPicker from './KeiClipboardPicker.svelte'
 const paste = vi.fn()
 const newest = { id: 'a', text: 'newest', createdAt: Date.now(), pinned: false }
 const older = { id: 'b', text: 'older', createdAt: Date.now() - 1000, pinned: false }
-let component: ReturnType<typeof mount> | null = null
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -20,21 +20,21 @@ beforeEach(async () => {
   DBState.db.commandPalette = defaultCommandPaletteAppearance
   vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [newest, older] })
   openKeiClipboardPickerFor(paste)
-  component = mount(KeiClipboardPicker, { target: document.body })
+  mountTest(KeiClipboardPicker, { target: document.body })
   await tick()
 })
 
 afterEach(async () => {
-  if (component) await unmount(component)
-  component = null
+  await cleanupMounted()
   keiClipboardPicker.open = false
   vi.restoreAllMocks()
   localStorage.clear()
-  document.body.replaceChildren()
 })
 
-function press(key: string, init: KeyboardEventInit = {}, target: Element = document.querySelector('input')!) {
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
+function press(key: string, init: KeyboardEventInit = {}) {
+  document
+    .querySelector('input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
   return tick()
 }
 

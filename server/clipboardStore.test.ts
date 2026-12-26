@@ -1,23 +1,13 @@
 // @vitest-environment node
 import { openDatabase } from './sqlite.js'
-import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { createClipboardStore } from './clipboardStore.js'
-
-const databases: DatabaseSync[] = []
 
 function createStore() {
   const database = openDatabase(':memory:')
-  databases.push(database)
+  onTestFinished(() => database.close())
   return createClipboardStore(database)
 }
-
-const texts = (store: any, options?: { guarded?: boolean }) =>
-  store.list(options).entries.map((entry: { text: string }) => entry.text)
-
-afterEach(() => {
-  while (databases.length > 0) databases.pop()?.close()
-})
 
 describe('Kei clipboard store', () => {
   it('lists newest first and moves a re-copied text to the top', () => {
@@ -25,17 +15,22 @@ describe('Kei clipboard store', () => {
     store.add('first')
     store.add('second')
     store.add('first')
-    expect(texts(store)).toEqual(['first', 'second'])
+    const { entries } = store.list()
+    expect(entries).toMatchObject([{ text: 'first', createdAt: expect.any(Number), pinned: false }, { text: 'second' }])
+    store.setPinned(entries[0].id, true)
+    store.clearUnpinned()
+    expect(store.list().entries).toEqual([{ ...entries[0], pinned: true }])
   })
 
   it('hides text copied outside the privacy guard while it is on', () => {
     const store = createStore()
     store.add('hidden chat quote')
+    const [hidden] = store.list().entries
     store.add('guarded copy', { guarded: true })
-    expect(texts(store, { guarded: true })).toEqual(['guarded copy'])
-    const hidden = store.list().entries.find((entry: { text: string }) => entry.text === 'hidden chat quote')
+    expect(store.list({ guarded: true }).entries).toMatchObject([{ text: 'guarded copy' }])
+    expect(store.setPinned(hidden.id, true, { guarded: true })).toBe(false)
     expect(store.remove(hidden.id, { guarded: true })).toBe(false)
     store.clearUnpinned({ guarded: true })
-    expect(texts(store)).toEqual(['hidden chat quote'])
+    expect(store.list().entries).toEqual([hidden])
   })
 })

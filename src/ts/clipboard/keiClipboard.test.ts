@@ -3,18 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forageStorage } from '../storage/client'
 import { DBState } from '../stores.svelte'
 import * as service from './keiClipboard.svelte'
+import type { KeiClipboardCatalog } from './keiClipboardTypes'
 
-const mocks = {
-  fetchKeiClipboard: vi.fn(),
-  addKeiClipboardEntry: vi.fn(),
-}
 const entry = (id: string, text: string, createdAt = 1) => ({ id, text, createdAt, pinned: false })
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>(r => {
-    resolve = r
-  })
+function deferredCatalog() {
+  let resolve!: (catalog: KeiClipboardCatalog) => void
+  const promise = new Promise<KeiClipboardCatalog>(done => (resolve = done))
   return { promise, resolve }
 }
 
@@ -29,18 +24,12 @@ function trustedPaste(osText: string) {
 let uninstall: () => void
 
 beforeEach(() => {
-  vi.spyOn(forageStorage, 'fetchKeiClipboard').mockImplementation(mocks.fetchKeiClipboard)
-  vi.spyOn(forageStorage, 'addKeiClipboardEntry').mockImplementation(mocks.addKeiClipboardEntry)
   DBState.db.keiClipboard = true
   service.keiClipboard.entries = []
   localStorage.clear()
-  // Force the fallback because happy-dom has no execCommand.
   document.execCommand = vi.fn(() => false)
   vi.useFakeTimers({ toFake: ['Date'], now: 1_000 })
   uninstall = service.installKeiClipboard()
-  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
-  window.dispatchEvent(new Event('blur'))
-  focus.mockRestore()
 })
 
 afterEach(() => {
@@ -48,31 +37,68 @@ afterEach(() => {
   uninstall()
   document.body.replaceChildren()
   vi.restoreAllMocks()
-  vi.resetAllMocks()
 })
 
 describe('Kei clipboard', () => {
-  it('keeps a re-copied entry on top when an older fetch resolves after it', async () => {
-    mocks.fetchKeiClipboard.mockResolvedValueOnce({ entries: [entry('b', 'B', 2), entry('a', 'A', 1)] })
+  it('does not date an unseen OS clipboard at reload, but notices a changed one', async () => {
+    vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [entry('a', 'saved')] })
     await service.refreshKeiClipboard()
-    const staleFetch = deferred<{ entries: ReturnType<typeof entry>[] }>()
-    const stored = deferred<{ entries: ReturnType<typeof entry>[] }>()
-    mocks.fetchKeiClipboard.mockReturnValueOnce(staleFetch.promise)
-    mocks.addKeiClipboardEntry.mockReturnValue(stored.promise)
+    const reload = async () => {
+      uninstall()
+      vi.advanceTimersByTime(1000)
+      uninstall = service.installKeiClipboard()
+      await service.refreshKeiClipboard()
+    }
+    await reload()
+    expect(service.resolveKeiClipboardPaste('old')).toBe('saved')
+    await reload()
+    expect(service.resolveKeiClipboardPaste('new')).toBeNull()
+  })
+
+  it.each([
+    { entries: [entry('a', 'saved')], expected: 'saved' },
+    { entries: [], expected: 'system' },
+  ])('pastes "$expected" after loading history if focus stayed put', async ({ entries, expected }) => {
+    const pending = deferredCatalog()
+    vi.spyOn(forageStorage, 'fetchKeiClipboard').mockReturnValueOnce(pending.promise)
     const refresh = service.refreshKeiClipboard()
-    service.addKeiClipboardText('A')
-    staleFetch.resolve({ entries: [entry('b', 'B', 2), entry('a', 'A', 1)] })
+    const first = document.body.appendChild(document.createElement('textarea'))
+    const second = document.body.appendChild(document.createElement('textarea'))
+    first.focus()
+    expect(first.dispatchEvent(trustedPaste('system'))).toBe(false)
+    await Promise.resolve()
+    second.focus()
+    expect(second.dispatchEvent(trustedPaste('system'))).toBe(false)
+    pending.resolve({ entries })
+    await refresh
+    await expect.poll(() => second.value).toBe(expected)
+    expect(first.value).toBe('')
+  })
+
+  it('keeps the last copy on top across stale reads and earlier writes', async () => {
+    const stale = { entries: [entry('b', 'B'), entry('a', 'A')] }
+    const saved = { entries: [entry('a', 'A'), entry('b', 'B')] }
+    const stored = deferredCatalog()
+    vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue(stale)
+    const add = vi
+      .spyOn(forageStorage, 'addKeiClipboardEntry')
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce(stale)
+      .mockReturnValueOnce(stored.promise)
+    const refresh = service.refreshKeiClipboard()
+    for (const text of ['A', 'B', 'A']) service.addKeiClipboardText(text)
     await refresh
     expect(service.keiClipboard.entries.map(item => item.text)).toEqual(['A', 'B'])
-    stored.resolve({ entries: [entry('a', 'A', 3), entry('b', 'B', 2)] })
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(3))
+    expect(service.resolveKeiClipboardPaste('')).toBe('A')
+    stored.resolve(saved)
     await expect.poll(() => service.keiClipboard.entries[0].id).toBe('a')
   })
 
   it('pastes the newer of the Kei clipboard and the OS clipboard', async () => {
-    const stored = deferred<{ entries: ReturnType<typeof entry>[] }>()
-    mocks.addKeiClipboardEntry.mockReturnValue(stored.promise)
-    const field = document.createElement('textarea')
-    document.body.appendChild(field)
+    const stored = deferredCatalog()
+    vi.spyOn(forageStorage, 'addKeiClipboardEntry').mockReturnValue(stored.promise)
+    const field = document.body.appendChild(document.createElement('textarea'))
     field.focus()
     vi.setSystemTime(2_000)
     service.addKeiClipboardText('kei text')
@@ -82,7 +108,6 @@ describe('Kei clipboard', () => {
     expect(keiPaste.defaultPrevented).toBe(true)
     expect(field.value).toBe('kei text')
 
-    // A server acknowledgement must not outrank text copied after leaving the page.
     vi.setSystemTime(4_000)
     vi.spyOn(document, 'hasFocus').mockReturnValue(false)
     window.dispatchEvent(new Event('blur'))
