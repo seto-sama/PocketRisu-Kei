@@ -92,6 +92,9 @@ test.each([
   '{{getvar::hp}} {{getvar::fallback}} {{getglobalvar::toggle_on}}',
   '{{setvar::hp::3}}{{setdefaultvar::mp::3}}{{getvar::hp}}{{? $hp + $mp * 2}}',
   '{{#each [1,2,3] as n}}{{setvar::hp::{{slot::n}}}}{{getvar::hp}},{{/each}}{{#when::toggle::on}}on{{:else}}off{{/when}}',
+  '{{#when::1}}{{setvar::hp::1}}{{:else}}{{setvar::hp::2}}{{/when}}{{#when::0}}{{setvar::hp::3}}{{/when}}{{getvar::hp}}',
+  '{{#func f}}{{setvar::hp::{{arg::1}}}}{{/func}}{{#if 0}}{{call::f::1}}{{/if}}{{#pure}}{{call::f::2}}{{/pure}}{{getvar::hp}}',
+  '{{date::YYYY-MM-DD::1700000000000}} {{element::[1,[2]]::0}} {{element::[1,[2]]::1}}',
 ])('matches the built-in parser for %s', text => {
   const expected = render(text, false)
   expect(render(text, true)).toEqual(expected)
@@ -104,6 +107,12 @@ test('leaves Kei-only commands to the built-in parser', () => {
   expect(render('{{risu}}', true).output).toContain('/logo_512.png')
   expect(render('{{codeblock::js::a<b}}', true).output).toBe(render('{{codeblock::js::a<b}}', false).output)
   expect(rapidCBSParser).not.toHaveBeenCalled()
+})
+
+test('stops runaway recursion with either parser', () => {
+  const text = '{{#func f}}{{call::f}}{{/func}}{{call::f}}'
+  expect(render(text, true).output).toBe('ERROR: Call stack limit reached')
+  expect(render(text, false).output).toBe('ERROR: Call stack limit reached')
 })
 
 test('keeps rendering without a selected character', () => {

@@ -47,7 +47,7 @@ export function registerCollectionCommands({ registerReusable, makeArray, parseA
           current = parsed[arg]
           if (!current) return 'null'
         }
-        return current
+        return typeof current === 'string' ? current : JSON.stringify(current)
       } catch {
         return 'null'
       }

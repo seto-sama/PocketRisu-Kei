@@ -3,10 +3,12 @@ import type { Database, character } from '../storage/database.svelte.ts'
 
 import {
   blockEndMatcher,
+  commentEnd,
   blockStartMatcher,
   expandEach,
   legacyBlockMatcher,
   parseEachSpec,
+  trimWhenBranch,
   type CbsBlock,
   type EachLoop,
   type EachRows,
@@ -93,7 +95,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
   if (arg.tokenizeAccurate && !chara && !env.getSelectedCharacter(db)) chara = 'bot'
   let pointer = 0
   type Frame = CbsBlock | 'tag' | 'literal'
-  const stack: { type: Frame; output: string }[] = []
+  const stack: { type: Frame; output: string; pastElse: boolean }[] = []
   let pureMode = false
   let tempVar: { [key: string]: string } = {}
   let functions = arg.functions
@@ -113,8 +115,8 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
     callStack: arg.callStack,
     output: '',
   }
-  function enter(type: Frame) {
-    stack.push({ type, output: context.output })
+  function enter(type: Frame, pastElse = false) {
+    stack.push({ type, output: context.output, pastElse })
     context.output = ''
   }
   function leave() {
@@ -128,6 +130,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
   const pending: EachRows[] = []
   let loop: EachLoop | undefined
   let lastEach: ReturnType<typeof parseEachSpec>
+  const unclosed = new Set<number>()
   while (pointer < da.length || pending.length) {
     const token = loop?.tokens[loop.index++]
     let dat: string
@@ -176,18 +179,37 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
           da = next
         }
         pointer = 0
+        unclosed.clear()
         continue
       }
       const start = scan.lastIndex - 2
       if (start > pointer) context.output += da.slice(pointer, start)
       pointer = scan.lastIndex
       if (da[start] === '{') {
+        // Skip the whole comment so tags inside it never run or open blocks.
+        const end = da.startsWith('//', pointer) ? commentEnd(da, start, unclosed) : -1
+        if (end >= 0) {
+          if (pureMode) context.output += da.slice(start, end)
+          pointer = end
+          continue
+        }
         enter('tag')
         continue
       }
       dat = leave()
       if (da[start] === '#') {
         context.output += legacyBlockMatcher(dat) ?? `{#${dat}#}`
+        continue
+      }
+    }
+    if (dat === ':else') {
+      const frame = stack.at(-1)
+      const block = frame?.type
+      if (typeof block === 'object' && block.type === 'when' && !frame.pastElse) {
+        const text = leave()
+        if (block.truthy) context.output += trimWhenBranch(text, block.keep, 'before-else')
+        enter(block, true)
+        pureMode = block.truthy
         continue
       }
     }
@@ -203,11 +225,15 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         continue
       }
       enter(block)
-      pureMode = ['ignore', 'pure', 'each', 'function', 'pure-display', 'escape'].includes(block.type)
+      pureMode =
+        block.type === 'when'
+          ? !block.truthy
+          : ['ignore', 'pure', 'each', 'function', 'pure-display', 'escape'].includes(block.type)
       continue
     }
     if (dat.startsWith('/') && !dat.startsWith('//')) {
-      const block = stack.at(-1)?.type
+      const frame = stack.at(-1)
+      const block = frame?.type
       if (typeof block === 'object') {
         pureMode = false
         const body = leave()
@@ -223,6 +249,11 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         } else if (block.type === 'function') {
           functions ??= new Map()
           functions.set(block.name, body.trim())
+        } else if (block.type === 'when') {
+          // Only the branch that ran has output here.
+          if (block.truthy !== frame.pastElse) {
+            context.output += trimWhenBranch(body, block.keep, frame.pastElse ? 'after-else' : undefined)
+          }
         } else {
           context.output += blockEndMatcher(body, block)
         }
@@ -234,7 +265,8 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         continue
       }
     }
-    if (dat.startsWith('call::')) {
+    if (!pureMode && dat.startsWith('//')) continue
+    if (!pureMode && dat.startsWith('call::')) {
       if (arg.callStack > 20) {
         context.output += `ERROR: Call stack limit reached`
         continue

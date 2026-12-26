@@ -43,3 +43,15 @@ test('resumes evaluation after a pure block with nested literal blocks', () => {
     '{{#if 1}}{{char}}{{/}} botname',
   )
 })
+
+test.each([
+  ['a{{// note}}b', 'ab'],
+  ['a{{// {{setvar::missing::1}} } }}b{{getvar::missing}}', 'abnull'],
+  ['{{#each [1,2] as n}}{{slot::n}}{{// {{slot::n}}}}{{// row}}{{/each}}', '12'],
+  ['{{#func f}}x{{// note}}{{/func}}{{call::f}}', 'x'],
+  ['{{#pure}}{{// note}}{{/pure}}', '{{// note}}'],
+  ['a{{// {{reverse::ab}}', 'a{{// ba'],
+  ['{{#when::0}}{{// {{#if 1}} }}{{:else}}yes{{/when}}', 'yes'],
+])('comments are removed without running their contents: %s', (text, expected) => {
+  expect(risuChatParser(text, { runVar: true })).toBe(expected)
+})

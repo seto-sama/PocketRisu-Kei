@@ -156,12 +156,17 @@ const host: RCBSHost<Args> = {
 
 export const initRapidCBS = () => initPanpkaRcbs(wasmUrl, host)
 
-// "compat" keeps the quirks existing bots rely on.
 export function rapidCBSParser(text: string, arg: CbsParserArg, scope?: typeof target) {
   const outer = target
   target = scope
   try {
-    return rcbsChatParser<Args>(text, { ...arg, compat: 'compat', cache: { lists: {} } })
+    return rcbsChatParser<Args>(text, { ...arg, cache: { lists: {} } })
+  } catch (error) {
+    // Runaway templates show the same text as in RisuAI.
+    const message = String(error)
+    if (message.includes('depth budget')) return 'ERROR: Call stack limit reached'
+    if (message.includes('alloc budget')) return 'ERROR: Allocation limit reached'
+    throw error
   } finally {
     target = outer
   }

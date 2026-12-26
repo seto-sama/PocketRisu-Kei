@@ -92,6 +92,23 @@ function trimLines(text: string) {
   return text.trim().replace(/\n[^\S\n]+/g, '\n')
 }
 
+/** Index just past the comment opened at `start`, or -1. Records unclosed tags so they are never scanned twice. */
+export function commentEnd(text: string, start: number, unclosed: Set<number>): number {
+  if (unclosed.has(start)) return -1
+  const open = [start]
+  const braces = /\{\{|\}\}/g
+  braces.lastIndex = start + 2
+  for (let match; (match = braces.exec(text));) {
+    if (match[0] === '{{') open.push(match.index)
+    else {
+      open.pop()
+      if (!open.length) return braces.lastIndex
+    }
+  }
+  for (const index of open) unclosed.add(index)
+  return -1
+}
+
 export type LoopToken = {
   type: 'open' | 'tag' | 'close' | 'slot' | 'end'
   text: string
@@ -103,7 +120,7 @@ export type LoopToken = {
 export type EachLoop = { tokens: LoopToken[]; items: unknown[]; row: number; index: number }
 export type EachRows = Generator<string | EachLoop, string>
 
-// Only fixed tag prefixes can be paired ahead of time. Even ignored blocks run call::.
+// Only fixed tag prefixes can be paired ahead of time.
 function loopTokens(body: string, slot: string): LoopToken[] | null {
   if (body.includes('#}') || body.endsWith('#') || body.includes('{{#each')) return null
   const tokens: LoopToken[] = []
@@ -120,12 +137,12 @@ function loopTokens(body: string, slot: string): LoopToken[] | null {
     if (type === 'slot') continue
     if (type === 'open') {
       const prefix = body.slice(start).match(/^(?:#if|#when|\? |[a-z0-9_]+:)/i)?.[0]
-      if (!prefix || prefix === 'call:') return null
+      if (!prefix) return null
       stack.push(prefix)
       continue
     }
     const name = token.tag ?? stack.pop()
-    if (typeof name !== 'string' || name.startsWith('call::')) return null
+    if (typeof name !== 'string') return null
     if (name.startsWith('#') || (name.startsWith(':') && name !== ':else')) stack.push(token)
     else if (name.startsWith('/') && !name.startsWith('//')) {
       const block = stack.pop()
@@ -218,9 +235,22 @@ function* expandRows(
   return rest
 }
 
+/** Drops the line break next to a standalone :else line and, unless keep is set, the blank outer lines. */
+export function trimWhenBranch(text: string, keep: boolean, side?: 'before-else' | 'after-else'): string {
+  if (!text.includes('\n')) return text
+  const lines = text.split('\n')
+  let start = side === 'after-else' && !lines[0].trim() ? 1 : 0
+  let end = side === 'before-else' && !lines.at(-1).trim() ? lines.length - 1 : lines.length
+  if (!keep) {
+    while (start < end && !lines[start].trim()) start++
+    while (start < end && !lines[end - 1].trim()) end--
+  }
+  return lines.slice(start, end).join('\n')
+}
+
 const codeEscapes: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', x: '\x00' }
 
-export function blockEndMatcher(p1: string, block: Exclude<CbsBlock, { type: 'each' | 'function' }>): string {
+export function blockEndMatcher(p1: string, block: Exclude<CbsBlock, { type: 'each' | 'function' | 'when' }>): string {
   switch (block.type) {
     case 'ignore':
       return ''
@@ -232,23 +262,6 @@ export function blockEndMatcher(p1: string, block: Exclude<CbsBlock, { type: 'ea
       return trimLines(p1)
     case 'ifpure':
       return p1
-    case 'when': {
-      if (!p1.includes('\n')) {
-        const index = p1.indexOf('{{:else}}')
-        if (index === -1) return block.truthy ? p1 : ''
-        return block.truthy ? p1.slice(0, index) : p1.slice(index + 9)
-      }
-      const lines = p1.split('\n')
-      const split = lines.findIndex(line => line.trim() === '{{:else}}')
-      if (split < 0 && !block.truthy) return ''
-      let start = block.truthy ? 0 : split + 1
-      let end = block.truthy && split !== -1 ? split : lines.length
-      if (!block.keep) {
-        while (start < end && !lines[start].trim()) start++
-        while (start < end && !lines[end - 1].trim()) end--
-      }
-      return lines.slice(start, end).join('\n')
-    }
     case 'normalize': {
       return p1
         .trim()

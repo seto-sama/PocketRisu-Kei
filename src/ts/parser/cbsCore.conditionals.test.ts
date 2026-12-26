@@ -141,10 +141,10 @@ describe('#when', () => {
   })
 
   describe('else', () => {
-    test('both branches run before the output is selected', () => {
+    test('only the selected branch runs', () => {
       const body = '{{settempvar::a::{{slot::n}}}}yes{{:else}}{{settempvar::b::{{slot::n}}}}no'
       const row = `{{#when::{{slot::n}}}}${body}{{/}}{{tempvar::a}}{{tempvar::b}}`
-      expect(risuChatParser(`{{#each [0,1] as n}}${row}{{/}}`)).toBe('no00yes11')
+      expect(risuChatParser(`{{#each [0,1] as n}}${row}{{/}}`)).toBe('no0yes10')
     })
 
     test.each([
