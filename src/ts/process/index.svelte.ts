@@ -780,7 +780,7 @@ export async function sendChat(
     model: tokenizer.model.name,
     generationId: messageChatId,
     inputTokens: budget.tokens,
-    inputParts: await sumPromptPartTokens(formated, messageTokens, assembler.segments, countInputTokens),
+    tokenBreakdown: await sumPromptPartTokens(formated, messageTokens, assembler.segments, countInputTokens),
     // outputTokens retains its historical meaning: the configured response limit.
     outputTokens: maxResponseTokens,
     maxContext: maxContextTokens,

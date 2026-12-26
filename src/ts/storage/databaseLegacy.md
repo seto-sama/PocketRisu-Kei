@@ -398,7 +398,6 @@ RP  otherUser?: boolean
 ```text
  P  modelId?: string
 R   stopReason?: string
-R   tokenBreakdown?: PromptTokenBreakdown
 R   truncated?: boolean
 ```
 

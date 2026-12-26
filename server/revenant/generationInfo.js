@@ -29,12 +29,12 @@ function resolveRevenantStageTiming(workflow, generationInfo = {}, modelComplete
 function addSelectedMemoryTokens(workflow, generationInfo) {
   const memoryStep = workflow.steps.find(step => step.key === 'memory.hypav3')
   const tokens = memoryStep?.metadata?.promptTokens
-  if (!tokens || !generationInfo?.inputParts) return generationInfo
-  const { inputTokens, inputParts } = generationInfo
+  if (!tokens || !generationInfo?.tokenBreakdown) return generationInfo
+  const { inputTokens, tokenBreakdown } = generationInfo
   return {
     ...generationInfo,
     inputTokens: inputTokens + tokens,
-    inputParts: { ...inputParts, memory: (inputParts.memory ?? 0) + tokens },
+    tokenBreakdown: { ...tokenBreakdown, memory: (tokenBreakdown.memory ?? 0) + tokens },
   }
 }
 

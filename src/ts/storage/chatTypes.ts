@@ -211,7 +211,7 @@ export interface MessageGenerationInfo {
   model?: string
   generationId?: string
   inputTokens?: number
-  inputParts?: PromptPartTokens
+  tokenBreakdown?: PromptPartTokens
   /** Configured output token limit at generation time. */
   outputTokens?: number
   maxContext?: number

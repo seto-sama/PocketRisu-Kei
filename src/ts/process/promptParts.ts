@@ -2,7 +2,9 @@ import type { OpenAIChat } from './index.svelte'
 import type { PromptItem } from './prompt'
 import type { PromptSegment } from './promptSources'
 
-export type PromptPart = 'prompt' | 'description' | 'persona' | 'lorebook' | 'authorNote' | 'memory' | 'chat' | 'other'
+// Saved in messages under the same keys as RisuAI's PromptTokenSource.
+export type PromptPart =
+  'prompt' | 'description' | 'persona' | 'lorebook' | 'authorNote' | 'memory' | 'chat' | 'postEverything' | 'other'
 export type PromptPartTokens = Partial<Record<PromptPart, number>>
 
 export function promptItemPart(item: PromptItem): PromptPart {
@@ -17,6 +19,7 @@ export function promptItemPart(item: PromptItem): PromptPart {
     case 'description':
     case 'lorebook':
     case 'memory':
+    case 'postEverything':
       return item.type
     default:
       return 'other'

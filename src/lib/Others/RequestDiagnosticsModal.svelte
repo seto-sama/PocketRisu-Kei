@@ -61,7 +61,7 @@
     `${generationInfo.inputTokens?.toLocaleString() ?? '?'}/${generationInfo.maxContext?.toLocaleString() ?? '?'}`,
   )
   const inputSegments = $derived.by(() => {
-    const parts = generationInfo.inputParts
+    const parts = generationInfo.tokenBreakdown
     if (!parts) return [{ label: language.inputTokens, color: 'bg-primary', size: inputTokens }]
     return [
       { label: language.requestDiagnostics.prompt, color: 'bg-palette-6', size: parts.prompt ?? 0 },
@@ -70,7 +70,11 @@
       { label: language.formating.lorebook, color: 'bg-palette-2', size: parts.lorebook ?? 0 },
       { label: language.formating.memory, color: 'bg-palette-4', size: parts.memory ?? 0 },
       { label: language.Chat, color: 'bg-palette-5', size: parts.chat ?? 0 },
-      { label: language.others, color: 'bg-palette-8', size: (parts.other ?? 0) + (parts.authorNote ?? 0) },
+      {
+        label: language.others,
+        color: 'bg-palette-8',
+        size: (parts.other ?? 0) + (parts.authorNote ?? 0) + (parts.postEverything ?? 0),
+      },
     ].filter(segment => segment.size > 0)
   })
   const timingDetails = $derived([

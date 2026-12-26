@@ -50,13 +50,13 @@ describe('Revenant generation info', () => {
     const selected = {
       steps: [{ ...step('memory.hypav3', 1_000, 1_500), metadata: { promptTokens: 900 } }],
     }
-    const recorded = { generationInfo: { inputTokens: 110, inputParts: { chat: 100, memory: 10 } } }
+    const recorded = { generationInfo: { inputTokens: 110, tokenBreakdown: { chat: 100, memory: 10 } } }
     finalizeGenerationInfo(recorded, selected, 2_000)
-    expect(recorded.generationInfo).toMatchObject({ inputTokens: 1_010, inputParts: { chat: 100, memory: 910 } })
+    expect(recorded.generationInfo).toMatchObject({ inputTokens: 1_010, tokenBreakdown: { chat: 100, memory: 910 } })
 
     const unrecorded = { generationInfo: { inputTokens: 110 } }
     finalizeGenerationInfo(unrecorded, selected, 2_000)
     expect(unrecorded.generationInfo).toMatchObject({ inputTokens: 110 })
-    expect(unrecorded.generationInfo).not.toHaveProperty('inputParts')
+    expect(unrecorded.generationInfo).not.toHaveProperty('tokenBreakdown')
   })
 })
