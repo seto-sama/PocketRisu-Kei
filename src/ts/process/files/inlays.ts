@@ -28,7 +28,12 @@ export type InlayExplorerItem = {
 export type CharacterChatIndexItem = { chaId: string; chats: { id: string; name: string }[]; name: string }
 export const INLAY_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'] as const
 const INLAY_AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac'] as const
-const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv'] as const
+const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv', 'mpeg', 'avi'] as const
+export const inlayExtensions: string[] = [
+  ...INLAY_IMAGE_EXTENSIONS,
+  ...INLAY_AUDIO_EXTENSIONS,
+  ...INLAY_VIDEO_EXTENSIONS,
+]
 export const INLAY_IMAGE_SIZE_PIXELS = {
   '1k': 1024 * 1024,
   '2k': 2048 * 2048,
@@ -170,7 +175,7 @@ function displayName(name: unknown, id: string, fallback: string) {
 }
 
 export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
-  const ext = img.name.split('.').at(-1)
+  const ext = img.name.split('.').at(-1).toLowerCase()
   if (INLAY_IMAGE_EXTENSIONS.includes(ext as (typeof INLAY_IMAGE_EXTENSIONS)[number])) {
     return await writeInlayImage(new Blob([asBuffer(img.data)], { type: `image/${ext}` }), { name: img.name })
   }

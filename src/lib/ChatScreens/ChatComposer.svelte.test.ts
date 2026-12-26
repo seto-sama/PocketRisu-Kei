@@ -10,7 +10,10 @@ import { postChatFile } from 'src/ts/process/files/multisend'
 import ChatComposer from './ChatComposer.svelte'
 
 vi.mock('src/ts/process/files/multisend', () => ({ postChatFile: vi.fn() }))
-vi.mock('src/ts/process/files/inlays', () => ({ getInlayAsset: async () => ({ type: 'image', data: '' }) }))
+vi.mock(import('src/ts/process/files/inlays'), async importOriginal => ({
+  ...(await importOriginal()),
+  getInlayAsset: async name => ({ type: 'image' as const, name, ext: 'png', data: '' }),
+}))
 
 function mountComposer() {
   const target = document.createElement('div')
@@ -164,4 +167,22 @@ it('attaches pasted images only to the room where the paste began', async () => 
   finish()
   paste()
   await expect.poll(() => props.fileInput).toEqual(['current-image'])
+})
+
+it('routes dropped media to attachments and leaves other drops for import', async () => {
+  const { props, input, target } = mountComposer()
+  const parent = document.createElement('div')
+  parent.append(target)
+  const imports: string[] = []
+  parent.ondrop = event => imports.push(event.dataTransfer.files[0].name)
+  function drop(name: string) {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['test'], name))
+    return input.dispatchEvent(Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+  }
+  vi.mocked(postChatFile).mockResolvedValueOnce([{ type: 'asset', data: 'audio' }])
+  expect(drop('card.json')).toBe(true)
+  expect(drop('track.MP3')).toBe(false)
+  await expect.poll(() => props.fileInput).toEqual(['audio'])
+  expect(imports).toEqual(['card.json'])
 })

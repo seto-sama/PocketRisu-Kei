@@ -43,7 +43,7 @@ vi.mock('src/ts/process/index.svelte', () => ({
   sendChat: vi.fn(),
 }))
 
-vi.mock('src/ts/process/files/inlays', () => ({ postInlayAsset: vi.fn() }))
+vi.mock('src/ts/process/files/inlays', () => ({ inlayExtensions: ['png'], postInlayAsset: vi.fn() }))
 
 vi.mock('src/ts/util', () => ({
   BufferToText: (data: Uint8Array) => new TextDecoder().decode(data),
@@ -89,7 +89,7 @@ describe('postChatFile', () => {
 
   it.each([
     {
-      name: 'context.txt',
+      name: 'context.TXT',
       source: 'Opening line\nmatching detail\nClosing line',
       expectedTexts: ['Opening line', 'matching detail', 'Closing line'],
     },

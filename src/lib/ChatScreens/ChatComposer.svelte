@@ -31,7 +31,7 @@
   } from 'src/ts/stores.svelte'
   import type { character, Chat } from 'src/ts/storage/database.svelte'
   import { chatProcessState } from 'src/ts/process/index.svelte'
-  import { getInlayAsset } from 'src/ts/process/files/inlays'
+  import { getInlayAsset, inlayExtensions } from 'src/ts/process/files/inlays'
   import { createFrameScheduler } from 'src/ts/util'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import { chatWidthClass } from './chatLayout'
@@ -268,6 +268,19 @@
   style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
   style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
   data-chat-composer
+  ondrop={async event => {
+    const files = [...event.dataTransfer.files].filter(file =>
+      inlayExtensions.includes(file.name.split('.').at(-1).toLowerCase()),
+    )
+    if (!files.length || event.dataTransfer.types.includes('application/x-risu-internal')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const room = currentChatSlot
+    for (const file of files) {
+      if (room !== currentChatSlot) break
+      await attachFiles(file)
+    }
+  }}
   {@attach trackComposerMetrics}
 >
   <div class="mx-auto w-full {composerWidthClass} px-2">

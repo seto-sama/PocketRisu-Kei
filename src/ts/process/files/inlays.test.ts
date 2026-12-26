@@ -155,16 +155,16 @@ describe('postInlayAsset', () => {
   test('saves the browser-generated video thumbnail with the uploaded asset', async () => {
     const thumbnail = new Blob(['frame'], { type: 'image/png' })
     createVideoThumbnailMock.mockResolvedValueOnce(thumbnail)
-    const id = await inlays.postInlayAsset({ name: 'clip.mp4', data: new Uint8Array([1, 2]) })
+    const id = await inlays.postInlayAsset({ name: 'clip.MP4', data: new Uint8Array([1, 2]) })
     expect(saveVideoThumbnailMock).toHaveBeenCalledWith(id, thumbnail)
-    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.mp4' })
+    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.MP4' })
   })
 
   test('keeps the original video when saving its thumbnail fails', async () => {
     createVideoThumbnailMock.mockResolvedValueOnce(new Blob(['frame'], { type: 'image/png' }))
     saveVideoThumbnailMock.mockRejectedValueOnce(new Error('Network failure'))
-    const id = await inlays.postInlayAsset({ name: 'clip.mp4', data: new Uint8Array([1, 2]) })
-    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.mp4' })
+    const id = await inlays.postInlayAsset({ name: 'clip.MP4', data: new Uint8Array([1, 2]) })
+    expect(await inlays.getInlayAssetBlob(id!)).toMatchObject({ type: 'video', name: 'clip.MP4' })
   })
 })
 
