@@ -15,7 +15,7 @@ import {
 } from './hideImages'
 import { createImageNotice, keepsImageElement } from './imageNotice'
 import { escapeHtml } from '../util/html'
-import { renderChatMarkdown } from './markdownRender'
+import { renderMarkdown } from './markdownRender'
 
 // Sanitizer hooks get no render context, so onboarding flips this while it sanitizes.
 let showImagesForOnboarding = false
@@ -233,7 +233,7 @@ export function parseMarkdownSafe(
     forbidTags?: string[]
   } = {},
 ) {
-  return DOMPurify.sanitize(renderChatMarkdown(data), {
+  return DOMPurify.sanitize(renderMarkdown(data), {
     ADD_ATTR: ['risu-mark'],
     FORBID_TAGS: ['a', 'style', ...(arg.forbidTags || [])],
     FORBID_ATTR: ['style', 'href', 'class'],
