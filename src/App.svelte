@@ -113,6 +113,7 @@
   $effect(() => {
     if (!uiState.loaded) return
     const { style } = document.documentElement
+    style.setProperty('--risu-radius-scale', String(DBState.db.radiusScale))
     style.setProperty('--risu-glass-opacity', `${DBState.db.glassOpacity}%`)
     style.setProperty('--risu-glass-blur', `${DBState.db.glassBlur}px`)
   })

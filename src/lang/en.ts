@@ -1067,6 +1067,7 @@ export const languageEnglish = {
   save: 'Save',
   remove: 'Remove',
   able: 'Able',
+  radiusScale: 'Corner Roundness',
   animationDurationMultiplier: 'UI Animation Duration Multiplier',
   cancel: 'Cancel',
   renameFolder: 'Rename Folder',

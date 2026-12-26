@@ -559,12 +559,12 @@
       : messageNav,
   )
   const newMessageStyles: Record<string, string> = {
-    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full gap-2',
-    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-full gap-2',
-    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-full gap-2',
+    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg gap-2',
+    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-lg gap-2',
+    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-lg gap-2',
     'floating-circle': 'bottom-36 right-4 w-12 h-12 rounded-full justify-center',
     'right-center': 'top-1/2 right-2 -translate-y-1/2 px-2 py-3 rounded-l-lg flex-col gap-1',
-    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-full gap-2 text-sm',
+    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-lg gap-2 text-sm',
   }
   const newMessageStyle = $derived(DBState.db.newMessageButtonStyle || 'bottom-center')
 

@@ -252,6 +252,7 @@ export const helpZhHant = {
   textAreaSize: '角色、Lorebook、提示詞等編輯用文字框的高度級距。不影響對話輸入框',
   textAreaTextSize: '上述編輯用文字框中的文字大小級距。不影響對話輸入框',
   sideBarSize: '側邊欄寬度級距',
+  radiusScale: '調整按鈕、輸入框等元件的圓角程度。0 為直角，1 為預設值。',
   animationDurationMultiplier:
     '介面轉場與動畫的時長倍率。0 表示立即完成，1 使用預設時長，2 為兩倍時長。不影響載入指示器與角色粒子效果。',
   hideRecentChats: '未選取角色時，隱藏側邊欄中的最近對話清單',

@@ -652,7 +652,7 @@
     background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote1) 10%);
     padding: 0.6em 1em 0.6em 1.2em;
     margin: 1em 0;
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 calc(4px * var(--risu-radius-scale)) calc(4px * var(--risu-radius-scale)) 0;
     font-style: normal;
     font-weight: 500;
     color: var(--FontColorQuote1);

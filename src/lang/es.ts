@@ -518,6 +518,7 @@ export const languageSpanish = {
   deletePermanently: 'Eliminar permanentemente',
   remove: 'Quitar',
   able: 'Habilitar',
+  radiusScale: 'Redondeo de esquinas',
   animationDurationMultiplier: 'Multiplicador de duración de animaciones de la interfaz',
   cancel: 'Cancelar',
   renameFolder: 'Renombrar Carpeta',

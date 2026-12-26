@@ -428,6 +428,7 @@ export const languageChinese = {
   deletePermanently: '永久删除',
   remove: '移除',
   able: '激活',
+  radiusScale: '圆角程度',
   animationDurationMultiplier: 'UI 动画时长倍率',
   cancel: '取消',
   renameFolder: '重命名数据夹',

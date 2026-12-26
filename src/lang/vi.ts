@@ -469,6 +469,7 @@ export const languageVietnamese = {
   deletePermanently: 'Xóa vĩnh viễn',
   remove: 'Gỡ bỏ',
   able: 'Có thể',
+  radiusScale: 'Độ bo góc',
   animationDurationMultiplier: 'Hệ số thời lượng hoạt ảnh giao diện',
   cancel: 'Hủy bỏ',
   renameFolder: 'Đổi tên thư mục',

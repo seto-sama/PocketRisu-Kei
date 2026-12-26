@@ -1383,7 +1383,7 @@
     inset: -0.25rem -0.375rem;
     z-index: -1;
     border: 1px solid color-mix(in srgb, var(--risu-theme-lightborderc) 50%, transparent);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--risu-theme-darkbg) 40%, transparent);
     pointer-events: none;
   }

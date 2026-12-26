@@ -479,6 +479,7 @@ export const languageGerman = {
   deletePermanently: 'Endgültig löschen',
   remove: 'Entfernen',
   able: 'Aktiv',
+  radiusScale: 'Eckenrundung',
   animationDurationMultiplier: 'UI-Animationsdauer-Multiplikator',
   cancel: 'Abbrechen',
   renameFolder: 'Ordner umbenennen',

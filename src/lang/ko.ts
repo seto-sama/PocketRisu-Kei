@@ -1063,6 +1063,7 @@ export const languageKorean = {
   save: '저장',
   remove: '제거',
   able: '활성화됨',
+  radiusScale: '모서리 둥글기',
   animationDurationMultiplier: 'UI 애니메이션 시간 배율',
   cancel: '취소',
   renameFolder: '폴더 이름 변경하기',

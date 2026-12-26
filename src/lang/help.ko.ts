@@ -260,6 +260,7 @@ export const helpKo = {
   textAreaSize: '캐릭터·로어북·프롬프트 등 편집용 텍스트 박스의 높이입니다.',
   textAreaTextSize: '편집용 텍스트 박스 안의 글자 크기입니다.',
   sideBarSize: '사이드바의 너비입니다.',
+  radiusScale: '버튼과 입력창 등의 모서리 둥글기를 조절합니다. 0은 직각, 1은 기본값입니다.',
   animationDurationMultiplier:
     'UI 전환과 애니메이션의 재생 시간 배율입니다. 0을 입력하면 애니메이션 효과 없이 즉시 UI가 전환됩니다.',
   hideRecentChats: '캐릭터를 선택하지 않았을 때 사이드바에 표시되는 최근 대화 목록을 숨깁니다.',

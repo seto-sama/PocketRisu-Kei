@@ -192,7 +192,7 @@
     color: var(--risu-theme-maintext);
     border: 1px solid var(--risu-theme-darkborderc);
     border-left-width: 4px;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     overflow: hidden;
     font-size: 0.875rem;
     padding: 0;

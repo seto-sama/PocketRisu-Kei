@@ -88,7 +88,7 @@ it('opens the setting linked from a description', async () => {
   )
 })
 
-it('keeps typed opacity within its range but lets other sliders go past theirs', () => {
+it('respects each slider’s limits for typed values', () => {
   setDatabase({} as Database)
   const target = createTarget()
   mountTest(DisplaySettings, { target })
@@ -107,6 +107,9 @@ it('keeps typed opacity within its range but lets other sliders go past theirs',
   expect(opacity.value).toBe('350')
   opacity.dispatchEvent(new Event('blur'))
   expect(opacity.value).toBe('100')
+
+  type(2, 'display.radiusScale', '2')
+  expect(DBState.db.radiusScale).toBe(1.5)
 
   type(1, 'display.zoomsize', '250')
   expect(DBState.db.zoomsize).toBe(250)

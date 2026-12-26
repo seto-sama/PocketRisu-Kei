@@ -35,7 +35,7 @@
     <Button
       variant="success"
       size="sm"
-      className="mt-1.5 rounded-full"
+      className="mt-1.5"
       onclick={() => (updateState.popup = updateState.info)}
     >
       {language.updateAvailable.replace('{{version}}', updateState.info.latestVersion)}
@@ -43,13 +43,13 @@
   {/if}
   {#if !DBState.db.hidePublicStats && publicStats.current}
     <div class="mt-3 flex gap-2 flex-wrap justify-center">
-      <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
+      <span class="px-3 py-1 rounded-md text-xs bg-darkbg border border-selected text-subtext">
         👥 {language.statsUsersToday.replace('{{count}}', publicStats.current.dau.toLocaleString())}
         <span class="text-subtext/60">
           ({language.statsYesterday.replace('{{count}}', publicStats.current.yesterdayDau.toLocaleString())})
         </span>
       </span>
-      <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
+      <span class="px-3 py-1 rounded-md text-xs bg-darkbg border border-selected text-subtext">
         📊 {language.statsVisitsToday.replace('{{count}}', publicStats.current.visits.toLocaleString())}
       </span>
     </div>

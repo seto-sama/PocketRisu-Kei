@@ -543,6 +543,7 @@ export const languageChineseTraditional = {
   deletePermanently: '永久刪除',
   remove: '移除',
   able: '啟用',
+  radiusScale: '圓角程度',
   animationDurationMultiplier: 'UI 動畫時長倍率',
   cancel: '取消',
   renameFolder: '重新命名資料夾',

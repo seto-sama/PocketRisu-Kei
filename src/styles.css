@@ -24,6 +24,15 @@
 }
 
 @theme static {
+  --radius: calc(0.25rem * var(--risu-radius-scale));
+  --radius-xs: calc(0.125rem * var(--risu-radius-scale));
+  --radius-sm: calc(0.25rem * var(--risu-radius-scale));
+  --radius-md: calc(0.375rem * var(--risu-radius-scale));
+  --radius-lg: calc(0.5rem * var(--risu-radius-scale));
+  --radius-xl: calc(0.75rem * var(--risu-radius-scale));
+  --radius-2xl: calc(1rem * var(--risu-radius-scale));
+  --radius-3xl: calc(1.5rem * var(--risu-radius-scale));
+  --radius-4xl: calc(2rem * var(--risu-radius-scale));
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
 }
@@ -300,7 +309,7 @@
   bottom: auto;
   height: 1.25rem;
   border-bottom: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
-  border-bottom-left-radius: 0.4rem;
+  border-bottom-left-radius: calc(0.4rem * var(--risu-radius-scale));
 }
 
 .risu-tree-list > :nth-last-child(1 of [data-tree-item]:not(.sortable-fallback))[data-tree-expanded='true']::after {
@@ -325,7 +334,7 @@
   height: auto;
   padding: 0.25rem;
   border: 1px solid var(--risu-theme-darkborderc);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   background: var(--risu-theme-darkbg);
   color: var(--risu-theme-maintext);
   font-family: var(--risu-font-family);
@@ -357,7 +366,7 @@
   width: 100%;
   height: auto;
   padding: 0.375rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   font-family: var(--risu-font-family);
   font-size: 0.875rem;
   line-height: 1.5;
@@ -521,6 +530,7 @@ body {
   --FontColorItalicBold: #8c8d93;
   --FontColorQuote1: #8c8d93;
   --FontColorQuote2: #8c8d93;
+  --risu-radius-scale: 1;
   --risu-animation-duration-multiplier: 1;
   --risu-glow-gradient: linear-gradient(
     to top,
@@ -625,7 +635,7 @@ body {
 }
 
 .risu-toast {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   font-size: 0.875rem;
 }
 
@@ -697,7 +707,7 @@ body {
   background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote1) 10%);
   padding: 0.6em 1em 0.6em 1.2em;
   margin: 1em 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 calc(4px * var(--risu-radius-scale)) calc(4px * var(--risu-radius-scale)) 0;
   font-weight: 500;
   line-height: 1.5;
   color: var(--FontColorQuote1);
@@ -710,7 +720,7 @@ body {
   background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote2) 10%);
   padding: 0.6em 1em 0.6em 1.2em;
   margin: 1em 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 calc(4px * var(--risu-radius-scale)) calc(4px * var(--risu-radius-scale)) 0;
   font-weight: 500;
   line-height: 1.5;
   color: var(--FontColorQuote2);
@@ -806,7 +816,7 @@ html {
 .x-risu-risu-file {
   padding: 1rem;
   border: 1px solid var(--risu-theme-selected);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   color: var(--FontColorStandard);
   min-width: 0;
   max-width: 20rem;
@@ -853,7 +863,7 @@ html {
 
 .prose :where(code):not(:where([class~='not-prose'], [class~='not-prose'] *)):not(pre code) {
   background-color: var(--tw-prose-pre-bg);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   color: var(--tw-prose-pre-code);
   padding: 0.125rem 0.25rem;
 }
@@ -878,7 +888,7 @@ html {
 
 :is(.x-risu-risu-inlay-image img, .x-risu-asset-prompt-image) {
   filter: drop-shadow(0 0 0.5rem var(--risu-black-50));
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
 }
 
 .x-risu-risu-inlay-image img {
@@ -950,7 +960,7 @@ html {
   box-sizing: content-box;
   margin: -1px -3px;
   padding: 1px 3px;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--risu-theme-primary) 40%, transparent);
 }
 
@@ -992,7 +1002,8 @@ html {
 }
 
 .x-risu-risu-image-notice {
-  @apply inline-flex items-center justify-center text-center align-middle rounded-[10px] border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
+  border-radius: calc(10px * var(--risu-radius-scale));
+  @apply inline-flex items-center justify-center text-center align-middle border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
   container-type: inline-size;
   width: 20rem;
   max-width: 100%;

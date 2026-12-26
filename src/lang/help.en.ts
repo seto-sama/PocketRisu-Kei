@@ -331,6 +331,8 @@ export const helpEn = {
     'Height step for editing text boxes (character, lorebook, prompt, etc.). Does not affect the chat input.',
   textAreaTextSize: 'Text size step inside those editing text boxes. Does not affect the chat input.',
   sideBarSize: 'Sidebar width step.',
+  radiusScale:
+    'Adjusts corner roundness for buttons, inputs and other controls. Use 0 for square corners or 1 for the default.',
   animationDurationMultiplier:
     'Duration multiplier for UI transitions and animations. 0 makes transitions instant, 1 uses the default durations, and 2 doubles them. Loading indicators and character particles are unaffected.',
   hideRecentChats: 'Hide the recent-chats list shown in the sidebar while no character is selected.',
