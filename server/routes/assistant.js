@@ -67,10 +67,9 @@ function sendError(res, error) {
   return res.status(502).json({ error: 'The request to Theseus failed', code: 'assistant_failed' })
 }
 
-function installAssistantRoutes(app, { checkAuth, assistantAuth, sessions, fetchImpl }) {
+function installAssistantRoutes(app, { authenticated, assistantAuth, sessions, fetchImpl }) {
   const route = (method, suffix, handler) =>
-    app[method](`${API_PATH}${suffix}`, async (req, res) => {
-      if (!(await checkAuth(req, res))) return
+    app[method](`${API_PATH}${suffix}`, authenticated, async (req, res) => {
       try {
         await handler(req, res)
       } catch (error) {

@@ -9,12 +9,12 @@ import { codes, sendApiError } from '../utils/apiErrors.js'
 function installChatsRoutes(
   app,
   {
-    checkAuth,
+    authenticated,
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
     kvPage,
-    requireSyncClientId,
+    writable,
     canonicalChatService,
     getSyncClientIdFromRequest,
   },
@@ -23,8 +23,7 @@ function installChatsRoutes(
   const hiddenChatFilter = () =>
     isPrivacyGuardActive() ? createHiddenChatFilter(appDataStore.exportFolderProjection()) : null
 
-  async function chatBatch(req, res, next) {
-    if (!(await checkAuth(req, res))) return
+  async function parseChatBatch(req, res, next) {
     const targets = req.body?.targets
     if (
       !Array.isArray(targets) ||
@@ -40,7 +39,7 @@ function installChatsRoutes(
     res.setHeader('Cache-Control', 'private, no-store')
     next()
   }
-  app.post('/api/chat-content/export', chatBatch, async (req, res) => {
+  app.post('/api/chat-content/export', authenticated, parseChatBatch, async (req, res) => {
     const { targets } = req.body
     if (targets.some(({ chaId, chatId }) => !appDataStore.hasChat(chaId, chatId))) return sendChatNotFound(res)
     async function* rows() {
@@ -54,7 +53,7 @@ function installChatsRoutes(
     res.type('application/x-ndjson')
     await pipeline(rows(), res)
   })
-  app.post('/api/chat-content/project', chatBatch, (req, res) => {
+  app.post('/api/chat-content/project', authenticated, parseChatBatch, (req, res) => {
     const { field, targets } = req.body
     if (typeof field !== 'string' || !Object.hasOwn(chatProjections, field)) {
       return res.status(400).json({ error: 'Invalid chat projection' })
@@ -68,8 +67,7 @@ function installChatsRoutes(
     res.json(results)
   })
   // POST keeps the searched text out of URLs and access logs.
-  app.post('/api/chat-content/search', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.post('/api/chat-content/search', authenticated, async (req, res) => {
     const query = typeof req.body?.query === 'string' ? req.body.query.trim() : ''
     if (query.length < 2 || query.length > 200) return res.status(400).json({ error: 'Invalid search text' })
     await ensureCanonicalStorage()
@@ -90,8 +88,7 @@ function installChatsRoutes(
     if (hidden) result.hits = result.hits.filter(hit => !hidden(hit.characterId, hit.chatId))
     res.json(result)
   })
-  app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/chat-content/:chaId/:chatId', authenticated, async (req, res) => {
     const { chaId, chatId } = req.params
     await ensureCanonicalStorage()
     if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res)
@@ -122,9 +119,7 @@ function installChatsRoutes(
     if (current.delta) res.setHeader('x-chat-delta', '1')
     res.send(current.body)
   })
-  app.patch('/api/chat-content/:chaId/:chatId', async (req, res, next) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.patch('/api/chat-content/:chaId/:chatId', writable, async (req, res, next) => {
     try {
       const { chaId, chatId } = req.params
       const changes = req.body?.changes

@@ -15,8 +15,6 @@ const repository = {
 function installRoutes(overrides: Record<string, any> = {}) {
   return captureRoutes(app =>
     installRevenantJobRoutes(app, {
-      checkProxyAuth: async () => true,
-      requireSyncClientId: () => true,
       generationRuntimeJobs: new Map(),
       terminateGenerationWorkflow: vi.fn(),
       ...repository,

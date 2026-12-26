@@ -14,7 +14,7 @@ export function installCardRoutes(app, { assetStore, authenticated, writable }) 
   app.post('/api/assets/card-info', authenticated, (req, res) => {
     res.set('Cache-Control', 'no-store').json(assetStore.cardInfo(req.body, req.query.images === '1'))
   })
-  app.put('/api/assets/card-batch', ...writable, binaryBodyParser('51mb'), async (req, res) => {
+  app.put('/api/assets/card-batch', writable, binaryBodyParser('51mb'), async (req, res) => {
     const entries = decodeBinaryRequest(req, res, decodeAssetBatch)
     if (!entries) return
     await assetStore.saveCardAssets(entries)

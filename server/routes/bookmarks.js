@@ -8,9 +8,9 @@ function installBookmarksRoutes(
     isPrivacyGuardActive,
     ensureCanonicalStorage,
     appDataStore,
-    checkAuth,
+    authenticated,
     bookmarkStore,
-    requireSyncClientId,
+    writable,
     loadCanonicalChat,
     broadcastBookmarksInvalidated,
   },
@@ -44,15 +44,12 @@ function installBookmarksRoutes(
       entries: catalog.entries.filter(entry => isVisibleBookmarkTarget(visible, entry.characterId, entry.chatId)),
     }
   }
-  app.get(BOOKMARKS_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get(BOOKMARKS_API_PATH, authenticated, async (req, res) => {
     await ensureCanonicalStorage()
     const visible = await visibleBookmarkChatKeys()
     res.json(visibleCatalog(visible))
   })
-  app.put(BOOKMARKS_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.put(BOOKMARKS_API_PATH, writable, async (req, res) => {
     const { characterId, chatId, messageId, name, tagIds } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
     if (!isVisibleBookmarkTarget(visible, characterId, chatId)) return sendBookmarkNotFound(res)
@@ -63,9 +60,7 @@ function installBookmarksRoutes(
     broadcastBookmarksInvalidated(req)
     res.json(visibleCatalog(visible))
   })
-  app.patch(BOOKMARKS_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.patch(BOOKMARKS_API_PATH, writable, async (req, res) => {
     await ensureCanonicalStorage()
     const { characterId, chatId, messageId } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
@@ -76,9 +71,7 @@ function installBookmarksRoutes(
     broadcastBookmarksInvalidated(req)
     res.json(visibleCatalog(visible))
   })
-  app.delete(BOOKMARKS_API_PATH, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.delete(BOOKMARKS_API_PATH, writable, async (req, res) => {
     await ensureCanonicalStorage()
     const { characterId, chatId, messageId } = req.body ?? {}
     const visible = await visibleBookmarkChatKeys()
@@ -87,8 +80,7 @@ function installBookmarksRoutes(
     broadcastBookmarksInvalidated(req)
     res.json(visibleCatalog(visible))
   })
-  app.post(`${BOOKMARKS_API_PATH}/compatibility`, async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.post(`${BOOKMARKS_API_PATH}/compatibility`, authenticated, async (req, res) => {
     await ensureCanonicalStorage()
     const targets = Array.isArray(req.body?.targets) ? req.body.targets : null
     if (!targets) return res.status(400).json({ error: 'Invalid bookmark targets' })

@@ -37,8 +37,8 @@ import { createGenerationJobCancellationService } from '../generationWorkflowSer
 
 function installRevenantJobRoutes(app, deps) {
   const {
-    checkProxyAuth,
-    requireSyncClientId,
+    authenticated,
+    writable,
     sanitizeGenerationTargetUrl,
     normalizeForwardHeaders,
     createGenerationRuntimeJob,
@@ -73,8 +73,7 @@ function installRevenantJobRoutes(app, deps) {
   const routeSetGenerationJobProviderResult = deps.setGenerationJobProviderResult ?? setGenerationJobProviderResult
   const routeCreateGenerationJob = deps.createGenerationJob ?? createGenerationJob
   const sendJobNotFound = res => sendApiError(res, 404, codes.REVENANT_JOB_NOT_FOUND)
-  app.get('/api/generation/kometes/:jobId/journal/snapshot', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
+  app.get('/api/generation/kometes/:jobId/journal/snapshot', authenticated, async (req, res) => {
     const job = routeGetGenerationJob(req.params.jobId, false)
     if (!job) {
       sendJobNotFound(res)
@@ -89,9 +88,8 @@ function installRevenantJobRoutes(app, deps) {
     res.set('x-risu-journal-offset', String(bytes.length))
     res.send(bytes)
   })
-  app.post('/api/generation/kometes', binaryBodyParser(MAX_GENERATION_REQUEST_BYTES), async (req, res, next) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  const generationBody = binaryBodyParser(MAX_GENERATION_REQUEST_BYTES)
+  app.post('/api/generation/kometes', generationBody, writable, async (req, res, next) => {
     const request = decodeBinaryRequest(req, res, decodeGenerationRequest)
     if (!request) return
     req.body = request
@@ -313,8 +311,7 @@ function installRevenantJobRoutes(app, deps) {
     main: listRecoverableGenerationJobs,
     auxiliary: listRecoverableAuxiliaryJobs,
   }
-  app.get('/api/generation/kometes', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
+  app.get('/api/generation/kometes', authenticated, async (req, res) => {
     const list = Object.hasOwn(listRecoverableJobs, req.query?.recoverable)
       ? listRecoverableJobs[req.query.recoverable]
       : undefined
@@ -324,13 +321,10 @@ function installRevenantJobRoutes(app, deps) {
     }
     res.send({ jobs: list(req.query.limit) })
   })
-  app.post('/api/generation/kometes/prune-retained', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/generation/kometes/prune-retained', writable, async (req, res) => {
     res.send(pruneRetainedGenerationJobs())
   })
-  app.post('/api/generation/provider-contexts/query', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
+  app.post('/api/generation/provider-contexts/query', authenticated, async (req, res) => {
     const { responseIds, adapterKind, model } = req.body || {}
     if (
       !Array.isArray(responseIds) ||
@@ -345,8 +339,7 @@ function installRevenantJobRoutes(app, deps) {
     }
     res.send({ records: queryProviderContexts(responseIds, adapterKind, model) })
   })
-  app.get('/api/generation/kometes/:jobId', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
+  app.get('/api/generation/kometes/:jobId', authenticated, async (req, res) => {
     const job = getGenerationJob(req.params.jobId, false)
     if (!job) {
       sendJobNotFound(res)
@@ -354,14 +347,10 @@ function installRevenantJobRoutes(app, deps) {
     }
     res.send(job)
   })
-  app.post('/api/generation/kometes/:jobId/cancel', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/generation/kometes/:jobId/cancel', writable, async (req, res) => {
     res.send(await cancellationService.cancel(req.params.jobId))
   })
-  app.post('/api/generation/kometes/:jobId/consume', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/generation/kometes/:jobId/consume', writable, async (req, res) => {
     const job = cancellationRepository.getGenerationJob(req.params.jobId, false)
     if (!job) {
       sendJobNotFound(res)
@@ -387,9 +376,7 @@ function installRevenantJobRoutes(app, deps) {
     }
     res.send({ success: true })
   })
-  app.put('/api/generation/kometes/:jobId/provider-result', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.put('/api/generation/kometes/:jobId/provider-result', writable, async (req, res) => {
     const content = typeof req.body?.content === 'string' ? req.body.content : null
     if (content === null) {
       res.status(400).send({ error: 'content is required' })
@@ -439,9 +426,7 @@ function installRevenantJobRoutes(app, deps) {
     scheduleRevenantPostprocess()
     res.send({ success: true })
   })
-  app.put('/api/generation/kometes/:jobId/metadata', async (req, res) => {
-    if (!(await checkProxyAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.put('/api/generation/kometes/:jobId/metadata', writable, async (req, res) => {
     const job = getGenerationJob(req.params.jobId, false)
     if (!job) {
       sendJobNotFound(res)

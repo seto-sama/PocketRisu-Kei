@@ -80,6 +80,7 @@ import { createPrivacyGuard } from './privacyGuard.js'
 import { createOutboundPolicy } from './outboundPolicy.js'
 import { createServerProviderActionExecutor } from './revenant/providerActions.js'
 import { createGenerationJobCancellationService } from './revenant/generationWorkflowService.js'
+import { requestGuard } from './utils/requestGuard.js'
 import { installAuthRoutes } from './routes/auth.js'
 import { installAuthenticatedBodyParsing } from './requestBody.js'
 import { installImageTagRoutes } from './routes/imageTags.js'
@@ -230,6 +231,9 @@ if (!existsSync(savePath)) mkdirSync(savePath)
 
 const auth = createAuthService({ savePath })
 const { checkAuth, checkDownloadAuth, sessionAuthMiddleware } = auth
+const authenticated = requestGuard(checkAuth)
+const downloadable = requestGuard(checkDownloadAuth)
+const writable = [authenticated, requestGuard(requireSyncClientId)]
 const privacyGuard = createPrivacyGuard({ savePath })
 const assistantAuth = createChatgptAuth({ savePath })
 const isPrivacyGuardActive = () => privacyGuard.isEnabled()
@@ -486,21 +490,19 @@ installAuthRoutes(app, {
   broadcastPrivacyGuardChanged,
 })
 
-installAuthenticatedBodyParsing(app, {
-  checkAuth: checkDownloadAuth,
-})
+installAuthenticatedBodyParsing(app, { downloadable })
 
 installImageGenerationJobRoutes(app, {
-  checkProxyAuth: checkAuth,
-  requireSyncClientId,
+  authenticated,
+  writable,
   service: imageGenerationJobService,
 })
 
-installImageTagRoutes(app, { checkAuth })
+installImageTagRoutes(app, { authenticated })
 
 installRevenantGenerationRoutes(app, {
-  checkProxyAuth: checkAuth,
-  requireSyncClientId,
+  authenticated,
+  writable,
   isSyncClientConnected,
   sanitizeGenerationTargetUrl,
   normalizeForwardHeaders,
@@ -531,9 +533,7 @@ installProxyRoutes(app, {
   outboundPolicy,
 })
 
-installFileFormatRoutes(app, {
-  checkAuth,
-})
+installFileFormatRoutes(app, { authenticated })
 
 installAssetRoutes(app, {
   assetStore: createAssetStore({
@@ -556,13 +556,14 @@ installAssetRoutes(app, {
   }),
   inlayService,
   sessionAuthMiddleware,
-  checkAuth,
+  authenticated,
+  writable,
   requireSyncClientId,
 })
 
 installPluginStorageRoutes(app, {
   appDataStore,
-  checkAuth,
+  authenticated,
   requireSyncClientId,
   queueStorageOperation,
   ensureCanonicalStorage,
@@ -570,7 +571,7 @@ installPluginStorageRoutes(app, {
 
 installDatabaseSupportRoutes(app, {
   appDataStore,
-  checkAuth,
+  authenticated,
   queueStorageOperation,
   ensureCanonicalStorage,
   requireSyncClientId,
@@ -579,7 +580,7 @@ installDatabaseSupportRoutes(app, {
 
 installEntityRoutes(app, {
   appDataStore,
-  checkAuth,
+  authenticated,
   queueStorageOperation,
   ensureCanonicalStorage,
   isPrivacyGuardActive,
@@ -590,16 +591,13 @@ installEntityRoutes(app, {
   broadcastBookmarksInvalidated,
 })
 
-installLogsRoutes(app, {
-  checkAuth,
-  requireSyncClientId,
-})
+installLogsRoutes(app, { authenticated, requireSyncClientId })
 
 installBackupStateRoutes(app, {
   snapshots,
   backupSettings: createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocation, queueStorageOperation }),
-  checkAuth,
-  requireSyncClientId,
+  authenticated,
+  writable,
   broadcastDatabaseInvalidated,
   broadcastBookmarksInvalidated,
 })
@@ -607,7 +605,7 @@ installBackupStateRoutes(app, {
 installBackupRoutes(app, {
   snapshots,
   backupLocation,
-  checkDownloadAuth,
+  downloadable,
   normalizeLegacyDatabaseProjection,
   bookmarkStore,
   appDataStore,
@@ -619,11 +617,11 @@ installBackupRoutes(app, {
   ensureInlayDir,
   normalizeColdStorageStorageKey,
   normalizeColdStorageBackupBuffer,
-  checkAuth,
+  authenticated,
   listInlayFiles,
   getInlaySidecarPath,
   isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
-  requireSyncClientId,
+  writable,
   queueStorageOperation,
   broadcastDatabaseInvalidated,
   broadcastBookmarksInvalidated,
@@ -634,45 +632,45 @@ installBookmarksRoutes(app, {
   isPrivacyGuardActive,
   ensureCanonicalStorage,
   appDataStore,
-  checkAuth,
+  authenticated,
   bookmarkStore,
-  requireSyncClientId,
+  writable,
   loadCanonicalChat,
   broadcastBookmarksInvalidated,
 })
 
-installAssistantRoutes(app, { checkAuth, assistantAuth, sessions: createSessionStore({ savePath }) })
+installAssistantRoutes(app, { authenticated, assistantAuth, sessions: createSessionStore({ savePath }) })
 
 installClipboardRoutes(app, {
-  checkAuth,
+  authenticated,
   clipboardStore,
   isPrivacyGuardActive,
-  requireSyncClientId,
+  writable,
   broadcastClipboardInvalidated,
 })
 
-installPushRoutes(app, { checkAuth, webPush })
+installPushRoutes(app, { authenticated, webPush })
 
 installChatsRoutes(app, {
-  checkAuth,
+  authenticated,
   ensureCanonicalStorage,
   isPrivacyGuardActive,
   appDataStore,
   kvPage,
-  requireSyncClientId,
+  writable,
   canonicalChatService,
   getSyncClientIdFromRequest,
 })
 
 installMaintenanceRoutes(app, {
-  checkAuth,
+  authenticated,
   ensureCanonicalStorage,
   backupState,
   DEFAULT_BACKUPS_DIR,
   sumInlayFsBytes,
   appDataStore,
   BACKUP_FILENAME_REGEX,
-  requireSyncClientId,
+  writable,
   queueStorageOperation,
   databaseFiles,
 })
@@ -680,7 +678,7 @@ installMaintenanceRoutes(app, {
 installSystemRoutes(app)
 
 installTunnelRoutes(app, {
-  checkAuth,
+  authenticated,
   tunnelState,
   stopTunnel,
 })

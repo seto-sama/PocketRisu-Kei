@@ -30,14 +30,14 @@ import { createProgressiveJson } from '../utils/progressiveJson.js'
 function installMaintenanceRoutes(
   app,
   {
-    checkAuth,
+    authenticated,
     ensureCanonicalStorage,
     backupState,
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
     appDataStore,
     BACKUP_FILENAME_REGEX,
-    requireSyncClientId,
+    writable,
     queueStorageOperation,
     databaseFiles = [{ db: sqliteDb, schema: 'main' }],
   },
@@ -125,8 +125,7 @@ function installMaintenanceRoutes(
     }
     return result
   }
-  app.get('/api/database/stats', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/database/stats', authenticated, async (req, res) => {
     const output = createProgressiveJson(req, res)
     try {
       await ensureCanonicalStorage()
@@ -234,8 +233,7 @@ function installMaintenanceRoutes(
       output.fail(error)
     }
   })
-  app.get('/api/database/stats/characters', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/database/stats/characters', authenticated, async (req, res) => {
     await ensureCanonicalStorage()
     if (!appDataStore.getState().initialized) {
       res.json({ characters: [], orphan: { count: 0, totalSize: 0 }, chatBytesNote: 'estimate' })
@@ -296,8 +294,7 @@ function installMaintenanceRoutes(
       etag: appDataStore.getState().projectionEtag,
     })
   })
-  app.get('/api/database/stats/modules', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/database/stats/modules', authenticated, async (req, res) => {
     await ensureCanonicalStorage()
     if (!appDataStore.getState().initialized) {
       res.json({ modules: [] })
@@ -335,9 +332,7 @@ function installMaintenanceRoutes(
     modules.sort((a, b) => b.totalBytes - a.totalBytes)
     res.json({ modules, etag: appDataStore.getState().projectionEtag })
   })
-  app.post('/api/database/assets/purge-orphans', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/database/assets/purge-orphans', writable, async (req, res) => {
     const result = await queueStorageOperation(async () => {
       // Decide from persisted bytes after queued writes land, not the dashboard estimate.
       if (!appDataStore.getState().initialized) return { error: 'No relational database' }
@@ -370,9 +365,7 @@ function installMaintenanceRoutes(
     logger.info(`[PurgeOrphans] removed ${result.deleted}/${result.scanned} assets (${result.bytes} bytes)`)
     res.json(result)
   })
-  app.post('/api/database/optimize', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/database/optimize', writable, async (req, res) => {
     const saveDir = getSaveDir()
     const preDbSize = databaseFilesSize()
     // VACUUMs run one at a time, so the largest file sets the free-space need.
@@ -412,9 +405,7 @@ function installMaintenanceRoutes(
     })
     res.json(result)
   })
-  app.post('/api/database/wal-checkpoint', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
-    if (!requireSyncClientId(req, res)) return
+  app.post('/api/database/wal-checkpoint', writable, async (req, res) => {
     const preWalSize = walFilesSize()
     const result = await queueStorageOperation(async () => {
       const t0 = Date.now()

@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit'
 import nodeCrypto from 'node:crypto'
 import { codes as API_ERROR_CODES, sendApiError } from '../utils/apiErrors.js'
+import { requestGuard } from '../utils/requestGuard.js'
 import express from 'express'
 
 function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChanged }) {
@@ -21,6 +22,7 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
     isValidSetupToken,
     consumeSetupToken,
   } = auth
+  const authenticated = requestGuard(checkAuth)
   const parseAuthBody = express.json({ limit: '16kb' })
   const LOGIN_FAILURE_LIMIT = 10
   const LOGIN_LOCK_MS = 30 * 60 * 1000
@@ -112,9 +114,7 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
   }
   app.patch(
     '/api/privacy-guard',
-    async (req, res, next) => {
-      if (await checkAuth(req, res)) next()
-    },
+    authenticated,
     parseAuthBody,
     (req, res, next) => {
       const enabled = req.body?.enabled
@@ -130,13 +130,11 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
       else rejectInvalidPassword(req, res)
     },
   )
-  app.post('/api/auth/session', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.post('/api/auth/session', authenticated, async (req, res) => {
     if (!res.hasHeader('Set-Cookie')) setCookie(res, req.authSession)
     res.json({ ok: true })
   })
-  app.get('/api/auth/active-devices', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/auth/active-devices', authenticated, async (req, res) => {
     res.json({
       devices: [...sessions.values()]
         .filter(session => session.expiresAt > Date.now())
@@ -150,8 +148,7 @@ function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChang
         .sort((a, b) => Number(b.current) - Number(a.current) || b.createdAt - a.createdAt),
     })
   })
-  app.delete('/api/auth/active-devices/:id', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.delete('/api/auth/active-devices/:id', authenticated, async (req, res) => {
     const { id } = req.params
     removeSession(id)
     saveSessions()

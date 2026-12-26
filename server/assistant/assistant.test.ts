@@ -10,6 +10,7 @@ import { createChatgptAuth } from './chatgptAuth.js'
 import { createSessionStore } from './sessions.js'
 import { listModels, streamResponse } from './responses.js'
 import { installAssistantRoutes } from '../routes/assistant.js'
+import { requestGuard } from '../utils/requestGuard.js'
 
 const { privateKey, publicKey } = nodeCrypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
 const ISSUED = 'oaiapp_test'
@@ -126,7 +127,7 @@ async function serve() {
   const app = express()
   app.use(express.json())
   installAssistantRoutes(app, {
-    checkAuth: async () => true,
+    authenticated: requestGuard(() => true),
     assistantAuth: auth,
     fetchImpl: openai.fetch,
     sessions: createSessionStore({ savePath }),

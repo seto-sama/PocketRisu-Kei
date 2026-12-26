@@ -8,7 +8,7 @@ function installEntityRoutes(
   app,
   {
     appDataStore,
-    checkAuth,
+    authenticated,
     queueStorageOperation,
     ensureCanonicalStorage,
     isPrivacyGuardActive,
@@ -20,9 +20,6 @@ function installEntityRoutes(
   },
 ) {
   const service = createEntityService({ appDataStore })
-  const authenticated = async (req, res, next) => {
-    if (await checkAuth(req, res)) next()
-  }
   const body = [
     binaryBodyParser('100mb'),
     (req, res, next) => {

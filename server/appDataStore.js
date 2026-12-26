@@ -294,53 +294,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     return state
   }
 
-  function insertCollectionRows(tableKind, collection, value, revision) {
-    const items = Array.isArray(value) ? value : []
-    const used = new Set()
-    for (let position = 0; position < items.length; position++) {
-      const item = items[position]
-      const key = collectionItemKey(item, position, used)
-      switch (tableKind) {
-        case 'presets':
-          sql.run`
-                        INSERT INTO presets (collection, item_key, position, payload, revision)
-                        VALUES (${collection}, ${key}, ${position}, ${encodeValue(item)}, ${revision})
-                    `
-          break
-        case 'modules':
-          sql.run`
-                        INSERT INTO modules (item_key, position, payload, revision)
-                        VALUES (${key}, ${position}, ${encodeValue(item)}, ${revision})
-                    `
-          break
-        case 'plugins':
-          sql.run`
-                        INSERT INTO plugins (collection, item_key, position, payload, revision)
-                        VALUES (${collection}, ${key}, ${position}, ${encodeValue(item)}, ${revision})
-                    `
-          break
-        case 'personas':
-          sql.run`
-                        INSERT INTO personas (item_key, position, payload, revision)
-                        VALUES (${key}, ${position}, ${encodeValue(item)}, ${revision})
-                    `
-          break
-        default:
-          throw new Error(`Unknown collection table kind: ${tableKind}`)
-      }
-    }
-  }
-
-  function insertPluginStorageRows(value, revision) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return
-    for (const key of Object.keys(value)) {
-      sql.run`
-                INSERT INTO plugin_storage (namespace, storage_key, payload, revision)
-                VALUES ('includedInSave', ${key}, ${encodeValue(value[key])}, ${revision})
-            `
-    }
-  }
-
   function insertCharacterRows(characters, revision) {
     for (let position = 0; position < characters.length; position++) {
       const character = characters[position]
@@ -397,10 +350,8 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         insertRootField(field, position, special.kind, special.collection ?? null, null, revision)
         if (special.kind === 'characters') {
           insertCharacterRows(projection.characters, revision)
-        } else if (special.kind === 'plugin-storage') {
-          insertPluginStorageRows(projection[field], revision)
         } else {
-          insertCollectionRows(special.kind, special.collection ?? null, projection[field], revision)
+          syncSpecialRows(special, projection[field], revision)
         }
       }
       const updatedAt = Date.now()

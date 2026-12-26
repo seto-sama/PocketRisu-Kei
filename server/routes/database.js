@@ -4,15 +4,14 @@ function installDatabaseSupportRoutes(
   app,
   {
     appDataStore,
-    checkAuth,
+    authenticated,
     queueStorageOperation,
     ensureCanonicalStorage,
     requireSyncClientId,
     sessionAuthMiddleware,
   },
 ) {
-  app.post('/api/database/content-references', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.post('/api/database/content-references', authenticated, async (req, res) => {
     const { kind, candidates } = req.body ?? {}
     try {
       validateReferenceCandidates(kind, candidates)
