@@ -167,12 +167,14 @@ describe('image notices', () => {
 
   it('leaves onboarding images visible', async () => {
     const html = await parseOnboardingHTML(
-      '{{img::shared}}<img src="https://example.com/a.png"><div style="background:url(b.png)"></div>',
+      '{{img::shared}}<img src="https://example.com/a.png"><div style="background:url(b.png)" risu-change-var-mode="toggle" risu-onboarding-action="done"></div>',
       char as unknown as character,
     )
     expect(html).toContain('/resolved/shared.png')
     expect(html).toContain('https://example.com/a.png')
     expect(html).toContain('url(b.png)')
+    expect(html).toContain('risu-onboarding-action="done"')
+    expect(html).toContain('risu-change-var-mode="toggle"')
     expect(html).not.toContain(hiddenImageSrc)
   })
 })

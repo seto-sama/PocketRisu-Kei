@@ -1231,6 +1231,8 @@ export const languageKorean = {
   customPromptTemplateToggle: '커스텀 토글',
   onboarding: '온보딩',
   onboardingEnable: '온보딩 사용',
+  onboardingFullHTML: '전체 화면 HTML',
+  onboardingFloatingHTML: '플로팅 버튼 HTML',
   onboardingFloatingButton: '플로팅 버튼 표시',
   onboardingAvailable: '이 캐릭터에는 온보딩이 있습니다',
   onboardingAvailableDesc: '몇 가지 선택지를 골라 채팅을 설정하세요.',

@@ -106,7 +106,7 @@ export const helpKo = {
   useRegexLorebook:
     '활성화되면 로어북 검색에 문자열 일치 대신 정규식을 사용합니다.\n/regex/flags 형식을 입력할 수 있습니다.',
   onboarding:
-    '채팅을 시작하기 전에 사용자가 선택지를 고를 수 있는 간단한 설문입니다. 답변은 채팅 변수에 저장되며 `{{getvar::이름}}`이나 트리거에서 사용할 수 있습니다.\n\n**폼** 모드에서는 선택지와 텍스트 질문을 만들 수 있습니다. 다중 선택 답변은 JSON 배열로 저장됩니다.\n**HTML** 모드에서는 CBS와 추가 에셋, `<style>`을 사용해 직접 레이아웃을 작성할 수 있습니다. 요소에 `risu-change-var-name="변수명"`과 `risu-change-var-value="값"`을 추가하면 클릭 시 변수가 설정되고, 클릭된 요소에는 `selected` 클래스가 붙습니다. 단, `<input>`, `<select>`, `<textarea>`는 `risu-change-var-name`만 추가하면 입력하거나 고른 값이 저장됩니다.\n\n선택한 값은 완료를 눌러야 저장되므로, 온보딩 안의 `{{getvar::이름}}` 같은 CBS에는 온보딩을 열기 전의 값이 표시됩니다.',
+    '채팅을 시작하기 전에 사용자가 선택지를 고를 수 있는 간단한 설문입니다. 답변은 채팅 변수에 저장되며 `{{getvar::이름}}`이나 트리거에서 사용할 수 있습니다.\n\n**폼** 모드에서는 선택지와 텍스트 질문을 만들 수 있습니다. 다중 선택 답변은 JSON 배열로 저장됩니다.\n**HTML** 모드에서는 CBS와 추가 에셋, `<style>`을 사용해 직접 레이아웃을 작성할 수 있습니다. 요소에 `risu-change-var-name="변수명"`과 `risu-change-var-value="값"`을 추가하면 클릭 시 변수가 설정되고, 클릭된 요소에는 `selected` 클래스가 붙습니다. 단, `<input>`, `<select>`, `<textarea>`는 `risu-change-var-name`만 추가하면 입력하거나 고른 값이 저장됩니다.\n\n폼은 완료할 때 저장됩니다. HTML은 선택 즉시 저장하고 CBS를 갱신하므로 건너뛰거나 닫아도 값이 남습니다. 전체 화면 HTML과 플로팅 버튼 HTML에도 CBS를 사용할 수 있습니다.',
   customPromptTemplateToggle:
     '`토글 변수=토글 입력 방식(생략 가능)=토글 이름` 형식으로 전용 토글을 정의할 수 있습니다. 각 토글은 개행으로 구분합니다.',
   defaultVariables:
@@ -470,7 +470,7 @@ export const helpKo = {
     '휴지통에서 삭제된 캐릭터를 복구하거나 영구 삭제할 수 있으며, 휴지통 아이콘을 우클릭해 영구 삭제 일정을 지정할 수 있습니다.',
   popularityLevelDesc: '인기도는 이 캐릭터가 얼마나 인기 있는지를 나타냅니다. 여러가지 요소가 영향을 미칩니다.',
   onboardingHTMLHint:
-    '요소에 risu-change-var-name과 risu-change-var-value를 사용해 채팅 변수를 설정하세요. 클릭된 요소에는 .selected 클래스가 붙습니다.',
+    '요소에 risu-change-var-name과 risu-change-var-value를 사용해 채팅 변수를 설정하세요. 클릭된 요소에는 .selected 클래스가 붙습니다. 선택은 즉시 저장되며 건너뛰어도 유지됩니다. 다중 선택은 risu-change-var-mode="toggle", 완료·건너뛰기·닫기는 risu-onboarding-action="done", "skip", "close"를 사용하세요.',
   privacyGuardMode: '사생활 보호 모드입니다. 지정한 폴더 내부 데이터를 숨기고, 접속할 때마다 비밀번호를 묻습니다.',
   messageMenuNarrow: '이 항목들은 좁은 화면에서만 햄버거 메뉴 안으로 들어갑니다.',
   messageMenuAlways: '이 항목들은 늘 햄버거 메뉴 안으로 들어갑니다.',

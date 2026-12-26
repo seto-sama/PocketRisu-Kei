@@ -16,6 +16,8 @@ export function createOnboarding(): CharacterOnboarding {
     description: '',
     questions: [],
     html: '',
+    fullCustomHTML: false,
+    floatingButtonHTML: '',
     floatingButton: false,
   }
 }
@@ -81,10 +83,12 @@ export function isQuestionAnswered(question: OnboardingQuestion, answers: Record
 export async function applyOnboardingAnswers(
   target: ChatWorkingCopyTarget,
   answers: Record<string, string>,
+  done = true,
 ): Promise<boolean> {
   const origin = resolveTriggerOrigin(target)
   if (!origin || origin.chat._placeholder) return false
-  const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate }, onboardingDone: true }
+  const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate } }
+  if (done) chat.onboardingDone = true
   const entries = Object.entries(answers).filter(([varName]) => varName)
   for (const [varName, value] of entries) {
     setChatVarOf(chat, varName, value)
@@ -106,6 +110,8 @@ export function normalizeOnboarding(raw: unknown): CharacterOnboarding | undefin
     title: str(data.title),
     description: str(data.description),
     html: str(data.html),
+    fullCustomHTML: data.fullCustomHTML === true,
+    floatingButtonHTML: str(data.floatingButtonHTML),
     floatingButton: data.floatingButton === true,
     questions: questions
       .filter(q => q && typeof q === 'object')

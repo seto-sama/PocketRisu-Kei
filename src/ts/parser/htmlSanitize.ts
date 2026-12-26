@@ -178,7 +178,13 @@ export function trimMarkdown(data: string, showHiddenNotices = false) {
 // Onboarding may bind clicks and inputs to chat variables; messages never may.
 const onboardingPurifyConfig = {
   ...trimPurifyConfig,
-  ADD_ATTR: [...trimPurifyConfig.ADD_ATTR, 'risu-change-var-name', 'risu-change-var-value'],
+  ADD_ATTR: [
+    ...trimPurifyConfig.ADD_ATTR,
+    'risu-change-var-name',
+    'risu-change-var-value',
+    'risu-change-var-mode',
+    'risu-onboarding-action',
+  ],
 }
 
 export function sanitizeOnboardingHtml(data: string) {

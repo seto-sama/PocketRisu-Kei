@@ -1674,6 +1674,8 @@ export const languageChineseTraditional = {
   trashEmptied: '已從垃圾桶永久刪除 {count} 個角色。',
   onboarding: '開場引導',
   onboardingEnable: '啟用開場引導',
+  onboardingFullHTML: '全螢幕 HTML',
+  onboardingFloatingHTML: '浮動按鈕 HTML',
   onboardingFloatingButton: '顯示浮動按鈕',
   onboardingAvailable: '此角色有開場引導',
   onboardingAvailableDesc: '請選擇幾個選項來設定此對話。',

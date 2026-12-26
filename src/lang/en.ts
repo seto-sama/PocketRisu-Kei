@@ -1237,6 +1237,8 @@ export const languageEnglish = {
   customPromptTemplateToggle: 'Custom Toggles',
   onboarding: 'Onboarding',
   onboardingEnable: 'Enable Onboarding',
+  onboardingFullHTML: 'Full-screen HTML',
+  onboardingFloatingHTML: 'Floating button HTML',
   onboardingFloatingButton: 'Show Floating Button',
   onboardingAvailable: 'This character has an onboarding',
   onboardingAvailableDesc: 'Choose a few options to set up this chat.',

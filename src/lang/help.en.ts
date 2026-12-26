@@ -133,7 +133,7 @@ export const helpEn = {
   useRegexLorebook:
     'If enabled, it will use regex for lorebook search, instead of string matching. it uses /regex/flags format.',
   onboarding:
-    'Onboarding lets users pick options before a chat starts, like a short form. Each answer is saved to a chat variable, usable with `{{getvar::name}}` or triggers.\n\nUntil the user finishes or skips it, the chat shows a banner that opens the onboarding. It can be reopened from the chat menu.\n\n**Form** mode builds choices and text questions. Multiple-choice answers are saved as a JSON array.\n\n**HTML** mode lets you write your own layout. CBS and additional assets work, and it is sanitized like chat messages with `<style>` support. Add `risu-change-var-name="varname"` and `risu-change-var-value="value"` to any element to set the variable when it is clicked; the clicked element gets the `selected` class. On `<input>`, `<select>` and `<textarea>`, the variable follows the input\'s value. Choices are saved when the user presses Done, so CBS such as `{{getvar::name}}` inside the onboarding shows the value from before it was opened.',
+    'Onboarding lets users pick options before a chat starts, like a short form. Each answer is saved to a chat variable, usable with `{{getvar::name}}` or triggers.\n\nUntil the user finishes or skips it, the chat shows a banner that opens the onboarding. It can be reopened from the chat menu.\n\n**Form** mode builds choices and text questions. Multiple-choice answers are saved as a JSON array.\n\n**HTML** mode lets you write your own layout. CBS and additional assets work, and it is sanitized like chat messages with `<style>` support. Add `risu-change-var-name="varname"` and `risu-change-var-value="value"` to any element to set the variable when it is clicked; the clicked element gets the `selected` class. On `<input>`, `<select>` and `<textarea>`, the variable follows the input\'s value. Form answers are saved on Done. HTML choices update CBS immediately and stay saved after Skip or Close. Full-screen HTML and the floating button also support CBS.',
   customPromptTemplateToggle:
     'Here you can define your own prompt toggles. use `<toggle variable>=<toggle name>` format, seperated by newline. for example, `cot=Toggle COT`. you can use these toggles in prompt by using `{{getglobalvar::toggle_<toggle variable>}}`. like `{{getglobalvar::toggle_cot}}`.',
   defaultVariables:
@@ -581,7 +581,7 @@ export const helpEn = {
     'You can restore or permanently delete characters in the trash. Right-click the trash icon to set the permanent deletion schedule.',
   popularityLevelDesc: 'Popularity increases with downloads, etc. to estimate, 3.7 popularity is about 1 downloads.',
   onboardingHTMLHint:
-    'Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class.',
+    'Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class. Selections are saved immediately, even if skipped. Use risu-change-var-mode="toggle" for multiple choices and risu-onboarding-action="done", "skip" or "close" for actions.',
   privacyGuardMode:
     'Privacy mode. Hides folders marked to hide, their inlay images and the Server Drive private folder, and asks for the password on every visit.',
   messageMenuNarrow: 'These items move into the hamburger menu only on narrow screens.',
