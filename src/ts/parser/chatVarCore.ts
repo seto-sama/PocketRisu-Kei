@@ -2,11 +2,12 @@ import type { Chat } from '../storage/database.svelte'
 
 type VariableChat = Pick<Chat, 'scriptstate'>
 
+// Unset variables read 'null', as in RisuAI.
 export function resolveChatVar(
   chat: VariableChat,
   key: string,
   defaults: () => [string, string][],
-  unset: string,
+  unset = 'null',
 ): string {
   const state = chat.scriptstate?.['$' + key]
   if (state !== undefined && state !== null) return state.toString()

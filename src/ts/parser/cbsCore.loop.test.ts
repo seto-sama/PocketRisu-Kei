@@ -53,3 +53,7 @@ test('function definitions capture the current row and return from the call', ()
 test('only the outer edges of the expansion are trimmed', () => {
   expect(parse('{{#each [" "," a "," "," b "," "] as x}} {{slot::x}} {{/}}')).toBe('a   b')
 })
+
+test('an unset variable has no rows', () => {
+  expect(parse('a{{#each {{getvar::missing}} as v}}[{{slot::v}}]{{/each}}b')).toBe('ab')
+})

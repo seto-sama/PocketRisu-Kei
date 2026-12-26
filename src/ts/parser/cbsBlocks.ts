@@ -144,7 +144,9 @@ export function parseEachSpec(spec: string) {
   if (source.startsWith('as ')) source = source.slice(3).trim()
   const separator = source.includes(' as ') ? ' as ' : ' '
   const split = source.lastIndexOf(separator)
-  const items = split < 0 ? [] : parseArray(source.slice(0, split))
+  const list = source.slice(0, Math.max(split, 0))
+  // An unset variable has no rows.
+  const items = split < 0 || list === 'null' ? [] : parseArray(list)
   const name = source.slice(split + separator.length).trim()
   return { spec, items, name, keep }
 }

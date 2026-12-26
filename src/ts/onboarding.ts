@@ -43,7 +43,7 @@ export function getActiveOnboarding(char: character | undefined): CharacterOnboa
 
 export function readOnboardingVar(char: character, chat: Chat, varName: string): string | undefined {
   const value = getChatVarOf(chat, varName, char.defaultVariables)
-  return value === '' ? undefined : value
+  return value === '' || value === 'null' ? undefined : value
 }
 
 /** Multiple-choice answers are stored as a JSON array, the same format CBS array functions use. */

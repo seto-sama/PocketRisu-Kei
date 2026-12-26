@@ -71,9 +71,13 @@ beforeEach(() => {
   vi.mocked(rapidCBSParser).mockClear()
 })
 
-test('uses upstream defaults for unset variables only with RapidCBS', () => {
+test.each([true, false])('counts an unset variable from 0 with RapidCBS set to %s', useRapidCBS => {
+  expect(render('{{addvar::missing::1}}{{Add_Var_::missing::1}}{{getvar::missing}}', useRapidCBS).output).toBe('2')
+})
+
+test('reads unset variables as null with both parsers', () => {
   const text = '{{getvar::missing}}|{{getglobalvar::missing}}|{{getvar::empty}}|{{getglobalvar::empty}}'
-  expect(render(text, false).output).toBe('|||')
+  expect(render(text, false).output).toBe('null|null||')
   expect(rapidCBSParser).not.toHaveBeenCalled()
   expect(render(text, true).output).toBe('null|null||')
   expect(rapidCBSParser).toHaveBeenCalledOnce()
@@ -86,8 +90,8 @@ test.each([
   '{{lorebook}} {{assetlist}} {{emotionlist}} {{moduleenabled::ns}} {{moduleassetlist::ns}} {{moduleassetlist::x}}',
   '{{role}} {{chatindex}} {{firstmsgindex}} {{messagetime}} {{messageunixtimearray}} {{metadata::version}}',
   '{{getvar::hp}} {{getvar::fallback}} {{getglobalvar::toggle_on}}',
-  '{{setvar::hp::1}}{{addvar::hp::2}}{{setdefaultvar::mp::3}}{{getvar::hp}}{{? $hp + $mp * 2}}',
-  '{{#each [1,2,3] as n}}{{addvar::hp::{{slot::n}}}}{{getvar::hp}},{{/each}}{{#when::toggle::on}}on{{:else}}off{{/when}}',
+  '{{setvar::hp::3}}{{setdefaultvar::mp::3}}{{getvar::hp}}{{? $hp + $mp * 2}}',
+  '{{#each [1,2,3] as n}}{{setvar::hp::{{slot::n}}}}{{getvar::hp}},{{/each}}{{#when::toggle::on}}on{{:else}}off{{/when}}',
 ])('matches the built-in parser for %s', text => {
   const expected = render(text, false)
   expect(render(text, true)).toEqual(expected)

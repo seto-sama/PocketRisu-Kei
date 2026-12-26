@@ -157,8 +157,7 @@ async function executeScript(
       : requestedCharacter
   const data = arg.data ?? ''
   const setVar = arg.setVar ?? ((key, value) => setChatVarOf(chat, key, value))
-  const getVar =
-    arg.getVar ?? (key => getChatVarOf(chat, key, char.type === 'simple' ? '' : char.defaultVariables, 'null'))
+  const getVar = arg.getVar ?? (key => getChatVarOf(chat, key, char.type === 'simple' ? '' : char.defaultVariables))
   const meta = arg.meta ?? {}
   let stopSending = false
   const lowLevelAccess = arg.lowLevelAccess ?? false
@@ -215,7 +214,7 @@ async function executeScript(
       getCharacter,
       getVar,
       setVar,
-      getGlobalVar: key => getGlobalChatVar(key, 'null', chat),
+      getGlobalVar: key => getGlobalChatVar(key, chat),
       stop: () => {
         stopSending = true
       },

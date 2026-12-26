@@ -14,14 +14,14 @@ import { parseKeyValue } from '../../../util/keyValue.ts'
 import type { RevenantPostprocessRecipe } from '../types.ts'
 
 // Match browser variable lookup so server rendering and Lua resolve the same values.
-export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string, unset = ''): string {
+export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string): string {
   const defaults = () =>
     parseKeyValue(recipe.character.defaultVariables).concat(parseKeyValue(recipe.database.templateDefaultVariables))
-  return resolveChatVar(chat, key, defaults, unset)
+  return resolveChatVar(chat, key, defaults)
 }
 
-export function revenantGlobalVariable(recipe: RevenantPostprocessRecipe, key: string, unset = ''): string {
-  return recipe.database.globalChatVariables?.[key] ?? unset
+export function revenantGlobalVariable(recipe: RevenantPostprocessRecipe, key: string): string {
+  return recipe.database.globalChatVariables?.[key] ?? 'null'
 }
 
 export function revenantBoundPersona(recipe: RevenantPostprocessRecipe, chat: Chat): RisuPersona | null {

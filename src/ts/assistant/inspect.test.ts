@@ -685,7 +685,7 @@ it('links new variables to CBS and keeps later changes on undo', async () => {
   const name = session.value('hiddenKey')
   tool('propose_add', { kind: 'variable', value: JSON.stringify({ name, value: 2 }) })
   const undo = await proposals[0].apply()
-  expect(resolveChatVar(chat, 'hiddenKey', () => [], '')).toBe('2')
+  expect(resolveChatVar(chat, 'hiddenKey', () => [])).toBe('2')
   expect(read('chat').info[0].name).toBe(name)
   tool('propose_remove', { target: 'chat.var.0' })
   const restore = await proposals[1].apply()

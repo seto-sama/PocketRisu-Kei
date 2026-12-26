@@ -18,7 +18,6 @@ export type LuaCoreAdapter = {
   canMutate: (accessKey: string) => boolean
   getChat: () => LuaCoreChat
   getCharacter: () => LuaCoreCharacter
-  /** Unset reads 'null' here, unlike CBS (see getChatVarOf). */
   getVar: (key: string) => string
   /** Undefined clears the variable. Returns true when the stored value changed. */
   setVar: (key: string, value: string | undefined) => boolean

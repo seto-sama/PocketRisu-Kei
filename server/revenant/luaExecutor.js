@@ -92,9 +92,9 @@ async function executeRevenantLua(options) {
     canMutate: () => true,
     getChat: () => chat,
     getCharacter: () => recipe.character,
-    getVar: key => revenantChatVariable(recipe, chat, key, 'null'),
+    getVar: key => revenantChatVariable(recipe, chat, key),
     setVar: (key, value) => setChatVarOf(chat, key, value),
-    getGlobalVar: key => revenantGlobalVariable(recipe, key, 'null'),
+    getGlobalVar: key => revenantGlobalVariable(recipe, key),
     stop: () => {
       stopped = true
     },

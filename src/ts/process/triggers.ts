@@ -139,7 +139,7 @@ export async function runTrigger(
   function getVar(key: string) {
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) return localVars[localIndent][key]
-    return resolveChatVar(chat, key, () => defaultVariables, arg.displayMode ? (tempVars[key] ?? 'null') : 'null')
+    return resolveChatVar(chat, key, () => defaultVariables, arg.displayMode ? tempVars[key] : undefined)
   }
 
   function setVar(key: string, value: string | undefined): boolean {

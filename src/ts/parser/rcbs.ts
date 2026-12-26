@@ -137,9 +137,9 @@ const host: RCBSHost<Args> = {
   getBool: (key, arg) => bools[key](arg),
   getListItem: (key, at, arg) => lists[key].text(listItems(key, arg)?.[at] as never),
   getListLen: (key, arg) => listItems(key, arg)?.length,
-  getChatVar: key => getChatVarOf(selectedChat(), key, selected().defaultVariables, 'null'),
+  getChatVar: key => getChatVarOf(selectedChat(), key, selected().defaultVariables),
   setChatVar: (key, value) => void setChatVarOf(selectedChat(), key, value),
-  getGlobalVar: key => getGlobalChatVar(key, 'null', target?.chat),
+  getGlobalVar: key => getGlobalChatVar(key, target?.chat),
   getCurrIndex: ({ chatID = -1 }) => (chatID === -1 ? undefined : chatID),
   getLastMsg: (role, end) => {
     const index = messages()?.findLastIndex((message, i) => i < end && message.role === role) ?? -1

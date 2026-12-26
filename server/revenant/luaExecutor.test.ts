@@ -102,7 +102,7 @@ describe('revenant headless Lua executor', () => {
       code: `
                 onOutput = async(function(id)
                     assert(getChatVar(id, 'missing') == 'null' and getGlobalVar(id, 'missing') == 'null')
-                    assert(cbs('{{getvar::missing}}') == '')
+                    assert(cbs('{{getvar::missing}}') == 'null')
                     setChatVar(id, 'day', '5')
                     setChatVar(id, 'day', nil)
                     assert(getChatVar(id, 'day') == '1')

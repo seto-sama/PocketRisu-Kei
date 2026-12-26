@@ -89,12 +89,15 @@ export function loadRapidCBS() {
 
 // Commands whose output is specific to Kei.
 const keiCommand = /\{\{\s*(?:risu|codeblock|char[\s_-]*display[\s_-]*asset)\s*[:}]/i
+// RapidCBS stores NaN when adding to an unset variable until 0.4.0.
+const addVarCommand = /add[\s_-]*var/i
 
 function canUseRapidCBS(da: string, arg: CbsParserArg) {
   const { db } = DBState
   if (!rapidCBSParser || db.useLegacyCBS) return false
   // Editor previews supply their own variables.
   if (arg.variableOverrides || arg.functions || arg.var || arg.db) return false
+  if (arg.runVar && addVarCommand.test(da)) return false
   return !!da && hasCbsSyntax(da) && !keiCommand.test(da)
 }
 
@@ -127,7 +130,7 @@ export function chatCbsParser(character: character | undefined, source: Chat | u
 
 function chatMatcherDeps(character: character, chat: Chat): ReturnType<typeof browserMatcherDeps> {
   const getChatVar = (key: string) => getChatVarOf(chat, key, character.defaultVariables)
-  const getGlobal = (key: string) => getGlobalChatVar(key, '', chat)
+  const getGlobal = (key: string) => getGlobalChatVar(key, chat)
   return {
     ...browserMatcherDeps(),
     getUserName: () => getUserName(chat),
