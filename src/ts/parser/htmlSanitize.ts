@@ -5,14 +5,7 @@ import cssSelectorParser from 'postcss-selector-parser'
 import { DBState } from '../stores.svelte'
 import { INLAY_ID_ATTRIBUTE } from '../util/inlayTokens'
 import { risuChatParser } from './cbsParser'
-import {
-  applyHiddenImageTheme,
-  hiddenImageSrc,
-  hideCssImageUrls,
-  hideStyleRuleImages,
-  hideStyleSheetImages,
-  isSpacerImage,
-} from './hideImages'
+import { applyHiddenImageTheme, hiddenImageSrc, hideCssImageUrls, isSpacerImage } from './hideImages'
 import { createImageNotice, keepsImageElement } from './imageNotice'
 import { escapeHtml } from '../util/html'
 import { renderMarkdown } from './markdownRender'
@@ -55,7 +48,7 @@ function hideElementImages(node: Element, tagName: string) {
     }
   } else if (tagName === 'style') {
     // Raw <style> blocks that skipped encodeStyle, e.g. <style type="text/css">
-    node.textContent = hideStyleSheetImages(node.textContent ?? '')
+    node.textContent = hideCssImageUrls(node.textContent ?? '')
   }
 }
 
@@ -286,9 +279,9 @@ function decodeStyleContent(hexText: string): { css?: string; fallback?: string 
     const rules = ast.stylesheet.rules
     for (let i = 0; i < rules.length; i++) {
       rules[i] = decodeStyleRule(rules[i])
-      if (shouldHideImages()) hideStyleRuleImages(rules[i])
     }
-    return { css: css.stringify(ast, { indent: '', compress: true }) }
+    const sheet = css.stringify(ast, { indent: '', compress: true })
+    return { css: shouldHideImages() ? hideCssImageUrls(sheet) : sheet }
   } catch (error) {
     return {
       fallback: DBState.db.returnCSSError ? `CSS ERROR: ${error}` : '',

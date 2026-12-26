@@ -46,7 +46,7 @@ import { trimMarkdown } from './htmlSanitize'
 import { language } from 'src/lang'
 import AdditionalAssetsEditor from 'src/lib/UI/AdditionalAssetsEditor.svelte'
 import type { simpleCharacterArgument } from './types'
-import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages } from './hideImages'
+import { hiddenImageSrc, hideCssImageUrls } from './hideImages'
 
 beforeEach(() => {
   mocks.DBState.db.hideAllImages = true
@@ -67,6 +67,12 @@ const placeholderUrl = `url("${hiddenImageSrc}")`
 const leaked = 'https://example.com/leak.png'
 
 describe('hideCssImageUrls', () => {
+  it('recognizes escaped function names outside strings and comments', () => {
+    const prefix = String.raw`"url(a)" /* url(b) */ my\75 rl(c) `
+    expect(hideCssImageUrls(prefix + String.raw`\75 rl(d)`)).toBe(prefix + placeholderUrl)
+    expect(hideCssImageUrls(String.raw`.x{background:i\6d age-set("a.png" 1x)}`)).toContain(placeholderUrl)
+  })
+
   it('replaces whole url() calls, quoted parentheses included', () => {
     expect(hideCssImageUrls(`background-image:linear-gradient(red, blue), url('a(1).png')`)).toBe(
       `background-image:linear-gradient(red, blue), ${placeholderUrl}`,
@@ -78,11 +84,9 @@ describe('hideCssImageUrls', () => {
       `background-image:${placeholderUrl}`,
     )
   })
-})
 
-describe('hideStyleSheetImages', () => {
   it('leaves fonts and cursors alone', () => {
-    const out = hideStyleSheetImages(
+    const out = hideCssImageUrls(
       `@font-face{font-family:x;src:url(x.woff2)}.a{cursor:url(c.png),auto;background:url(${leaked})}`,
     )
     expect(out).toContain('url(x.woff2)')
@@ -91,7 +95,7 @@ describe('hideStyleSheetImages', () => {
   })
 
   it('reaches into nested at-rules and keyframes', () => {
-    const out = hideStyleSheetImages(
+    const out = hideCssImageUrls(
       `@media (min-width:1px){.a{background:url(${leaked})}}@keyframes k{from{background:url(${leaked})}}`,
     )
     expect(out).not.toContain(leaked)
