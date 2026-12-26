@@ -67,9 +67,11 @@ export const helpKo = {
     '캐릭터 내보내기 시 이미지를 압축합니다. 애니메이션 이미지가 작동하지 않는 경우 이 옵션을 비활성화해보세요.',
   disableGlobalLorebookRecursiveScanning:
     "로어북의 재귀 검색 기능을 끕니다. 캐릭터 개별 설정에서 '재귀 검색'을 사용하기로 한 경우 해당 설정이 우선됩니다.",
-  inlayImageCompression: '새 인레이 이미지를 압축 후에 저장합니다. 끄면 원본 크기의 무손실 PNG로 저장합니다.',
+  inlayImageCompression:
+    '인레이 이미지는 원본과 메타데이터가 서버로 전송됩니다. 서버에서 아래 설정에 따라 압축하며, 끄면 원본 크기의 무손실 PNG로 저장합니다.',
   inlayImageSize: '설정 해상도를 초과한 이미지를 축소 후 저장합니다. NAI Normal 크기를 사용하는 경우 1K로 충분합니다.',
-  inlayImageFormat: '인레이 이미지를 WebP 또는 무손실 PNG로 저장합니다.',
+  inlayImageFormat:
+    'WebP와 무손실 PNG 모두 원본에 포함된 ComfyUI 워크플로우와 실행 프롬프트를 보존합니다. 이미지를 공유하면 이 정보도 함께 전달됩니다.',
   inlayImageLossy: '켜면 WebP를 손실 방식으로 압축합니다. 끄면 무손실 WebP로 저장합니다.',
   inlayImageQuality: '손실 WebP의 화질을 설정합니다. 높을수록 파일 크기가 커집니다.',
   inlayCompressAllDesc: '모든 인레이 이미지를 현재 압축 설정에 따라 다시 저장합니다.',

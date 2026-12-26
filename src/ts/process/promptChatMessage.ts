@@ -31,7 +31,7 @@ export async function buildChatPromptMessage(
   const inlays = extractLuaLlmInlays({ role: msg.role === 'char' ? 'assistant' : 'user', content: rendered.data })
   const multimodals: MultiModal[] = []
   for (const id of inlays.inlayIds) {
-    const inlay = await getInlayAsset(id)
+    const inlay = await getInlayAsset(id, true)
     if (inlay?.type === 'image' && vision) {
       multimodals.push({ type: 'image', base64: inlay.data, width: inlay.width, height: inlay.height })
     }

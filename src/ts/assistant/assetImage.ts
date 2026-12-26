@@ -1,4 +1,5 @@
 import type { AdapterImagePart } from '../preset/adapter/types'
+import { imageForModel } from '../media/inlayMetadata'
 import { getImageType } from '../media/imageType'
 import { forageStorage } from '../storage/client'
 import { bytesToBase64 } from '../util/bytes'
@@ -48,7 +49,7 @@ export async function encodeImage(
   try {
     const edge = Math.max(bitmap.width, bitmap.height)
     if (!reencode && mime && edge <= maxEdge && bytes.length <= MAX_BYTES) {
-      return { kind: 'image', base64: bytesToBase64(bytes), mime }
+      return { kind: 'image', base64: bytesToBase64(imageForModel(bytes)), mime }
     }
     const scale = Math.min(1, maxEdge / edge)
     const canvas = document.createElement('canvas')

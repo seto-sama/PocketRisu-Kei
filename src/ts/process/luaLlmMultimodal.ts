@@ -12,7 +12,7 @@ export async function attachLuaLlmMultimodals(prompt: OpenAIChat[]): Promise<voi
     message.content = normalized.content
     const multimodals: MultiModal[] = await Promise.all(
       normalized.inlayIds.map(async id => {
-        const asset = await getInlayAsset(id)
+        const asset = await getInlayAsset(id, true)
         return { type: asset?.type, base64: asset?.data, width: asset?.width, height: asset?.height }
       }),
     )

@@ -297,19 +297,6 @@ export class NodeStorage {
     const data = await da.json()
     if (data.error) throw new StorageRequestError('setItem', da.status, String(data.error), data.code)
   }
-  async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
-    const response = await this.authFetch('/api/assets/inlays/encode-webp', {
-      method: 'POST',
-      body: value as BodyInit,
-      headers: {
-        'content-type': 'application/octet-stream',
-        'x-inlay-lossy': options.lossy ? '1' : '0',
-        'x-inlay-quality': String(options.quality),
-      },
-    })
-    if (!response.ok) throw await storageRequestError('encodeInlayWebp', response)
-    return new Blob([await response.arrayBuffer()], { type: 'image/webp' })
-  }
   async saveInlayVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
     const response = await this.authFetch(`/api/assets/inlays/${encodeURIComponent(id)}/video-thumbnail`, {
       method: 'PUT',

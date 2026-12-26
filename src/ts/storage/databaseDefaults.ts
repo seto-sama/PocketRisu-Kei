@@ -1,3 +1,4 @@
+import { normalizeInlayFormat, normalizeInlayQuality, normalizeInlaySize } from '../media/inlayImageSettings.ts'
 import { normalizeTrashRetentionDays } from '../trashRetention'
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
 import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
@@ -125,9 +126,9 @@ function applyImageDefaults(data: Database) {
   }
   data.imageCompression ??= true
   data.inlayImageLossy ??= true
-  if (!['1k', '2k', '4k', 'original'].includes(data.inlayImageSize)) data.inlayImageSize = '1k'
-  if (!['webp', 'png'].includes(data.inlayImageFormat)) data.inlayImageFormat = 'webp'
-  data.inlayImageQuality = Math.min(1, Math.max(0.01, Number(data.inlayImageQuality) || 0.85))
+  data.inlayImageSize = normalizeInlaySize(data.inlayImageSize)
+  data.inlayImageFormat = normalizeInlayFormat(data.inlayImageFormat)
+  data.inlayImageQuality = normalizeInlayQuality(data.inlayImageQuality)
   data.comfyUiUrl ??= 'http://localhost:8188'
   data.comfyConfig = normalizeComfyConfig(data.comfyConfig)
   data.imageApiKeyRefs ??= {}

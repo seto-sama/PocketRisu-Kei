@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LoaderCircleIcon } from '@lucide/svelte'
+  import { inlayImageSettings } from 'src/ts/media/inlayImageSettings'
   import { language } from 'src/lang'
   import Button from 'src/lib/UI/components/Button.svelte'
   import { alertConfirm } from 'src/ts/alert.svelte'
@@ -18,12 +19,7 @@
 
   async function compressAll() {
     if (!(await alertConfirm(language.inlayCompressConfirm))) return
-    await startInlayCompression({
-      size: DBState.db.inlayImageSize,
-      format: DBState.db.inlayImageFormat,
-      lossy: DBState.db.inlayImageLossy,
-      quality: DBState.db.inlayImageQuality,
-    })
+    await startInlayCompression(inlayImageSettings(DBState.db))
   }
 </script>
 

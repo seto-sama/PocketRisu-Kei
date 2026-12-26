@@ -1,8 +1,8 @@
 import { Buffer } from 'buffer'
 import crc32 from 'crc/crc32'
-import { decodePngText, pngChunks, pngHeader, pngTextKey } from './media/pngText'
+import { decodePngText, pngChunks, pngHeader, pngTextKey } from './media/pngText.ts'
 
-function textChunk(key: string, value: string | Uint8Array) {
+export function textChunk(key: string, value: string | Uint8Array) {
   const prefix = Buffer.from(key + '\0')
   const size = prefix.length + (typeof value === 'string' ? Buffer.byteLength(value) : value.length)
   const bytes = Buffer.alloc(size + 12)

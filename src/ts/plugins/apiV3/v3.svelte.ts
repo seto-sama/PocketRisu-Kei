@@ -46,7 +46,7 @@ import {
   removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
-import { asBuffer, sleep } from 'src/ts/util'
+import { sleep } from 'src/ts/util'
 import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
 import { checkCharOrder, getFetchLogs } from 'src/ts/globalApi.svelte'
@@ -880,7 +880,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       }
       if (!(await getPermission('inlay'))) return null
       const name = typeof options?.name === 'string' && options.name ? options.name : undefined
-      return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name })
+      const bytes = typeof data === 'string' ? new Uint8Array(await (await fetch(data)).arrayBuffer()) : data
+      return writeInlayImage(bytes, { name })
     },
     saveAsset: apis.saveAsset,
     getDatabase: async (includeOnly: string[] | 'all' = 'all', options?: unknown) => {

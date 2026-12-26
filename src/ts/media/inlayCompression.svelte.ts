@@ -1,3 +1,4 @@
+import type { InlayCompressionSettings } from './inlayImageSettings'
 import { language } from 'src/lang'
 import { notifyError, notifySuccess } from '../alert.svelte'
 import { getSyncClientId } from '../storage/nodeStorage'
@@ -12,7 +13,6 @@ export type InlayCompressionStatus = {
   totalSaved: number
   error: string | null
 }
-export type InlayCompressionSettings = { size: string; format: string; lossy: boolean; quality: number }
 export const inlayCompressionState = $state<InlayCompressionStatus & { requesting: boolean }>({
   requesting: false,
   running: false,

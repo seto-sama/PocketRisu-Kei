@@ -1,6 +1,6 @@
 export async function encodeCanvasImage(
   data: Uint8Array,
-  format: 'image/webp' | 'image/jpeg',
+  format: 'image/webp' | 'image/jpeg' | 'image/png',
   maxSide = Infinity,
   quality?: number,
 ) {

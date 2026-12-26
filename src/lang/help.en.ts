@@ -99,10 +99,11 @@ export const helpEn = {
   disableGlobalLorebookRecursiveScanning:
     "Turns off lorebook recursive scanning. If recursive scanning is enabled in a character's individual settings, that setting takes precedence.",
   inlayImageCompression:
-    'When enabled, new inlay images are compressed using the settings below. When disabled, they are saved as lossless PNG at their original size.',
+    'The server receives the original image and its metadata. It uses the settings below or saves a full-size lossless PNG when compression is off.',
   inlayImageSize:
     '1K, 2K, and 4K limit images to approximately 1, 4, and 16 megapixels. Only larger images are resized with their aspect ratio preserved.',
-  inlayImageFormat: 'Save inlay images as WebP or lossless PNG.',
+  inlayImageFormat:
+    'Both WebP and lossless PNG preserve embedded ComfyUI workflows and API prompts. Sharing the image also shares this information.',
   inlayImageLossy: 'Use lossy WebP compression. Disable this to save lossless WebP.',
   inlayImageQuality: 'Quality for lossy WebP. Higher values produce larger files.',
   inlayCompressAllDesc: 'Re-saves every inlay image using the current compression settings.',
