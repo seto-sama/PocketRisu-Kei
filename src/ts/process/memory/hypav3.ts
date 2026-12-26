@@ -495,15 +495,13 @@ async function hypaMemoryV3Main(
   if (!settings.preserveOrphanedMemory) cleanOrphanedSummary(chats, data)
   let startIdx = 0
   if (data.summaries.length > 0) {
-    const lastSummary = data.summaries.at(-1)
-    const lastMemo = [...lastSummary.chatMemos].at(-1)
-    const lastChatIndex = chats.findIndex(chat => chat.memo === lastMemo)
-    if (lastChatIndex !== -1) {
-      startIdx = lastChatIndex + 1
-      for (let i = 0; i < startIdx; i++) {
-        currentTokens -= await tokenizer.tokenizeChat(chats[i])
+    const positions = new Map(chats.map((chat, index) => [chat.memo, index + 1]))
+    for (let i = data.summaries.length - 1; i >= 0 && !startIdx; i--) {
+      for (const memo of data.summaries[i].chatMemos) {
+        startIdx = positions.get(memo) ?? startIdx
       }
     }
+    for (let i = 0; i < startIdx; i++) currentTokens -= await tokenizer.tokenizeChat(chats[i])
   }
   const emptyMemoryTokens = await tokenizer.tokenizeChat({
     role: 'system',
