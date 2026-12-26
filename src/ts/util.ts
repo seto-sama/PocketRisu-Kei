@@ -1,7 +1,9 @@
+import { stripThoughts } from '../../shared/thoughts.mjs'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
-import { getDatabase } from './storage/database.svelte'
+import { getDatabase, type Chat } from './storage/database.svelte'
+import { getChatDatabase } from './storage/chatPromptState.svelte'
 import { selIdState } from './stores.svelte'
 import { createBlankChar } from './blankCharacter'
 import { isIOS } from 'src/ts/platform'
@@ -44,31 +46,28 @@ export function selectSingleImageFile() {
   return selectSingleFile(GENERAL_IMAGE_EXTENSIONS)
 }
 
-export function checkPersonaBinded() {
-  const db = getDatabase()
-  const character = db.characters?.[selIdState.selId]
-  return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
+function openChat() {
+  const character = getDatabase().characters?.[selIdState.selId]
+  return character?.chats?.[getChatPage(character)]
 }
 
-export function getUserName() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.name
-  const db = getDatabase()
-  return db.username ?? 'User'
+export function checkPersonaBinded(chat: Chat | undefined = openChat()) {
+  return getChatBoundPersona(getDatabase(), chat)
 }
 
-export function getUserIcon() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.icon
-  const db = getDatabase()
-  return db.userIcon ?? ''
+export function getUserName(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.name : (getDatabase().username ?? 'User')
 }
 
-export function getPersonaPrompt() {
-  const bindedPersona = checkPersonaBinded()
-  if (bindedPersona) return bindedPersona.personaPrompt
-  const db = getDatabase()
-  return db.personaPrompt ?? ''
+export function getUserIcon(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.icon : (getDatabase().userIcon ?? '')
+}
+
+export function getPersonaPrompt(chat?: Chat) {
+  const persona = checkPersonaBinded(chat)
+  return persona ? persona.personaPrompt : (getDatabase().personaPrompt ?? '')
 }
 
 export function selectFileByDom(allowedExtensions: string[], multiple: 'multiple' | 'single' = 'single') {
@@ -149,9 +148,8 @@ export function getCharacterIndexObject() {
   return result
 }
 
-export function getAuthorNoteDefaultText() {
-  const db = getDatabase()
-  const template = db.promptTemplate
+export function getAuthorNoteDefaultText(chat?: Chat) {
+  const template = getChatDatabase(chat).promptTemplate
   for (const v of template) {
     if (v.type === 'authornote') return v.defaultText ?? ''
   }
@@ -465,7 +463,7 @@ export function simplifySchema(
 }
 
 export const jsonOutputTrimmer = (data: string) => {
-  data = data.replace(/<Thoughts>(.+?)<\/Thoughts>/gms, '').trim()
+  data = stripThoughts(data).trim()
   if (data.startsWith('```json') && data.endsWith('```')) data = data.slice(7, -3).trim()
   return data.trim()
 }
@@ -479,18 +477,4 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
   } else {
     return arr as unknown as ArrayBuffer
   }
-}
-
-let agoFormatter: Intl.RelativeTimeFormat | null = null
-
-export function makeAgoText(time: number): string {
-  if (time === 0) return 'Unknown'
-  agoFormatter ??= new Intl.RelativeTimeFormat(navigator.languages as string[], { style: 'short' })
-  const diff = Date.now() - time
-  if (diff < 3600000) return agoFormatter.format(-Math.floor(diff / 60000), 'minute')
-  if (diff < 86400000) return agoFormatter.format(-Math.floor(diff / 3600000), 'hour')
-  if (diff < 604800000) return agoFormatter.format(-Math.floor(diff / 86400000), 'day')
-  if (diff < 2592000000) return agoFormatter.format(-Math.floor(diff / 604800000), 'week')
-  if (diff < 31536000000) return agoFormatter.format(-Math.floor(diff / 2592000000), 'month')
-  return agoFormatter.format(-Math.floor(diff / 31536000000), 'year')
 }

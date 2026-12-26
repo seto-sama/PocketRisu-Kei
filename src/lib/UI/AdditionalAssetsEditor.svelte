@@ -1,10 +1,25 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
-  import { FileIcon, FileMusicIcon, FileVideoIcon, ImageIcon, ImageOffIcon, PlusIcon, TrashIcon } from '@lucide/svelte'
+  import {
+    CaseSensitiveIcon,
+    FileIcon,
+    FileMusicIcon,
+    FileVideoIcon,
+    ImageIcon,
+    ImageOffIcon,
+    PencilIcon,
+    PlusIcon,
+    RegexIcon,
+    ReplaceAllIcon,
+    TrashIcon,
+    XIcon,
+  } from '@lucide/svelte'
   import { language } from 'src/lang'
   import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import { removeWithUndo } from 'src/ts/listUndo'
-  import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { editListsWithUndo } from 'src/ts/listUndo'
+  import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
+  import { createReplacer } from 'src/ts/textReplace'
+  import { copyText, notifyCopied } from 'src/ts/clipboard/keiClipboard.svelte'
   import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { selectMultipleFile } from 'src/ts/util'
@@ -67,6 +82,29 @@
   let previewAsset = $derived(previewIndex >= 0 ? (assets[previewIndex] ?? null) : null)
   let previewPath = $derived(previewAsset ? (assetFilePaths[previewAsset[1]] ?? '') : '')
   let previewDimensions = $derived(previewAsset ? assetImageDimensions[previewAsset[1]] : undefined)
+  let replaceOpen = $state(false)
+  let find = $state('')
+  let replacement = $state('')
+  let caseSensitive = $state(false)
+  let useRegex = $state(false)
+  const replacer = $derived.by(() => {
+    if (!replaceOpen || !find) return null
+    try {
+      return createReplacer({ find, replacement, caseSensitive, regex: useRegex })
+    } catch {
+      return null
+    }
+  })
+  const invalidFind = $derived(!!find && !replacer)
+  // New names by asset index, for every matching asset.
+  const renames = $derived(
+    new Map(
+      assets.flatMap(([name], index) => {
+        const newName = replacer?.(name) ?? null
+        return newName === null ? [] : [[index, newName] as const]
+      }),
+    ),
+  )
   let displayedAssets = $derived(incrementalList.slice(assets))
   let hasMoreAssets = $derived(incrementalList.hasMore(assets.length))
   let currentAssetPaths = $derived(new Set(assets.map(asset => asset[1])))
@@ -138,6 +176,20 @@
     onChange(assets.map((asset, assetIndex) => (assetIndex === index ? [name, asset[1], asset[2]] : asset)))
   }
 
+  function replaceNames() {
+    void editListsWithUndo(
+      [assets],
+      () => onChange(assets.map((asset, index) => [renames.get(index) ?? asset[0], asset[1], asset[2]])),
+      language.assetsRenamed(renames.size),
+    )
+  }
+
+  const closeReplaceOnEscape: Attachment<HTMLInputElement> = input =>
+    registerTextEntryEscapeHandler(input, () => {
+      replaceOpen = false
+      return true
+    })
+
   function openPreview(index: number) {
     previewIndex = index
   }
@@ -153,12 +205,7 @@
   }
 
   async function copyRawReference(name: string) {
-    try {
-      await copyText(`{{raw::${name}}}`)
-      notifySuccess(language.copied)
-    } catch (error) {
-      notifyError(`${error}`)
-    }
+    await notifyCopied(copyText(`{{raw::${name}}}`))
   }
 
   async function downloadPreview() {
@@ -187,7 +234,7 @@
           ? (previewIndexes[currentPreviewPosition + 1] ?? previewIndexes[currentPreviewPosition - 1])
           : undefined
       const excluded = excludedPaths.includes(asset[1])
-      const removed = await removeWithUndo(
+      const removed = await editListsWithUndo(
         excluded ? [assets, excludedPaths] : [assets],
         () => {
           onChange(assets.filter((_, assetIndex) => assetIndex !== index))
@@ -227,12 +274,19 @@
   {:else}
     {#each displayedAssets as asset, i}
       {const extension = $derived(extensionOf(asset))}
-      <div class="flex min-w-0 items-start gap-2 py-2 {i > 0 ? 'border-t border-darkborderc/20' : ''}">
+      {const thumbnail = $derived(DBState.db.hideAllImages ? undefined : assetFilePaths[asset[1]])}
+      <div
+        class={[
+          'flex min-w-0 items-start gap-2 py-2 transition-opacity',
+          i > 0 && 'border-t border-darkborderc/20',
+          replacer && !renames.has(i) && 'opacity-35',
+        ]}
+      >
         <div
           class="w-14 h-14 shrink-0 overflow-hidden rounded-md border border-darkborderc bg-darkbg flex items-center justify-center text-subtext"
-          {@attach lazyLoadAssetPreview(asset[1], DBState.db.useAdditionalAssetsPreview)}
+          {@attach lazyLoadAssetPreview(asset[1], !DBState.db.hideAllImages)}
         >
-          {#if assetFilePaths[asset[1]] && DBState.db.useAdditionalAssetsPreview}
+          {#if thumbnail}
             {#if previewableImageExtensions.includes(extension)}
               <button
                 class="w-full h-full cursor-zoom-in"
@@ -241,7 +295,7 @@
                 aria-label={asset[0]}
               >
                 <img
-                  src={assetFilePaths[asset[1]]}
+                  src={thumbnail}
                   class="w-full h-full object-cover object-top"
                   alt={asset[0]}
                   loading="lazy"
@@ -251,7 +305,7 @@
               </button>
             {:else if ['mp4', 'webm'].includes(extension)}
               <video class="w-full h-full object-cover" preload="none">
-                <source src={assetFilePaths[asset[1]]} />
+                <source src={thumbnail} />
               </video>
             {:else if extension === 'mp3'}
               <FileMusicIcon size={22} />
@@ -302,9 +356,72 @@
     {/if}
   {/if}
 </div>
-<ActionBar mode="footer">
+<ActionBar mode="footer" className="flex-wrap gap-y-2">
+  {#if replaceOpen}
+    <div class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-sm">
+      <div class="risu-field-border flex h-7 min-w-0 items-center gap-0.5 rounded-md pr-0.5">
+        <!-- svelte-ignore a11y_autofocus -->
+        <input
+          bind:value={find}
+          autofocus
+          autocomplete="off"
+          class="min-w-0 flex-1 bg-transparent px-2 outline-none {invalidFind ? 'text-danger' : 'text-maintext'}"
+          aria-label={language.find}
+          aria-invalid={invalidFind}
+          placeholder={language.find}
+          {@attach closeReplaceOnEscape}
+        />
+        {#if replacer}
+          <span class="shrink-0 px-1 text-xs text-subtext tabular-nums">{renames.size}</span>
+        {/if}
+        <IconButton
+          size="sm"
+          title={language.popupEditorMatchCase}
+          active={caseSensitive}
+          activeColor="primary"
+          aria-pressed={caseSensitive}
+          onclick={() => (caseSensitive = !caseSensitive)}
+          icon={CaseSensitiveIcon}
+        />
+        <IconButton
+          size="sm"
+          title={language.popupEditorUseRegex}
+          active={useRegex}
+          activeColor="primary"
+          aria-pressed={useRegex}
+          onclick={() => (useRegex = !useRegex)}
+          icon={RegexIcon}
+        />
+      </div>
+      <IconButton size="sm" title={language.close} onclick={() => (replaceOpen = false)} icon={XIcon} />
+      <input
+        bind:value={replacement}
+        autocomplete="off"
+        class="risu-field-border h-7 min-w-0 rounded-md bg-transparent px-2 text-maintext"
+        aria-label={language.popupEditorReplace}
+        placeholder={language.popupEditorReplace}
+        {@attach closeReplaceOnEscape}
+      />
+      <IconButton
+        size="sm"
+        title={language.popupEditorReplaceAll}
+        disabled={renames.size === 0}
+        onclick={replaceNames}
+        icon={ReplaceAllIcon}
+      />
+    </div>
+  {/if}
   <IconButtonGroup>
     <IconButton onclick={addAssets} data-file-picker title={language.selectFile} icon={PlusIcon} />
+  </IconButtonGroup>
+  <IconButtonGroup className="ml-auto">
+    <IconButton
+      title={language.renameAssets}
+      active={replaceOpen}
+      aria-expanded={replaceOpen}
+      onclick={() => (replaceOpen = !replaceOpen)}
+      icon={PencilIcon}
+    />
   </IconButtonGroup>
 </ActionBar>
 

@@ -5,10 +5,11 @@
   import Button from '../../UI/components/Button.svelte'
   import Badge from '../../UI/components/Badge.svelte'
   import Alert from '../../UI/components/Alert.svelte'
+  import DiskUsageWarning from '../../UI/DiskUsageWarning.svelte'
   import Accordion from '../../UI/components/Accordion.svelte'
   import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
   import Switch from '../../UI/components/Switch.svelte'
-  import Tooltip from '../../UI/components/Tooltip.svelte'
+  import SegmentedBar from '../../UI/components/SegmentedBar.svelte'
   import { HardDriveIcon, UsersIcon, SparklesIcon, TriangleAlertIcon, BlocksIcon } from '@lucide/svelte'
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
@@ -319,18 +320,13 @@
   const diskFree = $derived(stats?.disk.free ?? null)
   const diskUsed = $derived(diskTotal != null && diskFree != null ? diskTotal - diskFree : null)
   const otherUsed = $derived(diskUsed != null ? Math.max(0, diskUsed - risuFootprint) : null)
-  const diskUsedPct = $derived(
-    diskTotal != null && diskUsed != null && diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null,
-  )
-  const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-    diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
-  )
   const barDenominator = $derived(showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint))
 
-  function slicePct(size: number): number {
-    if (size <= 0 || barDenominator <= 0) return 0
-    return (size / barDenominator) * 100
-  }
+  const diskSegments = $derived(
+    showFullDisk && otherUsed
+      ? [...diskRows, { label: language.storageDiskOther, color: 'bg-subtext/40', size: otherUsed }]
+      : diskRows,
+  )
 
   function pctOf(part: number, whole: number): number {
     if (whole <= 0) return 0
@@ -346,6 +342,10 @@
     stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,
   )
   const overheadUsed = $derived(Math.max(0, databaseBytes - totalReclaimable))
+  const optimizeSegments = $derived([
+    { label: language.storageOptimizeBarUsed, color: 'bg-primary', size: overheadUsed },
+    { label: language.storageOptimizeBarReclaimable, color: 'bg-warning', size: totalReclaimable },
+  ])
 
   $effect(() => {
     loadStats()
@@ -415,38 +415,9 @@
       </span>
     </div>
 
-    {#if diskUsageLevel === 'crit' && diskUsedPct != null}
-      <Alert variant="destructive" className="mb-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
-    {:else if diskUsageLevel === 'warn' && diskUsedPct != null}
-      <Alert variant="warning" className="mb-3">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageDiskUsageHighWarning(diskUsedPct)}
-      </Alert>
-    {/if}
+    <DiskUsageWarning free={diskFree} total={diskTotal} className="mb-3" />
 
-    <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
-      {#each diskRows as row (row.id)}
-        <Tooltip>
-          {#snippet trigger(props)}
-            <div {...props} class={row.color + ' cursor-help'} style:width={slicePct(row.size).toFixed(3) + '%'}></div>
-          {/snippet}
-          <div class="font-medium">{row.label}</div>
-          <div class="text-subtext tabular-nums">{formatBytes(row.size)}</div>
-        </Tooltip>
-      {/each}
-      {#if showFullDisk && otherUsed != null && otherUsed > 0}
-        <Tooltip>
-          {#snippet trigger(props)}
-            <div {...props} class="bg-subtext/40 cursor-help" style:width={slicePct(otherUsed).toFixed(3) + '%'}></div>
-          {/snippet}
-          <div class="font-medium">{language.storageDiskOther}</div>
-          <div class="text-subtext tabular-nums">{formatBytes(otherUsed)}</div>
-        </Tooltip>
-      {/if}
-    </div>
+    <SegmentedBar segments={diskSegments} total={barDenominator} format={formatBytes} className="mb-3" />
 
     <div class="flex flex-col">
       {#each diskRows as row (row.id)}
@@ -509,41 +480,19 @@
     </div>
 
     {#if stats}
-      <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
-        <Tooltip>
-          {#snippet trigger(props)}
-            <div
-              {...props}
-              class="bg-primary cursor-help"
-              style:width={pctOf(overheadUsed, databaseBytes).toFixed(3) + '%'}
-            ></div>
-          {/snippet}
-          <div class="font-medium">{language.storageOptimizeBarUsed}</div>
-          <div class="text-subtext tabular-nums">{formatBytes(overheadUsed)}</div>
-        </Tooltip>
-        <Tooltip>
-          {#snippet trigger(props)}
-            <div
-              {...props}
-              class="bg-warning cursor-help"
-              style:width={pctOf(totalReclaimable, databaseBytes).toFixed(3) + '%'}
-            ></div>
-          {/snippet}
-          <div class="font-medium">{language.storageOptimizeBarReclaimable}</div>
-          <div class="text-subtext tabular-nums">{formatBytes(totalReclaimable)}</div>
-        </Tooltip>
-      </div>
+      <SegmentedBar
+        segments={optimizeSegments}
+        total={Math.max(1, databaseBytes)}
+        format={formatBytes}
+        className="mb-3"
+      />
       <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mb-3 tabular-nums">
-        <span>
-          <span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"
-          ></span>{language.storageOptimizeBarUsed}
-          {formatBytes(overheadUsed)}
-        </span>
-        <span>
-          <span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"
-          ></span>{language.storageOptimizeBarReclaimable}
-          {formatBytes(totalReclaimable)}
-        </span>
+        {#each optimizeSegments as segment (segment.color)}
+          <span>
+            <span class="inline-block size-2 {segment.color} rounded-sm align-middle mr-1"></span>{segment.label}
+            {formatBytes(segment.size)}
+          </span>
+        {/each}
       </div>
     {/if}
 

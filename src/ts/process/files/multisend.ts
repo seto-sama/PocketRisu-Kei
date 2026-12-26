@@ -7,14 +7,13 @@ import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import { selIdState } from 'src/ts/stores.svelte'
 import { chatProcessState, sendChat } from '../index.svelte'
 import { downloadFile } from 'src/ts/globalApi.svelte'
-import { HypaProcesser } from '../memory/hypamemory'
-import { BufferToText as BufferToText, selectMultipleFile } from 'src/ts/util'
-import { postInlayAsset } from './inlays'
+import { rankBySimilarity } from '../memory/similarity'
+import { BufferToText, selectMultipleFile } from 'src/ts/util'
+import { inlayExtensions, postInlayAsset } from './inlays'
 
-type sendFileArg = { file: string; query: string }
 const FILE_CONTEXT_CHUNKS = 7
 
-async function sendPofile(arg: sendFileArg) {
+async function sendPofile(file: string) {
   let result = ''
   let msgId = ''
   let note = ''
@@ -23,7 +22,7 @@ async function sendPofile(arg: sendFileArg) {
   const db = getDatabase()
   let currentChar = db.characters[selIdState.selId]
   let currentChat = currentChar.chats[getChatPage(currentChar)]
-  const lines = arg.file.split('\n')
+  const lines = file.split('\n')
   for (let i = 0; i < lines.length; i++) {
     if (isDebugEnabled()) console.debug(i)
     const line = lines[i]
@@ -95,9 +94,7 @@ async function sendPofile(arg: sendFileArg) {
 }
 
 async function buildFileContext(texts: string[], query: string): Promise<string> {
-  const hypa = new HypaProcesser()
-  await hypa.addText(texts)
-  const result = await hypa.similaritySearch(query)
+  const result = await rankBySimilarity(query, texts)
   const message = result
     .slice(0, FILE_CONTEXT_CHUNKS)
     .map(text => `\n${text}`)
@@ -106,108 +103,34 @@ async function buildFileContext(texts: string[], query: string): Promise<string>
   return Buffer.from(`<File>\n${message}\n</File>\n`).toString('base64')
 }
 
-function sendTxtFile(arg: sendFileArg): Promise<string> {
-  const lines = arg.file.split('\n').filter(line => line !== '')
-  return buildFileContext(lines, arg.query)
-}
+type postFileResult = { type: 'asset'; data: string } | { type: 'void' } | { type: 'text'; data: string; name: string }
 
-function sendXMLFile(arg: sendFileArg): Promise<string> {
-  const nodeTexts: string[] = []
-  const parser = new DOMParser()
-  const xmlDoc = parser.parseFromString(arg.file, 'text/xml')
-  const nodes = xmlDoc.getElementsByTagName('*')
-  for (const node of nodes) {
-    nodeTexts.push(node.textContent)
-  }
-  return buildFileContext(nodeTexts, arg.query)
-}
-type postFileResult = postFileResultAsset | postFileResultVoid | postFileResultText
-type postFileResultAsset = { data: string; type: 'asset' }
-type postFileResultVoid = { type: 'void' }
-type postFileResultText = { data: string; type: 'text'; name: string }
 export async function postChatFile(query: string | { name: string; data: Uint8Array }): Promise<postFileResult[]> {
-  const files =
-    typeof query === 'string'
-      ? await selectMultipleFile([
-          'jpg',
-          'jpeg',
-          'png',
-          'webp',
-          'gif',
-          'avif',
-          'wav',
-          'mp3',
-          'ogg',
-          'flac',
-          'mp4',
-          'webm',
-          'mpeg',
-          'avi',
-          'po',
-          'txt',
-        ])
-      : [query]
+  const files = typeof query === 'string' ? await selectMultipleFile([...inlayExtensions, 'po', 'txt']) : [query]
   if (!files) return null
   const xquery = typeof query === 'string' ? query : ''
   const results: postFileResult[] = []
   for (const file of files) {
-    const extention = file.name.split('.').at(-1)
-    if (isDebugEnabled()) console.debug(extention)
-    switch (extention) {
-      case 'po': {
-        await sendPofile({
-          file: BufferToText(file.data),
-          query: xquery,
-        })
-        results.push({
-          type: 'void',
-        })
-        break
+    const ext = file.name.split('.').at(-1).toLowerCase()
+    if (ext === 'po' || ext === 'xml' || ext === 'txt') {
+      const text = BufferToText(file.data)
+      if (ext === 'po') {
+        await sendPofile(text)
+        results.push({ type: 'void' })
+        continue
       }
-      case 'xml': {
-        results.push({
-          type: 'text',
-          data: await sendXMLFile({
-            file: BufferToText(file.data),
-            query: xquery,
-          }),
-          name: file.name,
-        })
-        break
-      }
-      case 'jpg':
-      case 'jpeg':
-      case 'png':
-      case 'webp':
-      case 'gif':
-      case 'avif':
-      case 'wav':
-      case 'mp3':
-      case 'ogg':
-      case 'flac':
-      case 'mp4':
-      case 'webm':
-      case 'mpeg':
-      case 'avi': {
-        try {
-          const data = await postInlayAsset(file)
-          if (data) results.push({ data, type: 'asset' })
-        } catch (error) {
-          notifyError(error, { description: file.name, source: 'postChatFile' })
-        }
-        break
-      }
-      case 'txt': {
-        results.push({
-          type: 'text',
-          data: await sendTxtFile({
-            file: BufferToText(file.data),
-            query: xquery,
-          }),
-          name: file.name,
-        })
-        break
-      }
+      const chunks =
+        ext === 'xml'
+          ? Array.from(new DOMParser().parseFromString(text, 'text/xml').getElementsByTagName('*'), n => n.textContent)
+          : text.split('\n').filter(line => line !== '')
+      results.push({ type: 'text', data: await buildFileContext(chunks, xquery), name: file.name })
+      continue
+    }
+    try {
+      const data = await postInlayAsset(file)
+      if (data) results.push({ data, type: 'asset' })
+    } catch (error) {
+      notifyError(error, { description: file.name, source: 'postChatFile' })
     }
   }
   return results

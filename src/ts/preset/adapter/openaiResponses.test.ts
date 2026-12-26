@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
 import type { ModelPreset } from '../types'
-import { parseResponsesStreamEvent, previewResponsesRequest } from './openaiResponses'
+import { parseResponsesStreamEvent, prepareResponsesBody } from './openaiResponses'
 
 function makePreset(): ModelPreset {
   return createTestModelPreset({
@@ -58,7 +58,7 @@ describe('OpenAI Responses Vision Quality', () => {
       max_completion_tokens: 2048,
       reasoning_effort: 'high',
     }
-    const prepared = await previewResponsesRequest(
+    const prepared = await prepareResponsesBody(
       dynamic,
       { messages: [{ role: 'user', content: 'hello' }] },
       { apiKey: 'sk-test' },
@@ -100,7 +100,7 @@ describe('OpenAI Responses Vision Quality', () => {
       ],
     }
     dynamic.userValues = { bedrockRegion: 'ap-northeast-2' }
-    const prepared = await previewResponsesRequest(
+    const prepared = await prepareResponsesBody(
       dynamic,
       { messages: [{ role: 'user', content: 'hello' }] },
       { apiKey: 'bedrock-api-key' },

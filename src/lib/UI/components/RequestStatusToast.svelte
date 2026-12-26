@@ -1,7 +1,17 @@
+<script lang="ts" module>
+  import { requestStatuses, isTerminalPhase, type RequestPhase, type RequestKind } from 'src/ts/status/requestStatus'
+
+  export function phaseColor(phase: RequestPhase): string {
+    if (phase === 'done') return 'text-success'
+    if (phase === 'failed') return 'text-danger'
+    if (phase === 'stalled' || phase === 'aborted') return 'text-subtext'
+    return 'text-primary'
+  }
+</script>
+
 <script lang="ts">
   import { setOverlayLayer } from 'src/ts/gui/overlayStack'
   import * as ContextMenu from './context-menu'
-  import { requestStatuses, isTerminalPhase, type RequestPhase, type RequestKind } from 'src/ts/status/requestStatus'
   import { language } from 'src/lang'
   import { RotateCwIcon } from '@lucide/svelte'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
@@ -10,7 +20,7 @@
     hasRequestStatusAction,
     getRequestCancellation,
   } from 'src/ts/status/requestStatusActions'
-  let { id }: { id: string } = $props()
+  let { id, onFold }: { id: string; onFold: () => void } = $props()
   const entry = $derived(requestStatuses.get(id))
   const rs = language.requestStatus
   const PHASE_LABEL: Record<RequestPhase, string> = {
@@ -36,12 +46,6 @@
     if (phase === 'failed') return 'rs-accent-danger'
     if (phase === 'stalled' || phase === 'aborted') return 'rs-accent-muted'
     return 'rs-accent-primary'
-  }
-  function phaseColor(phase: RequestPhase): string {
-    if (phase === 'done') return 'text-success'
-    if (phase === 'failed') return 'text-danger'
-    if (phase === 'stalled' || phase === 'aborted') return 'text-subtext'
-    return 'text-primary'
   }
 
   function fmt(n: number): string {
@@ -99,8 +103,12 @@
     }
   }
 
+  // A mouse swipe still ends in a click.
+  let pressX = 0
+  let pressY = 0
   function openResponse(event: MouseEvent) {
     event.stopPropagation()
+    if (event.detail > 0 && Math.hypot(event.clientX - pressX, event.clientY - pressY) > 5) return
     if (activateRequestStatus(id)) return
     if (entry?.chatId) navigateToRequestStatusChat(entry.chatId, entry.characterId)
   }
@@ -108,14 +116,17 @@
 
 {#if entry}
   <ContextMenu.Root>
-    <ContextMenu.Trigger disabled={!cancel}>
+    <ContextMenu.Trigger>
       <button
         bind:this={card}
         type="button"
         class="rs-card {accentClass(entry.phase)}"
         class:rs-actionable={actionable}
-        disabled={!actionable && !cancel}
         aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}
+        onpointerdown={event => {
+          pressX = event.clientX
+          pressY = event.clientY
+        }}
         onclick={openResponse}
       >
         <div class="rs-body">
@@ -162,13 +173,14 @@
         </div>
       </button>
     </ContextMenu.Trigger>
-    {#if cancel}
-      <ContextMenu.Content>
+    <ContextMenu.Content>
+      <ContextMenu.Item onSelect={onFold}>{rs.fold}</ContextMenu.Item>
+      {#if cancel}
         <ContextMenu.Item variant="destructive" disabled={cancelling} onSelect={cancelRequest}>
           {rs?.cancelRequest ?? 'Cancel request'}
         </ContextMenu.Item>
-      </ContextMenu.Content>
-    {/if}
+      {/if}
+    </ContextMenu.Content>
   </ContextMenu.Root>
 {/if}
 
@@ -180,15 +192,12 @@
     color: var(--risu-theme-maintext);
     border: 1px solid var(--risu-theme-darkborderc);
     border-left-width: 4px;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     overflow: hidden;
     font-size: 0.875rem;
     padding: 0;
     text-align: left;
     font-family: inherit;
-  }
-  .rs-card:disabled {
-    opacity: 1;
   }
   .rs-actionable {
     cursor: pointer;

@@ -32,7 +32,7 @@ describe('classifyPluginProviderFetch', () => {
       ),
     ).toEqual({
       generation: true,
-      responseDecoder: { adapterKind: 'google-gemini', stream: true },
+      responseDecoder: { adapterKind: 'google-gemini', stream: true, inferred: true },
     })
     expect(
       classifyPluginProviderFetch(

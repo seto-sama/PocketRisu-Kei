@@ -4,10 +4,9 @@
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { onDestroy, untrack } from 'svelte'
   import { type SerializableSummary, summarize } from 'src/ts/process/memory/hypav3'
-  import { alertNormalWait } from 'src/ts/alert.svelte'
+  import { alertNormalWait, notifyWarning } from 'src/ts/alert.svelte'
   import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte'
   import { language } from 'src/lang'
-  import { translateHTML } from 'src/ts/translator/translator'
   import { alertConfirmTwice, shouldShowSummary, isGuidLike, getCategoriesWithUnclassified } from './HypaV3Modal/utils'
   import ModalHeader from './HypaV3Modal/modal-header.svelte'
   import ModalSummaryItem from './HypaV3Modal/modal-summary-item.svelte'
@@ -40,6 +39,7 @@
   let filterSelected = $state(false)
   let resummaryState = $state<SummaryResultState | null>(null)
   let manualSummaryMode = $state(false)
+  let manualPanel = $state<ReturnType<typeof ManualSummaryPanel>>()
   let resummaryMode = $state(false)
   let resummarySearch = $state('')
   let categoryManagerState = $state<CategoryManagerState>({
@@ -59,6 +59,7 @@
   onDestroy(() => {
     summaryAbortController.abort()
     overlayState.hypaV3ModalOpen = false
+    overlayState.manualSummaryRange = null
   })
 
   function collapseAllSummaries() {
@@ -99,6 +100,17 @@
     }
   })
 
+  $effect(() => {
+    const range = overlayState.manualSummaryRange
+    if (!range || !manualPanel) return
+    overlayState.manualSummaryRange = null
+    if (resummaryMode || !manualPanel.selectRange(range.start, range.end)) {
+      notifyWarning(language.assistant.summaryBusy)
+      return
+    }
+    if (!manualSummaryMode) handleToggleManualSummaryMode()
+  })
+
   function handleToggleSummarySelection(summaryIndex: number) {
     const selection = resummarySelectionState.selectedSummaries
     if (selection.has(summaryIndex)) {
@@ -126,10 +138,6 @@
     resummarySelectionState.isEnabled = resummaryMode
     resummarySelectionState.selectedSummaries.clear()
     resummaryState = null
-  }
-
-  function handleManualSummaryApplied() {
-    collapseAllSummaries()
   }
 
   function onSearch(e: KeyboardEvent) {
@@ -188,37 +196,35 @@
     return { oaiMessages, chatMemos: [...new Set(chatMemos)] }
   }
 
-  async function resummarizeSelected() {
-    if (resummarySelectionState.selectedSummaries.size < 2) return
-    const sortedIndices = Array.from(resummarySelectionState.selectedSummaries).sort((a, b) => a - b)
-    const { oaiMessages, chatMemos } = buildResummaryInput(sortedIndices)
+  async function runResummary(selectedIndices: number[], failureLabel: string) {
+    const { oaiMessages, chatMemos } = buildResummaryInput(selectedIndices)
+    resummaryState = {
+      isProcessing: true,
+      result: null,
+      selectedIndices,
+      mergedChatMemos: chatMemos,
+      isTranslating: false,
+      translation: null,
+    }
+    const pending = resummaryState
     try {
-      resummaryState = {
-        isProcessing: true,
-        result: null,
-        selectedIndices: sortedIndices,
-        mergedChatMemos: chatMemos,
-        isTranslating: false,
-        translation: null,
-      }
-      const resummary = await summarize(oaiMessages, true, {
+      const result = await summarize(oaiMessages, true, {
         signal: summaryAbortController.signal,
         onRequestStatusActivate: reopenModalFromRequestStatus,
       })
-      resummaryState = {
-        isProcessing: false,
-        result: resummary,
-        selectedIndices: sortedIndices,
-        mergedChatMemos: chatMemos,
-        isTranslating: false,
-        translation: null,
-      }
+      if (resummaryState === pending) resummaryState = { ...pending, isProcessing: false, result }
     } catch (error) {
-      if (summaryAbortController.signal.aborted) return
-      console.error('Re-summarize Failed:', error)
+      if (summaryAbortController.signal.aborted || resummaryState !== pending) return
+      console.error(`${failureLabel}:`, error)
       resummaryState = null
-      await alertNormalWait(`Re-summarize Failed: ${error.message || error}`)
+      await alertNormalWait(`${failureLabel}: ${error.message || error}`)
     }
+  }
+
+  async function resummarizeSelected() {
+    if (resummarySelectionState.selectedSummaries.size < 2) return
+    const sortedIndices = Array.from(resummarySelectionState.selectedSummaries).sort((a, b) => a - b)
+    await runResummary(sortedIndices, 'Re-summarize Failed')
   }
 
   async function applyResummary() {
@@ -243,57 +249,7 @@
   }
 
   async function rerollResummary() {
-    if (!resummaryState) return
-    const sortedIndices = resummaryState.selectedIndices
-    const { oaiMessages } = buildResummaryInput(sortedIndices)
-    try {
-      resummaryState = {
-        ...resummaryState,
-        isProcessing: true,
-        result: null,
-        isTranslating: false,
-        translation: null,
-      }
-      const resummary = await summarize(oaiMessages, true, {
-        signal: summaryAbortController.signal,
-        onRequestStatusActivate: reopenModalFromRequestStatus,
-      })
-      resummaryState = {
-        ...resummaryState,
-        isProcessing: false,
-        result: resummary,
-        isTranslating: false,
-        translation: null,
-      }
-    } catch (error) {
-      if (summaryAbortController.signal.aborted) return
-      console.error('Re-summarize Retry Failed:', error)
-      resummaryState = null
-      await alertNormalWait(`Re-summarize Retry Failed: ${error.message || error}`)
-    }
-  }
-
-  function cancelResummary() {
-    resummaryState = null
-  }
-
-  async function toggleResummaryTranslation(regenerate: boolean = false) {
-    if (!resummaryState || !resummaryState.result) return
-    const state = resummaryState
-    if (state.isTranslating) return
-    if (state.translation) {
-      state.translation = null
-      return
-    }
-    state.isTranslating = true
-    state.translation = language.loading
-    try {
-      state.translation = await translateHTML(state.result, false, '', -1, regenerate)
-    } catch (error) {
-      state.translation = `Translation failed: ${error}`
-    } finally {
-      state.isTranslating = false
-    }
+    if (resummaryState) await runResummary(resummaryState.selectedIndices, 'Re-summarize Retry Failed')
   }
 
   async function handleResetData() {
@@ -304,14 +260,6 @@
         summaries: [],
       }
     }
-  }
-
-  function handleOpenCategoryManager() {
-    categoryManagerState.isOpen = true
-  }
-
-  function handleCategoryFilter(categoryId: string) {
-    filterState.selectedCategoryFilter = categoryId
   }
 
   function handleToggleCollapse(summaryIndex: number) {
@@ -484,15 +432,16 @@
       onResetData={handleResetData}
       onToggleManualSummaryMode={handleToggleManualSummaryMode}
       onToggleResummaryMode={handleToggleResummaryMode}
-      onOpenCategoryManager={handleOpenCategoryManager}
+      onOpenCategoryManager={() => (categoryManagerState.isOpen = true)}
     />
 
     <ManualSummaryPanel
+      bind:this={manualPanel}
       bind:enabled={manualSummaryMode}
       {hypaV3Data}
       summarySignal={summaryAbortController.signal}
       onRequestStatusActivate={reopenModalFromRequestStatus}
-      onApplied={handleManualSummaryApplied}
+      onApplied={collapseAllSummaries}
     />
 
     {#if resummaryMode}
@@ -503,10 +452,9 @@
         <SummaryResult
           summaryResultState={resummaryState}
           fillHeight
-          onToggleTranslation={toggleResummaryTranslation}
           onReroll={rerollResummary}
           onApply={applyResummary}
-          onCancel={cancelResummary}
+          onCancel={() => (resummaryState = null)}
         />
       {:else}
         <div class="flex min-h-0 flex-1 flex-col gap-3">
@@ -564,5 +512,5 @@
   bind:categoryManagerState
   bind:searchState
   {filterState}
-  onCategoryFilter={handleCategoryFilter}
+  onCategoryFilter={categoryId => (filterState.selectedCategoryFilter = categoryId)}
 />

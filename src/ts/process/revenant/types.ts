@@ -116,7 +116,6 @@ export interface RevenantPostprocessDatabaseSnapshot {
   selectedPersona: number
   personas: unknown[]
   showPersonaInSidebar?: boolean
-  notification: boolean
   ttsEnabled: boolean
   ttsAutoSpeech: boolean
 }
@@ -168,6 +167,8 @@ export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
   target: { characterId: string; roomId: string }
   prompt: string
   negativePrompt: string
+  // Replaces the reference presets enabled globally and in the chat.
+  referencePresetIds?: string[]
   seed?: number
   preset?: ImagePresetMetadata
   label: string
@@ -249,7 +250,7 @@ export interface RevenantGenerationMetadata {
   promptInfo?: unknown
   rerollSnapshot?: RevenantRerollSnapshot
 }
-export interface RecoverableGenerationJob {
+interface RecoverableJob {
   jobId: string
   chatId: string
   characterId?: string
@@ -258,8 +259,6 @@ export interface RecoverableGenerationJob {
   workflowStepKey?: string
   workflowStepExecutionId?: string
   generationInfo?: MessageGenerationInfo
-  promptInfo?: MessagePresetInfo
-  rerollSnapshot?: RevenantRerollSnapshot
   adapterKind?: string
   status: RevenantJobStatus
   responseStatus?: number
@@ -267,36 +266,21 @@ export interface RecoverableGenerationJob {
   projection?: RevenantNormalizedProjection
   projectionError?: string
   projectedAt?: number
-  finishReason?: string
   createdAt: number
   updatedAt: number
   completedAt?: number
   materializedAt?: number
 }
-export interface RecoverableAuxiliaryJob {
-  generationInfo?: MessageGenerationInfo
-  jobId: string
-  chatId: string
+export interface RecoverableGenerationJob extends RecoverableJob {
+  promptInfo?: MessagePresetInfo
+  rerollSnapshot?: RevenantRerollSnapshot
+  finishReason?: string
+}
+export interface RecoverableAuxiliaryJob extends RecoverableJob {
   jobType: Exclude<ModelModeExtended, 'model'>
-  characterId?: string
-  roomId?: string
-  workflowId?: string
-  workflowStepKey?: string
-  workflowStepExecutionId?: string
   operationContext?: RevenantOperationContext
-  adapterKind?: string
-  status: RevenantJobStatus
-  responseStatus?: number
-  rawBytes?: number
-  projection?: RevenantNormalizedProjection
-  projectionError?: string
-  projectedAt?: number
   error?: string
   dispatchedAt?: number
-  createdAt: number
-  updatedAt: number
-  completedAt?: number
-  materializedAt?: number
 }
 export interface RevenantNormalizedProjection {
   // Tool output is finalized at the shared request boundary; other projections are

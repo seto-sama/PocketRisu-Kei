@@ -4,6 +4,7 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Alert from '../../UI/components/Alert.svelte'
+  import DiskUsageWarning from '../../UI/DiskUsageWarning.svelte'
   import Dialog from '../../UI/components/Dialog.svelte'
   import Input from '../../UI/components/Input.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
@@ -33,7 +34,8 @@
   } from '@lucide/svelte'
   import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
-  import { getCurrentLocale, language } from 'src/lang'
+  import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import {
     LoadLocalBackup,
     SaveLocalBackup,
@@ -101,12 +103,6 @@
   let diskFree = $state<number | null>(null)
   let diskTotal = $state<number | null>(null)
   let estimatedBackupSize = $state<number | null>(null)
-  const diskUsedPct = $derived(
-    diskFree != null && diskTotal != null && diskTotal > 0 ? ((diskTotal - diskFree) / diskTotal) * 100 : null,
-  )
-  const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-    diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
-  )
   const insufficientForBackup = $derived(
     estimatedBackupSize != null && diskFree != null && estimatedBackupSize > diskFree,
   )
@@ -152,7 +148,7 @@
   }
 
   async function deleteSnapshot(snap: Snapshot) {
-    const when = new Date(snap.timestamp).toLocaleString(getCurrentLocale())
+    const when = formatTimestamp(snap.timestamp)
     if (!(await alertConfirm(language.backupSnapshotDeleteConfirm(when)))) return
     try {
       await deleteStoredSnapshot(snap)
@@ -178,7 +174,7 @@
   async function restoreSnapshot(snap: Snapshot) {
     // Flushing can rotate away the automatic snapshot being restored.
     if (
-      !(await confirmRestore(new Date(snap.timestamp).toLocaleString(getCurrentLocale()), {
+      !(await confirmRestore(formatTimestamp(snap.timestamp), {
         flush: snap.kind !== 'automatic',
       }))
     ) {
@@ -453,16 +449,8 @@
       {#snippet icon()}<TriangleAlertIcon />{/snippet}
       {language.backupServerInsufficient}
     </Alert>
-  {:else if diskUsageLevel === 'crit' && diskUsedPct != null}
-    <Alert variant="destructive" className="mb-3">
-      {#snippet icon()}<TriangleAlertIcon />{/snippet}
-      {language.storageDiskUsageHighWarning(diskUsedPct)}
-    </Alert>
-  {:else if diskUsageLevel === 'warn' && diskUsedPct != null}
-    <Alert variant="warning" className="mb-3">
-      {#snippet icon()}<TriangleAlertIcon />{/snippet}
-      {language.storageDiskUsageHighWarning(diskUsedPct)}
-    </Alert>
+  {:else}
+    <DiskUsageWarning free={diskFree} total={diskTotal} className="mb-3" />
   {/if}
 
   <div class="mb-3 [&>*:first-child]:border-t-0">
@@ -607,7 +595,7 @@
                 {kind === 'automatic' ? language.backupSnapshotAutomaticEntry : snap.note || language.backupNoteEmpty}
               </span>
               <span class="flex flex-wrap items-center gap-x-1 text-xs text-subtext tabular-nums">
-                <span>{new Date(snap.timestamp).toLocaleString(getCurrentLocale())}</span>
+                <span>{formatTimestamp(snap.timestamp)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatBytes(snap.size)}</span>
               </span>

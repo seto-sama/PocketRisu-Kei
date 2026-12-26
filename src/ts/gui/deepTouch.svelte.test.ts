@@ -3,17 +3,18 @@ import { describe, test, expect } from 'vitest'
 import { flushSync } from 'svelte'
 import { deepTouch } from './deepTouch.svelte'
 
-// toJSON() reads reactive state through a closure; module scope avoids Svelte's nested-class warning.
-
-// deepTouch must never fire fewer times than $state.snapshot, or a save never triggers.
-
-function run(mutations: Array<(s: any) => void>) {
-  const state = $state({
+function initialState() {
+  return {
     scalar: 1,
     nested: { a: { b: 1 }, c: 'x' },
     list: [{ v: 1 }, { v: 2 }],
-    dict: { k1: 1 } as Record<string, any>,
-  })
+    dict: { k1: 1 } as Record<string, unknown>,
+  }
+}
+
+// deepTouch must never fire fewer times than $state.snapshot, or a save never triggers.
+function run(mutations: Array<(s: ReturnType<typeof initialState>) => void>) {
+  const state = $state(initialState())
   let touchRuns = 0
   let snapRuns = 0
   const stop = $effect.root(() => {

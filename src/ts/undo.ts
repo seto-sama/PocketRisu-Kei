@@ -32,10 +32,20 @@ export function clearUndoHistory() {
   toast.dismiss(toastId)
 }
 
+function forgetUndo(restore: () => void | Promise<void>) {
+  const index = history.indexOf(restore)
+  if (index < 0) return
+  history.splice(index, 1)
+}
+
 export function recordUndo(restore: () => void | Promise<void>, message: string) {
   history.push(restore)
   if (history.length > 20) history.shift()
   notifyUndo(message)
+  return () => {
+    if (history.at(-1) === restore) toast.dismiss(toastId)
+    forgetUndo(restore)
+  }
 }
 
 export function recordPatchUndo<T>(options: {
@@ -68,8 +78,7 @@ export async function undoLastAction(): Promise<boolean> {
   restoring = true
   try {
     await restore()
-    const index = history.indexOf(restore)
-    if (index >= 0) history.splice(index, 1)
+    forgetUndo(restore)
     notifyUndo(language.actionUndone)
     return true
   } catch (error) {

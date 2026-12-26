@@ -1,19 +1,19 @@
-import { readCardAssets } from '../storage/cardAssets'
+import { CardAssetBatch, readCardAssets } from '../storage/cardAssets'
+import { maxCardAssetBytes } from '../storage/charx'
 import { language } from 'src/lang'
 import { bytesToUtf8, utf8ToBytes } from '../util/bytes'
 import { alertClear, alertConfirm, alertError, alertWait } from '../alert.svelte'
 import {
   getCurrentCharacter,
   getCurrentChat,
-  getDatabase,
   type character,
   type Chat,
   type customscript,
   type loreBook,
   type triggerscript,
 } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { AppendableBuffer, saveAsset } from '../globalApi.svelte'
-import { sleep } from '../util'
 import { createEntityId } from '../id'
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from '../rpack/rpack_js'
@@ -60,23 +60,9 @@ export async function encodeModuleLegacy(
     apb.append(lenbuf)
   }
   const writeByte = (byte: number) => apb.append(Uint8Array.of(byte))
-  module = structuredClone(module)
-  const assets = module.assets ?? []
-  module.assets = assets.map(asset => {
-    return [asset[0], '', asset[2]] as [string, string, string]
-  })
-  const mainbuf = await encodeRPack(
-    utf8ToBytes(
-      JSON.stringify(
-        {
-          module: module,
-          type: 'risuModule',
-        },
-        null,
-        2,
-      ),
-    ),
-  )
+  const assets = structuredClone(module.assets ?? [])
+  const content = { ...module, assets: assets.map(([name, , ext]) => [name, '', ext]) }
+  const mainbuf = await encodeRPack(utf8ToBytes(JSON.stringify({ module: content, type: 'risuModule' }, null, 2)))
   writeByte(111)
   writeByte(0)
   writeLength(mainbuf.length)
@@ -99,111 +85,63 @@ export async function encodeModuleLegacy(
 }
 
 export async function exportModuleLegacy(module: RisuModule) {
-  const fileName = `${module.name}.risum`
-  const encoded = await encodeModuleLegacy(module, showExportAssetProgress)
-  await exportPresetFile(fileName, encoded)
+  await exportPresetFile(`${module.name}.risum`, await encodeModuleLegacy(module, showExportAssetProgress))
+}
+
+type ModuleSource = Uint8Array | Blob
+
+async function readRange(source: ModuleSource, start: number, end: number) {
+  return source instanceof Uint8Array
+    ? source.subarray(start, end)
+    : new Uint8Array(await source.slice(start, end).arrayBuffer())
+}
+
+function readLength(header: Uint8Array) {
+  return new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(header.length - 4, true)
+}
+
+export async function decodeModule(source: ModuleSource): Promise<{ module: RisuModule; end: number } | null> {
+  const header = await readRange(source, 0, 6)
+  if (header.length !== 6 || header[0] !== 111 || header[1] !== 0) return null
+  const end = 6 + readLength(header)
+  const { type, module } = JSON.parse(bytesToUtf8(await decodeRPack(await readRange(source, 6, end))))
+  return type === 'risuModule' ? { module, end } : null
 }
 
 // prepare runs before any asset is saved, so a declined import leaves no orphan assets.
 export async function readModule(
-  buf: Uint8Array,
+  source: ModuleSource,
   prepare: (module: RisuModule) => Promise<RisuModule | null> = async module => module,
 ): Promise<RisuModule | null> {
-  let pos = 0
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
-  const readLength = () => {
-    const len = view.getUint32(pos, true)
-    pos += 4
-    return len
-  }
-  const readByte = () => view.getUint8(pos++)
-  const readData = (len: number) => {
-    const data = buf.subarray(pos, pos + len)
-    pos += len
-    return data
-  }
-  if (readByte() !== 111) {
-    console.error('Invalid magic number')
+  const decoded = await decodeModule(source)
+  if (!decoded) {
     alertError(language.errors.noData)
     return null
   }
-  if (readByte() !== 0) {
-    console.error('Invalid version')
-    alertError(language.errors.noData)
-    return null
-  }
-  const mainLen = readLength()
-  const mainData = readData(mainLen)
-  const main: { type: 'risuModule'; module: RisuModule } = JSON.parse(bytesToUtf8(await decodeRPack(mainData)))
-  if (main.type !== 'risuModule') {
-    console.error('Invalid module type')
-    alertError(language.errors.noData)
-    return null
-  }
-  const module = await prepare(main.module)
+  const module = await prepare(decoded.module)
   if (!module) return null
-  const maxConcurrentAssetSaves = 10
-  const retryDelayMs = 5000
-  const maxRetries = 3
-  const totalAssets = module.assets?.length ?? 0
-  let completed = 0
-
-  type AssetTask = { index: number; data: Uint8Array }
-  const runAssetTasks = async (tasks: AssetTask[]) => {
-    if (tasks.length === 0) return []
-    const inFlight = new Set<Promise<void>>()
-    const failed: AssetTask[] = []
-    const runTask = (task: AssetTask) => {
-      const promise = (async () => {
-        try {
-          const decoded = await decodeRPack(task.data)
-          if (!module.assets?.[task.index]) throw new Error(`Missing asset metadata for index ${task.index}`)
-          module.assets[task.index][1] = await saveAsset(decoded)
-          completed += 1
-        } catch {
-          failed.push(task)
-        } finally {
-          alertWait(`Loading... (Adding Assets ${completed} / ${totalAssets})`)
-        }
-      })()
-      inFlight.add(promise)
-      promise.finally(() => inFlight.delete(promise))
-    }
-    for (const task of tasks) {
-      while (inFlight.size >= maxConcurrentAssetSaves) {
-        await Promise.race(inFlight)
-      }
-      runTask(task)
-    }
-    await Promise.all(inFlight)
-    return failed
-  }
-  const tasks: AssetTask[] = []
-  let i = 0
-  while (true) {
-    const mark = readByte()
-    if (mark === 0) break
-    if (mark !== 1) {
+  const assets = module.assets ?? []
+  // Walk every header first so a truncated file saves no assets.
+  const ranges: [start: number, end: number][] = []
+  for (let pos = decoded.end; ;) {
+    const header = await readRange(source, pos, pos + 5)
+    if (header[0] === 0) break
+    if (header[0] !== 1 || header.length !== 5 || !assets[ranges.length]) {
       alertError(language.errors.noData)
       return null
     }
-    const len = readLength()
-    const data = readData(len)
-    tasks.push({
-      index: i,
-      data,
-    })
-    i++
+    const start = pos + 5
+    pos = start + readLength(header)
+    ranges.push([start, pos])
   }
+  const batch = new CardAssetBatch()
   try {
-    let failed = await runAssetTasks(tasks)
-    let retryCount = 0
-    while (failed.length > 0 && retryCount < maxRetries) {
-      await sleep(retryDelayMs)
-      retryCount += 1
-      failed = await runAssetTasks(failed)
+    for (const [i, [start, end]] of ranges.entries()) {
+      alertWait(`Loading... (Adding Assets ${i + 1} / ${assets.length})`)
+      const data = await decodeRPack(await readRange(source, start, end))
+      assets[i][1] = data.length > maxCardAssetBytes ? await saveAsset(data) : await batch.add(data)
     }
-    if (failed.length > 0) throw new Error(`Failed to save ${failed.length} assets`)
+    await batch.flush()
   } finally {
     alertClear()
   }
@@ -246,72 +184,36 @@ export async function prepareImportedModule(source: RisuModule): Promise<RisuMod
 }
 
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()) {
-  return getEnabledModules(getDatabase(), character, chat)
+  return getEnabledModules(getChatDatabase(chat), character, chat)
 }
 
 export function getModuleLorebooks(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let lorebooks: loreBook[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.lorebook) lorebooks = lorebooks.concat(module.lorebook)
-  }
-  return lorebooks
+  return getModules(character, chat).flatMap(module => module.lorebook ?? [])
 }
 
-export function getModuleAssets() {
-  const modules = getModules()
-  let assets: [string, string, string][] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.assets) assets = assets.concat(module.assets)
-  }
-  return assets
+export function getModuleAssets(character?: character, chat?: Chat) {
+  return getModules(character, chat).flatMap(module => module.assets ?? [])
 }
 
-export function getModuleTriggers(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let triggers: triggerscript[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.trigger) {
-      // Runtime attribution must not leak into exported module data.
-      triggers = triggers.concat(
-        module.trigger.map(trigger => ({
-          ...trigger,
-          lowLevelAccess: module.lowLevelAccess,
-          moduleId: module.id,
-        })),
-      )
-    }
-  }
-  return triggers
+// Runtime attribution must not leak into exported module data.
+export function getModuleTriggers(character?: character, chat?: Chat): triggerscript[] {
+  return getModules(character, chat).flatMap(({ id: moduleId, lowLevelAccess, trigger }) =>
+    (trigger ?? []).map(item => ({ ...item, lowLevelAccess, moduleId })),
+  )
 }
 
 export function getModuleRegexScripts(character?: character, chat?: Chat) {
-  const modules = getModules(character, chat)
-  let customscripts: customscript[] = []
-  for (const module of modules) {
-    if (!module) continue
-    if (module.regex) customscripts = customscripts.concat(module.regex)
-  }
-  return customscripts
+  return getModules(character, chat).flatMap(module => module.regex ?? [])
 }
 
-export function getModuleMcps() {
-  const modules = getModules()
-  return modules.map(v => v.mcp?.url).filter(v => v)
+export function getModuleMcps(character?: character, chat?: Chat) {
+  return [...new Set(getModules(character, chat).flatMap(module => module.mcp?.url || []))]
 }
 
 export function moduleUpdate() {
-  const m = getModules()
-  let moduleHideIcon = false
-  let backgroundEmbedding = ''
-  m.forEach(module => {
-    if (!module) return
-    if (module.hideIcon) moduleHideIcon = true
-    if (module.backgroundEmbedding) backgroundEmbedding += '\n' + module.backgroundEmbedding + '\n'
-  })
-  uiState.moduleBackgroundEmbedding = backgroundEmbedding
-  uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || moduleHideIcon
+  const modules = getModules()
+  uiState.moduleBackgroundEmbedding = modules
+    .map(({ backgroundEmbedding }) => (backgroundEmbedding ? `\n${backgroundEmbedding}\n` : ''))
+    .join('')
+  uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || modules.some(module => module.hideIcon)
 }

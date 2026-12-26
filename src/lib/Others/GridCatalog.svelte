@@ -40,7 +40,7 @@
   import { checkCharOrder, getFileSrc, requestImmediateSave } from 'src/ts/globalApi.svelte'
   import IconButton, { iconButtonSizeValues } from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
-  import { makeAgoText } from 'src/ts/util'
+  import { formatRelative } from 'src/ts/util/dateTime'
   import SettingTabs from '../UI/components/SettingTabs.svelte'
   import Input from '../UI/components/Input.svelte'
   import CharacterMasonryIcon from '../UI/CharacterMasonryIcon.svelte'
@@ -305,15 +305,7 @@
           {#each visibleCharacters as char (char.chaId)}
             {@render characterRow(char, true)}
           {:else}
-            <div
-              class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-            >
-              {#if search.trim()}
-                <EmptyState />
-              {:else}
-                <EmptyState title={language.trashEmpty} description="" />
-              {/if}
-            </div>
+            {@render emptyList(language.trashEmpty)}
           {/each}
         </div>
       {:else if viewMode === 'grid'}
@@ -331,15 +323,7 @@
             {/snippet}
           </HorizontalMasonry>
         {:else}
-          <div
-            class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-          >
-            {#if search.trim()}
-              <EmptyState />
-            {:else}
-              <EmptyState title={language.noCharacters} description="" />
-            {/if}
-          </div>
+          {@render emptyList(language.noCharacters)}
         {/if}
       {:else}
         <SortableList
@@ -421,21 +405,25 @@
               {@render characterRow(entry.character)}
             {/if}
           {:else}
-            <div
-              class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
-            >
-              {#if search.trim()}
-                <EmptyState />
-              {:else}
-                <EmptyState title={language.noCharacters} description="" />
-              {/if}
-            </div>
+            {@render emptyList(language.noCharacters)}
           {/each}
         </SortableList>
       {/if}
     </div>
   </section>
 </div>
+
+{#snippet emptyList(title: string)}
+  <div
+    class="flex min-h-48 items-center justify-center rounded-md border border-dashed border-darkborderc text-sm text-subtext"
+  >
+    {#if search.trim()}
+      <EmptyState />
+    {:else}
+      <EmptyState {title} description="" />
+    {/if}
+  </div>
+{/snippet}
 
 {#snippet characterRow(char: CatalogCharacter, trash = false)}
   <article
@@ -507,7 +495,7 @@
     <span class="truncate text-sm font-medium">{char.name}</span>
     <span class="flex items-center gap-1 text-xs text-subtext">
       {char.chats}<MessageSquareIcon size={12} />
-      {#if char.interaction > 0}<span class="mx-1">|</span>{makeAgoText(char.interaction)}{/if}
+      {#if char.interaction > 0}<span class="mx-1">|</span>{formatRelative(char.interaction)}{/if}
     </span>
   </span>
 {/snippet}

@@ -392,7 +392,7 @@ describe('projected chat reads', () => {
     const gate = deferred()
     backend.beforeSave = gate.wait
     backend.fetchChatProjections.mockResolvedValueOnce([{}])
-    const source = { ...emptyModelBinding(), sub: 'auxiliary', separateAux: true }
+    const source = { ...emptyModelBinding(), sub: 'auxiliary' }
     const save = overwriteModelBindings([character], 'sub', source, vi.fn())
     await gate.started
     const opening = ensureChatHydrated(character, 0)

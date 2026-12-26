@@ -12,6 +12,8 @@ import type { HypaModel } from '../process/memory/embeddingModels'
 import type { TranslatorPreset } from '../translator/presets'
 import type { TranslatorType } from '../translator/types'
 import type { Hotkey, MobileGestures } from '../defaulthotkeys'
+import type { MessageActionSetting } from '../messageActions'
+import type { CommandPaletteAppearance } from '../gui/commandPaletteAppearance'
 import type { ImageGenerationPreset } from '../imageGeneration/presets'
 import type { TTSPreset } from '../tts/presets'
 import type { PresetTag, PresetTagFields } from '../preset/tags'
@@ -119,7 +121,6 @@ export interface Database {
   textBorderColor?: string
   characterOrder: (string | folder)[]
   novelai: { token: string; model: string }
-  sendWithEnter: boolean
   sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
   sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
   fixedChatTextarea: boolean
@@ -133,15 +134,13 @@ export interface Database {
   inlayImageLossy: boolean
   inlayImageQuality: number
   classicMaxWidth: boolean
-  useAdditionalAssetsPreview: boolean
   memoryAlgorithmType: string
   personaPrompt: string
   selectedPersona: number
   personas: RisuPersona[]
   personaTags?: PresetTag[]
-  assetWidth: number
+  radiusScale: number
   animationDurationMultiplier: number
-  botSettingAtStart: false
   blockedRealmCreators: RealmMuteEntry[]
   blockedRealmCharacters: RealmMuteEntry[]
   hideRealm: boolean
@@ -150,7 +149,6 @@ export interface Database {
   colorSchemeName: string
   promptTemplate: PromptItem[]
   hypaModel: HypaModel
-  showMenuChatList?: boolean
   translatorType: TranslatorType
   translatorInputLanguage?: string
   htmlTranslation?: boolean
@@ -172,7 +170,6 @@ export interface Database {
   moduleTags?: PresetTag[]
   enabledModules: string[]
   personaEnabledModules: Record<string, string[]>
-  sideMenuRerollButton?: boolean
   requestInfoInsideChat?: boolean
   stickyChatToolbar?: boolean
   additionalParams: [string, string][]
@@ -190,7 +187,6 @@ export interface Database {
   comfyConfig: ComfyConfig
   comfyUiUrl: string
   useLegacyGUI: boolean
-  claudeCachingExperimental: boolean
   unformatQuotes: boolean
   moduleIntergration: string
   hypaPresetIntegration?: string
@@ -216,7 +212,6 @@ export interface Database {
   translateBeforeHTMLFormatting: boolean
   autoTranslateLastOutputOnly: boolean
   autoTranslateCachedOnly: boolean
-  notification: boolean
   customFlags: LLMFlags[]
   enableCustomFlags: boolean
   assetMaxDifference: number
@@ -251,6 +246,7 @@ export interface Database {
   seperateModels: { memory: string; emotion: string; translate: string; otherAx: string }
   hotkeys: Hotkey[]
   mobileGestures: MobileGestures
+  commandPalette: CommandPaletteAppearance
   modelPresets: ModelPreset[]
   modelPresetTags?: PresetTag[]
   // Existing chats without a binding resolve against the global default at runtime.
@@ -283,9 +279,10 @@ export interface Database {
   // Ownership stays separate so existing plugin storage values keep their shape.
   pluginStorageMeta?: { [key: string]: { plugin: string; updatedAt: number } }
   showInputActionBar?: boolean
-  chatLoadInitialPages?: number
-  chatLoadAdditionalPages?: number
-  settingsCloseButtonSize: number
+  chatLoadInitialPages: number
+  chatLoadAdditionalPages: number
+  glassOpacity: number
+  glassBlur: number
   promptDiffPrefs: PromptDiffPrefs
   hideAllImages?: boolean
   preloadChatImages?: boolean
@@ -299,8 +296,14 @@ export interface Database {
   sidebarMenuOrder?: string[]
   sidebarMenuHidden?: string[]
   settingsMenuOrder?: string[]
-  serverDriveShortcuts?: string[]
+  composerMenuOrder: string[]
+  composerMenuHidden: string[]
+  messageActions: MessageActionSetting[]
+  serverDriveShortcuts: string[]
   useServerDriveForFileImport?: boolean
+  assistantModel?: string
+  assistantModelPresetId?: string
+  useLegacyCBS: boolean
   sidebarMenuPluginOwners?: Record<string, string>
   hideLeftBarCollapseButton?: boolean
   blockquoteStyling?: boolean
@@ -308,7 +311,6 @@ export interface Database {
   scrollButtonType?: 'four' | 'two' | 'off'
   hideRecentChats?: boolean
   autoCleanAssets?: boolean
-  seperateParametersByModel?: boolean
   keepSessionAlive: boolean
   keiClipboard?: boolean
   /** Restored when the privacy guard stops forcing keiClipboard on. */
@@ -395,9 +397,8 @@ export interface themePreset extends PresetTagFields {
   textAreaSize: number
   textAreaTextSize: number
   sideBarSize: number
-  assetWidth: number
+  radiusScale: number
   animationDurationMultiplier: number
-  settingsCloseButtonSize: number
   showFirstMessagePages: boolean
   hideRealm: boolean
   hideAllImages?: boolean
@@ -407,7 +408,6 @@ export interface themePreset extends PresetTagFields {
   textBorder?: boolean
   textBorderColor?: string
   showSavingIcon: boolean
-  useAdditionalAssetsPreview: boolean
   useLegacyGUI: boolean
   unformatQuotes: boolean
   blockquoteStyling?: boolean

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { character } from '../storage/database.svelte'
 
 const state = vi.hoisted(() => ({ db: {} as Record<string, unknown> }))
 
@@ -60,6 +61,33 @@ beforeEach(() => {
 })
 
 describe('plugin API database writes', () => {
+  it('assigns missing chat identities and rejects duplicate messages before installing lightweight writes', () => {
+    const api = createApi()
+    state.db.characters = []
+    api.setDatabaseLite({ characters: [{ chats: [{ message: [{ data: 'one' }] }] }] as character[] })
+    expect(state.db.characters).toMatchObject([
+      { chaId: expect.any(String), chats: [{ id: expect.any(String), message: [{ chatId: expect.any(String) }] }] },
+    ])
+    const previous = state.db.characters
+    const characters = [{ chats: [{ message: [{ chatId: 'm' }, { chatId: 'm' }] }] }]
+    expect(() => api.setDatabaseLite({ characters: characters as character[] })).toThrow('Duplicate entity ID')
+    expect(state.db.characters).toBe(previous)
+  })
+
+  it('keeps unloaded chats unloaded on metadata-only plugin writes', () => {
+    state.db.characters = [{ chaId: 'c', chats: [{ id: 'room', _placeholder: true, message: [] }] }]
+    createApi().setDatabaseLite({
+      characters: [{ chaId: 'c', chats: [{ id: 'room', name: 'Renamed' }] }] as character[],
+    })
+    expect(state.db.characters).toMatchObject([{ chats: [{ id: 'room', name: 'Renamed', _placeholder: true }] }])
+  })
+
+  it('normalizes tag memberships on lightweight collection writes', () => {
+    createApi().setDatabaseLite({ modules: [{ folderId: 'a' }], personas: [{ tagIds: ['b', 'b', ''] }] })
+    expect(state.db.modules).toEqual([{ tagIds: ['a'] }])
+    expect(state.db.personas).toEqual([{ tagIds: ['b'] }])
+  })
+
   it('preserves installed plugins and order while applying ordinary allowed settings writes', async () => {
     const installed = [
       { name: 'first', version: '3.0', script: 'first source', enabled: true, realArg: { token: 'one' } },

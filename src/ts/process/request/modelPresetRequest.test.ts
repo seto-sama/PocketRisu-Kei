@@ -20,7 +20,7 @@ const { mockDb } = vi.hoisted(() => ({
     currentPluginProvider: '',
     systemRoleReplacement: 'user',
     systemContentReplacement: 'system: {{slot}}',
-  } as Record<string, any>,
+  } as Record<string, unknown>,
 }))
 
 vi.mock('src/ts/storage/database.svelte', () => ({
@@ -37,12 +37,15 @@ vi.mock('src/ts/network/llmTransport', async () => {
   }
 })
 vi.mock('src/ts/process/mcp/mcp', async importOriginal => ({
-  ...(await importOriginal<any>()),
-  callTool: vi.fn(async () => [{ type: 'text', text: 'Synthetic tool result' }]),
+  ...(await importOriginal<typeof import('../mcp/mcp')>()),
   encodeToolCall: async () => '<tool_call>Synthetic saved tool result</tool_call>',
 }))
 
-import { pluginProviderRequestContextKey, pluginRuntime } from 'src/ts/plugins/pluginRuntime'
+import {
+  type PluginProviderArgument,
+  pluginProviderRequestContextKey,
+  pluginRuntime,
+} from 'src/ts/plugins/pluginRuntime'
 import { v3ProviderModels } from 'src/ts/plugins/apiV3/providerModels.svelte'
 import {
   modelPresetRequestFailurePolicy,
@@ -51,7 +54,7 @@ import {
   requestChatData,
   testModelPreset,
 } from './request'
-import { ModelPresetAdapterError } from 'src/ts/preset/adapter'
+import { ModelPresetAdapterError } from 'src/ts/preset/adapter/error'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer } from 'src/ts/model/types'
 import {
@@ -66,7 +69,9 @@ import { registerRevenantRequestStatus, finishRevenantJobRequestStatus } from '.
 import * as workflows from '../revenant/workflow/workflow'
 import { collectStreamingText } from './shared'
 import * as triggers from '../triggers'
-import { callTool } from '../mcp/mcp'
+import { makeTestChat } from '../../storage/__testChat'
+import type { character } from 'src/ts/storage/database.svelte'
+import { askPreset } from '../../assistant/preset'
 
 function pluginPreset(): ModelPreset {
   return {
@@ -170,6 +175,33 @@ describe('plugin-backed ModelPreset dispatch', () => {
     } finally {
       finish.mockRestore()
       finishRevenantJobRequestStatus('job', { status: 'cancelled' })
+      delete mockDb.modelPresets
+      delete mockDb.requestRetrys
+    }
+  })
+
+  test.each([
+    { noRetry: true, calls: 1 },
+    { noRetry: undefined, calls: 3 },
+  ])('calls a failing provider $calls times when noRetry is $noRetry', async ({ noRetry, calls }) => {
+    registerTestProvider()
+    const preset = pluginPreset()
+    Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2 })
+    const provider = vi.fn(async () => ({ success: false, content: 'Rejected', noRetry }))
+    pluginRuntime.providers.set('test-provider', provider)
+    try {
+      const result = await requestChatData(
+        {
+          formated: [{ role: 'user', content: 'Synthetic' }],
+          bias: {},
+          tools: [],
+          modelPresetOverrideId: preset.id,
+        },
+        'translate',
+      )
+      expect(provider).toHaveBeenCalledTimes(calls)
+      expect(result).toMatchObject({ type: 'fail', result: 'Rejected' })
+    } finally {
       delete mockDb.modelPresets
       delete mockDb.requestRetrys
     }
@@ -279,7 +311,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
   })
 
   test('calls the registered addProvider function with preset-scoped parameters', async () => {
-    let received: any
+    let received: PluginProviderArgument
     let receivedSignal: AbortSignal | undefined
     v3ProviderModels.push({
       id: 'pluginmodel:::test-provider',
@@ -404,69 +436,126 @@ describe('plugin-backed ModelPreset dispatch', () => {
 })
 
 describe('HTTP ModelPreset completion', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete mockDb.modelPresets
+    delete mockDb.characters
+    delete mockDb.modules
+  })
 
-  test.each([200, 409])(
-    'completes the entire tool loop through the shared result checkpoint (HTTP %s)',
-    async checkpointStatus => {
-      vi.clearAllMocks()
-      mockDb.showRequestStatus = false
+  function httpPreset() {
+    const preset = pluginPreset()
+    preset.profileSnapshot = {
+      ...preset.profileSnapshot,
+      profileId: 'http-profile',
+      providerBaseId: 'test-http',
+      adapterKind: 'openai-compatible',
+      modelId: 'test-model',
+      endpoint: { kind: 'static', url: 'https://provider.test/v1/chat/completions' },
+      capabilities: ['tools'],
+    }
+    return preset
+  }
+
+  test('sends only enabled assistant tools and resets them on the next turn', async () => {
+    mockDb.showRequestStatus = false
+    const rounds: string[][] = []
+    const calls = [
+      [
+        ['read_structure', { section: 'profile', offset: 0 }],
+        ['load_tools', { groups: ['image', 'docs'] }],
+      ],
+      [
+        ['load_tools', { groups: ['docs'] }],
+        ['read_docs', { topic: 'lua', query: '' }],
+        ['view_inlay', {}],
+      ],
+    ] as const
+    vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
+      const tool_calls = calls[rounds.length]?.map(([name, args], i) => ({
+        id: `call-${rounds.length}-${i}`,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      }))
+      rounds.push(JSON.parse(String(options.body)).tools.map(tool => tool.function.name))
+      return Response.json({ choices: [{ message: { content: 'ok', tool_calls } }] })
+    })
+    const handler = vi.fn<(name: string, args: unknown) => Promise<string>>(async () => 'result')
+    const ask = () =>
+      askPreset(
+        httpPreset(),
+        'test',
+        [{ role: 'user', content: 'sample' }],
+        handler,
+        new AbortController().signal,
+        vi.fn(),
+      )
+    await ask()
+    await ask()
+    const base = ['load_tools', 'read_structure', 'search_structure']
+    const loaded = [...base, 'search_image_tags', 'propose_image', 'read_docs'].sort()
+    expect(rounds.map(names => names.sort())).toEqual([base, loaded, loaded, base])
+    expect(handler).toHaveBeenCalledWith('read_docs', { topic: 'lua', query: '' })
+    expect(handler).not.toHaveBeenCalledWith('view_inlay', expect.anything())
+  })
+
+  test.each([
+    [200, false],
+    [409, false],
+    [200, true],
+  ] as const)(
+    'completes the tool loop through the shared result checkpoint (HTTP %s, local tools %s)',
+    async (checkpointStatus, local) => {
+      const preset = httpPreset()
+      preset.toolUse = !local
+      const currentChat = makeTestChat({ modules: ['dice'], modelBinding: { main: preset.id, aux: {} } })
+      const currentChar = { chaId: 'sender', chats: [currentChat], triggerscript: [] } as character
+      Object.assign(mockDb, {
+        showRequestStatus: false,
+        modelPresets: [preset],
+        characters: [currentChar],
+        modules: [{ id: 'dice', mcp: { url: 'internal:dice' } }],
+      })
       configureRevenantGenerationClient({ createAuth: async () => 'auth', getSyncClientId: () => 'client' })
       trackRevenantGenerationJob('http-message', 'http-round')
-      let round = 0
+      const rounds = []
+      const name = local ? 'lookup' : 'rollDice'
       let checkpoint: Record<string, unknown> | undefined
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: string, options: RequestInit) => {
-          if (url.startsWith('/api/generation/kometes/')) {
-            checkpoint = JSON.parse(options.body as string)
-            return new Response(JSON.stringify({ error: 'Completion refused' }), {
-              status: checkpointStatus,
-            })
-          }
-          const message =
-            round++ === 0
-              ? {
-                  content: 'Checking',
-                  tool_calls: [
-                    {
-                      id: 'call-1',
-                      type: 'function',
-                      function: { name: 'lookup', arguments: '{}' },
-                    },
-                  ],
-                }
-              : { content: 'Final answer' }
-          return new Response(JSON.stringify({ choices: [{ message }] }))
-        }),
-      )
-      const preset = pluginPreset()
-      preset.profileSnapshot = {
-        ...preset.profileSnapshot,
-        profileId: 'http-profile',
-        providerBaseId: 'test-http',
-        adapterKind: 'openai-compatible',
-        modelId: 'test-model',
-        endpoint: { kind: 'static', url: 'https://provider.test/v1/chat/completions' },
-        capabilities: ['tools'],
-      }
-      preset.toolUse = true
-      const result = await requestModelPresetData(
+      vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+        const body = JSON.parse(String(options.body))
+        if (url.startsWith('/api/generation/kometes/')) {
+          checkpoint = body
+          return Response.json({ error: 'Completion refused' }, { status: checkpointStatus })
+        }
+        rounds.push(body)
+        const call = { id: 'call-1', type: 'function', function: { name, arguments: '{"notation":"1d1"}' } }
+        const message = rounds.length === 1 ? { content: 'Checking', tool_calls: [call] } : { content: 'Final answer' }
+        return Response.json({ choices: [{ message }] })
+      })
+      const result = await requestChatData(
         {
           formated: [{ role: 'user', content: 'Synthetic prompt' }],
           bias: {},
           chatId: 'http-message',
           revenantWorkflowId: 'http-workflow',
-          tools: [{ name: 'lookup', description: '', inputSchema: {} }],
+          tools: local ? [{ name, description: '', inputSchema: {} }] : undefined,
           rememberToolUsage: true,
+          currentChar,
+          currentChat,
+          localToolHandler: local ? async () => 'Local result' : undefined,
         },
-        preset,
         'model',
       )
-      const text = 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
+      expect(rounds).toHaveLength(2)
+      expect(rounds[0].tools).toMatchObject([{ function: { name } }])
+      expect(rounds[1].messages.at(-1)).toMatchObject({
+        role: 'tool',
+        content: expect.stringContaining(local ? 'Local result' : 'Rolled 1d1: 1'),
+      })
+      const text = local
+        ? 'Checking\n\nFinal answer'
+        : 'Checking\n\n<tool_call>Synthetic saved tool result</tool_call>\n\nFinal answer'
       expect(checkpoint).toEqual({ content: text })
-      expect(round).toBe(2)
-      expect(callTool).toHaveBeenCalledOnce()
       expect(result).toMatchObject(
         checkpointStatus === 200
           ? { type: 'success', result: text, toolExecuted: true }

@@ -1,6 +1,7 @@
+import { stripThoughts } from '../../../../shared/thoughts.mjs'
 import { isDebugEnabled } from 'src/ts/debug'
-import { type HypaModel, DEFAULT_HYPA_MODEL } from './hypamemory'
-import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
+import type { HypaModel } from './embeddingModels'
+import { TaskConcurrencyLimiter, type TaskResult } from './taskConcurrencyLimiter'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
 import {
   getRecentHypaQueryChats,
@@ -8,7 +9,9 @@ import {
   wrapHypaMemoryPrompt,
 } from '../../../../shared/hypaSelection.mjs'
 import { type DisplayMode as ModalDisplayMode } from 'src/lib/Others/HypaV3Modal/types'
-import { parseChatML } from 'src/ts/parser/chatML'
+import { getChatDatabase } from 'src/ts/storage/chatPromptState.svelte'
+import { chatCbsParser } from 'src/ts/parser/cbsParser'
+import { parseChatMLCore } from 'src/ts/parser/chatMLCore'
 import { type Chat, type character, getCurrentCharacter, getDatabase } from 'src/ts/storage/database.svelte'
 import { type OpenAIChat } from '../index.svelte'
 import { requestChatData } from '../request/request'
@@ -114,19 +117,15 @@ function canUseDurableHypaDispatch(room: Chat): boolean {
 
 function getRemoteEmbeddingConfig(): { model: HypaModel; apiKey: string; customUrl?: string; customModel?: string } {
   const db = getDatabase()
-  const model = db.hypaModel || DEFAULT_HYPA_MODEL
+  const model = db.hypaModel
   if (model === 'custom') {
-    return {
-      model,
-      apiKey: db.hypaCustomSettings?.key?.trim() || '',
-      customUrl: db.hypaCustomSettings?.url?.trim() || '',
-      customModel: db.hypaCustomSettings?.model?.trim() || undefined,
-    }
+    const { key, url, model: customModel } = db.hypaCustomSettings
+    return { model, apiKey: key.trim(), customUrl: url.trim(), customModel: customModel.trim() || undefined }
   }
   if (model === 'voyage4large' || model === 'voyageContext3' || model === 'voyageContext4') {
-    return { model, apiKey: db.voyageApiKey?.trim() || '' }
+    return { model, apiKey: db.voyageApiKey.trim() }
   }
-  return { model, apiKey: db.supaMemoryKey?.trim() || '' }
+  return { model, apiKey: db.supaMemoryKey.trim() }
 }
 
 function getHypaSelectionSettings(settings: HypaV3Settings) {
@@ -155,6 +154,7 @@ function planServerHypaSelection(input: {
   summaryProvider: ModelPreset
   tokenizer: HypaTokenizer
   settings: HypaV3Settings
+  parse: (text: string) => string
   chats: OpenAIChat[]
   data: HypaV3Data
   batches: OpenAIChat[][]
@@ -164,12 +164,12 @@ function planServerHypaSelection(input: {
   availableMemoryTokens: number
   reservedMemoryTokens: number
 }): HypaV3Result {
-  const { tokenizer, settings, chats, data, batches } = input
+  const { tokenizer, settings, parse, chats, data, batches } = input
   const batchId = createEntityId()
   const summaryRequests = batches.map(batch => ({
     operationId: createEntityId(),
     chatMemos: batch.map(chat => chat.memo ?? null),
-    prompt: buildHypaSummaryPrompt(batch, settings),
+    prompt: buildHypaSummaryPrompt(batch, settings, parse),
     purpose: 'memory',
   }))
   const recentChats = getRecentHypaQueryChats(chats, settings.queryChatCount)
@@ -178,7 +178,7 @@ function planServerHypaSelection(input: {
       operationId: createEntityId(),
       chatMemos: [],
       purpose: 'query',
-      prompt: buildHypaSummaryPrompt(recentChats, settings),
+      prompt: buildHypaSummaryPrompt(recentChats, settings, parse),
     })
   }
   const memory = toSerializableHypaV3Data(data)
@@ -218,45 +218,44 @@ function planServerHypaSelection(input: {
       availableMemoryTokens: input.availableMemoryTokens,
       memoryTokens: input.reservedMemoryTokens,
       shouldReserveMemoryTokens: true,
-      randomSeed: batchId,
     },
   }
 }
 
+function showHypaProgress(message: string, queued: number) {
+  overlayState.hypaV3Progress = {
+    open: true,
+    miniMsg: `${queued}`,
+    msg: `${logPrefix} ${message}`,
+    subMsg: `${queued} queued`,
+  }
+}
+
+function closeHypaProgress() {
+  overlayState.hypaV3Progress = { open: false, miniMsg: '', msg: '', subMsg: '' }
+}
+
 async function executeDurableHypaBatch<T>(tasks: Array<(onRegistered: () => void) => Promise<T>>): Promise<{
-  results: Array<{ success: boolean; data?: T; error?: Error }>
+  results: TaskResult<T>[]
 }> {
-  const running: Promise<{ success: boolean; data?: T; error?: Error }>[] = []
+  const running: Promise<TaskResult<T>>[] = []
   // Wait for each job registration before submitting the next; the server limits execution.
   for (const task of tasks) {
-    let registrationReleased = false
-    let releaseRegistration!: () => void
+    let onRegistered!: () => void
     const registration = new Promise<void>(resolve => {
-      releaseRegistration = resolve
+      onRegistered = resolve
     })
-    const markRegistered = () => {
-      if (registrationReleased) return
-      registrationReleased = true
-      releaseRegistration()
-    }
-    const result = task(markRegistered)
-      .then(
-        data => ({ success: true, data }),
-        error => ({
-          success: false,
-          error: error instanceof Error ? error : new Error(String(error)),
-        }),
-      )
-      .finally(() => {
-        if (registrationReleased) return
-        registrationReleased = true
-        releaseRegistration()
-      })
-    running.push(result)
+    running.push(
+      task(onRegistered)
+        .then(
+          data => ({ success: true, data }),
+          error => ({ success: false, error: error instanceof Error ? error : new Error(String(error)) }),
+        )
+        .finally(onRegistered),
+    )
     await registration
   }
-  const results = await Promise.all(running)
-  return { results }
+  return { results: await Promise.all(running) }
 }
 
 async function executeHypaSummaryBatches(
@@ -269,20 +268,14 @@ async function executeHypaSummaryBatches(
   const concurrencyLimiter = new TaskConcurrencyLimiter({
     maxConcurrentTasks: settings.summarizationMaxConcurrent,
   })
-  concurrencyLimiter.taskQueueChangeCallback = () => {
-    overlayState.hypaV3Progress = {
-      open: true,
-      miniMsg: `${concurrencyLimiter.queuedTaskCount}`,
-      msg: `${logPrefix} Summarizing...`,
-      subMsg: `${concurrencyLimiter.queuedTaskCount} queued`,
-    }
-  }
+  concurrencyLimiter.taskQueueChangeCallback = queuedCount => showHypaProgress('Summarizing...', queuedCount)
   const batchId = createEntityId()
   const useDurableDispatch = canUseDurableHypaDispatch(room)
   const operationIds = batches.map(() => createEntityId())
   const tasks = batches.map(
     (batch, index) => (onRegistered?: () => void) =>
       summarize(batch, false, {
+        target: { character: char, chat: room },
         revenantTarget: {
           characterId: char.chaId,
           roomId: room.id,
@@ -307,16 +300,10 @@ async function executeHypaSummaryBatches(
     if (isDebugEnabled()) console.debug(`${logPrefix} summarization completed in ${performance.now() - startedAt}ms`)
     return batchResult.results.map(result => {
       if (!result.success) throw result.error
-      if (!result.data) throw new Error('Empty summary returned')
       return result.data
     })
   } finally {
-    overlayState.hypaV3Progress = {
-      open: false,
-      miniMsg: '',
-      msg: '',
-      subMsg: '',
-    }
+    closeHypaProgress()
   }
 }
 
@@ -367,7 +354,7 @@ export async function recoverHypaV3SummaryJobs(
         const serialData: SerializableHypaV3Data = room.hypaV3Data ?? { summaries: [] }
         const alreadyApplied = serialData.summaries.some(summary => sameMemoSet(summary.chatMemos, context.chatMemos))
         if (!alreadyApplied) {
-          const text = projectedContent.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '').trim()
+          const text = stripThoughts(projectedContent).trim()
           if (text) {
             serialData.summaries.push({
               text,
@@ -415,7 +402,7 @@ export async function hypaMemoryV3(
   tokenizer: HypaTokenizer,
   options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {
-  const settings = getCurrentHypaV3Preset().settings
+  const settings = getCurrentHypaV3Preset(room).settings
   if (!options?.preview) await recoverHypaV3SummaryJobs(char, room)
   try {
     return await hypaMemoryV3Main(
@@ -490,15 +477,13 @@ async function hypaMemoryV3Main(
   if (!settings.preserveOrphanedMemory) cleanOrphanedSummary(chats, data)
   let startIdx = 0
   if (data.summaries.length > 0) {
-    const lastSummary = data.summaries.at(-1)
-    const lastMemo = [...lastSummary.chatMemos].at(-1)
-    const lastChatIndex = chats.findIndex(chat => chat.memo === lastMemo)
-    if (lastChatIndex !== -1) {
-      startIdx = lastChatIndex + 1
-      for (let i = 0; i < startIdx; i++) {
-        currentTokens -= await tokenizer.tokenizeChat(chats[i])
+    const positions = new Map(chats.map((chat, index) => [chat.memo, index + 1]))
+    for (let i = data.summaries.length - 1; i >= 0 && !startIdx; i--) {
+      for (const memo of data.summaries[i].chatMemos) {
+        startIdx = positions.get(memo) ?? startIdx
       }
     }
+    for (let i = 0; i < startIdx; i++) currentTokens -= await tokenizer.tokenizeChat(chats[i])
   }
   const emptyMemoryTokens = await tokenizer.tokenizeChat({
     role: 'system',
@@ -560,6 +545,7 @@ async function hypaMemoryV3Main(
       summaryProvider,
       tokenizer,
       settings,
+      parse: chatCbsParser(char, room),
       chats,
       data,
       batches: summarizationBatches,
@@ -615,7 +601,7 @@ async function hypaMemoryV3Main(
   const recentChats = getRecentHypaQueryChats(chats, settings.queryChatCount)
   if (usesSimilarityCorrection(settings, recentChats)) {
     try {
-      querySummary = await summarize(recentChats)
+      querySummary = await summarize(recentChats, false, { target: { character: char, chat: room } })
     } catch (error) {
       return {
         currentTokens,
@@ -629,12 +615,7 @@ async function hypaMemoryV3Main(
     maxConcurrentTasks: settings.embeddingMaxConcurrent,
   })
   embeddingLimiter.taskQueueChangeCallback = queuedCount => {
-    overlayState.hypaV3Progress = {
-      open: true,
-      miniMsg: `${queuedCount}`,
-      msg: `${logPrefix} Similarity searching...`,
-      subMsg: `${queuedCount} queued`,
-    }
+    showHypaProgress('Similarity searching...', queuedCount)
   }
   let selection: Awaited<ReturnType<typeof selectHypaSummaries>>
   try {
@@ -648,12 +629,11 @@ async function hypaMemoryV3Main(
         memoryTokens: reservedMemoryTokens,
         shouldReserveMemoryTokens: true,
         maxContextTokens,
-        randomSeed: createEntityId(),
       },
       data.summaries,
       {
         tokenize: content => tokenizer.tokenizeChat({ role: 'system', content }),
-        embedder: createClientHypaEmbedder(embeddingLimiter),
+        embedder: createClientHypaEmbedder(embeddingLimiter, tokenizer.getRevenantSpec().tokenizer),
       },
     )
   } catch (error) {
@@ -665,12 +645,7 @@ async function hypaMemoryV3Main(
       memory: toSerializableHypaV3Data(data),
     }
   } finally {
-    overlayState.hypaV3Progress = {
-      open: false,
-      miniMsg: '',
-      msg: '',
-      subMsg: '',
-    }
+    closeHypaProgress()
   }
   data.metrics = selection.metrics
   return {
@@ -712,26 +687,19 @@ function toSerializableHypaV3Data(data: HypaV3Data): SerializableHypaV3Data {
 function cleanOrphanedSummary(chats: OpenAIChat[], data: HypaV3Data): void {
   const currentChatMemos = new Set(chats.map(chat => chat.memo))
   const originalLength = data.summaries.length
-  data.summaries = data.summaries.filter(summary => {
-    return isSubset(summary.chatMemos, currentChatMemos)
-  })
+  data.summaries = data.summaries.filter(summary => [...summary.chatMemos].every(memo => currentChatMemos.has(memo)))
   if (isDebugEnabled()) {
     const removedCount = originalLength - data.summaries.length
     if (removedCount > 0) console.debug(logPrefix, `Cleaned ${removedCount} orphaned summaries.`)
   }
 }
 
-function isSubset(subset: Set<string | undefined>, superset: Set<string | undefined>): boolean {
-  for (const elem of subset) {
-    if (!superset.has(elem)) return false
-  }
-  return true
-}
-
 function sanitizeSummaryContent(content: string): string {
   return content.replace(inlayTokenRegex, '[Image]')
 }
 export interface HypaV3SummarizeOptions {
+  /** Defaults to the open chat. */
+  target?: { character: character; chat: Chat }
   revenantTarget?: {
     characterId: string
     roomId: string
@@ -748,6 +716,7 @@ export interface HypaV3SummarizeOptions {
 function buildHypaSummaryPrompt(
   oaiMessages: OpenAIChat[],
   settings: HypaV3Settings,
+  parse: (text: string) => string,
   isResummarize = false,
 ): OpenAIChat[] {
   const strMessages = oaiMessages.map(chat => `${chat.role}: ${sanitizeSummaryContent(chat.content)}`).join('\n')
@@ -759,7 +728,7 @@ function buildHypaSummaryPrompt(
       ? '[Summarize the ongoing role story, It must also remove redundancy and unnecessary text and content from the output.]'
       : settings.summarizationPrompt
   return (
-    parseChatML(summarizationPrompt.replaceAll('{{slot}}', strMessages)) ?? [
+    parseChatMLCore(summarizationPrompt.replaceAll('{{slot}}', strMessages), parse) ?? [
       {
         role: 'user',
         content: strMessages,
@@ -777,16 +746,21 @@ export async function summarize(
   isResummarize: boolean = false,
   options: HypaV3SummarizeOptions = {},
 ): Promise<string> {
-  const settings = getCurrentHypaV3Preset().settings
-  const { revenantTarget, signal, onRequestStatusActivate } = options
-  const formated = buildHypaSummaryPrompt(oaiMessages, settings, isResummarize)
+  const { target, revenantTarget, signal, onRequestStatusActivate } = options
+  const settings = getCurrentHypaV3Preset(target?.chat).settings
+  const formated = buildHypaSummaryPrompt(
+    oaiMessages,
+    settings,
+    chatCbsParser(target?.character, target?.chat),
+    isResummarize,
+  )
   const response = await requestChatData(
     {
       formated,
       bias: {},
-      currentChar: getCurrentCharacter(),
+      currentChar: target?.character ?? getCurrentCharacter(),
+      currentChat: target?.chat,
       useStreaming: false,
-      noMultiGen: true,
       revenantOperationContext: revenantTarget
         ? createRevenantOperation({
             kind: 'hypav3-summary',
@@ -804,17 +778,16 @@ export async function summarize(
     'memory',
     signal,
   )
-  if (response.type === 'streaming' || response.type === 'multiline') throw new Error('Unexpected response type')
+  if (response.type === 'streaming') throw new Error('Unexpected response type')
   if (response.type === 'fail') throw new Error(response.result)
   if (!response.result || response.result.trim().length === 0) throw new Error('Empty summary returned')
-  const thoughtsRegex = /<Thoughts>[\s\S]*?<\/Thoughts>/g
-  const result = response.result.replace(thoughtsRegex, '').trim()
+  const result = stripThoughts(response.result).trim()
   if (result.length === 0) throw new Error('Empty summary after removing thoughts content')
   return result
 }
 
-export function getCurrentHypaV3Preset(): HypaV3Preset {
-  const db = getDatabase()
+export function getCurrentHypaV3Preset(chat?: Chat): HypaV3Preset {
+  const db = getChatDatabase(chat)
   const preset = db.hypaV3Presets?.[db.hypaV3PresetId]
   if (!preset) throw new Error('Preset not found. Please select a valid preset.')
   return preset

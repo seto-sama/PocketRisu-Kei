@@ -4,6 +4,7 @@
   import { cn } from 'src/lib/utils'
 
   interface Props {
+    size?: 'default' | 'sm'
     check?: boolean
     indeterminate?: boolean
     onChange?: (checked: boolean) => void
@@ -20,6 +21,7 @@
     children?: import('svelte').Snippet
   }
   let {
+    size = 'default',
     check = $bindable(false),
     indeterminate = $bindable(false),
     onChange,
@@ -38,8 +40,9 @@
   const onPrimary = $derived(checkedColor === 'primary' || !card)
   const controlClass = $derived(
     cn(
-      'box-border flex size-5 min-h-5 min-w-5 shrink-0 items-center justify-center border transition-colors duration-150',
-      card ? 'rounded' : 'rounded-md',
+      'box-border flex shrink-0 items-center justify-center border transition-colors duration-150',
+      size === 'sm' ? 'm-0.5 size-4' : 'size-5 min-h-5 min-w-5',
+      card || size === 'sm' ? 'rounded' : 'rounded-md',
       check || indeterminate
         ? onPrimary
           ? 'border-primary bg-primary'
@@ -71,7 +74,7 @@
   <span class={controlClass} aria-hidden="true">
     <IndicatorIcon
       class={cn(
-        'size-3 shrink-0',
+        size === 'sm' ? 'size-2.5 shrink-0' : 'size-3 shrink-0',
         onPrimary ? 'text-on-primary' : 'text-themewhite',
         !check && !indeterminate && 'invisible',
       )}

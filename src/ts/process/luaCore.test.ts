@@ -16,7 +16,9 @@ function apiHarness() {
     getCharacter: () => character,
     getVar: key => variables[key] ?? 'null',
     setVar: (key, value) => {
+      const changed = variables[key] !== value
       variables[key] = value
+      return changed
     },
     getGlobalVar: () => 'global',
     stop: () => {
@@ -183,6 +185,7 @@ describe('Lua core', () => {
         getVar: key => active.variables[key] ?? 'null',
         setVar: (key, value) => {
           active.variables[key] = value
+          return true
         },
         getGlobalVar: () => 'null',
         stop: () => undefined,

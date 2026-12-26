@@ -157,14 +157,16 @@ function createInlayService({
     return { ...info, buffer, mime: getMimeFromExt(info.ext, buffer) }
   }
 
-  async function writeInlaySidecar(id, info) {
-    return queueInlayOperation(id, () => replaceInlaySidecar(id, info))
+  function writeInlaySidecar(id, patch) {
+    return queueInlayOperation(id, async () => {
+      compressionSources.delete(id)
+      const current = await readInlaySidecar(id)
+      await replaceInlaySidecar(id, normalizeInlayInfo(id, { ...current, ...patch }))
+    })
   }
 
-  async function replaceInlaySidecar(id, info) {
-    compressionSources.delete(id)
-    const current = await readInlaySidecar(id)
-    await writeFileAtomically(getInlaySidecarPath(id), JSON.stringify(normalizeInlayInfo(id, { ...current, ...info })))
+  function replaceInlaySidecar(id, info) {
+    return writeFileAtomically(getInlaySidecarPath(id), JSON.stringify(info))
   }
 
   async function deleteInlaySidecar(id) {
@@ -184,12 +186,13 @@ function createInlayService({
 
   async function replaceInlayFile(id, ext, buffer, info, options) {
     compressionSources.delete(id)
-    const normalizedExt = normalizeInlayExt(ext)
-    const filePath = getInlayFilePath(id, normalizedExt)
-    const previousPath = await resolveInlayFilePath(id)
+    const current = await readInlaySidecar(id)
+    const sidecar = normalizeInlayInfo(id, { ...info, ext }, current?.meta)
+    const filePath = getInlayFilePath(id, sidecar.ext)
+    const previousPath = await resolveInlayFilePath(id, current)
     await writeFileAtomically(filePath, Buffer.from(buffer))
     try {
-      await replaceInlaySidecar(id, { ...normalizeInlayInfo(id, info), ext: normalizedExt })
+      await replaceInlaySidecar(id, sidecar)
     } catch (error) {
       if (filePath !== previousPath) await fs.unlink(filePath).catch(() => {})
       throw error

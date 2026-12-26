@@ -1,23 +1,14 @@
 import { decodeBinaryMessage, encodeBinaryMessage } from '../network/binaryMessage.ts'
 import { isInlayMediaType } from '../../../shared/inlayTypes.mjs'
-import type { InlayAssetMeta } from './inlayInfo'
+import type { InlayInfo } from './inlayInfo'
 
-export interface InlayMetadata {
-  ext: string
-  name: string
-  type: 'image' | 'video' | 'audio'
-  height?: number
-  width?: number
-  mime: string
-  meta?: InlayAssetMeta
-}
+export type InlayMetadata = InlayInfo & { mime: string }
 
 export function encodeInlayAsset(metadata: InlayMetadata, bytes: Uint8Array) {
   return encodeBinaryMessage({ ...metadata }, bytes)
 }
 
-export function decodeInlayAsset(message: Uint8Array): { metadata: InlayMetadata; bytes: Uint8Array } {
-  const { metadata, bytes } = decodeBinaryMessage(message)
+export function parseInlayMetadata(metadata: Record<string, unknown>) {
   if (
     typeof metadata.ext !== 'string' ||
     typeof metadata.name !== 'string' ||
@@ -29,5 +20,10 @@ export function decodeInlayAsset(message: Uint8Array): { metadata: InlayMetadata
   ) {
     throw new Error('Invalid inlay metadata')
   }
-  return { metadata: metadata as unknown as InlayMetadata, bytes }
+  return metadata as unknown as InlayMetadata
+}
+
+export function decodeInlayAsset(message: Uint8Array) {
+  const { metadata, bytes } = decodeBinaryMessage(message)
+  return { metadata: parseInlayMetadata(metadata), bytes }
 }

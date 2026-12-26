@@ -1,3 +1,4 @@
+import { tokenize } from '../../tokenizer'
 import { hypaVectorCachePrefix } from '../../../../shared/cacheStorage.mjs'
 import { forageStorage } from 'src/ts/storage/client'
 import { globalFetch } from 'src/ts/globalApi.svelte'
@@ -9,12 +10,10 @@ import {
   removePersistentKeys,
   writePersistentJson,
 } from 'src/ts/storage/persistentKv'
-import { isContextModel, getContextProvider } from './contextualEmbedding'
+import { getContextProvider } from './contextualEmbedding'
 import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
-import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
 
-import { DEFAULT_HYPA_MODEL, HYPA_EMBEDDING_BATCH_SIZE, type HypaModel } from './embeddingModels'
-export { DEFAULT_HYPA_MODEL, type HypaModel } from './embeddingModels'
+import { chunkEmbeddingInputs, openAIEmbeddingModels } from './embeddingModels'
 
 export const hypaVectorCache = new Map<string, memoryVector>()
 export { hypaVectorCachePrefix }
@@ -76,7 +75,9 @@ export async function getPersistedHypaVectors(cacheKeys: string[]): Promise<(mem
   const missing = cacheKeys.flatMap((key, index) => (results[index] === undefined ? [{ key, index }] : []))
   if (missing.length === 0) return results
   const storageKeys = await Promise.all(missing.map(({ key }) => makeHashedStorageKey(hypaVectorCachePrefix, key)))
-  const payloads = await readPersistentJsonBatch<{ key: string; value: memoryVector }>([...new Set(storageKeys)])
+  const payloads = await readPersistentJsonBatch<{ key: string; value: memoryVector }>([...new Set(storageKeys)]).catch(
+    () => new Map(),
+  )
   missing.forEach(({ key, index }, offset) => {
     const payload = payloads.get(storageKeys[offset])
     if (!payload || payload.key !== key) return
@@ -100,84 +101,50 @@ export async function setPersistedHypaVector(cacheKey: string, value: memoryVect
 }
 
 export class HypaProcesser {
-  oaikey: string
-  vectors: memoryVector[]
-  model: HypaModel
-  customEmbeddingUrl: string
-  concurrencyLimiter?: TaskConcurrencyLimiter
-  constructor(model: HypaModel | 'auto' = 'auto', customEmbeddingUrl?: string) {
-    this.vectors = []
-    const db = getDatabase()
-    this.model = model === 'auto' ? db.hypaModel || DEFAULT_HYPA_MODEL : model
-    this.customEmbeddingUrl = customEmbeddingUrl?.trim() || db.hypaCustomSettings?.url?.trim() || ''
-  }
-  async embedDocuments(texts: string[]): Promise<VectorArray[]> {
-    const subPrompts = chunkEmbeddingInputs(texts)
+  readonly model = getDatabase().hypaModel
+  readonly contextual = getContextProvider(this.model)
+  private vectors = new Map<string, VectorArray>()
+
+  private async embedDocuments(texts: string[]): Promise<VectorArray[]> {
+    const subPrompts = await chunkEmbeddingInputs(texts, tokenize)
     const embeddings: VectorArray[] = []
-    if (this.concurrencyLimiter) {
-      const batchResult = await this.concurrencyLimiter.executeBatch(
-        subPrompts.map(input => () => this.getEmbeds(input, 'document')),
-      )
-      const failed = batchResult.results.find(result => !result.success)
-      if (failed) throw failed.error
-      for (const result of batchResult.results) embeddings.push(...result.data)
-      return embeddings
-    }
     for (const input of subPrompts) {
       embeddings.push(...(await this.getEmbeds(input, 'document')))
     }
     return embeddings
   }
   async getEmbeds(input: string[] | string, inputType: 'query' | 'document' = 'query'): Promise<VectorArray[]> {
-    if (isContextModel(this.model)) {
-      const provider = getContextProvider(this.model)
-      const inputs: string[] = Array.isArray(input) ? input : [input]
-      if (inputType === 'query') return provider.embedQueries(inputs)
-      const groups = inputs.map(s => [s])
-      const results = await provider.embedDocumentGroups(groups)
-      return results.map(group => group[0])
+    const db = getDatabase()
+    if (this.contextual) {
+      const texts = typeof input === 'string' ? [input] : input
+      const groups = await this.contextual.embed(
+        texts.map(text => [text]),
+        inputType,
+      )
+      return groups.map(group => group[0])
     }
     let gf: Awaited<ReturnType<typeof globalFetch>>
     if (this.model === 'custom') {
-      if (!this.customEmbeddingUrl) throw new Error('Custom model requires a Custom Server URL')
-      const { customEmbeddingUrl } = this
-      const replaceUrl = customEmbeddingUrl.endsWith('/embeddings')
-        ? customEmbeddingUrl
-        : appendLastPath(customEmbeddingUrl, 'embeddings')
-      const db = getDatabase()
-      const fetchArgs = {
-        headers: {
-          ...(db.hypaCustomSettings?.key?.trim()
-            ? { Authorization: 'Bearer ' + db.hypaCustomSettings.key.trim() }
-            : {}),
-        },
-        body: {
-          input: input,
-          ...(db.hypaCustomSettings?.model?.trim() ? { model: db.hypaCustomSettings.model.trim() } : {}),
-        },
-      }
-      const localNetworkOpts = isLocalNetworkUrl(replaceUrl.toString())
-        ? { networkRoute: 'local_network' as const }
-        : {}
-      gf = await globalFetch(replaceUrl.toString(), { ...fetchArgs, ...localNetworkOpts })
-    } else if (this.model === 'ada' || this.model === 'openai3small' || this.model === 'openai3large') {
-      const db = getDatabase()
-      const models = {
-        ada: 'text-embedding-ada-002',
-        openai3small: 'text-embedding-3-small',
-        openai3large: 'text-embedding-3-large',
-      }
+      const { url, key, model } = db.hypaCustomSettings
+      const base = url.trim()
+      if (!base) throw new Error('Custom model requires a Custom Server URL')
+      const endpoint = base.endsWith('/embeddings') ? base : appendLastPath(base, 'embeddings').toString()
+      gf = await globalFetch(endpoint, {
+        headers: key.trim() ? { Authorization: 'Bearer ' + key.trim() } : {},
+        body: { input, ...(model.trim() ? { model: model.trim() } : {}) },
+        ...(isLocalNetworkUrl(endpoint) ? { networkRoute: 'local_network' } : {}),
+      })
+    } else if (Object.hasOwn(openAIEmbeddingModels, this.model)) {
       gf = await globalFetch('https://api.openai.com/v1/embeddings', {
         headers: {
-          Authorization: 'Bearer ' + (this.oaikey?.trim() || db.supaMemoryKey?.trim()),
+          Authorization: 'Bearer ' + db.supaMemoryKey.trim(),
         },
         body: {
-          input: input,
-          model: models[this.model],
+          input,
+          model: openAIEmbeddingModels[this.model],
         },
       })
     } else if (this.model === 'voyage4large') {
-      const db = getDatabase()
       gf = await globalFetch('https://api.voyageai.com/v1/embeddings', {
         headers: { Authorization: 'Bearer ' + db.voyageApiKey.trim() },
         body: { input, model: 'voyage-4-large', input_type: inputType },
@@ -192,41 +159,37 @@ export class HypaProcesser {
       return item.embedding
     })
   }
-  async addText(texts: string[]) {
+  async addText(texts: string[], embed = (missing: string[]) => this.embedDocuments(missing)) {
     const db = getDatabase()
-    const suffix =
-      this.model === 'custom' && db.hypaCustomSettings?.model?.trim() ? `-${db.hypaCustomSettings.model.trim()}` : ''
-    const existingContents = new Set(this.vectors.map(vector => vector.content))
-    texts = [...new Set(texts)].filter(text => !existingContents.has(text))
-    const cached = await getPersistedHypaVectors(texts.map(text => text + '|' + this.model + suffix))
-    for (const itm of cached) {
-      if (itm) {
-        this.vectors.push(itm)
-        existingContents.add(itm.content)
+    const customModel = this.model === 'custom' && db.hypaCustomSettings.model.trim()
+    const suffix = `|${this.model}${customModel ? '-' + customModel : ''}`
+    const unseen = [...new Set(texts)].filter(text => !this.vectors.has(text))
+    const cached = await getPersistedHypaVectors(unseen.map(text => text + suffix))
+    const missing = unseen.filter((text, index) => {
+      if (!cached[index]) return true
+      this.vectors.set(text, cached[index].embedding)
+      return false
+    })
+    if (missing.length) {
+      const embeddings = await embed(missing)
+      for (const [i, content] of missing.entries()) {
+        const embedding = embeddings[i]
+        await setPersistedHypaVector(content + suffix, { content, embedding })
+        this.vectors.set(content, embedding)
       }
     }
-    texts = texts.filter(text => !existingContents.has(text))
-    if (texts.length === 0) return
-    const vectors = await this.embedDocuments(texts)
-    const memoryVectors: memoryVector[] = vectors.map((embedding, idx) => ({
-      content: texts[idx],
-      embedding,
-    }))
-    for (let i = 0; i < memoryVectors.length; i++) {
-      const vec = memoryVectors[i]
-      await setPersistedHypaVector(texts[i] + '|' + this.model + suffix, vec)
-    }
-    this.vectors = memoryVectors.concat(this.vectors)
+    return texts.map(text => this.vectors.get(text))
   }
   async similaritySearch(query: string) {
     const results = await this.similaritySearchScored(query)
     return results.map(result => result[0])
   }
   async similaritySearchScored(query: string): Promise<[string, number][]> {
+    await chunkEmbeddingInputs([query], tokenize)
     const embedding = (await this.getEmbeds(query))[0]
-    return this.vectors
-      .map((vector): [string, number] => [vector.content, similarity(embedding, vector.embedding)])
-      .sort((a, b) => b[1] - a[1])
+    return Array.from(this.vectors, ([text, vector]): [string, number] => [text, similarity(embedding, vector)]).sort(
+      (a, b) => b[1] - a[1],
+    )
   }
 }
 
@@ -239,11 +202,3 @@ export function similarity(a: VectorArray, b: VectorArray) {
 }
 export type VectorArray = number[] | Float32Array
 export type memoryVector = { embedding: VectorArray; content: string }
-
-export function chunkEmbeddingInputs<T>(items: T[]): T[][] {
-  const chunks: T[][] = []
-  for (let i = 0; i < items.length; i += HYPA_EMBEDDING_BATCH_SIZE) {
-    chunks.push(items.slice(i, i + HYPA_EMBEDDING_BATCH_SIZE))
-  }
-  return chunks
-}

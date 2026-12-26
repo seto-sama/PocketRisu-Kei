@@ -14,7 +14,7 @@
     SailboatIcon,
     ScrollTextIcon,
     SearchIcon,
-    CircleXIcon,
+    XIcon,
     FileBoxIcon,
     ArchiveIcon,
   } from '@lucide/svelte'
@@ -27,7 +27,7 @@
   import AdvancedSettings from './Pages/AdvancedSettings.svelte'
   import StorageManagementSettings from './Pages/StorageManagementSettings.svelte'
   import AdminStatsSettings from './Pages/AdminStatsSettings.svelte'
-  import { additionalSettingsMenu, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
+  import { additionalSettingsMenu, overlayState, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
   import LanguageSettings from './Pages/LanguageSettings.svelte'
   import AccessibilitySettings from './Pages/AccessibilitySettings.svelte'
   import HotkeySettings from './Pages/HotkeySettings.svelte'
@@ -36,15 +36,14 @@
   import RemoteAccessSettings from './Pages/RemoteAccessSettings.svelte'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import AddonSettings from './Pages/AddonSettings.svelte'
+  import IconButton from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
-  import SettingsSearch from './SettingsSearch.svelte'
   import { normalizeSettingsMenuOrder, settingsMenuKey, SETTINGS_MENU_SEARCH } from 'src/ts/settingsMenuOrder'
   import { SettingsRoute } from 'src/ts/routing'
   import { settingsPages, type SettingsPage } from 'src/ts/setting/settingsMap'
   import { mdViewport } from 'src/ts/gui/breakpoints'
 
-  let searchOpen = $state(false)
   let suppressMenuClick = $state(false)
 
   function menuItem({ route, label }: SettingsPage, icon: typeof SearchIcon, page: Component) {
@@ -90,6 +89,17 @@
   if (mdViewport.current && settingsMenu.index === SettingsRoute.None) settingsMenu.index = SettingsRoute.ModelPreset
 </script>
 
+{#snippet closeButton(onclick: () => void)}
+  <IconButton
+    data-risu-dialog-close
+    aria-label={language.close}
+    icon={XIcon}
+    size="xl"
+    class="absolute z-10 top-1 right-1 md:right-3 text-maintext"
+    {onclick}
+  />
+{/snippet}
+
 <div class="setting-bg h-full w-full flex justify-center rs-setting-cont">
   <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
     {#if mdViewport.current || settingsMenu.index === SettingsRoute.None}
@@ -118,7 +128,7 @@
                 class:text-subtext={settingsMenu.index !== item.index}
                 onclick={() => {
                   if (suppressMenuClick) return
-                  if (item.index === null) searchOpen = true
+                  if (item.index === null) overlayState.commandPalette = 'settings'
                   else selectMenu(item.index)
                 }}
               >
@@ -132,7 +142,7 @@
               <span class="text-subtext text-xs ml-1">{language.plugin}</span>
             </div>
           {/if}
-          {#each additionalSettingsMenu as menu}
+          {#each additionalSettingsMenu as menu (menu.id)}
             <button
               class="flex items-center risu-interactive-foreground text-subtext"
               onclick={() => {
@@ -145,32 +155,15 @@
           {/each}
         </IconButtonGroup>
         {#if !mdViewport.current}
-          <button
-            data-risu-dialog-close
-            class="absolute top-2 right-2 risu-interactive-accent text-maintext"
-            onclick={() => {
-              uiState.settingsOpen = false
-            }}
-          >
-            <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
-          </button>
+          {@render closeButton(() => (uiState.settingsOpen = false))}
         {/if}
       </div>
     {/if}
     {#if mdViewport.current || settingsMenu.index !== SettingsRoute.None}
-      <button
-        data-risu-dialog-close
-        class="absolute z-10 top-2 right-2 risu-interactive-accent text-maintext"
-        onclick={() => {
-          if (mdViewport.current) {
-            uiState.settingsOpen = false
-          } else {
-            settingsMenu.index = SettingsRoute.None
-          }
-        }}
-      >
-        <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
-      </button>
+      {@render closeButton(() => {
+        if (mdViewport.current) uiState.settingsOpen = false
+        else settingsMenu.index = SettingsRoute.None
+      })}
       {#key settingsMenu.index}
         <div
           class="grow py-6 px-4 flex flex-col text-maintext overflow-y-auto relative rs-setting-cont-4 risu-list-action-scroll-root risu-surface-light min-w-0"
@@ -187,7 +180,6 @@
     {/if}
   </div>
 </div>
-<SettingsSearch bind:open={searchOpen} />
 
 <style>
   .setting-bg {

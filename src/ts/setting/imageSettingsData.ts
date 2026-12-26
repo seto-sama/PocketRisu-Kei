@@ -69,10 +69,12 @@ export const naiImageCoreItems: (SettingItem | SettingMeta)[] = [
   { id: 'image.cfgRescale', labelKey: 'imageSettings.cfgRescale', helpKey: 'naiCFGRescale' },
 ]
 
-// Bound to the active preset's settings.
-export const imageItems: (SettingItem | SettingMeta)[] = [
+export const imagePresetItems: SettingMeta[] = [
   { id: 'image.preset', labelKey: 'imageGenerationPreset' },
   { id: 'image.stylePreset', labelKey: 'imageStylePreset' },
+]
+
+export const imageItems: (SettingItem | SettingMeta)[] = [
   {
     id: 'image.provider',
     type: 'select',

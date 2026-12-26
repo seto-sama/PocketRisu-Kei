@@ -31,11 +31,11 @@
   import { testModelPreset, type ModelPresetTestResult } from 'src/ts/process/request/request'
   import {
     getOfficialRegistry,
-    getOfficialRegistryId,
     getPresetUpdateStatus,
     isOfficialRegistryId,
     syncRemoteRegistry,
-  } from 'src/ts/preset/registry'
+  } from 'src/ts/preset/registry/remote'
+  import { getOfficialRegistryId } from 'src/ts/preset/registry/loader'
   import { replaceModelPresetProfile, type ModelPresetProfileTarget } from 'src/ts/preset/profileUpdate'
   import {
     buildPluginRegistry,
@@ -699,9 +699,8 @@
 
       <ActionBar mode="footer">
         <IconButtonGroup>
-          <IconButton size="lg" onclick={createNew} title={language.modelPresetCreate} icon={PlusIcon} />
+          <IconButton onclick={createNew} title={language.modelPresetCreate} icon={PlusIcon} />
           <IconButton
-            size="lg"
             onclick={refreshAllPresetProfiles}
             disabled={refreshingAllPresets}
             title={language.modelPresetRefreshAll}

@@ -13,7 +13,7 @@
 
 {#await additionalStyle}
   {#if interactive}
-    <button type="button" onclick={onClick} class="ico" aria-label={label} title={label}>
+    <button type="button" onclick={onClick} class="ico" aria-label={label}>
       {@render children?.()}
     </button>
   {:else}
@@ -21,7 +21,7 @@
   {/if}
 {:then as}
   {#if interactive}
-    <button type="button" onclick={onClick} class="ico" style={as} aria-label={label} title={label}>
+    <button type="button" onclick={onClick} class="ico" style={as} aria-label={label}>
       {#if as || children}{@render children?.()}{:else}<AvatarFallback
           className="h-full w-full rounded-md"
           iconSize={30}
@@ -40,7 +40,7 @@
 <style>
   .ico {
     cursor: pointer;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-md);
     height: 3.5rem;
     width: 3.5rem;
     min-height: 3.5rem;
@@ -59,7 +59,7 @@
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  .ico:not(.noninteractive):is(:hover, :focus-visible) {
+  .ico:not(.noninteractive):is(:hover, :focus-visible, :global(.risu-chosen-item) *) {
     background-color: var(--risu-theme-lightborderc);
   }
 

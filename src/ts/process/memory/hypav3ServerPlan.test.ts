@@ -10,7 +10,7 @@ import { getMessagePromptIdentity } from '../../storage/messageIdentity'
 function fixedTokenizer(tokens: number) {
   return {
     tokenizeChat: async () => tokens,
-    getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0, useName: 'noName' as const }),
+    getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0, useName: 'noName' }) as const,
   }
 }
 
@@ -35,8 +35,11 @@ vi.mock('../request/modelPresetBinding', () => ({
     },
   }),
 }))
-vi.mock('src/ts/parser/chatML', () => ({ parseChatML: () => null }))
-vi.mock('src/ts/parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
+
+vi.mock('src/ts/parser/cbsParser', () => ({
+  risuChatParser: (text: string) => text,
+  chatCbsParser: (_character: character, chat: Chat) => (text: string) => text.replaceAll('{{room}}', chat.id!),
+}))
 vi.mock('src/ts/stores.svelte', () => ({ overlayState: { hypaV3Progress: {} } }))
 vi.mock('src/ts/storage/chatStorage', () => ({ saveChatToServer: vi.fn() }))
 vi.mock('../revenant/auxiliary', () => ({
@@ -47,8 +50,6 @@ vi.mock('../revenant', () => ({
   createRevenantOperation: (value: unknown) => value,
   isRevenantHypaV3SummaryOperation: () => true,
 }))
-vi.mock('./hypamemory', () => ({ HypaProcesser: class {} }))
-vi.mock('./contextualEmbedding', () => ({ isContextModel: () => true, getContextProvider: vi.fn() }))
 vi.mock('./hypaSelectionEmbedder', () => ({
   createClientHypaEmbedder: () => ({
     documents: async (chunks: { content: string }[]) =>
@@ -125,6 +126,7 @@ describe('Hypa planning before durable main registration', () => {
           createHypaV3Preset('Test', {
             useExperimentalImpl: experimental,
             queryChatCount: 2,
+            preserveOrphanedMemory: true,
             memoryTokensRatio: 0.3,
             extraSummarizationRatio: 0,
           }),
@@ -160,6 +162,8 @@ describe('Hypa planning before durable main registration', () => {
         room,
         source.message.map(message => message.chatId),
       )
+      room.hypaV3Data.summaries[0].chatMemos.push('deleted')
+      room.hypaV3Data.summaries.push({ text: 'orphan', isImportant: false, chatMemos: ['gone'] })
       const chats = room.message.map(message => ({
         role: 'assistant' as const,
         content: message.data,
@@ -190,6 +194,7 @@ describe('Hypa planning before durable main registration', () => {
         useExperimentalImpl: experimental,
         maxChatsPerSummary: 2,
         queryChatCount: 2,
+        summarizationPrompt: '<|im_start|>system\n{{room}}<|im_end|>',
         summarizationMaxConcurrent: 3,
         embeddingMaxConcurrent: 4,
         memoryTokensRatio: 0.3,
@@ -243,6 +248,7 @@ describe('Hypa planning before durable main registration', () => {
       const requests = result.serverExecution!.summaryRequests
       expect(requests.filter(request => request.purpose === 'memory')).toHaveLength(3)
       expect(requests[0].chatMemos).toEqual([null, 'memo-0'])
+      for (const request of requests) expect(request).toMatchObject({ prompt: [{ content: `room-${experimental}` }] })
       expect(result.chats[0]).toMatchObject({ memo: 'supaMemory', content: '__memory__' })
       expect(requestChatData).not.toHaveBeenCalled()
     },

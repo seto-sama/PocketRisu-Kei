@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { PinIcon, PinOffIcon, TriangleAlertIcon } from '@lucide/svelte'
   import PresetHeader from './components/PresetHeader.svelte'
   import Button from './components/Button.svelte'
   import { contextAction } from 'src/ts/gui/longtouch'
@@ -7,13 +6,14 @@
   interface Props {
     label: string
     activeName: string
+    note?: string
     state: 'selected' | 'empty' | 'warning'
     compact?: boolean
     disabled?: boolean
     onOpen: () => void
     onEdit?: () => void
   }
-  let { label, activeName, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
+  let { label, activeName, note, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
 
   function handleContextMenu(event: MouseEvent) {
     if (disabled || !onEdit) return
@@ -44,20 +44,17 @@
 {:else}
   <Button
     variant={state === 'warning' ? 'warning' : 'default'}
-    size="default"
-    className={`w-full min-w-0 justify-start${disabled ? ' opacity-50 pointer-events-none' : ''} ${className}`}
-    onclick={() => {
-      if (!disabled) onOpen()
-    }}
+    className={`w-full min-w-0 justify-start ${className}`}
+    {disabled}
+    onclick={onOpen}
     {@attach onEdit && contextAction(handleContextMenu)}
   >
-    {#if state === 'selected'}
-      <PinIcon class="shrink-0" />
-    {:else if state === 'warning'}
-      <TriangleAlertIcon size={16} class="shrink-0" />
-    {:else}
-      <PinOffIcon class="shrink-0" />
-    {/if}
-    <span class="truncate text-sm grow text-left">{activeName}</span>
+    <!-- Side-by-side triggers are too narrow for a single line. -->
+    <span
+      class="grow truncate text-left wrap-anywhere in-data-paired:line-clamp-2 in-data-paired:text-xs in-data-paired:whitespace-normal"
+    >
+      {activeName}
+      {#if note}<span class="text-xs opacity-60">({note})</span>{/if}
+    </span>
   </Button>
 {/if}

@@ -75,7 +75,7 @@
   {#if side && part[side] === ''}
     <span class="text-subtext/60 italic">{labels.emptyLine}</span>
   {:else if part.tokens}
-    {#each part.tokens as token}
+    {#each part.tokens as token (token)}
       {#if token.added}
         {#if side !== 'left'}<span class="text-success bg-success/15 rounded-sm px-0.5">
             {token.value}
@@ -124,7 +124,7 @@
 
 {#snippet renderRows(parts: DiffPart[], scope: string)}
   {const rows = $derived(rowsFor(parts, scope))}
-  {#each rows as row}
+  {#each rows as row (row)}
     {#if row.k === 'divider'}
       {const hidden = $derived(row.range.from <= row.range.to)}
       <div class="my-3 flex items-center gap-3 text-xs text-subtext/70" class:col-span-full={split}>
@@ -145,14 +145,14 @@
         <div class="h-px flex-1 bg-darkborderc/50"></div>
       </div>
     {:else if row.k === 'group'}
-      {#each sides as side}
+      {#each sides as side (side)}
         <div class="whitespace-pre-wrap {side === 'left' ? lineClasses.remove : lineClasses.add}">
-          {#each row.lines as part, i}{#if i > 0}{'\n'}{/if}{@render modifiedText(part, side)}{@render tag(part)}{/each}
+          {#each row.lines as part, i (part)}{i ? '\n' : ''}{@render modifiedText(part, side)}{@render tag(part)}{/each}
         </div>
       {/each}
     {:else if split}
       <div class="contents group">
-        {#each sides as side}
+        {#each sides as side (side)}
           {#if scope === 'raw' && side === 'right'}<div class="w-px bg-darkborderc/50"></div>{/if}
           <div
             class="px-3 py-0.5 font-mono text-sm leading-5 group-hover:bg-selected/30 group-hover:outline group-hover:outline-1 group-hover:outline-lightborderc/30 {scope ===
@@ -192,7 +192,7 @@
   {const c = $derived(card.counts)}
   {#if (side === 'left' && card.k === 'add') || (side === 'right' && card.k === 'remove')}
     <div
-      class="h-[70px] rounded-lg border border-dashed border-darkborderc/50 bg-darkbg/50 flex items-center justify-center"
+      class="h-[70px] rounded-md border border-dashed border-darkborderc/50 bg-darkbg/50 flex items-center justify-center"
     >
       <span class="text-subtext/60 italic text-xs select-none">-</span>
     </div>
@@ -226,23 +226,23 @@
     </span>
   </div>
   <div class="grid gap-3">
-    {#each visibleCards as card, idx}
+    {#each visibleCards as card, idx (card)}
       {const body = $derived(card.parts.slice(2))}
       {#if split}
         <div class="relative">
           <div class="absolute inset-0 grid grid-cols-2 gap-x-3 pointer-events-none">
-            <div class="bg-lightbg border border-darkborderc rounded-xl"></div>
-            <div class="bg-lightbg border border-darkborderc rounded-xl"></div>
+            <div class="bg-lightbg border border-darkborderc rounded-md"></div>
+            <div class="bg-lightbg border border-darkborderc rounded-md"></div>
           </div>
           <div class="relative z-10 grid grid-cols-2 gap-x-3 p-px">
-            {#each sides as side}<div class="p-3">{@render heading(card, side)}</div>{/each}
+            {#each sides as side (side)}<div class="p-3">{@render heading(card, side)}</div>{/each}
             <div class="h-px bg-darkborderc/50 mx-3"></div>
             <div class="h-px bg-darkborderc/50 mx-3"></div>
             {@render renderRows(body, `card-${idx}`)}
           </div>
         </div>
       {:else}
-        <div class="prompt-diff-hover bg-lightbg border border-darkborderc rounded-xl p-3 flex flex-col gap-2">
+        <div class="prompt-diff-hover bg-lightbg border border-darkborderc rounded-md p-3 flex flex-col gap-2">
           {@render heading(card)}
           <div class="mt-2 border-t border-darkborderc pt-2 font-mono text-sm leading-5">
             {#if !body.length}
@@ -270,13 +270,13 @@
   </div>
   {#if prefs.showOnlyChanges && !counts.modifiedCount && !counts.addedCount && !counts.removedCount}
     <div class="flex items-center justify-center py-10">
-      <div class="flex items-center gap-2 px-3 py-2 rounded-lg border border-darkborderc bg-lightbg text-subtext">
+      <div class="flex items-center gap-2 px-3 py-2 rounded-md border border-darkborderc bg-lightbg text-subtext">
         <span class="inline-block w-2 h-2 rounded-full bg-success/70"></span>
         <span class="text-sm">{labels.noChanges}</span>
       </div>
     </div>
   {:else if split}
-    <div class="rounded-xl border border-darkborderc bg-lightbg overflow-hidden grid grid-cols-[1fr_auto_1fr]">
+    <div class="rounded-md border border-darkborderc bg-lightbg overflow-hidden grid grid-cols-[1fr_auto_1fr]">
       {@render renderRows(flatParts, 'raw')}
     </div>
   {:else}

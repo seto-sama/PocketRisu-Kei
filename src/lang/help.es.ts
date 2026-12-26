@@ -101,8 +101,6 @@ export const helpEs = {
     'Si no se configura explícitamente un punto de caché, añade automáticamente puntos de caché a un máximo de 3 mensajes recientes del usuario.',
   promptInfoInsideChatDesc:
     'Cuando está habilitado, almacena información del preset de prompt en los metadatos del chat. Los datos almacenados incluyen el nombre del preset, los interruptores activos y el texto del prompt. Esto puede aumentar ligeramente el tiempo de procesamiento y el uso de almacenamiento.',
-  settingsCloseButtonSize:
-    'Ajusta el tamaño del botón de cerrar (X) en la esquina superior derecha de la ventana de configuración. El valor predeterminado es 24.',
   hideAllImagesDesc: 'Oculta los iconos de bots, recursos de imágenes de bots y portadas de RisuRealm.',
   embedding:
     "El modelo de incrustación (embedding) se utiliza para la búsqueda de similitud en múltiples características:\n\n- **Memoria a Largo Plazo**: HypaV3 (con HypaMemory habilitado)\n- **Texto Adicional**: Coincidencia de información adicional del personaje basada en el contexto\n- **Activos Dinámicos**: Encontrar nombres de activos similares cuando no se encuentra una coincidencia exacta\n- **Imágenes de Emoción**: Cuando el método de Emoción está configurado en 'embedding'\n- **Scripts de Activación**: Condiciones de similitud en scripts de activación\n- **Archivos Adjuntos**: Búsqueda dentro de archivos adjuntos PDF/TXT/XML",
@@ -115,10 +113,8 @@ export const helpEs = {
     'Coloca archivos de fuentes en la carpeta public/assets/fonts para mostrar la interfaz con esa fuente en todos los dispositivos.',
   hideRealm:
     'Inicia contraída la sección de nuevos personajes de RisuRealm en la pantalla de inicio para acelerar la carga inicial.',
-  useAdditionalAssetsPreview:
-    'Muestra vistas previas al mostrar la lista de recursos adicionales del personaje (imágenes/vídeos/audio).',
   unformatQuotes:
-    'Aplica formato, como cursiva y colores, al contenido entre comillas. Los colores se pueden configurar en la paleta de colores.',
+    'Aplica formato, como cursiva y colores, al contenido entre comillas. Los colores se pueden configurar en {{setting}}.',
   blockquoteStyling: 'Muestra el contenido entre comillas con un estilo decorativo.',
   cornerBracketStyling:
     'Muestra con un estilo decorativo el contenido entre comillas japonesas y otros signos de puntuación japoneses.',

@@ -21,16 +21,10 @@ function mountAudioPlayer(node: HTMLElement) {
   audioPlayerInstances.set(node, instance)
 }
 
-function nodeObserve(node: HTMLElement) {
-  mountAudioPlayer(node)
-}
-
 function observeNodeTree(node: Node) {
   if (!(node instanceof Element)) return
-  if (node instanceof HTMLElement) nodeObserve(node)
-  node.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(element => {
-    nodeObserve(element)
-  })
+  if (node instanceof HTMLElement) mountAudioPlayer(node)
+  node.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(mountAudioPlayer)
 }
 
 function unmountNodeTree(node: Node) {
@@ -47,23 +41,17 @@ function unmountNodeTree(node: Node) {
 
 export async function startObserveDom() {
   if (domObserver) return
-  document.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(node => {
-    nodeObserve(node)
-  })
+  document.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach(mountAudioPlayer)
   const target = document.body ?? document.documentElement
   if (!target) return
   domObserver = new MutationObserver(mutations => {
     mutations.forEach(mutation => {
       if (mutation.type === 'attributes') {
-        if (mutation.target instanceof HTMLElement) nodeObserve(mutation.target)
+        if (mutation.target instanceof HTMLElement) mountAudioPlayer(mutation.target)
         return
       }
-      mutation.addedNodes.forEach(node => {
-        observeNodeTree(node)
-      })
-      mutation.removedNodes.forEach(node => {
-        unmountNodeTree(node)
-      })
+      mutation.addedNodes.forEach(observeNodeTree)
+      mutation.removedNodes.forEach(unmountNodeTree)
     })
   })
   domObserver.observe(target, {

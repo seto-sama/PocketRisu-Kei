@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Chat } from './storage/database.svelte'
 
 const state = vi.hoisted(() => ({
   chat: null as Record<string, unknown> | null,
   database: {
     botPresets: [] as Array<{ id?: string }>,
     personas: [] as Array<{ id?: string }>,
+    defaultModelBinding: undefined as { main: string } | undefined,
   },
   notifySuccess: vi.fn(),
 }))
@@ -15,7 +17,7 @@ vi.mock('./storage/database.svelte', () => ({
 }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: state.notifySuccess }))
 
-import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
+import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat, selectModelPreset } from './chatBindings'
 
 describe('current chat bindings', () => {
   beforeEach(() => {
@@ -40,5 +42,15 @@ describe('current chat bindings', () => {
     expect(state.chat).toEqual({ bindedBotPreset: '', bindedPersona: 'persona-id' })
     expect(bindPersonaToCurrentChat(-1)).toBe(true)
     expect(state.chat).toEqual({ bindedBotPreset: '', bindedPersona: '' })
+  })
+
+  it('changes the default models without a chat and leaves them alone with one', () => {
+    const slots = ['main', 'sub', 'memory'] as const
+    const models = (name: string) => ({ main: `${name}-main`, sub: `${name}-sub`, aux: { memory: `${name}-memory` } })
+    for (const slot of slots) selectModelPreset(`global-${slot}`, slot, null)
+    expect(state.chat).toEqual({})
+    for (const slot of slots) selectModelPreset(`room-${slot}`, slot, state.chat as unknown as Chat)
+    expect(state.chat).toMatchObject({ modelBinding: models('room') })
+    expect(state.database.defaultModelBinding).toMatchObject(models('global'))
   })
 })

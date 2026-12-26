@@ -1,4 +1,4 @@
-export const textThemeNames = ['standard', 'highcontrast', 'custom'] as const
+export const textThemeNames = ['standard', 'highcontrast', 'dusk', 'custom'] as const
 export type TextThemeName = (typeof textThemeNames)[number]
 
 export function normalizeTextTheme(theme: unknown): TextThemeName {
@@ -28,6 +28,26 @@ export function presetTextThemeColors(
       FontColorBold: '#8BE9FD',
       FontColorItalicBold: '#FFB86C',
       ...quoteColors,
+    }
+  }
+  if (theme === 'dusk') {
+    if (type === 'light') {
+      return {
+        FontColorStandard: '#45456b',
+        FontColorItalic: '#8250d0',
+        FontColorBold: '#c04a1c',
+        FontColorItalicBold: '#a8583c',
+        FontColorQuote1: '#2563d4',
+        FontColorQuote2: '#ad5a08',
+      }
+    }
+    return {
+      FontColorStandard: '#d7d7e5',
+      FontColorItalic: '#a293df',
+      FontColorBold: '#e8c396',
+      FontColorItalicBold: '#ebd1b2',
+      FontColorQuote1: '#8ab4f8',
+      FontColorQuote2: '#e0b280',
     }
   }
   const main = type === 'dark' ? '#fafafa' : '#0f172a'

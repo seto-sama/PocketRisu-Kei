@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../../shared/guardedDelta.mjs'
-import type { Chat, Database } from 'src/ts/storage/database.svelte'
+import type { character, Chat, Database } from 'src/ts/storage/database.svelte'
 import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 import { cloneChatValue, discardAllChatWorkingCopies, isChatWorkingCopyDirty } from 'src/ts/storage/chatWorkingCopy'
 import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte'
@@ -104,7 +104,7 @@ describe('V3 plugin chat access', () => {
     })
     const character = DBState.db.characters[0]
     character.chats.reverse()
-    DBState.db.characters.unshift({ chaId: 'other', chats: [] } as any)
+    DBState.db.characters.unshift({ chaId: 'other', chats: [] } as character)
     selectCharacter(1)
     await expect.poll(() => storage.patchChatContent).toHaveBeenCalled()
     expect(complete).toBe(false)

@@ -1,6 +1,6 @@
 import { isRecord } from '../../util/isRecord.ts'
 import type { AdapterKind, AuthKind, ModelPreset, RegistryAuth, RegistryCapability } from '../types.ts'
-import { getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
+import { getEffectivePresetValue, getPresetModelIdValue } from '../runtime/effectiveConfig.ts'
 
 const CUSTOM_ADAPTER_KIND = 'custom'
 const CUSTOM_FORMAT_KEY = 'customFormat'
@@ -21,7 +21,7 @@ export function isCustomPreset(preset: ModelPreset): boolean {
   return preset.profileSnapshot.adapterKind === CUSTOM_ADAPTER_KIND
 }
 
-export function resolveCustomFormat(preset: ModelPreset): CustomFormat {
+function resolveCustomFormat(preset: ModelPreset): CustomFormat {
   const value = preset.userValues?.[CUSTOM_FORMAT_KEY]
   return typeof value === 'string' && value in FORMAT_ADAPTERS ? (value as CustomFormat) : 'openai-chat'
 }
@@ -54,6 +54,15 @@ export function hasFixedImageOutput(preset: ModelPreset): boolean {
 
 export function hasPresetImageOutput(preset: ModelPreset): boolean {
   return hasFixedImageOutput(preset) || (isCustomPreset(preset) && hasPresetFlag(preset, 'hasImageOutput'))
+}
+
+export function isDeepSeek(preset: ModelPreset): boolean {
+  return preset.profileSnapshot.providerBaseId === 'deepseek' || hasCustomModelIdToken(preset, 'deepseek')
+}
+
+export function isKimiK3(preset: ModelPreset): boolean {
+  const id = getPresetModelIdValue(preset)
+  return typeof id === 'string' && /(?:^|[/:])kimi-k3(?:$|[/:._-])/i.test(id)
 }
 
 export function hasCustomModelIdToken(preset: ModelPreset, token: string): boolean {

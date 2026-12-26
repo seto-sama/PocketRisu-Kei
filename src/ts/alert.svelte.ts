@@ -297,16 +297,12 @@ export async function alertConfirmMulti(prompt: string, actions: (string | Alert
   return typeof result === 'number' ? result : -1
 }
 
-export async function alertCardExport(type: string = '') {
-  const raw = await requestAlert({ type: 'cardexport', msg: '', submsg: type })
-  if (!raw) return { type: 'cancel', type2: '' }
-  try {
-    const parsed = JSON.parse(raw) as { type?: unknown; type2?: unknown }
-    if (typeof parsed.type === 'string' && typeof parsed.type2 === 'string') {
-      return { type: parsed.type, type2: parsed.type2 }
-    }
-  } catch {}
-  return { type: 'cancel', type2: '' }
+const cardExportFormats = ['png', 'json', 'charx', 'charxJpeg', 'ccv2'] as const
+
+/** Resolves to undefined when cancelled. */
+export async function alertCardExport() {
+  const answer = await requestAlert({ type: 'cardexport', msg: '' })
+  return cardExportFormats.find(format => format === answer)
 }
 
 export async function alertTOS(): Promise<boolean> {

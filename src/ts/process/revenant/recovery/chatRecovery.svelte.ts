@@ -6,7 +6,7 @@ import {
   beginChatGenerationProjection,
   isChatGenerationProjectionActive,
 } from '../../../storage/chatWorkingCopy'
-import { endStatus, hasRequestStatus, requestStatusIdForJob, type RequestKind } from '../../../status/requestStatus'
+import { endStatus, requestStatusIdForJob } from '../../../status/requestStatus'
 import { recoverHypaV3SummaryJobs } from '../../memory/hypav3'
 import { recoverRevenantLuaJobsForChat } from '../../scriptings'
 import { listRecoverableAuxiliaryGenerations } from '../auxiliary'
@@ -17,12 +17,7 @@ import {
   setRevenantGenerationLocallyObserved,
 } from '../transport/client'
 import { readRecoverableGenerationContent, subscribeRecoverableGeneration } from '../transport/stream'
-import {
-  isRevenantJobActive,
-  type RecoverableAuxiliaryJob,
-  type RecoverableGenerationJob,
-  type RevenantRerollSnapshot,
-} from '../types'
+import { isRevenantJobActive, type RecoverableAuxiliaryJob, type RevenantRerollSnapshot } from '../types'
 import {
   finishRevenantWorkflow,
   getActiveRevenantWorkflow,
@@ -42,8 +37,8 @@ import { serviceRevenantClientActions } from '../workflow/clientActions.svelte'
 import { observeRevenantServerImageActions } from '../workflow/imageWorkflow'
 import { observeRevenantWorkflowRequests } from '../workflow/requestStatus'
 import {
+  FAILED_JOB_RETRY_GRACE_MS,
   clientActionRecoveryMode,
-  recoveryStatusAction,
   shouldDiscardTerminalWorkflowJob,
   shouldWaitForMainJobRegistration,
 } from './chatRecoveryPolicy'
@@ -151,112 +146,6 @@ export function clearRevenantRecoveryForChat(
   }
 }
 
-function auxiliaryRequestKind(jobType: string): RequestKind {
-  switch (jobType) {
-    case 'translate':
-      return 'translate'
-    case 'memory':
-      return 'memory'
-    default:
-      return 'sub'
-  }
-}
-
-function startRecoveryStatus(
-  jobId: string,
-  kind: RequestKind,
-  chatId: string,
-  startedAt = Date.now(),
-  statusId = jobId,
-  label = '',
-  workflowId?: string,
-): void {
-  if (notifiedRecoveryJobs.has(jobId)) return
-  notifiedRecoveryJobs.add(jobId)
-  registerRevenantRequestStatus({
-    jobId,
-    statusId,
-    workflowId,
-    roomId: chatId,
-    kind,
-    label,
-    startedAt,
-  })
-}
-
-export function updateRevenantAuxiliaryRecoveryStatus(job: RecoverableAuxiliaryJob, chatId: string): void {
-  // Workflow-owned request lifecycle comes from its complete job snapshot.
-  if (job.workflowId) {
-    observeRevenantWorkflowRequests(job.workflowId)
-    return
-  }
-  const statusId = requestStatusIdForJob(job)
-  const action = recoveryStatusAction(job.status, notifiedRecoveryJobs.has(job.jobId) || hasRequestStatus(statusId), {
-    startQueued: false,
-  })
-  if (action === 'none') return
-  if (action === 'start') {
-    startRecoveryStatus(
-      job.jobId,
-      auxiliaryRequestKind(job.jobType),
-      chatId,
-      job.dispatchedAt!,
-      statusId,
-      '',
-      job.workflowId,
-    )
-  } else if (action === 'done') {
-    finishRevenantJobRequestStatus(job.jobId, { status: 'generated' }, statusId)
-  } else if (action === 'aborted') {
-    finishRevenantJobRequestStatus(job.jobId, { status: 'cancelled' }, statusId)
-  } else {
-    finishRevenantJobRequestStatus(
-      job.jobId,
-      {
-        status: job.status === 'interrupted' || job.status === 'failed_partial' ? job.status : 'failed',
-        finishReason: job.error,
-      },
-      statusId,
-    )
-  }
-}
-
-function updateMainRecoveryStatus(job: RecoverableGenerationJob, chatId: string): void {
-  const statusId = requestStatusIdForJob(job)
-  const action = recoveryStatusAction(job.status, notifiedRecoveryJobs.has(job.jobId) || hasRequestStatus(statusId), {
-    startQueued: false,
-  })
-  if (action === 'start') {
-    startRecoveryStatus(
-      job.jobId,
-      'main',
-      chatId,
-      job.createdAt,
-      statusId,
-      job.generationInfo?.model ?? '',
-      job.workflowId,
-    )
-    return
-  }
-  // Don't resurrect a toast for a request that finished before this page saw it; an observed
-  // one closes once the provider job is terminal, independent of slower Lua/postprocess work.
-  if (action === 'none') return
-  if (action === 'done') {
-    finishRevenantJobRequestStatus(job.jobId, { status: 'generated' }, statusId)
-  } else if (action === 'aborted') {
-    finishRevenantJobRequestStatus(job.jobId, { status: 'cancelled' }, statusId)
-  } else {
-    finishRevenantJobRequestStatus(
-      job.jobId,
-      {
-        status: job.status === 'interrupted' || job.status === 'failed_partial' ? job.status : 'failed',
-        finishReason: job.finishReason,
-      },
-      statusId,
-    )
-  }
-}
-
 function runDeferredRecovery(character: character, chat: Chat, options: RevenantChatRecoveryOptions): void {
   const recoveryKey = `${character.chaId}/${chat.id}`
   if (dependencies.isChatBusy() || recoveringGenerationChats.has(recoveryKey)) {
@@ -314,7 +203,7 @@ function scheduleRevenantAuxiliaryRecovery(character: character, chat: Chat): vo
         !isRevenantGenerationLocallyObserved(job.jobId),
     )
     if (dependencies.isChatBusy()) return
-    const onJobUpdate = (job: RecoverableAuxiliaryJob) => updateRevenantAuxiliaryRecoveryStatus(job, chat.id)
+    const onJobUpdate = (job: RecoverableAuxiliaryJob) => observeRevenantWorkflowRequests(job.workflowId)
     jobs.filter(job => job.jobType !== 'translate').forEach(onJobUpdate)
     if (jobs.some(job => job.jobType === 'otherAx')) await recoverRevenantLuaJobsForChat(character, chat, onJobUpdate)
     if (jobs.some(job => job.jobType === 'memory')) await recoverHypaV3SummaryJobs(character, chat, { onJobUpdate })
@@ -432,7 +321,6 @@ export async function recoverRevenantGenerationsForChat(
     const jobs = currentChatMainJobs
       .filter(job => !isRevenantGenerationLocallyObserved(job.jobId))
       .sort((a, b) => a.createdAt - b.createdAt)
-    jobs.filter(job => !job.workflowId).forEach(job => updateMainRecoveryStatus(job, chat.id))
     for (const job of jobs) {
       const messageChatId = job.chatId
       if (recoveryRetryAt.has(job.jobId) && job.status !== 'cancelled') break
@@ -452,6 +340,17 @@ export async function recoverRevenantGenerationsForChat(
         })
         await consumeRevenantGenerationJob(job.jobId)
         setRevenantGenerationLocallyObserved(job.jobId, false)
+        recovered++
+        continue
+      }
+      if (ownershipWorkflow?.status === 'active' && (job.status === 'failed' || job.status === 'failed_partial')) {
+        // The page that sent the request may still retry it within the same workflow.
+        if (Date.now() - job.completedAt < FAILED_JOB_RETRY_GRACE_MS) {
+          scheduleRecoveryFallback(character, chat, options)
+          break
+        }
+        clearRevenantRecoveryForChat(character, chat, { failed: true })
+        await finishRevenantWorkflow(job.workflowId, 'failed')
         recovered++
         continue
       }
@@ -487,8 +386,7 @@ export async function recoverRevenantGenerationsForChat(
         role: 'char',
         data: '',
       }
-      const standalone = !job.workflowId
-      if (!isActiveGeneration && (standalone || job.status === 'cancelled')) {
+      if (job.status === 'cancelled') {
         const content = await readRecoverableGenerationContent(job)
         stopRecoveryStream(job.jobId)
         applyCancelledGenerationProjection(chat, {
@@ -497,18 +395,7 @@ export async function recoverRevenantGenerationsForChat(
           targetMessage,
           rerollSnapshot,
         })
-        // Workflow jobs are consumed by server postprocessing.
-        if (standalone) {
-          await consumeRevenantGenerationJob(job.jobId)
-          setRevenantGenerationLocallyObserved(job.jobId, false)
-        }
-        endStatus(
-          requestStatusIdForJob(job),
-          job.status === 'generated' ? 'done' : job.status === 'cancelled' ? 'aborted' : 'failed',
-          {
-            now: job.completedAt ?? Date.now(),
-          },
-        )
+        endStatus(requestStatusIdForJob(job), 'aborted', { now: job.completedAt ?? Date.now() })
         invalidateChatMessageRender(msgIndex)
         recovered++
         continue
@@ -539,16 +426,19 @@ export async function recoverRevenantGenerationsForChat(
         if (!hasLiveRecoveryStream) {
           const statusId = requestStatusIdForJob(job)
           const unsubscribe = subscribeRecoverableGeneration(job, {
-            onProviderStarted: startedAt =>
-              startRecoveryStatus(
-                job.jobId,
-                'main',
-                chat.id,
-                startedAt,
+            onProviderStarted: startedAt => {
+              if (notifiedRecoveryJobs.has(job.jobId)) return
+              notifiedRecoveryJobs.add(job.jobId)
+              registerRevenantRequestStatus({
+                jobId: job.jobId,
                 statusId,
-                job.generationInfo?.model ?? '',
-                job.workflowId,
-              ),
+                workflowId: job.workflowId,
+                roomId: chat.id,
+                kind: 'main',
+                label: job.generationInfo?.model ?? '',
+                startedAt,
+              })
+            },
             onProgress: progress => {
               observeRevenantJobRequestText(job.jobId, progress)
             },

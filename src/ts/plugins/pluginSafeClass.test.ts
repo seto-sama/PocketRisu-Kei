@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { decode, encode } from 'msgpackr/index-no-eval'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PluginStorageRequest } from '../storage/nodeStorage'
 
 type RecordValue = { value: Uint8Array; owner?: string }
 const storageHarness = vi.hoisted(() => {
@@ -18,7 +19,7 @@ const storageHarness = vi.hoisted(() => {
     return entries
   }
   const forageStorage = {
-    pluginStorageRequest: vi.fn(async (namespace: string, request: any): Promise<any> => {
+    pluginStorageRequest: vi.fn(async (namespace: string, request: PluginStorageRequest) => {
       const entries = getNamespace(namespace)
       if (request.op === 'get') {
         const record = entries.get(request.key)
@@ -62,7 +63,7 @@ const storageHarness = vi.hoisted(() => {
         }
         return { success: true }
       }
-      throw new Error(`unknown operation ${request.op}`)
+      throw new Error('Unknown storage operation')
     }),
   }
   return { values, control, forageStorage }

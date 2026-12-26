@@ -312,7 +312,7 @@ function resolveGenerationWorkflowClientAction(workflowId, stepKey, actionId, cl
     const row = getWorkflowStepRow(workflowId, stepKey)
     if (!workflow || workflow.status !== 'active' || !row) return null
     const metadata = parseStepMetadata(row)
-    if (Object.prototype.hasOwnProperty.call(metadata.responses || {}, actionId)) return { alreadyResolved: true }
+    if (Object.hasOwn(metadata.responses || {}, actionId)) return { alreadyResolved: true }
     if (row.status !== 'waiting_client' || metadata.action?.actionId !== actionId) return null
     const now = Date.now()
     const claim = metadata.clientClaim
@@ -446,7 +446,7 @@ function releaseWorkflowSnapshots(workflowId) {
   for (const key of CHAT_SNAPSHOT_STEPS) discardStepChat(workflowId, key)
 }
 
-function releaseCancelledSnapshots(workflowId) {
+function releaseSettledSnapshots(workflowId) {
   const pending = sql.get`
         SELECT 1 FROM kometes WHERE zodiac_id = ${workflowId}
           AND komet_type = 'model' AND materialized_at IS NULL LIMIT 1
@@ -486,20 +486,12 @@ function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
   const finishReason = terminalStatus === 'cancelled' ? 'workflow_cancelled' : 'workflow_failed'
   withTransaction(db, () => {
     finishWorkflow(terminalStatus, now, workflowId)
-    // Cancellation keeps the model journal until the materializer commits its partial output.
-    if (terminalStatus === 'cancelled') {
-      sql.run`
-                UPDATE kometes
-                SET materialized_at = COALESCE(materialized_at, ${now})
-                WHERE zodiac_id = ${workflowId} AND komet_type <> 'model'
-            `
-    } else {
-      sql.run`
-                UPDATE kometes
-                SET materialized_at = COALESCE(materialized_at, ${now})
-                WHERE zodiac_id = ${workflowId}
-            `
-    }
+    // The model journal stays until the materializer commits its partial output.
+    sql.run`
+            UPDATE kometes
+            SET materialized_at = COALESCE(materialized_at, ${now})
+            WHERE zodiac_id = ${workflowId} AND komet_type <> 'model'
+        `
     sql.run`
             UPDATE kometes
             SET status = 'cancelled', finish_reason = ${finishReason}, error = NULL,
@@ -525,7 +517,7 @@ function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
             WHERE zodiac_id = ${workflowId}
               AND status NOT IN ('completed', 'skipped', 'failed')
         `
-    if (terminalStatus === 'cancelled') releaseCancelledSnapshots(workflowId)
+    releaseSettledSnapshots(workflowId)
   })
   return { changed: true, jobs }
 }
@@ -1123,8 +1115,8 @@ function markGenerationMaterialized(jobId) {
       job.komet_type !== 'model' && job.status !== 'generated' ? 'failed' : 'completed',
     )
     if (job.komet_type !== 'model' || !job.zodiac_id) return true
-    if (getWorkflowRow(job.zodiac_id)?.status === 'cancelled') {
-      releaseCancelledSnapshots(job.zodiac_id)
+    if (['cancelled', 'failed'].includes(getWorkflowRow(job.zodiac_id)?.status)) {
+      releaseSettledSnapshots(job.zodiac_id)
     } else {
       updateGenerationWorkflowStep(
         job.zodiac_id,

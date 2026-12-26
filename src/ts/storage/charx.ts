@@ -1,3 +1,4 @@
+import { replaceInvalidFileNameChars } from '../download.ts'
 import { readPngText } from '../media/pngText.ts'
 import { getImageType } from '../media/imageType.ts'
 
@@ -19,7 +20,7 @@ const categories: Record<string, string[]> = {
 }
 
 function component(value: string) {
-  return value.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').replace(/[. ]+$/, '')
+  return replaceInvalidFileNameChars(value).replace(/[. ]+$/, '')
 }
 
 export function charXEntry(

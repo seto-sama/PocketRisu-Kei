@@ -3,6 +3,7 @@ import PrivacyGuardToggle from 'src/lib/Setting/Pages/Advanced/PrivacyGuardToggl
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { invalidateDisplay } from '../stores.svelte'
+import { loadRapidCBS } from '../parser/cbsParser'
 import { isPrivacyGuardActive } from '../platform'
 import { language } from 'src/lang'
 import {
@@ -74,6 +75,14 @@ export const advancedDataDisplayItems: SettingItem[] = [
     bindKey: 'promptInfoInsideChat',
     helpKey: 'promptInfoInsideChatDesc',
   },
+  setting('check', 'useLegacyCBS', {
+    id: 'adv.legacyCbs',
+    keywords: ['cbs', 'parser', 'rapidcbs'],
+    onChange: async legacy => {
+      if (!legacy) await loadRapidCBS()
+      invalidateDisplay()
+    },
+  }),
   setting('check', 'returnCSSError', { id: 'adv.cssErr', onChange: invalidateDisplay }),
 ]
 

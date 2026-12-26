@@ -9,58 +9,44 @@
   let {
     entry,
     file,
-    thumbnailUrl = '',
-    busy = false,
+    thumbnailUrl,
+    busy,
     onImport,
     onDownload,
     onClose,
   }: {
     entry: DriveEntry
-    // Pass null to preview the server thumbnail.
     file: File | null
-    thumbnailUrl?: string
-    busy?: boolean
+    thumbnailUrl: string
+    busy: boolean
     onImport?: () => void
     onDownload: () => void
     onClose: () => void
   } = $props()
   const maxTextBytes = 1024 * 1024
-  const kind = $derived(
-    !file
-      ? thumbnailUrl
-        ? 'image'
-        : 'unsupported'
-      : getFileType(file.name) === 'image' || /\.(svg|ico)$/i.test(file.name)
-        ? 'image'
-        : /\.(mp4|webm|mov|m4v)$/i.test(file.name)
-          ? 'video'
-          : /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(file.name)
-            ? 'audio'
-            : /\.pdf$/i.test(file.name)
-              ? 'unsupported'
-              : 'text',
-  )
+  const kind = $derived.by(() => {
+    if (!file) return thumbnailUrl ? 'image' : 'unsupported'
+    const { name } = file
+    if (getFileType(name) === 'image' || /\.(svg|ico)$/i.test(name)) return 'image'
+    if (/\.(mp4|webm|mov|m4v)$/i.test(name)) return 'video'
+    if (/\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(name)) return 'audio'
+    return /\.pdf$/i.test(name) ? 'unsupported' : 'text'
+  })
   let url = $state('')
-  let loading = $state(true)
-  let failed = $state(false)
+  let failed = $derived(kind === 'unsupported')
+  function previewFailed() {
+    failed = true
+  }
   $effect(() => {
     const source = file
-    loading = true
-    failed = false
-    if (kind === 'unsupported') {
-      failed = true
-      loading = false
-      return
-    }
     if (!source) {
       url = thumbnailUrl
-      loading = false
       return
     }
+    if (kind === 'unsupported') return
     if (kind !== 'text') {
       const objectUrl = URL.createObjectURL(source)
       url = objectUrl
-      loading = false
       return () => URL.revokeObjectURL(objectUrl)
     }
     let cancelled = false
@@ -90,9 +76,6 @@
       .catch(() => {
         if (!cancelled) failed = true
       })
-      .finally(() => {
-        if (!cancelled) loading = false
-      })
     return () => {
       cancelled = true
     }
@@ -108,38 +91,16 @@
 >
   {#snippet title()}<span class="break-all">{entry.name}</span>{/snippet}
   <div class="flex h-[min(60dvh,32rem)] items-center justify-center overflow-hidden">
-    {#if loading}
-      <p class="text-sm text-subtext" role="status">{language.loading}…</p>
-    {:else if failed}
+    {#if failed}
       <EmptyState title={language.serverDrive.previewUnavailable} description="" layout="section" />
+    {:else if !url}
+      <p class="text-sm text-subtext" role="status">{language.loading}…</p>
     {:else if kind === 'image'}
-      <img
-        src={url}
-        alt={entry.name}
-        class="max-h-full max-w-full object-contain"
-        onerror={() => {
-          failed = true
-        }}
-      />
+      <img src={url} alt={entry.name} class="max-h-full max-w-full object-contain" onerror={previewFailed} />
     {:else if kind === 'video'}
-      <video
-        src={url}
-        controls
-        playsinline
-        class="max-h-full max-w-full"
-        onerror={() => {
-          failed = true
-        }}
-      ></video>
+      <video src={url} controls playsinline class="max-h-full max-w-full" onerror={previewFailed}></video>
     {:else if kind === 'audio'}
-      <audio
-        src={url}
-        controls
-        class="w-full"
-        onerror={() => {
-          failed = true
-        }}
-      ></audio>
+      <audio src={url} controls class="w-full" onerror={previewFailed}></audio>
     {/if}
   </div>
   {#snippet footer()}

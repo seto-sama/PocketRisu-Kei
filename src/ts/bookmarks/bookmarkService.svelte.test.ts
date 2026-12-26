@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Chat } from '../storage/chatTypes'
 
 const mocks = vi.hoisted(() => ({
   fetchBookmarkCatalog: vi.fn(),
@@ -20,6 +21,7 @@ const catalog = {
       chatId: 'room-1',
       messageId: 'message-1',
       name: 'Saved',
+      messageIndex: 0,
       preview: 'Body',
       sortOrder: 0,
       tagIds: [],
@@ -82,13 +84,13 @@ describe('server bookmark client', () => {
         },
       ],
     })
-    const source = {
+    const source: Chat = {
       id: 'room-1',
       name: 'Room',
       note: '',
       localLore: [],
       message: [{ chatId: 'message-1', role: 'char', data: 'Body' }],
-    } as any
+    }
     const result = await service.prepareBookmarkCompatibleChats('character-1', [source])
     expect(mocks.fetchBookmarkCompatibility).toHaveBeenCalledWith([{ characterId: 'character-1', chatId: 'room-1' }])
     expect(result.chats[0].bookmarks).toEqual(['message-1'])

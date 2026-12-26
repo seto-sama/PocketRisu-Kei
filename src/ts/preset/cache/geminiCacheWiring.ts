@@ -70,7 +70,6 @@ export function beginGeminiCacheTurn(args: {
 function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCacheTurn | null {
   const config = resolveGeminiCacheConfig(args.cache.promptCaching)
   if (!config) return null
-  // A native cachePoint is required to define the cached prefix.
   if (args.boundaryIndex === null) return null
   // Tool-enabled requests are not cacheable; also guard against custom bodies.
   if (args.body.tools !== undefined || args.body.toolConfig !== undefined) return null
@@ -88,7 +87,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     fetchImpl: args.fetchImpl,
   })
   const now = Date.now()
-  // Credential rotation must not reuse a cache created with another credential.
   const credentialFp = computeGeminiCredentialFp(args.credentialKey ?? '')
   const contents = Array.isArray(args.body.contents) ? (args.body.contents as unknown[]) : []
   const systemInstruction = args.body.systemInstruction
@@ -102,12 +100,10 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     contents,
   })
 
-  // Newer turns supersede pending writes from earlier turns for this cache key.
   const generation = bumpCacheKeyGeneration(key)
   let body = args.body
   let appliedCache = false
   if (pre.action === 'invalidate') {
-    // Only prefix mismatches count toward the session auto-disable guard.
     if (pre.countsTowardGuard) bumpGeminiCacheInvalidationCount(key)
     removeGeminiCacheEntry(key)
     trackCacheTask(client.remove(pre.staleCacheName))
@@ -198,7 +194,6 @@ async function runPostResponse(args: {
   if (post.disableSession) disableGeminiCacheSession(args.key)
   if (post.extendTtl && entry) {
     const result = await args.client.extend(entry.cacheName, args.config.ttlSec)
-    // Mirror the new expiry only if no newer turn superseded this update.
     if (result.ok && isCacheKeyGenerationCurrent(args.key, args.generation)) {
       setGeminiCacheEntry(args.key, { ...entry, expiresAt: now + args.config.ttlSec * 1000 })
     }
@@ -220,7 +215,6 @@ async function runPostResponse(args: {
       return
     }
     if (!result.ok || !result.name) {
-      // These create failures mean cachedContents is unusable for this project/key or model.
       if (result.status === 403) {
         disableGeminiCacheSession(args.key, 'cache creation returned 403 (project/key cannot use cachedContents)')
       } else if (result.unsupported) {

@@ -2,7 +2,8 @@
   import { formatBytes } from 'src/ts/util/bytes'
   import { onDestroy } from 'svelte'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
-  import { getCurrentLocale, language } from 'src/lang'
+  import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import {
     alertConfirm,
     alertConfirmMulti,
@@ -10,6 +11,7 @@
     alertWait,
     alertProgress,
     notifySuccess,
+    notifyWarning,
     notifyError,
   } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
@@ -101,7 +103,9 @@
           })
         }
       })
-      notifySuccess(language.serverBackupAssetsRestoreSuccess(result.assetsRestored, result.assetsUnavailable))
+      const { assetsRestored, assetsUnavailable, skippedHashMismatch } = result
+      const notify = skippedHashMismatch ? notifyWarning : notifySuccess
+      notify(language.serverBackupAssetsRestoreSuccess(assetsRestored, assetsUnavailable, skippedHashMismatch))
     } catch (error) {
       alertError(error instanceof Error ? error.message : 'Asset restore failed')
     }
@@ -168,7 +172,7 @@
         <div class="flex flex-col min-w-0 flex-1">
           <span class="truncate text-sm text-maintext">{backup.note || language.backupNoteEmpty}</span>
           <span class="flex flex-wrap items-center gap-x-1 text-xs text-subtext tabular-nums">
-            <span>{new Date(backup.createdAt).toLocaleString(getCurrentLocale())}</span>
+            <span>{formatTimestamp(backup.createdAt)}</span>
             <span aria-hidden="true">·</span>
             <span>{formatBytes(backup.size)}</span>
           </span>

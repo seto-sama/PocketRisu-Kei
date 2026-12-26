@@ -20,14 +20,11 @@ export class DeltaValidationError extends Error {
 
 class MissingTarget extends Error {}
 
-function isPlainObject(value) {
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+export function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false
   const prototype = Object.getPrototypeOf(value)
   return prototype === Object.prototype || prototype === null
-}
-
-function hasOwn(value, key) {
-  return Object.prototype.hasOwnProperty.call(value, key)
 }
 
 // Copy JSON containers while sharing immutable strings such as long chat messages.
@@ -50,7 +47,7 @@ export function valuesEqual(left, right) {
   const rightKeys = Object.keys(right)
   if (leftKeys.length !== rightKeys.length) return false
   for (const key of leftKeys) {
-    if (!hasOwn(right, key) || !valuesEqual(left[key], right[key])) return false
+    if (!Object.hasOwn(right, key) || !valuesEqual(left[key], right[key])) return false
   }
   return true
 }
@@ -60,7 +57,7 @@ export function identityFor(item, key) {
     if (typeof item === 'string') return item.length > 0 ? item : undefined
     key = 'id'
   }
-  if (!isPlainObject(item) || !hasOwn(item, key)) return undefined
+  if (!isPlainObject(item) || !Object.hasOwn(item, key)) return undefined
   const id = item[key]
   return typeof id === 'string' && id.length > 0 ? id : undefined
 }
@@ -132,11 +129,20 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
       if (path.length === 0 && context.ignoredRootKeys.has(key)) continue
       if (
         UNSAFE_PATH_KEYS.has(key) &&
-        (hasOwn(before, key) !== hasOwn(after, key) || (hasOwn(before, key) && !valuesEqual(before[key], after[key])))
+        (Object.hasOwn(before, key) !== Object.hasOwn(after, key) ||
+          (Object.hasOwn(before, key) && !valuesEqual(before[key], after[key])))
       ) {
         throw new DeltaValidationError(`unsafe path key: ${key}`)
       }
-      diffValue(hasOwn(before, key), before[key], hasOwn(after, key), after[key], pathWith(path, key), changes, context)
+      diffValue(
+        Object.hasOwn(before, key),
+        before[key],
+        Object.hasOwn(after, key),
+        after[key],
+        pathWith(path, key),
+        changes,
+        context,
+      )
     }
     return
   }
@@ -249,7 +255,7 @@ function resolveParent(root, path) {
   let value = root
   for (const part of path.slice(0, -1)) {
     if (typeof part === 'string') {
-      if (!isPlainObject(value) || !hasOwn(value, part)) throw new MissingTarget()
+      if (!isPlainObject(value) || !Object.hasOwn(value, part)) throw new MissingTarget()
       value = value[part]
     } else {
       if (!Array.isArray(value)) throw new MissingTarget()
@@ -282,7 +288,7 @@ function readTarget(root, path) {
   const target = path.at(-1)
   if (typeof target === 'string') {
     if (!isPlainObject(parent)) throw new MissingTarget()
-    return { exists: hasOwn(parent, target), value: parent[target] }
+    return { exists: Object.hasOwn(parent, target), value: parent[target] }
   }
   if (!Array.isArray(parent)) throw new MissingTarget()
   const index = findIdentityIndex(parent, target.key, target.value)

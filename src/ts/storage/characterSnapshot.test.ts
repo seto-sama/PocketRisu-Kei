@@ -6,7 +6,6 @@ vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, saveAsset: async () =
 vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))
-vi.mock('../gui/breakpoints', () => ({ lgViewport: { current: false } }))
 
 function snapshotFixture(data: {
   characters: { name: string; chats: object[] }[]

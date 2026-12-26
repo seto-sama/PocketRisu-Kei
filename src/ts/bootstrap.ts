@@ -22,15 +22,18 @@ import { updateColorScheme, updateTextThemeAndCSS } from './gui/colorscheme'
 import { applyEarlyLanguage, changeLanguage, language } from 'src/lang'
 import { startObserveDom } from './observer.svelte'
 import { updateGuisize } from './gui/guisize'
+import { loadRapidCBS } from './parser/cbsParser'
 import { updateLorebooks } from './process/lorebookUpgrade'
 import { initHotkey } from './hotkey'
 import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
 import { moduleUpdate } from './process/modules'
 import { startModuleSync } from './process/moduleSync.svelte'
+import { startPromptPresetSync } from './storage/chatPromptState.svelte'
 import { forageStorage, saveDb, setEntitySyncBaseline, requestImmediateSave, checkCharOrder } from './globalApi.svelte'
 import { convertStubsToPlaceholders, saveChatToServer } from './storage/chatStorage'
 import { markChatWorkingCopyDirty } from './storage/chatWorkingCopy'
 import { startSyncReceiver } from './syncReceiver.svelte'
+import { startNotifications } from './pushNotifications.svelte'
 import { purgeOrphanAssets } from './storage/orphanAssets'
 import { isPrivacyGuardActive } from './platform'
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte'
@@ -103,6 +106,7 @@ export async function loadData() {
         forageStorage.markBootstrapApplied(persisted.revision)
       }
       startModuleSync()
+      startPromptPresetSync()
       LoadingStatusState.text = 'Loading Plugins...'
       try {
         await loadPlugins()
@@ -124,7 +128,7 @@ export async function loadData() {
       updateGuisize()
       initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
-      if (db.botSettingAtStart) uiState.botMakerMode = true
+      if (!db.useLegacyCBS) await loadRapidCBS()
       try {
         const settings = await getBackupPolicy()
         let scheduledBackupRan = false
@@ -153,6 +157,9 @@ export async function loadData() {
         characterURLImport()
       })
       startSyncReceiver()
+      void startNotifications().catch(error => {
+        console.error('[Push] Failed to refresh this device:', error)
+      })
       if (isPrivacyGuardActive) {
         // Reloading drops the page session, and privacy guard asks for the password on every session.
         startIdleLock({
@@ -374,10 +381,7 @@ async function checkNewFormat(): Promise<string[]> {
   checkCharOrder()
   const validDraftKeys = new Set<string>()
   for (const char of db.characters) {
-    if (!char?.chaId) continue
-    for (const chat of char.chats ?? []) {
-      if (chat?.id) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
-    }
+    for (const chat of char.chats) validDraftKeys.add(chatDraftKey(char.chaId, chat.id))
   }
   void sweepOrphanDrafts(validDraftKeys)
   return chatless.map(character => character.chaId)

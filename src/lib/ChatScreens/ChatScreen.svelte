@@ -11,15 +11,7 @@
   import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR, getTextOutlineStyle } from 'src/ts/gui/textOutline'
   import { supportsCustomChatBackdrop } from 'src/ts/storage/database.svelte'
   provideChatBackground()
-  let openChatList = $state(false)
-  let openModuleList = $state(false)
   let localPortalTarget: HTMLDivElement | null = $state(null)
-  $effect(() => {
-    if (overlayState.moduleListOpen) {
-      openModuleList = true
-      overlayState.moduleListOpen = false
-    }
-  })
   const wallPaper = `background: url(${defaultWallpaper})`
   const textOutlineStyle = $derived(
     DBState.db.textBorder ? getTextOutlineStyle(DBState.db.textBorderColor ?? DEFAULT_TEXT_BORDER_COLOR) : '',
@@ -59,8 +51,6 @@
       <DefaultChatScreen
         portalTarget={localPortalTarget}
         customStyle={`${externalStyles}backdrop-filter: blur(4px);`}
-        bind:openChatList
-        bind:openModuleList
       />
     </div>
   </div>
@@ -69,17 +59,12 @@
     <SidebarArrow />
     <BackgroundDom />
     <div style={defaultLayoutBackground} class="h-full w-full" class:max-w-6xl={DBState.db.classicMaxWidth}>
-      <DefaultChatScreen
-        portalTarget={localPortalTarget}
-        customStyle={defaultLayoutStyle}
-        bind:openChatList
-        bind:openModuleList
-      />
+      <DefaultChatScreen portalTarget={localPortalTarget} customStyle={defaultLayoutStyle} />
     </div>
   </div>
 {/if}
-{#if openChatList}
-  <ChatList bind:open={openChatList} />
-{:else if openModuleList}
-  <ModuleChatMenu bind:open={openModuleList} />
+{#if overlayState.chatListOpen}
+  <ChatList bind:open={overlayState.chatListOpen} />
+{:else if overlayState.moduleListOpen}
+  <ModuleChatMenu bind:open={overlayState.moduleListOpen} />
 {/if}

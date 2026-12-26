@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BaseProviderDefinition } from './types'
 
-const { mockDb } = vi.hoisted(() => ({ mockDb: { db: {} as any } }))
+const { mockDb } = vi.hoisted(() => ({ mockDb: { db: { apiKeyPool: {} } } }))
 
 vi.mock('src/ts/storage/database.svelte', () => ({
   getDatabase: () => mockDb.db,
@@ -39,30 +40,14 @@ describe('apiKeyPool', () => {
   })
 
   it('filters new-key providers by model provider visibility with explicit exceptions', () => {
+    const provider = (id: string, displayName: string) =>
+      ({ id, displayName, providerGroupId: id, providerGroupDisplayName: displayName }) as BaseProviderDefinition
     const baseProviders = {
-      hosted: {
-        id: 'acme-hosted',
-        displayName: 'Acme Hosted',
-        providerGroupId: 'acme-hosted',
-        providerGroupDisplayName: 'Acme Hosted',
-      },
-      models: {
-        id: 'acme-models',
-        displayName: 'Acme Models',
-        providerGroupId: 'acme-models',
-        providerGroupDisplayName: 'Acme Models',
-      },
-      workers: {
-        id: 'cloudflare-workers-ai',
-        displayName: 'Cloudflare Workers AI',
-        providerGroupId: 'cloudflare-workers-ai',
-      },
-      gateway: {
-        id: 'cloudflare-ai-gateway',
-        displayName: 'Cloudflare AI Gateway',
-        providerGroupId: 'cloudflare-ai-gateway',
-      },
-    } as any
+      hosted: provider('acme-hosted', 'Acme Hosted'),
+      models: provider('acme-models', 'Acme Models'),
+      workers: provider('cloudflare-workers-ai', 'Cloudflare Workers AI'),
+      gateway: provider('cloudflare-ai-gateway', 'Cloudflare AI Gateway'),
+    }
     const options = listApiKeyProviderOptions(baseProviders, new Set(['acme-hosted', 'cloudflare-workers-ai']))
     expect(options.map(option => option.id)).toEqual(
       expect.arrayContaining(['acme-models', 'cloudflare', 'voyage', 'novelai']),

@@ -2,26 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   return {
-    dbRef: { db: {} as any },
+    dbRef: { db: {} as Record<string, unknown> },
     selIdState: { selId: -1 },
   }
 })
 
-vi.mock(
-  import('./stores.svelte'),
-  () =>
-    ({
-      DBState: mocks.dbRef,
-      selIdState: mocks.selIdState,
-    }) as any,
-)
-vi.mock(
-  import('./storage/database.svelte'),
-  () =>
-    ({
-      getDatabase: () => mocks.dbRef.db,
-    }) as any,
-)
+vi.mock('./stores.svelte', () => ({ DBState: mocks.dbRef, selIdState: mocks.selIdState }))
+vi.mock('./storage/database.svelte', () => ({ getDatabase: () => mocks.dbRef.db }))
 
 import { getPersonaPrompt, getUserName, getUserIcon } from './util'
 
@@ -54,7 +41,7 @@ describe('getPersonaPrompt', () => {
     expect(values()).toEqual(['Bound', 'bound.png', 'bound prompt'])
     mocks.dbRef.db.showPersonaInSidebar = false
     expect(values()).toEqual(['Global', 'global.png', 'global prompt'])
-    expect(mocks.dbRef.db.characters[0].chats[0].bindedPersona).toBe('p1')
+    expect(mocks.dbRef.db).toMatchObject({ characters: [{ chats: [{ bindedPersona: 'p1' }] }] })
     mocks.dbRef.db.showPersonaInSidebar = true
     expect(values()).toEqual(['Bound', 'bound.png', 'bound prompt'])
   })

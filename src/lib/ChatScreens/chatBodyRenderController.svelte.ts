@@ -6,7 +6,7 @@ import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parse
 import { composeBilingualHtml } from '../../ts/translator/bilingual'
 import { getLLMCache, subscribeLLMTranslationCache } from '../../ts/translator/translationCache'
 import { createTranslationProgress } from '../../ts/translator/translationProgress'
-import { translateHTML } from '../../ts/translator/translator'
+import { applyEdittransRegex, translateHTML } from '../../ts/translator/translator'
 import {
   hasTranslationPlaceholders,
   maskUntranslatable,
@@ -225,7 +225,10 @@ export function createChatBodyRenderController(
     const previews =
       llm && options.onPreview
         ? createLatestTaskQueue(async (text: string) => {
-            const preview = restore(stripIncompleteTranslationPlaceholder(text), 'preview')
+            const preview = restore(
+              applyEdittransRegex(stripIncompleteTranslationPlaceholder(text), options.charArg),
+              'preview',
+            )
             if (!preview.trim()) return
             const html = await format(preview)
             if (!finished && !disposed && html.trim()) options.onPreview?.(html)

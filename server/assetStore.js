@@ -13,7 +13,8 @@ import {
 } from '../shared/cacheStorage.mjs'
 import { createHiddenInlayFilter } from './privacyGuardFilter.js'
 import { codes, createApiError } from './utils/apiErrors.js'
-import { decodeInlayAsset } from '../src/ts/storage/inlayTransport.ts'
+import { decodeBinaryMessage } from '../src/ts/network/binaryMessage.ts'
+import { parseInlayMetadata } from '../src/ts/storage/inlayTransport.ts'
 
 function decodeAssetKey(hexKey) {
   if (typeof hexKey !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(hexKey)) {
@@ -41,7 +42,6 @@ function createAssetStore({
   inlayService,
   queueStorageOperation,
   appDataStore,
-  ensureCanonicalStorage,
   isPrivacyGuardActive,
 }) {
   function target(key) {
@@ -99,7 +99,19 @@ function createAssetStore({
     }
     let value = bytes
     try {
-      if (prefix === 'inlay/') value = decodeInlayAsset(bytes)
+      if (prefix === 'inlay/') {
+        const { metadata, bytes: media } = decodeBinaryMessage(bytes)
+        if (metadata.settings) {
+          const settings = inlayService.normalizeInlayImageSettings(metadata.settings)
+          const { buffer, ext, width, height } = await inlayService.encodeInlayImageBuffer(media, settings)
+          value = {
+            bytes: buffer,
+            metadata: { name: metadata.name, meta: metadata.meta, type: 'image', ext, width, height },
+          }
+        } else {
+          value = { bytes: media, metadata: parseInlayMetadata(metadata) }
+        }
+      }
       if (prefix === 'inlay_info/') {
         value = JSON.parse(bytes.toString('utf8'))
         if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid inlay metadata')
@@ -196,7 +208,6 @@ function createAssetStore({
     if (prefix === 'inlay/') {
       let ids = [...new Set((await inlayService.listInlayFiles()).map(entry => entry.id))]
       if (isPrivacyGuardActive()) {
-        await ensureCanonicalStorage()
         if (appDataStore.getState().initialized) {
           const isHidden = createHiddenInlayFilter(appDataStore.exportFolderProjection())
           const visible = []

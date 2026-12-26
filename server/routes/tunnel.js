@@ -9,7 +9,7 @@ import { logger } from '../logs/logs.js'
 
 const execFileAsync = promisify(execFile)
 
-function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
+function installTunnelRoutes(app, { authenticated, tunnelState, stopTunnel }) {
   const TUNNEL_DISABLED = process.env.RISU_TUNNEL_DISABLED === 'true'
   const CLOUDFLARED_ASSETS = {
     'darwin-arm64': {
@@ -79,8 +79,7 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
     console.log('[Tunnel] cloudflared downloaded successfully.')
     return dest
   }
-  app.get('/api/tunnel/status', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/tunnel/status', authenticated, async (req, res) => {
     res.json({
       disabled: TUNNEL_DISABLED,
       status: tunnelState.tunnelStatus,
@@ -89,8 +88,7 @@ function installTunnelRoutes(app, { checkAuth, tunnelState, stopTunnel }) {
       platform: process.platform,
     })
   })
-  app.put('/api/tunnel/status', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.put('/api/tunnel/status', authenticated, async (req, res) => {
     const active = req.body?.active
     if (typeof active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' })
     if (!active) {

@@ -4,16 +4,18 @@
   import OverlayLayerRoot from '../overlay/OverlayLayerRoot.svelte'
   let {
     ref = $bindable(null),
+    dimmed = false,
     sideOffset = 4,
     align = 'start',
     class: className,
     style: styleProp,
     ...restProps
-  }: DropdownMenu.ContentProps = $props()
+  }: DropdownMenu.ContentProps & { dimmed?: boolean } = $props()
 </script>
 
 <DropdownMenu.Portal>
   <OverlayLayerRoot interactive>
+    {#if dimmed}<div class="risu-modal-backdrop pointer-events-none"></div>{/if}
     <DropdownMenu.Content
       bind:ref
       data-slot="dropdown-menu-content"

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { Chat, Database } from '../storage/database.svelte'
 import { applyDelta, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
 
 const state = vi.hoisted(() => ({
-  database: { characters: [] } as any,
+  database: { characters: [] } as object,
   fetchChatState: vi.fn(),
   getEntityBootstrap: vi.fn(),
   syncedDatabase: vi.fn(),
@@ -24,15 +25,14 @@ import {
   pruneChatServerStates,
   recordChatServerState,
 } from '../storage/chatWorkingCopy'
-const chat = () =>
-  ({
-    id: 'room',
-    name: 'Room',
-    note: '',
-    localLore: [],
-    message: [{ chatId: 'message', role: 'user', data: 'original' }],
-  }) as any
-const database = (body: any) => ({ characters: [{ chaId: 'character', chats: [body] }] }) as any
+const chat = (): Chat => ({
+  id: 'room',
+  name: 'Room',
+  note: '',
+  localLore: [],
+  message: [{ chatId: 'message', role: 'user', data: 'original' }],
+})
+const database = (body: Chat) => ({ characters: [{ chaId: 'character', chats: [body] }] }) as Database
 
 beforeEach(() => {
   discardAllChatWorkingCopies()
@@ -144,7 +144,7 @@ it.each([true, false])('only fetches changed chat bodies already in use (placeho
   state.database = database(placeholder ? { ...chat(), _placeholder: true, message: [] } : chat())
   state.getEntityBootstrap.mockResolvedValueOnce({
     initialized: true,
-    entries: [{ target: { kind: 'character', id: 'character' }, value: database(stub).characters[0] }],
+    entries: [{ target: { kind: 'character', id: 'character' }, value: { chaId: 'character', chats: [stub] } }],
   })
   state.fetchChatState.mockResolvedValueOnce({ chat: { ...chat(), note: 'updated' } })
   await reconcileServerDatabase(new Set(['character\u0000room']), false, new Set(), { entities: [] })

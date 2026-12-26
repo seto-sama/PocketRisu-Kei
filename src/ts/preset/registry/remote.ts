@@ -1,6 +1,7 @@
 import { fetchNative } from 'src/ts/globalApi.svelte'
 import { readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 import { DBState } from 'src/ts/stores.svelte'
+import { hashText } from 'src/ts/hash'
 import type { ModelPreset, RegistryCache } from '../types'
 import { getProfileUpdateStatus, type ProfileUpdateStatus } from '../customProfiles'
 import { getOfficialRegistryId, loadSpecialRegistry } from './loader'
@@ -53,7 +54,7 @@ let runtimeHash: string | undefined
 let hydratePromise: Promise<void> | undefined
 let syncToken = 0
 
-export function isRefetchGuarded(lastFetched: number | undefined, now = Date.now()): boolean {
+function isRefetchGuarded(lastFetched: number | undefined, now = Date.now()): boolean {
   return lastFetched !== undefined && lastFetched > 0 && now - lastFetched < REFRESH_INTERVAL_MS
 }
 
@@ -191,6 +192,7 @@ export async function syncRemoteRegistry(
     }
     if (token !== syncToken) return { ok: true, changed: false, downloaded: false }
     const fetchedAt = dependencies.now()
+    // This hash gates UI refreshes; catalog validation is the trust boundary.
     const contentHash = hashText(raw)
     const changed = runtimeHash !== contentHash
     adoptCatalog(catalog, fetchedAt, contentHash, dependencies)
@@ -216,7 +218,7 @@ export async function syncRemoteRegistry(
 }
 
 export function getOfficialRegistry(): RegistryCache {
-  // Track Svelte revisions without persisting the multi-megabyte catalog in DBState.
+  // Reading the revision marker makes callers react to catalog changes.
   void DBState.db.modelProfileRegistryLastFetched
   return mergeWithSpecial(runtimeRegistry)
 }
@@ -240,17 +242,6 @@ export function getPresetUpdateStatus(preset: ModelPreset): ProfileUpdateStatus 
   return getProfileUpdateStatus(current, source.profileUpdatedAt)
 }
 
-function hashText(value: string): string {
-  // This hash gates UI refreshes; catalog validation is the trust boundary.
-  let hash = 0x811c9dc5
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return `${value.length.toString(36)}-${(hash >>> 0).toString(36)}`
-}
-
-/** Test-only reset; harmless in production and avoids exporting mutable state. */
 export function resetModelsDevRuntimeForTests(): void {
   runtimeRegistry = undefined
   runtimeCatalog = undefined

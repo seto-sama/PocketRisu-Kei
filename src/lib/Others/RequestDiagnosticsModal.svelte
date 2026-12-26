@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import {
@@ -12,14 +13,17 @@
     ScrollTextIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import RequestLogDetail from 'src/lib/UI/RequestLogDetail.svelte'
   import SettingTabs from '../UI/components/SettingTabs.svelte'
   import Alert from '../UI/components/Alert.svelte'
   import Badge from '../UI/components/Badge.svelte'
   import Button from '../UI/components/Button.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
+  import SegmentedBar from '../UI/components/SegmentedBar.svelte'
+  import Tooltip from '../UI/components/Tooltip.svelte'
   import { requestDiagnosticsTabs, type AlertGenerationInfo, type RequestDiagnosticsTab } from 'src/ts/alert.svelte'
-  import { aiLawApplies, getFetchData } from 'src/ts/globalApi.svelte'
+  import { aiLawApplies, forageStorage, getFetchData } from 'src/ts/globalApi.svelte'
   import { resolveRequestDiagnosticContext } from 'src/ts/requestDiagnostics'
   import { DBState, selIdState } from 'src/ts/stores.svelte'
   import type { FetchLog } from 'src/ts/requestLogStore'
@@ -53,40 +57,61 @@
   const inputTokens = $derived(Math.max(0, generationInfo.inputTokens ?? 0))
   const maxContext = $derived(Math.max(0, generationInfo.maxContext ?? 0))
   const remainingTokens = $derived(Math.max(0, maxContext - inputTokens))
-  const inputPercent = $derived(maxContext > 0 ? Math.min(100, (inputTokens / maxContext) * 100) : 0)
-  const timingStages = $derived([
-    generationInfo.stageTiming?.stage1 ?? 0,
-    generationInfo.stageTiming?.stage2 ?? 0,
-    generationInfo.stageTiming?.stage3 ?? 0,
-    generationInfo.stageTiming?.stage4 ?? 0,
-  ])
-  const totalTiming = $derived(timingStages.reduce((sum, value) => sum + value, 0))
+  const contextSize = $derived(
+    `${generationInfo.inputTokens?.toLocaleString() ?? '?'}/${generationInfo.maxContext?.toLocaleString() ?? '?'}`,
+  )
+  const inputSegments = $derived.by(() => {
+    const parts = generationInfo.tokenBreakdown
+    if (!parts) return [{ label: language.inputTokens, color: 'bg-primary', size: inputTokens }]
+    return [
+      { label: language.requestDiagnostics.prompt, color: 'bg-palette-6', size: parts.prompt ?? 0 },
+      { label: language.persona, color: 'bg-palette-7', size: parts.persona ?? 0 },
+      { label: language.formating.description, color: 'bg-palette-1', size: parts.description ?? 0 },
+      { label: language.formating.lorebook, color: 'bg-palette-2', size: parts.lorebook ?? 0 },
+      { label: language.formating.memory, color: 'bg-palette-4', size: parts.memory ?? 0 },
+      { label: language.Chat, color: 'bg-palette-5', size: parts.chat ?? 0 },
+      {
+        label: language.others,
+        color: 'bg-palette-8',
+        size: (parts.other ?? 0) + (parts.authorNote ?? 0) + (parts.postEverything ?? 0),
+      },
+    ].filter(segment => segment.size > 0)
+  })
   const timingDetails = $derived([
-    {
-      label: language.requestDiagnostics.promptPreparation,
-      duration: timingStages[0],
-    },
-    {
-      label: language.requestDiagnostics.memoryProcessing,
-      duration: timingStages[1],
-    },
-    {
-      label: language.requestDiagnostics.responseGeneration,
-      duration: timingStages[2],
-    },
-    {
-      label: language.requestDiagnostics.finalization,
-      duration: timingStages[3],
-    },
+    { label: language.requestDiagnostics.promptPreparation, duration: generationInfo.stageTiming?.stage1 ?? 0 },
+    { label: language.requestDiagnostics.memoryProcessing, duration: generationInfo.stageTiming?.stage2 ?? 0 },
+    { label: language.requestDiagnostics.responseGeneration, duration: generationInfo.stageTiming?.stage3 ?? 0 },
+    { label: language.requestDiagnostics.finalization, duration: generationInfo.stageTiming?.stage4 ?? 0 },
   ])
+  const totalTiming = $derived(timingDetails.reduce((sum, stage) => sum + stage.duration, 0))
 
   function formatBytes(value: string | undefined): string {
     const bytes = new TextEncoder().encode(value ?? '').byteLength
     return `${bytes.toLocaleString()} Byte`
   }
 
+  function formatShortTokens(tokens: number): string {
+    if (tokens < 10_000) return tokens.toLocaleString()
+    return `${(tokens / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`
+  }
+
+  function formatTokens(tokens: number): string {
+    const share = maxContext > 0 ? ` (${((tokens / maxContext) * 100).toFixed(1)}%)` : ''
+    return `${tokens.toLocaleString()} ${language.tokens}${share}`
+  }
+
   function formatDuration(milliseconds: number): string {
-    return `${(milliseconds / 1000).toFixed(1)}s`
+    const seconds = milliseconds / 1000
+    // 9.95 rounds to 10.0.
+    return `${seconds.toFixed(seconds < 9.95 ? 1 : 0)}s`
+  }
+
+  async function loadOutputUsage(key: string) {
+    const response = await fetch(`/api/logs/usage/output/${encodeURIComponent(key)}`, {
+      headers: { 'risu-auth': await forageStorage.createAuth() },
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return (await response.json()).content as { completionTokens: number | null; reasoningTokens: number | null }
   }
 
   async function loadRequestLog(force = false) {
@@ -135,6 +160,40 @@
   })
 </script>
 
+{#snippet metadataRow(label: string, value: string | Snippet)}
+  <div class="flex items-start justify-between gap-4 px-3 py-1.5 text-sm">
+    <dt class="shrink-0 text-subtext">{label}</dt>
+    <dd class="m-0 min-w-0 break-all text-right font-mono text-maintext">
+      {#if typeof value === 'string'}{value}{:else}{@render value()}{/if}
+    </dd>
+  </div>
+{/snippet}
+
+{#snippet outputTokens()}
+  {#if open && requestKey}
+    {#await loadOutputUsage(requestKey)}…{:then usage}
+      {usage.completionTokens?.toLocaleString() ?? '—'}
+      {#if usage.reasoningTokens}
+        <span class="text-subtext">({language.usageReasoningTokens} {usage.reasoningTokens.toLocaleString()})</span>
+      {/if}
+    {:catch}—{/await}
+  {:else}—{/if}
+{/snippet}
+
+{#snippet contentTokens()}
+  {#if message}
+    {#await tokenize(message.data)}…{:then count}{count.toLocaleString()}{:catch}—{/await}
+  {:else}—{/if}
+{/snippet}
+
+{#snippet legendItem(label: string, swatch: string, tokens: number)}
+  <span class="inline-flex items-center gap-1">
+    <span class="size-2 shrink-0 rounded-sm {swatch}"></span>
+    <span>{label}</span>
+    <span class="text-maintext">{formatShortTokens(tokens)}</span>
+  </span>
+{/snippet}
+
 <Dialog bind:open size="xl" contentClass="overflow-hidden" bodyClass="flex min-h-0 flex-col" {onOpenChange}>
   {#snippet title()}
     {language.requestDiagnostics.title}
@@ -151,20 +210,16 @@
             {language.requestDiagnostics.metadata}
           </h2>
           <dl class="m-0 overflow-hidden rounded-md border border-darkborderc bg-lightbg/30 py-0.5">
-            {#each [[language.requestDiagnostics.messageIndex, String(info?.idx ?? '—')], [language.requestDiagnostics.model, generationInfo.model ?? '—'], [language.requestDiagnostics.requestId, requestKey || '—'], [language.requestDiagnostics.size, formatBytes(message?.data)], [language.requestDiagnostics.createdAt, diagnosticContext.time ? new Date(diagnosticContext.time).toLocaleString() : '—']] as item}
-              <div class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm">
-                <dt class="text-left text-subtext">{item[0]}</dt>
-                <dd class="m-0 break-all text-right font-mono text-maintext">{item[1]}</dd>
-              </div>
-            {/each}
-            <div class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm">
-              <dt class="text-left text-subtext">{language.requestDiagnostics.contentTokens}</dt>
-              <dd class="m-0 text-right font-mono text-maintext">
-                {#if message}
-                  {#await tokenize(message.data)}…{:then count}{count.toLocaleString()}{:catch}—{/await}
-                {:else}—{/if}
-              </dd>
-            </div>
+            {@render metadataRow(language.requestDiagnostics.messageIndex, String(info?.idx ?? '—'))}
+            {@render metadataRow(language.requestDiagnostics.requestId, requestKey || '—')}
+            {@render metadataRow(
+              language.requestDiagnostics.createdAt,
+              diagnosticContext.time ? formatTimestamp(diagnosticContext.time) : '—',
+            )}
+            {@render metadataRow(language.requestDiagnostics.model, generationInfo.model ?? '—')}
+            {@render metadataRow(language.usageOutputTokens, outputTokens)}
+            {@render metadataRow(language.requestDiagnostics.contentTokens, contentTokens)}
+            {@render metadataRow(language.requestDiagnostics.size, formatBytes(message?.data))}
           </dl>
         </section>
 
@@ -174,35 +229,28 @@
               <GaugeIcon size={16} />
               {language.requestDiagnostics.contextUsage}
             </h2>
-            <span class="text-xs tabular-nums text-subtext">
-              {language.requestDiagnostics.responseLimit}: {generationInfo.outputTokens?.toLocaleString() ?? '?'}
+            <span class="inline-flex shrink-0 gap-1 text-xs tabular-nums text-subtext">
+              <span class="hidden sm:inline">{language.requestDiagnostics.contextSize}</span>
+              <span>{contextSize}</span>
             </span>
           </div>
-          <div
-            class="flex h-3 overflow-hidden rounded-full bg-selected/40"
-            aria-label={language.requestDiagnostics.contextUsage}
-          >
-            <span class="bg-primary" style:width={`${inputPercent}%`}></span>
-          </div>
-          <div class="mt-4 grid gap-2 sm:grid-cols-3">
-            <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
-              <div class="text-xs text-subtext">{language.maxContextSize}</div>
-              <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
-                {generationInfo.maxContext?.toLocaleString() ?? '?'}
-              </div>
-            </div>
-            <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
-              <div class="text-xs text-subtext">{language.inputTokens}</div>
-              <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
-                {generationInfo.inputTokens?.toLocaleString() ?? '?'}
-              </div>
-            </div>
-            <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
-              <div class="text-xs text-subtext">{language.requestDiagnostics.availableContext}</div>
-              <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
-                {maxContext ? remainingTokens.toLocaleString() : '?'}
-              </div>
-            </div>
+          <SegmentedBar
+            segments={inputSegments}
+            total={Math.max(1, maxContext, inputTokens)}
+            format={formatTokens}
+            ariaLabel={language.requestDiagnostics.contextUsage}
+          />
+          <div class="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-subtext">
+            {#each inputSegments as segment (segment.color)}
+              {@render legendItem(segment.label, segment.color, segment.size)}
+            {/each}
+            {#if maxContext}
+              {@render legendItem(
+                language.requestDiagnostics.availableContext,
+                'border border-darkborderc bg-lightbg',
+                remainingTokens,
+              )}
+            {/if}
           </div>
         </section>
 
@@ -219,9 +267,9 @@
               </h2>
               <span class="text-xs tabular-nums text-subtext">{formatDuration(totalTiming)}</span>
             </div>
-            <div class="grid gap-2 sm:grid-cols-4">
+            <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
               {#each timingDetails as stage}
-                <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3 text-center">
+                <div class="rounded-md border border-darkborderc bg-lightbg/30 px-1 py-2 text-center sm:p-3">
                   <div class="text-xs text-subtext">{stage.label}</div>
                   <div class="mt-1 font-mono text-maintext">{formatDuration(stage.duration)}</div>
                 </div>
@@ -269,10 +317,10 @@
         </div>
       {:else}
         <div class="flex flex-col gap-4">
-          <section class="rounded-md border border-darkborderc bg-lightbg/30 p-4">
-            <div class="text-xs text-subtext">{language.requestDiagnostics.presetName}</div>
-            <div class="mt-1 font-medium text-maintext">{promptInfo.promptName ?? '—'}</div>
-          </section>
+          <h2 class="m-0 flex items-start gap-2 text-sm font-semibold text-maintext">
+            <FileTextIcon size={16} class="mt-0.5 shrink-0" />
+            <span class="min-w-0 wrap-anywhere">{promptInfo.promptName || '—'}</span>
+          </h2>
 
           <section>
             <h2 class="mb-2 mt-0 flex items-center gap-2 text-sm font-semibold text-maintext">
@@ -285,10 +333,20 @@
             {:else}
               <div class="flex flex-wrap gap-2 rounded-md border border-darkborderc bg-lightbg/30 p-3">
                 {#each promptInfo.promptToggles ?? [] as toggle}
-                  <Badge variant="secondary" size="md" className="gap-3">
-                    <span class="font-medium text-maintext">{toggle.key}</span>
-                    <span>{toggle.value}</span>
-                  </Badge>
+                  <Tooltip overflowOnly>
+                    {#snippet trigger(props)}
+                      <Badge
+                        {...props}
+                        variant="secondary"
+                        size="md"
+                        className="inline-block max-w-full truncate sm:max-w-[calc(50%-0.25rem)]"
+                      >
+                        <span class="mr-3 text-maintext">{toggle.key}</span><span>{toggle.value}</span>
+                      </Badge>
+                    {/snippet}
+                    <div class="font-medium">{toggle.key}</div>
+                    <div class="whitespace-pre-wrap text-subtext">{toggle.value}</div>
+                  </Tooltip>
                 {/each}
               </div>
             {/if}

@@ -28,8 +28,14 @@
 
 <style>
   :global(.action-bar-footer) {
-    bottom: calc(var(--list-action-bar-footer-offset, 0px) + env(safe-area-inset-bottom));
+    --action-bar-footer-bottom: calc(var(--list-action-bar-footer-offset, 0px) + env(safe-area-inset-bottom));
+    bottom: var(--action-bar-footer-bottom);
     z-index: var(--risu-z-sticky);
     background: var(--risu-surface-background, transparent);
+  }
+
+  /* When nothing follows the bar, let it rest on the scroll root's bottom padding instead of above it. */
+  :global(.action-bar-footer:last-child:not(.risu-list-action-scroll-root :not(:last-child) *)) {
+    margin-bottom: var(--action-bar-footer-bottom);
   }
 </style>

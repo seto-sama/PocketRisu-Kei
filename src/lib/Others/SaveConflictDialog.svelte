@@ -186,7 +186,7 @@
 
 {#snippet renderLine(tokens: DiffToken[])}
   <div class={`min-h-5 whitespace-pre-wrap break-words rounded-sm border-l-4 pl-2 ${lineClass(tokens)}`}>
-    {#each tokens as token}<span class={tokenClass(token)}>
+    {#each tokens as token (token)}<span class={tokenClass(token)}>
         {token.value}
       </span>{/each}{#if tokens.length === 0 || tokens.every(token => token.value === '')}<span aria-hidden="true">
         &nbsp;
@@ -217,7 +217,7 @@
             : (activeDialog?.localLabel ?? language.saveConflict.local),
         )}
         {const selectedCount = $derived(choices.filter((_, index) => sideSelected(index, side)).length)}
-        <div class="flex min-w-0 items-center rounded-xl border border-darkborderc bg-lightbg px-3 py-2">
+        <div class="flex min-w-0 items-center rounded-md border border-darkborderc bg-lightbg px-3 py-2">
           <Checkbox
             name={label}
             check={choices.length > 0 && selectedCount === choices.length}
@@ -256,11 +256,11 @@
           {#each visibleDiffs[index] ?? [] as block (block.scope)}
             <div class="relative">
               <div class="pointer-events-none absolute inset-0 grid grid-cols-2 gap-x-3" aria-hidden="true">
-                <div class="rounded-xl border border-darkborderc bg-lightbg"></div>
-                <div class="rounded-xl border border-darkborderc bg-lightbg"></div>
+                <div class="rounded-md border border-darkborderc bg-lightbg"></div>
+                <div class="rounded-md border border-darkborderc bg-lightbg"></div>
               </div>
               <div class="relative grid grid-cols-2 gap-x-3 p-px pb-3">
-                {#each [block.server, block.local] as preview, sideIndex}
+                {#each [block.server, block.local] as preview, sideIndex (sideIndex)}
                   <div class="min-w-0 p-3">
                     <h4 class="mb-2 text-xs text-subtext">
                       {sideIndex === 0

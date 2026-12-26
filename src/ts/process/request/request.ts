@@ -21,6 +21,8 @@ import { encodeWithTokenizer } from '../../tokenizer'
 import { createEntityId } from 'src/ts/id'
 import type { OpenAIChat } from '../index.svelte'
 import { setInlayAsset } from '../files/inlays'
+import { getChatDatabase } from '../../storage/chatPromptState.svelte'
+import { chatCbsParser } from '../../parser/cbsParser'
 import { getTools, callTool, encodeToolCall, decodeToolCall } from '../mcp/mcp'
 import type { MCPTool, RPCToolCallContent } from '../mcp/mcplib'
 import { getGeneralJSONSchema, resolveRequestedJSONSchema } from '../templates/jsonSchema'
@@ -33,19 +35,19 @@ import {
   removeEmptyChatMessages,
   type ModelModeExtended,
 } from './shared'
-import {
-  ModelPresetAdapterError,
-  isTransientOverloadMessage,
-  runToolLoop,
-  type AdapterCacheContext,
-  type AdapterChatMessage,
-  type AdapterChatOptions,
-  type AdapterCredential,
-  type AdapterGeneratedMedia,
-  type AdapterToolCall,
-  type AdapterToolDef,
-  type ModelPresetAdapterDefinition,
-} from 'src/ts/preset/adapter'
+import { ModelPresetAdapterError, isTransientOverloadMessage } from 'src/ts/preset/adapter/error'
+import { runToolLoop } from 'src/ts/preset/adapter/toolLoop'
+import type {
+  AdapterCacheContext,
+  AdapterChatMessage,
+  AdapterChatOptions,
+  AdapterCredential,
+  AdapterGeneratedMedia,
+  AdapterImagePart,
+  AdapterToolCall,
+  AdapterToolDef,
+} from 'src/ts/preset/adapter/types'
+import type { ModelPresetAdapterDefinition } from 'src/ts/preset/adapter/registry'
 import type { ModelPreset } from 'src/ts/preset/types'
 import {
   compileModelPreset,
@@ -53,6 +55,7 @@ import {
   type CompiledPluginModelPreset,
 } from 'src/ts/preset/runtime/compilePreset'
 import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from './presetStreamPump'
+import { isDeepSeek } from 'src/ts/preset/adapter/customPreset'
 import { openAiChatResponseDecoder } from 'src/ts/preset/adapter/openaiCompatible'
 import {
   formatAdapterReasoning,
@@ -63,7 +66,7 @@ import { buildEchoRequest } from 'src/ts/preset/runtime/echo'
 import { cancelOnOutputRepetition, normalizeOutputRepetitionLimit } from './repetitionDetector'
 import { requestRetryDelayMs } from './retryPolicy'
 import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from './modelPresetBinding'
-import { expandAdapterMessages, getPromptResponseId, toAdapterMessage, toolResponseText } from './modelPresetMessages'
+import { expandAdapterMessages, getPromptResponseId, toolResponseText } from './modelPresetMessages'
 import { pluginArgumentValues, pluginProviderName } from 'src/ts/preset/pluginModels'
 import { createLLMTransportFetch } from 'src/ts/network/llmTransport'
 import {
@@ -122,12 +125,13 @@ export interface requestDataArgument {
   frequencyPenalty?: number
   useStreaming?: boolean
   chatId?: string
-  noMultiGen?: boolean
   schema?: string
   extractJson?: string
   previewBody?: boolean
   escape?: boolean
   tools?: MCPTool[]
+  localToolHandler?: (name: string, args: unknown) => Promise<string | { text: string; images: AdapterImagePart[] }>
+  onToolStep?: (text: string) => void
   rememberToolUsage?: boolean
   forceStreaming?: boolean
   revenantAdapterKind?: string
@@ -162,7 +166,6 @@ export interface RequestDataArgumentExtended extends requestDataArgument {
   abortSignal?: AbortSignal
   mode?: ModelModeExtended
   revenantRequestId?: string
-  /** Keep one workflow execution id across provider rounds. */
   revenantStepExecutionId?: string
 }
 export type requestDataResponse =
@@ -177,7 +180,6 @@ export type requestDataResponse =
       model?: string
     }
   | { type: 'streaming'; result: ReadableStream<StreamResponseChunk>; model?: string }
-  | { type: 'multiline'; result: ['user' | 'char', string][]; model?: string }
 
 export interface StreamResponseChunk {
   [key: string]: string
@@ -208,7 +210,7 @@ export async function requestChatData(
   const db = getDatabase()
   const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
   abortSignal = request.signal
-  const tools = arg.tools ?? (await getTools())
+  const tools = arg.tools ?? (await getTools(arg.currentChar, arg.currentChat))
   if (arg.escape) {
     arg.useStreaming = false
     console.warn('Escape is enabled, disabling streaming')
@@ -256,7 +258,6 @@ export async function requestChatData(
     }
 
     // Never retry after tools run; they may have side effects.
-    // Keep their result even if a post-replacer throws.
     if (da.type === 'success' && da.toolExecuted) {
       if (arg.escape) da.result = risuEscape(da.result)
       for (const replacer of pluginRuntime.replacerafterRequest) {
@@ -371,11 +372,9 @@ async function executeModelPresetRequest(
       }),
     }
   }
-  if (completesMainResult && (response.type === 'success' || response.type === 'multiline')) {
+  if (completesMainResult && response.type === 'success') {
     try {
-      await completeMainResult(
-        response.type === 'multiline' ? response.result.map(message => message[1]).join('\n') : response.result,
-      )
+      await completeMainResult(response.result)
     } catch (error) {
       // Replaying the provider could execute completed tools twice.
       return {
@@ -465,8 +464,9 @@ async function requestPluginPreset(
       model: preset.name,
     }
   }
+  const db = getChatDatabase(arg.currentChat)
   try {
-    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, getDatabase())
+    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, db)
   } catch (err) {
     return {
       type: 'fail',
@@ -477,11 +477,10 @@ async function requestPluginPreset(
   const values = pluginArgumentValues(preset.profileSnapshot, preset.userValues ?? {})
   arg.abortSignal = abortSignal ?? new AbortController().signal
   arg.mode = mode
-  arg.maxTokens ??=
-    compiled.generation.maxOutputTokens ?? getDatabase().modelPresetDefaultMaxResponse ?? getDatabase().maxResponse
+  arg.maxTokens ??= compiled.generation.maxOutputTokens ?? db.modelPresetDefaultMaxResponse ?? db.maxResponse
   const exposeStreaming = resolvePresetStreaming(preset, arg, compiled.features.streaming)
   const genId = ensureRequestGenerationId(arg)
-  const reportStatus = !arg.previewBody && getDatabase().showRequestStatus !== false
+  const reportStatus = !arg.previewBody && db.showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
   if (reportStatus) {
     safeStatus(() =>
@@ -616,6 +615,7 @@ async function requestPluginPresetProvider(
         type: 'fail',
         result:
           response.content instanceof ReadableStream ? await new Response(response.content).text() : response.content,
+        noRetry: response.noRetry === true,
         model: modelId,
       }
     }
@@ -698,7 +698,6 @@ setStatusTokenCounter(async text => {
   return encoded.length
 })
 
-// Status subscribers must not interrupt generation.
 function safeStatus(fn: () => void): void {
   try {
     fn()
@@ -768,11 +767,12 @@ async function requestModelPreset(
   abortSignal: AbortSignal = null,
   mode: ModelModeExtended = 'model',
 ): Promise<requestDataResponse> {
-  const database = getDatabase()
+  const database = getChatDatabase(arg.currentChat)
   const requestedJsonSchema = resolveRequestedJSONSchema(arg.schema, database.jsonSchemaEnabled, database.jsonSchema)
+  const { strictJsonSchema } = database
   let compiled: CompiledModelPreset
   try {
-    compiled = compileModelPreset(preset, {
+    compiled = compileModelPreset(arg.localToolHandler ? { ...preset, toolUse: true } : preset, {
       jsonSchemaRequested: requestedJsonSchema !== undefined,
     })
   } catch (error) {
@@ -824,8 +824,7 @@ async function requestModelPreset(
   const statusKind = toRequestKind(mode)
   const reportStatus = database.showRequestStatus !== false
   const terminalOutcome = bindRevenantTerminalOutcome(arg)
-  const tools =
-    compiled.features.tools && arg.tools && arg.tools.length > 0 ? arg.tools.map(toAdapterToolDef) : undefined
+  const tools = compiled.features.tools && arg.tools?.length ? arg.tools : undefined
   const supportsVision = compiled.features.vision
   const supportsAudioInput = compiled.features.audioInput
   const supportsVideoInput = compiled.features.videoInput
@@ -875,33 +874,21 @@ async function requestModelPreset(
     arg.formated = formatPresetMessages(
       structuredClone(arg.formated),
       compiled.behavior,
-      getDatabase(),
+      getChatDatabase(arg.currentChat),
       new Set(contexts.map(context => context.responseId)),
     )
   } catch (err) {
     return { type: 'fail', result: err instanceof Error ? err.message : String(err), model: preset.name }
   }
-  const includeDeepSeekThinkingInput = compiled.behavior.deepSeekThinkingInput
-  let messages = tools
-    ? await expandAdapterMessages(
-        arg.formated,
-        decodeToolCall,
-        supportsVision,
-        includeDeepSeekThinkingInput,
-        supportsAudioInput,
-        supportsVideoInput,
-      )
-    : arg.formated.map((m, index) =>
-        toAdapterMessage(
-          m,
-          supportsVision,
-          includeDeepSeekThinkingInput && index === arg.formated.length - 1,
-          supportsAudioInput,
-          supportsVideoInput,
-        ),
-      )
+  let messages = await expandAdapterMessages(
+    arg.formated,
+    tools ? decodeToolCall : undefined,
+    supportsVision,
+    tools && kind === 'openai-compatible' && isDeepSeek(preset) ? 'all' : compiled.behavior.reasoningInput,
+    supportsAudioInput,
+    supportsVideoInput,
+  )
   messages = restoreThoughtSignatures(messages, contexts)
-  // Only OpenAI-compatible endpoints accept the historical DeveloperRole mapping.
   if (compiled.behavior.developerRole) {
     for (const message of messages) {
       if (message.role === 'system') message.role = 'developer'
@@ -911,8 +898,8 @@ async function requestModelPreset(
   if (compiled.features.jsonSchema) {
     try {
       structuredOutput = {
-        schema: getGeneralJSONSchema(requestedJsonSchema),
-        strict: database.strictJsonSchema,
+        schema: getGeneralJSONSchema(requestedJsonSchema, [], chatCbsParser(arg.currentChar, arg.currentChat)),
+        strict: strictJsonSchema,
       }
     } catch (err) {
       return {
@@ -926,7 +913,11 @@ async function requestModelPreset(
   // Preview can still refresh an expired service-account token.
   if (arg.previewBody) {
     try {
-      const prepared = await adapter.preview(preset, { messages, tools, structuredOutput, fetchImpl }, credential)
+      const prepared = await adapter.prepare(
+        preset,
+        { messages, tools: tools?.map(toAdapterToolDef), structuredOutput, fetchImpl },
+        credential,
+      )
       return {
         type: 'success',
         result: JSON.stringify({ url: prepared.url, body: prepared.body, headers: prepared.headers }),
@@ -1011,7 +1002,6 @@ async function requestModelPreset(
       let presetStreamResponseStarted = false
       const createPresetStream = (finalizeFailure: boolean) =>
         presetSnapshotStream(adapter.stream(preset, options, credential), {
-          // Don't log user cancellation as a stream error.
           onError: err => {
             releasePendingRegistration(err)
             if (abortSignal?.aborted) return
@@ -1059,7 +1049,6 @@ async function requestModelPreset(
             })
           },
         })
-      // Decoupled streaming keeps wire limits but returns one final result.
       if (preset.decoupledStreaming) {
         const stream = applyOutputRepetitionDetection(createPresetStream(true), arg.onOutputRepetitionDetected)
         try {
@@ -1118,7 +1107,6 @@ async function requestModelPreset(
           usage: response.providerUsage ?? response.usage,
         })
       } catch (usageError) {
-        // Usage reporting cannot invalidate a successful generation.
         console.error('[ModelPreset] failed to report deferred batch usage', usageError)
       }
     }
@@ -1191,7 +1179,6 @@ export async function testModelPreset(
   return { ok: false, message: 'Unexpected response type', latencyMs }
 }
 
-// Persist encoded tool results so the next request can round-trip them.
 async function runModelPresetToolLoop(
   arg: RequestDataArgumentExtended,
   preset: ModelPreset,
@@ -1199,7 +1186,7 @@ async function runModelPresetToolLoop(
   credential: AdapterCredential | undefined,
   fetchImpl: typeof fetch,
   messages: AdapterChatMessage[],
-  tools: AdapterToolDef[],
+  tools: MCPTool[],
   abortSignal: AbortSignal | null,
   structuredOutput?: AdapterChatOptions['structuredOutput'],
   promptCacheKey?: string,
@@ -1209,12 +1196,14 @@ async function runModelPresetToolLoop(
     maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
     formatReasoning: formatAdapterReasoning,
     abortSignal: abortSignal ?? undefined,
+    onStep: arg.onToolStep,
     send: convo =>
       adapter.send(
         preset,
         {
           messages: convo,
-          tools,
+          // A local handler can enable additional tools between rounds.
+          tools: tools.map(toAdapterToolDef),
           structuredOutput,
           promptCacheKey,
           abortSignal: abortSignal ?? undefined,
@@ -1237,7 +1226,7 @@ async function runModelPresetToolLoop(
           console.error('[ModelPreset] tool-call persistence failed', e)
         }
       }
-      return { text: executed.text, encoded }
+      return { text: executed.text, encoded, images: executed.images }
     },
   })
   return { result, toolsExecuted }
@@ -1246,7 +1235,7 @@ async function runModelPresetToolLoop(
 async function executeModelPresetTool(
   arg: RequestDataArgumentExtended,
   call: AdapterToolCall,
-): Promise<{ text: string; response: RPCToolCallContent[] }> {
+): Promise<{ text: string; response: RPCToolCallContent[]; images?: AdapterImagePart[] }> {
   const tool = (arg.tools ?? []).find(t => t.name === call.name)
   if (!tool) return { text: 'No tool found with name: ' + call.name, response: [] }
   let parsedArgs: unknown
@@ -1259,7 +1248,11 @@ async function executeModelPresetTool(
     }
   }
   try {
-    const response = await callTool(call.name, parsedArgs)
+    if (arg.localToolHandler) {
+      const result = await arg.localToolHandler(call.name, parsedArgs)
+      return typeof result === 'string' ? { text: result, response: [] } : { ...result, response: [] }
+    }
+    const response = await callTool(call.name, parsedArgs, arg.currentChar, arg.currentChat)
     const text = toolResponseText(response)
     return { text: text.length > 0 ? text : 'Tool call returned no text response', response }
   } catch (e) {

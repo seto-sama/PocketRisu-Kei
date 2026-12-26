@@ -39,7 +39,7 @@
   import ChoiceGroup from '../UI/components/ChoiceGroup.svelte'
   import AvatarFallback from '../UI/AvatarFallback.svelte'
   import TTSPresetBinding from '../UI/TTSPresetBinding.svelte'
-  import { removeWithUndo } from 'src/ts/listUndo'
+  import { editListsWithUndo } from 'src/ts/listUndo'
   import RemoveAllButton from '../UI/components/RemoveAllButton.svelte'
   let pkgIncludeCharacter = $state(true)
   let pkgIncludeChats = $state(true)
@@ -60,7 +60,7 @@
 
   function removeAlternateGreeting(index: number) {
     const greetings = DBState.db.characters[selIdState.selId].alternateGreetings
-    void removeWithUndo(
+    void editListsWithUndo(
       [greetings],
       () => greetings.splice(index, 1),
       language.alternateGreetingDeleted,
@@ -286,7 +286,7 @@
                   className="absolute right-2 bottom-2 z-10 opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
                   onclick={() => {
                     const ccAssets = (DBState.db.characters[selIdState.selId] as character).ccAssets
-                    void removeWithUndo(
+                    void editListsWithUndo(
                       [ccAssets],
                       () => ccAssets.splice(i, 1),
                       language.assetDeleted,

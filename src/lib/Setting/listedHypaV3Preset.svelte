@@ -9,7 +9,7 @@
   {#snippet title()}
     {language.longTermMemory} {language.presets}
   {/snippet}
-  {#each DBState.db.hypaV3Presets as preset, i}
+  {#each DBState.db.hypaV3Presets as preset, i (preset.id)}
     <button
       onclick={() => {
         DBState.db.hypaV3PresetId = i

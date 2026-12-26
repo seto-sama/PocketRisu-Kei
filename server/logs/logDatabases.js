@@ -64,6 +64,7 @@ function openRequestDatabase(directory, journalMode = 'WAL') {
                 service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL DEFAULT '[]'
             );
             CREATE INDEX IF NOT EXISTS idx_usage_timestamp ON usage(timestamp DESC);
+            CREATE INDEX IF NOT EXISTS idx_usage_chat ON usage(chat_id);
             -- Rows without reported values are kept but never listed; seq exposes rowid for stable order.
             CREATE VIEW reported_usage AS
                 SELECT rowid AS seq, * FROM usage

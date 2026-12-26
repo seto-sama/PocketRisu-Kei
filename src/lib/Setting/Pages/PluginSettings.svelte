@@ -17,7 +17,6 @@
   import { DBState, showPopupEditor } from 'src/ts/stores.svelte'
   import {
     checkPluginUpdate,
-    createBlankPlugin,
     getBlankPluginSource,
     importPlugin,
     isSupportedPlugin,
@@ -139,7 +138,7 @@
       mode: 'plain',
       commitMode: 'submit',
       onCommit: async script => {
-        const created = await createBlankPlugin(script)
+        const created = await importPlugin(script)
         if (created) notifySuccess(language.pluginCreated)
         return created
       },

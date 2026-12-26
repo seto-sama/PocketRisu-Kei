@@ -2,6 +2,7 @@ import { get_encoding_name_for_model, get_encoding } from '@dqbd/tiktoken'
 import { getO200kEncoding } from '../openAIEncoding.js'
 import { requestDb as db } from './logDatabases.js'
 import { extractRequestModel } from './requestMetadata.js'
+import { mergeUsage } from './usageTokens.js'
 import { textSearchCondition, textSearchNeedle } from '../sqlite.js'
 
 const USAGE_LIST_LIMIT = 100
@@ -14,7 +15,11 @@ const toUsage = ({ seq, usage_json, komet_id, ...row }) => ({
   ...Object.fromEntries(Object.entries(row).map(([key, value]) => [camelCase(key), value])),
 })
 
-function upsertUsage(usage) {
+function writeUsage(arg, usage, details) {
+  if (usage.totalTokens === undefined && usage.promptTokens !== undefined && usage.completionTokens !== undefined) {
+    usage.totalTokens = usage.promptTokens + usage.completionTokens
+  }
+  const chatId = arg.chatId ? String(arg.chatId).slice(0, 128) : null
   sql.run`
         INSERT INTO usage (
             komet_id, timestamp, chat_id, provider, model,
@@ -22,10 +27,10 @@ function upsertUsage(usage) {
             cached_tokens, cache_read_tokens, cache_creation_tokens, reasoning_tokens,
             service_tier, gateway_cost, usage_json
         ) VALUES (
-            ${usage.jobId}, ${usage.timestamp}, ${usage.chatId}, ${usage.provider}, ${usage.model},
-            ${usage.promptTokens}, ${usage.completionTokens}, ${usage.totalTokens},
-            ${usage.cachedTokens}, ${usage.cacheReadTokens}, ${usage.cacheCreationTokens}, ${usage.reasoningTokens},
-            ${usage.serviceTier}, ${usage.gatewayCost}, ${usage.usageJson}
+            ${String(arg.jobId).slice(0, 128)}, ${Number(arg.timestamp) || Date.now()}, ${chatId}, ${details.provider}, ${details.model},
+            ${usage.promptTokens ?? null}, ${usage.completionTokens ?? null}, ${usage.totalTokens ?? null},
+            ${usage.cachedTokens ?? null}, ${usage.cacheReadTokens ?? null}, ${usage.cacheCreationTokens ?? null}, ${usage.reasoningTokens ?? null},
+            ${details.serviceTier}, ${details.gatewayCost}, ${details.usageJson}
         )
         ON CONFLICT(komet_id) DO UPDATE SET
             timestamp = excluded.timestamp, chat_id = excluded.chat_id,
@@ -53,8 +58,11 @@ function getUsageByJobIds(jobIds) {
   )
 }
 
-function number(value) {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : null
+function getOutputUsageByChatId(chatId) {
+  return sql.get`
+        SELECT SUM(completion_tokens) AS completionTokens, SUM(reasoning_tokens) AS reasoningTokens
+        FROM usage WHERE chat_id = ${String(chatId).slice(0, 128)}
+    `
 }
 
 function decimal(value) {
@@ -80,36 +88,6 @@ function estimateOpenAICompletionTokens(text, model) {
   } finally {
     encoder.free()
   }
-}
-
-function mergeUsage(target, raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
-  const assign = (key, ...values) => {
-    for (const value of values) {
-      const normalized = number(value)
-      if (normalized !== null) target[key] = normalized
-    }
-  }
-  assign('promptTokens', raw.promptTokens, raw.prompt_tokens, raw.input_tokens, raw.promptTokenCount)
-  assign('completionTokens', raw.completionTokens, raw.completion_tokens, raw.output_tokens, raw.candidatesTokenCount)
-  assign('totalTokens', raw.totalTokens, raw.total_tokens, raw.totalTokenCount)
-  assign(
-    'cachedTokens',
-    raw.cachedTokens,
-    raw.cached_tokens,
-    raw.cachedContentTokenCount,
-    raw.prompt_tokens_details?.cached_tokens,
-    raw.input_tokens_details?.cached_tokens,
-  )
-  assign('cacheReadTokens', raw.cacheReadTokens, raw.cache_read_input_tokens, raw.cache_read_tokens)
-  assign('cacheCreationTokens', raw.cacheCreationTokens, raw.cache_creation_input_tokens, raw.cache_creation_tokens)
-  assign(
-    'reasoningTokens',
-    raw.reasoningTokens,
-    raw.reasoning_tokens,
-    raw.completion_tokens_details?.reasoning_tokens,
-    raw.output_tokens_details?.reasoning_tokens,
-  )
 }
 
 function responsePayloads(rawBuffer) {
@@ -156,9 +134,6 @@ function extractUsage(rawBuffer) {
     }
   }
   if (Object.keys(usage).length === 0) return null
-  if (usage.totalTokens === undefined && usage.promptTokens !== undefined && usage.completionTokens !== undefined) {
-    usage.totalTokens = usage.promptTokens + usage.completionTokens
-  }
   return { ...usage, rawUsage }
 }
 
@@ -210,22 +185,9 @@ function recordGenerationUsage(arg) {
         })
       }
     }
-    if (usage.totalTokens === undefined && usage.promptTokens !== undefined && usage.completionTokens !== undefined) {
-      usage.totalTokens = usage.promptTokens + usage.completionTokens
-    }
-    upsertUsage({
-      jobId: String(arg.jobId).slice(0, 128),
-      timestamp: Number(arg.timestamp) || Date.now(),
-      chatId: arg.chatId ? String(arg.chatId).slice(0, 128) : null,
+    writeUsage(arg, usage, {
       provider,
       model,
-      promptTokens: usage.promptTokens ?? null,
-      completionTokens: usage.completionTokens ?? null,
-      totalTokens: usage.totalTokens ?? null,
-      cachedTokens: usage.cachedTokens ?? null,
-      cacheReadTokens: usage.cacheReadTokens ?? null,
-      cacheCreationTokens: usage.cacheCreationTokens ?? null,
-      reasoningTokens: usage.reasoningTokens ?? null,
       serviceTier: arg.usageServiceTier ?? usage.serviceTier ?? extractServiceTier(arg.body),
       gatewayCost: usage.gatewayCost ?? null,
       usageJson: JSON.stringify(usage.rawUsage),
@@ -244,22 +206,9 @@ function recordReportedUsage(arg) {
     const usage = {}
     mergeUsage(usage, raw)
     if (Object.keys(usage).length === 0) return false
-    if (usage.totalTokens === undefined && usage.promptTokens !== undefined && usage.completionTokens !== undefined) {
-      usage.totalTokens = usage.promptTokens + usage.completionTokens
-    }
-    upsertUsage({
-      jobId: String(arg.jobId).slice(0, 128),
-      timestamp: Number(arg.timestamp) || Date.now(),
-      chatId: arg.chatId ? String(arg.chatId).slice(0, 128) : null,
+    writeUsage(arg, usage, {
       provider: arg.provider ? String(arg.provider).slice(0, 128) : null,
       model: arg.model ? String(arg.model).slice(0, 256) : null,
-      promptTokens: usage.promptTokens ?? null,
-      completionTokens: usage.completionTokens ?? null,
-      totalTokens: usage.totalTokens ?? null,
-      cachedTokens: usage.cachedTokens ?? null,
-      cacheReadTokens: usage.cacheReadTokens ?? null,
-      cacheCreationTokens: usage.cacheCreationTokens ?? null,
-      reasoningTokens: usage.reasoningTokens ?? null,
       serviceTier: arg.serviceTier ? String(arg.serviceTier).slice(0, 32) : null,
       gatewayCost: decimal(raw.gateway_cost),
       usageJson: JSON.stringify([raw]),
@@ -348,6 +297,7 @@ export {
   recordGenerationUsage,
   recordReportedUsage,
   getUsageByJobIds,
+  getOutputUsageByChatId,
   listUsage,
   countUsage,
   summarizeUsage,

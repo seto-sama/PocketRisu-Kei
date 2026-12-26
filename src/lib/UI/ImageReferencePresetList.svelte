@@ -24,7 +24,6 @@
     moveNAIReferencePreset,
     removeNAIReferencePreset,
   } from 'src/ts/imageGeneration/referencePresets'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { withPresetUndo } from 'src/ts/preset/undo'
   import { openSettings, SettingsRoute } from 'src/ts/routing'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
@@ -47,11 +46,10 @@
   }
   let { open = $bindable(false), mode, character, selectedId, onSelect, onConfigure }: Props = $props()
   let selectedFolder = $state('all')
-  const presets = $derived(DBState.db.imageReferencePresets ?? [])
-  const tags = $derived(DBState.db.imageReferencePresetTags ?? [])
+  const presets = $derived(DBState.db.imageReferencePresets)
   const chat = $derived(character?.chats?.[getChatPage(character)])
   const model = $derived(getCurrentImageGenerationPreset(DBState.db).settings.NAIImgModel)
-  const globalIds = $derived(DBState.db.imageReferencePresetIds ?? [])
+  const globalIds = $derived(DBState.db.imageReferencePresetIds)
   const chatIds = $derived(chat?.imageReferencePresetIds ?? [])
   const resolved = $derived(
     resolveNAIReferencePresets(presets, getEnabledNAIReferencePresetIds(globalIds, chatIds), model),
@@ -131,14 +129,6 @@
     openSettings(SettingsRoute.OtherBots)
   }
 
-  function assignTag(index: number, tagId: string | undefined) {
-    DBState.db.imageReferencePresets = toggleItemTag(presets, index, tagId)
-  }
-
-  function deleteTag(tagId: string) {
-    DBState.db.imageReferencePresets = removeTagFromItems(presets, tagId)
-  }
-
   function addPreset() {
     const preset = createNAIReferencePreset(language.imageReferencePresetNew)
     appendNAIReferencePreset(DBState.db, preset)
@@ -150,7 +140,7 @@
     const target = presets[index]
     if (!target || !(await alertConfirm(language.deleteConfirm(target.name)))) return
     withPresetUndo(['imageReferencePresets', 'imageReferencePresetIds'], () =>
-      removeNAIReferencePreset(DBState.db, index),
+      removeNAIReferencePreset(DBState.db, target.id),
     )
   }
 
@@ -163,20 +153,11 @@
   <PresetPickerLayout
     title={mode === 'toggle' ? language.imageReferenceSettings : language.imageReferencePreset}
     titleHelpKey={mode === 'toggle' ? 'imageReferencePresetToggle' : undefined}
-    folders={tags}
-    itemFolderIds={presets.map(preset => preset.tagIds)}
-    organizationKind="tag"
-    organizationUndoKeys={['imageReferencePresets', 'imageReferencePresetTags']}
-    itemNames={presets.map(preset => preset.name)}
+    collection="imageReferencePresets"
     itemDragDataKey="imageReferencePresetIndex"
     bind:selectedFolder
     bind:open
     configure={mode === 'toggle' ? configure : undefined}
-    onFoldersChange={next => {
-      DBState.db.imageReferencePresetTags = next
-    }}
-    onAssignItem={assignTag}
-    onDeleteFolder={deleteTag}
     onMoveItem={(fromIndex, toIndex) => moveNAIReferencePreset(DBState.db, fromIndex, toIndex)}
     onSelectItem={selectItem}
     onDuplicateItem={mode === 'manage' ? duplicatePreset : undefined}
@@ -212,7 +193,8 @@
       >
         {#snippet display()}
           <span class="min-w-0 truncate">
-            <span>{preset.name}</span>{' '}<span class={reason ? 'text-danger' : 'text-subtext'}>
+            <span>{preset.name}</span>
+            <span class={reason ? 'text-danger' : 'text-subtext'}>
               / {reason ??
                 language.imageSettings.referencePresetSummary(
                   modeLabel(preset.mode),

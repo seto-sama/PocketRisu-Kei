@@ -8,6 +8,7 @@ import type { LLMExecutionPolicy } from './transportTypes'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import { fetchViaGenerationJob } from '../process/revenant/transport'
 import { DBState, bodyIntercepterStore } from '../stores.svelte'
+import { sessionRequestIds } from '../requestLogStore'
 import { fetchServerProxy } from './proxy'
 
 export interface FetchNativeArgs {
@@ -24,37 +25,6 @@ export interface FetchNativeArgs {
   networkRoute?: 'auto' | 'local_network'
   llmExecutionPolicy?: LLMExecutionPolicy
   redirect?: 'error'
-}
-type NativeFetchLogAdapter = {
-  create(entry: Record<string, unknown>): string
-  update(id: string, response: unknown, status?: number, success?: boolean): void
-}
-let logAdapter: NativeFetchLogAdapter | null = null
-
-export function configureNativeFetchLogging(adapter: NativeFetchLogAdapter) {
-  logAdapter = adapter
-}
-
-function pipeLoggedResponse(fetchLogId: string, response: Response) {
-  if (!response.body) return response
-  const [logStream, callerStream] = response.body.tee()
-  ;(async () => {
-    try {
-      logAdapter?.update(fetchLogId, await new Response(logStream).text(), response.status)
-    } catch (error) {
-      const suppressAbort =
-        response.headers.get('x-risu-revenant-generation') === '1' &&
-        ((error instanceof DOMException && error.name === 'AbortError') ||
-          String(error).includes('AbortError') ||
-          String(error).includes('Generation stream detached'))
-      if (!suppressAbort) logAdapter?.update(fetchLogId, String(error), response.status, false)
-    }
-  })()
-  return new Response(callerStream, {
-    headers: response.headers,
-    status: response.status,
-    statusText: response.statusText,
-  })
 }
 
 export async function fetchNative(url: string, input: FetchNativeArgs): Promise<Response> {
@@ -94,8 +64,6 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
   } else {
     throw new Error('Invalid body type')
   }
-  let fetchLogId = ''
-  const withFetchLog = (response: Response) => (fetchLogId ? pipeLoggedResponse(fetchLogId, response) : response)
   const timeoutSignal = createRequestTimeoutSignal(arg.signal, arg.requestTimeoutMs)
   const requestSignal = timeoutSignal.signal
   const fetchDirect = () =>
@@ -143,46 +111,22 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
     }
     if (useRevenantGenerationJob && durableRequired) {
       try {
-        let revenantJobId = ''
-        const recordProviderRequest = (startedAt: number) => {
-          if (!revenantJobId || fetchLogId || !logAdapter) return
-          fetchLogId = logAdapter.create({
-            id: revenantJobId,
-            timestamp: startedAt,
-            body: realBody ? new TextDecoder().decode(realBody) : '',
-            header: JSON.stringify(headers, null, 2),
-            response: 'Streamed Fetch',
-            responseType: 'stream',
-            success: true,
-            date: new Date(startedAt).toLocaleTimeString(),
-            url,
-            chatId: revenantRequest.job.chatId,
-          })
-        }
-        return withFetchLog(
-          await fetchViaGenerationJob(url, {
-            method: arg.method,
-            headers,
-            body: realBody,
-            signal: requestSignal,
-            requestTimeoutMs: arg.requestTimeoutMs,
-            generationRequest: revenantRequest,
-            serverProviderAuth: arg.serverProviderAuth,
-            responseDecoder: arg.responseDecoder,
-            onJobCreated: (jobId, createdAt) => {
-              revenantJobId = jobId
-              revenantRequest.lifecycle?.onJobCreated?.(jobId, createdAt)
-              if (!revenantRequest.job.dispatchPolicy && !revenantRequest.workflow?.dependency) {
-                recordProviderRequest(Date.now())
-              }
-            },
-            onProviderStarted: startedAt => {
-              revenantRequest.lifecycle?.onProviderStarted?.(startedAt)
-              recordProviderRequest(startedAt)
-            },
-            onTerminal: terminal => revenantRequest.lifecycle?.onTerminal?.(terminal),
-          }),
-        )
+        return await fetchViaGenerationJob(url, {
+          method: arg.method,
+          headers,
+          body: realBody,
+          signal: requestSignal,
+          requestTimeoutMs: arg.requestTimeoutMs,
+          generationRequest: revenantRequest,
+          serverProviderAuth: arg.serverProviderAuth,
+          responseDecoder: arg.responseDecoder,
+          onJobCreated: (jobId, createdAt) => {
+            sessionRequestIds.add(jobId)
+            revenantRequest.lifecycle?.onJobCreated?.(jobId, createdAt)
+          },
+          onProviderStarted: revenantRequest.lifecycle?.onProviderStarted,
+          onTerminal: revenantRequest.lifecycle?.onTerminal,
+        })
       } catch (error) {
         revenantRequest.lifecycle?.onJobRegistrationUnavailable?.(error)
         throw error
@@ -191,16 +135,16 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
 
     // Service account tokens exist only on the server.
     if (arg.llmExecutionPolicy?.providerRoute === 'server' || arg.serverProviderAuth) {
-      return withFetchLog(await fetchProxy())
+      return await fetchProxy()
     }
-    if (arg.llmExecutionPolicy?.providerRoute === 'direct') return withFetchLog(await fetchDirect())
-    if (arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)) return withFetchLog(await fetchProxy())
+    if (arg.llmExecutionPolicy?.providerRoute === 'direct') return await fetchDirect()
+    if (arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)) return await fetchProxy()
     try {
-      return withFetchLog(await fetchDirect())
+      return await fetchDirect()
     } catch (error) {
       // A timed-out POST may already be running upstream; don't resend it through the proxy.
       if (requestSignal?.aborted || error?.name === 'TimeoutError') throw error
-      return withFetchLog(await fetchProxy())
+      return await fetchProxy()
     }
   } finally {
     timeoutSignal.cleanup()

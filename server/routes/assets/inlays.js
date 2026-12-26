@@ -1,30 +1,10 @@
 import { binaryBodyParser } from '../../utils/binaryHttp.js'
 
 function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService }) {
-  const { normalizeInlayImageSettings, encodeInlayImageBuffer, compressInlays } = inlayService
+  const { normalizeInlayImageSettings, compressInlays } = inlayService
   app.get('/api/assets/inlays/compression', sessionAuthMiddleware, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.json(inlayService.getCompressionStatus())
-  })
-  app.post('/api/assets/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
-    if (!requireSyncClientId(req, res)) return
-    try {
-      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-        return res.status(400).json({ error: 'Image body required' })
-      }
-      const settings = normalizeInlayImageSettings({
-        size: 'original',
-        format: 'webp',
-        lossy: req.headers['x-inlay-lossy'] !== '0',
-        quality: req.headers['x-inlay-quality'],
-      })
-      const encoded = await encodeInlayImageBuffer(req.body, settings)
-      res.setHeader('Content-Type', 'image/webp')
-      res.setHeader('Content-Length', encoded.buffer.length)
-      return res.send(encoded.buffer)
-    } catch (error) {
-      return res.status(400).json({ error: error?.message || 'Image encoding failed' })
-    }
   })
   app.put(
     '/api/assets/inlays/:id/video-thumbnail',

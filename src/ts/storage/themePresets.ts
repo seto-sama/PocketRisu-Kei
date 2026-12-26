@@ -50,9 +50,8 @@ export const themePresetTemplate: themePreset = {
   textAreaSize: 0,
   textAreaTextSize: 0,
   sideBarSize: 0,
-  assetWidth: -1,
+  radiusScale: 1,
   animationDurationMultiplier: 1,
-  settingsCloseButtonSize: 24,
   showFirstMessagePages: false,
   hideRealm: false,
   hideAllImages: false,
@@ -62,7 +61,6 @@ export const themePresetTemplate: themePreset = {
   textBorder: false,
   textBorderColor: DEFAULT_TEXT_BORDER_COLOR,
   showSavingIcon: false,
-  useAdditionalAssetsPreview: false,
   useLegacyGUI: false,
   unformatQuotes: false,
   blockquoteStyling: false,
@@ -74,7 +72,21 @@ export const themePresetTemplate: themePreset = {
 export const themePresetFields = presetSettingKeys(themePresetTemplate)
 type ThemeFields = Partial<Record<(typeof themePresetFields)[number], unknown>>
 
-export function normalizeThemeSettings(data: Pick<themePreset, 'theme' | 'textTheme' | 'colorScheme'>) {
+export const themeScaleMax = { radiusScale: 1.5, animationDurationMultiplier: 2 }
+
+export function normalizeThemeScale(key: keyof typeof themeScaleMax, value: unknown): number {
+  const max = themeScaleMax[key]
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 1
+}
+
+export function normalizeThemeSettings(
+  data: Pick<themePreset, 'theme' | 'textTheme' | 'colorScheme' | 'radiusScale' | 'animationDurationMultiplier'>,
+) {
+  data.radiusScale = normalizeThemeScale('radiusScale', data.radiusScale)
+  data.animationDurationMultiplier = normalizeThemeScale(
+    'animationDurationMultiplier',
+    data.animationDurationMultiplier,
+  )
   data.theme = normalizeTheme(data.theme)
   data.textTheme = normalizeTextTheme(data.textTheme)
   data.colorScheme = normalizeColorScheme(data.colorScheme) ?? structuredClone(defaultColorScheme)

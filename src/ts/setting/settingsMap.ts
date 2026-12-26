@@ -4,11 +4,11 @@ import type { Database } from '../storage/database.svelte'
 import type { SettingsSubmenuKey } from '../stores.svelte'
 import type { SettingItem, SettingMeta } from './types'
 import {
+  accessibilityBehaviorItems,
+  accessibilityBrowserItems,
   accessibilityChatPanelItems,
   accessibilityEditingItems,
-  accessibilityInputItems,
   accessibilityMenuBarItems,
-  accessibilityOtherItems,
   accessibilityScrollItems,
 } from './accessibilitySettingsData'
 import {
@@ -20,10 +20,11 @@ import {
 import { backupActions, backupScheduleItems } from './backupSettingsData'
 import { lastBackupSettings } from '../drive/backupSettings'
 import {
-  displayOtherChatItems,
-  displayOtherHomeItems,
-  displayOtherQuoteItems,
-  displaySizeSettingsItems,
+  displayBlurItems,
+  displayChatImageItems,
+  displayChatTextItems,
+  displayHomeItems,
+  displaySizeItems,
   displayThemeGeneralSettingsItems,
   displayThemePaletteSettingsItems,
   displayThemeTextPaletteSettingsItems,
@@ -40,7 +41,7 @@ import {
   hypaSearchItems,
   hypaSummaryItems,
 } from './hypaMemorySettingsData'
-import { imageItems, imagePresetSettings, imageReferenceItems } from './imageSettingsData'
+import { imageItems, imagePresetItems, imagePresetSettings, imageReferenceItems } from './imageSettingsData'
 import { inlayImageSettingsItems } from './inlayImageSettingsData'
 import {
   languageAndDisplaySettingsItems,
@@ -184,7 +185,10 @@ export const settingsPages = {
       {
         label: () => language.imageGeneration,
         keywords: ['image generation', 'stable diffusion', 'novelai', 'comfyui', '이미지 생성'],
-        sections: [{ target: imagePresetSettings, items: imageItems }],
+        sections: [
+          { title: () => language.presets, items: imagePresetItems },
+          { title: () => language.imageGenerationDetails, target: imagePresetSettings, items: imageItems },
+        ],
       },
       {
         label: () => language.imageSettings.imageReference,
@@ -247,13 +251,19 @@ export const settingsPages = {
           { title: () => language.textColorPalette, items: displayThemeTextPaletteSettingsItems },
         ],
       },
-      { label: () => language.sizeAndSpeed, sections: [{ items: displaySizeSettingsItems }] },
       {
-        label: () => language.others,
+        label: () => language.sectionChatView,
         sections: [
-          { title: () => language.sectionHomeList, items: displayOtherHomeItems },
-          { title: () => language.sectionChatView, items: displayOtherChatItems },
-          { title: () => language.sectionQuotes, items: displayOtherQuoteItems },
+          { title: () => language.text, items: displayChatTextItems },
+          { title: () => language.image, items: displayChatImageItems },
+        ],
+      },
+      {
+        label: () => language.interfaceTab,
+        sections: [
+          { title: () => language.sectionHomeList, items: displayHomeItems },
+          { title: () => language.sizeAndSpeed, items: displaySizeItems },
+          { title: () => language.sectionBlur, items: displayBlurItems },
         ],
       },
       {
@@ -277,11 +287,16 @@ export const settingsPages = {
         label: () => language.accTabSidebar,
         sections: [
           { title: () => language.accSectionChatPanel, items: accessibilityChatPanelItems },
-          { title: () => language.accSectionInput, items: accessibilityInputItems },
           { title: () => language.accSectionMenuBar, items: accessibilityMenuBarItems },
         ],
       },
-      { label: () => language.others, sections: [{ items: accessibilityOtherItems }] },
+      {
+        label: () => language.others,
+        sections: [
+          { title: () => language.accSectionBehavior, items: accessibilityBehaviorItems },
+          { title: () => language.accSectionBrowser, items: accessibilityBrowserItems },
+        ],
+      },
     ],
   },
   hotkey: {

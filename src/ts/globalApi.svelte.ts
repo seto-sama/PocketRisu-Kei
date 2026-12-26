@@ -1,10 +1,10 @@
+import { createBlankChat } from '../../shared/characterDefaults.mjs'
 import { chatKey } from '../../shared/chatShape.mjs'
 export { globalFetch } from './network/globalFetch'
 import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from './util'
 import { tick, untrack } from 'svelte'
-import streamSaver from 'streamsaver'
 import {
   setDatabase,
   type Chat,
@@ -13,8 +13,8 @@ import {
   getDatabase,
   pocketKeiVer,
   getCurrentCharacter,
+  newChatModelDefaults,
   loadTogglesFromChat,
-  normalizeChat,
 } from './storage/database.svelte'
 import {
   DBState,
@@ -43,7 +43,6 @@ import {
   setChatServerEtag,
   mergeHydratedChatWithMetadata,
 } from './storage/chatStorage'
-import { getInitialChatLoadPages } from './chatLoadPages'
 import {
   type ChatWorkingCopyTarget,
   acknowledgeProjectionOnlyChatConflict,
@@ -79,21 +78,9 @@ import { updateColorScheme, updateTextThemeAndCSS } from './gui/colorscheme'
 import { language } from 'src/lang'
 import { updateGuisize } from './gui/guisize'
 import { deepTouch } from './gui/deepTouch.svelte'
-import {
-  createFetchLogEntry,
-  clearServerFetchLogs as clearServerFetchLogsRequest,
-  setServerFetchLogLimit as setServerFetchLogLimitRequest,
-  deleteServerFetchLog as deleteServerFetchLogRequest,
-  formatFetchLogValue,
-  getServerFetchLogById as getServerFetchLogByIdRequest,
-  getServerFetchLogs as getServerFetchLogsRequest,
-  type FetchLog,
-  type FetchLogPage,
-  type FetchLogPageOptions,
-  type RequestLogClearScope,
-} from './requestLogStore'
+import { getServerFetchLogById, getServerFetchLogs, type FetchLog } from './requestLogStore'
 import { configureRevenantGenerationClient } from './process/revenant/transport'
-import { configureNativeFetchLogging, fetchNative, type FetchNativeArgs } from './network/nativeFetch'
+import { fetchNative, type FetchNativeArgs } from './network/nativeFetch'
 
 export { fetchNative, type FetchNativeArgs }
 
@@ -101,34 +88,6 @@ export { forageStorage }
 configureRevenantGenerationClient({
   createAuth: () => forageStorage.createAuth(),
   getSyncClientId,
-})
-
-export type { FetchLog, FetchLogPage, FetchLogSummary, RequestLogStorage } from './requestLogStore'
-let fetchLog: FetchLog[] = $state([])
-
-function pushFetchLog(
-  log: Omit<FetchLog, 'id' | 'timestamp' | 'clientId' | 'platform'> & {
-    id?: string
-    timestamp?: number
-    clientId?: string
-    platform?: string
-  },
-) {
-  const entry = createFetchLogEntry(log)
-  fetchLog.unshift(entry)
-  return entry
-}
-
-configureNativeFetchLogging({
-  create: entry => pushFetchLog(entry as Parameters<typeof pushFetchLog>[0]).id,
-  update: (id, response, status, success) => {
-    const entry = fetchLog.find(log => log.id === id)
-    if (!entry) return
-    entry.response = formatFetchLogValue(response)
-    entry.responseType = 'stream'
-    if (status !== undefined) entry.status = status
-    if (success !== undefined) entry.success = success
-  },
 })
 
 export { downloadFile } from './download'
@@ -778,9 +737,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
 export async function getFetchData(id: string): Promise<FetchLog | null> {
   if (!id) return null
-  for (const log of fetchLog) {
-    if (log.chatId === id) return log
-  }
   try {
     const [latest] = (await getServerFetchLogs({ chatId: id, limit: 1 })).content
     return latest ? await getServerFetchLogById(latest.id) : null
@@ -846,48 +802,6 @@ export function checkCharOrder() {
   }
 }
 
-export function getFetchLogs() {
-  return fetchLog
-}
-
-export function clearFetchLogs(scope: RequestLogClearScope) {
-  if (scope === 'all') {
-    fetchLog = []
-    return
-  }
-  fetchLog = fetchLog.map(log => ({
-    ...log,
-    body: '',
-    header: '',
-    response: '',
-    payloadAvailable: false,
-  }))
-}
-
-export function deleteFetchLog(id: string) {
-  fetchLog = fetchLog.filter(log => log.id !== id)
-}
-
-export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Promise<FetchLogPage> {
-  return getServerFetchLogsRequest(() => forageStorage.createAuth(), options)
-}
-
-export async function getServerFetchLogById(id: string): Promise<FetchLog> {
-  return getServerFetchLogByIdRequest(id, () => forageStorage.createAuth())
-}
-
-export async function clearServerFetchLogs(scope: RequestLogClearScope) {
-  return clearServerFetchLogsRequest(() => forageStorage.createAuth(), scope)
-}
-
-export async function setServerFetchLogLimit(maxBytes: number) {
-  return setServerFetchLogLimitRequest(() => forageStorage.createAuth(), maxBytes)
-}
-
-export async function deleteServerFetchLog(id: string) {
-  return deleteServerFetchLogRequest(id, () => forageStorage.createAuth())
-}
-
 export function openURL(url: string) {
   window.open(url, '_blank')
 }
@@ -895,6 +809,8 @@ export function openURL(url: string) {
 export class LocalWriter {
   writer: WritableStreamDefaultWriter
   async init(fileName: string): Promise<boolean> {
+    // streamsaver touches document on import; load it only when a download starts.
+    const { default: streamSaver } = await import('streamsaver')
     const writableStream = streamSaver.createWriteStream(fileName)
     this.writer = writableStream.getWriter()
     return true
@@ -966,46 +882,35 @@ export const chatFoldedState = $state<{
   data: null | { targetCharacterId: string; targetChatId: string; targetMessageId: string }
 }>({ data: null })
 
-// Exported, so $derived can't be used here.
-export const chatFoldedStateMessageIndex = $state({
-  index: -1,
+function isFoldedRoom(target: typeof chatFoldedState.data) {
+  const char = DBState.db.characters[selIdState.selId]
+  return target.targetCharacterId === char?.chaId && target.targetChatId === char.chats?.[getChatPage(char)]?.id
+}
+
+const foldedMessageIndex = $derived.by(() => {
+  const target = chatFoldedState.data
+  if (!target || !isFoldedRoom(target)) return -1
+  const char = DBState.db.characters[selIdState.selId]
+  return char.chats[getChatPage(char)].message.findIndex(v => v.chatId === target.targetMessageId)
 })
+export const chatFoldedStateMessageIndex = {
+  get index() {
+    return foldedMessageIndex
+  },
+}
 
 $effect.root(() => {
   $effect(() => {
-    const target = chatFoldedState.data
-    if (!target) {
-      chatFoldedStateMessageIndex.index = -1
-      return
-    }
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char?.chats?.[getChatPage(char)]
-    if (!chat || target.targetCharacterId !== char.chaId || target.targetChatId !== chat.id) {
-      chatFoldedState.data = null
-      return
-    }
-    const messageIndex = chat.message.findIndex(v => v.chatId === target.targetMessageId)
-    if (messageIndex === -1) console.warn('Target message for folding id' + target.targetMessageId + ' not found')
-    chatFoldedStateMessageIndex.index = messageIndex
+    if (chatFoldedState.data && !isFoldedRoom(chatFoldedState.data)) chatFoldedState.data = null
   })
 })
 
-export function foldChatToMessage(targetMessageIdOrIndex: string | number) {
-  let targetMessageId: string
-  if (typeof targetMessageIdOrIndex === 'number') {
-    const char = getCurrentCharacter()
-    const chat = char.chats[getChatPage(char)]
-    const message = chat.message[targetMessageIdOrIndex]
-    targetMessageId = message.chatId
-  } else {
-    targetMessageId = targetMessageIdOrIndex
-  }
+export function foldChatToMessage(targetMessageId: string) {
   const char = getCurrentCharacter()
-  const chat = char.chats[getChatPage(char)]
   chatFoldedState.data = {
     targetCharacterId: char.chaId,
-    targetChatId: chat.id,
-    targetMessageId: targetMessageId,
+    targetChatId: char.chats[getChatPage(char)].id,
+    targetMessageId,
   }
 }
 
@@ -1040,7 +945,7 @@ export function hydrateSelectedChat(char: character, index: number, source: stri
     .finally(() => {
       if (!cancelled) releaseOverlay()
     })
-  void loadChatPreview(capturedCharacterId, capturedChatId, getInitialChatLoadPages(DBState.db)).then(shown => {
+  void loadChatPreview(capturedCharacterId, capturedChatId, DBState.db.chatLoadInitialPages).then(shown => {
     if (shown && !cancelled) releaseOverlay()
   })
 }
@@ -1092,14 +997,24 @@ export async function createPersistedChatCopy(
   prepare?: (copy: Chat) => void,
 ): Promise<Chat> {
   const compatible = await prepareBookmarkCompatibleChats(character.chaId, [source])
-  const copy = normalizeChat(compatible.chats[0])
-  const sourceMessageIds = copy.message.map(message => message.chatId)
+  const copy = compatible.chats[0]
+  const sourceMessageIds =
+    prepare && copy.hypaV3Data?.summaries ? copy.message.map(message => message.chatId) : undefined
   copy.name = createChatCopyName(copy.name, type, character.chats)
   prepare?.(copy)
   reissueChatIds(copy, sourceMessageIds)
   await createPersistedChat(character, copy)
   await finalizeImportedBookmarks([copy])
   return copy
+}
+
+export function createNewChat(character: character) {
+  return createPersistedChat(character, {
+    ...createBlankChat(),
+    ...newChatModelDefaults(),
+    name: `${language.newChat} ${character.chats.length + 1}`,
+    fmIndex: -1,
+  })
 }
 
 export async function createPersistedChat(character: character, chat: Chat, index = 0): Promise<Chat> {

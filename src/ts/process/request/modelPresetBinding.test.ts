@@ -11,10 +11,10 @@ vi.mock('src/ts/storage/database.svelte', () => ({
 import {
   resolveChatModelBinding,
   resolveChatMaxContextTokens,
-  resolvePresetMaxOutputTokens,
   resolveChatMaxResponseTokens,
   applyPromptPresetParams,
 } from './modelPresetBinding'
+import { getPresetMaxOutputTokens } from 'src/ts/preset/runtime/effectiveConfig'
 import { emptyModelBinding } from 'src/ts/preset/types'
 
 const PRESET = { id: 'p-main', name: 'Main' }
@@ -42,14 +42,12 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
         modelBinding: {
           main: 'p-main',
           sub: 'p-main',
-          separateAux: true,
           aux: { memory: 'p-main', translate: 'p-main', otherAx: 'p-main' },
         },
       }
       mockDb.defaultModelBinding = {
         main: 'p-global',
         sub: 'p-global',
-        separateAux: true,
         aux: { memory: 'p-global', translate: 'p-global', otherAx: 'p-global' },
       }
       const savedBinding = structuredClone(chat.modelBinding)
@@ -60,6 +58,16 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
       expect(resolveChatModelBinding(chat, mode)).toEqual({ kind: 'modelPreset', preset: PRESET })
     },
   )
+})
+
+describe('resolveChatModelBinding — auxiliary slots', () => {
+  test('uses a bound slot even where the retired switch was off, and the sub binding for an empty slot', () => {
+    const memory = { id: 'p-memory', name: 'Memory' }
+    mockDb.modelPresets.push(memory)
+    const chat = { modelBinding: { sub: 'p-main', separateAux: false, aux: { memory: 'p-memory', translate: '' } } }
+    expect(resolveChatModelBinding(chat, 'memory')).toEqual({ kind: 'modelPreset', preset: memory })
+    expect(resolveChatModelBinding(chat, 'translate')).toEqual({ kind: 'modelPreset', preset: PRESET })
+  })
 })
 
 describe('resolveChatModelBinding — per-module override', () => {
@@ -146,7 +154,7 @@ describe('resolveChatMaxContextTokens — input budget comes from the bound pres
   })
 })
 
-describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not db.maxResponse', () => {
+describe('getPresetMaxOutputTokens — output cap comes from the preset, not db.maxResponse', () => {
   const maxTokens = { key: 'max_tokens', mapsTo: { target: 'body', path: 'max_tokens' } }
   const gemini = { key: 'maxOutputTokens', mapsTo: { target: 'body', path: 'generationConfig.maxOutputTokens' } }
   const bedrock = { key: 'maxTokens', mapsTo: { target: 'body', path: 'inferenceConfig.maxTokens' } }
@@ -157,7 +165,7 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
     { userValues: { max_tokens: 0 }, expected: undefined },
   ])('resolves user value $userValues against the schema default', ({ userValues, expected }) => {
     const preset = presetWith({ schema: [{ ...maxTokens, default: 4096 }], userValues })
-    expect(resolvePresetMaxOutputTokens(preset)).toBe(expected)
+    expect(getPresetMaxOutputTokens(preset)).toBe(expected)
   })
 
   test('resolves nested defaults by schema path or explicit semantic', () => {
@@ -166,8 +174,8 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
       schema: [{ ...bedrock, key: 'outputCap', semantic: 'maxOutputTokens' }],
       defaults: { inferenceConfig: { maxTokens: 3072 } },
     })
-    expect(resolvePresetMaxOutputTokens(google)).toBe(2048)
-    expect(resolvePresetMaxOutputTokens(aws)).toBe(3072)
+    expect(getPresetMaxOutputTokens(google)).toBe(2048)
+    expect(getPresetMaxOutputTokens(aws)).toBe(3072)
   })
 
   test('uses snapshot defaults only in the absence of an override, including pre-schema presets', () => {
@@ -179,9 +187,9 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
       defaults,
       userValues: { max_tokens: 16000 },
     })
-    expect(resolvePresetMaxOutputTokens(legacy)).toBe(8192)
-    expect(resolvePresetMaxOutputTokens(current)).toBe(8192)
-    expect(resolvePresetMaxOutputTokens(overridden)).toBe(16000)
+    expect(getPresetMaxOutputTokens(legacy)).toBe(8192)
+    expect(getPresetMaxOutputTokens(current)).toBe(8192)
+    expect(getPresetMaxOutputTokens(overridden)).toBe(16000)
   })
 })
 

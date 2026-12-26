@@ -1,20 +1,21 @@
 import { openDatabase, withTransaction } from '../sqlite.js'
-import { codes, createApiError } from '../utils/apiErrors.js'
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
 import { normalizeInlayInfo, normalizeInlayMeta } from '../../src/ts/storage/inlayInfo.ts'
-import nodeCrypto from 'node:crypto'
+import { hash } from 'node:crypto'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { decode as decodeMessagePack } from 'msgpackr'
 import { decryptAccountBackup } from './accountBackup.js'
 import { INLAY_SWAP_KEY, previousInlayDir, rollBackInlaySwap } from './inlaySwap.js'
-
-const DEFAULT_MAX_ENTRY_NAME_BYTES = 1024
-const HASHED_ASSET_NAME = /^([0-9a-f]{64})\.[^/]+$/
-const PLUGIN_STORAGE_BACKUP_PREFIX = 'plugin-storage/'
-const PLUGIN_STORAGE_BACKUP_MANIFEST = 'plugin-storage/_manifest'
-const PLUGIN_STORAGE_BACKUP_NAMESPACES = new Set(['localStorage', 'localForage'])
+import { isInvalidPathSegment } from './pathSegment.js'
+import {
+  entryNameLength,
+  readBackupEntries,
+  PLUGIN_STORAGE_BACKUP_PREFIX,
+  PLUGIN_STORAGE_BACKUP_MANIFEST,
+  PLUGIN_STORAGE_BACKUP_NAMESPACES,
+} from '../backupFormat.js'
 
 function createBackupRestoreService({
   savePath,
@@ -32,94 +33,18 @@ function createBackupRestoreService({
   normalizeInlayExt,
   isSafeInlayId,
   ensureInlayDir,
-  isInlayCompressionRunning = () => false,
+  isInlayCompressionRunning,
   normalizeColdStorageStorageKey,
   normalizeColdStorageBackupBuffer,
   logger,
-  maxEntryNameBytes = DEFAULT_MAX_ENTRY_NAME_BYTES,
 }) {
-  function isInvalidBackupPathSegment(name) {
-    return (
-      !name ||
-      name.includes('\0') ||
-      name.includes('\\') ||
-      name.startsWith('/') ||
-      name.includes('../') ||
-      name.includes('/..') ||
-      name === '.' ||
-      name === '..'
-    )
-  }
-
-  function parseInlayBackupName(name) {
-    if (!name.startsWith('inlay/') || isInvalidBackupPathSegment(name)) return null
-    const suffix = name.slice('inlay/'.length)
-    const dotIdx = suffix.lastIndexOf('.')
-    const id = suffix.slice(0, dotIdx)
-    if (dotIdx <= 0 || !isSafeInlayId(id)) return null
-    return { id, ext: suffix.slice(dotIdx + 1) }
-  }
-
-  function parseInlaySidecarBackupName(name) {
-    if (!name.startsWith('inlay_sidecar/')) return null
-    const id = name.slice('inlay_sidecar/'.length)
-    if (!isSafeInlayId(id)) return null
-    return { id }
-  }
-
-  function resolveBackupStorageKey(name) {
-    if (Buffer.byteLength(name, 'utf-8') > maxEntryNameBytes) {
-      throw new Error(`Backup entry name too long: ${name.slice(0, 64)}`)
-    }
-    if (name.startsWith('inlay/')) {
-      const parsed = parseInlayBackupName(name)
-      if (!parsed) throw new Error(`Invalid inlay backup entry name: ${name}`)
-      return name
-    }
-    if (name.startsWith('inlay_sidecar/')) {
-      if (!parseInlaySidecarBackupName(name)) throw new Error(`Invalid inlay sidecar backup entry name: ${name}`)
-      return name
-    }
-    if (name.startsWith('coldstorage/') || name.startsWith('coldstorage_')) return normalizeColdStorageStorageKey(name)
-    if (isInvalidBackupPathSegment(name) || name !== path.basename(name)) {
-      throw new Error(`Invalid asset backup entry name: ${name}`)
-    }
-    return `assets/${name}`
-  }
-
-  function parseBackupChunk(buffer, onEntry) {
-    let offset = 0
-    while (offset + 4 <= buffer.length) {
-      const nameLength = buffer.readUInt32LE(offset)
-      if (nameLength === 0 || nameLength > maxEntryNameBytes) {
-        throw new Error(`Invalid backup entry name length: ${nameLength}`)
-      }
-      if (offset + 4 + nameLength > buffer.length) break
-      const nameStart = offset + 4
-      const nameEnd = nameStart + nameLength
-      const name = buffer.subarray(nameStart, nameEnd).toString('utf-8')
-      if (nameEnd + 4 > buffer.length) break
-      const dataLength = buffer.readUInt32LE(nameEnd)
-      const dataStart = nameEnd + 4
-      const dataEnd = dataStart + dataLength
-      if (dataEnd > buffer.length) break
-      onEntry(name, buffer.subarray(dataStart, dataEnd))
-      offset = dataEnd
-    }
-    return buffer.subarray(offset)
-  }
-
-  async function importBackupFromSource(dataSource, { maxBytes = 0, totalBytes = 0, onProgress = null } = {}) {
-    let pendingChunks = []
-    let pendingTotal = 0
-    let nextEntryThreshold = 8
+  async function importBackupFromSource(dataSource, options = {}) {
     let databaseRaw = null
     let encryptionMarker = null
     let assetsRestored = 0
     let hasPluginStorageSnapshot = false
     let hasPluginStorageEntries = false
-    let bytesReceived = 0
-    const seenEntryNames = new Set()
+    const seenNonAssets = new Set()
     const stagedInlayPaths = new Map()
     const sidecarMap = new Map()
     const legacyInlayMetadata = new Map()
@@ -133,11 +58,6 @@ function createBackupRestoreService({
     await fs.rm(stagingDatabasePath, { force: true })
     await fs.mkdir(stagingDir, { recursive: true })
     let stagingDb = null
-    let stageKv
-    let getStagedKv
-    let iterateStagedKv
-    let stagePluginStorage
-    let iterateStagedPluginStorage
 
     function stagingInlayFilePath(id, ext) {
       const filePath = path.resolve(stagingDir, `${id}.${normalizeInlayExt(ext)}`)
@@ -148,14 +68,9 @@ function createBackupRestoreService({
     }
     const stagingSidecarPath = id => stagingInlayFilePath(id, 'meta.json')
     function writeStagingInlayFileSync(id, ext, buffer) {
-      const normalizedExt = normalizeInlayExt(ext)
-      const filePath = stagingInlayFilePath(id, normalizedExt)
-      fsSync.writeFileSync(filePath, Buffer.from(buffer))
+      const filePath = stagingInlayFilePath(id, ext)
+      fsSync.writeFileSync(filePath, buffer)
       stagedInlayPaths.set(id, filePath)
-      writeStagingSidecarSync(id, { ext: normalizedExt })
-    }
-    function writeStagingSidecarSync(id, info) {
-      fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify(normalizeInlayInfo(id, info)))
     }
     try {
       stagingDb = openDatabase(stagingDatabasePath)
@@ -176,111 +91,90 @@ function createBackupRestoreService({
                     PRIMARY KEY (namespace, storage_key)
                 )
             `)
-      stageKv = stagingDb.prepare('INSERT INTO entries(key, value) VALUES (?, ?)')
-      getStagedKv = stagingDb.prepare('SELECT value FROM entries WHERE key = ?')
-      iterateStagedKv = stagingDb.prepare('SELECT key, value FROM entries ORDER BY rowid')
-      stagePluginStorage = stagingDb.prepare(
+      const stageColdStorage = stagingDb.prepare('INSERT INTO entries(key, value) VALUES (?, ?)')
+      const stageAsset = stagingDb.prepare('INSERT OR REPLACE INTO entries(key, value) VALUES (?, ?)')
+      const getStagedKv = stagingDb.prepare('SELECT value FROM entries WHERE key = ?')
+      const iterateStagedKv = stagingDb.prepare('SELECT key, value FROM entries ORDER BY rowid')
+      const stagePluginStorage = stagingDb.prepare(
         'INSERT INTO plugin_storage_entries(namespace, storage_key, payload, owner) VALUES (?, ?, ?, ?)',
       )
-      iterateStagedPluginStorage = stagingDb.prepare(
+      const iterateStagedPluginStorage = stagingDb.prepare(
         'SELECT namespace, storage_key, payload, owner FROM plugin_storage_entries ORDER BY rowid',
       )
-      for await (const chunk of dataSource) {
-        bytesReceived += chunk.length
-        if (maxBytes > 0 && bytesReceived > maxBytes) throw createApiError(codes.BACKUP_TOO_LARGE, 413, { maxBytes })
-        onProgress?.(bytesReceived, totalBytes)
-        pendingChunks.push(Buffer.from(chunk))
-        pendingTotal += chunk.length
-        if (pendingTotal < nextEntryThreshold) continue
-        const buffer = pendingChunks.length === 1 ? pendingChunks[0] : Buffer.concat(pendingChunks, pendingTotal)
-        pendingChunks = []
-        pendingTotal = 0
-        const remaining = parseBackupChunk(buffer, (name, data) => {
-          if (seenEntryNames.has(name)) throw new Error(`Duplicate backup entry: ${name}`)
-          seenEntryNames.add(name)
-          const inlayRaw = parseInlayBackupName(name)
-          const inlaySidecar = parseInlaySidecarBackupName(name)
-          if (inlayRaw) {
-            writeStagingInlayFileSync(inlayRaw.id, inlayRaw.ext, data)
-            assetsRestored += 1
-          } else if (inlaySidecar) {
-            sidecarMap.set(inlaySidecar.id, JSON.parse(data.toString('utf-8')))
-          } else if (name.startsWith('inlay_meta/')) {
-            const id = name.slice('inlay_meta/'.length)
-            if (!isSafeInlayId(id)) throw new Error('Invalid legacy inlay metadata entry')
-            const meta = normalizeInlayMeta(JSON.parse(data.toString('utf8')))
-            if (!meta) throw new Error('Invalid legacy inlay metadata')
-            legacyInlayMetadata.set(id, meta)
-          } else if (name === 'encryption.risudat') {
-            encryptionMarker = Buffer.from(data)
-          } else if (name === 'database.risudat') {
-            databaseRaw = Buffer.from(data)
-          } else if (name === PLUGIN_STORAGE_BACKUP_MANIFEST) {
-            const manifest = JSON.parse(data.toString('utf-8'))
-            if (manifest?.version !== 1) throw new Error('Unsupported plugin storage backup manifest')
-            hasPluginStorageSnapshot = true
-          } else if (name.startsWith(PLUGIN_STORAGE_BACKUP_PREFIX)) {
-            const [, namespace, encodedKey] = name.split('/')
-            if (!PLUGIN_STORAGE_BACKUP_NAMESPACES.has(namespace) || encodedKey === undefined) {
-              throw new Error(`Invalid plugin storage backup entry name: ${name}`)
-            }
-            const { value, owner } = decodeMessagePack(data)
-            stagePluginStorage.run(
-              namespace,
-              Buffer.from(encodedKey, 'base64url').toString('utf-8'),
-              Buffer.from(value),
-              owner ?? null,
-            )
-            hasPluginStorageEntries = true
-          } else {
-            const storageKey = resolveBackupStorageKey(name)
-            const storageValue = storageKey.startsWith('coldstorage/')
-              ? normalizeColdStorageBackupBuffer(data, name)
-              : data
-            stageKv.run(storageKey, Buffer.from(storageValue))
-            assetsRestored += 1
+      const bytesReceived = await readBackupEntries(dataSource, options, (name, data) => {
+        if (seenNonAssets.has(name)) throw new Error(`Duplicate backup entry: ${name}`)
+        if (name.startsWith('inlay/')) {
+          const suffix = name.slice('inlay/'.length)
+          const dot = suffix.lastIndexOf('.')
+          const id = suffix.slice(0, dot)
+          if (isInvalidPathSegment(name) || dot <= 0 || !isSafeInlayId(id)) {
+            throw new Error(`Invalid inlay backup entry name: ${name}`)
           }
-        })
-        if (remaining.length === 0) {
-          nextEntryThreshold = 8
+          writeStagingInlayFileSync(id, suffix.slice(dot + 1), data)
+          assetsRestored += 1
+        } else if (name.startsWith('inlay_sidecar/')) {
+          const id = name.slice('inlay_sidecar/'.length)
+          if (!isSafeInlayId(id)) throw new Error(`Invalid inlay sidecar backup entry name: ${name}`)
+          sidecarMap.set(id, JSON.parse(data.toString('utf8')))
+        } else if (name.startsWith('inlay_meta/')) {
+          const id = name.slice('inlay_meta/'.length)
+          if (!isSafeInlayId(id)) throw new Error('Invalid legacy inlay metadata entry')
+          const meta = normalizeInlayMeta(JSON.parse(data.toString('utf8')))
+          if (!meta) throw new Error('Invalid legacy inlay metadata')
+          legacyInlayMetadata.set(id, meta)
+        } else if (name === 'encryption.risudat') {
+          encryptionMarker = data
+        } else if (name === 'database.risudat') {
+          databaseRaw = data
+        } else if (name === PLUGIN_STORAGE_BACKUP_MANIFEST) {
+          const manifest = JSON.parse(data.toString('utf-8'))
+          if (manifest?.version !== 1) throw new Error('Unsupported plugin storage backup manifest')
+          hasPluginStorageSnapshot = true
+        } else if (name.startsWith(PLUGIN_STORAGE_BACKUP_PREFIX)) {
+          const [, namespace, encodedKey] = name.split('/')
+          if (!PLUGIN_STORAGE_BACKUP_NAMESPACES.includes(namespace) || encodedKey === undefined) {
+            throw new Error(`Invalid plugin storage backup entry name: ${name}`)
+          }
+          const { value, owner } = decodeMessagePack(data)
+          stagePluginStorage.run(
+            namespace,
+            Buffer.from(encodedKey, 'base64url').toString('utf-8'),
+            value,
+            owner ?? null,
+          )
+          hasPluginStorageEntries = true
+        } else if (name.startsWith('coldstorage/') || name.startsWith('coldstorage_')) {
+          stageColdStorage.run(normalizeColdStorageStorageKey(name), normalizeColdStorageBackupBuffer(data, name))
         } else {
-          pendingChunks.push(remaining)
-          pendingTotal = remaining.length
-          if (remaining.length < 4) {
-            nextEntryThreshold = 8
-          } else {
-            const nameLen = remaining.readUInt32LE(0)
-            const headerEnd = 4 + nameLen + 4
-            if (remaining.length < headerEnd) {
-              nextEntryThreshold = headerEnd
-            } else {
-              const dataLen = remaining.readUInt32LE(4 + nameLen)
-              nextEntryThreshold = headerEnd + dataLen
-            }
+          if (isInvalidPathSegment(name) || name !== path.basename(name)) {
+            throw new Error(`Invalid asset backup entry name: ${name}`)
           }
+          // Like missing-asset restore, keep the last entry for each filename.
+          stageAsset.run(`assets/${name}`, data)
+          return
         }
-      }
-      if (pendingTotal > 0) throw new Error('Backup stream ended with incomplete entry')
+        seenNonAssets.add(name)
+      })
       if (databaseRaw === null) throw new Error('Backup does not contain database.risudat')
       if (!hasPluginStorageSnapshot && hasPluginStorageEntries) {
         throw new Error('Plugin storage backup entries require a manifest')
       }
-      for (const id of new Set([...sidecarMap.keys(), ...legacyInlayMetadata.keys()])) {
+      const inlayIds = new Set([...stagedInlayPaths.keys(), ...sidecarMap.keys(), ...legacyInlayMetadata.keys()])
+      for (const id of inlayIds) {
         const filePath = stagedInlayPaths.get(id)
-        const sidecar = sidecarMap.get(id)
-        const info = normalizeInlayInfo(id, {
-          ext: filePath ? path.extname(filePath).slice(1) : 'bin',
-          ...sidecar,
-          meta: normalizeInlayMeta(sidecar?.meta) ?? legacyInlayMetadata.get(id),
-        })
-        if (!isInlayMediaType(info?.type ?? 'image')) {
-          if (filePath) {
-            fsSync.rmSync(filePath, { force: true })
-            assetsRestored -= 1
-          }
-          fsSync.rmSync(stagingSidecarPath(id), { force: true })
-        } else {
-          writeStagingSidecarSync(id, info)
+        const info = normalizeInlayInfo(
+          id,
+          {
+            ext: filePath ? path.extname(filePath).slice(1) : 'bin',
+            ...sidecarMap.get(id),
+          },
+          legacyInlayMetadata.get(id),
+        )
+        if (isInlayMediaType(info.type)) {
+          fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify(info))
+        } else if (filePath) {
+          fsSync.rmSync(filePath, { force: true })
+          assetsRestored -= 1
         }
       }
       if (encryptionMarker !== null) databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker)
@@ -312,12 +206,9 @@ function createBackupRestoreService({
         kvDelPrefix('assets/')
         kvDelPrefix('drafts/')
         for (const row of iterateStagedKv.iterate()) {
-          // Cold storage is import input; restored bodies live in canonical rows.
-          if (row.key.startsWith('coldstorage/')) {
-            assetsRestored -= 1
-            continue
-          }
+          if (!row.key.startsWith('assets/')) continue
           kvSet(row.key, row.value)
+          assetsRestored += 1
         }
         preparedDatabase.install()
         if (hasPluginStorageSnapshot) {
@@ -326,7 +217,7 @@ function createBackupRestoreService({
               yield {
                 namespace: row.namespace,
                 key: row.storage_key,
-                value: Buffer.from(row.payload),
+                value: row.payload,
                 ...(typeof row.owner === 'string' ? { owner: row.owner } : {}),
               }
             }
@@ -336,11 +227,12 @@ function createBackupRestoreService({
       })
       await fs.rm(backupInlayDir, { recursive: true, force: true }).catch(() => {})
       syncTrashRetention()
-      const { coldStorageFailed = 0, pluginStorageColdFailed = 0, skippedSaveBlocks = [] } = preparedDatabase
+      const { coldStorageFailed, pluginStorageColdFailed, skippedSaveBlocks } = preparedDatabase
       try {
         checkpointWal('TRUNCATE')
-      } catch (checkpointError) {
-        logger.warn('[Backup Import] WAL checkpoint after import failed:', checkpointError)
+      } catch (error) {
+        // The restore is already committed, so running out of disk space here must not report it as failed.
+        logger.warn('[Backup Import] WAL checkpoint after import failed:', error)
       }
       logger.info(
         `[Backup Import] Complete: ${assetsRestored} assets restored, ` +
@@ -354,18 +246,11 @@ function createBackupRestoreService({
       }
       return { assetsRestored, bytesReceived, coldStorageFailed, pluginStorageColdFailed, skippedSaveBlocks }
     } catch (error) {
-      try {
-        rollBackInlaySwap(inlaySwap)
-      } catch (rollbackError) {
-        // The key stays, so the next restore or restart tries again.
-        logger.error('[Backup Import] Failed to restore previous inlay directory:', rollbackError)
-      }
+      rollBackInlaySwap(inlaySwap)
       await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
       throw error
     } finally {
-      try {
-        stagingDb?.close()
-      } catch (_) {}
+      stagingDb?.close()
       await fs.rm(stagingDatabasePath, { force: true }).catch(() => {})
     }
   }
@@ -392,96 +277,66 @@ function readExactlySync(fd, buffer, position) {
   }
 }
 
-function validateHashedAsset(name, value) {
-  const match = name.match(HASHED_ASSET_NAME)
-  if (!match) return
-  const actual = nodeCrypto.createHash('sha256').update(value).digest('hex')
-  if (actual !== match[1]) throw new Error(`Backup asset hash mismatch: ${name}`)
-}
-
 // Scan the whole backup first so a malformed file adds no assets.
 async function restoreMissingAssetsFromBackupFile({
   db,
   filePath,
   missingBasenames,
-  maxEntryNameBytes = DEFAULT_MAX_ENTRY_NAME_BYTES,
   onProgress = null,
   beforeRestore = null,
 }) {
-  const targets = new Set(
-    Array.from(missingBasenames || [])
-      .map(name => String(name))
-      .filter(name => name.length > 0 && path.basename(name) === name),
-  )
-  if (targets.size === 0) {
-    return {
-      referencedMissing: 0,
-      assetsFound: 0,
-      assetsUnavailable: 0,
-      assetsRestored: 0,
-      restoredBytes: 0,
-      skippedExisting: 0,
-    }
+  const result = {
+    referencedMissing: missingBasenames.size,
+    assetsFound: 0,
+    assetsUnavailable: 0,
+    assetsRestored: 0,
+    restoredBytes: 0,
+    skippedExisting: 0,
+    skippedHashMismatch: 0,
   }
+  if (!missingBasenames.size) return result
   const handle = await fs.open(filePath, 'r')
   try {
     const stat = await handle.stat()
     const descriptors = new Map()
     let position = 0
     while (position < stat.size) {
-      if (position + 4 > stat.size) throw new Error('Backup stream ended with an incomplete entry')
-      const nameLengthBuffer = Buffer.allocUnsafe(4)
-      await readExactly(handle, nameLengthBuffer, position)
-      const nameLength = nameLengthBuffer.readUInt32LE(0)
-      if (nameLength === 0 || nameLength > maxEntryNameBytes) {
-        throw new Error(`Invalid backup entry name length: ${nameLength}`)
-      }
-      const nameStart = position + 4
-      const dataLengthPosition = nameStart + nameLength
-      if (dataLengthPosition + 4 > stat.size) throw new Error('Backup stream ended with an incomplete entry')
-      const nameBuffer = Buffer.allocUnsafe(nameLength)
-      await readExactly(handle, nameBuffer, nameStart)
-      const name = nameBuffer.toString('utf-8')
-      const dataLengthBuffer = Buffer.allocUnsafe(4)
-      await readExactly(handle, dataLengthBuffer, dataLengthPosition)
-      const dataLength = dataLengthBuffer.readUInt32LE(0)
-      const dataPosition = dataLengthPosition + 4
+      const length = Buffer.allocUnsafe(4)
+      await readExactly(handle, length, position)
+      const nameLength = entryNameLength(length)
+      const header = Buffer.allocUnsafe(nameLength + 4)
+      await readExactly(handle, header, position + 4)
+      const name = header.toString('utf8', 0, nameLength)
+      const dataLength = header.readUInt32LE(nameLength)
+      const dataPosition = position + 8 + nameLength
       const nextPosition = dataPosition + dataLength
       if (nextPosition > stat.size) throw new Error(`Truncated backup entry: ${name}`)
-      if (targets.has(name)) {
-        if (descriptors.has(name)) throw new Error(`Duplicate backup asset entry: ${name}`)
-        descriptors.set(name, { name, dataPosition, dataLength })
-      }
+      if (missingBasenames.has(name)) descriptors.set(name, { dataPosition, dataLength })
       position = nextPosition
       onProgress?.(position, stat.size)
     }
     const restoreBytes = Array.from(descriptors.values()).reduce((sum, entry) => sum + entry.dataLength, 0)
     await beforeRestore?.(restoreBytes)
     const insert = db.prepare('INSERT OR IGNORE INTO kv (key, value, updated_at) VALUES (?, ?, ?)')
-    const restored = withTransaction(db, () => {
-      let assetsRestored = 0
-      let restoredBytes = 0
+    result.assetsFound = descriptors.size
+    result.assetsUnavailable = missingBasenames.size - descriptors.size
+    withTransaction(db, () => {
       const now = Date.now()
-      for (const descriptor of descriptors.values()) {
-        const value = Buffer.allocUnsafe(descriptor.dataLength)
-        readExactlySync(handle.fd, value, descriptor.dataPosition)
-        validateHashedAsset(descriptor.name, value)
-        const result = insert.run(`assets/${descriptor.name}`, value, now)
-        if (result.changes > 0) {
-          assetsRestored += 1
-          restoredBytes += value.length
+      for (const [name, { dataLength, dataPosition }] of descriptors) {
+        const value = Buffer.allocUnsafe(dataLength)
+        readExactlySync(handle.fd, value, dataPosition)
+        const expected = name.match(/^([0-9a-f]{64})\.[^/]+$/)?.[1]
+        if (expected && hash('sha256', value) !== expected) {
+          result.skippedHashMismatch++
+        } else if (insert.run(`assets/${name}`, value, now).changes) {
+          result.assetsRestored++
+          result.restoredBytes += dataLength
+        } else {
+          result.skippedExisting++
         }
       }
-      return { assetsRestored, restoredBytes }
     })
-    return {
-      referencedMissing: targets.size,
-      assetsFound: descriptors.size,
-      assetsUnavailable: targets.size - descriptors.size,
-      assetsRestored: restored.assetsRestored,
-      restoredBytes: restored.restoredBytes,
-      skippedExisting: descriptors.size - restored.assetsRestored,
-    }
+    return result
   } finally {
     await handle.close()
   }

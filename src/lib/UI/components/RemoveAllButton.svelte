@@ -1,7 +1,7 @@
 <script lang="ts">
   import { TrashIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import { removeWithUndo } from 'src/ts/listUndo'
+  import { editListsWithUndo } from 'src/ts/listUndo'
   import IconButton from './IconButton.svelte'
   let {
     value,
@@ -21,7 +21,7 @@
 
   function removeAll() {
     const list = value
-    void removeWithUndo(
+    void editListsWithUndo(
       undoLists ?? [list],
       onRemove ??
         (() => {

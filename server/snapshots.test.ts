@@ -1,31 +1,20 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createBackupSettings } from './backupSettings.js'
-import {
-  db as sqliteDb,
-  kvDel,
-  kvGet,
-  kvList,
-  kvSet,
-  kvSetChunked,
-  kvSize,
-  snapshotSetUsage,
-  chunkStore,
-  gcChunks,
-} from './db.js'
+import * as database from './db.js'
+import { isBusyError, openDatabase } from './sqlite.js'
 import { createAppDataStore } from './appDataStore.js'
-import { createBookmarkStore } from './bookmarkStore.js'
 import { createSnapshotService } from './snapshots.js'
 import { encodeRisuSave } from './utils/risuSave.js'
 import { setBackupNote } from './backupNotes.js'
 
+const { db: sqliteDb, kvGet, kvDel, kvList, snapshotSetUsage, gcChunks } = database
 let backupsDir: string
 
-function createServices(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
+function createServices() {
   const appDataStore = createAppDataStore(sqliteDb)
-  const bookmarkStore = createBookmarkStore(sqliteDb)
   const logger = { warn: () => {} }
   const backupLocation = {
     backupState: { backupsDir },
@@ -33,22 +22,13 @@ function createServices(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
     BACKUP_PATH_CONFIG_KEY: 'test/backup-path',
   }
   const dependencies = {
+    ...database,
     sqliteDb,
-    chunkStore,
-    kvGet: snapshotReader,
-    kvSet,
-    kvSetChunked: snapshotWriter,
-    kvDel,
-    kvSize,
-    kvList,
-    snapshotSetUsage,
     backupLocation,
     logger,
     appDataStore,
-    bookmarkStore,
     normalizeLegacyDatabaseProjection: (value: any) => ({ database: value }),
     syncTrashRetention() {},
-    prepareDatabaseExport: async () => {},
     queueStorageOperation: async (operation: () => unknown) => operation(),
   }
   const snapshots = createSnapshotService(dependencies)
@@ -56,7 +36,7 @@ function createServices(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
   return {
     ...snapshots,
     appDataStore,
-    bookmarkStore,
+    bookmarkStore: appDataStore.bookmarkStore,
     setPath: (path: string) => settings.patch({ directory: { path } }),
   }
 }
@@ -73,13 +53,12 @@ function syntheticDatabase(lastMessage: string, count = 400) {
 
 beforeEach(() => {
   backupsDir = mkdtempSync(join(tmpdir(), 'manual-snapshots-'))
-  createAppDataStore(sqliteDb).replaceFromProjection({ characters: [] })
-  createBookmarkStore(sqliteDb).replaceCatalog({ entries: [] })
+  const store = createAppDataStore(sqliteDb)
+  store.replaceFromProjection({ characters: [] })
+  store.bookmarkStore.replaceCatalog({ entries: [] })
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllEnvs()
   for (const prefix of [
     'database/manual-',
     'database/dbbackup-',
@@ -166,4 +145,22 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
   gcChunks()
   expect(snapshotSetUsage([key, `database/manual-${snapshot.id}`]).bytes).toBe(0)
   expect(sqliteDb.prepare('SELECT COUNT(*) AS n FROM bones').get().n).toBe(0)
+})
+
+it('keeps the snapshot worker from committing between reading and storing a snapshot', async () => {
+  const { appDataStore, create } = createServices()
+  using worker = openDatabase(sqliteDb.location()!, { timeout: 0 })
+  const exportProjection = appDataStore.exportProjection
+  let workerError: any
+  appDataStore.exportProjection = ((options: any) => {
+    const projection = exportProjection(options)
+    try {
+      worker.exec("INSERT INTO kv (key, value) VALUES ('test/worker', x'00')")
+    } catch (error) {
+      workerError = error
+    }
+    return projection
+  }) as typeof exportProjection
+  expect(await create('manual')).toMatchObject({ note: 'manual' })
+  expect(isBusyError(workerError)).toBe(true)
 })

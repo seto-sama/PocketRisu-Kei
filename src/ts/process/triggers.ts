@@ -1,7 +1,9 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { parseChatML } from '../parser/chatML'
-import { risuChatParser } from '../parser/cbsParser'
+import { parseChatMLCore } from '../parser/chatMLCore'
+import { chatCbsParser } from '../parser/cbsParser'
+import { resolveChatVar, setChatVarOf } from '../parser/chatVarCore'
 import { getDatabase, type Chat, type character } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { tokenize } from '../tokenizer'
 import { getModuleTriggers } from './modules'
 import { invalidateChatMessageRender, invalidateDisplay, triggerRuntime } from '../stores.svelte'
@@ -11,7 +13,7 @@ import { parseKeyValue, sleep } from '../util'
 import { alertInput, alertNormal, alertSelect, notifyError } from '../alert.svelte'
 import type { OpenAIChat } from './index.svelte'
 import type { additonalSysPrompt, triggerEffect, triggerscript } from './triggerTypes'
-import { HypaProcesser } from './memory/hypamemory'
+import { rankBySimilarity } from './memory/similarity'
 import { requestChatData } from './request/request'
 import { collectStreamingText } from './request/shared'
 import { generateImageThroughWorkflow } from './revenant/workflow/imageWorkflow'
@@ -107,7 +109,9 @@ export async function runTrigger(
     promptend: '',
   }
   const db = getDatabase()
-  const defaultVariables = parseKeyValue(char.defaultVariables).concat(parseKeyValue(db.templateDefaultVariables))
+  const defaultVariables = parseKeyValue(char.defaultVariables).concat(
+    parseKeyValue(getChatDatabase(arg.chat).templateDefaultVariables),
+  )
   let chat = arg.displayMode ? arg.chat : structuredClone(arg.chat)
   const tempVars: Record<string, string> = arg.tempVars ?? {}
   const previousTriggerId = triggerRuntime.currentTriggerId
@@ -116,7 +120,9 @@ export async function runTrigger(
   const restoreTriggerId = () => {
     if (shouldSetTriggerId && mode !== 'manual') triggerRuntime.currentTriggerId = previousTriggerId
   }
-  const render = (value: unknown) => risuChatParser(String(value ?? ''), { chara: char })
+  const storedChat = () => resolveTriggerOrigin(origin)?.chat
+  const parse = chatCbsParser(char, () => (arg.displayMode ? chat : (storedChat() ?? chat)))
+  const render = (value: unknown) => parse(String(value ?? ''), { chara: char })
   const read = (value: string, type: string) => (type === 'value' ? render(value) : getVar(render(value)))
 
   // Local variables are keyed by the indent that declared them; inner blocks see outer ones.
@@ -133,28 +139,36 @@ export async function runTrigger(
   function getVar(key: string) {
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) return localVars[localIndent][key]
-    const state = chat.scriptstate?.['$' + key]
-    if (state !== undefined && state !== null) return state.toString()
-    const fallback = defaultVariables.find(([name]) => name === key)
-    if (fallback) return fallback[1]
-    return arg.displayMode ? (tempVars[key] ?? 'null') : 'null'
+    return resolveChatVar(chat, key, () => defaultVariables, arg.displayMode ? tempVars[key] : undefined)
   }
 
-  function setVar(key: string, value: string) {
+  function setVar(key: string, value: string | undefined): boolean {
     if (arg.displayMode) {
+      if (tempVars[key] === value) return false
       tempVars[key] = value
-      return
+      return true
     }
     const localIndent = findLocalIndent(key)
     if (localIndent >= 0) {
+      if (localVars[localIndent][key] === (value ?? 'null')) return false
       localVars[localIndent][key] = value ?? 'null'
-      return
+      return true
     }
+    if (!setChatVarOf(chat, key, value)) return false
     varChanged = true
-    chat.scriptstate ??= {}
-    chat.scriptstate['$' + key] = value
-    const currentChat = resolveTriggerOrigin(origin)?.chat
+    const currentChat = storedChat()
     if (currentChat) currentChat.scriptstate = chat.scriptstate
+    return true
+  }
+
+  // Commands and tools edit the live chat between trigger steps.
+  async function withStoredChat<T>(run: () => Promise<T>): Promise<T> {
+    const stored = storedChat()
+    if (stored) Object.assign(stored, structuredClone(chat))
+    const result = await run()
+    const edited = storedChat()
+    if (edited) chat = structuredClone(edited)
+    return result
   }
 
   function runDisplayOnlyEffect(effect: triggerEffect) {
@@ -247,7 +261,7 @@ export async function runTrigger(
         chat: coreChat,
         character: char,
         database: databaseDraft,
-        globalVar: key => databaseDraft.globalChatVariables?.[key] ?? 'null',
+        globalVar: key => getChatDatabase(chat).globalChatVariables?.[key] ?? 'null',
       },
       lowLevelAccess: trigger.lowLevelAccess === true,
       shouldExecute: effect =>
@@ -304,7 +318,7 @@ export async function runTrigger(
             break
           }
           case 'ui.command':
-            await processMultiCommand(String(payload.command ?? ''))
+            await withStoredChat(() => processMultiCommand(String(payload.command ?? ''), origin))
             break
           case 'ui.alert':
             alertNormal(String(payload.message ?? ''))
@@ -325,13 +339,13 @@ export async function runTrigger(
           case 'utility.wait':
             await sleep(Number(payload.durationMs) || 0)
             break
-          case 'utility.similarity': {
-            const processer = new HypaProcesser()
-            await processer.addText(Array.isArray(payload.values) ? payload.values.map(String) : [])
-            return processer.similaritySearch(String(payload.source ?? ''))
-          }
+          case 'utility.similarity':
+            return rankBySimilarity(
+              String(payload.source ?? ''),
+              Array.isArray(payload.values) ? payload.values.map(String) : [],
+            )
           case 'utility.tokenize':
-            return tokenize(String(payload.text ?? ''))
+            return tokenize(String(payload.text ?? ''), chat)
           case 'image.generate': {
             try {
               return await generateImageThroughWorkflow({
@@ -347,24 +361,24 @@ export async function runTrigger(
           }
           case 'provider.llm': {
             const prompt = String(payload.prompt ?? '')
-            const promptBody = parseChatML(prompt) || [{ role: 'user', content: prompt }]
-            const result = await requestChatData(
-              {
-                formated: promptBody,
-                bias: {},
-                currentChar: char,
-                useStreaming: payload.streaming === true,
-                noMultiGen: true,
-                moduleId: trigger.moduleId,
-              },
-              payload.mode as 'model' | 'submodel',
-            )
-            if (result.type === 'streaming') {
-              return { success: true, result: await collectStreamingText(result.result) }
-            } else if (result.type === 'fail' || result.type === 'multiline') {
-              return { success: false, result: result.result }
-            }
-            return { success: true, result: result.result }
+            const promptBody = parseChatMLCore(prompt, render) || [{ role: 'user', content: prompt }]
+            return withStoredChat(async () => {
+              const result = await requestChatData(
+                {
+                  formated: promptBody,
+                  bias: {},
+                  currentChar: char,
+                  currentChat: chat,
+                  useStreaming: payload.streaming === true,
+                  moduleId: trigger.moduleId,
+                },
+                payload.mode as 'model' | 'submodel',
+              )
+              if (result.type === 'streaming') {
+                return { success: true, result: await collectStreamingText(result.result) }
+              }
+              return { success: result.type === 'success', result: result.result }
+            })
           }
         }
         return undefined
@@ -399,7 +413,7 @@ export async function runTrigger(
   }
   let tokens = 0
   for (const text of Object.values(additonalSysPrompt)) {
-    if (text) tokens += await tokenize(text)
+    if (text) tokens += await tokenize(text, chat)
   }
   if (varChanged) invalidateDisplay()
   restoreTriggerId()

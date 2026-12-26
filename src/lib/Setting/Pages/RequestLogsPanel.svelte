@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { formatLogTimestamp } from './logTime'
+  import DatedLogList from './DatedLogList.svelte'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Input from '../../UI/components/Input.svelte'
@@ -10,39 +11,31 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { Collapsible } from 'bits-ui'
   import { CopyIcon, Trash2Icon, ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
-  import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
+  import { alertConfirm, alertConfirmMulti, notifyError, type AlertAction } from 'src/ts/alert.svelte'
   import {
-    clearFetchLogs,
     clearServerFetchLogs,
-    deleteFetchLog,
     deleteServerFetchLog,
     getServerFetchLogById,
     getServerFetchLogs,
     type FetchLog,
     type FetchLogSummary,
-  } from 'src/ts/globalApi.svelte'
+  } from 'src/ts/requestLogStore'
   import { language, getCurrentLocale } from 'src/lang'
-  import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { notifyCopied, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import { formatResponseBody } from 'src/ts/requestLogFormat'
+  import { LogPager } from './logPager.svelte'
+  import LoadMoreButton from './LoadMoreButton.svelte'
   import RequestLogDetail from 'src/lib/UI/RequestLogDetail.svelte'
   const LIST_LIMIT = 100
   let { revision = 0 }: { revision?: number } = $props()
   let requestExpanded = $state<Record<string, boolean>>({})
-  let serverRequestLogs = $state<FetchLogSummary[]>([])
-  let requestLogsTotal = $state(0)
+  const pager = new LogPager((log: FetchLogSummary) => log.id)
   let requestLogDetails = $state<Record<string, FetchLog>>({})
   let requestDetailLoading = $state<Record<string, boolean>>({})
   let requestDetailErrors = $state<Record<string, string>>({})
   let requestDetailRevision = 0
-  let requestLogsLoading = $state(false)
-  let requestLogsLoadingMore = $state(false)
-  let requestLogsHasMore = $state(false)
-  let requestLogsError = $state<string | null>(null)
   let requestSearch = $state('')
   const requestQuery = $derived(requestSearch.trim())
-  // Paging must keep the query its first page was fetched with.
-  let requestLoadedQuery = ''
-  let requestLoadGeneration = 0
   let filtersOpen = $state(false)
   let resultFilter = $state<'' | 'success' | 'failure'>('')
   let providerFilter = $state('')
@@ -53,7 +46,7 @@
     providerFilter = ''
     modelFilter = ''
   }
-  const requestLogs = $derived(serverRequestLogs)
+  const requestLogs = $derived(pager.entries)
   const uniqueSorted = (values: (string | undefined)[]) =>
     [...new Set(values.filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b))
   const availableProviders = $derived(uniqueSorted(requestLogs.map(log => log.provider)))
@@ -68,11 +61,6 @@
         (!modelFilter || log.model === modelFilter),
     ),
   )
-
-  function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
-    if (!log.timestamp) return log.date
-    return formatLogTimestamp(log.timestamp)
-  }
 
   function number(value?: number): string {
     return value === undefined ? '—' : value.toLocaleString(getCurrentLocale())
@@ -93,53 +81,13 @@
   }
 
   async function loadServerRequestLogs() {
-    const generation = ++requestLoadGeneration
-    const query = requestQuery
+    const search = requestQuery
     requestDetailRevision += 1
-    requestLogsLoading = true
-    requestLogsError = null
     requestExpanded = {}
     requestLogDetails = {}
     requestDetailLoading = {}
     requestDetailErrors = {}
-    try {
-      const page = await getServerFetchLogs({ limit: LIST_LIMIT, search: query })
-      if (generation !== requestLoadGeneration) return
-      requestLoadedQuery = query
-      serverRequestLogs = page.content
-      requestLogsTotal = page.total
-      requestLogsHasMore = page.content.length > 0 && page.content.length < page.total
-    } catch (err) {
-      if (generation !== requestLoadGeneration) return
-      requestLogsError = err instanceof Error ? err.message : String(err)
-    } finally {
-      if (generation === requestLoadGeneration) requestLogsLoading = false
-    }
-  }
-
-  async function loadMoreServerRequestLogs() {
-    if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
-    const generation = requestLoadGeneration
-    requestLogsLoadingMore = true
-    requestLogsError = null
-    try {
-      const page = await getServerFetchLogs({
-        limit: LIST_LIMIT,
-        beforeId: serverRequestLogs[serverRequestLogs.length - 1].id,
-        search: requestLoadedQuery,
-      })
-      if (generation !== requestLoadGeneration) return
-      const existing = new Set(serverRequestLogs.map(log => log.id))
-      const fresh = page.content.filter(log => !existing.has(log.id))
-      serverRequestLogs = [...serverRequestLogs, ...fresh]
-      requestLogsTotal = page.total
-      requestLogsHasMore = fresh.length > 0 && serverRequestLogs.length < page.total
-    } catch (err) {
-      if (generation !== requestLoadGeneration) return
-      requestLogsError = err instanceof Error ? err.message : String(err)
-    } finally {
-      requestLogsLoadingMore = false
-    }
+    await pager.load(beforeId => getServerFetchLogs({ limit: LIST_LIMIT, beforeId, search }))
   }
 
   async function loadRequestLogDetails(id: string) {
@@ -184,7 +132,6 @@
     if (!(await alertConfirm(confirmation))) return
     try {
       await clearServerFetchLogs(scope)
-      clearFetchLogs(scope)
       await loadServerRequestLogs()
     } catch (err) {
       notifyError(language.systemLogsFailedLoad, {
@@ -196,7 +143,7 @@
 
   function formatRequestLog(log: FetchLog): string {
     return [
-      `${formatRequestLogTime(log)} — ${log.url}`,
+      `${formatTimestamp(log.timestamp)} — ${log.url}`,
       `success: ${log.success}${log.status !== undefined ? ` · status: ${log.status}` : ''}`,
       '',
       'Request Header',
@@ -211,12 +158,7 @@
   }
 
   async function copyRequestLog(log: FetchLog) {
-    try {
-      await writeSystemClipboard(formatRequestLog(log))
-      notifySuccess(language.systemLogsCopied)
-    } catch (err) {
-      notifyError(String(err))
-    }
+    await notifyCopied(writeSystemClipboard(formatRequestLog(log)), language.systemLogsCopied)
   }
 
   async function deleteRequestLog(log: FetchLogSummary) {
@@ -224,10 +166,7 @@
     if (!ok) return
     try {
       await deleteServerFetchLog(log.id)
-      deleteFetchLog(log.id)
-      serverRequestLogs = serverRequestLogs.filter(entry => entry.id !== log.id)
-      requestLogsTotal = Math.max(0, requestLogsTotal - 1)
-      requestLogsHasMore = serverRequestLogs.length < requestLogsTotal
+      pager.remove(log.id)
       const { [log.id]: _, ...rest } = requestExpanded
       requestExpanded = rest
       const { [log.id]: _detail, ...remainingDetails } = requestLogDetails
@@ -302,12 +241,12 @@
 <SettingLayout
   variant="status"
   shownCount={displayedRequestLogs.length}
-  totalCount={requestLogsTotal}
-  loading={requestLogsLoading}
-  error={requestLogsError ? `${language.systemLogsFailedLoad}: ${requestLogsError}` : null}
+  totalCount={pager.total}
+  loading={pager.loading}
+  error={pager.error ? `${language.systemLogsFailedLoad}: ${pager.error}` : null}
 />
 
-{#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
+{#if !pager.loading && !pager.error && displayedRequestLogs.length === 0}
   <div
     class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30"
   >
@@ -319,13 +258,13 @@
     {/if}
   </div>
 {:else if displayedRequestLogs.length > 0}
-  <SettingLayout variant="list">
-    {#each displayedRequestLogs as log (log.id)}
+  <DatedLogList entries={displayedRequestLogs} key="id">
+    {#snippet row(log, time)}
       <Collapsible.Root open={requestExpanded[log.id] === true} onOpenChange={v => handleRequestLogOpen(log.id, v)}>
         <Collapsible.Trigger class="w-full text-left group">
           <SettingLayout variant="item" className="risu-interactive-surface group-focus-visible:bg-selected/30">
             <div
-              class="grid w-full min-w-0 grid-cols-[2.75rem_5rem_minmax(0,1fr)_1rem] items-center gap-2 sm:grid-cols-[2.75rem_5rem_minmax(0,1fr)_4rem_7rem_1rem]"
+              class="grid w-full min-w-0 grid-cols-[2.75rem_minmax(4.5rem,max-content)_minmax(0,1fr)_1rem] items-center gap-2 @xl:grid-cols-[2.75rem_minmax(4.5rem,max-content)_minmax(0,1fr)_4rem_7rem_1rem]"
             >
               <span
                 class="inline-flex justify-self-start items-center rounded-md border px-1.5 py-0.5 text-xs font-medium font-mono {log.success
@@ -340,24 +279,24 @@
                     {...props}
                     class="min-w-0 truncate whitespace-nowrap text-xs text-subtext tabular-nums cursor-help"
                   >
-                    {log.date}
+                    {time}
                   </span>
                 {/snippet}
-                {formatRequestLogTime(log)}
+                {formatTimestamp(log.timestamp)}
               </Tooltip>
-              <span class="flex min-w-0 items-center gap-2">
+              <span class="flex min-w-0 items-baseline gap-2">
                 <span class="min-w-0 truncate text-sm text-maintext font-medium">
                   {requestModel(log)}
                 </span>
                 {#if log.model && log.provider}
-                  <span class="shrink-0 hidden sm:inline text-xs text-subtext">{log.provider}</span>
+                  <span class="shrink-0 hidden @xl:inline text-xs text-subtext">{log.provider}</span>
                 {/if}
               </span>
-              <span class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:block">
+              <span class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums @xl:block">
                 {formatDuration(log.responseDurationMs)}
               </span>
               <span
-                class="hidden grid-cols-2 gap-2 whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:grid"
+                class="hidden grid-cols-2 gap-2 whitespace-nowrap text-right text-xs text-subtext tabular-nums @xl:grid"
                 aria-label={`${language.usageInputTokens} ${number(log.promptTokens)}, ${language.usageOutputTokens} ${number(log.completionTokens)}`}
               >
                 <span>{number(log.promptTokens)}</span>
@@ -398,14 +337,8 @@
           {/if}
         </Collapsible.Content>
       </Collapsible.Root>
-    {/each}
-  </SettingLayout>
+    {/snippet}
+  </DatedLogList>
 {/if}
 
-{#if requestLogsHasMore}
-  <div class="flex justify-center mt-3">
-    <Button variant="outline" size="sm" disabled={requestLogsLoadingMore} onclick={loadMoreServerRequestLogs}>
-      {requestLogsLoadingMore ? language.systemLogsLoading : language.systemLogsLoadMore}
-    </Button>
-  </div>
-{/if}
+<LoadMoreButton {pager} />

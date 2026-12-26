@@ -47,7 +47,7 @@
           <span class="text-sm text-subtext">{dialog.description}</span>
         {/if}
         {#if dialog.kind === 'multi'}
-          {#each dialog.actions as action, index}
+          {#each dialog.actions as action, index (index)}
             <Button variant={action.variant ?? 'default'} className="w-full" onclick={() => dialog.complete(index)}>
               {action.label}
             </Button>

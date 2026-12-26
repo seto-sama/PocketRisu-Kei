@@ -1,14 +1,12 @@
-import type { character } from '../storage/database.svelte'
 import type { OpenAIChat } from './index.svelte'
 import type { loadLoreBookV3Prompt } from './lorebook.svelte'
-import { renderLorebookContent } from './lorebookPrompt'
 
 export type ActiveLorebook = Awaited<ReturnType<typeof loadLoreBookV3Prompt>>['actives'][number]
 const positionRegex = /{{position::(.+?)}}/g
 const descriptionPositions = new Set(['before_desc', 'after_desc', 'personality', 'scenario'])
 
 /** Places active lorebook prompts by their `@@position`, `@@depth` and injection decorators. */
-export function prepareLorebookPrompts(actives: ActiveLorebook[], char: character) {
+export function prepareLorebookPrompts(actives: ActiveLorebook[], parse: (text: string) => string) {
   const injections = actives.filter(lore => lore.inject && !lore.inject.lore)
 
   function replacePosition(text: string) {
@@ -44,7 +42,8 @@ export function prepareLorebookPrompts(actives: ActiveLorebook[], char: characte
   }
   const render = (lore: ActiveLorebook): OpenAIChat => ({
     role: lore.role,
-    content: renderLorebookContent(resolvePosition(lore.prompt), char),
+    content: parse(resolvePosition(lore.prompt)),
+    part: 'lorebook',
   })
   const normal = actives.filter(lore => lore.pos === '' && lore.inject === null)
   const normalPrompts = normal.map(render)

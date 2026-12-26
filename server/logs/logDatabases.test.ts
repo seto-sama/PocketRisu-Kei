@@ -239,4 +239,54 @@ describe('log database migration', () => {
     expect(result.request).toMatchObject({ id: 'kept', payloadAvailable: true })
     expect(result.usage).toMatchObject([{ jobId: 'job-kept', promptTokens: 7 }])
   })
+
+  it.each(['split', 'legacy'])('counts recorded Gemini thinking once in a %s layout', layout => {
+    const read = `
+            const path = require('node:path');
+            const base = process.argv[1];
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const rows = require(path.join(base, 'usageDb.js')).listUsage({ start: 0, end: 10 });
+            const counts = Object.fromEntries(rows.map(row => [row.jobId, [row.completionTokens, row.reasoningTokens]]));
+    `
+    const close = 'stores.requestDb.close(); stores.systemDb.close();'
+    const result = withIsolatedDatabase(
+      `
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const base = process.argv[1];
+            const save = path.join(process.cwd(), 'save');
+            fs.mkdirSync(save, { recursive: true });
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
+            const split = ${layout === 'split'};
+            const table = split ? 'usage' : 'generation_usage';
+            const old = openDatabase(path.join(save, split ? 'request-metadata.db' : 'usage.db'));
+            old.exec(\`
+                CREATE TABLE \${table} (
+                    \${split ? 'komet_id' : 'job_id'} TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
+                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
+                    total_tokens INTEGER, cached_tokens INTEGER, cache_read_tokens INTEGER,
+                    cache_creation_tokens INTEGER, reasoning_tokens INTEGER,
+                    service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL DEFAULT '[]'
+                );
+                PRAGMA user_version = \${split ? 2 : 0};
+            \`);
+            const insert = old.prepare(\`INSERT INTO \${table} VALUES (?, 1, NULL, NULL, NULL, 100, ?, 160, NULL, NULL, NULL, ?, NULL, NULL, ?)\`);
+            insert.run('gemini', 10, null, JSON.stringify([
+                { promptTokenCount: 100, thoughtsTokenCount: 40 },
+                { promptTokenCount: 100, candidatesTokenCount: 10, thoughtsTokenCount: 50, totalTokenCount: 160 },
+            ]));
+            insert.run('other', 60, 20, '[{"completion_tokens":60}]');
+            old.close();
+            process.stdout.write('{}');
+        `,
+      `${read}
+            stores.requestDb.exec("UPDATE usage SET completion_tokens = 1 WHERE komet_id = 'gemini'");
+            ${close}
+            process.stdout.write(JSON.stringify({ migrated: counts }));
+        `,
+      `${read} ${close} process.stdout.write(JSON.stringify({ restarted: counts }));`,
+    )
+    expect(result.migrated).toEqual({ gemini: [60, 50], other: [60, 20] })
+    expect(result.restarted.gemini).toEqual([1, 50])
+  })
 })

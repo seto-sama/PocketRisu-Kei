@@ -10,29 +10,26 @@ import {
   getDatabase,
   getCurrentCharacter,
   getCurrentChat,
+  type Chat,
 } from '../storage/database.svelte'
+import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { downloadFile } from '../globalApi.svelte'
 import { alertError, notifySuccess } from '../alert.svelte'
 import { language } from 'src/lang'
 import { findCharacterbyId, selectSingleImportFile } from '../util'
 import type { CbsConditions } from '../parser/cbsCore'
-import { risuChatParser as risuChatParserOrg } from '../parser/cbsParser'
+import { chatCbsParser, isOpenChat, risuChatParser as risuChatParserOrg } from '../parser/cbsParser'
 import type { simpleCharacterArgument } from '../parser/types'
 import { getModuleRegexScripts } from './modules'
 import { runLuaEditTrigger } from './scriptings'
 import { pluginRuntime } from '../plugins/pluginRuntime'
 import { runTrigger } from './triggers'
-import { applyRegexScripts, type ScriptMode } from './regexScriptCore'
+import { applyRegexScripts, parseScriptCBS, type ScriptMode } from './regexScriptCore'
 
 export type { ScriptMode }
 
-export async function processScript(
-  char: character,
-  data: string,
-  mode: ScriptMode,
-  cbsConditions: CbsConditions = {},
-) {
-  return (await processScriptFull(char, data, mode, -1, cbsConditions)).data
+export async function processScript(char: character, data: string, mode: ScriptMode, target?: Chat) {
+  return (await processScriptFull(char, data, mode, -1, {}, target)).data
 }
 
 export function exportRegex(script: customscript[]) {
@@ -97,10 +94,13 @@ export async function processScriptFull(
   mode: ScriptMode,
   chatID = -1,
   cbsConditions: CbsConditions = {},
+  target?: Chat,
 ) {
   // A loading chat is an empty placeholder; its display Lua runs once messages and variables arrive.
   const chatLoading = mode === 'editdisplay' && getCurrentChat()?._placeholder === true
-  if (mode !== 'editprocess' && !chatLoading) data = await runLuaEditTrigger(char, mode, data, { index: chatID })
+  if (mode !== 'editprocess' && !chatLoading) {
+    data = await runLuaEditTrigger(char, mode, data, { index: chatID }, target)
+  }
   if (mode === 'editdisplay') {
     const currentChar = getCurrentCharacter()
     if (currentChar) {
@@ -119,17 +119,21 @@ export async function processScriptFull(
     }
   }
   data = await runPluginEditHandlers(mode, data)
-  const parse = (text: string) => risuChatParser(text, { chatID, cbsConditions })
-  data = parse(data)
-  const scripts = regexScriptsFor(char).filter(script => script.type === mode)
+  const scope = target && char.type !== 'simple' ? { character: char, chat: target } : undefined
+  const cbs = scope ? chatCbsParser(scope.character, target) : risuChatParser
+  const parse = (text: string) => cbs(text, { chatID, cbsConditions })
+  data = parseScriptCBS(data, parse)
+  const scripts = regexScriptsFor(char, target).filter(script => script.type === mode)
   if (!scripts.length) return { data }
-  const hash = generateScriptCacheKey(scripts, data, mode, chatID)
+  // The cache only follows changes to the open chat.
+  const hash =
+    scope && !isOpenChat(scope.character, target) ? null : generateScriptCacheKey(scripts, data, mode, chatID)
   const cached = hash === null ? undefined : currentScriptCache().get(hash)
   if (cached !== undefined) return { data: cached }
   data = applyRegexScripts(data, scripts, mode, {
     chatID,
     parse,
-    getTarget: selectedScriptTarget,
+    getTarget: scope ? () => scope : selectedScriptTarget,
     onError: error => console.error(error),
   })
   if (hash !== null) cacheScript(hash, data)
@@ -144,8 +148,9 @@ export async function runPluginEditHandlers(mode: ScriptMode, data: string) {
   return data
 }
 
-function regexScriptsFor(char: character | simpleCharacterArgument) {
-  return (getDatabase().presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+function regexScriptsFor(char: character | simpleCharacterArgument, target?: Chat) {
+  const moduleScripts = getModuleRegexScripts(target && char.type !== 'simple' ? char : undefined, target)
+  return (getChatDatabase(target).presetRegex ?? []).concat(char.customscript).concat(moduleScripts)
 }
 
 function selectedScriptTarget() {
@@ -164,7 +169,7 @@ export async function previewOutputScripts(
   if (!char) return data
   data = await runPluginEditHandlers('editoutput', data)
   const parse = (text: string) => risuChatParser(text, { chatID, cbsConditions })
-  data = parse(data)
+  data = parseScriptCBS(data, parse)
   const scripts = regexScriptsFor(char)
   if (scripts.length === 0) return data
   return applyRegexScripts(data, scripts, 'editoutput', {

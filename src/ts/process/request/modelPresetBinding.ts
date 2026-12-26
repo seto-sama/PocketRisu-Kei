@@ -1,12 +1,13 @@
 import { resolveModelPresetCredential } from '../../preset/runtime/credential'
 import { getEffectiveModelBinding } from '../../chatBindingState'
 import { getDatabase, type Chat, type Database } from 'src/ts/storage/database.svelte'
-import type { AdapterCredential } from 'src/ts/preset/adapter'
+import { getChatDatabase } from 'src/ts/storage/chatPromptState.svelte'
+import type { AdapterCredential } from 'src/ts/preset/adapter/types'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
 
-type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'>
+type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'> & Partial<Pick<Chat, 'id'>>
 export type ResolvedBinding =
   { kind: 'modelPreset'; preset: ModelPreset } | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
 
@@ -42,22 +43,17 @@ export function resolveChatModelBinding(
     return main ? { kind: 'modelPreset', preset: main } : { kind: 'block', reason: 'main-unset' }
   }
   const sub = findPreset(set.sub, presets)
-  if (mode !== 'submodel' && set.separateAux) {
+  if (mode !== 'submodel') {
     const auxPreset = findPreset(set.aux?.[mode], presets)
     if (auxPreset) return { kind: 'modelPreset', preset: auxPreset }
   }
   return sub ? { kind: 'modelPreset', preset: sub } : { kind: 'block', reason: 'sub-unset' }
 }
 
-// Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
-export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?: number): number | undefined {
-  return getPresetMaxOutputTokens(preset, defaultValue)
-}
-
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
 export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined): number {
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   const binding = resolveChatModelBinding(chat, 'model')
   if (binding.kind !== 'modelPreset') return db.maxContext
   const preset = binding.preset
@@ -76,7 +72,7 @@ export function resolveChatMaxResponseTokens(
   chat: BindingChat | null | undefined,
   mode: ModelModeExtended = 'model',
 ): number {
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   let binding = resolveChatModelBinding(chat, mode)
   let isMain = mode === 'model'
   if (binding.kind !== 'modelPreset' && !isMain) {
@@ -86,10 +82,9 @@ export function resolveChatMaxResponseTokens(
   // prompt-preset limits only reach main requests, as in applyPromptPresetParams
   if (isMain && db.modelPresetPromptPresetFirst) return db.maxResponse
   if (binding.kind === 'modelPreset') {
-    const presetOut = resolvePresetMaxOutputTokens(
-      binding.preset,
-      isMain ? db.modelPresetDefaultMaxResponse : undefined,
-    )
+    // Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
+    const defaultMaxResponse = isMain ? db.modelPresetDefaultMaxResponse : undefined
+    const presetOut = getPresetMaxOutputTokens(binding.preset, defaultMaxResponse)
     if (presetOut !== undefined) return presetOut
     if (isMain && isPositiveNumber(db.modelPresetDefaultMaxResponse)) return db.modelPresetDefaultMaxResponse
   }
@@ -127,7 +122,7 @@ export function applyPromptPresetParams(
   if (mode !== 'model') return preset
   const schema = preset.profileSnapshot?.schema
   if (!schema || schema.length === 0) return preset
-  const db = getDatabase()
+  const db = getChatDatabase(chat)
   const overrides: Record<string, unknown> = {}
   for (const field of schema) {
     const mappedParameterTarget = field.mapsTo?.target === 'body' || field.mapsTo?.target === 'custom'
@@ -139,7 +134,7 @@ export function applyPromptPresetParams(
         overrides[field.key] = db.maxResponse
       } else if (
         !db.modelPresetPromptPresetFirst &&
-        !Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key) &&
+        !Object.hasOwn(preset.userValues ?? {}, field.key) &&
         isPositiveNumber(db.modelPresetDefaultMaxResponse)
       ) {
         overrides[field.key] = db.modelPresetDefaultMaxResponse
@@ -160,7 +155,6 @@ export function applyPromptPresetParams(
   }
   if (Object.keys(overrides).length === 0) return preset
 
-  // Shallow copy: the stored preset must not be mutated; profileSnapshot stays shared.
   return { ...preset, userValues: { ...(preset.userValues ?? {}), ...overrides } }
 }
 

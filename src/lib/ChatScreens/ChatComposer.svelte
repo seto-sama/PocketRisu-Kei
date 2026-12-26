@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import {
+    BotIcon,
     CompassIcon,
     DatabaseIcon,
     ImagePlusIcon,
@@ -18,19 +19,32 @@
   } from '@lucide/svelte'
   import { notifyError } from 'src/ts/alert.svelte'
   import { language } from 'src/lang'
-  import { DBState, additionalChatMenu, overlayState, showPopupEditor } from 'src/ts/stores.svelte'
+  import {
+    DBState,
+    additionalChatMenu,
+    composerMenu,
+    menuCommand,
+    type MenuCommand,
+    type MenuDef,
+    overlayState,
+    showPopupEditor,
+  } from 'src/ts/stores.svelte'
   import type { character, Chat } from 'src/ts/storage/database.svelte'
   import { chatProcessState } from 'src/ts/process/index.svelte'
-  import { getInlayAsset } from 'src/ts/process/files/inlays'
+  import { getInlayAsset, inlayExtensions } from 'src/ts/process/files/inlays'
   import { createFrameScheduler } from 'src/ts/util'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
-  import { chatWidthClass } from './chatLayout'
+  import { chatCardClass } from './chatLayout'
   import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte'
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
+  import MenuEditList from '../UI/components/MenuEditList.svelte'
+  import { completeMenuOrder } from 'src/ts/composerMenuOrder'
+  import { mergeVisibleSidebarMenuOrder, pluginSidebarMenuKey } from 'src/ts/sidebarMenuOrder'
+  import { contextAction } from 'src/ts/gui/longtouch'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-  import { isMobile } from 'src/ts/platform'
+  import { isSendKey } from 'src/ts/gui/sendKey'
   import { stopTTS } from 'src/ts/process/tts'
   import { postChatFile } from 'src/ts/process/files/multisend'
 
@@ -52,8 +66,6 @@
     persistDraftNow: () => void
     messageInput: string
     fileInput: string[]
-    openChatList: boolean
-    openModuleList: boolean
     onOnboarding?: () => void
   }
   let {
@@ -74,14 +86,12 @@
     persistDraftNow,
     messageInput = $bindable(),
     fileInput = $bindable(),
-    openChatList = $bindable(),
-    openModuleList = $bindable(),
     onOnboarding,
   }: Props = $props()
   const willResend = $derived(
     messageInput === '' && fileInput.length === 0 && currentChatSlot?.message?.at(-1)?.role === 'user',
   )
-  const composerWidthClass = $derived(DBState.db.theme === '' ? chatWidthClass(DBState.db.standardChatWidth) : '')
+  const standardTheme = $derived(DBState.db.theme === '')
   let inputHeight = $state('auto')
   let inputOverflow = $state(false)
   let inputEle = $state<HTMLTextAreaElement>()
@@ -101,22 +111,8 @@
     }
   }
 
-  function shouldSendOnEnter(e: KeyboardEvent): boolean {
-    const mode = isMobile ? DBState.db.sendKeyMobile : DBState.db.sendKeyPC
-    switch (mode) {
-      case 'enter':
-        return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-      case 'ctrl-enter':
-        return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
-      case 'shift-enter':
-        return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-      default:
-        return false
-    }
-  }
-
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.isComposing && shouldSendOnEnter(event)) {
+    if (isSendKey(event)) {
       event.preventDefault()
       send()
     } else if (event.ctrlKey && event.key.toLowerCase() === 'm') {
@@ -145,6 +141,70 @@
       notifyError(error)
     }
   }
+
+  const chatList = $derived(menuCommand('chatList', DatabaseIcon, () => (overlayState.chatListOpen = true)))
+  const stopSpeech = $derived(
+    DBState.db.ttsEnabled && currentCharacter.ttsPresetId ? menuCommand('stopTTS', MicOffIcon, stopTTS) : null,
+  )
+  const tools = $derived(
+    [
+      menuCommand('postFile', ImagePlusIcon, () => attachFiles(messageInput), true),
+      currentCharacter.type === 'character' &&
+        menuCommand('imageGeneration', WandSparklesIcon, () => (imageGenerationOpen = true)),
+      menuCommand('translator', LanguagesIcon, () => (translationOpen = true)),
+      menuCommand('modules', PackageIcon, () => (overlayState.moduleListOpen = true)),
+      onOnboarding && menuCommand('onboarding', CompassIcon, onOnboarding),
+    ].filter(Boolean),
+  )
+  type ComposerMenuItem = Pick<MenuCommand, 'id' | 'label' | 'run'> &
+    Partial<Pick<MenuCommand, 'icon' | 'filePicker'>> & { plugin?: MenuDef }
+  const availableMenuItems = $derived<ComposerMenuItem[]>(
+    [
+      stopSpeech,
+      chatList,
+      ...additionalChatMenu.map(plugin => ({
+        id: plugin.menuKey ?? pluginSidebarMenuKey(plugin.id),
+        label: plugin.name,
+        plugin,
+        run: () => plugin.callback(),
+      })),
+      menuCommand('assistant', BotIcon, () => (overlayState.assistantOpen = !overlayState.assistantOpen)),
+      DBState.db.hypaV3 && menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)),
+      ...tools,
+      keiClipboardEnabled() &&
+        menuCommand('clipboardHistory', ClipboardListIcon, () => openKeiClipboardPicker(inputEle)),
+      menuCommand('reroll', RefreshCcwIcon, reroll),
+    ].filter(Boolean),
+  )
+  const menuOrder = $derived(
+    completeMenuOrder(
+      DBState.db.composerMenuOrder,
+      availableMenuItems.map(item => item.id),
+    ),
+  )
+  const menuItems = $derived(
+    menuOrder.map(id => availableMenuItems.find(item => item.id === id)).filter(item => item !== undefined),
+  )
+  let menuOpen = $state(false)
+  let menuEditing = $state(false)
+  let menuTrigger = $state<HTMLElement | null>(null)
+
+  function toggleMenuEdit(event: MouseEvent) {
+    event.preventDefault()
+    if (menuOpen && menuEditing) menuOpen = false
+    else menuEditing = menuOpen = true
+  }
+
+  function reorderMenu(visibleOrder: string[]) {
+    DBState.db.composerMenuOrder = mergeVisibleSidebarMenuOrder(menuOrder, visibleOrder)
+  }
+
+  $effect(() => {
+    composerMenu.commands = [stopSpeech, chatList, ...tools].filter(Boolean)
+    return () => {
+      composerMenu.commands = []
+    }
+  })
 
   function pasteImages(event: ClipboardEvent) {
     for (const item of event.clipboardData?.items ?? []) {
@@ -194,6 +254,10 @@
   })
 </script>
 
+{#snippet menuItemContent(item: ComposerMenuItem)}
+  {#if item.plugin}<PluginDefinedIcon ico={item.plugin} />{:else}<item.icon />{/if}<span>{item.label}</span>
+{/snippet}
+
 <div
   class="{DBState.db.fixedChatTextarea
     ? 'chat-composer-fixed-layer fixed risu-layer-composer pt-2 pb-2 bottom-0 bg-transparent'
@@ -203,109 +267,77 @@
     DBState.db.theme === ''}
   style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
   style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
+  data-chat-composer
+  ondrop={async event => {
+    const files = [...event.dataTransfer.files].filter(file =>
+      inlayExtensions.includes(file.name.split('.').at(-1).toLowerCase()),
+    )
+    if (!files.length || event.dataTransfer.types.includes('application/x-risu-internal')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const room = currentChatSlot
+    for (const file of files) {
+      if (room !== currentChatSlot) break
+      await attachFiles(file)
+    }
+  }}
   {@attach trackComposerMetrics}
 >
-  <div class="mx-auto w-full {composerWidthClass} px-2">
+  <div class={standardTheme ? 'px-2 sm:px-4' : 'px-2'}>
     <!-- Plugins locate the composer through div[class*="items-stretch"]. -->
     <IconButtonGroup
       size="lg"
-      className="risu-field-border risu-chat-composer-field items-end gap-1 rounded-3xl bg-lightbg px-2 py-1.5 plugin-compat-items-stretch"
+      className="risu-field-border risu-chat-composer-field rounded-3xl items-end gap-1 p-1.5 plugin-compat-items-stretch {standardTheme
+        ? chatCardClass(DBState.db.standardChatWidth)
+        : 'sm:rounded-md bg-lightbg'}"
     >
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
+      <DropdownMenu.Root
+        bind:open={menuOpen}
+        onOpenChange={open => {
+          if (open) menuEditing = false
+        }}
+      >
+        <DropdownMenu.Trigger bind:ref={menuTrigger}>
           {#snippet child({ props })}
             <button
               {...props}
               aria-label={language.menu}
-              class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors"
+              class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors"
+              class:pointer-events-auto={menuOpen}
+              {@attach contextAction(toggleMenuEdit)}
             >
               <MenuIcon />
             </button>
           {/snippet}
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content side="top" align="start" class="min-w-48">
+        <DropdownMenu.Content
+          side="top"
+          align="start"
+          class="min-w-48"
+          dimmed={menuOpen && menuEditing}
+          onInteractOutside={event => {
+            // The click ending a long press must not close the menu.
+            if (menuTrigger.contains(event.target as Node)) event.preventDefault()
+          }}
+        >
           <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
-            {#if DBState.db.ttsEnabled && currentCharacter?.ttsPresetId}
-              <DropdownMenu.Item onSelect={() => stopTTS()}>
-                <MicOffIcon /><span>{language.ttsStop}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if DBState.db.showMenuChatList}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  openChatList = true
-                }}
+            {#if menuEditing}
+              <MenuEditList
+                keys={menuItems.map(item => item.id)}
+                hidden={DBState.db.composerMenuHidden}
+                onReorder={reorderMenu}
+                onHiddenChange={hidden => (DBState.db.composerMenuHidden = hidden)}
               >
-                <DatabaseIcon /><span>{language.chatList}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#each additionalChatMenu as menu}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  menu.callback()
-                }}
-              >
-                <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
-              </DropdownMenu.Item>
-            {/each}
-            {#if DBState.db.hypaV3}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  overlayState.hypaV3ModalOpen = true
-                }}
-              >
-                <BrainIcon /><span>{language.hypaMemoryV3Modal}</span>
-              </DropdownMenu.Item>
-            {/if}
-            <DropdownMenu.Item data-file-picker onSelect={() => attachFiles(messageInput)}>
-              <ImagePlusIcon /><span>{language.postFile}</span>
-            </DropdownMenu.Item>
-            {#if currentCharacter?.type === 'character'}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  imageGenerationOpen = true
-                }}
-              >
-                <WandSparklesIcon /><span>{language.imageGeneration}</span>
-              </DropdownMenu.Item>
-            {/if}
-            <DropdownMenu.Item
-              onSelect={() => {
-                translationOpen = true
-              }}
-            >
-              <LanguagesIcon /><span>{language.translate}</span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelect={() => {
-                currentChatSlot.modules ??= []
-                openModuleList = true
-              }}
-            >
-              <PackageIcon /><span>{language.module.plural}</span>
-            </DropdownMenu.Item>
-            {#if onOnboarding}
-              <DropdownMenu.Item onSelect={() => onOnboarding()}>
-                <CompassIcon /><span>{language.onboarding}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if keiClipboardEnabled()}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  openKeiClipboardPicker(inputEle)
-                }}
-              >
-                <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
-              </DropdownMenu.Item>
-            {/if}
-            {#if DBState.db.sideMenuRerollButton}
-              <DropdownMenu.Item
-                onSelect={() => {
-                  reroll()
-                }}
-              >
-                <RefreshCcwIcon /><span>{language.reroll}</span>
-              </DropdownMenu.Item>
+                {#snippet item(id)}
+                  {@render menuItemContent(menuItems.find(item => item.id === id))}
+                {/snippet}
+              </MenuEditList>
+            {:else}
+              {#each menuItems.filter(item => !DBState.db.composerMenuHidden.includes(item.id)) as item (item.id)}
+                <DropdownMenu.Item data-file-picker={item.filePicker} onSelect={() => item.run()}>
+                  {@render menuItemContent(item)}
+                </DropdownMenu.Item>
+              {/each}
             {/if}
           </IconButtonGroup>
         </DropdownMenu.Content>
@@ -328,7 +360,7 @@
         <button
           aria-label={language.cancel}
           disabled={workflowCancelInFlight}
-          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50"
+          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50"
           onclick={abortChat}
         >
           <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
@@ -338,7 +370,7 @@
           onclick={send}
           disabled={!currentChatReady}
           aria-label={willResend ? language.reroll : language.send}
-          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
+          class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
         >
           {#if willResend}
             <RefreshCcwIcon />

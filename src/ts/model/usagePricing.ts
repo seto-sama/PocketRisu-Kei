@@ -72,6 +72,14 @@ function isHalfPriceTier(serviceTier: string | undefined): boolean {
   return normalized === 'flex' || normalized === 'batch'
 }
 
+/** Anthropic counts cache reads and writes outside input_tokens. OpenAI and Gemini include hits. */
+export function totalInputTokens(
+  usage: Pick<UsagePricingInput, 'promptTokens' | 'cacheReadTokens' | 'cacheCreationTokens'>,
+): number {
+  return (usage.promptTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0)
+}
+
+/** `promptTokens` must be the total input, including cache reads and writes. */
 export function estimateModelsDevUsageCost(
   catalog: ModelsDevCatalog | undefined,
   usage: UsagePricingInput,

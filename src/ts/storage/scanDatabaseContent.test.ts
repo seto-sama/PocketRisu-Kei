@@ -3,7 +3,7 @@ import { makeHashedStorageKey } from './persistentKv'
 import { scanDatabaseContent } from './scanDatabaseContent'
 
 const { database, scanServer } = vi.hoisted(() => ({
-  database: { characters: [] as any[] },
+  database: { characters: [] as object[] },
   scanServer: vi.fn(),
 }))
 vi.mock('./database.svelte', () => ({ getDatabase: () => database }))

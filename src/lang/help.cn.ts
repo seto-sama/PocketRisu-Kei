@@ -11,7 +11,7 @@ export const helpCn = {
   loreActivationKey: '当上下文中包含任一关键词时，该条目将被激活，并激活相应的提示词。使用逗号分隔。',
   loreorder: '插入顺序越高，对模型的影响力越大。在激活大量条目时，也更不容易被截断。',
   regexScript:
-    '正则表达式（Regex Script）是一个自定义工具，用于将符合条件的字符串由“IN”替换为“OUT”。\n\n有四种类型选项：\n\n- **修改输入（Modify Input）**：修改用户的输入内容\n\n- **修改输出（Modify Output）**：修改角色的输出内容\n\n- **修改请求数据（Modify Request Data）**：在当前聊天数据发送时进行修改\n\n- **修改显示（Modify Display）**：仅修改显示的文字，不更改聊天数据\n\n“IN”必须是一个不带标志（flags）的正则表达式，且开头和结尾不包含斜线。\n\n“OUT”是一个可以包含替换模式的字符串。这些替换模式如下：\n\n- $$\n\n  - 插入符号“$”\n\n- $&\n\n  - 插入匹配到的子字符串\n\n- $`\n\n  - 插入匹配子字符串前的部分\n\n- $1\n\n  - 插入第一个匹配群组，可以替换为其他数字（例如 2、3...）\n\n- $(name)\n\n  - 插入命名群组\n\n针对标志（flags），除了原生支持的标志之外，还可以使用下列专为高级用户设计的标志：\n\n- `<inject>`：将结果注入当前字符串中\n- `<move_top>`：将结果移到字符串的顶部\n- `<move_bottom>`：将结果移到字符串的底部\n- `<repeat_back>`：如果找不到匹配，则使用上一个匹配的结果\n- `<order n>`：设置结果的顺序，数值越高显示越靠前。“n”代表一个数字（例如 `<order 1>`）。如果未设置，默认为 0。\n- `<cbs>`：解析“IN”中的大括号语法\n\n若要与原生标志结合使用，可以像这样使用：`gi<cbs><move_top>`。',
+    '正则表达式（Regex Script）是一个自定义工具，用于将符合条件的字符串由“IN”替换为“OUT”。\n\n有四种类型选项：\n\n- **修改输入（Modify Input）**：修改用户的输入内容\n\n- **修改输出（Modify Output）**：修改角色的输出内容\n\n- **修改请求数据（Modify Request Data）**：在当前聊天数据发送时进行修改\n\n- **修改显示（Modify Display）**：仅修改显示的文字，不更改聊天数据\n\n“IN”必须是一个不带标志（flags）的正则表达式，且开头和结尾不包含斜线。\n\n“OUT”是一个可以包含替换模式的字符串。这些替换模式如下：\n\n- $$\n\n  - 插入符号“$”\n\n- $&\n\n  - 插入匹配到的子字符串\n\n- $`\n\n  - 插入匹配子字符串前的部分\n\n- $1\n\n  - 插入第一个匹配群组，可以替换为其他数字（例如 2、3...）\n\n- $(name)\n\n  - 插入命名群组\n\n针对标志（flags），除了原生支持的标志之外，还可以使用下列专为高级用户设计的标志：\n\n- `<inject>` 或 `@@inject`：移除匹配的文本。“修改显示”只会隐藏这段文本。其他模式若有目标消息，会先将移除前的内容写入该消息。\n- `<move_top>`：将结果移到字符串的顶部\n- `<move_bottom>`：将结果移到字符串的底部\n- `<repeat_back>`：如果找不到匹配，则使用上一个匹配的结果\n- `<order n>`：设置结果的顺序，数值越高显示越靠前。“n”代表一个数字（例如 `<order 1>`）。如果未设置，默认为 0。\n- `<cbs>`：解析“IN”中的大括号语法\n\n若要与原生标志结合使用，可以像这样使用：`gi<cbs><move_top>`。',
   exampleMessage:
     '示范对话会影响角色的回应，但不会永久占用 Token。\n\n对话格式示例：\n\n```\n<START>\n{{user}}: hi\n{{char}}: hello\n<START>\n{{user}}: hi\nHaruhi: hello\n```\n\n```<START>``` 标记了一段新对话的开始。',
   creatorQuotes: '说明将显示在初始消息之上，用于向用户提供角色说明。此内容不会进入提示词中。',
@@ -79,7 +79,6 @@ export const helpCn = {
   automaticCachePoint: '如果没有明确设置缓存点，则自动为最近最多 3 条用户消息指定缓存点。',
   promptInfoInsideChatDesc:
     '启用后，这会将提示预设信息存储在聊天元数据中。存储的数据包括预设名称、活动切换和提示文本。这可能会略微增加处理时间和存储使用量。',
-  settingsCloseButtonSize: '调整设置窗口右上角关闭(X)按钮的大小。默认值为24。',
   hideAllImagesDesc: '隐藏机器人图标、机器人图片资源和RisuRealm封面图片。',
   embedding:
     "嵌入模型用于多个功能中的相似度搜索：\n\n- **长期记忆**: HypaV3 (启用 HypaMemory 时)\n- **附加文本**: 基于上下文匹配角色附加信息\n- **动态资产**: 当未找到精确匹配时查找相似的资产名称\n- **情感图片**: 当情感方式设置为 'embedding' 时\n- **触发脚本**: 触发脚本中的相似度条件\n- **文件附件**: 在 PDF/TXT/XML 附件中搜索",
@@ -88,8 +87,7 @@ export const helpCn = {
   font: '以所选字体显示界面。',
   customFont: '将字体文件放入 public/assets/fonts 文件夹，即可在所有设备上使用该字体显示界面。',
   hideRealm: '让主页的 RisuRealm 新角色区以折叠状态启动，以加快初始加载。',
-  useAdditionalAssetsPreview: '显示角色额外资源（图片/视频/音频）列表时，同时显示预览。',
-  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在颜色主题中设置。',
+  unformatQuotes: '对引号括起来的内容应用斜体、颜色等格式。颜色可在{{setting}}中设置。',
   blockquoteStyling: '将引号括起来的内容以带样式的设计渲染。',
   cornerBracketStyling: '将用直角引号等日式标点括起来的内容以带样式的设计渲染。',
   customQuotes: '将引号替换为其他字符。适用于强制使用日语、韩语引号等特定字符。',

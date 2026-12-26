@@ -7,7 +7,7 @@ const { decodeFile } = vi.hoisted(() => ({
   decodeFile: vi.fn(async (_format: string, data: Uint8Array) => JSON.parse(new TextDecoder().decode(data))),
 }))
 
-vi.mock('../stores.svelte', () => ({ DBState: { db: {} as any }, selIdState: { selId: -1 } }))
+vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
 
 vi.mock('../globalApi.svelte', () => ({
   forageStorage: { decodeFile },
@@ -27,7 +27,7 @@ function makeLegacyDatabase(promptTemplate: null | undefined) {
     formatingOrder: ['main', 'jailbreak', 'globalNote'],
     promptTemplate,
     botPresets: [],
-  } as any
+  }
 }
 
 const migratedLegacyTextItems = [
@@ -46,7 +46,7 @@ describe('legacy prompt template migration', () => {
     ['null', null],
   ])('materializes %s promptTemplate from legacy prompt fields', (_, promptTemplate) => {
     const database = makeLegacyDatabase(promptTemplate)
-    setDatabase(database)
+    setDatabase(database as Database)
     expect(database.promptTemplate).toEqual(migratedLegacyTextItems)
   })
 
@@ -64,8 +64,8 @@ describe('legacy prompt template migration', () => {
           promptTemplate: [],
         },
       ],
-    } as any
-    setDatabase(database)
+    }
+    setDatabase(database as Database)
     expect(database.promptTemplate).toEqual([])
     expect(database.botPresets[0].promptTemplate).toEqual([])
   })
@@ -78,8 +78,8 @@ describe('legacy prompt template migration', () => {
       formatingOrder: ['globalNote', 'description', 'main', 'chats', 'lastChat', 'jailbreak', 'postEverything'],
       promptTemplate: null,
       botPresets: [],
-    } as any
-    setDatabase(database)
+    }
+    setDatabase(database as Database)
     expect(database.promptTemplate).toEqual([
       { type: 'plain', type2: 'globalNote', text: 'Assistant note', role: 'bot' },
       { type: 'description' },
@@ -98,8 +98,8 @@ describe('legacy prompt template migration', () => {
       ...makeLegacyDatabase(undefined),
       promptTemplate: [cotBlock(), { ...cotBlock(), name: 'Named' }],
       botPresets: [{ id: 'saved', promptTemplate: [cotBlock()] }],
-    } as any
-    setDatabase(database)
+    }
+    setDatabase(database as Database)
     const plain = { type: 'plain', type2: 'normal', text: 'Think first', role: 'bot', name: 'CoT' }
     expect(database.promptTemplate).toEqual([plain, { ...plain, name: 'Named' }])
     expect(database.botPresets[0].promptTemplate).toEqual([plain])

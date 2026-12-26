@@ -19,8 +19,9 @@
   import Dialog from './lib/UI/components/Dialog.svelte'
   import BookmarkList from './lib/Others/BookmarkList.svelte'
   import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte'
+  import CommandPalette from './lib/Others/CommandPalette.svelte'
   import Settings from './lib/Setting/Settings.svelte'
-  import { importFile } from './ts/characterCards'
+  import { importFiles } from './ts/characterCards'
   import { language } from './lang'
   import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte'
   import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte'
@@ -33,6 +34,7 @@
   import ListedPersona from './lib/Setting/listedPersona.svelte'
   import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte'
   import HypaV3Modal from './lib/Others/HypaV3Modal.svelte'
+  import AssistantDialog from './lib/Assistant/AssistantDialog.svelte'
   import HypaV3Progress from './lib/Others/HypaV3Progress.svelte'
   import PopupEditor from './lib/Others/PopupEditor.svelte'
   import UpdatePopup from './lib/Others/UpdatePopup.svelte'
@@ -53,6 +55,8 @@
   import { initializePwaInstall } from './ts/pwaInstall.svelte'
   import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
   let gridOpen = $state(false)
+  const assistantFullscreen = $derived(overlayState.assistantFullscreen)
+  const chatInert = $derived(assistantFullscreen || uiState.settingsOpen || (DynamicGUI.current && gridOpen))
   let driveOpen = $state(false)
   let keepAliveAudio = $state.raw<HTMLAudioElement | null>(null)
   $effect(() => {
@@ -107,6 +111,13 @@
     }
   })
   $effect(() => {
+    if (!uiState.loaded) return
+    const { style } = document.documentElement
+    style.setProperty('--risu-radius-scale', String(DBState.db.radiusScale))
+    style.setProperty('--risu-glass-opacity', `${DBState.db.glassOpacity}%`)
+    style.setProperty('--risu-glass-blur', `${DBState.db.glassBlur}px`)
+  })
+  $effect(() => {
     if (!DynamicGUI.current || !uiState.settingsOpen) return
     uiState.sideBarClosing = false
     uiState.sideBarOpen = false
@@ -124,8 +135,7 @@
     if (e.dataTransfer.types.includes('application/x-risu-internal')) {
       return
     }
-    const file = e.dataTransfer.files[0]
-    if (file) await importFile(file.name, file)
+    await importFiles([...e.dataTransfer.files])
   }}
   onclick={() => {
     if (!DBState.db.keepSessionAlive) return
@@ -155,11 +165,7 @@
       <span class="text-sm mt-2 text-subtext">{LoadingStatusState.text}</span>
     </div>
   {:else}
-    <div
-      class="risu-local-stack relative flex h-full w-full min-w-0"
-      inert={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
-      aria-hidden={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
-    >
+    <div class="risu-local-stack relative flex h-full w-full min-w-0" inert={chatInert} aria-hidden={chatInert}>
       {#if !DynamicGUI.current}
         <Sidebar
           openGrid={openCharacterGrid}
@@ -181,6 +187,7 @@
           role="dialog"
           aria-modal="true"
           aria-label={language.characterList}
+          inert={assistantFullscreen}
         >
           <GridChars endGrid={closeCharacterGrid} />
         </div>
@@ -207,6 +214,7 @@
         role="dialog"
         aria-modal="true"
         aria-label={language.settings}
+        inert={assistantFullscreen}
       >
         <Settings />
       </div>
@@ -215,6 +223,7 @@
     {#if DynamicGUI.current}
       <div
         class="risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
+        inert={assistantFullscreen}
         class:fixed={uiState.sideBarOpen}
         class:flex={uiState.sideBarOpen}
         class:hidden={!uiState.sideBarOpen}
@@ -266,6 +275,15 @@
   {/if}
   {#if uiState.loaded}
     <KeiClipboardPicker />
+    <CommandPalette
+      chatCovered={gridOpen || driveOpen}
+      openGrid={openCharacterGrid}
+      openDrive={openServerDrive}
+      onNavigate={() => {
+        gridOpen = false
+        driveOpen = false
+      }}
+    />
   {/if}
   {#if overlayState.bookmarkListOpen}
     <BookmarkList />
@@ -284,6 +302,7 @@
       <HypaV3Modal />
     {/key}
   {/if}
+  <AssistantDialog />
   <SavePopupIconComp />
   {#if overlayState.hypaV3Progress.open}
     <HypaV3Progress />

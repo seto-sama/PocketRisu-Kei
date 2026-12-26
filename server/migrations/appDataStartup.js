@@ -14,11 +14,11 @@ export async function migrateAppData({
   kvDel,
   kvDelPrefix,
   appDataStore,
-  bookmarkStore,
   normalizeLegacyDatabaseProjection,
   restoreColdStorageInDb,
   logRemovedTriggerCode,
 }) {
+  const { bookmarkStore } = appDataStore
   function upgradeReleasedData() {
     const targets = appDataStore.listEntityTargets().filter(target => target.kind === 'character')
     const progress = createMigrationProgress('Saved data', appDataStore.getState().initialized ? targets.length + 1 : 0)

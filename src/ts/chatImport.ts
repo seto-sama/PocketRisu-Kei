@@ -1,40 +1,49 @@
-import { createEntityId } from './id'
+import { assertUniqueEntityIds, createEntityId } from './id'
 import { reissueChatIds } from './chatClone'
-import { normalizeChat, type Chat, type ChatFolder, type character } from './storage/database.svelte'
+import type { ChatFolder, character } from './storage/chatTypes'
+import { normalizeChatFields } from './storage/chatNormalization'
+import { isRecord } from './util/isRecord'
 import { requestImmediateSave } from './globalApi.svelte'
 import { remapBookmarkTags } from './bookmarks/bookmarkData'
 import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmarks/bookmarkService.svelte'
 
-export async function importRisuChats(data: unknown, target: character | undefined): Promise<boolean> {
-  if (!target || !data || typeof data !== 'object' || Array.isArray(data)) return false
-  const json = data as {
-    type?: string
-    ver?: number
-    data?: unknown
-    folders?: ChatFolder[]
-    bookmarkTags?: unknown[]
-  }
-  if ((json.type !== 'risuAllChats' && json.type !== 'risuChat') || json.ver !== 2) return false
-  const chats = Array.isArray(json.data) ? json.data : [json.data]
-  if (!chats.length || chats.some(chat => !chat || typeof chat !== 'object' || Array.isArray(chat))) return false
+export function prepareChatImport(data: unknown, existingFolders: ChatFolder[] = []) {
+  if (!isRecord(data) || data.ver !== 2 || (data.type !== 'risuAllChats' && data.type !== 'risuChat')) return
+  const source = Array.isArray(data.data) ? data.data : [data.data]
+  if (!source.every(isRecord)) return
+  if (data.folders != null && !Array.isArray(data.folders)) return
+  const folders = data.folders as ChatFolder[] | undefined
+  const existingIds = new Set(existingFolders.map(folder => folder.id))
   const folderIdMap = new Map<string, string>()
-  const folders = json.folders ?? []
-  for (const folder of folders) {
-    const id = target.chatFolders?.some(existing => existing.id === folder.id) ? createEntityId() : folder.id
-    folderIdMap.set(folder.id, id)
-    folder.id = id
+  if (folders) {
+    assertUniqueEntityIds(folders)
+    for (const folder of folders) {
+      if (!existingIds.has(folder.id)) continue
+      const id = createEntityId()
+      folderIdMap.set(folder.id, id)
+      folder.id = id
+    }
   }
-  if (folders.length) {
-    target.chatFolders ??= []
-    target.chatFolders.push(...folders)
-  }
-  const tagIdMap = mergeBookmarkTagsForImport(json.bookmarkTags)
-  const importedChats = (chats as Chat[]).map(chat => {
-    chat.fmIndex ??= -1
+  const chats = source.map(value => {
+    const chat = normalizeChatFields(value)
+    assertUniqueEntityIds(chat.message, 'chatId', { allowMissing: true })
     if (chat.folderId) chat.folderId = folderIdMap.get(chat.folderId) ?? chat.folderId
-    remapBookmarkTags(chat, tagIdMap)
-    return reissueChatIds(normalizeChat(chat))
+    return reissueChatIds(chat)
   })
+  if (chats.length) {
+    const tagIdMap = mergeBookmarkTagsForImport(data.bookmarkTags)
+    for (const chat of chats) remapBookmarkTags(chat, tagIdMap)
+  }
+  return { chats, folders }
+}
+
+export async function importRisuChats(data: unknown, target: character | undefined): Promise<boolean> {
+  if (!target) return false
+  const imported = prepareChatImport(data, target.chatFolders)
+  if (!imported?.chats.length) return false
+  const { chats: importedChats, folders } = imported
+  for (const chat of importedChats) chat.fmIndex ??= -1
+  if (folders?.length) (target.chatFolders ??= []).push(...folders)
   target.chats.unshift(...importedChats)
   await requestImmediateSave({
     characterIds: [target.chaId],

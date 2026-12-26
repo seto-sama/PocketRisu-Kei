@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { triggerscript } from './storage/database.svelte'
+import { VirtualWriter } from './globalApi.svelte'
+import type { character, triggerscript } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
   downloadFile: vi.fn(async (_name: string, _data: unknown) => {}),
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   getItems: vi.fn(),
   cardData: '',
   setAlert: vi.fn(),
+  alertState: { current: { type: 'none' } },
+  waitAlert: vi.fn(),
   alertProgress: vi.fn(),
   readImage: vi.fn(async (_uri: string): Promise<Uint8Array> => new Uint8Array([1, 2, 3])),
   compressImage: vi.fn(async (data: Uint8Array) => data),
@@ -72,6 +75,8 @@ vi.mock('./alert.svelte', () => ({
   alertClear: mocks.alertClear,
   alertError: mocks.alertError,
   setAlert: mocks.setAlert,
+  alertState: mocks.alertState,
+  waitAlert: mocks.waitAlert,
   alertProgress: mocks.alertProgress,
   alertTOS: vi.fn(),
   alertWait: vi.fn(),
@@ -146,7 +151,6 @@ vi.mock('./routing', () => ({
   SettingsRoute: {},
 }))
 vi.mock('./process/zip', () => ({ zip: {} }))
-vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
 vi.mock('./download', async importOriginal => ({
   ...(await importOriginal<typeof import('./download')>()),
   downloadFile: mocks.downloadFile,
@@ -161,7 +165,7 @@ vi.mock('src/lang', () => ({
   },
 }))
 
-import { exportCharacterCard, importCharacterProcess, importFile, importModule } from './characterCards'
+import { exportCharacterCard, importCharacterProcess, importFile, importFiles, importModule } from './characterCards'
 import { prepareImportedModule } from './process/modules'
 
 function character(additionalAssets: [string, string, string][] = []) {
@@ -170,7 +174,7 @@ function character(additionalAssets: [string, string, string][] = []) {
     image: 'avatar-uri',
     globalLore: [],
     additionalAssets,
-  } as any
+  } as character
 }
 
 describe('character export downloads', () => {
@@ -252,7 +256,7 @@ describe('character export downloads', () => {
     await expect(
       exportCharacterCard(character([['asset.png', 'broken-external-asset', 'png']]), 'charx', {
         spec: 'v3',
-        writer: { write: vi.fn() } as any,
+        writer: new VirtualWriter(),
       }),
     ).rejects.toThrow('asset read failed')
     expect(mocks.downloadFile).not.toHaveBeenCalled()
@@ -312,6 +316,35 @@ describe('low-level import cancellation', () => {
     expect(mocks.db.modules).toMatchObject([{ name: 'Pack' }])
     expect(mocks.db.characters).toEqual([])
   })
+})
+
+it('holds later files and batches until a failed file error is dismissed', async () => {
+  vi.clearAllMocks()
+  mocks.db.modules = []
+  mocks.cardData = JSON.stringify({ spec: 'chara_card_v3', data: { name: 'Pack', extensions: {}, assets: [] } })
+  mocks.alertError.mockImplementationOnce(() => {
+    mocks.alertState.current = { type: 'error' }
+  })
+  let dismiss = () => {}
+  mocks.waitAlert.mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        dismiss = () => {
+          mocks.alertState.current = { type: 'none' }
+          resolve()
+        }
+      }),
+  )
+  const file = (name: string) => new File([], `${name}.module.charx`)
+  const unreadable = { getFile: () => Promise.reject(new Error('Unreadable')) }
+  void importFiles([file('first'), unreadable, file('second')])
+  const importing = importFiles([file('next batch')])
+  await vi.waitFor(() => expect(mocks.waitAlert).toHaveBeenCalledOnce())
+  expect(mocks.db.modules).toHaveLength(1)
+  dismiss()
+  await importing
+  expect(mocks.db.modules).toHaveLength(3)
+  expect(mocks.alertError).toHaveBeenCalledOnce()
 })
 
 it('rejects a V1 card with the converter hint instead of importing it', async () => {

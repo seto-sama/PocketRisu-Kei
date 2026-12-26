@@ -6,18 +6,13 @@
 </script>
 
 <script lang="ts">
-  import { contextAction } from 'src/ts/gui/longtouch'
   import {
     ArrowLeftIcon,
     ArrowRightIcon,
     BotIcon,
-    CopyIcon,
-    LanguagesIcon,
     LinkIcon,
-    SquarePenIcon,
     RefreshCcwIcon,
     TrashIcon,
-    Volume2Icon,
     EyeOffIcon,
   } from '@lucide/svelte'
   import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo'
@@ -49,7 +44,8 @@
   import type { CbsConditions } from '../../ts/parser/cbsCore'
   import type { simpleCharacterArgument } from '../../ts/parser/types'
   import { copyLLMCache, getLLMCache, setLLMCache } from '../../ts/translator/translationCache'
-  import { getTranslationSourceKey, stripTranslationPlaceholders } from '../../ts/translator/translationMask'
+  import { stripTranslationPlaceholders } from '../../ts/translator/translationMask'
+  import { getMessageTranslationKey } from '../../ts/translator/messageTranslationKey'
   import {
     getCurrentCharacter,
     getCurrentChat,
@@ -73,11 +69,21 @@
   import { copyChatMessage } from 'src/ts/clipboard/chatClipboard'
   import { hasSharedTranslationTask, subscribeTranslationResume } from './chatBodyRenderController.svelte'
   import type { ChatScrollController } from './chatScroll'
-  import ChatAdaptiveAction from './ChatAdaptiveAction.svelte'
+  import ChatAdaptiveAction, { messageActionDisplay } from './ChatAdaptiveAction.svelte'
   import AvatarFallback from '../UI/AvatarFallback.svelte'
-  import ChatMessageMenu from './ChatMessageMenu.svelte'
+  import ChatMessageAction from './ChatMessageAction.svelte'
+  import MenuEditList from '../UI/components/MenuEditList.svelte'
+  import {
+    isMessageAction,
+    messageActionsFromLayout,
+    messageMenuLayout,
+    placeMessageActions,
+    type MessageActionId,
+  } from 'src/ts/messageActions'
+  import Help from '../Others/Help.svelte'
   import CustomChatLayout from './CustomChatLayout.svelte'
-  import { chatWidthClass, formatChatTime, trackFloatingToolbar } from './chatLayout'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
+  import { chatCardClass, chatWidthClass, trackFloatingToolbar } from './chatLayout'
   import { canonicalizeInlayTokens } from 'src/ts/util/inlayTokens'
 
   type OriginalEditor = { kind: 'original'; text: string; key: string | null; keepTranslation: boolean }
@@ -91,9 +97,7 @@
   const stickyChatToolbarVariant = $derived(getStickyChatToolbarVariant(DBState.db.theme))
   const generationInfoAlignsLeft = $derived(DBState.db.theme === '')
   const floatingToolbarBackground = $derived(
-    DBState.db.theme === 'waifu'
-      ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80`
-      : 'color-mix(in srgb, var(--risu-theme-lightbg) 72%, transparent)',
+    DBState.db.theme === 'waifu' ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80` : undefined,
   )
   let activeTranslationTasks = $state(0)
   let cancelTranslationRequest: (() => void) | null = $state(null)
@@ -102,7 +106,6 @@
   let messageEditTextAreaStyle = $derived(
     `font-size:${0.875 * (DBState.db.zoomsize / 100)}rem;line-height:${(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem`,
   )
-  const translationDisabledClasses = 'disabled:opacity-50 disabled:cursor-not-allowed'
   interface Props {
     message?: string
     name?: string
@@ -181,12 +184,6 @@
       !isStreamingDisplay &&
       role === 'char' &&
       isLastMessage,
-  )
-  const showFloatingToolbarDetails = $derived(
-    Boolean(
-      (messageGenerationInfo && DBState.db.requestInfoInsideChat) ||
-      (DBState.db.translatorType === 'llm' && ((editor?.kind === 'original' && editor.key !== null) || translated)),
-    ),
   )
   const translationSwipeId = $derived(translationRecoveryTarget?.swipeId ?? (firstMessage ? currentPage - 1 : 0))
   const translationTaskKey = $derived(renderCacheKey ? JSON.stringify([renderCacheKey, translationSwipeId]) : '')
@@ -375,11 +372,9 @@
     }
   }
 
-  async function getTranslationCacheKey(source = msgDisplay): Promise<string> {
-    return getTranslationSourceKey(
-      DBState.db.translateBeforeHTMLFormatting
-        ? source
-        : await ParseMarkdown(source, character, 'pretranslate', idx, getCbsCondition()),
+  function getTranslationCacheKey(source = msgDisplay): Promise<string> {
+    return getMessageTranslationKey(source, (text, mode) =>
+      ParseMarkdown(text, character, mode, idx, getCbsCondition()),
     )
   }
 
@@ -444,6 +439,16 @@
       (translated && DBState.db.translatorType === 'llm' && !revenantTranslationInspectionReady),
     messageChange: generationOwned || currentTextEditActive || translationBusy,
   }))
+
+  const hotkeyActions: MessageActionId[] = ['translate', 'edit', 'remove']
+  const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())
+  const actionPlacement = $derived(
+    placeMessageActions(DBState.db.messageActions, {
+      narrow: !mdViewport.current,
+      editing: currentTextEditActive,
+      hasMenu,
+    }),
+  )
 
   function updateTranslationTasks(delta: 1 | -1) {
     activeTranslationTasks = Math.max(0, activeTranslationTasks + delta)
@@ -757,8 +762,7 @@
 {#snippet genInfo()}
   <IconButtonGroup
     size="lg"
-    className={`chat-generation-info gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
-    style="min-height:var(--icon-cell-size)"
+    className={`chat-generation-info gap-1 whitespace-nowrap ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
   >
     {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
       {const diagnosticGenerationInfo = $derived(
@@ -819,17 +823,15 @@
 {#snippet floatingChatToolbar()}
   <div class="chat-toolbar-sticky-layer chat-toolbar-floating-layer" {@attach trackFloatingToolbar}>
     <div
-      class="chat-toolbar-floating-card chat-toolbar-row"
-      style:--chat-toolbar-floating-bg={floatingToolbarBackground}
+      class="chat-toolbar-floating-card chat-toolbar-row before:risu-glass-lightbg"
+      style:--risu-glass-bg={floatingToolbarBackground}
     >
       <div class="chat-message-actions chat-toolbar-actions">
         {@render iconButtons()}
       </div>
-      {#if showFloatingToolbarDetails}
-        <div class="chat-toolbar-generation-info">
-          {@render genInfo()}
-        </div>
-      {/if}
+      <div class="chat-toolbar-generation-info">
+        {@render genInfo()}
+      </div>
     </div>
   </div>
 {/snippet}
@@ -842,7 +844,7 @@
     !isMobile}
   >
     <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
-      <div class="chat-toolbar-sticky-footer-content chat-toolbar-row chat-toolbar-container">
+      <div class="chat-toolbar-sticky-footer-content chat-toolbar-row">
         <div class="chat-toolbar-generation-info">
           {@render genInfo()}
         </div>
@@ -975,26 +977,23 @@
         <TrashIcon />
       </IconButton>
     {:else}
-      <IconButtonGroup size="lg" className="ml-2 justify-end">
-        {const desktop = $derived(mdViewport.current)}
-        {const hasMenu = $derived(idx >= 0 && !!getCurrentCharacter())}
-        {#if desktop}{@render ttsButton(false)}{/if}
-        {@render translationButton()}
-        {#if desktop || !hasMenu}
-          {@render copyButton(false)}
-          {#if !desktop}{@render ttsButton(false)}{/if}
-          {@render deleteButton(false)}
-        {/if}
+      <IconButtonGroup size="lg" className="justify-end">
+        {#each actionPlacement.toolbar as id (id)}
+          {@render messageAction(id, false)}
+        {/each}
         {#if hasMenu}
-          <PopupButton>
-            {#if !desktop}
-              {@render copyButton(true)}
-              {@render ttsButton(true)}
-              {@render deleteButton(true)}
-            {/if}
-            <ChatMessageMenu {idx} {name} {disabled} {generationOwned} {isImageGeneration} bind:addingAsset />
+          <PopupButton editor={messageMenuEditor}>
+            {#each actionPlacement.menu as id (id)}
+              {@render messageAction(id, true)}
+            {/each}
           </PopupButton>
         {/if}
+        <!-- Hotkeys and gestures (hotkey.ts) click these, wherever the user placed them. -->
+        <div hidden>
+          {#each hotkeyActions.filter(id => !actionPlacement.toolbar.includes(id)) as id (id)}
+            {@render messageAction(id, false)}
+          {/each}
+        </div>
         {#if firstMessage}
           <IconButton
             className={disabled === true ? 'text-danger' : ''}
@@ -1019,81 +1018,67 @@
   </div>
 {/snippet}
 
-{#snippet copyButton(showNames: boolean)}
-  {#if !blankMessage}
-    <ChatAdaptiveAction menu={showNames} className="button-icon-copy" onclick={copyMessage}>
-      <CopyIcon />
-      {#if showNames}
-        <span>{language.copy}</span>
+{#snippet messageMenuEditor()}
+  {const { keys, hidden } = $derived(messageMenuLayout(DBState.db.messageActions))}
+  <MenuEditList
+    {keys}
+    {hidden}
+    onReorder={keys => (DBState.db.messageActions = messageActionsFromLayout(keys, hidden))}
+    onHiddenChange={hidden => (DBState.db.messageActions = messageActionsFromLayout(keys, hidden))}
+  >
+    {#snippet item(key)}
+      {#if isMessageAction(key)}
+        {const { icon: Icon, label } = $derived(messageActionDisplay[key])}
+        <Icon /><span>{label()}</span>
+      {:else}
+        {const section = $derived(key === 'divider:narrow' ? 'messageMenuNarrow' : 'messageMenuAlways')}
+        <span>{language[section]}<Help key={section} name={language[section]} /></span>
       {/if}
-    </ChatAdaptiveAction>
-  {/if}
+    {/snippet}
+  </MenuEditList>
 {/snippet}
 
-{#snippet ttsButton(showNames: boolean)}
-  {#if idx > -1 && DBState.db.ttsEnabled && getCurrentCharacter()?.ttsPresetId}
-    <ChatAdaptiveAction
-      menu={showNames}
-      className="button-icon-tts"
-      onclick={() => {
-        return sayTTS(null, message)
-      }}
-    >
-      <Volume2Icon />
-      {#if showNames}
-        <span>TTS</span>
-      {/if}
-    </ChatAdaptiveAction>
-  {/if}
-{/snippet}
-
-{#snippet deleteButton(showNames: boolean)}
-  {#if idx > -1}
-    <ChatAdaptiveAction
-      menu={showNames}
-      tone="destructive"
-      className="button-icon-remove"
-      disabled={generationOwned}
-      onclick={removeMessage}
-    >
-      <TrashIcon />
-
-      {#if showNames}
-        <span>{language.delete}</span>
-      {/if}
-    </ChatAdaptiveAction>
-  {/if}
-{/snippet}
-
-{#snippet translationButton()}
-  {#if DBState.db.translator !== '' && !blankMessage}
-    <IconButton
-      size="lg"
-      active={translated}
-      activeColor={translationSourceScoped ? 'scoped' : 'primary'}
-      tone={cancelTranslationRequest ? 'destructive' : 'default'}
-      className={'button-icon-translate ' + translationDisabledClasses + (translationPending ? ' translating' : '')}
-      disabled={controlDisabled.translationToggle}
-      aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-      onclick={handleTranslationButton}
-      {@attach contextAction(toggleScopedTranslationSource)}
-    >
-      <LanguagesIcon />
-    </IconButton>
-  {/if}
-  {#if idx > -1}
-    <IconButton
-      size="lg"
-      active={currentTextEditActive}
-      activeColor="primary"
-      className={'button-icon-edit ' + translationDisabledClasses}
-      disabled={controlDisabled.edit}
-      aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
-      onclick={toggleCurrentTextEdit}
-      {@attach contextAction(editOppositeText)}
-    >
-      <SquarePenIcon />
-    </IconButton>
+{#snippet messageAction(id: MessageActionId, menu: boolean)}
+  {#if id === 'translate'}
+    {#if DBState.db.translator !== '' && !blankMessage}
+      <ChatAdaptiveAction
+        {id}
+        {menu}
+        active={translated}
+        activeColor={translationSourceScoped ? 'scoped' : 'primary'}
+        tone={cancelTranslationRequest ? 'destructive' : 'default'}
+        disabled={controlDisabled.translationToggle}
+        label={cancelTranslationRequest ? language.cancel : undefined}
+        onclick={handleTranslationButton}
+        oncontext={toggleScopedTranslationSource}
+      />
+    {/if}
+  {:else if id === 'edit'}
+    {#if idx > -1}
+      <ChatAdaptiveAction
+        {id}
+        {menu}
+        active={currentTextEditActive}
+        disabled={controlDisabled.edit}
+        label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : undefined}
+        onclick={toggleCurrentTextEdit}
+        oncontext={editOppositeText}
+      />
+    {/if}
+  {:else if id === 'copy'}
+    {#if !blankMessage}
+      <ChatAdaptiveAction {id} {menu} onclick={copyMessage} />
+    {/if}
+  {:else if id === 'tts'}
+    {#if idx > -1 && DBState.db.ttsEnabled && getCurrentCharacter()?.ttsPresetId}
+      <ChatAdaptiveAction {id} {menu} onclick={() => sayTTS(null, message)} />
+    {/if}
+  {:else if id === 'remove'}
+    {#if idx > -1}
+      <ChatAdaptiveAction {id} {menu} tone="destructive" disabled={generationOwned} onclick={removeMessage} />
+    {/if}
+  {:else if hasMenu}
+    <ChatMessageAction {id} {menu} {idx} {name} {disabled} {generationOwned} {isImageGeneration} bind:addingAsset />
   {/if}
 {/snippet}
 
@@ -1143,6 +1128,7 @@
 {/if}
 <div
   class="flex max-w-full justify-center risu-chat"
+  class:chat-toolbar-container={stickyChatToolbarVariant !== null}
   bind:this={partialEditRoot}
   data-chat-index={idx}
   data-chat-id={selectedMessage?.chatId ?? ''}
@@ -1160,9 +1146,9 @@
     >
       {#if !blankMessage}
         <div
-          class="chat-message-shell flex flex-col w-full min-w-0 {chatWidthClass(
+          class="chat-message-shell flex flex-col min-w-0 {chatCardClass(
             DBState.db.standardChatWidth,
-          )} mx-auto bg-lightbg sm:rounded-lg md:[--chat-shell-inline-padding:2rem]"
+          )} md:[--chat-shell-inline-padding:2rem]"
           class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
           style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
@@ -1183,7 +1169,7 @@
             {@render stickyChatFooter()}
           {:else}
             <div
-              class="chat-toolbar-row chat-toolbar-container flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2"
+              class="chat-toolbar-row flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2"
             >
               <div class="chat-toolbar-generation-info">
                 {@render genInfo()}
@@ -1210,6 +1196,7 @@
   {:else}
     <div
       class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"
+      class:min-w-0={stickyChatToolbarVariant === 'floating'}
       class:py-1={isBranchedFromComment}
       class:py-2={!isBranchedFromComment}
     >
@@ -1226,7 +1213,7 @@
             <p class="text-maintext">{@render textBox()}</p>
             {#if selectedMessage?.time}
               <span class="text-xs text-subtext mt-1 block">
-                {formatChatTime(selectedMessage.time)}
+                {formatTimestamp(selectedMessage.time)}
               </span>
             {/if}
           </div>
@@ -1246,10 +1233,10 @@
       {:else if stickyChatToolbarVariant === 'floating' && !blankMessage}
         {@render senderIcon()}
         <span
-          class="chat-toolbar-message chat-toolbar-container flex flex-col ml-4 w-full max-w-full min-w-0"
+          class="chat-toolbar-message flex flex-col ml-4 w-full max-w-full min-w-0"
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
         >
-          <div class="chat-message-title flexium items-center chat-width">
+          <div class="chat-message-title flexium items-center gap-2 chat-width">
             {#if !uiState.hideIcon && !hideSender}
               <div class="chat-width text-xl unmargin text-maintext flex items-center">
                 <span>{name}</span>
@@ -1276,7 +1263,7 @@
       {:else}
         {@render senderIcon()}
         <span class="flex flex-col ml-4 w-full max-w-full min-w-0">
-          <div class="flexium items-center chat-width">
+          <div class="flexium items-center gap-2 chat-width">
             {#if !blankMessage && !uiState.hideIcon && !hideSender}
               <div class="chat-width text-xl unmargin text-maintext flex items-center">
                 <span>{name}</span>
@@ -1303,23 +1290,8 @@
 {/if}
 
 <style>
-  .chat-toolbar-container {
-    container: chat-message / inline-size;
-  }
-
   .chat-toolbar-row {
     white-space: nowrap;
-  }
-
-  .risu-chat :global(.chat-generation-info) {
-    height: var(--icon-cell-size);
-    white-space: nowrap;
-  }
-
-  @container chat-message (width < 40rem) {
-    .chat-toolbar-label {
-      display: none;
-    }
   }
 
   .chat-toolbar-sticky-layer {
@@ -1396,46 +1368,33 @@
     --chat-toolbar-sticky-top: inherit;
     align-self: flex-end;
     width: fit-content;
-    margin: calc(0px - var(--chat-toolbar-row-height)) 0 0.25rem;
+    margin: calc(0px - var(--chat-toolbar-row-height)) 0 0;
   }
 
   .chat-toolbar-floating-card {
     position: relative;
     z-index: 0;
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.125rem;
+    flex-direction: column;
+    align-items: flex-end;
     width: fit-content;
     max-width: 100%;
     pointer-events: auto;
   }
 
-  :global(.chat-toolbar-is-stuck) .chat-toolbar-floating-card::before {
-    content: '';
+  .chat-toolbar-floating-card::before {
+    content: none;
     position: absolute;
     inset: -0.25rem -0.375rem;
     z-index: -1;
     border: 1px solid color-mix(in srgb, var(--risu-theme-lightborderc) 50%, transparent);
-    border-radius: 0.5rem;
-    background: var(--chat-toolbar-floating-bg);
+    border-radius: var(--radius-lg);
     box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--risu-theme-darkbg) 40%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(1.15);
-    backdrop-filter: blur(12px) saturate(1.15);
     pointer-events: none;
   }
 
-  .chat-toolbar-floating-card .chat-toolbar-generation-info {
-    order: -1;
-  }
-
-  .chat-toolbar-floating-card .chat-toolbar-actions {
-    align-self: flex-end;
-    margin-left: 0;
-  }
-
-  .chat-toolbar-floating-card .chat-toolbar-generation-info :global(.chat-generation-info) {
-    width: auto;
+  :global(.chat-toolbar-is-stuck) .chat-toolbar-floating-card::before {
+    content: '';
   }
 
   .chat-toolbar-sticky-footer {

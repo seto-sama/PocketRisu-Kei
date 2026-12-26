@@ -41,6 +41,7 @@ describe('asset references', () => {
   it('matches the file-export adapter when scanning native stored entities', () => {
     const database = {
       customBackground: 'assets/background.png',
+      commandPalette: { background: 'assets/palette.png' },
       customSounds: [{ path: 'assets/sound.wav' }],
       imageReferencePresets: [{ id: 'reference', preciseReferences: [{ image: 'assets/reference.png' }] }],
       characterOrder: [{ id: 'folder', img: 'assets/folder.png' }],

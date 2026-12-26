@@ -12,7 +12,7 @@ export const helpZhHant = {
     '當上下文中包含任一啟用關鍵字時，該條目會被啟用並送入提示詞。請以逗號分隔多個關鍵字。\n若要輸入次要關鍵字，請在鏈結圖示上按右鍵。',
   loreorder: '插入順序越高，對模型的影響力越大。在啟動大量條目時，也更不容易被截斷。',
   regexScript:
-    '正規表達式（Regex Script）是一個自訂工具，用於將符合條件的字串由 IN 替換為 OUT。\n\n有四種類型選項：\n\n- **修改輸入（Modify Input）**：修改使用者的輸入內容\n\n- **修改輸出（Modify Output）**：修改角色的輸出內容\n\n- **修改發送資料（Modify Request Data）**：修改發送給AI的對話資料\n\n- **修改顯示（Modify Display）**：僅修改顯示的文字，不更改發送內容\n\nIN 必須是不含旗標（flags）的正規表達式，且開頭和結尾不包含斜線。\n\nOUT 是一個可以包含替換模式的字串。這些替換模式如下：\n\n- $$\n\n  - 插入符號「$」\n\n- $&\n\n  - 插入匹配到的子字串\n\n- $`\n\n  - 插入匹配子字串前的部分\n\n- $1\n\n  - 插入第一個匹配群組，可以替換為其他數字（例如 2、3...）\n\n- $(name)\n\n  - 插入命名群組\n\n針對旗標（flags），除了原生支援的旗標之外，還可以使用下列專為進階使用者設計的旗標：\n\n- `<inject>`：將結果注入目前字串中\n- `<move_top>`：將結果移到字串的頂部\n- `<move_bottom>`：將結果移到字串的底部\n- `<repeat_back>`：如果找不到匹配，則使用上一個匹配的結果\n- `<order n>`：設定結果的順序，數值越高顯示越靠前。「n」代表一個數字（例如 `<order 1>`）。如果未設定，預設為 0。\n- `<cbs>`：解析 IN 中的大括號語法\n\n若要與原生旗標結合使用，可以像這樣使用：`gi<cbs><move_top>`。',
+    '正規表達式（Regex Script）是一個自訂工具，用於將符合條件的字串由 IN 替換為 OUT。\n\n有四種類型選項：\n\n- **修改輸入（Modify Input）**：修改使用者的輸入內容\n\n- **修改輸出（Modify Output）**：修改角色的輸出內容\n\n- **修改發送資料（Modify Request Data）**：修改發送給AI的對話資料\n\n- **修改顯示（Modify Display）**：僅修改顯示的文字，不更改發送內容\n\nIN 必須是不含旗標（flags）的正規表達式，且開頭和結尾不包含斜線。\n\nOUT 是一個可以包含替換模式的字串。這些替換模式如下：\n\n- $$\n\n  - 插入符號「$」\n\n- $&\n\n  - 插入匹配到的子字串\n\n- $`\n\n  - 插入匹配子字串前的部分\n\n- $1\n\n  - 插入第一個匹配群組，可以替換為其他數字（例如 2、3...）\n\n- $(name)\n\n  - 插入命名群組\n\n針對旗標（flags），除了原生支援的旗標之外，還可以使用下列專為進階使用者設計的旗標：\n\n- `<inject>` 或 `@@inject`：移除符合的文字。「修改顯示」只會隱藏這段文字。其他模式若有目標訊息，會先將移除前的內容寫入該訊息。\n- `<move_top>`：將結果移到字串的頂部\n- `<move_bottom>`：將結果移到字串的底部\n- `<repeat_back>`：如果找不到匹配，則使用上一個匹配的結果\n- `<order n>`：設定結果的順序，數值越高顯示越靠前。「n」代表一個數字（例如 `<order 1>`）。如果未設定，預設為 0。\n- `<cbs>`：解析 IN 中的大括號語法\n\n若要與原生旗標結合使用，可以像這樣使用：`gi<cbs><move_top>`。',
   exampleMessage:
     '示範對話會影響角色的回應，但不會永久佔用 Token。\n\n對話格式示例：\n\n```\n<START>\n{{user}}: hi\n{{char}}: hello\n<START>\n{{user}}: hi\nHaruhi: hello\n```\n\n```<START>``` 標記了一段新對話的開始。',
   creatorQuotes: '顯示在開局訊息上方的創作者留言，用來向使用者說明卡片資訊；此內容不會加入提示詞',
@@ -81,7 +81,13 @@ export const helpZhHant = {
   automaticCachePoint: '如果沒有明確設定快取點，則自動為最近最多 3 則使用者訊息指定快取點。',
   promptInfoInsideChatDesc:
     '啟用後會將提示詞預設集資訊存入對話中繼資料，包括預設集名稱、啟用中的開關與提示詞文字。可能略微增加處理時間與儲存空間用量',
-  settingsCloseButtonSize: '調整設定視窗右上角關閉（X）按鈕大小。預設為 24',
+  glassOpacity: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的背景不透明度。',
+  glassBlur: '捲動按鈕與圖片資訊等套用模糊效果的介面元素的模糊程度。',
+  commandPaletteBackground: '顯示在命令面板與 Keiboard 視窗背景的圖片。',
+  commandPaletteBackgroundOpacity: '背景圖片的不透明度。數值越低，圖片越淡。',
+  commandPaletteBackgroundBlur: '背景圖片本身的模糊程度。',
+  commandPalettePanelOpacity: '視窗背景色的不透明度。數值越低，後方畫面越清楚可見。',
+  commandPaletteBackdropBlur: '視窗後方畫面的模糊程度。面板不透明度為 100% 時不會顯示效果。',
   hideAllImagesDesc: '隱藏角色圖示、角色圖片資源與 RisuRealm 封面圖片',
   embedding:
     "嵌入模型用於多個功能中的相似度搜尋：\n\n- **長期記憶**: HypaV3 (啟用 HypaMemory 時)\n- **額外描述**: 基於上下文匹配角色附加資訊\n- **動態資源**: 當未找到精確匹配時尋找相似的資源名稱\n- **情緒立繪**: 當情緒方式設定為 'embedding' 時\n- **觸發式**: 觸發式中的相似度條件\n- **檔案附件**: 在 PDF/TXT/XML 附件中搜尋",
@@ -106,9 +112,9 @@ export const helpZhHant = {
   hypaV3AlwaysToggleOn: '啟用後，選擇角色時會自動開啟 HypaMemory',
   hypaV3SummarizationMaxConcurrent: '可同時進行的摘要模型請求上限。僅在摘要模型設為「輔助模型」時生效',
   hypaV3EmbeddingMaxConcurrent: '相似度搜尋可同時進行的 Embedding 模型請求上限',
-  inlayImageCompression: '啟用後，新嵌入圖片會依照下方設定壓縮；關閉後則以原始尺寸的無損 PNG 儲存。',
+  inlayImageCompression: '伺服器會收到原始圖片及其中繼資料。啟用時依下方設定壓縮，關閉時以原始尺寸的無損 PNG 儲存。',
   inlayImageSize: '1K、2K、4K 分別限制為約 100 萬、400 萬及 1,600 萬像素；僅縮小超過限制的圖片並維持比例。',
-  inlayImageFormat: '將嵌入圖片儲存為 WebP 或無損 PNG。',
+  inlayImageFormat: 'WebP 和無損 PNG 都會保留原圖內嵌的 ComfyUI 工作流程和 API 提示詞。分享圖片時也會分享這些資訊。',
   inlayImageLossy: '使用有損 WebP 壓縮；關閉後會儲存為無損 WebP。',
   inlayImageQuality: '設定有損 WebP 的品質；數值越高，檔案越大。',
   showModelInSidebar: '在側邊欄顯示目前 AI 模型名稱，方便快速確認',
@@ -126,8 +132,7 @@ export const helpZhHant = {
   font: '以所選字型顯示介面。',
   customFont: '將字型檔案放入 public/assets/fonts 資料夾，即可在所有裝置上使用該字型顯示介面。',
   hideRealm: '讓首頁的 RisuRealm 新角色區以摺疊狀態啟動，以加快初始載入。',
-  useAdditionalAssetsPreview: '顯示角色額外資源（圖片/影片/音訊）清單時，同時顯示預覽。',
-  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在色彩主題中設定。',
+  unformatQuotes: '對引號括住的內容套用斜體、顏色等格式。顏色可在{{setting}}中設定。',
   blockquoteStyling: '將引號括住的內容以帶樣式的設計呈現。',
   cornerBracketStyling: '將以直角引號等日式標點括住的內容以帶樣式的設計呈現。',
   customQuotes: '將引號替換為其他字元。適合用來強制使用日文、韓文引號等特定字元。',
@@ -139,14 +144,14 @@ export const helpZhHant = {
   shakeGestureConfirm: '執行搖動操作前會先詢問確認。',
   trashAutoDeleteSchedule:
     '適用於角色與伺服器雲端硬碟的垃圾桶。項目移入垃圾桶達指定天數後會永久刪除。輸入 0 可停用自動刪除。',
-  usageEntryTokens: '輸入顯示為總輸入量（快取讀取 | 快取建立），輸出顯示為總輸出量（推理）。未建立快取時僅顯示讀取量。',
   translationCacheSearchLimit: '每次載入 100 筆翻譯快取，最新的排在前面。搜尋範圍涵蓋所有快取的原文與譯文。',
   translationDialogClearAfterConfirm: '將譯文附加至訊息輸入框後，清空翻譯輸入框。',
   translationDialog: '翻譯輸入的文字。翻譯完成後，選擇「確認」將結果附加至對話輸入框。',
   banCharacterset: '若回應包含所選字元集中的任何字元，就自動重新生成。',
   animaArtistTagCompatibility:
     '啟用後，會將 Anima／ComfyUI 繪師標籤從 `(@name:0.6)` 轉為 NovelAI 的 `0.6::artist:name::` 格式，傳送至 ComfyUI 時則轉回原格式。',
-  descBrowserNotification: '回應完成時顯示瀏覽器通知。',
+  descBrowserNotification: '即使應用程式已關閉，回應完成時也會通知此裝置。在任一裝置上查看應用程式時不會傳送通知。',
+  notificationShowCharacter: '在此裝置的通知中顯示角色名稱和頭像。鎖定畫面上也可能會顯示。',
   descMessageSound: '回應完成時播放音效。',
   descTranslateSound: '翻譯完成時播放音效。',
   loreActivationMode:
@@ -171,7 +176,7 @@ export const helpZhHant = {
   additionalParamsHelp: '每行一項。支援 `key=value`、`key=json::{...}`、`header::Name=value`、`key={{none}}`。',
   tokenizerOverrideHelp: '用於計算 Token。保留「自動」即可使用設定檔建議值。',
   onboarding:
-    '開場引導像一份簡短表單，讓使用者在對話前選擇選項。每個答案都會存為對話變數，可用 `{{getvar::name}}` 或觸發器讀取。\n\n完成或略過前，對話會顯示可開啟引導的橫幅。之後也能從對話選單重新開啟。\n\n**表單**模式可建立選擇題與文字題。多選答案會存為 JSON 陣列。\n\n**HTML** 模式可自訂版面，支援 CBS、額外資源和 `<style>`，並套用與對話訊息相同的過濾規則。為元素加上 `risu-change-var-name="varname"` 和 `risu-change-var-value="value"`，點選時即可設定變數，該元素也會加上 `selected` 類別。對於 `<input>`、`<select>` 和 `<textarea>`，變數會跟隨輸入值。按下「完成」才會儲存選擇，因此引導內的 `{{getvar::name}}` 等 CBS 顯示的是開啟前的值。',
+    '開場引導像一份簡短表單，讓使用者在對話前選擇選項。每個答案都會存為對話變數，可用 `{{getvar::name}}` 或觸發器讀取。\n\n完成或略過前，對話會顯示可開啟引導的橫幅。之後也能從對話選單重新開啟。\n\n**表單**模式可建立選擇題與文字題。多選答案會存為 JSON 陣列。\n\n**HTML** 模式可自訂版面，支援 CBS、額外資源和 `<style>`，並套用與對話訊息相同的過濾規則。為元素加上 `risu-change-var-name="varname"` 和 `risu-change-var-value="value"`，點選時即可設定變數，該元素也會加上 `selected` 類別。對於 `<input>`、`<select>` 和 `<textarea>`，變數會跟隨輸入值。表單在完成時儲存。HTML 選擇會立即儲存並更新 CBS，即使略過或關閉也會保留。全螢幕和浮動按鈕 HTML 也支援 CBS。',
   hypaPresetIntegration:
     '輸入 HypaMemory 預設集名稱，將此提示詞預設集連結至其摘要設定。名稱會區分大小寫與空白。若有同名預設集，則選擇清單中的第一個。',
   presetSendPastChatsAsSystem:
@@ -202,10 +207,7 @@ export const helpZhHant = {
   enableBlockPartialEdit: '滑鼠移到訊息中的段落／區塊上時，顯示各區塊的編輯控制項',
   showInputActionBar: '在多行文字欄位底部顯示工具列，提供複製、重設與展開至編輯器等按鈕',
   enableDragPartialEdit: '允許只編輯在訊息中拖曳選取的文字',
-  botSettingAtStart: '每次啟動應用程式時自動開啟「Bot 設定」頁面',
-  showMenuChatList: '直接在側邊選單中顯示目前角色的對話清單',
   goCharacterOnImport: '匯入角色卡後自動切換至該角色',
-  sideMenuRerollButton: '在對話側邊選單顯示重新生成按鈕',
   localActivationInGlobalLorebook:
     '在角色 Lorebook 條目顯示「在此對話中一律啟用」選項。開啟後，即使關鍵字不符，條目也會在此對話持續啟用。',
   requestInfoInsideChat: '允許在對話區域顯示 LLM 請求資訊，例如送出的提示詞與 Token 數',
@@ -239,8 +241,7 @@ export const helpZhHant = {
   themePresets:
     '將目前的「顯示與音訊」設定（版面、顏色／字型、大小、音效開關等）儲存為預設集並快速切換。目前使用中的預設集會自動同步下方設定的變更；點選後可開啟預設集清單，進行新增、切換、重新命名或刪除',
   theme: '整體對話版面主題',
-  waifuWidth: 'Waifulike 主題的對話區域寬度。',
-  standardChatWidth: 'PocketRisu Standard 主題的對話卡片最大寬度。',
+  standardChatWidth: '對話訊息所占區域的寬度。',
   colorScheme: 'Risu UI 全域使用的配色',
   darkMode:
     '自訂調色盤使用深色背景時請開啟，淺色背景時請關閉。使用預設或高對比文字色彩時，開啟會讓對話本文呈淺色，關閉則呈深色。浮動通知背景與色票邊框也會改變。主色按鈕文字在開啟時使用白色色調，關閉時使用黑色色調。調色盤與自訂文字色彩不受影響。',
@@ -251,7 +252,7 @@ export const helpZhHant = {
   textAreaSize: '角色、Lorebook、提示詞等編輯用文字框的高度級距。不影響對話輸入框',
   textAreaTextSize: '上述編輯用文字框中的文字大小級距。不影響對話輸入框',
   sideBarSize: '側邊欄寬度級距',
-  assetWidth: '對話內資源圖片的最大寬度',
+  radiusScale: '調整按鈕、輸入框等元件的圓角程度。0 為直角，1 為預設值。',
   animationDurationMultiplier:
     '介面轉場與動畫的時長倍率。0 表示立即完成，1 使用預設時長，2 為兩倍時長。不影響載入指示器與角色粒子效果。',
   hideRecentChats: '未選取角色時，隱藏側邊欄中的最近對話清單',
@@ -260,10 +261,9 @@ export const helpZhHant = {
   showRequestStatus:
     '發出模型預設集與圖片生成請求時，顯示浮動通知，列出即時階段（連線、思考、回應或停滯）、思考與回應的 Token 數及每秒 Token 數。資料僅保留在記憶體中。關閉後完全停止顯示。',
   customBackground: 'Waifulike 和 Mobile Chat 主題使用的自訂對話背景。',
-  textScreenColor: '設定 Waifulike 和 Mobile Chat 主題的訊息文字區背景色。',
+  textScreenColor: '覆蓋在自訂背景圖片上的背景色。',
   textBorder: '將文字外框繪製在字形填色後方，讓外框留在字形外側，方便在背景圖片上閱讀。',
   showSavingIcon: '資料儲存期間顯示小型儲存中指示圖示。頻繁儲存的頁面特別實用',
-  notification: '啟用新訊息的瀏覽器通知。首次啟用時瀏覽器可能會要求權限；若拒絕權限，此選項會自動關閉',
   UiLanguage: '以所選語言顯示介面。',
   translatorLanguage: '角色回應要翻譯成的目標語言，不是原文語言。選擇 `停用` 可關閉翻譯',
   translatorType:
@@ -441,7 +441,9 @@ export const helpZhHant = {
   pluginStorageBackendIdbDesc: '透過 getLocalPluginStorage 儲存 · 不包含在原版 RisuAI 相容備份中',
   modelPresetCredentialHelp: '從 API 金鑰清單選擇憑證，或直接輸入。',
   onboardingHTMLHint:
-    '在元素上使用 risu-change-var-name 與 risu-change-var-value 設定對話變數。點選的元素會加上 .selected 類別。',
+    '在元素上使用 risu-change-var-name 與 risu-change-var-value 設定對話變數。點選的元素會加上 .selected 類別。多選請使用 risu-change-var-mode="toggle"。使用 risu-onboarding-action="done"、"skip" 或 "close" 來完成、略過或關閉。',
   privacyGuardMode:
     '隱私模式會隱藏標記為隱藏的資料夾、其中的內嵌圖片及伺服器雲端硬碟的私人資料夾，並在每次造訪時要求輸入密碼。',
+  messageMenuNarrow: '這些項目只在窄螢幕時收進漢堡選單。',
+  messageMenuAlways: '這些項目一律收進漢堡選單。',
 }

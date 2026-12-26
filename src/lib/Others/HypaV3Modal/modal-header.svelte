@@ -64,14 +64,6 @@
     overlayState.hypaV3ModalOpen = false
     openSettings(SettingsRoute.OtherBots)
   }
-
-  async function resetData() {
-    await onResetData()
-  }
-
-  function closeModal() {
-    overlayState.hypaV3ModalOpen = false
-  }
 </script>
 
 <div class="flex min-w-0 items-center justify-between gap-1 mb-2 sm:mb-4">
@@ -131,7 +123,7 @@
             <BarChartIcon class={filterSelected ? 'text-primary' : ''} />
             {language.hypaV3Modal.filterMetrics}
           </DropdownMenu.Item>
-          <DropdownMenu.Item variant="destructive" onSelect={resetData}>
+          <DropdownMenu.Item variant="destructive" onSelect={onResetData}>
             <Trash2Icon />
             {language.reset}
           </DropdownMenu.Item>
@@ -139,7 +131,7 @@
       </DropdownMenu.Root>
     </div>
 
-    <IconButton tabindex={-1} onclick={closeModal}>
+    <IconButton tabindex={-1} onclick={() => (overlayState.hypaV3ModalOpen = false)}>
       <XIcon />
     </IconButton>
   </IconButtonGroup>

@@ -8,9 +8,8 @@ function installEntityRoutes(
   app,
   {
     appDataStore,
-    checkAuth,
+    authenticated,
     queueStorageOperation,
-    ensureCanonicalStorage,
     isPrivacyGuardActive,
     requireSyncClientId,
     syncTrashRetention,
@@ -20,9 +19,6 @@ function installEntityRoutes(
   },
 ) {
   const service = createEntityService({ appDataStore })
-  const authenticated = async (req, res, next) => {
-    if (await checkAuth(req, res)) next()
-  }
   const body = [
     binaryBodyParser('100mb'),
     (req, res, next) => {
@@ -60,8 +56,7 @@ function installEntityRoutes(
     async (req, res, next) => {
       if (write && !requireSyncClientId(req, res)) return
       try {
-        const result = await queueStorageOperation(async () => {
-          await ensureCanonicalStorage()
+        const result = await queueStorageOperation(() => {
           const result = operation(req)
           if (write) {
             syncTrashRetention()

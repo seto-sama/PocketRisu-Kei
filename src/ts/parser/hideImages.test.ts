@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
 import type { character, Database } from '../storage/database.svelte'
 
 //#region module mocks
@@ -43,13 +44,16 @@ import { IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
 import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from './parser'
 import { trimMarkdown } from './htmlSanitize'
 import { language } from 'src/lang'
+import AdditionalAssetsEditor from 'src/lib/UI/AdditionalAssetsEditor.svelte'
 import type { simpleCharacterArgument } from './types'
-import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages } from './hideImages'
+import { hiddenImageSrc, hideCssImageUrls } from './hideImages'
 
 beforeEach(() => {
   mocks.DBState.db.hideAllImages = true
   mocks.DBState.db.colorScheme = undefined
 })
+
+afterEach(cleanupMounted)
 
 const noticeChar: simpleCharacterArgument = {
   type: 'simple',
@@ -63,6 +67,12 @@ const placeholderUrl = `url("${hiddenImageSrc}")`
 const leaked = 'https://example.com/leak.png'
 
 describe('hideCssImageUrls', () => {
+  it('recognizes escaped function names outside strings and comments', () => {
+    const prefix = String.raw`"url(a)" /* url(b) */ my\75 rl(c) `
+    expect(hideCssImageUrls(prefix + String.raw`\75 rl(d)`)).toBe(prefix + placeholderUrl)
+    expect(hideCssImageUrls(String.raw`.x{background:i\6d age-set("a.png" 1x)}`)).toContain(placeholderUrl)
+  })
+
   it('replaces whole url() calls, quoted parentheses included', () => {
     expect(hideCssImageUrls(`background-image:linear-gradient(red, blue), url('a(1).png')`)).toBe(
       `background-image:linear-gradient(red, blue), ${placeholderUrl}`,
@@ -74,11 +84,9 @@ describe('hideCssImageUrls', () => {
       `background-image:${placeholderUrl}`,
     )
   })
-})
 
-describe('hideStyleSheetImages', () => {
   it('leaves fonts and cursors alone', () => {
-    const out = hideStyleSheetImages(
+    const out = hideCssImageUrls(
       `@font-face{font-family:x;src:url(x.woff2)}.a{cursor:url(c.png),auto;background:url(${leaked})}`,
     )
     expect(out).toContain('url(x.woff2)')
@@ -87,7 +95,7 @@ describe('hideStyleSheetImages', () => {
   })
 
   it('reaches into nested at-rules and keyframes', () => {
-    const out = hideStyleSheetImages(
+    const out = hideCssImageUrls(
       `@media (min-width:1px){.a{background:url(${leaked})}}@keyframes k{from{background:url(${leaked})}}`,
     )
     expect(out).not.toContain(leaked)
@@ -159,12 +167,28 @@ describe('image notices', () => {
 
   it('leaves onboarding images visible', async () => {
     const html = await parseOnboardingHTML(
-      '{{img::shared}}<img src="https://example.com/a.png"><div style="background:url(b.png)"></div>',
+      '{{img::shared}}<img src="https://example.com/a.png"><div style="background:url(b.png)" risu-change-var-mode="toggle" risu-onboarding-action="done"></div>',
       char as unknown as character,
     )
     expect(html).toContain('/resolved/shared.png')
     expect(html).toContain('https://example.com/a.png')
     expect(html).toContain('url(b.png)')
+    expect(html).toContain('risu-onboarding-action="done"')
+    expect(html).toContain('risu-change-var-mode="toggle"')
     expect(html).not.toContain(hiddenImageSrc)
   })
+})
+
+it('hides thumbnails in the asset editor', async () => {
+  const mountEditor = () => {
+    const target = createTarget()
+    mountTest(AdditionalAssetsEditor, { target, props: { assets: noticeChar.additionalAssets!, onChange: () => {} } })
+    return target
+  }
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const hidden = mountEditor()
+  mocks.DBState.db.hideAllImages = false
+  const shown = mountEditor()
+  await vi.waitFor(() => expect(shown.querySelector('img')?.getAttribute('src')).toBe('/resolved/shared.png'))
+  expect(hidden.querySelector('img')).toBeNull()
 })

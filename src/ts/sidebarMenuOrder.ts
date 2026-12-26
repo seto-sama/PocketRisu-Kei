@@ -1,3 +1,5 @@
+import { completeMenuOrder } from './composerMenuOrder'
+
 export const SIDEBAR_MENU_HOME = 'core:home'
 export const SIDEBAR_MENU_CHARACTERS = 'core:characters'
 export const SIDEBAR_MENU_BOOKMARKS = 'core:bookmarks'
@@ -30,24 +32,10 @@ export function isSidebarMenuDivider(key: string): boolean {
 }
 
 export function normalizeSidebarMenuOrder(value: unknown): string[] {
-  const source = Array.isArray(value) ? value : DEFAULT_SIDEBAR_MENU_ORDER
-  const unique = [...new Set(source.filter((key): key is string => typeof key === 'string' && key.length > 0))]
-  const missingCore = SIDEBAR_MENU_CORE_KEYS.filter(key => !unique.includes(key))
-  const normalized = [...unique]
-  for (const key of missingCore) {
-    if (key === SIDEBAR_MENU_BOOKMARKS || key === SIDEBAR_MENU_DRIVE) {
-      const settingsIndex = normalized.indexOf(SIDEBAR_MENU_SETTINGS)
-      if (settingsIndex >= 0) {
-        normalized.splice(settingsIndex, 0, key)
-        continue
-      }
-    }
-    normalized.push(key)
-  }
-  return normalized
+  return completeMenuOrder(normalizeMenuKeys(value ?? DEFAULT_SIDEBAR_MENU_ORDER), SIDEBAR_MENU_CORE_KEYS)
 }
 
-export function normalizeSidebarMenuHidden(value: unknown): string[] {
+export function normalizeMenuKeys(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.filter((key): key is string => typeof key === 'string'))]
 }
@@ -111,11 +99,7 @@ type SidebarMenuPersistence = {
   sidebarMenuPluginOwners?: Record<string, string>
 }
 
-export function rememberPluginSidebarMenuItem(
-  state: SidebarMenuPersistence,
-  menuKey: string,
-  pluginName: string,
-): void {
+export function rememberPluginMenuItem(state: SidebarMenuPersistence, menuKey: string, pluginName: string): void {
   state.sidebarMenuPluginOwners ??= {}
   if (state.sidebarMenuPluginOwners[menuKey] !== pluginName) state.sidebarMenuPluginOwners[menuKey] = pluginName
 }
@@ -125,12 +109,17 @@ export function removeSidebarMenuKeys(state: SidebarMenuPersistence, keys: Itera
   if (removed.size === 0) return
   state.sidebarMenuOrder = (state.sidebarMenuOrder ?? []).filter(key => !removed.has(key))
   state.sidebarMenuHidden = (state.sidebarMenuHidden ?? []).filter(key => !removed.has(key))
-  for (const key of removed) delete state.sidebarMenuPluginOwners?.[key]
 }
 
-export function removePluginSidebarMenuItems(state: SidebarMenuPersistence, pluginName: string): void {
+export function removePluginMenuItems(
+  state: SidebarMenuPersistence & { composerMenuOrder: string[]; composerMenuHidden: string[] },
+  pluginName: string,
+): void {
   const ownedKeys = Object.entries(state.sidebarMenuPluginOwners ?? {})
     .filter(([, owner]) => owner === pluginName)
     .map(([key]) => key)
   removeSidebarMenuKeys(state, ownedKeys)
+  state.composerMenuOrder = state.composerMenuOrder.filter(key => !ownedKeys.includes(key))
+  state.composerMenuHidden = state.composerMenuHidden.filter(key => !ownedKeys.includes(key))
+  for (const key of ownedKeys) delete state.sidebarMenuPluginOwners?.[key]
 }

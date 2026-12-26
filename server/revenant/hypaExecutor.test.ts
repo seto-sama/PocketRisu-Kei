@@ -3,7 +3,7 @@ import { createRemoteEmbedder, selectHypaMemory } from './hypaExecutor.js'
 
 function recipe() {
   return {
-    tokenizer: { tokenizer: 'tik', chatAdditionalTokens: 0 },
+    tokenizer: { tokenizer: 'tik', chatAdditionalTokens: 3 },
     embedding: { model: 'openai3small', apiKey: 'secret' },
     settings: {
       recentMemoryRatio: 0,
@@ -19,10 +19,9 @@ function recipe() {
     startIdx: 1,
     currentTokens: 10,
     maxContextTokens: 100,
-    availableMemoryTokens: 2,
+    availableMemoryTokens: 8,
     memoryTokens: 4,
     shouldReserveMemoryTokens: true,
-    randomSeed: 'stable',
   }
 }
 
@@ -40,26 +39,37 @@ function embeddingResponse(init: RequestInit) {
 }
 
 describe('server HypaV3 selection executor', () => {
-  it('selects important and semantically similar summaries and creates a resumable checkpoint', async () => {
-    const summaries = [
-      { text: 'important', chatMemos: ['a'], isImportant: true },
-      { text: 'matching', chatMemos: ['b'], isImportant: false },
-      { text: 'other', chatMemos: ['c'], isImportant: false },
-    ]
-    const result = await selectHypaMemory(recipe(), summaries, {
-      tokenize: async () => 1,
-      embedder: {
-        documents: async () => [
-          [1, 0],
-          [0, 1],
-        ],
-        queries: async () => [[1, 0]],
+  it('splits the memory budget between important, recent, similar and random summaries', async () => {
+    const input = recipe()
+    const summaries = ['important', 'matching', 'other 1', 'other 2', 'other 3', 'latest'].map(text => ({
+      text,
+      chatMemos: [],
+      isImportant: text === 'important',
+    }))
+    const result = await selectHypaMemory(
+      {
+        ...input,
+        availableMemoryTokens: 20,
+        settings: { ...input.settings, recentMemoryRatio: 0.25, similarMemoryRatio: 0.25 },
       },
+      summaries,
+      {
+        tokenize: async () => 4,
+        embedder: {
+          documents: async chunks => chunks.map(({ content }) => (content === 'matching' ? [1, 0] : [0, 1])),
+          queries: async () => [[1, 0]],
+        },
+      },
+    )
+    expect(result.currentTokens).toBe(10)
+    expect(result.promptTokens).toBe(1)
+    expect(result.memory.metrics).toMatchObject({
+      lastImportantSummaries: [0],
+      lastRecentSummaries: [5],
+      lastSimilarSummaries: [1],
     })
-    expect(result.currentTokens).toBe(7)
-    expect(result.memory.metrics.lastImportantSummaries).toEqual([0])
-    expect(result.memory.metrics.lastSimilarSummaries).toEqual([1])
-    expect(result.chatSequence[0].chat.content).toContain('important\n\nmatching')
+    expect(result.memory.metrics.lastRandomSummaries).toHaveLength(2)
+    expect(result.chatSequence[0].chat.content).toMatch(/important\n\nmatching\n\n.*latest/s)
     expect(result.chatSequence[1]).toEqual({ inputIndex: 1, inputMemo: 'query' })
   })
 
@@ -79,7 +89,7 @@ describe('server HypaV3 selection executor', () => {
       },
       [{ text: 'matching', chatMemos: ['a'], isImportant: false }],
       {
-        tokenize: async () => 1,
+        tokenize: async () => 4,
         embedder: { documents: async () => [[1, 0]], queries },
       },
     )

@@ -85,16 +85,10 @@ export type matcherArg = {
   displaying?: boolean
   role?: string
   runVar?: boolean
-  funcName?: string
-  text?: string
-  recursiveCount?: number
-  lowLevelAccess?: boolean
   variableOverrides?: { chat?: Record<string, string>; global?: Record<string, string> }
   cbsConditions: CbsConditions
-  triggerId?: string
   cachedResults?: Map<string, { args: string[]; value: string }>
-  getNested?: () => string[]
-  setNestedRoot?: (val: string) => void
+  output: string
 }
 export type RegisterCallback = (
   str: string,
@@ -173,8 +167,7 @@ export function registerCBS(arg: CBSRegisterArg) {
     return arg.registerFunction(definition)
   }
 
-  // Only for commands stable within a synchronous parse. Keep one argument tuple per
-  // command so loops over distinct inputs cannot retain every intermediate array.
+  // Cache only the latest call per command so loops don't retain every intermediate array.
   function registerReusable(definition: CBSCommand & { callback: RegisterCallback }) {
     const { name, callback } = definition
     registerFunction({

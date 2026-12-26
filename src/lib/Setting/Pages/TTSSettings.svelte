@@ -4,14 +4,6 @@
   import { DBState } from 'src/ts/stores.svelte'
   import { listApiKeys } from 'src/ts/preset/apiKeyPool'
   import { getElevenTTSVoices, getVOICEVOXVoices, getWebSpeechTTSVoices } from 'src/ts/process/tts'
-  import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import {
-    appendTTSPreset,
-    createTTSPreset,
-    duplicateTTSPreset,
-    moveTTSPreset,
-    removeTTSPreset,
-  } from 'src/ts/tts/presets'
   import ApiKeyModeControl, { getInitialApiKeyInputMode, type ApiKeyInputMode } from '../ApiKeyModeControl.svelte'
   import SettingSections from '../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
@@ -19,15 +11,11 @@
   import Select from '../../UI/components/Select.svelte'
   import SelectOption from '../../UI/components/SelectOption.svelte'
   import PresetHeader from '../../UI/components/PresetHeader.svelte'
-  import PresetPickerLayout from '../../UI/PresetPickerLayout.svelte'
-  import PresetPickerActions from '../../UI/PresetPickerActions.svelte'
-  import InlineEditableName from '../../UI/components/InlineEditableName.svelte'
-  import { withPresetUndo } from 'src/ts/preset/undo'
+  import IndexedPresetPicker from '../../UI/IndexedPresetPicker.svelte'
   let presetPickerOpen = $state(false)
-  let visiblePresetIndexes = $state<number[]>([])
   let elevenLabsKeyMode = $state<ApiKeyInputMode>('direct')
   let fishAudioKeyMode = $state<ApiKeyInputMode>('direct')
-  const ttsPresets = $derived(DBState.db.ttsPresets ?? [])
+  const ttsPresets = $derived(DBState.db.ttsPresets)
   const ttsPreset = $derived(ttsPresets[DBState.db.ttsPresetId])
   const settings = $derived(ttsPreset.settings)
   const allKeys = $derived.by(() => {
@@ -78,27 +66,6 @@
       fishAudioKeyMode = getInitialApiKeyInputMode(fishAudioKeyRef, settings.fishAudioKey)
     })
   })
-
-  function selectTTSPreset(index: number) {
-    if (!ttsPresets[index]) return
-    DBState.db.ttsPresetId = index
-    presetPickerOpen = false
-  }
-
-  function addTTSPreset() {
-    selectTTSPreset(appendTTSPreset(DBState.db, createTTSPreset(language.ttsPresetNew, settings)))
-  }
-
-  function duplicatePreset(index: number) {
-    if (duplicateTTSPreset(DBState.db, index, language.copy)) notifySuccess(language.presetDuplicated)
-  }
-
-  async function deletePreset(index: number) {
-    if (ttsPresets.length <= 1) return notifyError(language.errors.onlyOnePreset)
-    const preset = ttsPresets[index]
-    if (!preset || !(await alertConfirm(language.deleteConfirm(preset.name)))) return
-    withPresetUndo(['ttsPresets'], () => removeTTSPreset(DBState.db, index))
-  }
 
   async function loadFishAudioModels(apiKey: string) {
     if (!apiKey) return []
@@ -205,37 +172,4 @@
   {/snippet}
 </SettingSections>
 
-{#if presetPickerOpen}
-  <PresetPickerLayout
-    title={language.ttsPreset}
-    folders={[]}
-    itemFolderIds={ttsPresets.map(() => undefined)}
-    itemNames={ttsPresets.map(preset => preset.name)}
-    itemDragDataKey="ttsPresetIndex"
-    showCreateFolder={false}
-    showUncategorized={false}
-    bind:visibleItemIndexes={visiblePresetIndexes}
-    bind:open={presetPickerOpen}
-    onFoldersChange={() => {}}
-    onAssignItem={() => {}}
-    onDeleteFolder={() => {}}
-    selectedItemIndex={DBState.db.ttsPresetId}
-    onMoveItem={(fromIndex, toIndex) => moveTTSPreset(DBState.db, fromIndex, toIndex)}
-    onSelectItem={selectTTSPreset}
-    onDuplicateItem={duplicatePreset}
-    onDeleteItem={deletePreset}
-    itemRenameable
-  >
-    {#snippet itemContent(index, renameController)}
-      <InlineEditableName
-        controller={renameController}
-        bind:value={DBState.db.ttsPresets[index].name}
-        size="default"
-        editorLeadingInset="row"
-        placeholder={language.ttsPresetNew}
-        onActivate={() => selectTTSPreset(index)}
-      />
-    {/snippet}
-    <PresetPickerActions onCreate={addTTSPreset} />
-  </PresetPickerLayout>
-{/if}
+<IndexedPresetPicker kind="tts" bind:open={presetPickerOpen} />

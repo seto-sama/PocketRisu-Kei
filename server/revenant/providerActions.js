@@ -8,7 +8,7 @@ import { modelsDevUsageIdentity } from '../../src/ts/preset/runtime/usageIdentit
 import { formatAdapterReasoning } from '../../src/ts/preset/adapter/decodedEvents.ts'
 import { convertInterfaceToSchemaCore } from '../../src/ts/process/templates/jsonSchemaCore.ts'
 import { formatPresetMessages } from '../../src/ts/process/request/formatMessages.ts'
-import { toAdapterMessage } from '../../src/ts/process/request/modelPresetMessages.ts'
+import { expandAdapterMessages } from '../../src/ts/process/request/modelPresetMessages.ts'
 import { parseChatMLCore } from '../../src/ts/parser/chatMLCore.ts'
 import { LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, extractLuaLlmInlays } from '../../src/ts/process/luaLlmCore.ts'
 import { createRevenantRenderer } from '../../src/ts/process/revenant/postprocess/headlessParser.ts'
@@ -95,14 +95,13 @@ function createServerProviderActionExecutor(options) {
         }
       }
       prompt = formatPresetMessages(prompt, compiled.behavior, settings)
-      const messages = prompt.map((message, index) =>
-        toAdapterMessage(
-          message,
-          compiled.features.vision,
-          compiled.behavior.deepSeekThinkingInput && index === prompt.length - 1,
-          compiled.features.audioInput,
-          compiled.features.videoInput,
-        ),
+      const messages = await expandAdapterMessages(
+        prompt,
+        undefined,
+        compiled.features.vision,
+        compiled.behavior.reasoningInput,
+        compiled.features.audioInput,
+        compiled.features.videoInput,
       )
       if (compiled.behavior.developerRole) {
         for (const message of messages) {

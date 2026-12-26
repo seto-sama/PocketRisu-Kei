@@ -50,20 +50,18 @@ function createEntityService({ appDataStore: store }) {
   }
 
   function read(targets, options = {}) {
-    return store.transaction(() => {
-      const snapshot = store.readEntities(targets)
-      const context = policyContext(options)
-      return {
-        revision: snapshot.revision,
-        etag: snapshot.projectionEtag,
-        initialized: snapshot.initialized,
-        updatedAt: snapshot.updatedAt,
-        entries: snapshot.entries.map(({ target, value }) => ({
-          target,
-          value: visibleValue(target, value, context, options),
-        })),
-      }
-    })
+    const snapshot = store.readEntities(targets)
+    const context = policyContext(options)
+    return {
+      revision: snapshot.revision,
+      etag: snapshot.projectionEtag,
+      initialized: snapshot.initialized,
+      updatedAt: snapshot.updatedAt,
+      entries: snapshot.entries.map(({ target, value }) => ({
+        target,
+        value: visibleValue(target, value, context, options),
+      })),
+    }
   }
 
   function preserveOwned(incoming, canonical, fields) {

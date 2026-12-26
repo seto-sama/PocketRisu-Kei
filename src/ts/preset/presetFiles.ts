@@ -63,7 +63,7 @@ function isRisuPreset(value: unknown): value is Partial<botPreset> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const preset = value as Record<string, unknown>
   return (
-    Object.prototype.hasOwnProperty.call(preset, 'promptTemplate') ||
+    Object.hasOwn(preset, 'promptTemplate') ||
     Array.isArray(preset.formatingOrder) ||
     typeof preset.mainPrompt === 'string' ||
     typeof preset.jailbreak === 'string' ||
@@ -98,7 +98,7 @@ export async function readPromptPresetFiles(files: PresetImportFile[]): Promise<
   if (nativeFiles.length > 0) {
     if (files.length !== 1) throw new Error('Risu preset files must be imported one at a time.')
     const importedPreset = await forageStorage.decodeFile('preset', nativeFiles[0].data)
-    const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
+    const hasPromptTemplate = Object.hasOwn(importedPreset as object, 'promptTemplate')
     return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
   }
 
@@ -123,6 +123,6 @@ export async function readPromptPresetFiles(files: PresetImportFile[]): Promise<
   }
   const importedPreset = await forageStorage.decodeFile('json', files[0].data)
   if (!isRisuPreset(importedPreset)) throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
-  const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
+  const hasPromptTemplate = Object.hasOwn(importedPreset, 'promptTemplate')
   return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
 }

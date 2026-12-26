@@ -4,10 +4,10 @@ import { loadSpecialRegistry } from '../registry/loader'
 import { resolveSnapshot } from '../registry/snapshot'
 import { buildPreparedRequest } from './buildRequest'
 import { resolveModelPresetAdapterKind } from './openaiApiMode'
-import { previewGoogleChatRequest } from './googleGemini'
-import { previewChatRequest } from './openaiCompatible'
-import { previewResponsesRequest } from './openaiResponses'
-import { previewAnthropicChatRequest } from './anthropicMessages'
+import { prepareGeminiBody } from './googleGemini'
+import { prepareOpenAiBody } from './openaiCompatible'
+import { prepareResponsesBody } from './openaiResponses'
+import { prepareAnthropicBody } from './anthropicMessages'
 import { resolveCustomRuntimePreset } from './customPreset'
 
 function preset(values: Record<string, unknown>): ModelPreset {
@@ -121,22 +121,22 @@ describe('Developer Custom preset', () => {
         additionalProperties: false,
       },
     }
-    const chat = await previewChatRequest(
+    const chat = await prepareOpenAiBody(
       preset({ customFormat: 'openai-chat' }),
       { messages, structuredOutput },
       { apiKey: 'key' },
     )
-    const responses = await previewResponsesRequest(
+    const responses = await prepareResponsesBody(
       preset({ customFormat: 'openai-responses', endpointUrl: 'https://custom.test/v1/responses' }),
       { messages, structuredOutput },
       { apiKey: 'key' },
     )
-    const anthropic = await previewAnthropicChatRequest(
+    const anthropic = await prepareAnthropicBody(
       preset({ customFormat: 'anthropic-messages' }),
       { messages, structuredOutput },
       { apiKey: 'key' },
     )
-    const gemini = await previewGoogleChatRequest(
+    const gemini = await prepareGeminiBody(
       preset({
         customFormat: 'google-gemini',
         customAuthKind: 'query',
@@ -170,7 +170,7 @@ describe('Developer Custom preset', () => {
       customFlag_geminiIncludeThoughts: true,
     })
     value.additionalParamsText = 'generationConfig.thinkingConfig.thinkingBudget=2048'
-    const result = await previewGoogleChatRequest(
+    const result = await prepareGeminiBody(
       value,
       { messages: [{ role: 'user', content: 'Hello' }] },
       { apiKey: 'google-key' },
@@ -189,7 +189,7 @@ describe('Developer Custom preset', () => {
     ['moonshotai/kimi-k3', 'partial'],
     ['deepseek-ai/deepseek-v4', 'prefix'],
   ] as const)('uses hasPrefill to select the %s model-specific prefill extension', async (modelId, extension) => {
-    const result = await previewChatRequest(
+    const result = await prepareOpenAiBody(
       preset({ modelId, customFlag_hasPrefill: true }),
       {
         messages: [

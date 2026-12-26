@@ -1,26 +1,35 @@
 // @vitest-environment happy-dom
-import { mount, unmount } from 'svelte'
+import { mount, tick, unmount } from 'svelte'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { character, Chat } from 'src/ts/storage/database.svelte'
+import type { Chat, Database } from 'src/ts/storage/database.svelte'
+import { language } from 'src/lang'
+import { paletteGroups } from 'src/ts/commandPalette'
+import { applyDatabaseDefaults } from 'src/ts/storage/databaseDefaults'
+import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { postChatFile } from 'src/ts/process/files/multisend'
 import ChatComposer from './ChatComposer.svelte'
 
-vi.mock('src/ts/stores.svelte', () => ({
-  DBState: { db: { sendKeyPC: 'ctrl-enter', sendKeyMobile: 'ctrl-enter' } },
-  additionalChatMenu: [],
-}))
-vi.mock('src/ts/alert.svelte', () => ({ notifyError: vi.fn() }))
-vi.mock('src/ts/process/index.svelte', () => ({ chatProcessState: {} }))
-vi.mock('src/ts/process/tts', () => ({ stopTTS: vi.fn() }))
 vi.mock('src/ts/process/files/multisend', () => ({ postChatFile: vi.fn() }))
-vi.mock('src/ts/process/files/inlays', () => ({ getInlayAsset: async () => ({ type: 'image', data: '' }) }))
-vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ keiClipboardEnabled: () => false }))
+vi.mock(import('src/ts/process/files/inlays'), async importOriginal => ({
+  ...(await importOriginal()),
+  getInlayAsset: async name => ({ type: 'image' as const, name, ext: 'png', data: '' }),
+}))
 
 function mountComposer() {
   const target = document.createElement('div')
+  const db = {
+    sendKeyPC: 'ctrl-enter',
+    sendKeyMobile: 'ctrl-enter',
+    characters: [
+      { chaId: 'a', type: 'character', name: 'Alpha', chats: [{ id: 'first', name: 'First', message: [] }] },
+    ],
+  } as unknown as Database
+  applyDatabaseDefaults(db)
+  DBState.db = db
+  selectCharacter(0)
   const props = $state({
-    currentCharacter: {} as character,
-    currentChatSlot: { id: 'first', message: [] } as Chat,
+    currentCharacter: DBState.db.characters[0],
+    currentChatSlot: DBState.db.characters[0].chats[0],
     currentChatReady: true,
     activePersonaName: 'Sender',
     imageGenerationOpen: false,
@@ -32,8 +41,6 @@ function mountComposer() {
     workflowCancelInFlight: false,
     messageInput: '',
     fileInput: [] as string[],
-    openChatList: false,
-    openModuleList: false,
     send: vi.fn(),
     reroll: vi.fn(),
     abortChat: vi.fn(),
@@ -41,8 +48,83 @@ function mountComposer() {
   })
   const component = mount(ChatComposer, { target, props })
   onTestFinished(() => unmount(component))
-  return { props, input: target.querySelector('textarea')! }
+  return { props, target, input: target.querySelector('textarea')! }
 }
+
+it('toggles the assistant from the chat menu', async () => {
+  const { target } = mountComposer()
+  document.body.appendChild(target)
+  onTestFinished(() => target.remove())
+  const menu = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.menu}"]`)!
+  for (const open of [true, false]) {
+    menu.click()
+    await tick()
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    items.find(item => item.textContent.trim() === language.assistant.title).click()
+    await tick()
+    expect(overlayState.assistantOpen).toBe(open)
+  }
+})
+
+it('edits which chat menu items are shown from a right-click', async () => {
+  const { target } = mountComposer()
+  document.body.appendChild(target)
+  onTestFinished(() => target.remove())
+  const menu = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.menu}"]`)!
+  const items = (role: string) => [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)]
+  const find = (role: string, label: string) => items(role).find(item => item.textContent.trim() === label)
+  menu.click()
+  await tick()
+  expect(find('menuitem', language.translator)).toBeDefined()
+  expect(find('menuitem', language.reroll)).toBeUndefined()
+
+  const rightClick = (element: Element) =>
+    element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  rightClick(menu)
+  await tick()
+  expect(find('menuitemcheckbox', language.reroll)!.getAttribute('aria-checked')).toBe('false')
+  find('menuitemcheckbox', language.reroll)!.click()
+  find('menuitemcheckbox', language.translator)!.click()
+  rightClick(find('menuitemcheckbox', language.module.plural)!)
+  find('menuitemcheckbox', language.module.plural)!.dispatchEvent(
+    new PointerEvent('pointerup', { button: 2, bubbles: true, cancelable: true }),
+  )
+  await tick()
+  expect(find('menuitemcheckbox', language.module.plural)!.getAttribute('aria-checked')).toBe('true')
+  rightClick(menu)
+  await tick()
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+
+  menu.click()
+  await tick()
+  expect(items('menuitemcheckbox')).toEqual([])
+  expect(find('menuitem', language.reroll)).toBeDefined()
+  expect(find('menuitem', language.translator)).toBeUndefined()
+})
+
+it('opens the composer tools from palette search and hides unavailable tools', async () => {
+  const { props } = mountComposer()
+  const shell = { chatCovered: false, openGrid: vi.fn(), openDrive: vi.fn(), onNavigate: vi.fn() }
+  const command = (label: string) =>
+    paletteGroups(label, 'all', DBState.db, shell)
+      .find(group => group.id === 'command')
+      ?.entries.find(entry => entry.label === label)
+  await tick()
+  command(language.imageGeneration)!.run!()
+  command(language.module.plural)!.run!()
+  command(language.translator)!.run!()
+  command(language.chatList)!.run!()
+  expect(overlayState).toMatchObject({ moduleListOpen: true, chatListOpen: true })
+  overlayState.chatListOpen = false
+  overlayState.moduleListOpen = false
+  expect(props).toMatchObject({ imageGenerationOpen: true, translationOpen: true })
+  vi.mocked(postChatFile).mockResolvedValueOnce([{ type: 'asset', data: 'new-image' }])
+  await command(language.postFile)!.run!()
+  expect(props.fileInput).toEqual(['new-image'])
+  expect(command(language.onboarding)).toBeUndefined()
+  shell.chatCovered = true
+  expect(command(language.imageGeneration)).toBeUndefined()
+})
 
 it('keeps Enter available for composition and sends only on the selected shortcut', () => {
   const { props, input } = mountComposer()
@@ -85,4 +167,22 @@ it('attaches pasted images only to the room where the paste began', async () => 
   finish()
   paste()
   await expect.poll(() => props.fileInput).toEqual(['current-image'])
+})
+
+it('routes dropped media to attachments and leaves other drops for import', async () => {
+  const { props, input, target } = mountComposer()
+  const parent = document.createElement('div')
+  parent.append(target)
+  const imports: string[] = []
+  parent.ondrop = event => imports.push(event.dataTransfer.files[0].name)
+  function drop(name: string) {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['test'], name))
+    return input.dispatchEvent(Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+  }
+  vi.mocked(postChatFile).mockResolvedValueOnce([{ type: 'asset', data: 'audio' }])
+  expect(drop('card.json')).toBe(true)
+  expect(drop('track.MP3')).toBe(false)
+  await expect.poll(() => props.fileInput).toEqual(['audio'])
+  expect(imports).toEqual(['card.json'])
 })

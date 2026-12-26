@@ -1,23 +1,11 @@
 import zlib from 'node:zlib'
+import { isInvalidPathSegment } from './pathSegment.js'
 import { RESERVED_KEYS, resolveUpstreamPluginStorage } from './upstreamPluginStorage.js'
 import { fillCharacterDefaults } from '../../shared/characterDefaults.mjs'
 
 const COLD_STORAGE_HEADER = '\uEF01COLDSTORAGE\uEF01'
 
 function createLegacyRestoreService({ kvGet, logger }) {
-  function isInvalidPathSegment(name) {
-    return (
-      !name ||
-      name.includes('\0') ||
-      name.includes('\\') ||
-      name.startsWith('/') ||
-      name.includes('../') ||
-      name.includes('/..') ||
-      name === '.' ||
-      name === '..'
-    )
-  }
-
   function normalizeColdStorageStorageKey(nameOrKey) {
     let key = String(nameOrKey || '')
     if (key.startsWith('coldstorage/')) key = key.slice('coldstorage/'.length)
@@ -82,7 +70,7 @@ function createLegacyRestoreService({ kvGet, logger }) {
         logger.error(`[ColdStorage] unexpected character cold data format for key: ${key}`)
         return false
       }
-      Object.assign(character, entry.coldData.character)
+      Object.assign(character, entry.coldData.character, { trashTime: character.trashTime })
       delete character.coldstorage
       delete character.coldStoragedChats
       return true
@@ -122,7 +110,7 @@ function createLegacyRestoreService({ kvGet, logger }) {
       !storage ||
       typeof storage !== 'object' ||
       Array.isArray(storage) ||
-      !RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))
+      !RESERVED_KEYS.some(key => Object.hasOwn(storage, key))
     ) {
       return result
     }
@@ -182,7 +170,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
         if (coldData.scriptstate) chat.scriptstate = coldData.scriptstate
         if (coldData.localLore) chat.localLore = coldData.localLore
       }
-      chat.lastDate = Date.now()
       return true
     } catch (error) {
       logger.error(`[ColdStorage] restore failed for key ${key}:`, error.message)

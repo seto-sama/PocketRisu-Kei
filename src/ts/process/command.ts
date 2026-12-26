@@ -1,25 +1,20 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
 import { ensureMessageId } from 'src/ts/storage/messageIdentity'
-import {
-  getCurrentCharacter,
-  getCurrentChat,
-  getDatabase,
-  normalizeChat,
-  setDatabase,
-} from '../storage/database.svelte'
-import { selIdState } from '../stores.svelte'
+import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
+import { normalizeChat } from '../storage/database.svelte'
+import { setChatVarOf } from '../parser/chatVarCore'
 import { alertInput, alertMd, alertNormal, alertSelect } from '../alert.svelte'
 import { sayTTS } from './tts'
-import { risuChatParser } from '../parser/cbsParser'
+import { chatCbsParser } from '../parser/cbsParser'
 import { sendChatBatch } from './chatBatch'
 import { loadLoreBookV3Prompt } from './lorebook.svelte'
+import { resolveTriggerOrigin } from './triggerOrigin'
 import { runTrigger } from './triggers'
 
-export async function processMultiCommand(command: string) {
+export async function processMultiCommand(command: string, target: ChatWorkingCopyTarget) {
   let pipe = ''
-  const splited: string[] = []
+  const commands: string[] = []
   let lastIndex = 0
   let quoteDepth = false
   for (let i = 0; i < command.length; i++) {
@@ -31,51 +26,38 @@ export async function processMultiCommand(command: string) {
         i += 2
         continue
       }
-      splited.push(command.slice(lastIndex, i))
+      commands.push(command.slice(lastIndex, i))
       lastIndex = i + 1
     }
   }
-  splited.push(command.slice(lastIndex))
-  if (isDebugEnabled()) console.debug(splited)
-  for (let i = 0; i < splited.length; i++) {
-    const result = await processCommand(splited[i].trim(), pipe)
-    if (isDebugEnabled()) console.debug(pipe)
-    if (result === false) {
-      return false
-    } else {
-      pipe = result
-    }
+  commands.push(command.slice(lastIndex))
+  for (const part of commands) {
+    const result = await processCommand(part.trim(), pipe, target)
+    if (result === false) return false
+    pipe = result
   }
   return pipe
 }
 
-async function processCommand(command: string, pipe: string): Promise<false | string> {
-  const db = getDatabase()
-  const currentChar = db.characters[selIdState.selId]
-  const currentChat = currentChar.chats[getChatPage(currentChar)]
-  let { commandName, arg, namedArg } = commandParser(command, pipe)
-  if (!arg) arg = pipe
-  arg = risuChatParser(arg, { chara: currentChar.type === 'character' ? currentChar : null })
-  const namedArgKeys = Object.keys(namedArg)
-  for (const key of namedArgKeys) {
-    namedArg[key] = risuChatParser(namedArg[key], {
-      chara: currentChar.type === 'character' ? currentChar : null,
-    })
-  }
+async function processCommand(command: string, pipe: string, target: ChatWorkingCopyTarget): Promise<false | string> {
+  const origin = resolveTriggerOrigin(target)
+  if (!origin) return false
+  const { character: currentChar, chat: currentChat } = origin
+  const parse = chatCbsParser(currentChar, currentChat)
+  const render = (value: string) => parse(value, { chara: currentChar.type === 'character' ? currentChar : null })
+  const { commandName, arg: raw, namedArg } = commandParser(command, pipe)
+  const arg = render(raw || pipe)
+  for (const key in namedArg) namedArg[key] = render(namedArg[key])
   switch (commandName) {
-    case 'input': {
-      pipe = await alertInput(arg)
-      return pipe
-    }
+    case 'input':
+      return alertInput(arg)
     case 'echo':
     case 'popup': {
       alertNormal(arg)
       return pipe
     }
-    case 'pass': {
-      pipe = arg
-      return pipe
-    }
+    case 'pass':
+      return arg
     case 'buttons': {
       if (namedArg.labels) {
         try {
@@ -89,51 +71,31 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       return false
     }
     case 'speak': {
-      if (currentChar) await sayTTS(currentChar, arg)
+      await sayTTS(currentChar, arg)
       return pipe
     }
-    case 'send': {
-      currentChat.message.push(
-        ensureMessageId({
-          role: 'user',
-          data: arg,
-        }),
-      )
-      setDatabase(db)
+    case 'send':
+    case 'sendas':
+      currentChat.message.push(ensureMessageId({ role: commandName === 'send' ? 'user' : 'char', data: arg }))
       return pipe
-    }
-    case 'sendas': {
-      currentChat.message.push(
-        ensureMessageId({
-          role: 'char',
-          data: arg,
-        }),
-      )
-      setDatabase(db)
-      return pipe
-    }
     case 'comment': {
       // Risu stores comments as a block in the previous message.
       const addition = `<Comment>\n${arg}\n</Comment>`
       const message = currentChat.message[currentChat.message.length - 1]
       setMessageContent(message, message.data + addition)
-      setDatabase(db)
       return pipe
     }
     case 'cut': {
       if (arg.includes('-')) {
         const [start, end] = arg.split('-')
         currentChat.message = currentChat.message.slice(parseInt(start), parseInt(end))
-        setDatabase(db)
       } else if (!isNaN(parseInt(arg))) {
         const index = parseInt(arg)
         currentChat.message = currentChat.message.splice(index, 1)
-        setDatabase(db)
       } else {
         // Risu also accepts a message ID here.
         const id = arg
         currentChat.message = currentChat.message.filter(e => e.chatId !== id)
-        setDatabase(db)
       }
       return pipe
     }
@@ -141,7 +103,6 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       const size = parseInt(arg)
       if (!isNaN(size)) {
         currentChat.message = currentChat.message.slice(currentChat.message.length - size)
-        setDatabase(db)
       }
       return pipe
     }
@@ -156,69 +117,29 @@ async function processCommand(command: string, pipe: string): Promise<false | st
       const messages = arg.split('|||')
       const clear = messages[0].trim() === 'clear'
       if (clear) messages.shift()
-      await sendChatBatch(messages, { clear })
+      await sendChatBatch(messages, { clear, target })
       return ''
     }
-    case 'setvar': {
-      if (isDebugEnabled()) console.debug(namedArg, arg)
-      const db = getDatabase()
-      const selectedChar = selIdState.selId
-      const char = db.characters[selectedChar]
-      const chat = char.chats[getChatPage(char)]
-      chat.scriptstate = chat.scriptstate ?? {}
-      chat.scriptstate['$' + namedArg['key']] = arg
-      if (isDebugEnabled()) console.debug(chat.scriptstate)
-      char.chats[getChatPage(char)] = chat
-      db.characters[selectedChar] = char
-      setDatabase(db)
-      return ''
-    }
+    case 'setvar':
     case 'addvar': {
-      const db = getDatabase()
-      const selectedChar = selIdState.selId
-      const char = db.characters[selectedChar]
-      const chat = char.chats[getChatPage(char)]
-      chat.scriptstate = chat.scriptstate ?? {}
-      chat.scriptstate['$' + namedArg['key']] = (
-        Number(chat.scriptstate['$' + namedArg['key']]) + Number(arg)
-      ).toString()
-      char.chats[getChatPage(char)] = chat
-      db.characters[selectedChar] = char
-      setDatabase(db)
+      const key = namedArg.key
+      const value = commandName === 'setvar' ? arg : String(Number(currentChat.scriptstate?.['$' + key]) + Number(arg))
+      setChatVarOf(currentChat, key, value)
       return ''
     }
-    case 'getvar': {
-      const db = getDatabase()
-      const selectedChar = selIdState.selId
-      const char = db.characters[selectedChar]
-      const chat = char.chats[getChatPage(char)]
-      chat.scriptstate = chat.scriptstate ?? {}
-      pipe = chat.scriptstate['$' + namedArg['key']].toString() ?? 'null'
-      return pipe
-    }
+    case 'getvar':
+      return currentChat.scriptstate?.['$' + namedArg.key]?.toString() ?? 'null'
     case 'test_lorebook': {
-      const p = await loadLoreBookV3Prompt()
+      const p = await loadLoreBookV3Prompt({ character: currentChar, chat: currentChat })
       if (isDebugEnabled()) console.debug(p)
       alertNormal(p.actives.map(e => e.prompt).join('§'))
       return JSON.stringify(p)
     }
     case 'trigger': {
-      const currentChar = getCurrentCharacter()
-      const currentChat = getCurrentChat()
-      const characterId = currentChar.chaId
-      const roomId = currentChat.id
-      const triggerResult = await runTrigger(currentChar, 'manual', {
-        chat: currentChat,
-        manualName: arg,
-      })
-      if (triggerResult) {
-        const targetCharacter = getDatabase().characters.find(character => character?.chaId === characterId)
-        const targetChatIndex = targetCharacter?.chats?.findIndex(chat => chat?.id === roomId) ?? -1
-        if (targetCharacter && targetChatIndex >= 0) {
-          targetCharacter.chats[targetChatIndex] = normalizeChat(triggerResult.chat)
-        }
-      }
-      return
+      const result = await runTrigger(currentChar, 'manual', { chat: currentChat, manualName: arg })
+      const live = resolveTriggerOrigin(target)
+      if (live && result) live.character.chats[live.index] = normalizeChat(result.chat)
+      return ''
     }
     case '?': {
       alertMd(`

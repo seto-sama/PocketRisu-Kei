@@ -3,7 +3,7 @@ import { language } from 'src/lang'
 
 export type RegistryLocale = 'ko' | 'en'
 
-export function pickRegistryLocale(): RegistryLocale {
+function pickRegistryLocale(): RegistryLocale {
   return DBState.db?.language === 'ko' ? 'ko' : 'en'
 }
 

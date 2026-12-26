@@ -192,22 +192,32 @@ export function markPhase(id: string, phase: RequestPhase, now: number, abortSig
   }
 }
 
+function withText(
+  e: RequestStatusEntry,
+  phase: RequestPhase,
+  thinkingText: string,
+  responseText: string,
+  now: number,
+): RequestStatusEntry {
+  const tokens = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
+  return {
+    ...e,
+    phase,
+    thinkingText,
+    responseText,
+    textDirty: true,
+    lastChunkAt: now,
+    tokenSamples: trimSamples([...e.tokenSamples, { at: now, tokens }], now),
+  }
+}
+
 export function appendText(id: string, delta: { thinking?: string; response?: string }, now: number): void {
   update(id, e => {
     if (isTerminalPhase(e.phase)) return e
     const thinkingText = e.thinkingText + (delta.thinking ?? '')
     const responseText = e.responseText + (delta.response ?? '')
-    const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
     const phase: RequestPhase = delta.response ? 'responding' : delta.thinking ? 'thinking' : e.phase
-    return {
-      ...e,
-      phase,
-      thinkingText,
-      responseText,
-      textDirty: true,
-      lastChunkAt: now,
-      tokenSamples: trimSamples([...e.tokenSamples, { at: now, tokens: estTotal }], now),
-    }
+    return withText(e, phase, thinkingText, responseText, now)
   })
 }
 
@@ -220,16 +230,7 @@ export function observeText(id: string, text: { thinking?: string; response?: st
     if (e.thinkingText === thinkingText && e.responseText === responseText) {
       return phase !== e.phase ? { ...e, phase, lastChunkAt: now } : e
     }
-    const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
-    return {
-      ...e,
-      phase,
-      thinkingText,
-      responseText,
-      textDirty: true,
-      lastChunkAt: now,
-      tokenSamples: trimSamples([...e.tokenSamples, { at: now, tokens: estTotal }], now),
-    }
+    return withText(e, phase, thinkingText, responseText, now)
   })
 }
 

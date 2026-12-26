@@ -1,26 +1,26 @@
 import { createRequestTimeoutSignal } from '../../../shared/requestTimeout.mjs'
-import type { RevenantGenerationRequest } from '../process/revenant'
 import { bodyIntercepterStore } from '../stores.svelte'
 import { readGlobalFetchResponse } from './fetchResult'
 import { isLocalNetworkUrl } from './localNetwork'
-import { fetchNative } from './nativeFetch'
+import { fetchNative, type FetchNativeArgs } from './nativeFetch'
 import { fetchServerProxy } from './proxy'
-import type { LLMExecutionPolicy } from './transportTypes'
 
-interface GlobalFetchArgs {
+interface GlobalFetchArgs extends Pick<
+  FetchNativeArgs,
+  | 'headers'
+  | 'chatId'
+  | 'generationRequest'
+  | 'interceptor'
+  | 'requestTimeoutMs'
+  | 'networkRoute'
+  | 'llmExecutionPolicy'
+> {
   plainFetchForce?: boolean
   plainFetchDeforce?: boolean
   body?: unknown
-  headers?: Record<string, string>
   rawResponse?: boolean
   method?: 'POST' | 'GET'
   abortSignal?: AbortSignal
-  chatId?: string
-  generationRequest?: RevenantGenerationRequest
-  interceptor?: string
-  requestTimeoutMs?: number
-  networkRoute?: 'auto' | 'local_network'
-  llmExecutionPolicy?: LLMExecutionPolicy
 }
 interface GlobalFetchResult {
   ok: boolean

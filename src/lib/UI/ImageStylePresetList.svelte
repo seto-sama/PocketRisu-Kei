@@ -30,7 +30,7 @@
   import { exportPreset, importPresets } from 'src/ts/preset/transfer'
   import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
-  import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
+  import IndexedPresetPicker from './IndexedPresetPicker.svelte'
   import { onMount } from 'svelte'
 
   interface Props {
@@ -83,7 +83,7 @@
   const selectedItemIndex = $derived(presets.findIndex(item => item.id === DBState.db.imageStylePresetId))
   const selectedPreset = $derived(presets[selectedItemIndex])
   const selectedModuleTarget = $derived(viewMode === 'module' ? parseModuleGroupId(selectedGroup) : undefined)
-  const imageGenerationPresets = $derived(DBState.db.imageGenerationPresets ?? [])
+  const imageGenerationPresets = $derived(DBState.db.imageGenerationPresets)
   const boundImageGenerationPresetIndex = $derived(
     imageGenerationPresets.findIndex(preset => preset.id === editorImageGenerationPresetId),
   )
@@ -522,7 +522,8 @@
   {/snippet}
 </Dialog>
 
-<ImageGenerationPresetPicker
+<IndexedPresetPicker
+  kind="imageGeneration"
   bind:open={bindingPickerOpen}
   title={language.imageStylePresetGenerationBinding}
   selectedIndex={boundImageGenerationPresetIndex}

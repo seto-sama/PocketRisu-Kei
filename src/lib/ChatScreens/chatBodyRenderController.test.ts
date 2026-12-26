@@ -20,6 +20,7 @@ vi.mock('../../ts/translator/translationCache', () => ({
 }))
 vi.mock('../../ts/translator/translator', () => ({
   translateHTML: mocks.translateHTML,
+  applyEdittransRegex: (text: string) => text.replace('안뇽', '안녕'),
 }))
 vi.mock('../../ts/parser/parser', () => ({
   postTranslationParse: (value: string) => value,
@@ -30,24 +31,11 @@ function createDeferredTranslation() {
   let resolve!: (value: string) => void
   let signal: AbortSignal | undefined
   let publish: ((text: string) => void) | undefined
-  const completion = new Promise<string>(done => {
-    resolve = done
+  const completion = new Promise<string>(done => (resolve = done))
+  mocks.translateHTML.mockImplementationOnce((...args) => {
+    ;[signal, publish] = args.slice(5)
+    return completion
   })
-  mocks.translateHTML.mockImplementationOnce(
-    async (
-      _value: string,
-      _reverse: boolean,
-      _character: unknown,
-      _chatId: number,
-      _regenerate: boolean,
-      taskSignal: AbortSignal,
-      onSnapshot?: (text: string) => void,
-    ) => {
-      publish = onSnapshot
-      signal = taskSignal
-      return completion
-    },
-  )
   return {
     resolve,
     publish: (text: string) => publish!(text),
@@ -131,7 +119,7 @@ describe('chat body translation task lifetime', () => {
   })
 
   it.each([true, false])(
-    'shows widgets as their markers finish and aligns source at completion (before HTML %s)',
+    'previews edited text and finished widgets, then aligns source at completion (before HTML %s)',
     async beforeHtml => {
       mocks.db.translateBeforeHTMLFormatting = beforeHtml
       const widget = '<div translate="no">Widget</div>'
@@ -149,11 +137,11 @@ describe('chat body translation task lifetime', () => {
         showSource: true,
         onPreview,
       })
-      await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
-      deferred.publish('<p>안녕</p><x-notrans n="0"></x-not')
-      await vi.waitFor(() => expect(onPreview).toHaveBeenCalledWith('<p>안녕</p>'))
+      await expect.poll(() => deferred.getSignal()).toBeDefined()
+      deferred.publish('<p>안뇽</p><x-notrans n="0"></x-not')
+      await expect.poll(() => onPreview).toHaveBeenCalledWith('<p>안녕</p>')
       deferred.publish('<p>안녕</p><x-notrans n="0"></x-notrans>')
-      await vi.waitFor(() => expect(onPreview).toHaveBeenLastCalledWith('<p>안녕</p>' + widget))
+      await expect.poll(() => onPreview).toHaveBeenLastCalledWith('<p>안녕</p>' + widget)
       deferred.resolve('<p>안녕하세요</p>')
       const html = await result
       expect(html).toContain('Widget')

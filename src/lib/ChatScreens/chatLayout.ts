@@ -4,17 +4,8 @@ export function chatWidthClass(width: Database['standardChatWidth']) {
   return width === 'full' ? 'max-w-full' : width === 'wide' ? 'max-w-6xl' : 'max-w-3xl'
 }
 
-let chatTime: Intl.DateTimeFormat | undefined
-export function formatChatTime(time: number) {
-  chatTime ??= new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    month: '2-digit',
-    day: '2-digit',
-    hour12: false,
-  })
-  return chatTime.format(time)
+export function chatCardClass(width: Database['standardChatWidth']) {
+  return `mx-auto w-full bg-lightbg sm:rounded-lg ${chatWidthClass(width)}`
 }
 
 const toolbarObservers = new WeakMap<

@@ -1,14 +1,28 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { openDatabase, withTransaction } from '../sqlite.js'
-import { columnNames, migrateSchema, renameColumn, renameTable } from './schema.js'
+import { columnNames, migrateSchema, renameColumn, renameTable, tableExists } from './schema.js'
 import { extractRequestModel } from '../logs/requestMetadata.js'
 import { createScriptStore } from '../logs/requestScripts.js'
 import { getRequestLogMaxBytes } from '../logs/requestLogLimits.js'
+import { mergeUsage } from '../logs/usageTokens.js'
 import { runFileMigration } from './fileMigration.js'
 
 // Version 1 is the split-file layout runFileMigration builds from legacy log files.
 const SPLIT_LAYOUT = () => {}
+
+// Up to 2.5.3 Gemini thinking was only kept in usage_json.
+function countGeminiThoughts(db) {
+  if (!tableExists(db, 'usage')) return
+  const rows = db.prepare('SELECT rowid AS id FROM usage WHERE usage_json LIKE \'%"thoughtsTokenCount"%\'').all()
+  const read = db.prepare('SELECT usage_json FROM usage WHERE rowid = ?')
+  const update = db.prepare('UPDATE usage SET completion_tokens = ?, reasoning_tokens = ? WHERE rowid = ?')
+  for (const { id } of rows) {
+    const usage = {}
+    for (const raw of JSON.parse(read.get(id).usage_json)) mergeUsage(usage, raw)
+    update.run(usage.completionTokens ?? null, usage.reasoningTokens ?? null, id)
+  }
+}
 
 export function migrateSystemLogSchema(db) {
   migrateSchema(db, [SPLIT_LAYOUT], 'main', 'System log schema')
@@ -24,6 +38,7 @@ export function migrateRequestLogSchemas(db) {
         renameTable(db, 'metadata', 'requests')
         renameColumn(db, 'usage', 'job_id', 'komet_id')
       },
+      countGeminiThoughts,
     ],
     'main',
     'Request metadata schema',
@@ -121,22 +136,18 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
       targets: ['system-logs.db'],
       build(tmp) {
         using db = openSystemDatabase(tmp, 'DELETE')
-        withTransaction(
-          db,
-          () => {
-            withLegacyDatabase(saveDir, 'logs.db', source => {
-              copyTable(source, 'logs', db, 'logs')
-              const sequence = source.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'logs'").get()
-              if (sequence) {
-                db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'").run(sequence.seq)
-                db.prepare(
-                  "INSERT INTO sqlite_sequence (name, seq) SELECT 'logs', ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'logs')",
-                ).run(sequence.seq)
-              }
-            })
-          },
-          'IMMEDIATE',
-        )
+        withTransaction(db, () => {
+          withLegacyDatabase(saveDir, 'logs.db', source => {
+            copyTable(source, 'logs', db, 'logs')
+            const sequence = source.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'logs'").get()
+            if (sequence) {
+              db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'").run(sequence.seq)
+              db.prepare(
+                "INSERT INTO sqlite_sequence (name, seq) SELECT 'logs', ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'logs')",
+              ).run(sequence.seq)
+            }
+          })
+        })
       },
     })
   }
@@ -149,16 +160,14 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
       targets: ['request-metadata.db', 'request-script.db'],
       build(tmp) {
         using db = openRequestDatabase(tmp, 'DELETE')
-        withTransaction(
-          db,
-          () => {
-            withLegacyDatabase(saveDir, 'request-logs.db', source => migrateRequests(source, db))
-            withLegacyDatabase(saveDir, 'usage.db', source =>
-              copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS),
-            )
-          },
-          'IMMEDIATE',
-        )
+        withTransaction(db, () => {
+          withLegacyDatabase(saveDir, 'request-logs.db', source => migrateRequests(source, db))
+          withLegacyDatabase(saveDir, 'usage.db', source =>
+            copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS),
+          )
+          // The schema steps ran on the empty target before these rows were copied.
+          countGeminiThoughts(db)
+        })
       },
     })
   }

@@ -1,15 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
-
-// Mock stores to prevent the top-level moduleUpdate effect from accessing the DB during import.
-vi.mock(
-  import('src/ts/stores.svelte'),
-  () =>
-    ({
-      DBState: { db: { characters: [], enabledModules: [], modules: [] } },
-      selIdState: { selId: 0 },
-    }) as any,
-)
-
+import { describe, expect, it } from 'vitest'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { createBlankChar } from './blankCharacter'
 
@@ -24,7 +13,7 @@ function makeChar() {
   c.moduleNamespace = 'test.namespace'
   c.loreExt = { risu_imageTagBundleLorebookId: 'a2b8d6c0-73ee-4320-9c6b-36e0ff204dd0' }
   c.hideChatIcon = true
-  c.customscript = [{ comment: 'c1', in: 'a', out: 'b', type: 'editinput' }] as any
+  c.customscript = [{ comment: 'c1', in: 'a', out: 'b', type: 'editinput' }]
   c.globalLore = [
     {
       key: 'k',
@@ -37,7 +26,7 @@ function makeChar() {
       selective: false,
       extentions: { risu_case_sensitive: false, risu_imageTagBundleId: c.loreExt.risu_imageTagBundleLorebookId },
     },
-  ] as any
+  ]
   c.lowLevelAccess = true
   c.image = 'asset://icon.png'
   return c
@@ -46,7 +35,9 @@ function makeChar() {
 describe('interchangeability: character <-> module round-trip', () => {
   it('encodes character fields into a module', () => {
     const c = makeChar()
+    const source = structuredClone(c)
     const m = convertCharacterToModule(c)
+    expect(c).toEqual(source)
     expect(m.name).toBe('Tester')
     expect(m.description).toBe('note text')
     expect(m.regex).toEqual(c.customscript)
@@ -63,7 +54,10 @@ describe('interchangeability: character <-> module round-trip', () => {
 
   it('round-trips key fields losslessly (char -> module -> char)', () => {
     const c = makeChar()
-    const back = convertModuleToCharacter(convertCharacterToModule(c))
+    const module = convertCharacterToModule(c)
+    const source = structuredClone(module)
+    const back = convertModuleToCharacter(module)
+    expect(module).toEqual(source)
     expect(back.name).toBe(c.name)
     expect(back.desc).toBe(c.desc)
     expect(back.firstMessage).toBe(c.firstMessage)

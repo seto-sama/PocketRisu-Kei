@@ -1,5 +1,5 @@
 export type PluginPermissionDesc =
-  'fetchLogs' | 'db' | 'dbWrite' | 'mainDom' | 'replacer' | 'provider' | 'sendChat' | 'inlay'
+  'fetchLogs' | 'db' | 'dbWrite' | 'mainDom' | 'replacer' | 'provider' | 'sendChat' | 'inlay' | 'embedding'
 export type PluginPermissionDecision = { granted: boolean; waited: boolean }
 
 export class PluginPermissionDialogQueue {

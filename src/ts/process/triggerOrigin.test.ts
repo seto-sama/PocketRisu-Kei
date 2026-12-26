@@ -1,7 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { isChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
+import {
+  beginChatGenerationProjection,
+  endChatGenerationProjection,
+  isChatWorkingCopyDirty,
+} from '../storage/chatWorkingCopy'
 
-const state = vi.hoisted(() => ({ db: { characters: [] as any[] }, saved: [] as any[] }))
+const state = vi.hoisted(() => ({
+  db: { characters: [] as { chaId: string; chats: { id: string; message: { data: string }[] }[] }[] },
+  saved: [] as unknown[],
+}))
 vi.mock('../storage/database.svelte', () => ({
   getDatabase: () => state.db,
   normalizeChat: (chat: unknown) => chat,
@@ -12,7 +19,7 @@ vi.mock('../globalApi.svelte', () => ({
   },
 }))
 
-import { commitTriggerChat } from './triggerOrigin'
+import { commitTriggerChat, saveTriggerChat } from './triggerOrigin'
 
 beforeEach(() => {
   state.saved = []
@@ -30,7 +37,7 @@ it('finds a reordered origin chat and queues its save independently of the visib
   ]
   const target = { characterId: 'origin', chatId: 'chat' }
   await expect(commitTriggerChat(target, { id: 'chat', message: [{ data: 'after' }] } as never)).resolves.toBe(true)
-  expect(state.db.characters[0].chats.map((chat: any) => chat.message[0].data)).toEqual(['untouched', 'after'])
+  expect(state.db.characters[0].chats.map(chat => chat.message[0].data)).toEqual(['untouched', 'after'])
   expect(isChatWorkingCopyDirty('origin', 'chat')).toBe(true)
   expect(state.saved).toEqual([{ characterIds: ['origin'], chatTargets: [target] }])
 })
@@ -59,4 +66,19 @@ it('preserves messages sent while a recovered trigger was finishing', async () =
   )
 
   expect(state.db.characters[0].chats[0].message).toEqual([result, later])
+})
+
+it('saves a streaming chat only while its preview can be told apart from edits', async () => {
+  const chat = { id: 'streaming', message: [], isStreaming: true }
+  state.db.characters = [{ chaId: 'origin', chats: [chat] }]
+  const target = { characterId: 'origin', chatId: 'streaming' }
+  await saveTriggerChat(target)
+  expect(isChatWorkingCopyDirty('origin', 'streaming')).toBe(false)
+  expect(state.saved).toEqual([])
+
+  beginChatGenerationProjection('origin', chat as never, { messageChatId: 'reply' })
+  await saveTriggerChat(target)
+  endChatGenerationProjection('origin', 'streaming')
+  expect(isChatWorkingCopyDirty('origin', 'streaming')).toBe(true)
+  expect(state.saved).toEqual([{ characterIds: ['origin'], chatTargets: [target] }])
 })

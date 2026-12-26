@@ -97,7 +97,6 @@ export const helpVi = {
     'Khi chưa đặt rõ điểm lưu trữ, tự động gán điểm lưu trữ cho tối đa 3 tin nhắn người dùng gần nhất.',
   promptInfoInsideChatDesc:
     'Khi được bật, tính năng này lưu trữ thông tin cài đặt trước lời nhắc trong siêu dữ liệu trò chuyện. Dữ liệu được lưu trữ bao gồm tên cài đặt trước, các chuyển đổi đang hoạt động và văn bản lời nhắc. Điều này có thể làm tăng nhẹ thời gian xử lý và dung lượng lưu trữ.',
-  settingsCloseButtonSize: 'Điều chỉnh kích thước nút đóng (X) ở góc trên bên phải cửa sổ cài đặt. Mặc định là 24.',
   hideAllImagesDesc: 'Ẩn biểu tượng bot, tài nguyên hình ảnh bot và ảnh bìa RisuRealm.',
   embedding:
     "Mô hình nhúng được sử dụng cho tìm kiếm tương đồng trên nhiều tính năng:\n\n- **Bộ nhớ dài hạn**: HypaV3 (khi bật HypaMemory)\n- **Văn bản bổ sung**: Khớp thông tin bổ sung của nhân vật dựa trên ngữ cảnh\n- **Tài sản động**: Tìm tên tài sản tương tự khi không tìm thấy kết quả khớp chính xác\n- **Hình ảnh cảm xúc**: Khi phương pháp Cảm xúc được đặt thành 'embedding'\n- **Tập lệnh kích hoạt**: Các điều kiện tương đồng trong tập lệnh kích hoạt\n- **Tệp đính kèm**: Tìm kiếm trong các tệp đính kèm PDF/TXT/XML",
@@ -110,10 +109,8 @@ export const helpVi = {
     'Đặt tệp phông chữ vào thư mục public/assets/fonts để hiển thị giao diện bằng phông chữ đó trên mọi thiết bị.',
   hideRealm:
     'Bắt đầu mục nhân vật mới của RisuRealm trên màn hình chính ở trạng thái thu gọn để tải ban đầu nhanh hơn.',
-  useAdditionalAssetsPreview:
-    'Hiển thị bản xem trước khi hiển thị danh sách tài sản bổ sung (hình ảnh/video/âm thanh) của nhân vật.',
   unformatQuotes:
-    'Áp dụng định dạng như chữ nghiêng và màu sắc cho nội dung được đặt trong dấu trích dẫn. Có thể chọn màu trong bảng màu.',
+    'Áp dụng định dạng như chữ nghiêng và màu sắc cho nội dung được đặt trong dấu trích dẫn. Có thể chọn màu trong {{setting}}.',
   blockquoteStyling: 'Hiển thị nội dung nằm trong dấu trích dẫn bằng kiểu thiết kế.',
   cornerBracketStyling: 'Hiển thị nội dung nằm trong ngoặc góc và các dấu câu kiểu Nhật khác bằng kiểu thiết kế.',
   customQuotes:

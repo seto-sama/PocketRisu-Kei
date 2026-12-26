@@ -7,7 +7,7 @@ import type { SettingContext, SettingItem, SettingMeta, SettingOptions } from '.
 export type TTSSettings = Database['ttsPresets'][number]['settings']
 type KeyedProvider = 'elevenlabs' | 'fishspeech'
 
-export const ttsPresetSettings = (db: Database) => getActiveTTSPreset(db)?.settings
+export const ttsPresetSettings = (db: Database) => (db.ttsEnabled ? getActiveTTSPreset(db).settings : undefined)
 
 export function ttsApiKey(settings: TTSSettings, provider: KeyedProvider) {
   const direct = provider === 'elevenlabs' ? settings.elevenLabsKey : settings.fishAudioKey

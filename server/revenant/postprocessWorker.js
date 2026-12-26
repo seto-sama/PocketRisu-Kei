@@ -29,6 +29,7 @@ function createRevenantPostprocessWorker(options) {
     materializeGeneration = async () => {
       throw new Error('Revenant materializer is not configured')
     },
+    terminateWorkflow,
     executeImageAction,
     executeProviderAction,
   } = options
@@ -64,14 +65,14 @@ function createRevenantPostprocessWorker(options) {
     )
   }
 
-  function failStep(workflowId, key, error, metadata) {
+  async function failStep(workflowId, key, error, metadata) {
     const message = error instanceof Error ? error.message : String(error)
     updateGenerationWorkflowStep(workflowId, key, {
       status: 'failed',
       metadata: { ...metadata, schemaVersion: 1, error: message },
     })
-    finishGenerationWorkflow(workflowId, 'failed')
     logger.error(`[Revenant] ${key} failed for ${workflowId}:`, error)
+    await terminateWorkflow(workflowId, 'failed')
   }
 
   function startServerAction(workflow, stepKey, metadata, action, chat, recipe) {
@@ -110,9 +111,9 @@ function createRevenantPostprocessWorker(options) {
         onWorkflowUpdated(getGenerationWorkflow(workflow.workflowId))
         schedule()
       })
-      .catch(error => {
+      .catch(async error => {
         if (getGenerationWorkflow(workflow.workflowId)?.status !== 'active') return
-        failStep(workflow.workflowId, stepKey, error, metadata)
+        await failStep(workflow.workflowId, stepKey, error, metadata)
         notifyActionableWorkflowState(workflow.workflowId)
       })
     return true
@@ -163,7 +164,7 @@ function createRevenantPostprocessWorker(options) {
           metadata: { schemaVersion: 1, ...(responses ? { responses } : {}), ...result },
         })
       } catch (error) {
-        failStep(workflowId, key, error)
+        await failStep(workflowId, key, error)
         return
       }
       workflow = getGenerationWorkflow(workflowId, true, inputChat)
@@ -187,7 +188,7 @@ function createRevenantPostprocessWorker(options) {
         if (workflow?.context?.kind !== 'chat-generation') continue
         const recipe = resolveRevenantPostprocessRecipe(workflow.context, inputChat)
         if (!recipe) {
-          finishGenerationWorkflow(workflowId, 'failed')
+          await terminateWorkflow(workflowId, 'failed')
           logger.error(`[Revenant] Invalid postprocess context for ${workflowId}`)
           notifyActionableWorkflowState(workflowId)
           continue
@@ -225,7 +226,7 @@ function createRevenantPostprocessWorker(options) {
             status,
             metadata,
           })
-          if (cancelled) finishGenerationWorkflow(workflowId, 'failed')
+          if (cancelled) await terminateWorkflow(workflowId, 'failed', { discardPartial: true })
         }
         notifyActionableWorkflowState(workflowId)
       }

@@ -16,19 +16,19 @@
     DBState,
     invalidateChatMessageRender,
     createSimpleCharacter,
-    ScrollToMessageStore,
-    clearMessageScrollRequest,
+    messageScroll,
     additionalFloatingActionButtons,
     chatPanelStore,
     selIdState,
     uiState,
+    renderRevision,
   } from '../../ts/stores.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import Chat from './Chat.svelte'
-  import { getAdditionalChatLoadPages, getInitialChatLoadPages } from 'src/ts/chatLoadPages'
   import { loadTogglesFromChat, type Chat as ChatData, type Message } from '../../ts/storage/database.svelte'
   import { ensureMessageId } from 'src/ts/storage/messageIdentity'
+  import type { MessageExcerpt } from 'src/ts/storage/nodeStorage'
   import { getCharImage } from '../../ts/characters'
   import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from '../../ts/process/index.svelte'
   import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation'
@@ -63,6 +63,7 @@
     type PreparedChatReroll,
   } from 'src/ts/process/revenant/chatGeneration'
   import { runTrigger } from 'src/ts/process/triggers'
+  import { resolveTriggerOrigin, saveTriggerChat } from 'src/ts/process/triggerOrigin'
   import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings'
   import { processMultiCommand } from 'src/ts/process/command'
   import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll'
@@ -78,10 +79,8 @@
     subscribeRevenantWorkflowUpdates,
   } from 'src/ts/process/revenant/workflow'
   import { observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
-  import {
-    beginGenerationMessageProjection,
-    updateRevenantAuxiliaryRecoveryStatus,
-  } from 'src/ts/process/revenant/recovery'
+  import { observeRevenantWorkflowRequests } from 'src/ts/process/revenant/workflow/requestStatus'
+  import { beginGenerationMessageProjection } from 'src/ts/process/revenant/recovery'
   import Chats from './Chats.svelte'
   import PartialEditManager from './PartialEditManager.svelte'
   import Button from '../UI/components/Button.svelte'
@@ -89,6 +88,8 @@
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import Portal from '../UI/components/overlay/Portal.svelte'
   import OnboardingDialog from '../Others/OnboardingDialog.svelte'
+  import { deepTouch } from 'src/ts/gui/deepTouch.svelte'
+  import { parseOnboardingHTML } from 'src/ts/parser/parser'
   import { getActiveOnboarding } from 'src/ts/onboarding'
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
@@ -102,8 +103,6 @@
   import TranslationDialog from './TranslationDialog.svelte'
 
   interface Props {
-    openModuleList?: boolean
-    openChatList?: boolean
     customStyle?: string
     portalTarget?: HTMLElement | null
   }
@@ -112,8 +111,16 @@
   let translationOpen = $state(false)
   let composer = $state<ReturnType<typeof ChatComposer>>()
   let onboardingOpen = $state(false)
+  const floatingHTML = $derived.by(() => {
+    const html = activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()
+    if (!html) return null
+    void renderRevision.display
+    void currentChatSlot.onboardingDone
+    deepTouch(currentChatSlot.scriptstate)
+    return parseOnboardingHTML(html, currentCharacter)
+  })
   let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
-  let loadPages = $state(getInitialChatLoadPages(DBState.db))
+  let loadPages = $state(DBState.db.chatLoadInitialPages)
   let fileInput: string[] = $state([])
   let showNewMessageButton = $state(false)
   let showScrollNav = $state(false)
@@ -125,15 +132,9 @@
   let fixedComposerLeft = $state(0)
   let fixedComposerWidth = $state(0)
   let chatScrollController: ChatScrollController | null = null
-  let isScrollingToMessage = $state(false)
   let historyLoadToken: symbol | null = null
   let historyInlayPreload: { roomKey: string; loadPages: number; promise: Promise<void> } | null = null
-  let {
-    openModuleList = $bindable(false),
-    openChatList = $bindable(false),
-    customStyle = '',
-    portalTarget,
-  }: Props = $props()
+  let { customStyle = '', portalTarget }: Props = $props()
   let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
   let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
   let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
@@ -190,44 +191,41 @@
     if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? '')) return
     replaceBrokenChatImage(target)
   }
-  const trackFixedComposerBounds =
-    (enabled: boolean): Attachment<HTMLElement> =>
-    node => {
-      if (!enabled) return
-      const update = () => {
-        const bounds = node.getBoundingClientRect()
-        if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
-        if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
-      }
-      const scheduler = createFrameScheduler(update)
-      let resizeObserver: ResizeObserver | null = null
-      if (typeof ResizeObserver === 'undefined') {
-        window.addEventListener('resize', scheduler.schedule)
-      } else {
-        const observedWidths = new WeakMap<Element, number>()
-        resizeObserver = new ResizeObserver(entries => {
-          let horizontalLayoutChanged = false
-          for (const entry of entries) {
-            const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
-            if (observedWidths.get(entry.target) !== width) {
-              observedWidths.set(entry.target, width)
-              horizontalLayoutChanged = true
-            }
+  const trackFixedComposerBounds: Attachment<HTMLElement> = node => {
+    const update = () => {
+      const bounds = node.getBoundingClientRect()
+      if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
+      if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
+    }
+    const scheduler = createFrameScheduler(update)
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', scheduler.schedule)
+    } else {
+      const observedWidths = new WeakMap<Element, number>()
+      resizeObserver = new ResizeObserver(entries => {
+        let horizontalLayoutChanged = false
+        for (const entry of entries) {
+          const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
+          if (observedWidths.get(entry.target) !== width) {
+            observedWidths.set(entry.target, width)
+            horizontalLayoutChanged = true
           }
-          if (horizontalLayoutChanged) scheduler.schedule()
-        })
-        for (let current: Element | null = node; current; current = current.parentElement) {
-          observedWidths.set(current, current.getBoundingClientRect().width)
-          resizeObserver.observe(current)
         }
-      }
-      untrack(update)
-      return () => {
-        resizeObserver?.disconnect()
-        window.removeEventListener('resize', scheduler.schedule)
-        scheduler.cancel()
+        if (horizontalLayoutChanged) scheduler.schedule()
+      })
+      for (let current: Element | null = node; current; current = current.parentElement) {
+        observedWidths.set(current, current.getBoundingClientRect().width)
+        resizeObserver.observe(current)
       }
     }
+    untrack(update)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', scheduler.schedule)
+      scheduler.cancel()
+    }
+  }
 
   function lastActiveMessage(messages: Message[], role?: Message['role']) {
     return messages.findLast(message => !message.isComment && !message.disabled && (!role || message.role === role))
@@ -248,7 +246,7 @@
     }
     const character = currentCharacter
     const chat = currentChatSlot
-    const messageId = ensureMessageId(message).chatId
+    const messageId = message.chatId
     imageRerollingTarget = { roomId: chat.id, messageId }
     try {
       const inlayId = getFirstInlayId(message.data)
@@ -297,7 +295,7 @@
     if (loadPagesRoomKey === currentChatRoomKey) return
     loadPagesRoomKey = currentChatRoomKey
     viewerTarget = null
-    loadPages = getInitialChatLoadPages(DBState.db)
+    loadPages = DBState.db.chatLoadInitialPages
     historyLoadToken = null
     historyInlayPreload = null
   })
@@ -483,7 +481,7 @@
               console.warn('[GenerationJob] Translation recovery list unavailable:', error)
               return []
             })
-          detachedTranslationJobs.forEach(job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
+          detachedTranslationJobs.forEach(job => observeRevenantWorkflowRequests(job.workflowId))
           const [recoveredTranslations, recoveredOther] = await Promise.all([
             detachedTranslationJobs.length > 0
               ? recoverAuxiliaryTranslationJobs(
@@ -492,7 +490,7 @@
                     characterId: char.chaId,
                     roomId: chat.id,
                   },
-                  job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id),
+                  job => observeRevenantWorkflowRequests(job.workflowId),
                 )
               : Promise.resolve(0),
             recoverRevenantGenerationsForChat(char, chat, {
@@ -559,12 +557,12 @@
       : messageNav,
   )
   const newMessageStyles: Record<string, string> = {
-    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full gap-2',
-    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-full gap-2',
-    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-full gap-2',
+    'bottom-center': 'bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg gap-2',
+    'bottom-right': 'bottom-20 right-4 px-4 py-2 rounded-lg gap-2',
+    'bottom-left': 'bottom-20 left-4 px-4 py-2 rounded-lg gap-2',
     'floating-circle': 'bottom-36 right-4 w-12 h-12 rounded-full justify-center',
     'right-center': 'top-1/2 right-2 -translate-y-1/2 px-2 py-3 rounded-l-lg flex-col gap-1',
-    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-full gap-2 text-sm',
+    'top-bar': 'top-2 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-lg gap-2 text-sm',
   }
   const newMessageStyle = $derived(DBState.db.newMessageButtonStyle || 'bottom-center')
 
@@ -579,7 +577,7 @@
       if (currentChatRoomKey !== roomKey || loadPages !== previousLoadPages) return
       const release = chatScrollController?.preserveViewportPosition({ followLayout: true })
       try {
-        loadPages = Math.min(currentChat.length, loadPages + getAdditionalChatLoadPages(DBState.db))
+        loadPages = Math.min(currentChat.length, loadPages + DBState.db.chatLoadAdditionalPages)
         // Wait twice for message wrappers and child layouts to mount.
         await tick()
         await tick()
@@ -615,62 +613,48 @@
       return historyInlayPreload.promise
     }
     const { start: currentStart } = getLoadedHistoryRange(previousLoadPages)
-    const nextStart = Math.max(0, currentStart - getAdditionalChatLoadPages(DBState.db))
+    const nextStart = Math.max(0, currentStart - DBState.db.chatLoadAdditionalPages)
     const promise = preloadInlayAssets(getHistoryInlaySources(nextStart, currentStart))
     historyInlayPreload = { roomKey, loadPages: previousLoadPages, promise }
     return promise
   }
   $effect(() => {
-    if (ScrollToMessageStore.value !== -1) {
-      const requestedIndex = ScrollToMessageStore.value
-      const exact = ScrollToMessageStore.exact
-      const targetCharacterId = ScrollToMessageStore.targetCharacterId
-      const targetChatId = ScrollToMessageStore.targetChatId
-      const targetMessageId = ScrollToMessageStore.targetMessageId
-
-      // Keep the request pending through stale room renders and lazy hydration.
-      if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
-      if (targetChatId && currentChatSlot?.id !== targetChatId) return
-      if (!currentChatReady) return
-      const index = targetMessageId
-        ? currentChat.findIndex(message => message?.chatId === targetMessageId)
-        : requestedIndex
-      clearMessageScrollRequest()
-      if (index < 0) return
-      void (async () => {
-        // Let history reset and wrappers mount before controller polling starts.
-        await tick()
-        await tick()
-        if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
-        if (targetChatId && currentChatSlot?.id !== targetChatId) return
-        await scrollToMessage(index, exact)
-      })()
-    }
+    const target = messageScroll.target
+    if (!target) return
+    const inRoom = () => currentCharacter?.chaId === target.characterId && currentChatSlot?.id === target.chatId
+    if (!currentChatReady || !inRoom()) return
+    const index = target.messageId
+      ? currentChat.findIndex(message => message.chatId === target.messageId)
+      : target.index
+    messageScroll.target = null
+    if (index < 0) return
+    void (async () => {
+      // Let history reset and wrappers mount.
+      await tick()
+      await tick()
+      if (inRoom()) await scrollToMessage(index, target.excerpt)
+    })()
   })
 
-  async function scrollToMessage(index: number, skipLoadingVeil = false) {
-    if (!skipLoadingVeil) isScrollingToMessage = true
-    try {
-      const totalMessages = currentChat.length
-      const neededLoadPages = totalMessages - index + 5
-      if (loadPages < neededLoadPages) {
-        loadPages = neededLoadPages
-        await tick()
-      }
-      let element: Element | null = null
-      for (let i = 0; i < 50; i++) {
-        element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
-        if (element && chatScrollController) break
-        await sleep(100)
-      }
-      if (element && chatScrollController) {
-        chatScrollController.scrollToElement(element as HTMLElement, {
-          behavior: 'instant',
-          followLayout: true,
-        })
-      }
-    } finally {
-      if (!skipLoadingVeil) isScrollingToMessage = false
+  async function scrollToMessage(index: number, excerpt?: MessageExcerpt) {
+    const totalMessages = currentChat.length
+    const neededLoadPages = totalMessages - index + 5
+    if (loadPages < neededLoadPages) {
+      loadPages = neededLoadPages
+      await tick()
+    }
+    let element: Element | null = null
+    for (let i = 0; i < 50; i++) {
+      element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
+      if (element && chatScrollController) break
+      await sleep(100)
+    }
+    if (element && chatScrollController) {
+      chatScrollController.scrollToElement(element as HTMLElement, {
+        behavior: 'instant',
+        followLayout: true,
+        excerpt,
+      })
     }
   }
 
@@ -684,6 +668,7 @@
       characterId: generationCharacter.chaId,
       roomId: generationChat.id,
     }
+    const target = { characterId: generationCharacter.chaId, chatId: generationChat.id }
     // Snapshot input before awaiting so room switches cannot send or erase another room's draft.
     let submittedMessageInput = messageInput
     const submittedFiles = [...fileInput]
@@ -697,7 +682,8 @@
       if (!activeChat) return
       let cha = activeChat.message
       if (submittedMessageInput.startsWith('/')) {
-        const commandProcessed = await processMultiCommand(submittedMessageInput)
+        const commandProcessed = await processMultiCommand(submittedMessageInput, target)
+        await saveTriggerChat(target)
         if (commandProcessed !== false) return
       }
       if (submittedFiles.length > 0) {
@@ -710,34 +696,25 @@
           if (DBState.db.useSayNothing) cha.push(ensureMessageId({ role: 'user', data: '*says nothing*', name: null }))
         }
       } else {
-        const char = DBState.db.characters[selectedChar]
-        if (char.type === 'character') {
-          const triggerResult = await runTrigger(char, 'input', { chat: activeChat })
-          if (triggerResult) cha = triggerResult.chat.message
-          cha.push(
-            ensureMessageId({
-              role: 'user',
-              data: canonicalizeInlayTokens(await processScript(char, submittedMessageInput, 'editinput')),
-              time: Date.now(),
-              name: null,
-            }),
-          )
-        } else {
-          cha.push(
-            ensureMessageId({
-              role: 'user',
-              data: canonicalizeInlayTokens(submittedMessageInput),
-              time: Date.now(),
-              name: null,
-            }),
-          )
+        if (generationCharacter.type === 'character') {
+          const result = await runTrigger(generationCharacter, 'input', { chat: activeChat })
+          const chat = result?.chat ?? resolveTriggerOrigin(target)?.chat
+          if (!chat) return
+          cha = chat.message
+          submittedMessageInput = await processScript(generationCharacter, submittedMessageInput, 'editinput', chat)
         }
+        cha.push(
+          ensureMessageId({
+            role: 'user',
+            data: canonicalizeInlayTokens(submittedMessageInput),
+            time: Date.now(),
+            name: null,
+          }),
+        )
       }
-      const targetChatIndex = DBState.db.characters[selectedChar].chats.findIndex(
-        chat => chat?.id === generationTarget.roomId,
-      )
-      if (targetChatIndex === -1) return
-      DBState.db.characters[selectedChar].chats[targetChatIndex].message = cha
+      const live = resolveTriggerOrigin(target)
+      if (!live) return
+      live.chat.message = cha
       await tick()
       initialResult = await sendChatMain(foregroundContext)
     } finally {
@@ -910,7 +887,6 @@
   class:pocketrisu-standard-chat-surface={DBState.db.theme === '' && selIdState.selId >= 0}
   style={customStyle}
   style:--chat-fixed-composer-height={DBState.db.fixedChatTextarea ? `${composerToolbarOffset}px` : '0px'}
-  {@attach trackFixedComposerBounds(DBState.db.fixedChatTextarea)}
 >
   {#if currentCharacter?.type === 'character'}
     <ImageGenerationDialog bind:open={imageGenerationOpen} character={currentCharacter} />
@@ -924,11 +900,11 @@
   {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
     <Portal>
       <div
-        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg bg-lightbg/70 backdrop-blur-sm border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
+        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
         class:opacity-0={!showScrollNav}
         class:pointer-events-none={!showScrollNav}
       >
-        {#each scrollNav as { icon: Icon, action }, index}
+        {#each scrollNav as { icon: Icon, action }, index (Icon)}
           {#if index}<div class="border-t border-darkborderc border-opacity-30"></div>{/if}
           <button
             class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
@@ -961,13 +937,6 @@
       {/if}
     </button>
   {/if}
-  {#if isScrollingToMessage}
-    <div
-      class="risu-layer-chrome absolute inset-0 flex items-center justify-center bg-themeblack/50 text-themewhite text-xl font-bold backdrop-blur-sm"
-    >
-      {language.loading}
-    </div>
-  {/if}
   {#if selIdState.selId < 0}
     <MainMenu />
   {:else if uiState.chatDeselected}
@@ -994,8 +963,6 @@
         {persistDraftNow}
         bind:messageInput
         bind:fileInput
-        bind:openChatList
-        bind:openModuleList
         activePersonaName={persona?.name || 'User'}
         onOnboarding={activeOnboarding
           ? () => {
@@ -1013,8 +980,6 @@
       onkeydowncapture={handleChatScreenAction}
       onerrorcapture={handleChatImageError}
       class:pocketrisu-standard={DBState.db.theme === ''}
-      class:no-chat-width-wide={DBState.db.theme === '' && DBState.db.standardChatWidth === 'wide'}
-      class:no-chat-width-full={DBState.db.theme === '' && DBState.db.standardChatWidth === 'full'}
       onscroll={e => {
         if (DBState.db.scrollButtonType !== 'off') {
           bumpScrollNav()
@@ -1190,7 +1155,12 @@
       {/if}
 
       {#if DBState.db.fixedChatTextarea}
-        <div class="w-full shrink-0" style:height={`${composerHeight}px`} aria-hidden="true"></div>
+        <div
+          class="w-full shrink-0"
+          style:height={`${composerHeight}px`}
+          aria-hidden="true"
+          {@attach trackFixedComposerBounds}
+        ></div>
       {:else}
         {@render composerCluster()}
       {/if}
@@ -1211,17 +1181,26 @@
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
       {#if activeOnboarding?.floatingButton}
         <button
-          class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
-          title={language.onboarding}
-          aria-label={language.onboarding}
+          class={floatingHTML
+            ? 'chattext max-w-[260px] max-h-[160px] overflow-hidden'
+            : 'bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors'}
+          title={activeOnboarding.title || language.onboarding}
+          aria-label={activeOnboarding.title || language.onboarding}
           onclick={() => {
             onboardingOpen = true
           }}
         >
-          <CompassIcon size={20} />
+          {#if floatingHTML}
+            {#await floatingHTML then html}
+              {#if html}
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -- parseOnboardingHTML sanitizes card HTML after CBS expansion. -->
+                {@html html}
+              {:else}<CompassIcon size={20} />{/if}
+            {:catch}<CompassIcon size={20} />{/await}
+          {:else}<CompassIcon size={20} />{/if}
         </button>
       {/if}
-      {#each additionalFloatingActionButtons as button}
+      {#each additionalFloatingActionButtons as button (button.id)}
         <button
           class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
           onclick={() => {

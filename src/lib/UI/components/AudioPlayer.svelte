@@ -62,9 +62,7 @@
   })
 </script>
 
-<div
-  class="w-full max-w-lg rounded-lg border border-darkborderc/50 bg-darkbg/50 p-2.5 text-maintext shadow-lg backdrop-blur-sm"
->
+<div class="w-full max-w-lg rounded-lg border border-darkborderc/50 risu-glass-darkbg p-2.5 text-maintext shadow-lg">
   <audio
     class="hidden"
     bind:this={audioElement}
@@ -114,7 +112,7 @@
     </button>
 
     <input
-      class="audio-player-range min-w-16 flex-1"
+      class="audio-player-range min-w-0 flex-2"
       style={`--audio-range-fill: ${progressPercent}%`}
       type="range"
       min="0"
@@ -144,7 +142,7 @@
       {/if}
     </button>
     <input
-      class="audio-player-range w-20 shrink-0 sm:w-24"
+      class="audio-player-range min-w-0 max-w-24 flex-1"
       style={`--audio-range-fill: ${volumePercent}%`}
       type="range"
       min="0"

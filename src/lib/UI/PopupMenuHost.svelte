@@ -4,17 +4,19 @@
     open: false,
     anchor: null as HTMLElement | null,
     content: null as Snippet | null,
+    editing: false,
     restoreFocus: true,
   })
   export function isPopupMenuOpenFor(anchor: HTMLElement | undefined) {
     return menu.open && menu.anchor === anchor
   }
-  export function togglePopupMenu(anchor: HTMLElement, content: Snippet) {
-    if (isPopupMenuOpenFor(anchor)) {
+  // A right-click on an open menu switches it to editing; any other press closes it.
+  export function togglePopupMenu(anchor: HTMLElement, content: Snippet, editing = false) {
+    if (isPopupMenuOpenFor(anchor) && (menu.editing || !editing)) {
       menu.open = false
       return
     }
-    Object.assign(menu, { open: true, anchor, content, restoreFocus: true })
+    Object.assign(menu, { open: true, anchor, content, editing, restoreFocus: true })
   }
   export function closePopupMenu() {
     menu.open = false
@@ -36,6 +38,7 @@
     align="end"
     class="min-w-48"
     customAnchor={menu.anchor}
+    dimmed={menu.open && menu.editing}
     onInteractOutside={event => {
       // The anchor toggles the menu itself; other targets keep their focus.
       if (menu.anchor?.contains(event.target as Node)) event.preventDefault()

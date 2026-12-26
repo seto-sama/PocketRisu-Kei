@@ -12,6 +12,7 @@ afterEach(async () => {
   await loadV3Plugins([])
   keiClipboard.entries = []
   keiClipboardPicker.open = false
+  keiClipboardPicker.target = null
   vi.restoreAllMocks()
   document.body.replaceChildren()
   localStorage.clear()
@@ -84,7 +85,8 @@ function startGuestBridge(iframe: HTMLIFrameElement) {
   const guestGlobal = guestWindow.eval('window') as Window
   const parentGlobal = guestWindow.eval('window.parent') as Window
   const guestDocument = iframe.contentDocument!
-  Object.assign(guestGlobal, { MessageChannel, ReadableStream })
+  // A proxy collected after teardown would post to a parent that no longer exists.
+  Object.assign(guestGlobal, { MessageChannel, ReadableStream, FinalizationRegistry: undefined })
   guestDocument.execCommand = vi.fn(() => false)
   const messages: { type: string; summary?: unknown }[] = []
   function cloneMessage(data: unknown, transfer: Transferable[]) {
@@ -163,7 +165,7 @@ describe('SandboxHost guest bridge', () => {
     document.body.appendChild(search)
     search.focus()
     keiClipboardPicker.open = false
-    applyKeiClipboardChoice({ ...entry, text: 'history' })
+    applyKeiClipboardChoice({ ...entry, text: 'history' }, keiClipboardPicker.target)
     await expect.poll(() => field.value).toBe('before historyafter')
     DBState.db.keiClipboard = false
     await tick()
@@ -171,7 +173,7 @@ describe('SandboxHost guest bridge', () => {
   })
 
   it('delivers host abort until the last provider stream ends', async () => {
-    let provider!: (signal: AbortSignal) => Promise<{ first: ReadableStream; second: ReadableStream }>
+    let provider!: (signal: AbortSignal) => Promise<Record<'first' | 'second' | 'failed', ReadableStream>>
     const aborted = vi.fn()
     const host = new SandboxHost({
       _getPropertiesForInitialization: () => ({ list: [] }),
@@ -186,7 +188,11 @@ describe('SandboxHost guest bridge', () => {
       `
             await window.risuai.listen(signal => {
                 signal.onabort = () => window.risuai.aborted()
-                return { first: new ReadableStream({ start(c) { c.close() } }), second: new ReadableStream() }
+                return {
+                    first: new ReadableStream({ start(c) { c.close() } }),
+                    second: new ReadableStream(),
+                    failed: new ReadableStream({ start(c) { c.error(new Error('synthetic failure')) } }),
+                }
             })
         `,
     )
@@ -194,6 +200,7 @@ describe('SandboxHost guest bridge', () => {
     const controller = new AbortController()
     const streams = await provider(controller.signal)
     await streams.first.getReader().read()
+    await expect(streams.failed.getReader().read()).rejects.toThrow('synthetic failure')
     controller.abort()
     await expect.poll(() => aborted.mock.calls.length).toBe(1)
     await streams.second.cancel()
@@ -226,14 +233,16 @@ describe('SandboxHost guest bridge', () => {
     host.terminate()
   })
 
-  it('reports added and removed elements through plugin mutation callbacks', async () => {
+  it('reports element and text changes through plugin mutation callbacks', async () => {
     vi.spyOn(forageStorage, 'getItem').mockResolvedValue(null)
     vi.spyOn(forageStorage, 'setItem').mockResolvedValue(undefined)
     vi.spyOn(forageStorage, 'removeItem').mockResolvedValue(undefined)
     vi.spyOn(alerts, 'alertConfirm').mockResolvedValue(true)
     const target = document.createElement('div')
     target.id = 'observed'
-    target.appendChild(document.createElement('p'))
+    const text = document.createTextNode('before')
+    const detachedText = document.createTextNode('before')
+    target.append(document.createElement('p'), text, detachedText)
     document.body.appendChild(target)
     const { messages } = await runPluginGuest(`
             const root = await window.risuai.getRootDocument();
@@ -253,15 +262,21 @@ describe('SandboxHost guest bridge', () => {
                 }
                 window.parent.postMessage({ type: 'test-records', summary }, '*')
             });
-            await observer.observe(target, { childList: true });
+            await observer.observe(target, { childList: true, characterData: true, subtree: true });
         `)
-    target.replaceChildren(document.createElement('span'))
+    text.data = 'after'
+    detachedText.data = 'after'
+    detachedText.remove()
+    target.querySelector('p').replaceWith(document.createElement('span'))
     await vi.waitFor(() => {
       const records = messages.find(message => message.type === 'test-records')?.summary
       if (!Array.isArray(records)) throw new Error('Missing mutation records')
       expect(records.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
       expect(records.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
       expect(records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]))
+      expect(records.filter((record: { type: string }) => record.type === 'characterData')).toEqual([
+        { type: 'characterData', target: 'DIV', added: [], removed: [] },
+      ])
     })
     await resetAllPluginPermissions()
   })

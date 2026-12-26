@@ -1,7 +1,7 @@
-import css, { type CssAtRuleAST } from '@adobe/css-tools'
+import { tokenize, TokenType } from '@csstools/css-tokenizer'
 
 export type HiddenImageColors = { darkbg?: string; darkborderc?: string; subtext?: string }
-const fallbackColors: Required<HiddenImageColors> = { darkbg: '#21222c', darkborderc: '#4b5563', subtext: '#64748b' }
+const fallbackColors: Required<HiddenImageColors> = { darkbg: '#21222c', darkborderc: '#4b5563', subtext: '#748499' }
 
 // Custom schemes are free text, so only plain color values reach the SVG
 const safeColorRegex = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/]+\))$/i
@@ -62,30 +62,6 @@ export function applyHiddenImageTheme(html: string, colors?: HiddenImageColors) 
 }
 
 const transparentGifPrefix = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP'
-const imageFunctionRegex = /(?<![\w-])(?:url|(?:-webkit-)?image-set)\(/gi
-
-function findClosingParen(text: string, start: number) {
-  let depth = 1
-  let quote = ''
-  for (let i = start; i < text.length; i++) {
-    const c = text[i]
-    if (c === '\\') {
-      i++
-      continue
-    }
-    if (quote) {
-      if (c === quote) quote = ''
-      continue
-    }
-    if (c === '"' || c === "'") {
-      quote = c
-    } else if (c === '(') {
-      depth++
-    } else if (c === ')' && --depth === 0) return i
-  }
-  return -1
-}
-
 /** Transparent spacer gifs are layout helpers, not content worth hiding. */
 export function isSpacerImage(src: string) {
   return src.trim().startsWith(transparentGifPrefix)
@@ -96,72 +72,51 @@ function isHiddenImageExempt(src: string) {
   return src === '' || src.startsWith('#') || src === hiddenImageSrc || isSpacerImage(src)
 }
 
-// Fragment URLs reference in-document SVG resources, not images.
+// CSS tokenizes unquoted url() as one token, quoted url() as a function.
 export function hideCssImageUrls(value: string) {
-  if (!value || !/url\(|image-set\(/i.test(value)) return value
-  const regex = new RegExp(imageFunctionRegex)
+  if (!/url\(|image-set\(|\\/i.test(value)) return value
+  const tokens = tokenize({ css: value })
   let out = ''
   let last = 0
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(value))) {
-    const open = match.index + match[0].length
-    let close = findClosingParen(value, open)
-    if (close === -1) {
-      // CSS closes an unterminated function at the end of input
-      close = value.length
+  let fontFace = false
+  let skipDeclaration = false
+  for (let i = 0; i < tokens.length; i++) {
+    const [type, , start, end, data] = tokens[i]
+    if (type === TokenType.CloseCurly) fontFace = false
+    if (type === TokenType.Semicolon || type === TokenType.CloseCurly || type === TokenType.OpenCurly) {
+      skipDeclaration = false
     }
-    regex.lastIndex = close + 1
-    if (match[0].toLowerCase() === 'url(') {
-      const arg = value
-        .slice(open, close)
-        .trim()
-        .replace(/^(['"])(.*)\1$/s, '$2')
-      if (isHiddenImageExempt(arg)) continue
+    if (fontFace || skipDeclaration) continue
+    if (type === TokenType.AtKeyword) {
+      fontFace = data.value.toLowerCase() === 'font-face'
+      skipDeclaration = data.value.toLowerCase() === 'import'
     }
-    out += value.slice(last, match.index) + hiddenImageCssUrl
-    last = close + 1
+    if (type === TokenType.Ident && data.value.toLowerCase() === 'cursor') {
+      let next = i + 1
+      while (tokens[next][0] === TokenType.Whitespace || tokens[next][0] === TokenType.Comment) next++
+      skipDeclaration = tokens[next][0] === TokenType.Colon
+    }
+    let after = end + 1
+    if (type === TokenType.URL) {
+      if (isHiddenImageExempt(data.value)) continue
+    } else if (type === TokenType.Function && /^(url|(?:-webkit-)?image-set)$/i.test(data.value)) {
+      let depth = 1
+      while (depth && ++i < tokens.length) {
+        const [kind] = tokens[i]
+        if (kind === TokenType.Function || kind === TokenType.OpenParen) depth++
+        if (kind === TokenType.CloseParen) depth--
+      }
+      after = depth ? value.length : tokens[i][3] + 1
+      if (data.value.toLowerCase() === 'url') {
+        const arg = value
+          .slice(end + 1, depth ? after : after - 1)
+          .trim()
+          .replace(/^(['"])(.*)\1$/s, '$2')
+        if (isHiddenImageExempt(arg)) continue
+      }
+    } else continue
+    out += value.slice(last, start) + hiddenImageCssUrl
+    last = after
   }
   return out + value.slice(last)
-}
-type CssWalkNode = {
-  type: string
-  property?: string
-  value?: string
-  declarations?: CssWalkNode[]
-  rules?: CssWalkNode[]
-  keyframes?: CssWalkNode[]
-}
-
-export function hideStyleRuleImages(rule: CssAtRuleAST) {
-  walkRule(rule as CssWalkNode)
-}
-
-function walkRule(rule: CssWalkNode) {
-  // fonts and imported sheets are not images
-  if (rule.type === 'font-face' || rule.type === 'import') return
-  for (const decl of rule.declarations ?? []) {
-    if (decl.type === 'declaration' && decl.value && decl.property?.toLowerCase() !== 'cursor') {
-      decl.value = hideCssImageUrls(decl.value)
-    }
-  }
-  for (const child of rule.rules ?? []) {
-    walkRule(child)
-  }
-  for (const child of rule.keyframes ?? []) {
-    walkRule(child)
-  }
-}
-
-export function hideStyleSheetImages(text: string) {
-  if (!text || !/url\(|image-set\(/i.test(text)) return text
-  try {
-    const ast = css.parse(text)
-    for (const rule of ast.stylesheet.rules) {
-      hideStyleRuleImages(rule)
-    }
-    return css.stringify(ast, { indent: '', compress: true })
-  } catch {
-    // Browsers still apply malformed CSS, so mask its URLs without parsing.
-    return hideCssImageUrls(text)
-  }
 }

@@ -9,16 +9,10 @@ import { BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessa
 import { installAssetMediaRoutes } from './media.js'
 import { installInlaysRoutes } from './inlays.js'
 
-function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, sessionAuthMiddleware, inlayService }) {
-  const authenticated = async (req, res, next) => {
-    if (await checkAuth(req, res)) next()
-  }
-  const writable = [
-    authenticated,
-    (req, res, next) => {
-      if (requireSyncClientId(req, res)) next()
-    },
-  ]
+function installAssetRoutes(
+  app,
+  { assetStore, authenticated, writable, requireSyncClientId, sessionAuthMiddleware, inlayService },
+) {
   installCardRoutes(app, { assetStore, authenticated, writable })
   const assetKey = (req, _res, next) => {
     req.assetKey = decodeAssetKey(req.params.hexKey)
@@ -44,7 +38,7 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
   })
   app.put(
     '/api/assets/translation-cache',
-    ...writable,
+    writable,
     express.text({ type: 'application/octet-stream', limit: '512mb' }),
     async (req, res) => {
       let data
@@ -64,7 +58,7 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
       }
     },
   )
-  app.delete('/api/assets/translation-cache', ...writable, async (_req, res) => {
+  app.delete('/api/assets/translation-cache', writable, async (_req, res) => {
     await assetStore.clearTranslations()
     res.sendStatus(204)
   })
@@ -75,7 +69,7 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
       .type(BINARY_MESSAGE_CONTENT_TYPE)
       .send(Buffer.from(encodeAssetBatch(entries)))
   })
-  app.delete('/api/assets/batch', ...writable, async (req, res) => {
+  app.delete('/api/assets/batch', writable, async (req, res) => {
     await assetStore.mutateCacheBatch({ remove: req.body })
     res.json({ count: req.body.length })
   })
@@ -85,11 +79,11 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
     if (value === null) return res.status(204).end()
     res.type('application/octet-stream').send(value)
   })
-  app.put('/api/assets/:hexKey/data', ...writable, assetKey, binaryBodyParser('2gb'), async (req, res) => {
+  app.put('/api/assets/:hexKey/data', writable, assetKey, binaryBodyParser('2gb'), async (req, res) => {
     await assetStore.write(req.assetKey, req.body)
     res.json({ success: true })
   })
-  app.delete('/api/assets/:hexKey', ...writable, assetKey, async (req, res) => {
+  app.delete('/api/assets/:hexKey', writable, assetKey, async (req, res) => {
     await assetStore.remove(req.assetKey)
     res.json({ success: true })
   })

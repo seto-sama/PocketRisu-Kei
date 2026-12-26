@@ -1,28 +1,24 @@
 // @vitest-environment happy-dom
 import type { character } from '../../../storage/chatTypes'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from '../../../storage/database.svelte'
+import { DBState } from '../../../stores.svelte'
+import { afterEach, expect, it, vi } from 'vitest'
 import { saveConflictState } from '../../../storage/saveConflict.svelte'
 import type { RevenantWorkflow } from '../types'
 import { serviceRevenantClientActions } from './clientActions.svelte'
 
-const mocks = vi.hoisted(() => ({ claim: vi.fn(), resolve: vi.fn(), alertInput: vi.fn() }))
+const mocks = vi.hoisted(() => ({ claim: vi.fn(), resolve: vi.fn(), alertInput: vi.fn(), save: vi.fn() }))
 vi.mock('./workflow', async importOriginal => ({
   ...(await importOriginal<typeof import('./workflow')>()),
   claimRevenantWorkflowClientAction: mocks.claim,
   resolveRevenantWorkflowClientAction: mocks.resolve,
 }))
 vi.mock('../../../alert.svelte', () => ({
-  alertConfirm: vi.fn(),
-  alertError: vi.fn(),
   alertInput: mocks.alertInput,
-  alertNormal: vi.fn(),
-  alertSelect: vi.fn(),
 }))
-vi.mock('../../modules', () => ({
-  getModules: () => [],
-  getModuleTriggers: () => [],
-  getModuleRegexScripts: () => [],
-  moduleUpdate: vi.fn(),
+vi.mock(import('../../../globalApi.svelte'), async importOriginal => ({
+  ...(await importOriginal()),
+  requestImmediateSave: mocks.save,
 }))
 
 afterEach(() => {
@@ -30,50 +26,47 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('generation variable conflict action', () => {
-  it.each([{ choices: ['local' as const] }, { choices: null }])(
-    'uses the existing comparison dialog and acknowledges choices: %j',
-    async ({ choices }) => {
-      const action = {
-        schemaVersion: 1,
-        actionId: 'materialize.conflict:example',
-        kind: 'ui.resolve-conflict',
-        payload: { conflicts: [{ path: ['scriptstate', '$score'], base: '10', local: '13', server: '20' }] },
-      }
-      const workflow = {
-        workflowId: 'workflow-1',
-        roomId: 'room-1',
-        steps: [{ key: 'message.materialize', status: 'waiting_client', metadata: { action } }],
-      } as unknown as RevenantWorkflow
-      mocks.claim.mockResolvedValue({ action })
-      mocks.resolve.mockResolvedValue(true)
-      const pending = serviceRevenantClientActions(workflow, {} as character)
-      await expect.poll(() => saveConflictState.current).not.toBeNull()
-      const dialog = saveConflictState.current!
-      expect(dialog.items[0].blocks[0]).toMatchObject({ local: { text: '13' }, server: { text: '20' } })
-      dialog.complete(choices)
-      await expect(pending).resolves.toBe(true)
-      expect(mocks.resolve).toHaveBeenCalledWith('workflow-1', 'message.materialize', action.actionId, choices)
-    },
-  )
-})
-
-it('uses a replayed Lua alertInput default in the shared prompt', async () => {
-  const action = {
-    schemaVersion: 1,
-    actionId: 'output.transform.ui.input:0',
-    kind: 'ui.input',
-    payload: { message: 'Preset name', defaultValue: 'Existing name' },
-  }
+function runAction(key: string, kind: string, payload: object, owner = {} as character) {
+  const action = { schemaVersion: 1, actionId: 'action', kind, payload }
   const workflow = {
-    workflowId: 'workflow-input',
+    workflowId: 'workflow',
+    characterId: owner.chaId,
     roomId: 'room-1',
-    steps: [{ key: 'output.transform', status: 'waiting_client', metadata: { action } }],
+    steps: [{ key, status: 'waiting_client', metadata: { action } }],
   } as unknown as RevenantWorkflow
   mocks.claim.mockResolvedValue({ action })
+  return serviceRevenantClientActions(workflow, owner)
+}
+
+it.each([{ choices: ['local' as const] }, { choices: null }])(
+  'acknowledges the conflict dialog selection %j',
+  async ({ choices }) => {
+    const pending = runAction('message.materialize', 'ui.resolve-conflict', {
+      conflicts: [{ path: ['scriptstate', '$score'], base: '10', local: '13', server: '20' }],
+    })
+    await expect.poll(() => saveConflictState.current).not.toBeNull()
+    const dialog = saveConflictState.current!
+    expect(dialog.items[0].blocks[0]).toMatchObject({ local: { text: '13' }, server: { text: '20' } })
+    dialog.complete(choices)
+    await expect(pending).resolves.toBe(true)
+    expect(mocks.resolve).toHaveBeenCalledWith('workflow', 'message.materialize', 'action', choices)
+  },
+)
+
+it('uses a replayed Lua alertInput default in the shared prompt', async () => {
   mocks.alertInput.mockResolvedValue('Typed name')
-  mocks.resolve.mockResolvedValue(true)
-  await expect(serviceRevenantClientActions(workflow, {} as character)).resolves.toBe(true)
+  await runAction('output.transform', 'ui.input', { message: 'Preset name', defaultValue: 'Existing name' })
   expect(mocks.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
-  expect(mocks.resolve).toHaveBeenCalledWith('workflow-input', 'output.transform', action.actionId, 'Typed name')
+  expect(mocks.resolve).toHaveBeenCalledWith('workflow', 'output.transform', 'action', 'Typed name')
+})
+
+it('runs a command on the workflow chat and saves it', async () => {
+  const owner = { chaId: 'owner', type: 'character', chats: [{ id: 'open' }, { id: 'room-1' }] } as unknown as character
+  DBState.db = { characters: [owner], modules: [], personas: [], globalChatVariables: {} } as unknown as Database
+  await runAction('output.trigger', 'ui.command', { command: '/setvar key=score 3' }, owner)
+  expect(DBState.db.characters[0].chats.map(chat => chat.scriptstate)).toEqual([undefined, { $score: '3' }])
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith({
+    characterIds: ['owner'],
+    chatTargets: [{ characterId: 'owner', chatId: 'room-1' }],
+  })
 })

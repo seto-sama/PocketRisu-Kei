@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 
 vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() }))
-vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
 import { createDelta } from '../../../shared/guardedDelta.mjs'

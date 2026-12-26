@@ -3,21 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zip } from '../../../src/ts/process/zip'
 import { createImageGenerationJobService } from '../imageGenerationJobService.js'
 import { installImageGenerationJobRoutes } from './imageRoutes.js'
+import { captureRoutes } from '../../testSupport/captureRoutes'
 import type { NAICharacterOptions } from '../../../src/ts/imageGeneration/options'
 
 function createImageJobs() {
-  const routes = new Map<string, Function>()
-  const app = {
-    post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-    get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-  }
   const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
-  installImageGenerationJobRoutes(app, {
-    checkProxyAuth: async () => true,
-    requireSyncClientId: () => true,
-    service,
-  })
-  return { routes, service }
+  const route = captureRoutes(app => installImageGenerationJobRoutes(app, { service }))
+  return { route, service }
 }
 
 function responseRecorder() {
@@ -77,7 +69,7 @@ describe('Node image generation jobs', () => {
   it('keeps one NovelAI request for repeated deterministic job IDs', async () => {
     const upstream = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
     vi.stubGlobal('fetch', upstream)
-    const { routes, service } = createImageJobs()
+    const { route, service } = createImageJobs()
     const request = {
       query: { includeResult: '1' },
       body: {
@@ -87,10 +79,10 @@ describe('Node image generation jobs', () => {
       },
     }
     const first = responseRecorder()
-    await routes.get('POST /api/generation/images/kometes')!(request, first)
+    await route('POST', '/api/generation/images/kometes')(request, first)
     await service.jobs.get(request.body.jobId).runPromise
     const second = responseRecorder()
-    await routes.get('POST /api/generation/images/kometes')!(request, second)
+    await route('POST', '/api/generation/images/kometes')(request, second)
     expect(upstream).toHaveBeenCalledTimes(1)
     const decoded = decodeBinaryMessage(second.body)
     expect([...decoded.bytes]).toEqual([1, 2, 3])
@@ -103,7 +95,7 @@ describe('Node image generation jobs', () => {
   })
 
   it('keeps ComfyUI local and accepts only the bound browser bridge result', async () => {
-    const { routes, service } = createImageJobs()
+    const { route, service } = createImageJobs()
     const result = service.executeImageGeneration({
       jobId: 'workflow:comfy',
       settings: { sdProvider: 'comfyui' },
@@ -121,8 +113,8 @@ describe('Node image generation jobs', () => {
     })
     expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.workflow')
     expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.baseUrl')
-    const submittedRoute = routes.get('POST /api/generation/images/kometes/:jobId/comfy/submitted')!
-    const completeRoute = routes.get('POST /api/generation/images/kometes/:jobId/comfy/complete')!
+    const submittedRoute = route('POST', '/api/generation/images/kometes/:jobId/comfy/submitted')
+    const completeRoute = route('POST', '/api/generation/images/kometes/:jobId/comfy/complete')
     const wrongDevice = responseRecorder()
     await submittedRoute(
       {
@@ -169,7 +161,7 @@ describe('Node image generation jobs', () => {
           }),
       ),
     )
-    const { routes, service } = createImageJobs()
+    const { route, service } = createImageJobs()
     const request = {
       body: {
         jobId: 'workflow-2:image-2',
@@ -177,7 +169,7 @@ describe('Node image generation jobs', () => {
         spec: { apiKey: 'secret', body: { input: 'portrait' } },
       },
     }
-    await routes.get('POST /api/generation/images/kometes')!(request, responseRecorder())
+    await route('POST', '/api/generation/images/kometes')(request, responseRecorder())
     service.abortAll()
     await service.jobs.get(request.body.jobId).runPromise
     expect(service.jobs.get(request.body.jobId).status).toBe('interrupted')

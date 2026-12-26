@@ -7,7 +7,6 @@
   import PresetPickerActions from './PresetPickerActions.svelte'
   import InlineEditableName from './components/InlineEditableName.svelte'
   import { ModelPresetTab, openSettings, SettingsRoute } from 'src/ts/routing'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
 
@@ -38,23 +37,14 @@
     onConfigure = () => {},
   }: Props = $props()
   let selectedFolder = $state('all')
-  let presets = $derived(DBState.db.modelPresets ?? [])
-  let tags = $derived(DBState.db.modelPresetTags ?? [])
-  let visibleItemIndexes = $state<number[]>([])
-  let bound = $derived(value ? (presets.find(p => p.id === value) ?? null) : null)
-  let selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
-  let dangling = $derived(!!value && !bound)
-  let label = $derived(
-    bound
-      ? bound.name
-      : dangling
-        ? language.modelPresetDeleted
-        : blankable
-          ? (blankLabel ?? language.useDefaultSubModel)
-          : warnIfEmpty
-            ? language.modelPresetUnset
-            : language.none,
-  )
+  let presets = $derived(DBState.db.modelPresets)
+  const selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
+  const label = $derived.by(() => {
+    if (selectedItemIndex >= 0) return presets[selectedItemIndex].name
+    if (value) return language.modelPresetDeleted
+    if (blankable) return blankLabel ?? language.useDefaultSubModel
+    return warnIfEmpty ? language.modelPresetUnset : language.none
+  })
 
   function setBinding(id: string) {
     value = id
@@ -78,10 +68,6 @@
     if (result.changed) DBState.db.modelPresets = result.items
   }
 
-  function assignPresetToTag(index: number, tagId: string | undefined) {
-    DBState.db.modelPresets = toggleItemTag(presets, index, tagId)
-  }
-
   function duplicatePreset(index: number) {
     const result = duplicatePresetItem(presets, index, source => {
       const copy = clonePresetWithNewId($state.snapshot(source))
@@ -99,7 +85,7 @@
   async function deletePreset(index: number) {
     const preset = presets[index]
     if (!preset || !(await alertConfirm(language.deleteConfirm(preset.name)))) return
-    const result = removePresetItem(presets, selectedItemIndex, index, 0)
+    const result = removePresetItem(presets, selectedItemIndex, preset.id, 0)
     if (!result.changed) return
     withPresetUndo(['modelPresets'], () => {
       DBState.db.modelPresets = result.items
@@ -120,23 +106,11 @@
 {#if open}
   <PresetPickerLayout
     title={language.modelPresets}
-    folders={tags}
-    itemFolderIds={presets.map(preset => preset.tagIds)}
-    organizationKind="tag"
-    organizationUndoKeys={['modelPresets', 'modelPresetTags']}
-    itemNames={presets.map(preset => preset.name)}
-    bind:visibleItemIndexes
+    collection="modelPresets"
     bind:selectedFolder
     itemDragDataKey="presetIndex"
     bind:open
     configure={showConfigure ? goToPresetSettings : undefined}
-    onFoldersChange={next => {
-      DBState.db.modelPresetTags = next
-    }}
-    onAssignItem={assignPresetToTag}
-    onDeleteFolder={tagId => {
-      DBState.db.modelPresets = removeTagFromItems(presets, tagId)
-    }}
     {selectedItemIndex}
     onMoveItem={movePreset}
     onSelectItem={index => pick(presets[index].id)}
@@ -161,25 +135,13 @@
   </PresetPickerLayout>
 {/if}
 
-{#if !pickerOnly && compact}
+{#if !pickerOnly}
   <PresetBindingTrigger
+    {compact}
+    {disabled}
     label={language.modelPresetMenu}
     activeName={label}
-    onOpen={() => {
-      open = true
-    }}
-    {disabled}
-    state={bound ? 'selected' : dangling || (warnIfEmpty && !value) ? 'warning' : 'empty'}
-    compact
-  />
-{:else if !pickerOnly}
-  <PresetBindingTrigger
-    label={language.modelPresetMenu}
-    activeName={label}
-    onOpen={() => {
-      open = true
-    }}
-    {disabled}
-    state={bound ? 'selected' : dangling || (warnIfEmpty && !value) ? 'warning' : 'empty'}
+    onOpen={() => (open = true)}
+    state={selectedItemIndex >= 0 ? 'selected' : value || warnIfEmpty ? 'warning' : 'empty'}
   />
 {/if}

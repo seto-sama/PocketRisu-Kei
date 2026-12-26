@@ -6,7 +6,7 @@ export interface ProviderFilterOption {
   profileCount: number
 }
 
-export const DEFAULT_VISIBLE_PROVIDER_IDS: ReadonlySet<string> = new Set([
+const DEFAULT_VISIBLE_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'anthropic',
   'deepseek',
   'google',
@@ -28,7 +28,6 @@ export function resolveProviderFilterVisibleIds(
   return new Set([...providerIds].filter(providerId => DEFAULT_VISIBLE_PROVIDER_IDS.has(providerId)))
 }
 
-/** Compatibility helper for consumers that filter by a hidden-ID set. */
 export function resolveProviderFilterHiddenIds(
   providerIds: Iterable<string>,
   storedVisibleProviderIds: readonly string[] | undefined,

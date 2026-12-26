@@ -7,9 +7,7 @@ export type EncodedTokens = number[] | Uint32Array | Int32Array
 export const jsonTokenizerFiles: Readonly<Record<string, string>> = Object.freeze({
   claude: 'token/claude/claude.json',
   llama3: 'token/llama/llama3.json',
-  // Modified Gemma 3 conversion preserves IDs/byte fallback (Transformers v4.50 merges).
-  // Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0.
-  gemma: 'token/gemma3/tokenizer.json',
+  gemma: 'token/gemma4/tokenizer.json',
   deepseek: 'token/deepseek/tokenizer.json',
 })
 

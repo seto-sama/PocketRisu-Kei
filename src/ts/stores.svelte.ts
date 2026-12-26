@@ -1,10 +1,14 @@
+import type { Component } from 'svelte'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from './storage/database.svelte'
+import type { MessageExcerpt } from './storage/nodeStorage'
+import type { ModelSlot } from './preset/types'
 import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
-import { lgViewport } from './gui/breakpoints'
-import type { language } from 'src/lang'
+import { lgViewport, mdViewport } from './gui/breakpoints'
+import { language } from 'src/lang'
+import { languageEnglish } from 'src/lang/en'
 import type { hubType } from './characterCards'
 
 // Below Tailwind's lg breakpoint the sidebar overlays the chat instead of docking.
@@ -56,12 +60,14 @@ export const overlayState = $state({
   // Binding pickers pass an empty ID to clear the current chat's binding.
   presetSelectCallback: null as ((id: string) => void) | null,
   modelPresetListOpen: false,
+  modelPresetListTarget: { slot: 'main' as ModelSlot, global: false },
   requestPreviewOpen: false,
   activeLorebookOpen: false,
   modelProfileBrowserOpen: false,
   modelPresetCreateCallback: null as ((id: string) => void) | null,
   modelProfileReplaceTarget: null as string | null,
   modelPresetEditId: null as string | null,
+  chatListOpen: false,
   moduleListOpen: false,
   themePresetListOpen: false,
   personaListOpen: false,
@@ -69,7 +75,13 @@ export const overlayState = $state({
   personaSelectCallback: null as ((index: number) => void) | null,
   hypaV3PresetListOpen: false,
   bookmarkListOpen: false,
+  commandPalette: null as 'all' | 'settings' | null,
   hypaV3ModalOpen: false,
+  manualSummaryRange: null as { start: number; end: number } | null,
+  assistantOpen: false,
+  get assistantFullscreen() {
+    return this.assistantOpen && !mdViewport.current
+  },
   // Separate state lets child alertConfirm/alertInput overlays open without overwriting the selector.
   togglePresetsOpen: false,
   hypaV3Progress: {
@@ -144,43 +156,20 @@ export function invalidateChatRoom() {
   chatRoomRevision++
 }
 
-export function invalidateChatMessageRender(messageIndex: number) {
-  messageRevisions = {
-    ...messageRevisions,
-    [messageIndex]: (messageRevisions[messageIndex] ?? 0) + 1,
-  }
+export function invalidateChatMessageRender(...messageIndexes: number[]) {
+  const revisions = { ...messageRevisions }
+  for (const index of messageIndexes) revisions[index] = (revisions[index] ?? 0) + 1
+  messageRevisions = revisions
 }
 
-export const ScrollToMessageStore = $state({
-  value: -1,
-  exact: false,
-  targetCharacterId: '',
-  targetChatId: '',
-  targetMessageId: '',
-})
-
-export function requestMessageScroll(request: {
+interface MessageScrollTarget {
   index: number
-  exact?: boolean
-  characterId?: string
-  chatId?: string
+  characterId: string
+  chatId: string
   messageId?: string
-}) {
-  // Write the numeric trigger last so reactive consumers see a complete target identity.
-  ScrollToMessageStore.exact = request.exact ?? false
-  ScrollToMessageStore.targetCharacterId = request.characterId ?? ''
-  ScrollToMessageStore.targetChatId = request.chatId ?? ''
-  ScrollToMessageStore.targetMessageId = request.messageId ?? ''
-  ScrollToMessageStore.value = request.index
+  excerpt?: MessageExcerpt
 }
-
-export function clearMessageScrollRequest() {
-  ScrollToMessageStore.value = -1
-  ScrollToMessageStore.exact = false
-  ScrollToMessageStore.targetCharacterId = ''
-  ScrollToMessageStore.targetChatId = ''
-  ScrollToMessageStore.targetMessageId = ''
-}
+export const messageScroll = $state({ target: null as MessageScrollTarget | null })
 
 export function applyCustomCSS(css: string) {
   const q = document.querySelector('#customcss')
@@ -237,10 +226,47 @@ export const QuickSettings = $state({
   open: false,
   index: 0,
 })
+const menuLabels = {
+  themePresets: t => t.themePresets,
+  hypa: t => t.hypaMemoryV3Modal,
+  characters: t => t.characterList,
+  modelPresets: t => t.modelPresetMenu,
+  promptPresets: t => `${t.promptPresetMenu} ${t.presets}`,
+  personas: t => t.persona,
+  hypaPresets: t => `${t.longTermMemory} ${t.presets}`,
+  togglePresets: t => t.togglePresetList,
+  newChat: t => t.newChat,
+  importChat: t => t.commandPalette.importChat,
+  exportChat: t => t.commandPalette.exportChat,
+  exportAllChats: t => t.commandPalette.exportAllChats,
+  lorebook: t => t.devToolTokens.activeLorebook,
+  assistant: t => t.assistant.title,
+  addCharacter: t => t.addCharacter,
+  realm: t => t.getMoreCharacters,
+  bookmarks: t => t.bookmark.plural,
+  drive: t => t.serverDrive.title,
+  chatList: t => t.chatList,
+  stopTTS: t => t.ttsStop,
+  postFile: t => t.postFile,
+  imageGeneration: t => t.imageGeneration,
+  translator: t => t.translator,
+  modules: t => t.module.plural,
+  onboarding: t => t.onboarding,
+  clipboardHistory: t => t.keiClipboardHistory,
+  reroll: t => t.reroll,
+} satisfies Record<string, (t: typeof language) => string>
+
+export function menuCommand(id: keyof typeof menuLabels, icon: Component, run: () => unknown, filePicker?: boolean) {
+  const label = menuLabels[id]
+  return { id: `open:${id}`, label: label(language), alias: label(languageEnglish), icon, run, filePicker }
+}
+export type MenuCommand = ReturnType<typeof menuCommand>
+export const composerMenu = $state({ commands: [] as MenuCommand[] })
+
 export type MenuDef = {
   name: string
   pluginName?: string
-  sidebarKey?: string
+  menuKey?: string
   icon: string
   iconType: 'html' | 'img' | 'none'
   callback: () => unknown

@@ -23,7 +23,7 @@ export function normalizeJSON(value: unknown, seen?: WeakSet<object>): JsonValue
   }
   const result: Record<string, JsonValue> = {}
   for (const key in value) {
-    if (Object.prototype.hasOwnProperty.call(value, key)) {
+    if (Object.hasOwn(value, key)) {
       const propValue = value[key]
       if (propValue !== undefined) {
         const normalized = normalizeJSON(propValue, seen)

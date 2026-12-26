@@ -57,7 +57,6 @@ function applyTranslatorContextSlots(
     .replaceAll('{{slot::tnote}}', context.translatorNote)
 }
 
-let bergamotTranslate: (text: string, from: string, to: string, html?: boolean) => Promise<string> | null = null
 const revenantTranslationCache = {
   get: getLLMCache,
   store: setLLMCache,
@@ -111,7 +110,7 @@ export async function translate(text: string, reverse: boolean, signal?: AbortSi
   const direction = translationDirection(reverse, db.translator, 'en')
   const cached = translationCache.get(translationCacheKey(direction.from, direction.to, text))
   if (cached !== undefined) return cached
-  return runTranslator(text, reverse, db.translator, 'en', undefined, signal)
+  return runTranslator(text, reverse, db.translator, 'en', signal)
 }
 
 export async function runTranslator(
@@ -119,14 +118,12 @@ export async function runTranslator(
   reverse: boolean,
   from: string,
   target: string,
-  exarg?: { translatorNote?: string },
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted()
   const arg = {
     ...translationDirection(reverse, from, target),
     host: 'translate.googleapis.com',
-    translatorNote: exarg?.translatorNote,
   }
   const texts = text.split('\n')
   const chunks: [string, boolean][] = [['', true]]
@@ -170,46 +167,36 @@ export async function runTranslator(
   return result
 }
 
-async function translateMain(
-  text: string,
-  arg: { from: string; to: string; host: string; translatorNote?: string },
-  signal?: AbortSignal,
-) {
+async function translateMain(text: string, arg: { from: string; to: string; host: string }, signal?: AbortSignal) {
   const db = getDatabase()
   if (db.translatorType === 'llm') {
-    return translateLLM(text, { to: arg.to, from: arg.from, translatorNote: arg.translatorNote, signal })
+    return translateLLM(text, { to: arg.to, from: arg.from, signal })
   }
   if (db.translatorType == 'bergamot') {
-    if (!bergamotTranslate) {
-      const bergamotTranslator = await import('./bergamotTranslator')
-      bergamotTranslate = bergamotTranslator.bergamotTranslate
-    }
+    const { bergamotTranslate } = await import('./bergamotTranslator')
     const result = await bergamotTranslate(text, arg.from, arg.to, false)
     signal?.throwIfAborted()
     return result
   }
   if (db.useExperimentalGoogleTranslator) {
-    const hqAvailable = true
-    if (hqAvailable) {
-      try {
-        const ua = navigator.userAgent
-        const d = await globalFetch(
-          `https://translate.google.com/m?tl=${arg.to}&sl=${arg.from}&q=${encodeURIComponent(text)}`,
-          {
-            headers: {
-              'User-Agent': ua,
-              Accept: '*/*',
-            },
-            method: 'GET',
-            abortSignal: signal,
+    try {
+      const ua = navigator.userAgent
+      const d = await globalFetch(
+        `https://translate.google.com/m?tl=${arg.to}&sl=${arg.from}&q=${encodeURIComponent(text)}`,
+        {
+          headers: {
+            'User-Agent': ua,
+            Accept: '*/*',
           },
-        )
-        const parser = new DOMParser()
-        const dom = parser.parseFromString(String(d.data), 'text/html')
-        const result = dom.querySelector('.result-container')?.textContent?.trim()
-        if (result) return result
-      } catch {}
-    }
+          method: 'GET',
+          abortSignal: signal,
+        },
+      )
+      const parser = new DOMParser()
+      const dom = parser.parseFromString(String(d.data), 'text/html')
+      const result = dom.querySelector('.result-container')?.textContent?.trim()
+      if (result) return result
+    } catch {}
   }
   const url =
     `https://${arg.host}/translate_a/single?client=gtx&dt=t&sl=${db.translatorInputLanguage}&tl=${arg.to}&q=` +
@@ -233,11 +220,7 @@ async function translateMain(
 }
 
 export async function translateVox(text: string) {
-  return jaTrans(text)
-}
-
-async function jaTrans(text: string) {
-  return await runTranslator(text, true, 'en', 'ja')
+  return runTranslator(text, true, 'en', 'ja')
 }
 
 function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTranslationTarget | null {
@@ -254,6 +237,11 @@ function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTra
   }
 }
 
+function translationCharacter(charArg: simpleCharacterArgument | string): character | simpleCharacterArgument {
+  if (charArg === '') return { type: 'simple', customscript: [], chaId: 'simple' }
+  return typeof charArg === 'string' ? getDatabase().characters[selIdState.selId] : charArg
+}
+
 export async function translateHTML(
   html: string,
   reverse: boolean,
@@ -266,22 +254,7 @@ export async function translateHTML(
   signal?.throwIfAborted()
   const db = getDatabase()
   if (!html || !db.translator) return html
-  let alwaysExistChar: character | simpleCharacterArgument
-  if (charArg !== '') {
-    if (typeof charArg === 'string') {
-      const db = getDatabase()
-      const charId = selIdState.selId
-      alwaysExistChar = db.characters[charId]
-    } else {
-      alwaysExistChar = charArg
-    }
-  } else {
-    alwaysExistChar = {
-      type: 'simple',
-      customscript: [],
-      chaId: 'simple',
-    }
-  }
+  const char = translationCharacter(charArg)
   if (db.translatorType === 'llm') {
     const { to: tr, from } = configuredTranslationLanguages(db)
     let translated = false
@@ -298,18 +271,15 @@ export async function translateHTML(
     })
     signal?.throwIfAborted()
     if (translated) playNotificationSound(db.translateSound, db.translateSoundVolume)
-    return applyEdittransRegex(r, charArg, alwaysExistChar)
+    return applyEdittransRegex(r, charArg, char)
   }
   if (db.translatorType == 'bergamot' && db.htmlTranslation) {
     const from = 'en'
     const to = db.translator
-    if (!bergamotTranslate) {
-      const bergamotTranslator = await import('./bergamotTranslator')
-      bergamotTranslate = bergamotTranslator.bergamotTranslate
-    }
+    const { bergamotTranslate } = await import('./bergamotTranslator')
     const result = await bergamotTranslate(html, from, to, true)
     signal?.throwIfAborted()
-    return applyEdittransRegex(result, charArg, alwaysExistChar)
+    return applyEdittransRegex(result, charArg, char)
   }
   const dom = new DOMParser().parseFromString(html, 'text/html')
   let promises: Promise<void>[] = []
@@ -327,7 +297,7 @@ export async function translateHTML(
         node.textContent = translated
         return
       }
-      const { data: processedTranslated } = await processScriptFull(alwaysExistChar, translated, 'editdisplay', chatID)
+      const { data: processedTranslated } = await processScriptFull(char, translated, 'editdisplay', chatID)
       if (translated == processedTranslated) {
         node.textContent = processedTranslated
         applyMarkdownToNode(node)
@@ -385,15 +355,12 @@ export async function translateHTML(
   await translateNode(dom.body)
   await Promise.all(promises)
   const serializer = new XMLSerializer()
-  let translatedHTML = serializer.serializeToString(dom)
-  translatedHTML = translatedHTML.replace(/<\/?(html|body|head)[^>]*>/g, '')
-  translatedHTML = applyEdittransRegex(translatedHTML, charArg, alwaysExistChar)
-  return translatedHTML
+  const translatedHTML = serializer.serializeToString(dom).replace(/<\/?(html|body|head)[^>]*>/g, '')
+  return applyEdittransRegex(translatedHTML, charArg, char)
 }
 interface TranslationOptions extends Partial<PromptTranslatorOptions> {
   to: string
   from: string
-  translatorNote?: string
   signal?: AbortSignal
   target?: RevenantChatMessageTranslationTarget | null
   onCacheState?: (cached: boolean) => void
@@ -433,8 +400,7 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
   const revenantRequest = prepareRevenantTranslationRequest(text, arg.regenerate === true, arg.target ?? null, cacheKey)
   text = revenantRequest.requestText
   const revenantJob = { id: null as string | null }
-  const translatorNote =
-    arg.translatorNote || (currentChar?.type === 'character' ? (currentChar.translatorNote ?? '') : '')
+  const translatorNote = currentChar?.type === 'character' ? (currentChar.translatorNote ?? '') : ''
   let formated: OpenAIChat[]
   const preset = arg.preset ?? getCurrentTranslatorPreset()
   let prompt = preset.prompt || defaultTranslatorPrompt
@@ -464,7 +430,6 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
       bias: {},
       currentChar,
       useStreaming: !!arg.onSnapshot,
-      noMultiGen: true,
       modelPresetOverrideId: arg.modelPresetId,
       onRequestStatusActivate: arg.onRequestStatusActivate,
       onRequestStatusCancel: arg.onRequestStatusCancel,
@@ -483,10 +448,6 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
   if (rq.type === 'fail') {
     arg.signal?.throwIfAborted()
     notifyError(rq.result)
-    return text
-  }
-  if (rq.type === 'multiline') {
-    notifyError('Unexpected response type')
     return text
   }
   let output: string
@@ -519,16 +480,16 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
   return result
 }
 
-function applyEdittransRegex(
+export function applyEdittransRegex(
   text: string,
   charArg: simpleCharacterArgument | string,
-  alwaysExistChar: character | simpleCharacterArgument,
+  char = translationCharacter(charArg),
 ): string {
   if (charArg === '') return text
   const db = getDatabase()
   const scripts: customscript[] = (db.presetRegex ?? [])
     .concat(getModuleRegexScripts() ?? [])
-    .concat(alwaysExistChar?.customscript ?? [])
+    .concat(char?.customscript ?? [])
   for (const script of scripts) {
     if (script.type === 'edittrans') {
       const reg = new RegExp(script.in, script.ableFlag ? script.flag : 'g')

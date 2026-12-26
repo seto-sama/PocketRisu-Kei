@@ -5,10 +5,11 @@ import { alertError, notifySuccess } from '../alert.svelte'
 import { forageStorage, readImage, saveAsset } from '../globalApi.svelte'
 import { createEntityId } from '../id'
 import {
-  appendImageGenerationPreset,
   decodeImageGenerationPresetFile,
   encodeImageGenerationPresetFile,
+  getCurrentImageGenerationPreset,
 } from '../imageGeneration/presets'
+import type { NAIPreciseReference } from '../imageGeneration/novelaiReference'
 import { appendNAIReferencePreset, normalizeNAIReferencePreset } from '../imageGeneration/referencePresets'
 import {
   createImageStylePreset,
@@ -17,15 +18,9 @@ import {
 } from '../imageGeneration/stylePresets'
 import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import { resolveChatMaxResponseTokens } from '../process/request/modelPresetBinding'
+import { type Database, getCurrentChat, getDatabase, saveCurrentPreset } from '../storage/database.svelte'
+import { saveThemePreset } from '../storage/themePresets'
 import {
-  type Database,
-  getCurrentChat,
-  getDatabase,
-  saveCurrentPreset,
-  saveCurrentThemePreset,
-} from '../storage/database.svelte'
-import {
-  appendTranslatorPreset,
   decodeTranslatorPresetFile,
   encodeTranslatorPresetFile,
   getTranslatorPresetDownloadName,
@@ -33,7 +28,9 @@ import {
 import { selectMultipleImportFiles, selectSingleImportFile } from '../util'
 import { appendPresetItem } from './collection'
 import { exportPresetFile } from './export'
+import { commitIndexedPresets } from './indexedPresets'
 import { type PresetImportFile, readPromptPresetFiles, readThemePresetFile } from './presetFiles'
+import { isRecord } from '../util/isRecord'
 import { normalizeTagIds } from './tags'
 import { cloneChatValue } from '../storage/chatWorkingCopy'
 
@@ -59,6 +56,16 @@ function invalidPresetFile(): Error {
   return new Error(language.invalidPresetFile)
 }
 
+type FileReference = NAIPreciseReference & { imageData?: string; imageName?: string }
+
+function isFileReference(value: unknown) {
+  return (
+    isRecord(value) &&
+    (value.imageName == null || typeof value.imageName === 'string') &&
+    (value.imageData == null || typeof value.imageData === 'string')
+  )
+}
+
 const IMAGE_REFERENCE_FILE_TYPE = 'risu-image-reference-preset'
 const IMAGE_STYLE_FILE_TYPE = 'risu-image-style-preset'
 const presetTransfers = {
@@ -66,7 +73,7 @@ const presetTransfers = {
     snapshot(db, index) {
       if (!db.themePresets[index]) return undefined
       const copy = { ...db, themePresets: [...db.themePresets] }
-      saveCurrentThemePreset(copy)
+      saveThemePreset(copy)
       const preset = withExportColorSchemes(cloneChatValue(copy.themePresets[index]))
       preset.customBackground = ''
       // PocketRisu still reads the width under its pre-rename key.
@@ -90,7 +97,7 @@ const presetTransfers = {
     encode: preset => forageStorage.encodeFile('preset', preset),
     async import(db, files) {
       const preset = await readPromptPresetFiles(files)
-      db.botPresets = appendPresetItem(db.botPresets ?? [], preset).items
+      db.botPresets = appendPresetItem(db.botPresets, preset).items
       return preset
     },
     multipleFiles: true,
@@ -140,7 +147,7 @@ const presetTransfers = {
     encode: ({ preset, maxResponse }) => encodeTranslatorPresetFile(preset, maxResponse),
     async import(db, [file]) {
       const preset = await decodeTranslatorPresetFile(file.data)
-      appendTranslatorPreset(db, preset)
+      commitIndexedPresets(db, 'translatorPresets', appendPresetItem(db.translatorPresets, preset))
       return preset
     },
   }),
@@ -156,9 +163,7 @@ const presetTransfers = {
         (typeof container.data.settings === 'object' && container.data.settings) || {},
       )
       preset.tagIds = normalizeTagIds(container.data.tagIds ?? container.data.folderId)
-      const result = appendPresetItem(db.hypaV3Presets, preset)
-      db.hypaV3Presets = result.items
-      db.hypaV3PresetId = result.selectedIndex
+      commitIndexedPresets(db, 'hypaV3Presets', appendPresetItem(db.hypaV3Presets, preset))
       return preset
     },
   }),
@@ -167,9 +172,9 @@ const presetTransfers = {
     fileName: preset => `${preset.name}_image_generation.json`,
     encode: preset => encodeImageGenerationPresetFile(preset),
     async import(db, [file]) {
-      const current = db.imageGenerationPresets[db.imageGenerationPresetId] ?? db.imageGenerationPresets[0]
+      const current = getCurrentImageGenerationPreset(db)
       const preset = decodeImageGenerationPresetFile(file.data, current.settings, language.invalidPresetFile)
-      appendImageGenerationPreset(db, preset)
+      commitIndexedPresets(db, 'imageGenerationPresets', appendPresetItem(db.imageGenerationPresets, preset))
       return preset
     },
   }),
@@ -199,22 +204,20 @@ const presetTransfers = {
     },
     async import(db, [file]) {
       const container = readJson(file)
-      const data = container?.data
-      if (container?.type !== IMAGE_REFERENCE_FILE_TYPE || !data || typeof data !== 'object' || Array.isArray(data)) {
-        throw invalidPresetFile()
-      }
-      const preciseReferences = await Promise.all(
-        (Array.isArray(data.preciseReferences) ? data.preciseReferences : []).map(
-          async ({ imageData, imageName, ...reference }) =>
-            typeof imageData === 'string'
-              ? {
-                  ...reference,
-                  image: await saveAsset(new Uint8Array(Buffer.from(imageData, 'base64')), '', imageName ?? ''),
-                }
-              : reference,
-        ),
+      if (container?.type !== IMAGE_REFERENCE_FILE_TYPE) throw invalidPresetFile()
+      const data = container.data
+      const entries = data?.preciseReferences
+      if (entries != null && (!Array.isArray(entries) || !entries.every(isFileReference))) throw invalidPresetFile()
+      const preset = normalizeNAIReferencePreset(data, language.imageReferencePresetNew)
+      if (!preset) throw invalidPresetFile()
+      preset.preciseReferences = await Promise.all(
+        preset.preciseReferences.map(async ({ imageData, imageName, ...reference }: FileReference) => {
+          if (imageData != null) {
+            reference.image = await saveAsset(new Uint8Array(Buffer.from(imageData, 'base64')), '', imageName ?? '')
+          }
+          return reference
+        }),
       )
-      const preset = normalizeNAIReferencePreset({ ...data, preciseReferences }, language.imageReferencePresetNew)!
       preset.id = createEntityId()
       appendNAIReferencePreset(db, preset)
       return preset
@@ -248,7 +251,7 @@ const presetTransfers = {
   }),
 }
 export type PresetTransferKind = keyof typeof presetTransfers
-type ImportedPreset<Kind extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[Kind]['import']>>
+export type ImportedPreset<K extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[K]['import']>>
 
 export async function exportPreset(kind: PresetTransferKind, index: number): Promise<void> {
   const transfer: PresetTransfer<unknown, unknown> = presetTransfers[kind]

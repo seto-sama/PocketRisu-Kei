@@ -16,7 +16,7 @@
   import { language } from '../../../lang'
   import { getCurrentCharacter, getCurrentChat, type loreBook } from '../../../ts/storage/database.svelte'
   import { alertMd } from '../../../ts/alert.svelte'
-  import { removeWithUndo } from 'src/ts/listUndo'
+  import { editListsWithUndo } from 'src/ts/listUndo'
   import Switch from '../../UI/components/Switch.svelte'
   import Help from '../../Others/Help.svelte'
   import Input from '../../UI/components/Input.svelte'
@@ -129,7 +129,7 @@
     const confirmMessage = hasChildren
       ? language.folderDeleteConfirm
       : language.deleteConfirm(isChild ? getParentLoreName(value) : value.comment || 'Unnamed Folder')
-    void removeWithUndo(
+    void editListsWithUndo(
       deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks],
       () => {
         if (!open) onClose()

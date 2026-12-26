@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { makeTestChat } from '../storage/__testChat'
+import type { character } from '../storage/chatTypes'
 
 const state = vi.hoisted(() => ({
-  db: { characters: [] as any[] },
+  db: { characters: [] as Pick<character, 'chaId' | 'chats'>[] },
   selected: 0,
   sendChat: vi.fn(),
   alertNormal: vi.fn(),
@@ -13,17 +15,9 @@ vi.mock('../storage/database.svelte', () => ({
   getCurrentChat: () => state.db.characters[state.selected]?.chats[0],
 }))
 vi.mock('../debug', () => ({ isDebugEnabled: () => false }))
-vi.mock('../storage/chatSelection.svelte', () => ({ getChatPage: () => 0 }))
 vi.mock('../storage/messageContent', () => ({}))
-vi.mock('../stores.svelte', () => ({
-  selIdState: {
-    get selId() {
-      return state.selected
-    },
-  },
-}))
 vi.mock('../alert.svelte', () => ({ alertNormal: state.alertNormal }))
-vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
+vi.mock('../parser/cbsParser', () => ({ chatCbsParser: () => (text: string) => text }))
 vi.mock('./tts', () => ({}))
 vi.mock('./lorebook.svelte', () => ({}))
 vi.mock('./triggers', () => ({}))
@@ -32,6 +26,8 @@ vi.mock('./index.svelte', () => ({ chatProcessState: { busy: false, stage: 0 }, 
 import { sendChatBatch } from './chatBatch'
 import { chatProcessState } from './index.svelte'
 import { processMultiCommand } from './command'
+
+const target = { characterId: 'origin', chatId: 'origin-room' }
 
 async function generateReply(
   _index: number,
@@ -51,7 +47,7 @@ beforeEach(() => {
   state.db = {
     characters: ['origin', 'other'].map(id => ({
       chaId: id,
-      chats: [{ id: `${id}-room`, message: [] }],
+      chats: [makeTestChat({ id: `${id}-room` })],
     })),
   }
   state.selected = 0
@@ -66,9 +62,10 @@ it('shares sequential sending between clear-mode commands and autopilot across n
     state.selected = 1
     return result
   })
-  await processMultiCommand('/multisend clear|||first|||second | /echo done')
+  await processMultiCommand('/multisend clear|||first|||second | /setvar key=done yes | /echo done', target)
   expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual(['second', 'reply:second'])
   expect(state.db.characters[1].chats[0].message).toEqual([])
+  expect(state.db.characters[0].chats[0].scriptstate).toEqual({ $done: 'yes' })
   expect(state.alertNormal).toHaveBeenCalledWith('done')
   expect(chatProcessState.busy).toBe(false)
   await sendChatBatch(['third', 'fourth'])
@@ -86,7 +83,7 @@ it('stops a failed batch and releases generation state for the next batch', asyn
     chatProcessState.busy = true
     throw new Error('synthetic generation failure')
   })
-  await expect(processMultiCommand('/multisend first|||unsent')).rejects.toThrow('synthetic generation failure')
+  await expect(processMultiCommand('/multisend first|||unsent', target)).rejects.toThrow('synthetic generation failure')
   expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual(['first'])
   expect(chatProcessState.busy).toBe(false)
   await sendChatBatch(['retry'])

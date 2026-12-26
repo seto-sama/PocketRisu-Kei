@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookmarkIcon, LoaderCircleIcon } from '@lucide/svelte'
+  import { LoaderCircleIcon } from '@lucide/svelte'
   import { onMount } from 'svelte'
   import { alertConfirm, alertError } from 'src/ts/alert.svelte'
   import { collectGlobalBookmarks } from 'src/ts/bookmarks/bookmarkData'
@@ -8,11 +8,11 @@
     bookmarkKey,
     bookmarkState,
     deleteBookmark,
-    ensureBookmarkCatalog,
+    refreshBookmarkCatalog,
     forgetBookmarkTag,
     renameBookmark,
   } from 'src/ts/bookmarks/bookmarkService.svelte'
-  import { navigateToBookmark } from 'src/ts/bookmarks/bookmarkNavigation'
+  import { navigateToStoredMessage } from 'src/ts/chatMessageNavigation'
   import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
   import { language } from 'src/lang'
   import { togglePresetTag } from 'src/ts/preset/tags'
@@ -67,7 +67,7 @@
     if (!bookmark || busyKey) return
     busyKey = bookmarkKey(bookmark)
     try {
-      if (await navigateToBookmark(bookmark)) close()
+      if (await navigateToStoredMessage(bookmark)) close()
       else alertError(language.bookmarkTargetMissing)
     } catch (error) {
       console.error('[bookmarks] Bookmark navigation failed', error)
@@ -77,7 +77,7 @@
     }
   }
   onMount(() => {
-    void ensureBookmarkCatalog().catch(error => {
+    void refreshBookmarkCatalog().catch(error => {
       console.error('[bookmarks] Catalog load failed', error)
       alertError(language.bookmarkOperationFailed)
     })
@@ -116,7 +116,7 @@
   {#snippet itemContent(index, renameController)}
     {const bookmark = $derived(bookmarks[index])}
     {#if bookmark}
-      <BookmarkIcon class="mr-2 shrink-0" size={18} />
+      <span class="mr-1.5 shrink-0 text-xs text-subtext tabular-nums">#{bookmark.messageIndex}</span>
       <InlineEditableName
         controller={renameController}
         value={bookmark.name}

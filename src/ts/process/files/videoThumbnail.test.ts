@@ -22,7 +22,7 @@ beforeEach(() => {
   })
   vi.spyOn(video, 'load').mockImplementation(() => {})
   vi.spyOn(video, 'pause').mockImplementation(() => {})
-  vi.spyOn(canvas, 'getContext').mockReturnValue({ drawImage } as any)
+  Object.assign(canvas, { getContext: () => ({ drawImage }) })
   vi.spyOn(canvas, 'toBlob').mockImplementation((callback, type) => callback(new Blob(['frame'], { type })))
   const createElement = document.createElement.bind(document)
   vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {

@@ -1,23 +1,36 @@
 import type { OpenAIChat } from './index.svelte'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { resolveRecoverableAuxiliaryGenerations } from './revenant/auxiliary'
+import { makeTestChat } from '../storage/__testChat'
+import type { RevenantLuaLlmOperation } from './revenant/operations'
 
-vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
+interface LuaJob {
+  jobId: string
+  status: 'generated'
+  operationContext: RevenantLuaLlmOperation
+  projection?: { content: string }
+}
+
 const state = vi.hoisted(() => ({
-  db: {} as any,
+  db: {} as { characters: { chats?: object[]; [key: string]: unknown }[]; [key: string]: unknown },
   selection: { selId: 0 },
   alertInput: vi.fn(),
-  request: vi.fn(async (_options?: any, _mode?: string) => ({ type: 'success', result: 'client result' })),
+  request: vi.fn(async (_options: { revenantOperationContext: RevenantLuaLlmOperation }, _mode?: string) => ({
+    type: 'success',
+    result: 'client result',
+  })),
   image: vi.fn(async () => '{{inlayed::image}}'),
-  moduleLorebooks: [] as any[],
-  jobs: [] as any[],
+  moduleLorebooks: [] as object[],
+  jobs: [] as LuaJob[],
   save: vi.fn(async () => {}),
   consume: vi.fn(async (_id: string) => {}),
 }))
 vi.mock('../storage/database.svelte', () => ({
   getDatabase: () => state.db,
-  getCurrentChat: () => state.db.characters[0].chats[0],
+  getCurrentChat: () => state.db.characters[state.selection.selId].chats[0],
   normalizeChat: (chat: unknown) => chat,
+  pocketKeiVer: 'test',
 }))
 vi.mock('../stores.svelte', () => ({
   DBState: {
@@ -31,40 +44,22 @@ vi.mock('../stores.svelte', () => ({
   triggerRuntime: { currentTriggerId: null },
 }))
 vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
-vi.mock('../util', () => ({
-  parseKeyValue: (text = '') =>
-    text
-      .split('\n')
-      .filter(Boolean)
-      .map(line => line.split('=')),
-}))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
-vi.mock('../tokenizer', () => ({}))
-vi.mock('./modules', () => ({ getModuleTriggers: () => [], getModuleLorebooks: () => state.moduleLorebooks }))
-vi.mock('./files/inlays', () => ({}))
-vi.mock('./lorebook.svelte', () => ({}))
-vi.mock('./command', () => ({ processMultiCommand: vi.fn() }))
-vi.mock('./revenant', async () => import('./revenant/types'))
+vi.mock('./modules', () => ({
+  getModules: () => [],
+  getModuleTriggers: () => [],
+  getModuleLorebooks: () => state.moduleLorebooks,
+}))
 vi.mock('./revenant/auxiliary', () => ({
-  findRecoverableAuxiliaryGeneration: async (predicate: (job: any) => boolean) => state.jobs.find(predicate),
+  findRecoverableAuxiliaryGeneration: async (predicate: (job: LuaJob) => boolean) => state.jobs.find(predicate),
   listRecoverableAuxiliaryGenerations: async () => state.jobs,
-  resolveRecoverableAuxiliaryGenerations: async (options: any) =>
+  resolveRecoverableAuxiliaryGenerations: async (
+    options: Parameters<typeof resolveRecoverableAuxiliaryGenerations<RevenantLuaLlmOperation>>[0],
+  ) =>
     state.jobs.filter(job => options.isContext(job.operationContext) && options.matchesContext(job.operationContext)),
   consumeRecoverableAuxiliaryGeneration: state.consume,
 }))
 vi.mock('./revenant/workflow/imageWorkflow', () => ({ generateImageThroughWorkflow: state.image }))
-vi.mock('./revenant/postprocess', async () => import('./revenant/postprocess/luaWrapper'))
-vi.mock('./memory/hypamemory', () => ({
-  HypaProcesser: class {
-    async addText() {}
-    async similaritySearch() {
-      return [
-        ['second', 0.9],
-        ['first', 0.4],
-      ]
-    }
-  },
-}))
 vi.mock('./request/request', () => ({
   requestChatData: state.request,
 }))
@@ -78,6 +73,7 @@ afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(() => {
   state.db = { characters: [], templateDefaultVariables: '', globalChatVariables: {} }
+  state.selection.selId = 0
   state.jobs = []
   state.moduleLorebooks = []
   vi.clearAllMocks()
@@ -138,14 +134,22 @@ it.each(['button', 'manual'])(
   'keeps %s Lua variables, lore and character mutations on the starting chat',
   async mode => {
     const { runLuaInteractionTrigger } = await import('./scriptings')
-    const origin = { id: 'origin', message: [], localLore: [], scriptstate: { $value: 'origin' } }
+    const origin = {
+      id: 'origin',
+      modelBinding: { main: 'primary' },
+      message: [],
+      localLore: [],
+      scriptstate: { $value: 'origin' },
+    }
     const other = { id: 'other', message: [], localLore: [], scriptstate: { $value: 'other' } }
     const callback = mode === 'button' ? 'onButtonClick' : 'run'
     const code = `${callback} = async(function(id)
         alertInput(id, 'wait'):await()
         setChatVar(id, 'value', getChatVar(id, 'value') .. '-changed')
+        setChatVar(id, 'rendered', cbs('{{getvar::value}}'))
         upsertLocalLoreBook(id, 'local', 'content', {})
         setName(id, 'Updated')
+        setChatVar(id, 'context', cbs('{{char}}/{{model}}/{{metadata::modelname}}'))
     end)`
     const character = {
       chaId: 'character',
@@ -157,7 +161,7 @@ it.each(['button', 'manual'])(
     }
     const another = { chaId: 'another', type: 'character', name: 'Another', chats: [other] }
     state.db.characters = [character, another]
-    state.selection.selId = 0
+    state.db.modelPresets = [{ id: 'primary', name: 'Main', profileSnapshot: { modelId: 'first', schema: [] } }]
     let opened!: () => void
     let resume!: (value: string) => void
     const waiting = new Promise<void>(resolve => {
@@ -185,6 +189,8 @@ it.each(['button', 'manual'])(
     expect(result.chat.scriptstate.$value).toBe('origin-changed')
     expect(result.chat.localLore).toMatchObject([{ comment: 'local', content: 'content' }])
     expect(origin.scriptstate.$value).toBe('origin-changed')
+    expect(result.chat.scriptstate.$rendered).toBe('origin-changed')
+    expect(result.chat.scriptstate.$context).toBe('Updated/first/Main')
     expect(other.scriptstate.$value).toBe('other')
     expect(other.localLore).toEqual([])
     expect(character.name).toBe('Updated')
@@ -225,7 +231,10 @@ it('passes the form key and grouped field values to Lua', async () => {
 
 it('keeps form submissions separate and recovers their original input and model result', async () => {
   const { runLuaInteractionTrigger, recoverRevenantLuaJobsForChat } = await import('./scriptings')
-  const chat = { id: 'recover-origin', message: [{ role: 'user', data: 'form', chatId: 'anchor' }] }
+  const chat = makeTestChat({
+    id: 'recover-origin',
+    message: [{ role: 'user', data: 'form', chatId: 'anchor' }],
+  })
   const code = `onFormSubmit = async(function(id, key, encoded)
         local meta = json.decode(encoded)
         local value = json.encode(meta.data.value)
@@ -249,8 +258,8 @@ it('keeps form submissions separate and recovers their original input and model 
   }
   state.db.characters = [character]
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  state.request.mockImplementationOnce(async (...args: any[]) => {
-    const context = args[0].revenantOperationContext
+  state.request.mockImplementationOnce(async options => {
+    const context = options.revenantOperationContext
     state.jobs.push({
       jobId: 'finished-model',
       status: 'generated',
@@ -260,7 +269,7 @@ it('keeps form submissions separate and recovers their original input and model 
     throw new Error('page disconnected')
   })
   try {
-    await runLuaInteractionTrigger('form', character as never, 'settings', chat as never, {
+    await runLuaInteractionTrigger('form', character as never, 'settings', chat, {
       data: { value: 'first' },
     })
     expect(state.jobs).toHaveLength(1)
@@ -270,18 +279,18 @@ it('keeps form submissions separate and recovers their original input and model 
       state.jobs.push({ jobId: 'second-model', status: 'generated', operationContext: context })
       return { type: 'success', result: 'second answer' }
     })
-    await runLuaInteractionTrigger('form', character as never, 'settings', chat as never, {
+    await runLuaInteractionTrigger('form', character as never, 'settings', chat, {
       data: { value: 'second' },
     })
     expect(state.request).toHaveBeenCalledTimes(1)
-    expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:second:second answer')
+    expect(character.chats[0].scriptstate.$submitted).toBe('settings:second:second answer')
     state.request.mockClear()
     state.save.mockClear()
     state.consume.mockClear()
     state.save.mockImplementationOnce(async () => {
       expect(state.consume).not.toHaveBeenCalled()
     })
-    ;(character.chats[0] as any).scriptstate.$reverseFields = 'yes'
+    character.chats[0].scriptstate.$reverseFields = 'yes'
     const local = state.jobs[0]
     expect(local.operationContext.sessionId).toBeTruthy()
     state.jobs.unshift({
@@ -290,9 +299,9 @@ it('keeps form submissions separate and recovers their original input and model 
       projection: { content: 'remote answer' },
       operationContext: { ...local.operationContext, sessionId: 'another-tab' },
     })
-    await expect(recoverRevenantLuaJobsForChat(character as never, character.chats[0] as never)).resolves.toBe(1)
+    await expect(recoverRevenantLuaJobsForChat(character as never, character.chats[0])).resolves.toBe(1)
     expect(state.request).not.toHaveBeenCalled()
-    expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:first:saved answer')
+    expect(character.chats[0].scriptstate.$submitted).toBe('settings:first:saved answer')
     expect(state.save).toHaveBeenCalledTimes(1)
     expect(state.consume).toHaveBeenCalledExactlyOnceWith('finished-model')
   } finally {
@@ -333,28 +342,34 @@ async function editFixture(...codes: string[]) {
   state.db.characters = [char]
   const edit = (mode: string, value = '') => runLuaEditTrigger(char as never, mode, value)
   const render = (value = '') => edit('editdisplay', value)
-  const request = (prompt: unknown[]) => runLuaEditTrigger(char as never, 'editRequest', prompt as OpenAIChat[])
+  const request = (prompt: unknown[], chat?: (typeof chats)[number]) =>
+    runLuaEditTrigger(char as never, 'editRequest', prompt as OpenAIChat[], undefined, chat as never)
   return { chats, edit, render, request }
 }
 
-it('passes request prompts to Lua as tables and keeps empty arrays on the way back', async () => {
+it('edits Lua request tables in the sending chat and preserves empty arrays', async () => {
   const code = `
         listenEdit('editRequest', function(id, prompt, meta)
             assert(type(meta) == 'table' and prompt[1].name == nil)
             table.remove(prompt[2].multimodals, 1)
-            prompt[1].content = prompt[1].content .. '-edited'
+            prompt[1].content = prompt[1].content .. getChatVar(id, 'suffix')
             table.insert(prompt, { role = 'system', content = getChat(id, 0).data })
             return prompt
         end)
     `
   const { chats, request } = await editFixture(code)
-  chats[0].message.push({ role: 'user', data: '첫 메시지' })
+  const target = {
+    id: 'background',
+    message: [{ role: 'user', data: '첫 메시지' }],
+    scriptstate: { $suffix: '-edited' },
+  }
+  chats.push(target)
   const images = [{ type: 'image', base64: 'a' }]
   const prompt = [
     { role: 'user', content: '안녕', name: null, multimodals: images },
     { role: 'user', content: '', multimodals: images },
   ]
-  await expect(request(prompt)).resolves.toEqual([
+  await expect(request(prompt, target)).resolves.toEqual([
     { role: 'user', content: '안녕-edited', multimodals: images },
     { role: 'user', content: '', multimodals: [] },
     { role: 'system', content: '첫 메시지' },

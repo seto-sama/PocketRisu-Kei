@@ -2,10 +2,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { character, Chat } from '../../../storage/database.svelte'
 import { DBState } from '../../../stores.svelte'
-import { discardAllChatGenerationProjections, resolveChatGenerationCanonical } from '../../../storage/chatWorkingCopy'
+import {
+  discardAllChatGenerationProjections,
+  isChatGenerationProjectionActive,
+  resolveChatGenerationCanonical,
+} from '../../../storage/chatWorkingCopy'
 import { listRecoverableGenerations } from '../transport/client'
 import { subscribeRecoverableGeneration } from '../transport/stream'
+import type { RecoverableGenerationJob } from '../types'
+import { finishRevenantWorkflow } from '../workflow/workflow'
 import { recoverRevenantGenerationsForChat } from './chatRecovery.svelte'
+import { FAILED_JOB_RETRY_GRACE_MS } from './chatRecoveryPolicy'
 
 vi.mock('../../memory/hypav3', () => ({}))
 vi.mock('../../scriptings', () => ({}))
@@ -15,6 +22,7 @@ vi.mock('../workflow/imageWorkflow', () => ({}))
 vi.mock('../workflow/workflow', () => ({
   getActiveRevenantWorkflow: async () => null,
   getRevenantWorkflow: async () => ({ status: 'active' }),
+  finishRevenantWorkflow: vi.fn(),
 }))
 vi.mock('../transport/client', () => ({
   listRecoverableGenerations: vi.fn(),
@@ -24,6 +32,7 @@ vi.mock('../transport/stream', () => ({ subscribeRecoverableGeneration: vi.fn() 
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.clearAllMocks()
   discardAllChatGenerationProjections()
 })
 
@@ -73,3 +82,32 @@ it('keeps the live reply through postprocessing and ignores late data after cano
   stream.onContent('Late replay')
   expect(owner.chats[0].message).toEqual([final])
 })
+
+it.each(['failed', 'failed_partial'] as const)(
+  'ends the workflow of a %s job once a retry is unlikely',
+  async status => {
+    vi.useFakeTimers()
+    const job = {
+      jobId: status,
+      workflowId: 'workflow',
+      characterId: 'character',
+      roomId: 'room',
+      chatId: 'reply',
+      status,
+      createdAt: 1,
+      completedAt: Date.now(),
+    } as RecoverableGenerationJob
+    vi.mocked(listRecoverableGenerations).mockResolvedValue([job])
+    const owner = {
+      chaId: job.characterId,
+      chats: [{ id: job.roomId, message: [{ role: 'user', data: 'Hello' }] }],
+    } as character
+    await recoverRevenantGenerationsForChat(owner, owner.chats[0])
+    await vi.advanceTimersByTimeAsync(FAILED_JOB_RETRY_GRACE_MS - 1)
+    expect(finishRevenantWorkflow).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(FAILED_JOB_RETRY_GRACE_MS)
+    expect(finishRevenantWorkflow).toHaveBeenCalledExactlyOnceWith('workflow', 'failed')
+    expect(isChatGenerationProjectionActive('character', 'room')).toBe(false)
+    expect(owner.chats[0].message).toHaveLength(1)
+  },
+)

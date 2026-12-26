@@ -4,12 +4,12 @@ export const helpEn = {
   shakeGestureConfirm: 'Shows a confirmation before running the shake action.',
   trashAutoDeleteSchedule:
     'Applies to both character and Server Drive trash. Items are permanently deleted the specified number of days after being moved to trash. Enter 0 to disable automatic deletion.',
-  usageEntryTokens:
-    'Input is shown as total input (cache read | cache creation), and output as total output (reasoning). When no cache is created, only cache read is shown.',
   translationCacheSearchLimit:
     'Loads translation cache entries 100 at a time, newest first. Search covers the whole cache, matching both original and translated text.',
   translationDialogClearAfterConfirm:
     'Clears the translation input after the translated content has been appended to the message input.',
+  assistantProvider:
+    '- In **ChatGPT mode**, the assistant can see character, persona and preset names. The app masks prompt text and character descriptions. The assistant cannot read chat messages or summaries.\n- In **API mode**, the assistant receives all requested text without masking. Character, module and preset files (charx, risum, risup) can only be attached in this mode.\n\nBoth modes send anything you type, paste or attach without masking. Check for private information before sending.',
   translationDialog:
     'Translates the entered text. After translation, select Confirm to append the result to the chat input.',
   banCharacterset: 'Automatically regenerates the response if it contains any character from a selected character set.',
@@ -22,7 +22,10 @@ export const helpEn = {
   sdProvider: 'provider for image generation.',
   animaArtistTagCompatibility:
     "When enabled, converts Anima/ComfyUI artist tags from `(@name:0.6)` to NovelAI's `0.6::artist:name::` format, and converts them back for ComfyUI.",
-  descBrowserNotification: 'Show a browser notification when a response completes.',
+  descBrowserNotification:
+    'Notify this device when a response finishes, even while the app is closed. Nothing is sent while you are looking at the app on any device.',
+  notificationShowCharacter:
+    'Show the character’s name and profile picture in notifications on this device. They may appear on the lock screen.',
   descMessageSound: 'Play a sound when a response completes.',
   descTranslateSound: 'Play a sound when a translation completes.',
   charDesc: 'Brief description of the character. This affects characters response.',
@@ -49,7 +52,7 @@ export const helpEn = {
     '\n\n- $1\n\n    - inserts the first matching group. works with other number like 2, 3...' +
     '\n\n- $(name)\n\n    - inserts the named group' +
     '\n\nFor flags, you can not only use native supported flags, but also use these flags, which are designed for advanced users:' +
-    '\n\n- `<inject>` - injects the result to the current string.' +
+    '\n\n- `<inject>` or `@@inject` removes the match from the result. Modify Display leaves the stored message intact. Other modes with a target message save the text before removal.' +
     '\n- `<move_top>` - moves the result to the top of the string.' +
     '\n- `<move_bottom>` - moves the result to the bottom of the string.' +
     '\n- `<repeat_back>` - if the match is not found, it carries the result from the previous match.' +
@@ -96,10 +99,11 @@ export const helpEn = {
   disableGlobalLorebookRecursiveScanning:
     "Turns off lorebook recursive scanning. If recursive scanning is enabled in a character's individual settings, that setting takes precedence.",
   inlayImageCompression:
-    'When enabled, new inlay images are compressed using the settings below. When disabled, they are saved as lossless PNG at their original size.',
+    'The server receives the original image and its metadata. It uses the settings below or saves a full-size lossless PNG when compression is off.',
   inlayImageSize:
     '1K, 2K, and 4K limit images to approximately 1, 4, and 16 megapixels. Only larger images are resized with their aspect ratio preserved.',
-  inlayImageFormat: 'Save inlay images as WebP or lossless PNG.',
+  inlayImageFormat:
+    'Both WebP and lossless PNG preserve embedded ComfyUI workflows and API prompts. Sharing the image also shares this information.',
   inlayImageLossy: 'Use lossy WebP compression. Disable this to save lossless WebP.',
   inlayImageQuality: 'Quality for lossy WebP. Higher values produce larger files.',
   inlayCompressAllDesc: 'Re-saves every inlay image using the current compression settings.',
@@ -130,7 +134,7 @@ export const helpEn = {
   useRegexLorebook:
     'If enabled, it will use regex for lorebook search, instead of string matching. it uses /regex/flags format.',
   onboarding:
-    'Onboarding lets users pick options before a chat starts, like a short form. Each answer is saved to a chat variable, usable with `{{getvar::name}}` or triggers.\n\nUntil the user finishes or skips it, the chat shows a banner that opens the onboarding. It can be reopened from the chat menu.\n\n**Form** mode builds choices and text questions. Multiple-choice answers are saved as a JSON array.\n\n**HTML** mode lets you write your own layout. CBS and additional assets work, and it is sanitized like chat messages with `<style>` support. Add `risu-change-var-name="varname"` and `risu-change-var-value="value"` to any element to set the variable when it is clicked; the clicked element gets the `selected` class. On `<input>`, `<select>` and `<textarea>`, the variable follows the input\'s value. Choices are saved when the user presses Done, so CBS such as `{{getvar::name}}` inside the onboarding shows the value from before it was opened.',
+    'Onboarding lets users pick options before a chat starts, like a short form. Each answer is saved to a chat variable, usable with `{{getvar::name}}` or triggers.\n\nUntil the user finishes or skips it, the chat shows a banner that opens the onboarding. It can be reopened from the chat menu.\n\n**Form** mode builds choices and text questions. Multiple-choice answers are saved as a JSON array.\n\n**HTML** mode lets you write your own layout. CBS and additional assets work, and it is sanitized like chat messages with `<style>` support. Add `risu-change-var-name="varname"` and `risu-change-var-value="value"` to any element to set the variable when it is clicked; the clicked element gets the `selected` class. On `<input>`, `<select>` and `<textarea>`, the variable follows the input\'s value. Form answers are saved on Done. HTML choices update CBS immediately and stay saved after Skip or Close. Full-screen HTML and the floating button also support CBS.',
   customPromptTemplateToggle:
     'Here you can define your own prompt toggles. use `<toggle variable>=<toggle name>` format, seperated by newline. for example, `cot=Toggle COT`. you can use these toggles in prompt by using `{{getglobalvar::toggle_<toggle variable>}}`. like `{{getglobalvar::toggle_cot}}`.',
   defaultVariables:
@@ -194,7 +198,15 @@ export const helpEn = {
     'When no cache point is explicitly configured, automatically adds cache points to up to the 3 most recent user messages.',
   promptInfoInsideChatDesc:
     'When enabled, this stores prompt preset information in the chat metadata. The stored data includes the preset name, active toggles, and the prompt text. This may slightly increase processing time and storage usage.',
-  settingsCloseButtonSize: 'Size of the settings close button.',
+  glassOpacity: 'Background opacity of blurred elements, such as the scroll buttons and image details.',
+  glassBlur: 'Blur strength of blurred elements, such as the scroll buttons and image details.',
+  commandPaletteBackground: 'Image shown behind the contents of the command palette and Keiboard windows.',
+  commandPaletteBackgroundOpacity: 'Opacity of the background image. Lower values make the image fainter.',
+  commandPaletteBackgroundBlur: 'How strongly the background image itself is blurred.',
+  commandPalettePanelOpacity:
+    "Opacity of the window's background color. Lower values let more of the screen behind it show through.",
+  commandPaletteBackdropBlur:
+    'How strongly the screen behind the window is blurred. Has no visible effect at 100% panel opacity.',
   hideAllImagesDesc: 'Hides bot icons, bot image assets, and RisuRealm cover images.',
   preloadChatImagesDesc:
     'Preloads nearby inlays and other chat images to prevent layout shifts while scrolling. Disable it to rely on browser lazy loading.',
@@ -259,10 +271,7 @@ export const helpEn = {
   enableBlockPartialEdit: 'Show per-block edit controls when hovering over a paragraph/block in a message.',
   showInputActionBar: 'Show a bottom toolbar on multiline text fields with copy, reset, and expand-to-editor buttons.',
   enableDragPartialEdit: 'Allow editing only the text selected by dragging inside a message.',
-  botSettingAtStart: 'Open the bot settings page automatically whenever the app starts.',
-  showMenuChatList: "Show the current character's chat list directly in the sidebar menu.",
   goCharacterOnImport: 'After importing a character card, switch to that character automatically.',
-  sideMenuRerollButton: 'Show a regenerate/reroll button in the chat side menu.',
   localActivationInGlobalLorebook:
     'Show an "Always active in this chat" option on character lorebook entries. Enabled entries stay active in the current chat regardless of keyword matches.',
   requestInfoInsideChat:
@@ -288,6 +297,8 @@ export const helpEn = {
     'Allowed difference when matching asset names. Higher values match more loosely, but may pick the wrong asset. The default is usually best.',
   useServerDriveForFileImport:
     "Open Server Drive when loading files. When this setting is off, the device's file browser opens; right-click a button that loads files to open Server Drive.",
+  useLegacyCBS:
+    'Use the original parser instead of RapidCBS. Computation-heavy CBS templates, such as complex status panels, may become slower.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
   pluginStorageWarningThreshold:
@@ -305,8 +316,7 @@ export const helpEn = {
   themePresets:
     'Bundle the current Sound & Display settings (layout, color/font, sizes, sound toggles, etc.) as a preset and switch between them. The active preset auto-syncs with edits you make below; clicking opens the preset list to add, switch, rename, or delete.',
   theme: 'Overall chat layout theme.',
-  waifuWidth: 'Width of the chat area in the Waifulike theme.',
-  standardChatWidth: 'Maximum chat card width in the PocketRisu Standard theme.',
+  standardChatWidth: 'Width of the area that chat messages take up.',
   colorScheme: 'Color palette used across the Risu UI.',
   darkMode:
     'Turn on if your custom palette has a dark background; turn off for a light background. With the default or high-contrast text colors, chat body text is light when on and dark when off. Toast backgrounds and color swatch borders also change, and text on Primary-colored buttons uses White Tone when on and Black Tone when off. Your palette colors and custom text colors stay unchanged.',
@@ -321,7 +331,8 @@ export const helpEn = {
     'Height step for editing text boxes (character, lorebook, prompt, etc.). Does not affect the chat input.',
   textAreaTextSize: 'Text size step inside those editing text boxes. Does not affect the chat input.',
   sideBarSize: 'Sidebar width step.',
-  assetWidth: 'Maximum width for in-chat asset images.',
+  radiusScale:
+    'Adjusts corner roundness for buttons, inputs and other controls. Use 0 for square corners or 1 for the default.',
   animationDurationMultiplier:
     'Duration multiplier for UI transitions and animations. 0 makes transitions instant, 1 uses the default durations, and 2 doubles them. Loading indicators and character particles are unaffected.',
   hideRecentChats: 'Hide the recent-chats list shown in the sidebar while no character is selected.',
@@ -331,15 +342,13 @@ export const helpEn = {
   showRequestStatus:
     'Show a floating toast during model-preset and image-generation requests with the live phase (connecting / thinking / responding / stalled), thinking and response token counts, and tokens-per-second. Memory-only; turning it off stops the display entirely.',
   customBackground: 'A custom chat background used by the Waifulike and Mobile Chat themes.',
-  textScreenColor: 'Set the message text-area background color used by the Waifulike and Mobile Chat themes.',
+  textScreenColor: 'Background color laid over the custom background image.',
   textBorder:
     'Draw the text outline behind the glyph fill so it stays outside the letters and remains readable over background images.',
   showSavingIcon:
     'Show a small saving indicator while data is being saved. Helpful on pages where frequent saves happen.',
-  useAdditionalAssetsPreview:
-    "Show previews when displaying a character's additional-assets list (images/videos/audio).",
   unformatQuotes:
-    'Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in the color palette.',
+    'Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in {{setting}}.',
   blockquoteStyling: 'Render content enclosed in quotation marks with a styled design.',
   cornerBracketStyling:
     'Render content enclosed in corner brackets and other Japanese-style punctuation with a styled design.',
@@ -349,8 +358,6 @@ export const helpEn = {
   customQuotesDoubleTrailing: 'Character to use at the end of double quotes. Examples: ", ”, `」`, »',
   customQuotesSingleLeading: "Character to use at the start of single quotes. Examples: ', ‘, 『",
   customQuotesSingleTrailing: "Character to use at the end of single quotes. Examples: ', ’, 』",
-  notification:
-    'Enable browser notifications for new messages. Your browser may ask for permission the first time; if permission is denied, the option is turned back off.',
   UiLanguage: 'Display the UI in the selected language.',
   translatorLanguage:
     'Language to translate character responses into. This is the output language, not your source language. Choose `Disabled` to turn translation off.',
@@ -577,7 +584,9 @@ export const helpEn = {
     'You can restore or permanently delete characters in the trash. Right-click the trash icon to set the permanent deletion schedule.',
   popularityLevelDesc: 'Popularity increases with downloads, etc. to estimate, 3.7 popularity is about 1 downloads.',
   onboardingHTMLHint:
-    'Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class.',
+    'Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class. Selections are saved immediately, even if skipped. Use risu-change-var-mode="toggle" for multiple choices and risu-onboarding-action="done", "skip" or "close" for actions.',
   privacyGuardMode:
     'Privacy mode. Hides folders marked to hide, their inlay images and the Server Drive private folder, and asks for the password on every visit.',
+  messageMenuNarrow: 'These items move into the hamburger menu only on narrow screens.',
+  messageMenuAlways: 'These items are always in the hamburger menu.',
 }

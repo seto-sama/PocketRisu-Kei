@@ -1,40 +1,33 @@
 import type { OpenAIChat } from './index.svelte'
-import type { PromptSource } from './promptSources'
+import type { PromptSegment, PromptSource } from './promptSources'
 import { hasMessagePayload } from './request/shared'
 
-export function createPromptAssembler(options: { mergeAdjacentSystem: boolean; trackSources: boolean }) {
+export function createPromptAssembler(options: { mergeAdjacentSystem: boolean }) {
   const messages: OpenAIChat[] = []
-  // Kept off the message objects so preview-only metadata never reaches a provider request body.
-  const sources = options.trackSources ? new WeakMap<OpenAIChat, PromptSource[]>() : undefined
-
-  function addSource(chat: OpenAIChat, source: PromptSource | undefined) {
-    if (!sources || !source) return
-    const list = sources.get(chat)
-    if (!list) sources.set(chat, [source])
-    else if (!list.some(s => s.name === source.name && s.kind === source.kind)) list.push(source)
-  }
+  // Kept off the messages so it never reaches a provider.
+  const segments = new WeakMap<OpenAIChat, PromptSegment[]>()
   return {
     messages,
-    sources,
-    push(chats: OpenAIChat[], source?: PromptSource) {
-      for (const chat of chats) {
+    segments,
+    push(chats: OpenAIChat[], source: PromptSource) {
+      // Overlapping cards can push the same message.
+      for (const { part = source.part, ...entry } of chats) {
         // Empty turns would shift cache depth and prevent adjacent system-message merging.
-        if (!hasMessagePayload(chat)) continue
+        if (!hasMessagePayload(entry)) continue
+        const segment = { source, part, content: entry.content }
         const last = messages.at(-1)
         if (
           options.mergeAdjacentSystem &&
-          chat.role === 'system' &&
+          entry.role === 'system' &&
           last?.role === 'system' &&
-          last.memo === chat.memo &&
-          last.name === chat.name
+          last.memo === entry.memo &&
+          last.name === entry.name
         ) {
-          last.content += '\n\n' + chat.content
-          addSource(last, source)
+          last.content += '\n\n' + entry.content
+          segments.get(last)?.push(segment)
         } else {
-          // Overlapping cards need independent content, source metadata and cache points.
-          const entry = { ...chat }
           messages.push(entry)
-          addSource(entry, source)
+          segments.set(entry, [segment])
         }
       }
     },

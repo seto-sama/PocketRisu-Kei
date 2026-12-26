@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { helpEn } from '../src/lang/help.en.ts'
+import { helpKo } from '../src/lang/help.ko.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 
-const HELP_EN = 'src/lang/help.en.ts'
-const HELP_KO = 'src/lang/help.ko.ts'
 const SCAN_DIRS = ['src']
 const SCAN_EXTS = ['.ts', '.svelte']
 const LANG_DIR = join('src', 'lang')
@@ -13,18 +13,6 @@ const LANG_DIR = join('src', 'lang')
 const args = process.argv.slice(2)
 const strict = args.includes('--strict')
 const asJson = args.includes('--json')
-
-// Top-level help entries use eight-space indentation; deeper lines may be string content.
-function extractKeys(source) {
-  const keys = new Set()
-  const re = /^ {8}(?:"([^"]+)"|([A-Za-z_$][A-Za-z0-9_$]*))\s*:/
-  for (const line of source.split('\n')) {
-    const m = re.exec(line)
-    if (!m) continue
-    keys.add(m[1] ?? m[2])
-  }
-  return keys
-}
 
 const REFERENCE_PATTERNS = [
   /<Help[^>]*\bkey\s*=\s*['"]([^'"]+)['"]/g,
@@ -78,11 +66,8 @@ async function collectReferences() {
 }
 
 async function main() {
-  const helpEnSrc = await readFile(join(ROOT, HELP_EN), 'utf8')
-  const helpKoSrc = await readFile(join(ROOT, HELP_KO), 'utf8')
-
-  const enKeys = extractKeys(helpEnSrc)
-  const koKeys = extractKeys(helpKoSrc)
+  const enKeys = new Set(Object.keys(helpEn))
+  const koKeys = new Set(Object.keys(helpKo))
   const { refs, literals } = await collectReferences()
 
   const missing = []

@@ -129,11 +129,11 @@ export function registerClockCommands({ registerFunction, dateTimeFormat }: CBSR
         const now = new Date()
         return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
       }
-      return dateTimeFormat(args[0], Number(args[1]) / 1000 || 0)
+      return dateTimeFormat(args[0], Number(args[1]) || 0)
     },
     alias: ['datetimeformat'],
     description:
-      'Formats date/time using custom format string. No arguments returns YYYY-M-D. First argument is format string, optional second argument is unix timestamp.\n\nUsage:: {{date::YYYY-MM-DD}} or {{date::HH:mm:ss::1640995200000}}',
+      'Formats date/time using custom format string. No arguments returns YYYY-M-D. First argument is format string, optional second argument is a timestamp in milliseconds.\n\nUsage:: {{date::YYYY-MM-DD}} or {{date::HH:mm:ss::1640995200000}}',
   })
   registerFunction({
     name: 'time',
@@ -143,9 +143,9 @@ export function registerClockCommands({ registerFunction, dateTimeFormat }: CBSR
         const now = new Date()
         return `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`
       }
-      return dateTimeFormat(args[0], Number(args[1]) / 1000 || 0)
+      return dateTimeFormat(args[0], Number(args[1]) || 0)
     },
     description:
-      'Formats date/time using custom format string. No arguments returns h:m:s. First argument is format string, optional second argument is unix timestamp.\n\nUsage:: {{time}} or {{time::HH:mm:ss::1640995200000}}',
+      'Formats date/time using custom format string. No arguments returns h:m:s. First argument is format string, optional second argument is a timestamp in milliseconds.\n\nUsage:: {{time}} or {{time::HH:mm:ss::1640995200000}}',
   })
 }

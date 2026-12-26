@@ -61,12 +61,12 @@ export class ModelPresetAdapterError extends Error {
   }
 }
 
-export function defaultRetryable(kind: AdapterErrorKind): boolean {
+function defaultRetryable(kind: AdapterErrorKind): boolean {
   return kind === 'network' || kind === 'timeout' || kind === 'rate-limit' || kind === 'server' || kind === 'parse'
 }
 
 // Rate limits retry in place but never trigger fallback.
-export function defaultFallbackEligible(kind: AdapterErrorKind): boolean {
+function defaultFallbackEligible(kind: AdapterErrorKind): boolean {
   return kind !== 'rate-limit' && defaultRetryable(kind)
 }
 

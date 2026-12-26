@@ -12,22 +12,19 @@
   import { notifyError } from 'src/ts/alert.svelte'
   import { requestMotionPermission } from 'src/ts/gui/shakeGesture'
   import { isApplePlatform } from 'src/ts/platform'
+  import { hotkeyKeyLabel, hotkeyMetaLabel } from 'src/ts/defaulthotkeys'
 
   // Lucide has no Windows logo, so the four-pane grid stands in for the Win key.
-  const metaKey = isApplePlatform ? { icon: CommandIcon, label: 'Command' } : { icon: Grid2x2Icon, label: 'Win' }
+  const MetaIcon = isApplePlatform ? CommandIcon : Grid2x2Icon
 
   async function allowMotion() {
     if (!(await requestMotionPermission())) notifyError(language.motionPermissionDenied)
-  }
-
-  function formatHotkeyKey(key: string) {
-    return key === ' ' ? 'SPACE' : (key?.toLocaleUpperCase() ?? '')
   }
 </script>
 
 <SettingPage title={language.hotkey}>
   <SettingTabs tabs={settingTabs(settingsPages.hotkey)} bind:selected={settingsMenu.hotkey} />
-  <SettingSections tab={settingsPages.hotkey.tabs[settingsMenu.hotkey]} compact>
+  <SettingSections tab={settingsPages.hotkey.tabs[settingsMenu.hotkey]} compact={settingsMenu.hotkey !== 2}>
     {#snippet control(id)}
       {@const hotkey = DBState.db.hotkeys.find(({ action }) => id === `hotkey.${action}`)}
       {#if id === 'gesture.motionPermission'}
@@ -43,11 +40,11 @@
             <Button
               variant={hotkey.meta ? 'default' : 'outline'}
               size="icon-sm"
-              title={metaKey.label}
+              title={hotkeyMetaLabel}
               aria-pressed={hotkey.meta ?? false}
               onclick={() => (hotkey.meta = !hotkey.meta)}
             >
-              <metaKey.icon />
+              <MetaIcon />
             </Button>
             <Button
               variant={hotkey.ctrl ? 'default' : 'outline'}
@@ -74,7 +71,7 @@
               Alt
             </Button>
             <Input
-              value={formatHotkeyKey(hotkey.key)}
+              value={hotkeyKeyLabel(hotkey.key)}
               readonly
               aria-label={`${label} ${language.hotkey}`}
               className="h-8 min-h-8 w-24 text-center text-sm"

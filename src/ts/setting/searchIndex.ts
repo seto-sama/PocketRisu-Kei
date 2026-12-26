@@ -5,13 +5,13 @@ import { settingsMenu } from '../stores.svelte'
 import { settingsPages, type SettingsPage } from './settingsMap'
 import type { Database } from '../storage/database.svelte'
 import type { SettingMeta } from './types'
+import { hangulPattern } from '../util/hangulSearch'
 import { checkCondition, getLabel } from './utils'
 
 export interface SettingSearchResult {
   key: string
   label: string
   location: string
-  help?: string
   page: SettingsPage
   subTab?: number
   itemId?: string
@@ -28,28 +28,27 @@ const mappedItems = pages.flatMap(page =>
   ),
 )
 
-function rankMatch(query: string, labels: string[], keywords: string[] = [], helps: string[] = []): number {
-  return [labels, keywords, helps].findIndex(texts => texts.some(text => text.toLowerCase().includes(query)))
-}
-
 export function searchSettings(rawQuery: string, db: Database): SettingSearchResult[] {
   const query = rawQuery.trim().toLowerCase()
   if (!query) return []
+  const pattern = hangulPattern(query)
+  const rankMatch = (labels: string[], keywords: string[] = [], helps: string[] = []) => {
+    // Initial consonants would match almost any help text.
+    if (pattern && labels.some(label => pattern.test(label))) return 0
+    return [labels, keywords, helps].findIndex(texts => texts.some(text => text.toLowerCase().includes(query)))
+  }
   const results: SettingSearchResult[] = []
   const add = (result: Omit<SettingSearchResult, 'rank'>, rank: number) => {
     if (rank >= 0) results.push({ ...result, rank })
   }
   for (const page of pages) {
     const label = page.label()
-    add(
-      { key: `${page.route}`, label, location: '', page, subTab: page.tabs && 0 },
-      rankMatch(query, [label], page.keywords),
-    )
+    add({ key: `${page.route}`, label, location: '', page, subTab: page.tabs && 0 }, rankMatch([label], page.keywords))
     page.tabs?.forEach((tab, subTab) => {
       if (!tab.keywords) return
       add(
         { key: `${page.route}:${subTab}`, label: tab.label(), location: label, page, subTab },
-        rankMatch(query, [tab.label()], tab.keywords),
+        rankMatch([tab.label()], tab.keywords),
       )
     })
   }
@@ -60,9 +59,8 @@ export function searchSettings(rawQuery: string, db: Database): SettingSearchRes
     const location = [page.label(), tab.label(), section.title?.()].filter(Boolean).join(' · ')
     const help = item.helpKey && language.help[item.helpKey]
     add(
-      { key: itemId, label, location, help, page, subTab, itemId },
+      { key: itemId, label, location, page, subTab, itemId },
       rankMatch(
-        query,
         [label, getLabel(item, languageEnglish)],
         item.keywords,
         help ? [help, languageEnglish.help[item.helpKey!]] : [],

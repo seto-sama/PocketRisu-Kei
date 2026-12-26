@@ -5,10 +5,10 @@
   import { tick, untrack } from 'svelte'
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { getChatBackground } from './chatBackground'
-  import Portal from '../UI/components/overlay/Portal.svelte'
   const styles = getChatBackground()
   const currentChar = $derived(DBState.db?.characters?.[selIdState.selId])
-  let background = $state.raw<ReturnType<typeof splitBackgroundAudio> | null>(null)
+  let content = $state.raw<string | null>(null)
+  let audioPlayers = $state.raw<string[]>([])
   let previousRoom: string | undefined
   $effect(() => {
     const html = currentChar?.backgroundHTML
@@ -16,11 +16,14 @@
     const room = `${currentChar?.chaId}|${currentChar?.chats?.[getChatPage(currentChar)]?.id}`
     // Hydration also bumps chatRoom. Only a room switch should drop existing styles.
     if (previousRoom !== room) {
+      // Music shared by a character's chats keeps playing across them.
+      if (!previousRoom?.startsWith(`${currentChar?.chaId}|`)) audioPlayers = []
       previousRoom = room
-      background = null
+      content = null
     }
     if (!currentChar || !(html || modules)) {
-      background = null
+      content = null
+      audioPlayers = []
       return
     }
     void renderRevision.chatRoom
@@ -28,7 +31,7 @@
     const source = risuChatParser((html || '') + '\n' + (modules || ''), { chara: currentChar })
     let active = true
     let release: (() => void) | undefined
-    if (styles && !untrack(() => background)) {
+    if (styles && untrack(() => content) === null) {
       styles.pending = new Promise<void>(resolve => {
         release = () => {
           styles.pending = undefined
@@ -39,7 +42,7 @@
     void ParseMarkdown(source, currentChar, 'back')
       .then(async md => {
         if (!active) return
-        background = splitBackgroundAudio(md)
+        ;({ content, audioPlayers } = splitBackgroundAudio(md))
         await tick()
       })
       .catch(error => {
@@ -60,23 +63,20 @@
       audioPlayers.push(player)
       return ''
     })
-    return { content, audioPlayers }
+    return { content, audioPlayers: [...new Set(audioPlayers)] }
   }
 </script>
 
-{#if background}
+{#if content}
   <div class="absolute top-0 left-0 w-full h-full">
-    {@html background.content}
+    {@html content}
   </div>
-  {#if background.audioPlayers.length > 0}
-    <Portal>
-      <div
-        class="risu-layer-chrome pointer-events-auto fixed left-1/2 top-4 flex w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2"
-      >
-        {#each background.audioPlayers as player}
-          {@html player}
-        {/each}
-      </div>
-    </Portal>
-  {/if}
+{/if}
+{#if audioPlayers.length > 0}
+  <!-- The side insets leave room for SidebarArrow, which is a slim handle below lg. -->
+  <div class="risu-layer-composer absolute inset-x-8 top-3 mx-auto flex max-w-sm flex-col gap-2 lg:inset-x-14">
+    {#each audioPlayers as player (player)}
+      {@html player}
+    {/each}
+  </div>
 {/if}

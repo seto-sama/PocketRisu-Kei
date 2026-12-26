@@ -1,6 +1,12 @@
 <script module lang="ts">
   export const helpTooltipClass =
     '[&_p]:m-0 [&_p+p]:mt-2 [&_ul]:my-2 [&_ul]:pl-4 [&_ul]:list-disc [&_ol]:my-2 [&_ol]:pl-4 [&_ol]:list-decimal [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_code]:break-words'
+  export const settingLinkClass = 'text-primary underline decoration-dotted underline-offset-2 cursor-pointer'
+
+  export interface SettingLink {
+    label: string
+    open: () => void
+  }
 </script>
 
 <script lang="ts">
@@ -14,14 +20,13 @@
     unrecommended?: boolean
     key: keyof typeof language.help
     name?: string
-    /** Replaces `{{setting}}` in the help text with a link to that setting. */
-    settingLink?: { label: string; open: () => void }
+    settingLink?: SettingLink
   }
   let { unrecommended = false, key, name = '', settingLink }: Props = $props()
   const helpHtml = $derived.by(() => {
     const html = parseMarkdownSafe(language.help[key])
     if (!settingLink) return html
-    const link = `<button type="button" class="text-primary underline decoration-dotted underline-offset-2 cursor-pointer">${escapeHtml(settingLink.label)}</button>`
+    const link = `<button type="button" class="${settingLinkClass}">${escapeHtml(settingLink.label)}</button>`
     return html.replace('{{setting}}', () => link)
   })
 

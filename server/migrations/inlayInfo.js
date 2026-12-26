@@ -33,7 +33,7 @@ export function migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService 
         const type = getMimeFromExt(ext).split('/')[0]
         current = { ext, type: isInlayMediaType(type) ? type : 'image' }
       }
-      const info = normalizeInlayInfo(id, { ...current, meta: normalizeInlayMeta(current.meta) ?? meta })
+      const info = normalizeInlayInfo(id, current, meta)
       const staging = path.join(path.dirname(destination), '.staging')
       fs.mkdirSync(staging, { recursive: true })
       const temporary = path.join(staging, randomUUID())

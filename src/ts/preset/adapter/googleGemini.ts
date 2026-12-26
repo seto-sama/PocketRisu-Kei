@@ -19,7 +19,7 @@ import type {
   AdapterToolDef,
   AdapterUsage,
 } from './types.ts'
-import { collectSystemAndChat, resolveWireModelId } from './wireInvariants.ts'
+import { collectSystemAndChat, parseToolArgs, resolveWireModelId } from './wireInvariants.ts'
 import { restoreGeminiParts } from './thoughtSignatures.ts'
 import {
   hasCustomFlag,
@@ -88,7 +88,6 @@ export async function* streamGoogleChatRequest(
   const response = await sendGeminiRequest(prepared, options, cacheTurn, true)
   if (!response.body) throw new ModelPresetAdapterError('parse', 'Gemini stream response has no body')
 
-  // Finish caching only after the stream completes, using its final usage.
   let lastUsage: AdapterUsage | undefined
   for await (const delta of readDecodedChatStream(response.body)) {
     if (delta.usage) lastUsage = delta.usage
@@ -147,19 +146,11 @@ export async function* decodeGeminiStream(
   }
 }
 
-export function previewGoogleChatRequest(
+export async function prepareGeminiBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareGeminiBody(preset, options, credential, false)
-}
-
-async function prepareGeminiBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<GeminiPreparedRequest> {
   const prepared = await prepareAdapterRequest({
     preset,
@@ -276,7 +267,7 @@ function toGeminiContents(chat: AdapterChatMessage[]): { contents: GeminiContent
     if (message.role === 'assistant') {
       const parts = Array.isArray(message.providerEcho)
         ? (message.providerEcho as GeminiPart[])
-        : (restoreGeminiParts(message, parseToolArgs) ?? toModelParts(message))
+        : (restoreGeminiParts(message) ?? toModelParts(message))
       out.push({ role: 'model', parts })
     } else {
       out.push({ role: 'user', parts: toUserParts(message) })
@@ -325,16 +316,7 @@ function toModelParts(message: AdapterChatMessage): GeminiPart[] {
   return parts
 }
 
-function parseToolArgs(args: string): unknown {
-  if (!args) return {}
-  try {
-    return JSON.parse(args)
-  } catch {
-    return {}
-  }
-}
-
-export function parseGeminiResponse(raw: unknown): AdapterChatResponse {
+function parseGeminiResponse(raw: unknown): AdapterChatResponse {
   if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', 'Gemini response is not an object')
   const candidates = raw['candidates']
   if (!Array.isArray(candidates) || candidates.length === 0) {
@@ -408,7 +390,7 @@ function parseGeminiParts(content: unknown): {
   return { text: text.join(''), toolCalls, reasoning, media }
 }
 
-export function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | null {
+function parseGeminiStreamDelta(raw: unknown): AdapterChatStreamDelta | null {
   if (!isRecord(raw)) return null
   throwIfPromptBlocked(raw['promptFeedback'])
   const candidates = raw['candidates']

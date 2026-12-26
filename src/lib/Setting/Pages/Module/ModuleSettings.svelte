@@ -11,7 +11,7 @@
   import ModuleMenu from 'src/lib/Setting/Pages/Module/ModuleMenu.svelte'
   import { exportModuleLegacy, type RisuModule } from 'src/ts/process/modules'
   import { exportModule, importModule } from 'src/ts/characterCards'
-  import { setGlobalModuleEnabled } from 'src/ts/process/moduleSelection'
+  import { setGlobalModuleEnabled, setModuleModelBinding } from 'src/ts/process/moduleSelection'
   import { deleteModuleWithUndo } from 'src/ts/settingsUndo'
   import {
     BotIcon,
@@ -41,7 +41,6 @@
   import SelectOption from '../../../UI/components/SelectOption.svelte'
   import ModuleChatMenu from 'src/lib/Setting/Pages/Module/ModuleChatMenu.svelte'
   import AvatarFallback from 'src/lib/UI/AvatarFallback.svelte'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { isEventFromInteractiveChild } from 'src/lib/utils'
   import {
     appendPresetItem,
@@ -62,13 +61,10 @@
   let personaModuleSelection: string[] = $state([])
   let personaFolder = $state('all')
   let personaSearch = $state('')
-  let visiblePersonaIndexes = $state<number[]>([])
-  let emptyPersonaMessage = $state('')
   let mcpImportOpen = $state(false)
   let mcpImportSource = $state<string>(builtInMCPs[0].id)
   let customMCPAddress = $state('')
   let mcpImporting = $state(false)
-  const personaTags = $derived(DBState.db.personaTags ?? [])
   const selectedMCPAddress = $derived(mcpImportSource === 'custom' ? customMCPAddress.trim() : mcpImportSource)
   const selectedMCPAlreadyImported = $derived(
     !!selectedMCPAddress && DBState.db.modules.some(rmodule => rmodule.mcp?.url === selectedMCPAddress),
@@ -132,13 +128,6 @@
     if (DBState.db.enabledModules.includes(rmodule.id)) return 'cursor-pointer text-primary'
     if (isModuleIntegrated(rmodule)) return 'text-highlight risu-interactive-accent cursor-pointer'
     return 'text-subtext risu-interactive-accent cursor-pointer'
-  }
-
-  function setModuleModelBinding(moduleId: string, presetId: string) {
-    const bindings = { ...(DBState.db.moduleModelBindings ?? {}) }
-    if (presetId) bindings[moduleId] = presetId
-    else delete bindings[moduleId]
-    DBState.db.moduleModelBindings = bindings
   }
 
   function openPersonaModuleModal(rmodule: RisuModule, e: MouseEvent) {
@@ -369,7 +358,7 @@
                   blankable
                   blankLabel={language.bindingNone}
                   value={DBState.db.moduleModelBindings[rmodule.id] ?? ''}
-                  onChange={presetId => setModuleModelBinding(rmodule.id, presetId)}
+                  onChange={presetId => setModuleModelBinding(DBState.db, rmodule.id, presetId)}
                 />
               {:else}
                 <IconButtonGroup>
@@ -411,33 +400,14 @@
       <PresetPickerLayout
         title={language.personaModuleBinding}
         titleHelpKey="personaModuleBinding"
-        folders={personaTags}
-        itemFolderIds={DBState.db.personas.map(persona => persona.tagIds)}
-        organizationKind="tag"
-        organizationUndoKeys={['personas', 'personaTags']}
-        itemNames={DBState.db.personas.map(persona => persona.name ?? '')}
+        collection="personas"
         itemSearchTexts={DBState.db.personas.map(persona => `${persona.name ?? ''}\n${persona.note ?? ''}`)}
         searchPlaceholder={language.personaSearch}
         itemDragDataKey="personaModuleIndex"
         bind:selectedFolder={personaFolder}
         bind:searchQuery={personaSearch}
-        bind:visibleItemIndexes={visiblePersonaIndexes}
-        bind:emptyMessage={emptyPersonaMessage}
         onRequestClose={closePersonaModuleModal}
         onSelectItem={togglePersonaModuleSelection}
-        onFoldersChange={next => {
-          DBState.db.personaTags = next
-          void requestImmediateSave()
-        }}
-        onAssignItem={(index, tagId) => {
-          if (!DBState.db.personas[index]) return
-          DBState.db.personas = toggleItemTag(DBState.db.personas, index, tagId)
-          void requestImmediateSave()
-        }}
-        onDeleteFolder={tagId => {
-          DBState.db.personas = removeTagFromItems(DBState.db.personas, tagId)
-          void requestImmediateSave()
-        }}
         configure={openPersonaSettings}
       >
         {#snippet itemContent(index)}

@@ -1,5 +1,4 @@
 const RESERVED_KEYS = ['_coldpluginIndex', '_coldplugin']
-const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key)
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value)
 
 function resolveUpstreamPluginStorage(storage, readCold) {
@@ -7,7 +6,7 @@ function resolveUpstreamPluginStorage(storage, readCold) {
   const failures = []
   const entries = new Map()
   const fail = (key, error) => failures.push({ key, reason: String(error?.message || error) })
-  if (hasOwn(storage, '_coldpluginIndex')) {
+  if (Object.hasOwn(storage, '_coldpluginIndex')) {
     const pointer = storage._coldpluginIndex
     try {
       if (typeof pointer !== 'string' || !pointer) throw new Error('Invalid plugin storage index pointer')
@@ -31,7 +30,7 @@ function resolveUpstreamPluginStorage(storage, readCold) {
       fail('_coldpluginIndex', error)
     }
   }
-  if (hasOwn(storage, '_coldplugin')) {
+  if (Object.hasOwn(storage, '_coldplugin')) {
     if (!isObject(storage._coldplugin)) {
       fail('_coldplugin', 'Invalid legacy plugin storage map')
     } else {
@@ -41,10 +40,10 @@ function resolveUpstreamPluginStorage(storage, readCold) {
     }
   }
   for (const [key, entry] of entries) {
-    if (RESERVED_KEYS.includes(key) || hasOwn(storage, key)) continue
+    if (RESERVED_KEYS.includes(key) || Object.hasOwn(storage, key)) continue
     try {
       let value
-      if (hasOwn(entry, 'coldId')) {
+      if (Object.hasOwn(entry, 'coldId')) {
         if (typeof entry.coldId !== 'string' || !entry.coldId) throw new Error('Invalid plugin storage cold id')
         value = readCold(entry.coldId)
         if (value === undefined) throw new Error('Plugin storage item not found')

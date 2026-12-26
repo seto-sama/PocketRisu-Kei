@@ -113,7 +113,7 @@ export async function overwriteModelBindings(
     const binding = current ?? emptyModelBinding()
     return scope === 'main'
       ? { ...binding, main: source.main ?? '' }
-      : { ...binding, sub: source.sub ?? '', separateAux: source.separateAux, aux: { ...source.aux } }
+      : { ...binding, sub: source.sub ?? '', separateAux: true, aux: { ...source.aux } }
   }
   for await (const batch of projectedBatches(targets, 'modelBinding')) {
     const { results } = await limiter.executeBatch(

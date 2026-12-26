@@ -45,3 +45,9 @@ test('unicodedecode, u', () => {
     }),
   )
 })
+
+test('date does not read tokens inside inserted names', () => {
+  const april = new Date(2026, 3, 15, 15, 4, 5).getTime()
+  expect(quickParse('date', 'MMMM MMM A', april)).toBe('April Apr PM')
+  expect(quickParse('date', 'YYYY-MM-DD dddd hh:mm:ss', april)).toBe('2026-04-15 Wednesday 03:04:05')
+})

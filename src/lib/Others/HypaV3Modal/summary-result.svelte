@@ -3,6 +3,7 @@
   import { LanguagesIcon, RefreshCwIcon, CheckIcon, XIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import type { SummaryResultState } from './types'
+  import { toggleResultTranslation } from './utils'
   import IconButton from '../../UI/components/IconButton.svelte'
   import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'
   import Textarea from '../../UI/components/Textarea.svelte'
@@ -12,7 +13,6 @@
     title?: string
     processingTitle?: string
     fillHeight?: boolean
-    onToggleTranslation: (regenerate: boolean) => void
     onReroll: () => void
     onApply: () => void
     onCancel: () => void
@@ -22,7 +22,6 @@
     title = language.hypaV3Modal.reSummarizeResult,
     processingTitle = language.hypaV3Modal.reSummarizing,
     fillHeight = false,
-    onToggleTranslation,
     onReroll,
     onApply,
     onCancel,
@@ -38,10 +37,10 @@
           <IconButton
             disabled={summaryResultState.isProcessing || !summaryResultState.result}
             title={language.hypaV3Modal.translate}
-            onclick={() => onToggleTranslation(false)}
+            onclick={() => toggleResultTranslation(summaryResultState, false)}
             {@attach contextAction(event => {
               event.preventDefault()
-              onToggleTranslation(true)
+              toggleResultTranslation(summaryResultState, true)
             })}
             icon={LanguagesIcon}
           />

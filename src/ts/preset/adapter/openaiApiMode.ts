@@ -14,7 +14,7 @@ export function supportsOpenAiPromptCacheControls(modelId: string): boolean {
   return major > 5 || (major === 5 && minor >= 6)
 }
 
-export function resolveOpenAiApiMode(preset: ModelPreset): OpenAiApiMode | undefined {
+function resolveOpenAiApiMode(preset: ModelPreset): OpenAiApiMode | undefined {
   const field = preset.profileSnapshot.schema.find(candidate => candidate.key === OPENAI_API_MODE_KEY)
   if (!field) return undefined
   const selected = preset.userValues[OPENAI_API_MODE_KEY] ?? field.default

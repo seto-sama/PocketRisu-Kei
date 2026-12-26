@@ -27,26 +27,30 @@ export const dateTimeFormat = (main: string, time = 0) => {
   if (!main) return ''
   if (main.startsWith(':')) main = main.substring(1)
   if (main.length > 300) return ''
-  return main
-    .replace(/YYYY/g, date.getFullYear().toString())
-    .replace(/YY/g, date.getFullYear().toString().substring(2))
-    .replace(/MMMM/g, Intl.DateTimeFormat('en', { month: 'long' }).format(date))
-    .replace(/MMM/g, Intl.DateTimeFormat('en', { month: 'short' }).format(date))
-    .replace(/MM/g, (date.getMonth() + 1).toString().padStart(2, '0'))
-    .replace(
-      /DDDD/g,
-      Math.floor((date.getTime() - new Date(date.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24)).toString(),
-    )
-    .replace(/DD/g, date.getDate().toString().padStart(2, '0'))
-    .replace(/dddd/g, Intl.DateTimeFormat('en', { weekday: 'long' }).format(date))
-    .replace(/ddd/g, Intl.DateTimeFormat('en', { weekday: 'short' }).format(date))
-    .replace(/HH/g, date.getHours().toString().padStart(2, '0'))
-    .replace(/hh/g, (date.getHours() % 12 || 12).toString().padStart(2, '0'))
-    .replace(/mm/g, date.getMinutes().toString().padStart(2, '0'))
-    .replace(/ss/g, date.getSeconds().toString().padStart(2, '0'))
-    .replace(/X/g, Math.floor(date.getTime() / 1000).toString())
-    .replace(/x/g, date.getTime().toString())
-    .replace(/A/g, date.getHours() >= 12 ? 'PM' : 'AM')
+  // Keeps the tag, like any other failed command.
+  if (Number.isNaN(date.getTime())) throw new RangeError('Invalid date')
+  const intl = (options: Intl.DateTimeFormatOptions) => Intl.DateTimeFormat('en', options).format(date)
+  const pad = (value: number) => value.toString().padStart(2, '0')
+  const tokens: Record<string, () => string | number> = {
+    YYYY: () => date.getFullYear(),
+    YY: () => date.getFullYear().toString().substring(2),
+    MMMM: () => intl({ month: 'long' }),
+    MMM: () => intl({ month: 'short' }),
+    MM: () => pad(date.getMonth() + 1),
+    DDDD: () => Math.floor((date.getTime() - new Date(date.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24)),
+    DD: () => pad(date.getDate()),
+    dddd: () => intl({ weekday: 'long' }),
+    ddd: () => intl({ weekday: 'short' }),
+    HH: () => pad(date.getHours()),
+    hh: () => pad(date.getHours() % 12 || 12),
+    mm: () => pad(date.getMinutes()),
+    ss: () => pad(date.getSeconds()),
+    X: () => Math.floor(date.getTime() / 1000),
+    x: () => date.getTime(),
+    A: () => (date.getHours() >= 12 ? 'PM' : 'AM'),
+  }
+  // One pass, so the A in an inserted "April" is not read as a token.
+  return main.replace(/YYYY|YY|MMMM|MMM|MM|DDDD|DD|dddd|ddd|HH|hh|mm|ss|X|x|A/g, token => tokens[token]().toString())
 }
 
 export function parseArray(p1: string): unknown[] {
@@ -70,7 +74,7 @@ export function parseDict(p1: string): { [key: string]: unknown } {
 export function makeArray(p1: unknown[]): string {
   return JSON.stringify(
     p1.map(f => {
-      if (typeof f === 'string') return f.replace(/::/g, '\\u003A\\u003A')
+      if (typeof f === 'string' && f.includes('::')) return f.replace(/::/g, '\\u003A\\u003A')
       return f
     }),
   )

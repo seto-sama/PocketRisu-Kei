@@ -1,10 +1,16 @@
 import { isRecord } from '../../util/isRecord.ts'
 import type { ModelPreset } from '../types.ts'
-import { hasCustomFlag, hasCustomModelIdToken, hasPresetFlag, isCustomPreset } from './customPreset.ts'
+import {
+  isDeepSeek,
+  isKimiK3,
+  hasCustomFlag,
+  hasCustomModelIdToken,
+  hasPresetFlag,
+  isCustomPreset,
+} from './customPreset.ts'
 import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import { streamPreparedChatRequest, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
-import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
   AdapterChatMessage,
@@ -21,12 +27,8 @@ import type {
   AdapterUsage,
 } from './types.ts'
 import { resolveWireModelId } from './wireInvariants.ts'
-import {
-  applyOpenAiApiModeEndpoint,
-  resolveModelPresetAdapterKind,
-  supportsOpenAiPromptCacheControls,
-} from './openaiApiMode.ts'
-import { applyBedrockAuthentication, resolveBedrockRegion } from './amazonBedrock.ts'
+import { resolveModelPresetAdapterKind } from './openaiApiMode.ts'
+import { authenticateOpenAiRequest, prepareOpenAiRequest, toDataUrl } from './openaiRequest.ts'
 
 interface WireToolCall {
   id: string
@@ -64,7 +66,7 @@ export async function sendChatRequest(
   credential?: AdapterCredential,
 ): Promise<AdapterChatResponse> {
   const prepared = await prepareOpenAiBody(preset, options, credential, false)
-  return sendPreparedChatRequest(prepared, options, openAiChatResponseDecoder(preset, false))
+  return sendPreparedChatRequest(prepared, options, openAiChatResponseDecoder(preset, false, prepared.body))
 }
 
 export async function* streamChatRequest(
@@ -76,16 +78,32 @@ export async function* streamChatRequest(
   yield* streamPreparedChatRequest(
     prepared,
     options,
-    openAiChatResponseDecoder(preset, true),
+    openAiChatResponseDecoder(preset, true, prepared.body),
     'OpenAI-compatible stream response has no body',
   )
 }
 
-export function openAiChatResponseDecoder(preset: ModelPreset, stream: boolean): AdapterResponseDecoder {
+function replayReasoning(preset: ModelPreset, body: Record<string, unknown>): boolean {
+  const thinking = body.thinking
+  return (
+    isKimiK3(preset) ||
+    (isDeepSeek(preset) &&
+      Array.isArray(body.tools) &&
+      body.tools.length > 0 &&
+      !(isRecord(thinking) && thinking.type === 'disabled'))
+  )
+}
+
+export function openAiChatResponseDecoder(
+  preset: ModelPreset,
+  stream: boolean,
+  body?: Record<string, unknown>,
+): AdapterResponseDecoder {
   return {
     adapterKind: 'openai-compatible',
     stream,
     reasoning: resolveReasoningOutputOptions(preset),
+    ...(body && replayReasoning(preset, body) ? { replayReasoning: true } : {}),
     ...(isDirectImageGenerationPreset(preset) ? { imageGeneration: true } : {}),
   }
 }
@@ -128,34 +146,15 @@ export async function* decodeChatCompletionStream(
   }
 }
 
-export function previewChatRequest(
+export async function prepareOpenAiBody(
   preset: ModelPreset,
   options: AdapterChatOptions,
   credential?: AdapterCredential,
-): Promise<AdapterPreparedRequest> {
-  return prepareOpenAiBody(preset, options, credential, false)
-}
-
-async function prepareOpenAiBody(
-  preset: ModelPreset,
-  options: AdapterChatOptions,
-  credential: AdapterCredential | undefined,
-  stream: boolean,
+  stream = false,
 ): Promise<AdapterPreparedRequest> {
   const modelId = resolveWireModelId(preset, { vendorName: 'OpenAI-compatible' })
   const directImageGeneration = isDirectImageGenerationPreset(preset)
-  const supportsPromptCacheBreakpoints = supportsOpenAiPromptCacheControls(modelId)
-  const prepared = await prepareAdapterRequest({
-    preset,
-    credential,
-    tokenCache: options.tokenCache,
-    abortSignal: options.abortSignal,
-    generatedBodyDefaults:
-      supportsPromptCacheBreakpoints && options.promptCacheKey
-        ? { prompt_cache_key: options.promptCacheKey }
-        : undefined,
-  })
-  applyOpenAiApiModeEndpoint(preset, prepared)
+  const { prepared, supportsPromptCacheBreakpoints } = await prepareOpenAiRequest(preset, options, credential, modelId)
   // Apply wire fields after merging preset parameters so they cannot be overridden.
   if (directImageGeneration) {
     prepared.body = {
@@ -164,10 +163,12 @@ async function prepareOpenAiBody(
     }
     return prepared
   }
+  if (options.tools?.length) prepared.body.tools = options.tools.map(toWireToolDef)
   const imageDetail = resolveImageDetail(preset)
   const lastMessageIndex = options.messages.length - 1
   const assistantPrefillMode =
     options.messages[lastMessageIndex]?.role === 'assistant' ? resolveAssistantPrefillMode(preset) : undefined
+  const allReasoning = replayReasoning(preset, prepared.body)
   const includeDeepSeekThinkingInput =
     assistantPrefillMode === 'deepseek' && hasPresetFlag(preset, 'deepSeekThinkingInput')
   applyDirectDeepSeekPrefillEndpoint(prepared, assistantPrefillMode)
@@ -177,7 +178,7 @@ async function prepareOpenAiBody(
       supportsPromptCacheBreakpoints,
       imageDetail,
       index === lastMessageIndex ? assistantPrefillMode : undefined,
-      index === lastMessageIndex && includeDeepSeekThinkingInput,
+      allReasoning || (index === lastMessageIndex && includeDeepSeekThinkingInput),
     ),
   )
   prepared.body.model = modelId
@@ -199,19 +200,7 @@ async function prepareOpenAiBody(
   } else {
     delete prepared.body.response_format
   }
-  if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-  // Tool availability follows the request, including when the toggle is off.
-  if (options.tools?.length) {
-    prepared.body.tools = options.tools.map(toWireToolDef)
-  } else {
-    delete prepared.body.tools
-    delete prepared.body.parallel_tool_calls
-    delete prepared.body.tool_choice
-  }
-  if (preset.profileSnapshot.endpoint.kind === 'amazon-bedrock-mantle') {
-    return applyBedrockAuthentication(prepared, credential, resolveBedrockRegion(preset))
-  }
-  return prepared
+  return authenticateOpenAiRequest(preset, prepared, credential)
 }
 
 function toWireToolDef(tool: AdapterToolDef): Record<string, unknown> {
@@ -230,13 +219,13 @@ function toWireMessage(
   supportsPromptCacheBreakpoints = false,
   imageDetail?: OpenAiImageDetail,
   assistantPrefillMode?: AssistantPrefillMode,
-  includeDeepSeekThinkingInput = false,
+  includeThinkingInput = false,
 ): WireMessage {
   // Re-send captured assistant messages verbatim; tool follow-ups may need provider-specific fields.
   if (message.role === 'assistant' && isRecord(message.providerEcho)) {
     const wire = { ...message.providerEcho } as unknown as WireMessage
     applyAssistantPrefill(wire, assistantPrefillMode)
-    applyDeepSeekThinkingInput(wire, message.reasoning, includeDeepSeekThinkingInput)
+    if (includeThinkingInput) applyThinkingInput(wire, message)
     return wire
   }
   const wire: WireMessage = {
@@ -269,7 +258,7 @@ function toWireMessage(
     if (message.thoughtContext?.extraContent) wire.extra_content = message.thoughtContext.extraContent
     if (message.thoughtContext?.reasoningDetails) wire.reasoning_details = message.thoughtContext.reasoningDetails
     applyAssistantPrefill(wire, assistantPrefillMode)
-    applyDeepSeekThinkingInput(wire, message.reasoning, includeDeepSeekThinkingInput)
+    if (includeThinkingInput) applyThinkingInput(wire, message)
   }
   return wire
 }
@@ -299,13 +288,13 @@ function applyAssistantPrefill(wire: WireMessage, mode: AssistantPrefillMode | u
   else if (mode === 'deepseek') wire.prefix = true
 }
 
-function applyDeepSeekThinkingInput(
-  wire: WireMessage,
-  reasoning: AdapterReasoningPart[] | undefined,
-  enabled: boolean,
-): void {
-  if (!enabled) return
-  const text = reasoning
+function applyThinkingInput(wire: WireMessage, message: AdapterChatMessage): void {
+  if (wire.reasoning_content !== undefined) return
+  if (message.thoughtContext?.reasoningContent !== undefined) {
+    wire.reasoning_content = message.thoughtContext.reasoningContent
+    return
+  }
+  const text = message.reasoning
     ?.map(part => part.text)
     .filter((part): part is string => typeof part === 'string' && part.length > 0)
     .join('\n')
@@ -353,9 +342,6 @@ function resolveImageDetail(preset: ModelPreset): OpenAiImageDetail | undefined 
   return value === 'auto' || value === 'low' || value === 'high' ? value : undefined
 }
 
-function toDataUrl(img: AdapterImagePart): string {
-  return `data:${img.mime ?? 'image/png'};base64,${img.base64}`
-}
 type ReasoningOutputOptions = NonNullable<AdapterResponseDecoder['reasoning']>
 const DEFAULT_REASONING_OUTPUT: ReasoningOutputOptions = {
   includeNative: true,
@@ -411,7 +397,6 @@ function parseChatCompletion(
     text,
     toolCalls,
     reasoning,
-    // Preserve raw assistant fields that a provider may require on tool follow-up.
     providerEcho: isRecord(message) ? message : undefined,
     finishReason,
     usage: parseUsage(raw['usage']),
@@ -463,7 +448,6 @@ function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): Adap
     const delta = first['delta']
     if (isRecord(delta)) {
       if (typeof delta['content'] === 'string') textDelta = delta['content'] as string
-      // Keep provider reasoning separate from the visible answer.
       if (includeReasoningOutput && typeof delta['reasoning'] === 'string') {
         reasoningDelta = delta['reasoning'] as string
       } else if (includeReasoningOutput && typeof delta['reasoning_content'] === 'string') {
@@ -482,10 +466,9 @@ function parseChatStreamDelta(raw: unknown, includeReasoningOutput = true): Adap
 function resolveReasoningOutputOptions(preset: ModelPreset): ReasoningOutputOptions {
   const enabled = hasPresetFlag(preset, 'deepSeekThinkingOutput')
   const isDeepSeekProfile =
-    preset.profileSnapshot.providerBaseId === 'deepseek' ||
+    isDeepSeek(preset) ||
     (!isCustomPreset(preset) &&
-      preset.profileSnapshot.schema.some(field => field.key === 'customFlag_deepSeekThinkingOutput')) ||
-    hasCustomModelIdToken(preset, 'deepseek')
+      preset.profileSnapshot.schema.some(field => field.key === 'customFlag_deepSeekThinkingOutput'))
   return {
     includeNative: !isDeepSeekProfile || enabled,
     thinkTagFallback: enabled,

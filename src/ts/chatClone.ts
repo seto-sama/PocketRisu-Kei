@@ -1,27 +1,21 @@
 import { createEntityId } from 'src/ts/id'
 import type { Chat } from './storage/database.svelte'
 
-export function reissueChatIds(
-  chat: Chat,
-  sourceMessageIds: Iterable<string | undefined> = chat.message.map(message => message.chatId),
-): Chat {
+export function reissueChatIds(chat: Chat, sourceMessageIds?: Iterable<string | undefined>): Chat {
   chat.id = createEntityId()
   return reissueMessageIds(chat, sourceMessageIds)
 }
 
 // sourceMessageIds must include messages past the branch cut to distinguish them from legacy orphans.
-export function reissueMessageIds(chat: Chat, sourceMessageIds: Iterable<string | undefined>): Chat {
+export function reissueMessageIds(chat: Chat, sourceMessageIds?: Iterable<string | undefined>): Chat {
   const idMap = new Map<string, string>()
   for (const message of chat.message) {
     const next = createEntityId()
     if (message.chatId) idMap.set(message.chatId, next)
     message.chatId = next
   }
-  const sourceIds = new Set<string>()
-  for (const id of sourceMessageIds) {
-    if (id) sourceIds.add(id)
-  }
   if (chat.hypaV3Data?.summaries) {
+    const sourceIds = new Set(sourceMessageIds)
     const before = chat.hypaV3Data.summaries.length
     chat.hypaV3Data.summaries = chat.hypaV3Data.summaries.flatMap(summary => {
       const chatMemos: (string | null)[] = []

@@ -15,8 +15,6 @@ const repository = {
 function installRoutes(overrides: Record<string, any> = {}) {
   return captureRoutes(app =>
     installRevenantJobRoutes(app, {
-      checkProxyAuth: async () => true,
-      requireSyncClientId: () => true,
       generationRuntimeJobs: new Map(),
       terminateGenerationWorkflow: vi.fn(),
       ...repository,
@@ -112,6 +110,23 @@ describe('generation job cancellation route', () => {
       expect(send).toHaveBeenCalledWith({ success: true })
     },
   )
+
+  it('acknowledges a job of an ending workflow only after its reply is settled', async () => {
+    repository.getGenerationJob.mockReturnValue({ jobType: 'model', workflowId: 'workflow-1', status: 'cancelled' })
+    repository.getGenerationWorkflow.mockReturnValue({ status: 'failed' })
+    repository.markGenerationMaterialized.mockReturnValue(true)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const pendingTermination = vi.fn(() => promise)
+    const request = installRoutes({ pendingTermination })('POST', '/api/generation/kometes/:jobId/consume')(
+      { params: { jobId: 'job-1' } },
+      { send: vi.fn() },
+    )
+    await vi.waitFor(() => expect(pendingTermination).toHaveBeenCalledWith('workflow-1'))
+    expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
+    resolve()
+    await request
+    expect(repository.markGenerationMaterialized).toHaveBeenCalledWith('job-1')
+  })
 
   it('keeps workflow-owned main jobs behind canonical materialization', async () => {
     repository.getGenerationJob.mockReturnValue({

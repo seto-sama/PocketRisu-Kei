@@ -68,12 +68,11 @@ export function duplicateNAIReferencePreset(db: ImageReferencePresetCollection, 
   return result.changed
 }
 
-export function removeNAIReferencePreset(db: ImageReferencePresetCollection, index: number): boolean {
-  const target = db.imageReferencePresets[index]
-  const result = removePresetItem(db.imageReferencePresets, -1, index, 0)
-  if (!result.changed || !target) return false
+export function removeNAIReferencePreset(db: ImageReferencePresetCollection, id: string): boolean {
+  const result = removePresetItem(db.imageReferencePresets, -1, id, 0)
+  if (!result.changed) return false
   db.imageReferencePresets = result.items
-  db.imageReferencePresetIds = db.imageReferencePresetIds.filter(id => id !== target.id)
+  db.imageReferencePresetIds = db.imageReferencePresetIds.filter(enabledId => enabledId !== id)
   return true
 }
 

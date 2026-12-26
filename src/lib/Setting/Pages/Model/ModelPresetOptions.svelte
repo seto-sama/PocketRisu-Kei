@@ -2,7 +2,7 @@
   import { alertClear, alertConfirm, alertProgress, notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { language } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'
-  import { emptyModelBinding, type ModelBindingSet } from 'src/ts/preset/types'
+  import { ensureModelBinding } from 'src/ts/chatBindingState'
   import Button from 'src/lib/UI/components/Button.svelte'
   import SettingSections from '../../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
@@ -10,23 +10,11 @@
   import { requestImmediateSave } from 'src/ts/globalApi.svelte'
   import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
 
-  function ensureDefaultBinding(): ModelBindingSet {
-    DBState.db.defaultModelBinding ??= emptyModelBinding()
-    const binding = DBState.db.defaultModelBinding
-    binding.main ??= ''
-    binding.sub ??= ''
-    binding.separateAux ??= false
-    binding.aux ??= { memory: '', translate: '', otherAx: '' }
-    binding.aux.memory ??= ''
-    binding.aux.translate ??= ''
-    binding.aux.otherAx ??= ''
-    return binding
-  }
-  const defaultBinding = ensureDefaultBinding()
+  const defaultBinding = ensureModelBinding(DBState.db)
 
   async function overwriteChatBindings(scope: 'main' | 'sub') {
     if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return
-    const source = $state.snapshot(ensureDefaultBinding())
+    const source = $state.snapshot(ensureModelBinding(DBState.db))
     let count = 0
     try {
       await overwriteModelBindings(DBState.db.characters, scope, source, (done, total) => {

@@ -91,7 +91,7 @@ RP  NAIappendName?: boolean
 RP  NAIsettings: NAISettings
 RP  OAIPrediction: string
 RP  OaiCompAPIKeys: { [key: string]: string; }
-R   account?: { token: string; id: string; data: { refresh_token?: string; access_token?: string; expires_in?: number; }; useSync?: boolean; kei?: boolean; }
+R   account?: { token: string; id: string; data: { refresh_token?: string; access_token?: string; expires_in?: number; }; useSync?: boolean; kei?: boolean; sionyw?: boolean; name?: string; }
  P  account?: { token: string; id: string; data: { refresh_token?: string; access_token?: string; expires_in?: number; }; useSync?: boolean; }
 R   adaptiveThinkingEffort: "low" | "medium" | "high" | "xhigh" | "max"
  P  adaptiveThinkingEffort: "low" | "medium" | "high" | "max"
@@ -107,6 +107,7 @@ RP  antiServerOverloads: boolean
 RP  apiType: string
 R   applyAdditionalParamsToAll: boolean
 R   askRemoval: boolean
+RP  assetWidth: number
 RP  autoContinueChat: boolean
 RP  autoContinueMinTokens: number
 RP  autoSuggestClean: boolean
@@ -116,15 +117,18 @@ RP  autofillRequestUrl: boolean
 RP  auxModelUnderModelSettings: boolean
 RP  betaMobileGUI: boolean
 RP  botPresetsId: number
+RP  botSettingAtStart: false
 RP  chainOfThought?: boolean
  P  chatCompression: boolean
 RP  checkCorruption?: boolean
 RP  cipherChat: boolean
 RP  claudeAPIKey: string
 RP  claudeAws: boolean
+RP  claudeCachingExperimental: boolean
 RP  claudeRetrivalCaching: boolean
 RP  cohereAPIKey: string
 R   coldstorage: boolean
+R   confirmOnLeave?: boolean
 RP  customAPIFormat: LLMFormat
 R   customColorScheme: ColorScheme
 R   customGUI: string
@@ -135,7 +139,7 @@ RP  customTokenizer: string
 RP  dallEQuality: string
 RP  deeplOptions: { key: string; freeApi: boolean; }
 RP  deeplXOptions: { url: string; token: string; }
-R   deepseekReasoningEffort: "high" | "max"
+R   deepseekReasoningEffort: "low" | "high" | "max"
 R   deepseekThinkingType: "off" | "enabled"
  P  defaultToggleUnsetKeys?: string[]
  P  defaultToggleValues?: Record<string, string>
@@ -159,6 +163,7 @@ RP  enableDevTools: boolean
 RP  enableRemoteSaving?: boolean
 R   enableRisuaiProTools?: boolean
 RP  enableScrollToActiveChar: boolean
+R   encryptLocalBackup?: boolean
 R   epEnabled?: boolean
 RP  falLora: string
 RP  falLoraName: string
@@ -198,6 +203,7 @@ RP  igpPrompt: string
 RP  inlayErrorResponse: boolean
  P  inlayImageLossless: boolean
  P  inlayImagePriority: boolean
+R   inlayPreserveMetadata?: boolean
 R   instantRemove: boolean
 RP  instructChatTemplate: string
 R   keiServerURL: string
@@ -233,6 +239,7 @@ RP  modelTools: string[]
  P  moduleFolders?: PromptPresetFolder[]
  P  moduleModelBindingsEnabled?: boolean
 RP  moveInsteadOfCopyOnCMPConvert?: boolean
+R   nanogptInputMode: "list" | "manual"
 RP  nanogptKey: string
 RP  nanogptProvider: string
 RP  nanogptRequestModel: string
@@ -253,6 +260,7 @@ RP  noWaitForTranslate: boolean
  P  nodeOnlyServerSideRequests?: boolean
  P  nodeOnlyStandardChatWidth: "standard" | "wide" | "full"
  P  nodeOnlyTransferSizeWarning?: boolean
+RP  notification: boolean
 RP  novellistAPI: string
 R   ollamaApiKey: string
 R   ollamaCloudModel: string
@@ -269,10 +277,12 @@ R   openAIFlexProcessing: boolean
 RP  openAIKey: string
 RP  openaiCompatImage: { url: string; key: string; model: string; size: string; quality: string; }
 RP  openrouterFallback: boolean
+R   openrouterInputMode: "list" | "manual"
 RP  openrouterKey: string
 RP  openrouterMiddleOut: boolean
 RP  openrouterProvider: { order: string[]; only: string[]; ignore: string[]; }
 RP  openrouterRequestModel: string
+R   openrouterRequestModelName: string
 RP  outputImageModal: boolean
  P  personaFolders?: PromptPresetFolder[]
 RP  playMessage: boolean
@@ -299,13 +309,18 @@ RP  saveTime?: number
 RP  sdCFG: number
 RP  sdConfig: sdConfig
 RP  sdSteps: number
+RP  sendWithEnter: boolean
+RP  seperateParametersByModel?: boolean
+RP  settingsCloseButtonSize: number
 RP  showDeprecatedTriggerV1: boolean
 RP  showDeprecatedTriggerV2: boolean
 RP  showFolderName: boolean
 RP  showMemoryLimit: boolean
+RP  showMenuChatList?: boolean
 RP  showMenuHypaMemoryModal: boolean
 RP  showPromptComparison: boolean
 RP  showUnrecommended: boolean
+RP  sideMenuRerollButton?: boolean
 R   skipSavingAssetsOnWebSync?: boolean
 R   splitChatSaving?: boolean
 RP  stabilityKey: string
@@ -323,6 +338,7 @@ RP  textgenWebUIStreamURL: string
 RP  thinkingType: "off" | "budget" | "adaptive"
 RP  toggleConfirmRecommendedPreset?: boolean
 RP  translatorMaxResponse: number
+RP  useAdditionalAssetsPreview: boolean
 RP  useAutoSuggestions: boolean
 RP  useAutoTranslateInput: boolean
 RP  useChatCopy: boolean
@@ -330,6 +346,7 @@ RP  useChatSticker: boolean
  P  useCustomModelRegistry?: boolean
 RP  useExperimental: boolean
 RP  useInstructPrompt: boolean
+R   useLegacyMacOSCtrlHotkeys: boolean
  P  useModelPresetByDefault?: boolean
 RP  usePlainFetch: boolean
 RP  useTokenizerCaching: boolean
@@ -356,6 +373,18 @@ RP  dynamicResponseTiming: boolean
 RP  showTypingEffect: boolean
 ```
 
+## InlayImageFormat (타입 전체)
+
+```text
+R   type InlayImageFormat = "png" | "webp" | "jpeg"
+```
+
+## InlayImageQuality (타입 전체)
+
+```text
+R   type InlayImageQuality = "low" | "balanced" | "high"
+```
+
 ## Message
 
 ```text
@@ -366,6 +395,8 @@ RP  otherUser?: boolean
 
 ```text
  P  modelId?: string
+R   stopReason?: string
+R   truncated?: boolean
 ```
 
 ## NAIImgConfig
@@ -479,6 +510,25 @@ RP  typical_p: number
 RP  type OutputModal = "image" | "audio" | "video"
 ```
 
+## PromptPresetFolder (타입 전체)
+
+```text
+ P  id: string
+ P  name: string
+```
+
+## PromptTokenBreakdown (타입 전체)
+
+```text
+R   type PromptTokenBreakdown = Partial<Record<PromptTokenSource, number>>
+```
+
+## PromptTokenSource (타입 전체)
+
+```text
+R   type PromptTokenSource = "prompt" | "description" | "persona" | "authorNote" | "lorebook" | "memory" | "chat" | "postEverything" | "other"
+```
+
 ## RisuPersona
 
 ```text
@@ -488,7 +538,7 @@ RP  type OutputModal = "image" | "audio" | "video"
 ## SeparateParameters
 
 ```text
-R   deepseek_reasoning_effort?: "high" | "max"
+R   deepseek_reasoning_effort?: "low" | "high" | "max"
 R   deepseek_thinking_type?: "off" | "enabled"
 RP  outputImageModal?: boolean
 ```
@@ -516,7 +566,7 @@ RP  autoSuggestPrefix?: string
 RP  autoSuggestPrompt?: string
 RP  customAPIFormat?: LLMFormat
 RP  customProxyRequestModel?: string
-R   deepseekReasoningEffort?: "high" | "max"
+R   deepseekReasoningEffort?: "low" | "high" | "max"
 R   deepseekThinkingType?: "off" | "enabled"
 RP  dynamicOutput?: DynamicOutput
 RP  fallbackModels?: { memory: string[]; emotion: string[]; translate: string[]; otherAx: string[]; model: string[]; }
@@ -537,6 +587,7 @@ RP  ooba: OobaSettings
 RP  openAIKey?: string
 RP  openrouterProvider?: { order: string[]; only: string[]; ignore: string[]; }
 RP  openrouterRequestModel?: string
+R   openrouterRequestModelName?: string
 RP  outputImageModal?: boolean
 RP  promptPreprocess: boolean
 RP  proxyKey?: string
@@ -686,6 +737,7 @@ RP  width: number
 
 ```text
  P  animationSpeed: number
+ P  assetWidth: number
  P  betaMobileGUI: boolean
  P  hideApiKey: boolean
  P  hideMessagePageCount?: boolean
@@ -693,11 +745,13 @@ RP  width: number
  P  menuSideBar: boolean
  P  nodeOnlyStandardChatWidth?: "standard" | "wide" | "full"
  P  roundIcons: boolean
+ P  settingsCloseButtonSize: number
  P  showFolderName: boolean
  P  showMemoryLimit: boolean
  P  showPromptComparison: boolean
  P  textScreenBorder?: string
  P  textScreenRounded?: boolean
+ P  useAdditionalAssetsPreview: boolean
  P  useChatCopy: boolean
  P  useChatSticker: boolean
  P  waifuWidth2: number

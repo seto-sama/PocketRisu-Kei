@@ -26,6 +26,18 @@ beforeEach(() => {
   DBState.db = {} as Database
 })
 
+it('normalizes legacy page counts before chat views use them', () => {
+  setDatabase({ chatLoadInitialPages: '12.7', chatLoadAdditionalPages: 0 } as unknown as Database)
+  expect(DBState.db).toMatchObject({ chatLoadInitialPages: 12, chatLoadAdditionalPages: 15 })
+})
+
+it('keeps distinct drive shortcuts in order, including private folders', () => {
+  setDatabase({ serverDriveShortcuts: ['Notes', '', 7, 'private/Notes', 'Notes'] } as unknown as Database)
+  expect(DBState.db.serverDriveShortcuts).toEqual(['Notes', 'private/Notes'])
+  setDatabase({ serverDriveShortcuts: 'Notes' } as unknown as Database)
+  expect(DBState.db.serverDriveShortcuts).toEqual([])
+})
+
 describe('persona module toggles', () => {
   it('uses the selected persona modules while chat binding is hidden', () => {
     const database = {
@@ -89,7 +101,7 @@ describe('chat toggle pins', () => {
       toggle_orphan: 'orphan',
     })
     expect(DBState.db.globalChatVariables).toEqual({ ...chat.savedToggleValues, other: 'untouched' })
-    DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as any
+    DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as Database['modules']
     DBState.db.enabledModules = ['new-module']
     Object.assign(DBState.db.globalChatVariables, {
       toggle_value: 'changed',
@@ -137,7 +149,7 @@ describe('database chat normalization', () => {
     const database = (ids: string[]) =>
       ({
         characters: [{ chaId: 'selection-test', chats: ids.map(id => ({ id, _stub: true })) }],
-      }) as any
+      }) as unknown as Database
     setDatabaseLite(database(['a', 'c', 'b']))
     setChatPage(DBState.db.characters[0], 1)
     setDatabaseLite(database(['b', 'a', 'c']))
@@ -154,7 +166,7 @@ describe('database chat normalization', () => {
     }
     const database = {
       characters: [{ chats: [stub, full] }],
-    } as any
+    } as Database
     setDatabaseLite(database)
     expect(isChatStub(stub)).toBe(true)
     expect(stub).not.toHaveProperty('message')

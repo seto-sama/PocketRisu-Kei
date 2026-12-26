@@ -5,7 +5,7 @@ import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
 import {
   parseAwsEventStream,
   parseBedrockCredential,
-  previewAmazonBedrockChatRequest,
+  prepareAmazonBedrockBody,
   sendAmazonBedrockChatRequest,
   streamAmazonBedrockChatRequest,
 } from './amazonBedrock'
@@ -82,7 +82,7 @@ describe('Amazon Bedrock credentials', () => {
 describe('Amazon Bedrock request wire', () => {
   test('builds a bearer-authenticated Converse request with system, image, and tools', async () => {
     const input = preset('bedrock-api-key')
-    const prepared = await previewAmazonBedrockChatRequest(
+    const prepared = await prepareAmazonBedrockBody(
       input.preset,
       {
         messages: [
@@ -138,7 +138,7 @@ describe('Amazon Bedrock request wire', () => {
         sessionToken: 'session',
       }),
     )
-    const prepared = await previewAmazonBedrockChatRequest(
+    const prepared = await prepareAmazonBedrockBody(
       input.preset,
       { messages: [{ role: 'user', content: 'Hello' }] },
       input.credential,

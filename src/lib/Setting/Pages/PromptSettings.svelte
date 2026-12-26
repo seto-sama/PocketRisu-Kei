@@ -102,7 +102,6 @@
 <ActionBar mode="footer" className="justify-between">
   <IconButtonGroup>
     <IconButton
-      size="lg"
       onclick={() => {
         const value = DBState.db.promptTemplate
         value.push({

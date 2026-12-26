@@ -1,17 +1,17 @@
+import { normalizeInlayFormat, normalizeInlayQuality, normalizeInlaySize } from '../media/inlayImageSettings.ts'
 import { normalizeTrashRetentionDays } from '../trashRetention'
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
-import {
-  DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-  DEFAULT_CHAT_LOAD_INITIAL_PAGES,
-  normalizeChatLoadPages,
-} from '../chatLoadPages'
+import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
 import { createHypaV3Preset, normalizeHypaV3Settings } from '../process/memory/hypav3Preset'
 import { normalizeTranslatorPresetState } from '../translator/presets'
 import { isSupportedTranslatorType } from '../translator/types'
 import { applyModelPresetDefaults } from '../preset/dbDefaults'
 import { clonePresetWithNewId } from '../preset/collection'
 import { defaultHotkeys, defaultMobileGestures } from '../defaulthotkeys'
-import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
+import { defaultCommandPaletteAppearance } from '../gui/commandPaletteAppearance'
+import { DEFAULT_COMPOSER_MENU_HIDDEN } from '../composerMenuOrder'
+import { normalizeMessageActions } from '../messageActions'
+import { normalizeMenuKeys, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder'
 import {
   normalizeComfyConfig,
@@ -126,9 +126,9 @@ function applyImageDefaults(data: Database) {
   }
   data.imageCompression ??= true
   data.inlayImageLossy ??= true
-  if (!['1k', '2k', '4k', 'original'].includes(data.inlayImageSize)) data.inlayImageSize = '1k'
-  if (!['webp', 'png'].includes(data.inlayImageFormat)) data.inlayImageFormat = 'webp'
-  data.inlayImageQuality = Math.min(1, Math.max(0.01, Number(data.inlayImageQuality) || 0.85))
+  data.inlayImageSize = normalizeInlaySize(data.inlayImageSize)
+  data.inlayImageFormat = normalizeInlayFormat(data.inlayImageFormat)
+  data.inlayImageQuality = normalizeInlayQuality(data.inlayImageQuality)
   data.comfyUiUrl ??= 'http://localhost:8188'
   data.comfyConfig = normalizeComfyConfig(data.comfyConfig)
   data.imageApiKeyRefs ??= {}
@@ -151,7 +151,7 @@ function applyTranslationDefaults(data: Database) {
   data.combineTranslation ??= false
   data.translatorInputLanguage ??= 'auto'
   normalizeTranslatorPresetState(data)
-  data.translationDialogPromptPresetId ??= data.translatorPresets[data.translatorPresetId]?.id ?? ''
+  data.translationDialogPromptPresetId ??= data.translatorPresets[data.translatorPresetId].id
   data.useExperimentalGoogleTranslator ??= false
 }
 
@@ -178,8 +178,6 @@ function applyAppearanceDefaults(data: Database) {
   data.waifuWidth ??= 100
   data.showFirstMessagePages ??= false
   data.classicMaxWidth ??= false
-  data.assetWidth ??= -1
-  data.animationDurationMultiplier ??= 1
   data.colorSchemeName ??= 'default'
   data.textAreaSize ??= 0
   data.sideBarSize ??= 0
@@ -192,14 +190,14 @@ function applyAppearanceDefaults(data: Database) {
   data.customQuotes ??= false
   data.customQuotesData ??= ['“', '”', '‘', '’']
   data.showSavingIcon ??= false
-  data.settingsCloseButtonSize ??= 24
+  data.glassOpacity ??= 75
+  data.glassBlur ??= 8
   data.hideAllImages ??= false
   data.preloadChatImages ??= true
   data.stickyChatToolbar ??= false
 }
 
 function applyInputDefaults(data: Database) {
-  data.sendWithEnter ??= true
   data.sendKeyPC ??= 'enter'
   data.sendKeyMobile ??= 'ctrl-enter'
   data.enableBlockPartialEdit ??= false
@@ -212,6 +210,7 @@ function applyInputDefaults(data: Database) {
     if (missingHotkeys.length > 0) data.hotkeys.push(...structuredClone(missingHotkeys))
   }
   data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
+  data.commandPalette = { ...defaultCommandPaletteAppearance, ...data.commandPalette }
 }
 
 export function applyDatabaseDefaults(data: Database) {
@@ -281,6 +280,7 @@ export function applyDatabaseDefaults(data: Database) {
   data.hidePublicStats ??= true
   data.banCharacterset ??= []
   data.returnCSSError ??= true
+  data.useLegacyCBS ??= false
   data.seperateModelsForAxModels ??= false
   data.seperateModels ??= { memory: '', emotion: '', translate: '', otherAx: '' }
   data.authRefreshes ??= []
@@ -299,11 +299,16 @@ export function applyDatabaseDefaults(data: Database) {
   data.createFolderOnBranch ??= true
   data.hamburgerButtonBottom ??= false
   data.sidebarMenuOrder = normalizeSidebarMenuOrder(data.sidebarMenuOrder)
-  data.sidebarMenuHidden = normalizeSidebarMenuHidden(data.sidebarMenuHidden)
+  data.sidebarMenuHidden = normalizeMenuKeys(data.sidebarMenuHidden)
   data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)
+  data.composerMenuOrder = normalizeMenuKeys(data.composerMenuOrder)
+  data.composerMenuHidden = normalizeMenuKeys(data.composerMenuHidden ?? DEFAULT_COMPOSER_MENU_HIDDEN)
+  data.messageActions = normalizeMessageActions(data.messageActions)
   data.blockedRealmCreators ??= []
   data.blockedRealmCharacters ??= []
-  data.serverDriveShortcuts ??= []
+  data.serverDriveShortcuts = Array.isArray(data.serverDriveShortcuts)
+    ? [...new Set(data.serverDriveShortcuts.filter(path => typeof path === 'string' && path !== ''))]
+    : []
   data.sidebarMenuPluginOwners ??= {}
   data.hideLeftBarCollapseButton ??= false
   data.scrollButtonType ??= 'four'
@@ -311,11 +316,8 @@ export function applyDatabaseDefaults(data: Database) {
   data.autoCleanAssets ??= false
   data.keiClipboard ??= true
   data.showInputActionBar ??= true
-  data.chatLoadInitialPages = normalizeChatLoadPages(data.chatLoadInitialPages, DEFAULT_CHAT_LOAD_INITIAL_PAGES)
-  data.chatLoadAdditionalPages = normalizeChatLoadPages(
-    data.chatLoadAdditionalPages,
-    DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-  )
+  data.chatLoadInitialPages = initialChatLoadPages(data.chatLoadInitialPages)
+  data.chatLoadAdditionalPages = additionalChatLoadPages(data.chatLoadAdditionalPages)
   data.fixedChatTextarea ??= true
   applyModelPresetDefaults(data)
   data.translationDialogModelPresetId ??= data.defaultModelBinding?.aux?.translate ?? ''

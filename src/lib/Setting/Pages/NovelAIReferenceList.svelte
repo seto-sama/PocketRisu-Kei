@@ -327,7 +327,7 @@
           value={String(selectedInformation(reference) ?? '')}
           onchange={event => (reference.informationExtracted = Number(event.currentTarget.value))}
         >
-          {#each informationValues as information}
+          {#each informationValues as information (information)}
             <SelectOption value={String(information)}>{information}</SelectOption>
           {/each}
         </Select>

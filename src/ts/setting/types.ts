@@ -29,7 +29,8 @@ export interface SettingOptions {
   step?: number
   fixed?: number // Decimal places for slider
   disableable?: boolean // Allow -1000 to disable (slider/number)
-  customText?: (value: number) => string
+  customText?: (value: number) => string // Replaces the slider's number input
+  clampInput?: boolean
   multiple?: number // Multiplier for display value
   selectOptions?: SelectOption[]
   // Functions are for translated text, which must not be read at module load.
@@ -51,6 +52,8 @@ export interface SettingMeta {
   // For labels that are not a single key.
   label?: () => string
   helpKey?: keyof typeof language.help
+  // Target and label of the {{setting}} link in the help text.
+  helpLink?: { labelKey: string; settingId: string }
   keywords?: string[]
   condition?: (ctx: SettingContext) => boolean
 }

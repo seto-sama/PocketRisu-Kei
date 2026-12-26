@@ -12,10 +12,12 @@ import {
   alertConfirm,
   alertError,
   alertProgress,
+  alertState,
   alertTOS,
   alertWait,
   notifySuccess,
   notifyError,
+  waitAlert,
 } from './alert.svelte'
 import {
   type character,
@@ -52,10 +54,10 @@ import { readPngText } from './media/pngText'
 import { CharXImporter, CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from './process/modules'
-import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
+import { readAvatarImageOrDefault } from './avatarImage'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
 import { normalizePresetTagFields } from './preset/tags'
-import { getFileType } from '../../shared/fileTypes.mjs'
+import { getImportType } from '../../shared/fileTypes.mjs'
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
 import { normalizeOnboarding } from './onboarding'
@@ -115,8 +117,7 @@ function rejectUnsupportedImport(): false {
 }
 
 export async function importFile(name: string, data: Uint8Array | File): Promise<boolean> {
-  // Module CharX carries no marker inside the card; only the exported file name tells it apart.
-  let type = /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
+  let type = getImportType(name)
   if (type === 'image' && /\.(png|jpe?g)$/i.test(name)) {
     const format = await getCharacterImageFormat(data)
     if (!format) return rejectUnsupportedImport()
@@ -152,6 +153,24 @@ export async function importFile(name: string, data: Uint8Array | File): Promise
     if (await importPresets('prompt', [{ name, data: bytes }])) openSettings(SettingsRoute.PromptPreset)
   } else if (await importModule({ name, data })) openAddonSettings(AddonSettingsTab.Module)
   return true
+}
+
+// Imports share one alert, so run them one at a time and hold the next until an error is dismissed.
+let importQueue = Promise.resolve()
+
+export function importFiles(files: (File | Pick<FileSystemFileHandle, 'getFile'>)[]): Promise<void> {
+  importQueue = importQueue.then(async () => {
+    for (const entry of files) {
+      try {
+        const file = 'getFile' in entry ? await entry.getFile() : entry
+        await importFile(file.name, file)
+      } catch (error) {
+        alertError(error)
+      }
+      if (alertState.current.type === 'error') await waitAlert()
+    }
+  })
+  return importQueue
 }
 type CharacterImport<T extends boolean> = {
   name: string
@@ -390,7 +409,7 @@ export async function characterURLImport() {
   if (hash.startsWith('#share_module')) {
     const data = await fetch('/sw/share/module')
     if (data.status !== 200) return
-    const module = new Uint8Array(await data.arrayBuffer())
+    const module = new File([await data.blob()], 'shared.risum')
     if (await importModule({ name: 'shared.risum', data: module })) openAddonSettings(AddonSettingsTab.Module)
   }
   if (hash.startsWith('#share_preset')) {
@@ -406,19 +425,9 @@ export async function characterURLImport() {
     openSettings(SettingsRoute.PromptPreset)
   }
   if ('launchQueue' in window) {
-    const handleFiles = async (files: FileSystemFileHandle[]) => {
-      for (const f of files) {
-        const file = await f.getFile()
-        const data = new Uint8Array(await file.arrayBuffer())
-        await importFile(f.name, data)
-      }
-    }
     //@ts-expect-error launchQueue is File Handling API for PWA, not yet in TypeScript's Window interface
     window.launchQueue.setConsumer(launchParams => {
-      if (launchParams.files && launchParams.files.length) {
-        const files = launchParams.files as FileSystemFileHandle[]
-        handleFiles(files)
-      }
+      if (launchParams.files) void importFiles(launchParams.files as FileSystemFileHandle[])
     })
   }
 
@@ -448,19 +457,11 @@ export async function characterURLImport() {
   }
 }
 
-export async function exportChar(charaID: number): Promise<string> {
+export async function exportChar(charaID: number) {
   const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
-  if (!char.image) char.image = await saveAsset(await readDefaultAvatarImage())
-  const option = await alertCardExport()
-  if (option.type === '') {
-    const format = (['json', 'charx', 'charxJpeg'] as const).find(format => format === option.type2) ?? 'png'
-    await exportCharacterCard(char, format, { spec: 'v3' })
-  } else if (option.type === 'ccv2') {
-    await exportCharacterCard(char, 'png', { spec: 'v2' })
-  } else {
-    return option.type
-  }
-  return ''
+  const format = await alertCardExport()
+  if (format === 'ccv2') await exportCharacterCard(char, 'png', { spec: 'v2' })
+  else if (format) await exportCharacterCard(char, format, { spec: 'v3' })
 }
 
 async function importCharacterCardSpec(
@@ -629,7 +630,7 @@ async function importCharacterCardSpec(
   return true
 }
 
-function convertCharbook(charbook: CharacterBook) {
+export function convertCharbook(charbook: CharacterBook) {
   let loresettings: loreSettings | undefined
   if (
     !checkNullish(charbook.recursive_scanning) &&
@@ -1174,7 +1175,6 @@ export async function exportModule(module: RisuModule) {
   const moduleName = module.name
   const char = convertModuleToCharacter(module)
   if (!char.image) {
-    char.image = await saveAsset(await readDefaultAvatarImage())
     char.extentions ??= {}
     char.extentions['moduleNoneImage'] = true
   }
@@ -1187,41 +1187,26 @@ export async function exportModule(module: RisuModule) {
 export async function importModule(input?: { name: string; data: Uint8Array | File }): Promise<boolean> {
   const f = input ?? (await selectFileByDom(['*']))[0]
   if (!f) return false
-  const fileData = 'data' in f ? f.data : f
-  const fileName = f.name.toLowerCase()
-  const db = getDatabase()
-  if (fileName.endsWith('.charx')) {
-    try {
-      const char = await importCharacterProcess({ name: f.name, data: fileData, returnCharacter: true })
+  const data = 'data' in f ? f.data : f
+  const isCharX = /\.charx$/i.test(f.name)
+  if (!isCharX && !/\.risum$/i.test(f.name)) return rejectUnsupportedImport()
+  try {
+    let module: RisuModule | null
+    if (isCharX) {
+      const char = await importCharacterProcess({ name: f.name, data, returnCharacter: true })
       if (char === null) return false
-      if (!char || typeof char === 'number') {
-        alertError(language.errors.noData)
-        return false
-      }
-      const module = convertCharacterToModule(char)
-      db.modules.push(normalizePresetTagFields(module))
-      notifySuccess(language.successImport)
-      return true
-    } catch (error) {
-      console.error(error)
-      alertError(language.errors.noData)
-      return false
-    }
-  }
-  if (fileName.endsWith('.risum')) {
-    try {
-      const bytes = fileData instanceof Uint8Array ? fileData : new Uint8Array(await fileData.arrayBuffer())
-      const module = await readModule(bytes, prepareImportedModule)
+      if (!char || typeof char === 'number') throw new Error('No character data in the module file')
+      module = normalizePresetTagFields(convertCharacterToModule(char))
+    } else {
+      module = await readModule(data, prepareImportedModule)
       if (!module) return false
-      db.modules.push(module)
-      notifySuccess(language.successImport)
-      return true
-    } catch (error) {
-      console.error(error)
-      alertError(language.errors.noData)
-      return false
     }
+    getDatabase().modules.push(module)
+    notifySuccess(language.successImport)
+    return true
+  } catch (error) {
+    console.error(error)
+    alertError(language.errors.noData)
+    return false
   }
-  alertError(language.unsupportedFileType)
-  return false
 }

@@ -7,7 +7,7 @@
     DriveRenameResult,
   } from 'src/ts/storage/nodeStorage'
 
-  type ClipboardOperation = 'move' | 'copy'
+  type ClipboardOperation = 'cut' | 'copy'
   let clipboard = $state.raw<{ entries: DriveEntry[]; operation: ClipboardOperation } | null>(null)
 </script>
 
@@ -40,14 +40,20 @@
     XIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
+  import { formatTimestamp } from 'src/ts/util/dateTime'
   import { forageStorage as storage } from 'src/ts/storage/client'
   import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
   import { apiErrorCodes } from 'src/ts/network/apiError'
   import { DBState } from 'src/ts/stores.svelte'
   import { mdViewport } from 'src/ts/gui/breakpoints'
   import { DRIVE_TRASH_DIRECTORY as trashPath } from 'src/ts/trashRetention'
-  import { DRIVE_PRIVATE_DIRECTORY as privatePath, isDrivePrivatePath } from '../../../shared/drivePrivate.mjs'
-  import { compareDriveEntries } from '../../../shared/driveEntryOrder.mjs'
+  import {
+    DRIVE_PRIVATE_DIRECTORY as privatePath,
+    isDrivePrivatePath,
+    compareDriveEntries,
+    drivePath,
+    isWithin,
+  } from '../../../shared/drive.mjs'
   import { isPrivacyGuardActive } from 'src/ts/platform'
   import { chooseConflictComparison, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
   import type { ServerDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
@@ -118,7 +124,7 @@
     conflict?.incoming.type === 'directory' && conflict?.existing?.type === 'directory',
   )
   const parts = $derived(currentPath ? currentPath.split('/') : [])
-  const inTrash = $derived(currentPath === trashPath || currentPath.startsWith(trashPath + '/'))
+  const inTrash = $derived(isWithin(currentPath, trashPath))
   const inPrivate = $derived(isDrivePrivatePath(currentPath))
   const deleteActionLabel = $derived(
     emptyTrashOpen ? language.emptyTrash : inTrash ? language.deletePermanently : language.serverDrive.moveToTrash,
@@ -141,9 +147,9 @@
     return refresh(folder)
   }
   const hasSubfolders = $derived(entries.some(entry => entry.type === 'directory'))
-  const sortedEntries = $derived([...entries].sort(compareDriveEntries))
+  const visibleEntries = $derived(entries.slice(0, visibleLimit))
   const selectedPathSet = $derived(new Set(selectedPaths))
-  const selectedEntries = $derived(sortedEntries.filter(entry => selectedPathSet.has(entry.path)))
+  const selectedEntries = $derived(entries.filter(entry => selectedPathSet.has(entry.path)))
   const selectionBox = $derived(
     drag?.active
       ? {
@@ -154,30 +160,20 @@
         }
       : null,
   )
-  // Edits rewrite every saved shortcut; only the shown list drops private ones, whose names would leak under privacy guard.
-  const shortcuts = $derived([
-    ...new Set((DBState.db.serverDriveShortcuts ?? []).filter(path => typeof path === 'string' && path !== '')),
-  ])
+  const shortcuts = $derived(DBState.db.serverDriveShortcuts)
+  // Keep hidden shortcuts when editing the visible ones.
   const visibleShortcuts = $derived(
     isPrivacyGuardActive ? shortcuts.filter(path => !isDrivePrivatePath(path)) : shortcuts,
   )
   const disabled = $derived(busy || loading)
-  const cutPaths = $derived(new Set(clipboard?.operation === 'move' ? clipboard.entries.map(entry => entry.path) : []))
-  const canPaste = $derived(
-    !disabled &&
-      !inTrash &&
-      !!clipboard?.entries.length &&
-      !clipboard.entries.some(
-        entry => entry.type === 'directory' && (currentPath === entry.path || currentPath.startsWith(entry.path + '/')),
-      ),
-  )
+  const cutPaths = $derived(new Set(clipboard?.operation === 'cut' ? clipboard.entries.map(entry => entry.path) : []))
+  const canPaste = $derived(!!clipboard && canTransferTo(clipboard.entries, currentPath))
   const pickExtensions = $derived(new Set(pick?.extensions.map(extension => extension.toLowerCase())))
   const pickedEntries = $derived(
     pick && selectedEntries.length && selectedEntries.every(canPick) && (pick.multiple || selectedEntries.length === 1)
       ? selectedEntries
       : [],
   )
-  const fileStrokeWidth = 1.5
   const controlCellSize = 40
   const menuClass = 'text-xs [&_[role=menuitem]]:text-xs [&_[role=menuitem]]:gap-1.5 [&_[role=menuitem]]:py-1'
 
@@ -206,7 +202,6 @@
   }
 
   function toggleShortcut(path: string) {
-    if (!path) return
     DBState.db.serverDriveShortcuts = shortcuts.includes(path)
       ? shortcuts.filter(shortcut => shortcut !== path)
       : [...shortcuts, path]
@@ -273,10 +268,10 @@
   function selectEntry(event: MouseEvent, entry: DriveEntry) {
     if (disabled) return
     const additive = event.ctrlKey || event.metaKey
-    const anchor = sortedEntries.findIndex(item => item.path === selectionAnchor)
+    const anchor = entries.findIndex(item => item.path === selectionAnchor)
     if (event.shiftKey && anchor !== -1) {
-      const index = sortedEntries.indexOf(entry)
-      const range = sortedEntries.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map(item => item.path)
+      const index = entries.indexOf(entry)
+      const range = entries.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map(item => item.path)
       selectedPaths = [...new Set([...(additive ? selectedPaths : []), ...range])]
     } else {
       selectedPaths = additive
@@ -296,32 +291,26 @@
   }
 
   function stageSelection(operation: ClipboardOperation) {
-    if (disabled || inTrash || !selectedEntries.length) return
     clipboard = { operation, entries: selectedEntries.map(entry => ({ ...entry })) }
   }
 
-  async function paste() {
-    if (!canPaste) return
-    const { entries: sources, operation } = clipboard
-    busy = true
-    const controller = (operationController = new AbortController())
-    try {
+  function paste() {
+    return transferEntries(clipboard.entries, currentPath, clipboard.operation)
+  }
+
+  function transferEntries(sources: DriveEntry[], destination: string, operation: ClipboardOperation | 'move') {
+    return runFileOperation(async signal => {
       for (const source of sources) {
-        controller.signal.throwIfAborted()
-        if (operation === 'move' && source.path.split('/').slice(0, -1).join('/') === currentPath) continue
-        if (!(await relocateEntry(source, source.name, currentPath, controller.signal, operation))) break
-        controller.signal.throwIfAborted()
-        if (operation === 'move') {
+        signal.throwIfAborted()
+        if (operation === 'cut' && source.path === drivePath(destination, source.name)) continue
+        if (!(await relocateEntry(source, source.name, destination, signal, operation === 'copy'))) break
+        if (operation === 'cut') {
+          signal.throwIfAborted()
           const remaining = clipboard.entries.filter(entry => entry.path !== source.path)
           clipboard = remaining.length ? { operation, entries: remaining } : null
         }
       }
-    } catch (error) {
-      if (!controller.signal.aborted) notifyError(error)
-    } finally {
-      busy = false
-      await refresh()
-    }
+    }, currentPath)
   }
 
   function handleClipboardKeydown(event: KeyboardEvent) {
@@ -332,7 +321,7 @@
     const key = event.key.toLowerCase()
     if ((key === 'c' || key === 'x') && selectedEntries.length && !inTrash) {
       event.preventDefault()
-      stageSelection(key === 'c' ? 'copy' : 'move')
+      stageSelection(key === 'c' ? 'copy' : 'cut')
     } else if (key === 'v' && canPaste) {
       event.preventDefault()
       void paste()
@@ -355,24 +344,22 @@
     dropPath = null
   }
 
+  function canTransferTo(sources: DriveEntry[], destination: string) {
+    return !disabled && !inTrash && !sources.some(entry => isWithin(destination, entry.path))
+  }
+
   function canMoveTo(destination: string) {
-    return (
-      !disabled &&
-      !inTrash &&
-      movingEntries.length > 0 &&
-      destination !== currentPath &&
-      !movingEntries.some(entry => entry.path === destination)
-    )
+    return destination !== currentPath && canTransferTo(movingEntries, destination)
   }
 
   function dropProps(destination: string) {
     return {
       ondragover: (event: DragEvent) => {
-        if (!movingEntries.length || disabled || inTrash) return
+        if (!movingEntries.length) return
         event.preventDefault()
         event.stopPropagation()
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
         dropPath = canMoveTo(destination) ? destination : null
+        if (event.dataTransfer) event.dataTransfer.dropEffect = dropPath === null ? 'none' : 'move'
       },
       ondragleave: (event: DragEvent) => {
         if (event.relatedTarget instanceof Node && (event.currentTarget as HTMLElement).contains(event.relatedTarget)) {
@@ -381,32 +368,24 @@
         if (dropPath === destination) dropPath = null
       },
       ondrop: (event: DragEvent) => {
-        void dropEntries(event, destination)
+        if (!movingEntries.length) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (canMoveTo(destination)) void transferEntries(movingEntries, destination, 'move')
+        endEntryDrag()
       },
     }
   }
 
-  async function dropEntries(event: DragEvent, destination: string) {
-    if (!movingEntries.length) return
-    event.preventDefault()
-    event.stopPropagation()
-    const sources = [...movingEntries]
-    const move = canMoveTo(destination)
-    endEntryDrag()
-    if (!move) return
-    busy = true
-    const controller = (operationController = new AbortController())
-    try {
-      for (const source of sources) {
-        controller.signal.throwIfAborted()
-        if (!(await relocateEntry(source, source.name, destination, controller.signal))) break
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) notifyError(error)
-    } finally {
-      busy = false
-      await refresh()
-    }
+  function sidebarFolderProps(path: string) {
+    return {
+      ...actionProps(),
+      ...dropProps(path),
+      'data-selected': dropPath === path,
+      className: 'risu-interactive-surface',
+      tooltipSide: 'right',
+      activeColor: 'primary',
+    } as const
   }
 
   function startSelection(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -440,17 +419,14 @@
     drag.x = event.clientX - rect.left + area.scrollLeft
     drag.y = event.clientY - rect.top + area.scrollTop
     drag.active ||= Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 4
-    if (!drag.active) return
-    const left = Math.min(drag.startX, drag.x)
-    const right = Math.max(drag.startX, drag.x)
-    const top = Math.min(drag.startY, drag.y)
-    const bottom = Math.max(drag.startY, drag.y)
+    if (!selectionBox) return
+    const { left, top, width, height } = selectionBox
     const hits = [...area.querySelectorAll<HTMLElement>('[data-drive-entry]')]
       .filter(element => {
         const bounds = element.getBoundingClientRect()
         const x = bounds.left - rect.left + area.scrollLeft
         const y = bounds.top - rect.top + area.scrollTop
-        return x < right && x + bounds.width > left && y < bottom && y + bounds.height > top
+        return x < left + width && x + bounds.width > left && y < top + height && y + bounds.height > top
       })
       .map(element => element.dataset.driveEntry!)
     selectedPaths = [...new Set([...drag.basePaths, ...hits])]
@@ -469,17 +445,13 @@
     deleteTargets = [...selectedEntries]
   }
 
-  async function restoreSelection() {
-    if (disabled) return
-    busy = true
-    try {
-      for (const entry of selectedEntries) await storage.restoreDriveTrashEntry(entry.path)
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      busy = false
-      await refresh(currentPath)
-    }
+  function restoreSelection() {
+    return runFileOperation(async signal => {
+      for (const entry of selectedEntries) {
+        signal.throwIfAborted()
+        await storage.restoreDriveTrashEntry(entry.path)
+      }
+    }, currentPath)
   }
 
   function closeDeleteDialog() {
@@ -488,35 +460,31 @@
     confirmingAgain = false
   }
 
-  async function deleteSelection() {
-    if (disabled || (!deleteTargets.length && !emptyTrashOpen)) return
+  function deleteSelection() {
+    if (disabled) return
     if (needsSecondConfirmation) {
       confirmingAgain = true
       return
     }
-    busy = true
-    const targets = [...deleteTargets]
+    const targets = deleteTargets
     const emptyTrash = emptyTrashOpen
     closeDeleteDialog()
-    try {
-      if (emptyTrash) {
-        await storage.emptyDriveTrash()
-      } else if (inTrash) {
-        for (const entry of targets) await storage.deleteDriveTrashEntry(entry.path)
-      } else {
+    return runFileOperation(
+      async signal => {
+        if (emptyTrash) return storage.emptyDriveTrash()
         for (const entry of targets) {
-          await storage.deleteDriveEntry(entry.path)
-          DBState.db.serverDriveShortcuts = shortcuts.filter(
-            path => path !== entry.path && !path.startsWith(entry.path + '/'),
-          )
+          signal.throwIfAborted()
+          if (inTrash) await storage.deleteDriveTrashEntry(entry.path)
+          else {
+            await storage.deleteDriveEntry(entry.path)
+            if (entry.type === 'directory') {
+              DBState.db.serverDriveShortcuts = shortcuts.filter(path => !isWithin(path, entry.path))
+            }
+          }
         }
-      }
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      busy = false
-      await refresh(emptyTrash && inTrash ? trashPath : currentPath)
-    }
+      },
+      emptyTrash ? trashPath : currentPath,
+    )
   }
 
   function handleEntryKeydown(
@@ -533,7 +501,7 @@
       askDelete()
     } else if (event.key === 'a' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      selectedPaths = sortedEntries.slice(0, visibleLimit).map(entry => entry.path)
+      selectedPaths = visibleEntries.map(entry => entry.path)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       activate(entry)
@@ -561,10 +529,12 @@
     else void openPreview(entry)
   }
 
+  const binaryImports = ['character', 'preset', 'module']
+  const characterImage = /\.(png|jpe?g)$/i
+
   async function openPreview(entry: DriveEntry) {
-    if (entry.type !== 'file') return
-    // Import formats are binary: preview them through the server thumbnail without downloading.
-    if (['character', 'preset', 'module'].includes(getFileType(entry.name))) {
+    // Defer downloading import packages until the user chooses Import.
+    if (binaryImports.includes(getFileType(entry.name))) {
       preview = { entry, file: null, importable: !pick }
       return
     }
@@ -572,7 +542,7 @@
       const file = await storage.readDriveFile(entry.path, signal)
       signal.throwIfAborted()
       let importable = false
-      if (!pick && /\.(png|jpe?g)$/i.test(entry.name)) {
+      if (!pick && characterImage.test(entry.name)) {
         const { getCharacterImageFormat } = await import('src/ts/characterCards')
         importable = !!(await getCharacterImageFormat(file))
         signal.throwIfAborted()
@@ -589,13 +559,12 @@
   }
 
   function canPick(entry: DriveEntry) {
-    if (!pick || entry.type !== 'file') return false
+    if (entry.type !== 'file') return false
     const dot = entry.name.lastIndexOf('.')
     return !pickExtensions.size || (dot >= 0 && pickExtensions.has(entry.name.slice(dot + 1).toLowerCase()))
   }
 
-  async function pickFiles(targets: DriveEntry[]) {
-    if (!targets.length) return
+  function pickFiles(targets: DriveEntry[]) {
     return runFileOperation(async signal => {
       const files: File[] = []
       for (const entry of targets) files.push(await storage.readDriveFile(entry.path, signal))
@@ -606,14 +575,11 @@
   }
 
   function canImport(entry: DriveEntry) {
-    return (
-      entry.type === 'file' &&
-      (['character', 'preset', 'module', 'json'].includes(getFileType(entry.name)) ||
-        /\.(png|jpe?g)$/i.test(entry.name))
-    )
+    const type = getFileType(entry.name)
+    return entry.type === 'file' && (binaryImports.includes(type) || type === 'json' || characterImage.test(entry.name))
   }
 
-  async function runFileOperation(run: (signal: AbortSignal) => Promise<void>) {
+  async function runFileOperation(run: (signal: AbortSignal) => Promise<void>, refreshPath?: string) {
     if (disabled) return
     busy = true
     const controller = (operationController = new AbortController())
@@ -623,11 +589,11 @@
       if (!controller.signal.aborted) notifyError(error)
     } finally {
       busy = false
+      if (refreshPath !== undefined) await refresh(refreshPath)
     }
   }
 
   function importEntry(entry: DriveEntry, downloaded: File | null = null) {
-    if (entry.type !== 'file') return
     return runFileOperation(async signal => {
       const data = downloaded ?? (await storage.readDriveFile(entry.path, signal))
       signal.throwIfAborted()
@@ -676,22 +642,22 @@
     name: string,
     destination: string,
     signal: AbortSignal,
-    operation: ClipboardOperation = 'move',
+    copy = false,
   ) {
-    const targetPath = destination ? `${destination}/${name}` : name
-    if (operation === 'copy' && source.type === 'directory' && source.path === targetPath) {
+    const targetPath = drivePath(destination, name)
+    if (copy && source.type === 'directory' && source.path === targetPath) {
       return storage.copyDriveEntry(source.path, name, 'rename', undefined, destination)
     }
     return resolveConflict(
       { ...source, name },
       async (policy, merge) => {
-        if (operation === 'copy') return storage.copyDriveEntry(source.path, name, policy, merge, destination)
+        if (copy) return storage.copyDriveEntry(source.path, name, policy, merge, destination)
         const result = await storage.renameDriveEntry(source.path, name, policy, merge, destination)
         if (source.type === 'directory') updateShortcuts(result.moves)
         return result.entry
       },
       signal,
-      operation === 'move' ? source.path : undefined,
+      copy ? undefined : source.path,
       destination,
     )
   }
@@ -701,7 +667,7 @@
     DBState.db.serverDriveShortcuts = [
       ...new Set(
         shortcuts.map(path => {
-          const moved = orderedMoves.find(move => path === move.from || path.startsWith(move.from + '/'))
+          const moved = orderedMoves.find(move => isWithin(path, move.from))
           return moved ? moved.to + path.slice(moved.from.length) : path
         }),
       ),
@@ -734,7 +700,7 @@
       text: [
         `${language.serverDrive.path}: ${entry.path}`,
         `${language.serverDrive.size}: ${formatSize(entry.size)}`,
-        `${language.serverDrive.modified}: ${new Date(entry.modifiedAt).toLocaleString()}`,
+        `${language.serverDrive.modified}: ${formatTimestamp(entry.modifiedAt)}`,
       ].join('\n'),
     }
   }
@@ -746,7 +712,7 @@
     sourcePath?: string,
     destination = currentPath,
   ) {
-    const path = destination ? `${destination}/${incoming.name}` : incoming.name
+    const path = drivePath(destination, incoming.name)
     const known =
       destination === currentPath ? entries.find(entry => entry.path === path && entry.path !== sourcePath) : undefined
     let policy: DriveConflict | null = known ? await askConflict(incoming, known, signal) : 'error'
@@ -802,31 +768,22 @@
   }
 
   async function upload(files: File[]) {
-    if (!files.length || disabled) return
-    busy = true
-    const controller = (operationController = new AbortController())
-    let completed = 0
-    try {
-      for (const file of files) {
-        controller.signal.throwIfAborted()
-        uploadStatus = `${completed + 1} / ${files.length} · ${file.name}`
+    if (!files.length) return
+    await runFileOperation(async signal => {
+      for (const [index, file] of files.entries()) {
+        signal.throwIfAborted()
+        uploadStatus = `${index + 1} / ${files.length} · ${file.name}`
         const saved = await resolveConflict(
           { name: file.name, type: 'file', size: file.size, modifiedAt: file.lastModified },
-          policy => storage.uploadDriveFile(currentPath, file, controller.signal, policy),
-          controller.signal,
+          policy => storage.uploadDriveFile(currentPath, file, signal, policy),
+          signal,
         )
         if (!saved) return
-        entries = [...entries.filter(entry => entry.path !== saved.path), saved]
-        completed++
+        entries = [...entries.filter(entry => entry.path !== saved.path), saved].sort(compareDriveEntries)
       }
-      notifySuccess(language.serverDrive.uploadComplete(completed))
-    } catch (error) {
-      if (!controller.signal.aborted) notifyError(error)
-    } finally {
-      uploadStatus = ''
-      busy = false
-      await refresh()
-    }
+      notifySuccess(language.serverDrive.uploadComplete(files.length))
+    }, currentPath)
+    uploadStatus = ''
   }
 
   async function download(entry: DriveEntry) {
@@ -975,11 +932,9 @@
       <IconButtonGroup direction="vertical" className="min-h-0 flex-1 gap-2 overflow-y-auto px-2">
         {#if !isPrivacyGuardActive}
           <IconButton
-            {...actionProps()}
-            tooltipSide="right"
+            {...sidebarFolderProps(privatePath)}
             title={language.serverDrive.privateFolder}
             active={inPrivate}
-            activeColor="primary"
             onclick={() => toggleSpecialFolder(privatePath, inPrivate)}
           >
             <BriefcaseIcon />
@@ -991,11 +946,9 @@
               {#snippet child({ props })}
                 <IconButton
                   {...props}
-                  {...actionProps()}
-                  tooltipSide="right"
+                  {...sidebarFolderProps(path)}
                   title={path}
                   active={currentPath === path}
-                  activeColor="primary"
                   onclick={() => refresh(path)}
                 >
                   <FolderIcon />
@@ -1145,7 +1098,7 @@
                 <p class="p-4 text-sm text-subtext" role="status">{language.loading}…</p>
               {:else if loadError}
                 <p class="break-words p-4 text-sm text-danger" role="alert">{loadError}</p>
-              {:else if !sortedEntries.length}
+              {:else if !entries.length}
                 <EmptyState
                   layout="section"
                   title={inTrash ? language.trashEmpty : language.serverDrive.empty}
@@ -1153,7 +1106,7 @@
                 />
               {:else}
                 <div class="grid grid-cols-[repeat(auto-fill,6rem)] gap-1">
-                  {#each sortedEntries.slice(0, visibleLimit) as entry (entry.path)}
+                  {#each visibleEntries as entry (entry.path)}
                     <ContextMenu.Root
                       onOpenChange={open => {
                         if (open) ensureSelected(entry)
@@ -1181,11 +1134,7 @@
                             ondblclick={() => activate(entry)}
                             onkeydown={event => handleEntryKeydown(event, entry)}
                           >
-                            <ServerDriveEntryIcon
-                              {entry}
-                              strokeWidth={fileStrokeWidth}
-                              thumbnailUrl={thumbnailUrl(entry)}
-                            />
+                            <ServerDriveEntryIcon {entry} thumbnailUrl={thumbnailUrl(entry)} />
                             <span class="line-clamp-3 w-full break-all text-center">
                               {entry.name}
                             </span>
@@ -1199,22 +1148,41 @@
                         }}
                       >
                         {#if inTrash}
-                          <ContextMenu.Item
-                            disabled={!selectedEntries.length}
-                            onSelect={() => {
-                              void restoreSelection()
-                            }}
-                          >
+                          <ContextMenu.Item disabled={!selectedEntries.length} onSelect={restoreSelection}>
                             <ArchiveRestoreIcon size={16} />{language.serverDrive.restoreFromTrash}
                           </ContextMenu.Item>
+                        {:else}
+                          {#if pick}
+                            <ContextMenu.Item
+                              disabled={!pickedEntries.length}
+                              onSelect={() => pickFiles(pickedEntries)}
+                            >
+                              <FileCheckIcon size={16} />{language.serverDrive.open}
+                            </ContextMenu.Item>
+                          {:else}
+                            <ContextMenu.Item
+                              disabled={selectedEntries.length !== 1 || !canImport(entry)}
+                              onSelect={() => importEntry(entry)}
+                            >
+                              <ImportIcon size={16} />{language.serverDrive.import}
+                            </ContextMenu.Item>
+                          {/if}
                           <ContextMenu.Item
-                            disabled={!selectedEntries.length}
-                            onSelect={async () => {
-                              for (const selected of selectedEntries) await download(selected)
-                            }}
+                            disabled={selectedEntries.length !== 1 || entry.type !== 'file'}
+                            onSelect={() => openPreview(entry)}
                           >
-                            <DownloadIcon size={16} />{language.download}
+                            <EyeIcon size={16} />{language.preview}
                           </ContextMenu.Item>
+                        {/if}
+                        <ContextMenu.Item
+                          disabled={!selectedEntries.length}
+                          onSelect={async () => {
+                            for (const selected of selectedEntries) await download(selected)
+                          }}
+                        >
+                          <DownloadIcon size={16} />{language.download}
+                        </ContextMenu.Item>
+                        {#if inTrash}
                           <ContextMenu.Item
                             disabled={!selectedEntries.length}
                             variant="destructive"
@@ -1222,49 +1190,7 @@
                           >
                             <Trash2Icon size={16} />{language.deletePermanently}
                           </ContextMenu.Item>
-                          <ContextMenu.Separator />
-                          <ContextMenu.Item
-                            disabled={selectedEntries.length !== 1}
-                            onSelect={() => showProperties(entry)}
-                          >
-                            <InfoIcon size={16} />{language.serverDrive.metadata}
-                          </ContextMenu.Item>
                         {:else}
-                          {#if pick}
-                            <ContextMenu.Item
-                              disabled={!pickedEntries.length}
-                              onSelect={() => {
-                                void pickFiles(pickedEntries)
-                              }}
-                            >
-                              <FileCheckIcon size={16} />{language.serverDrive.open}
-                            </ContextMenu.Item>
-                          {:else}
-                            <ContextMenu.Item
-                              disabled={selectedEntries.length !== 1 || !canImport(entry)}
-                              onSelect={() => {
-                                void importEntry(entry)
-                              }}
-                            >
-                              <ImportIcon size={16} />{language.serverDrive.import}
-                            </ContextMenu.Item>
-                          {/if}
-                          <ContextMenu.Item
-                            disabled={selectedEntries.length !== 1 || entry.type !== 'file'}
-                            onSelect={() => {
-                              void openPreview(entry)
-                            }}
-                          >
-                            <EyeIcon size={16} />{language.preview}
-                          </ContextMenu.Item>
-                          <ContextMenu.Item
-                            disabled={!selectedEntries.length}
-                            onSelect={async () => {
-                              for (const selected of selectedEntries) await download(selected)
-                            }}
-                          >
-                            <DownloadIcon size={16} />{language.download}
-                          </ContextMenu.Item>
                           {#if entry.type === 'directory'}
                             <ContextMenu.Item
                               disabled={selectedEntries.length !== 1}
@@ -1276,7 +1202,7 @@
                             </ContextMenu.Item>
                           {/if}
                           <ContextMenu.Separator />
-                          <ContextMenu.Item disabled={!selectedEntries.length} onSelect={() => stageSelection('move')}>
+                          <ContextMenu.Item disabled={!selectedEntries.length} onSelect={() => stageSelection('cut')}>
                             <ScissorsIcon size={16} />{language.cut}
                           </ContextMenu.Item>
                           <ContextMenu.Item disabled={!selectedEntries.length} onSelect={() => stageSelection('copy')}>
@@ -1291,19 +1217,19 @@
                           >
                             <PencilIcon size={16} />{language.serverDrive.rename}
                           </ContextMenu.Item>
-                          <ContextMenu.Separator />
-                          <ContextMenu.Item
-                            disabled={selectedEntries.length !== 1}
-                            onSelect={() => showProperties(entry)}
-                          >
-                            <InfoIcon size={16} />{language.serverDrive.metadata}
-                          </ContextMenu.Item>
                         {/if}
+                        <ContextMenu.Separator />
+                        <ContextMenu.Item
+                          disabled={selectedEntries.length !== 1}
+                          onSelect={() => showProperties(entry)}
+                        >
+                          <InfoIcon size={16} />{language.serverDrive.metadata}
+                        </ContextMenu.Item>
                       </ContextMenu.Content>
                     </ContextMenu.Root>
                   {/each}
                 </div>
-                {#if sortedEntries.length > visibleLimit}
+                {#if entries.length > visibleLimit}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1353,12 +1279,7 @@
               <UploadIcon size={16} />{language.serverDrive.upload}
             </ContextMenu.Item>
             <ContextMenu.Separator />
-            <ContextMenu.Item
-              disabled={!canPaste}
-              onSelect={() => {
-                void paste()
-              }}
-            >
+            <ContextMenu.Item disabled={!canPaste} onSelect={paste}>
               <ClipboardPasteIcon size={16} />{language.paste}
             </ContextMenu.Item>
           {/if}
@@ -1493,9 +1414,9 @@
           ({properties.size.toLocaleString()} B){/if}
       </dd>
       <dt class="text-subtext">{language.serverDrive.modified}</dt>
-      <dd>{new Date(properties.modifiedAt).toLocaleString()}</dd>
+      <dd>{formatTimestamp(properties.modifiedAt)}</dd>
       <dt class="text-subtext">{language.serverDrive.created}</dt>
-      <dd>{properties.createdAt ? new Date(properties.createdAt).toLocaleString() : '—'}</dd>
+      <dd>{properties.createdAt ? formatTimestamp(properties.createdAt) : '—'}</dd>
       <dt class="text-subtext">{language.serverDrive.path}</dt>
       <dd class="break-all">{properties.path}</dd>
     </dl>
@@ -1553,14 +1474,14 @@
         {conflict.existing?.type === 'directory'
           ? language.serverDrive.folder
           : formatSize(conflict.existing?.size ?? null)}{#if conflict.existing}
-          · {new Date(conflict.existing.modifiedAt).toLocaleString()}{/if}
+          · {formatTimestamp(conflict.existing.modifiedAt)}{/if}
       </dd>
       <dt class="text-subtext">{language.serverDrive.incoming}</dt>
       <dd>
         {conflict.incoming.type === 'directory'
           ? language.serverDrive.folder
           : formatSize(conflict.incoming.size)}{#if conflict.incoming.modifiedAt}
-          · {new Date(conflict.incoming.modifiedAt).toLocaleString()}{/if}
+          · {formatTimestamp(conflict.incoming.modifiedAt)}{/if}
       </dd>
     </dl>
   {/if}

@@ -97,10 +97,8 @@
   ] as const
   const flagOptions = flags.map(([label, value]) => ({ value, label }))
   const scriptTypeOptions = scriptTypes.map(([value, label]) => ({ value, label }))
-  const isTypeSelected = (type: string) => selectedTypes.includes(type)
-
   function updateSelectedTypes(nextTypes: string[]) {
-    const changedType = scriptTypes.find(([type]) => nextTypes.includes(type) !== isTypeSelected(type))?.[0]
+    const changedType = scriptTypes.find(([type]) => nextTypes.includes(type) !== selectedTypes.includes(type))?.[0]
     if (!changedType) return
     onToggleType(changedType)
     invalidateDisplay()

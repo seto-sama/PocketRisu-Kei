@@ -67,6 +67,63 @@ describe('revenant headless Lua executor', () => {
       }),
     ).rejects.toThrow()
   })
+  it('offers the lightweight chat reads and the changed-only setters', async () => {
+    const input = recipe()
+    const result = await executeRevenantLua({
+      code: `
+                function onOutput(id)
+                    local recent = getRecentChats(id, 2)
+                    assert(#recent == 2 and recent[1].data == 'b' and recent[2].role == 'char')
+                    assert(#getRecentChats(id, 0) == 0 and #getRecentChats(id, 9) == 3)
+                    assert(getChatData(id, -1) == 'c' and getChatRole(id, 1) == 'user')
+                    assert(getChatData(id, 9) == '' and getChatRole(id, 9) == '')
+                    assert(setStateChanged(id, 'mood', 'calm') == true)
+                    assert(setStateChanged(id, 'mood', 'calm') == nil)
+                    assert(setChatVarChanged(id, 'turn', '1') == true)
+                end
+            `,
+      mode: 'output',
+      recipe: input,
+      chat: { ...input.chat, message: ['a', 'b', 'c'].map((data, i) => ({ role: i === 1 ? 'user' : 'char', data })) },
+    })
+    expect(result.status).toBe('completed')
+    expect(result.chat.scriptstate).toMatchObject({ $__mood: '"calm"', $turn: '1' })
+  })
+
+  it('reads unset variables, nil clears, persona and sleep as upstream Lua does', async () => {
+    const input = recipe()
+    input.character.defaultVariables = 'day=1'
+    input.database.personas = [
+      { id: 'global', name: 'Global', personaPrompt: 'global prompt' },
+      { id: 'bound', name: 'Bound', personaPrompt: 'bound prompt' },
+    ]
+    input.database.showPersonaInSidebar = true
+    const result = await executeRevenantLua({
+      code: `
+                onOutput = async(function(id)
+                    assert(getChatVar(id, 'missing') == 'null' and getGlobalVar(id, 'missing') == 'null')
+                    assert(cbs('{{getvar::missing}}') == 'null')
+                    setChatVar(id, 'day', '5')
+                    setChatVar(id, 'day', nil)
+                    assert(getChatVar(id, 'day') == '1')
+                    assert(getPersonaName(id) == 'Bound' and getPersonaDescription(id) == 'bound prompt')
+                    assert(sleep(id, 1):await() == true)
+                end)
+            `,
+      mode: 'output',
+      recipe: input,
+      chat: { ...input.chat, bindedPersona: 'bound' },
+    })
+    expect(result.status).toBe('completed')
+    // Unbound chats use the live username, not a possibly stale saved persona entry.
+    const unbound = await executeRevenantLua({
+      code: "function onOutput(id) assert(getPersonaName(id) == 'Bob') end",
+      mode: 'output',
+      recipe: input,
+    })
+    expect(unbound.status).toBe('completed')
+  })
+
   it('uses the shared mode dispatcher for input, start, and button callbacks', async () => {
     const code = `
             function onInput(id) setChatVar(id, 'mode', 'input') end
@@ -351,6 +408,26 @@ describe('revenant headless Lua executor', () => {
     })
     expect(completed.status).toBe('completed')
     expect(completed.chat.scriptstate).toEqual({ $result: 'generated status' })
+  })
+
+  it('distinguishes indexed greetings from the selected chat greeting', async () => {
+    const input = recipe('http')
+    Object.assign(input.character, { firstMessage: 'default', alternateGreetings: ['one', 'two'] })
+    const result = await executeRevenantLua({
+      code: `
+        function onOutput(id)
+          setChatVar(id, 'base', getCharacterFirstMessage(id, -1))
+          setChatVar(id, 'alt', getCharacterFirstMessage(id, 0))
+          setChatVar(id, 'missing', getCharacterFirstMessage(id, 2))
+          setChatVar(id, 'last', getCharacterLastMessage(id))
+        end
+      `,
+      mode: 'output',
+      data: '',
+      recipe: input,
+      chat: { ...input.chat, message: [], fmIndex: 1 },
+    })
+    expect(result.chat.scriptstate).toMatchObject({ $base: 'default', $alt: 'one', $missing: '', $last: 'two' })
   })
 
   it('supports canonical character, chat, and local lorebook APIs', async () => {

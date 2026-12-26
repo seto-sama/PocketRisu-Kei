@@ -22,11 +22,9 @@ vi.mock('src/ts/alert.svelte', () => ({
 }))
 vi.mock('src/ts/preset/apiKeyPool', () => ({ getDefaultApiKeyRef: () => undefined }))
 vi.mock('src/ts/plugins/apiV3/providerModels.svelte', () => ({ v3ProviderModels: [] }))
-vi.mock('src/ts/preset/registry', async () => ({
-  ...(await import('src/ts/preset/registry/providerFilter')),
-  ...(await import('src/ts/preset/registry/visibility')),
+vi.mock('src/ts/preset/registry/loader', () => ({ getOfficialRegistryId: () => 'catalog' }))
+vi.mock('src/ts/preset/registry/remote', () => ({
   getOfficialRegistry: () => registry,
-  getOfficialRegistryId: () => 'catalog',
   syncRemoteRegistry: vi.fn(),
 }))
 

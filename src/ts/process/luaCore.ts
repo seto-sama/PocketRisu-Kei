@@ -1,18 +1,26 @@
-import type { Message } from '../storage/database.svelte.ts'
+import type { loreBook, Message } from '../storage/database.svelte.ts'
 import { ensureMessageId } from '../storage/messageIdentity.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
+import { selectedFirstMessage } from './selectedFirstMessage.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type LuaCoreMessage = Partial<Message>
-export type LuaCoreChat = { message: LuaCoreMessage[]; note?: string }
-export type LuaCoreCharacter = { name?: string; desc?: string; firstMessage?: string; backgroundHTML?: string }
+export type LuaCoreChat = { message: LuaCoreMessage[]; fmIndex?: number; note?: string }
+export type LuaCoreCharacter = {
+  name?: string
+  desc?: string
+  firstMessage?: string
+  alternateGreetings?: string[]
+  backgroundHTML?: string
+}
 export type LuaCoreAdapter = {
   canSetVariable: (accessKey: string) => boolean
   canMutate: (accessKey: string) => boolean
   getChat: () => LuaCoreChat
   getCharacter: () => LuaCoreCharacter
   getVar: (key: string) => string
-  setVar: (key: string, value: string) => void
+  /** Undefined clears the variable. Returns true when the stored value changed. */
+  setVar: (key: string, value: string | undefined) => boolean
   getGlobalVar: (key: string) => string
   stop: () => void
   render: (value: string) => string
@@ -134,19 +142,32 @@ function rebuildLuaFullChat(previous: LuaCoreMessage[], entries: unknown[]): Lua
 // Cached Lua engines must use each invocation's adapter to avoid stale state.
 export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => LuaCoreAdapter): void {
   declare('getChatVar', (_accessKey, key) => getAdapter().getVar(String(key)))
-  declare('setChatVar', (accessKey, key, value) => {
+  // A nil value clears the variable, as upstream does.
+  const setLuaVar = (accessKey: unknown, key: unknown, value: unknown) => {
     const adapter = getAdapter()
-    if (adapter.canSetVariable(String(accessKey))) adapter.setVar(String(key), String(value ?? 'null'))
-  })
+    return (
+      adapter.canSetVariable(String(accessKey)) &&
+      adapter.setVar(String(key), value == null ? undefined : String(value))
+    )
+  }
+  declare('setChatVar', (accessKey, key, value) => void setLuaVar(accessKey, key, value))
+  // Upstream returns nil, not false, when denied or unchanged.
+  declare('setChatVarChanged', (accessKey, key, value) => setLuaVar(accessKey, key, value) || undefined)
   declare('getGlobalVar', (_accessKey, key) => getAdapter().getGlobalVar(String(key)))
   declare('stopChat', accessKey => {
     const adapter = getAdapter()
     if (adapter.canMutate(String(accessKey))) adapter.stop()
   })
+  const messageAt = (index: unknown) => getAdapter().getChat().message.at(Number(index))
   declare('getChatMain', (_accessKey, index, asTable) => {
-    const message = getAdapter().getChat().message.at(Number(index))
-    const view = message ? luaMessageView(message) : null
-    return luaReadResult(view, asTable)
+    const message = messageAt(index)
+    return luaReadResult(message ? luaMessageView(message) : null, asTable)
+  })
+  declare('getChatData', (_accessKey, index) => messageAt(index)?.data ?? '')
+  declare('getChatRole', (_accessKey, index) => messageAt(index)?.role ?? '')
+  declare('getRecentChatsMain', (_accessKey, count, asTable) => {
+    const n = Math.floor(Number(count) || 0)
+    return luaReadResult(n > 0 ? getAdapter().getChat().message.slice(-n).map(luaMessageView) : [], asTable)
   })
   declare('setChat', (accessKey, index, value) => {
     const adapter = getAdapter()
@@ -226,7 +247,11 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
     adapter.getCharacter().desc = normalized
     adapter.markCharacterMutation?.('desc', normalized)
   })
-  declare('getCharacterFirstMessage', () => getAdapter().getCharacter().firstMessage ?? '')
+  declare('getCharacterFirstMessage', (_, index) => {
+    const character = getAdapter().getCharacter()
+    if (index == null || index === -1) return character.firstMessage ?? ''
+    return typeof index === 'number' ? (character.alternateGreetings?.[index] ?? '') : ''
+  })
   declare('setCharacterFirstMessage', (accessKey, value) => {
     const adapter = getAdapter()
     if (!adapter.canMutate(String(accessKey)) || typeof value !== 'string') return false
@@ -236,10 +261,10 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
   })
   declare('getCharacterLastMessage', () => {
     const adapter = getAdapter()
+    const chat = adapter.getChat()
     return (
-      adapter.getChat().message.findLast(message => message.role === 'char')?.data ??
-      adapter.getCharacter().firstMessage ??
-      ''
+      chat.message.findLast(message => message.role === 'char')?.data ??
+      selectedFirstMessage(adapter.getCharacter(), chat.fmIndex)
     )
   })
   declare(
@@ -263,6 +288,35 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
   })
 }
 type LuaGlobal = { get: (name: string) => LuaApiHandler | undefined }
+
+export type LuaLocalLoreOptions = {
+  alwaysActive?: boolean
+  insertOrder?: number
+  key?: string
+  secondKey?: string
+  regex?: boolean
+}
+
+export function upsertLuaLocalLore(
+  chat: { localLore?: loreBook[] },
+  name: string,
+  content: string,
+  options: LuaLocalLoreOptions | undefined,
+): void {
+  const { alwaysActive = false, insertOrder = 100, key = '', regex = false, secondKey = '' } = options ?? {}
+  chat.localLore = (chat.localLore ?? []).filter(book => book.comment !== name)
+  chat.localLore.push({
+    alwaysActive,
+    comment: name,
+    content,
+    insertorder: insertOrder,
+    mode: 'normal',
+    key,
+    secondkey: secondKey,
+    selective: !!secondKey,
+    useRegex: regex,
+  })
+}
 
 export function luaLoreBooksResult(
   sources: { comment: string; content: string }[][],

@@ -9,8 +9,12 @@ interface TapGesture {
   target: EventTarget | null
 }
 
-// Decide on release so a four-finger tap cannot first match three; movement excludes pinch and scroll.
-// Handled taps suppress synthetic clicks to preserve focus and the mobile keyboard.
+// The page follows a pinch, so client coordinates barely change.
+function screenPoint(touch: Touch) {
+  const { offsetLeft, offsetTop, scale } = window.visualViewport ?? { offsetLeft: 0, offsetTop: 0, scale: 1 }
+  return { x: (touch.clientX - offsetLeft) * scale, y: (touch.clientY - offsetTop) * scale }
+}
+
 export function installMultiFingerTap(onTap: (fingers: number, target: EventTarget | null) => boolean): () => void {
   let gesture: TapGesture | null = null
   const start = (event: TouchEvent) => {
@@ -23,7 +27,7 @@ export function installMultiFingerTap(onTap: (fingers: number, target: EventTarg
       target: event.target,
     }
     for (const touch of Array.from(event.changedTouches)) {
-      gesture.origins.set(touch.identifier, { x: touch.clientX, y: touch.clientY })
+      gesture.origins.set(touch.identifier, screenPoint(touch))
     }
     gesture.maxTouches = Math.max(gesture.maxTouches, event.touches.length)
   }
@@ -31,18 +35,21 @@ export function installMultiFingerTap(onTap: (fingers: number, target: EventTarg
     if (!gesture || gesture.moved) return
     for (const touch of Array.from(event.changedTouches)) {
       const origin = gesture.origins.get(touch.identifier)
-      if (origin && Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) > TAP_SLOP_PX) gesture.moved = true
+      const point = screenPoint(touch)
+      if (origin && Math.hypot(point.x - origin.x, point.y - origin.y) > TAP_SLOP_PX) gesture.moved = true
     }
   }
   const end = (event: TouchEvent) => {
     if (!gesture) return
-    // A cancel may drop only some contacts, so it voids the tap even if the rest lift normally.
+    // A cancel may drop only some of the fingers.
     if (event.type === 'touchcancel') gesture.cancelled = true
+    // Wait for the last finger so a four-finger tap cannot match three first.
     if (event.touches.length > 0) return
     const tap = gesture
     gesture = null
     if (tap.cancelled || tap.moved || tap.maxTouches < 2) return
     if (performance.now() - tap.startedAt > TAP_MAX_MS) return
+    // Suppress the synthetic click to keep focus and the mobile keyboard.
     if (onTap(tap.maxTouches, tap.target)) event.preventDefault()
   }
   document.addEventListener('touchstart', start, { passive: true })

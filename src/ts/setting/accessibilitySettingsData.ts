@@ -1,3 +1,4 @@
+import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
 import { settingGroup } from './boundSetting'
 import type { SettingItem } from './types'
 import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte'
@@ -16,6 +17,7 @@ export const accessibilityEditingItems: SettingItem[] = [
   setting('check', 'showInputActionBar', {
     keywords: ['input', 'action', 'bar', 'toolbar', 'copy', 'reset', 'expand', 'editor'],
   }),
+  setting('check', 'keiClipboard', { keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'] }),
 ]
 
 export const accessibilityScrollItems: SettingItem[] = [
@@ -49,10 +51,16 @@ export const accessibilityScrollItems: SettingItem[] = [
   }),
   setting('check', 'fixedChatTextarea', { keywords: ['fixed', 'chat', 'textarea', 'input'] }),
   setting('slider', 'chatLoadInitialPages', {
+    setValue: (db, value) => {
+      db.chatLoadInitialPages = initialChatLoadPages(value)
+    },
     options: { min: 10, max: 60, step: 1 },
     keywords: ['chat', 'load', 'initial', 'pages', 'scroll', 'message', 'count'],
   }),
   setting('slider', 'chatLoadAdditionalPages', {
+    setValue: (db, value) => {
+      db.chatLoadAdditionalPages = additionalChatLoadPages(value)
+    },
     options: { min: 5, max: 30, step: 1 },
     keywords: ['chat', 'load', 'additional', 'pages', 'scroll', 'message', 'count'],
   }),
@@ -75,11 +83,6 @@ export const accessibilityChatPanelItems: SettingItem[] = [
   setting('check', 'showModuleSidebar', { keywords: ['sidebar', 'module', 'show', 'select'] }),
 ]
 
-export const accessibilityInputItems: SettingItem[] = [
-  setting('check', 'showMenuChatList', { keywords: ['menu', 'chat', 'list', 'show'] }),
-  setting('check', 'sideMenuRerollButton', { keywords: ['side', 'menu', 'reroll', 'button'] }),
-]
-
 export const accessibilityMenuBarItems: SettingItem[] = [
   setting('check', 'hamburgerButtonBottom', {
     keywords: ['hamburger', 'button', 'bottom', 'menu', 'sidebar', 'accessibility'],
@@ -89,11 +92,12 @@ export const accessibilityMenuBarItems: SettingItem[] = [
   }),
 ]
 
-export const accessibilityOtherItems: SettingItem[] = [
-  setting('check', 'botSettingAtStart', { keywords: ['bot', 'setting', 'start', 'open'] }),
+export const accessibilityBehaviorItems: SettingItem[] = [
   setting('check', 'goCharacterOnImport', { keywords: ['character', 'import', 'navigate'] }),
   setting('check', 'createFolderOnBranch', { keywords: ['create', 'folder', 'branch'] }),
-  setting('check', 'keiClipboard', { keywords: ['clipboard', 'copy', 'paste', 'history', 'privacy', 'leak'] }),
+]
+
+export const accessibilityBrowserItems: SettingItem[] = [
   setting('check', 'keepSessionAlive', { keywords: ['session', 'alive', 'sound', 'browser', 'background'] }),
   setting('check', 'disableMobileBackNavigation', {
     keywords: ['mobile', 'browser', 'back', 'navigation', 'history', 'disable'],

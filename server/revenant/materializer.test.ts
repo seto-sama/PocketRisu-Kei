@@ -220,7 +220,7 @@ describe('revenant canonical materializer', () => {
     expect(materialized).toBe(true)
   })
 
-  it('rebuilds a server projection behind the journal before materializing cancellation', async () => {
+  it.each(['cancelled', 'failed'])('rebuilds a projection behind the journal of a %s job', async status => {
     const { inputChat, rerollSnapshot } = cancelledReroll()
     const job = {
       jobId: 'job-1',
@@ -229,7 +229,7 @@ describe('revenant canonical materializer', () => {
       characterId: 'character-1',
       roomId: 'room-1',
       chatId: 'partial-message',
-      status: 'cancelled',
+      status,
       rawBytes: 80,
       adapterKind: 'openai-compatible',
       responseStatus: 200,
@@ -293,7 +293,7 @@ describe('revenant canonical materializer', () => {
         publishCurrent: vi.fn(),
       },
     })
-    const result = await service.materializeCancellation('workflow-1')
+    const result = await service.materializePartial('workflow-1')
     expect(result.message).toMatchObject({
       chatId: 'partial-message',
       data: 'before refresh after refresh',
@@ -373,7 +373,7 @@ describe('revenant canonical materializer', () => {
         publishCurrent,
       },
     })
-    await expect(service.materializeCancellation('workflow-1')).resolves.toEqual({
+    await expect(service.materializePartial('workflow-1')).resolves.toEqual({
       success: true,
       discarded: true,
     })

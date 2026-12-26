@@ -1,3 +1,4 @@
+import { inlayImageSettings } from '../../src/ts/media/inlayImageSettings.ts'
 import nodeCrypto from 'node:crypto'
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js'
 import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts'
@@ -78,12 +79,7 @@ function createServerImageActions(options) {
       settings: structuredClone(settings),
       apiKey,
       label: typeof preset.name === 'string' ? preset.name : String(settings.sdProvider || 'Image'),
-      inlaySettings: normalizeInlayImageSettings({
-        size: database.inlayImageCompression ? database.inlayImageSize : 'original',
-        format: database.inlayImageCompression ? database.inlayImageFormat : 'png',
-        lossy: database.inlayImageLossy,
-        quality: database.inlayImageQuality,
-      }),
+      inlaySettings: normalizeInlayImageSettings(inlayImageSettings(database)),
     }
   }
 
@@ -159,7 +155,8 @@ function createServerImageActions(options) {
       const model = config.settings.NAIImgModel
       const resolved = resolveNAIReferencePresets(
         imageReferencePresets,
-        getEnabledNAIReferencePresetIds(settings.imageReferencePresetIds, chat?.imageReferencePresetIds),
+        payload.referencePresetIds ??
+          getEnabledNAIReferencePresetIds(settings.imageReferencePresetIds, chat?.imageReferencePresetIds),
         model,
       )
       const referenceVersion = getNAIPreciseReferenceVersion(model)

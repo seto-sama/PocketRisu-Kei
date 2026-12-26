@@ -4,7 +4,7 @@ import type { PromptItem, PromptRole } from '../process/prompt'
 import { clonePresetWithNewId, presetSettingKeys } from '../preset/collection'
 import type { Database, botPreset, FormatingOrderItem } from './databaseTypes'
 
-function normalizePromptRole(role: unknown): PromptRole {
+export function normalizePromptRole(role: unknown): PromptRole {
   if (role === 'user' || role === 'bot' || role === 'system') return role
   if (role === 'assistant' || role === 'char') return 'bot'
   return 'system'
@@ -172,7 +172,7 @@ export const presetTemplate = {
   thinkingTokens: null,
   verbosity: 1,
 } satisfies botPreset
-const promptPresetFieldPairs = presetSettingKeys(presetTemplate)
+export const promptPresetFieldPairs = presetSettingKeys(presetTemplate)
   .filter(key => key !== 'promptTemplate')
   .map(key => {
     if (key === 'regex') return [key, 'presetRegex'] as const

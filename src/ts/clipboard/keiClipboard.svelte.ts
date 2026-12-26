@@ -2,13 +2,14 @@ import { language } from 'src/lang'
 import { notifyError, notifySuccess } from '../alert.svelte'
 import { forageStorage } from '../storage/client'
 import { DBState } from '../stores.svelte'
+import { hashText } from '../hash'
 import { isPrivacyGuardActive } from '../platform'
 import type { KeiClipboardCatalog, KeiClipboardEntry } from './keiClipboardTypes'
 import { captureClipboardTarget, focusedEditableField, textInputOf } from '../gui/editableField'
 
 export const keiClipboard = $state({ entries: [] as KeiClipboardEntry[] })
-export const keiClipboardPicker = $state({ open: false })
-let pickerTarget: ((text: string | null) => void) | null = null
+type ClipboardTarget = ReturnType<typeof captureClipboardTarget>
+export const keiClipboardPicker = $state({ open: false, target: null as ClipboardTarget })
 let requestQueue: Promise<unknown> = Promise.resolve()
 let queuedRefresh: Promise<void> | null = null
 let localSequence = 0
@@ -37,15 +38,7 @@ export function restoreKeiClipboardAfterPrivacyGuard(): boolean {
   return true
 }
 
-// Persist fingerprints so OS clipboard text stays out of localStorage.
-function fingerprint(text: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return `${text.length}:${(hash >>> 0).toString(36)}`
-}
+// Persist hashes so OS clipboard text stays out of localStorage.
 interface SeenMark {
   hash: string
   at: number
@@ -70,17 +63,17 @@ function writeSeen(key: string, mark: SeenMark) {
 function noteTopEntry(copiedNow = false) {
   const top = keiClipboard.entries[0]
   if (!top) return
-  const hash = fingerprint(top.text)
+  const hash = hashText(top.text)
   if (copiedNow || readSeen(TOP_SEEN_KEY)?.hash !== hash) writeSeen(TOP_SEEN_KEY, { hash, at: Date.now() })
 }
 
 function noteSystemClipboardWrite(text: string) {
-  writeSeen(EXTERNAL_SEEN_KEY, { hash: fingerprint(text), at: Date.now() })
+  writeSeen(EXTERNAL_SEEN_KEY, { hash: hashText(text), at: Date.now() })
 }
 
 function noteExternalText(text: string): SeenMark | null {
   if (!text) return null
-  const hash = fingerprint(text)
+  const hash = hashText(text)
   const previous = readSeen(EXTERNAL_SEEN_KEY)
   if (previous?.hash === hash) return previous
   const mark = { hash, at: lastLeftPageAt }
@@ -102,10 +95,10 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 function mutate(operation: () => Promise<KeiClipboardCatalog>) {
-  void enqueue(async () => installCatalog(await operation())).catch(reportFailure)
+  void enqueue(async () => installCatalog(await operation())).catch(reportKeiClipboardFailure)
 }
 
-function reportFailure(error: unknown) {
+export function reportKeiClipboardFailure(error: unknown) {
   console.error('[kei-clipboard] Request failed', error)
   notifyError(language.keiClipboardSyncFailed, { description: String(error) })
 }
@@ -136,7 +129,7 @@ export function addKeiClipboardText(text: string) {
       pendingCopies.delete(text)
     }
     installCatalog(catalog)
-  }).catch(reportFailure)
+  }).catch(reportKeiClipboardFailure)
 }
 
 export function pinKeiClipboardEntry(entry: KeiClipboardEntry, pinned: boolean) {
@@ -198,6 +191,15 @@ export async function copyText(text: string): Promise<void> {
   await writeSystemClipboard(text)
 }
 
+export async function notifyCopied(copy: Promise<void>, message = language.copied): Promise<void> {
+  try {
+    await copy
+    notifySuccess(message)
+  } catch (error) {
+    notifyError(String(error))
+  }
+}
+
 export function copySelectionToSystemClipboard(): boolean {
   const text = selectedText()
   if (!text) return false
@@ -215,22 +217,23 @@ export function copySelectionToSystemClipboard(): boolean {
 export function openKeiClipboardPicker(element: HTMLElement | null = focusedEditableField()): boolean {
   if (!keiClipboardEnabled()) return false
   // Reopening would retarget the paste at the picker's own search field.
-  if (keiClipboardPicker.open) return true
+  if (keiClipboardPicker.open || document.activeElement?.closest('[data-kei-clipboard-picker]')) return true
   return openKeiClipboardPickerFor(captureClipboardTarget(element))
 }
 
-export function openKeiClipboardPickerFor(target: ((text: string | null) => void) | null): boolean {
+export function openKeiClipboardPickerFor(target: ClipboardTarget): boolean {
   if (!keiClipboardEnabled() || keiClipboardPicker.open) return false
-  pickerTarget = target
+  keiClipboardPicker.target = target
   keiClipboardPicker.open = true
-  void refreshKeiClipboard().catch(reportFailure)
   return true
 }
 
-export function applyKeiClipboardChoice(entry: KeiClipboardEntry | null) {
-  const target = pickerTarget
-  pickerTarget = null
-  target?.(entry?.text ?? null)
+export function applyKeiClipboardChoice(entry: KeiClipboardEntry | null, target: ClipboardTarget) {
+  if (target) target(entry?.text ?? null)
+  else if (entry) {
+    addKeiClipboardText(entry.text)
+    notifySuccess(language.copied)
+  }
 }
 
 function handleCopy(event: ClipboardEvent) {

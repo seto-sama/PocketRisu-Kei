@@ -2,60 +2,21 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./alert.svelte', async () => {
-  return {
-    alertRequestData: vi.fn(),
-    alertMd: vi.fn(),
-    alertSelect: vi.fn(),
-    alertWait: vi.fn(),
-    doingAlert: vi.fn(() => false),
-  }
-})
+vi.mock('./alert.svelte', () => ({ doingAlert: vi.fn(() => false) }))
 vi.mock('./storage/database.svelte', () => ({
   getCurrentChat: vi.fn(() => undefined),
   getDatabase: vi.fn(() => ({})),
 }))
-vi.mock('./stores.svelte', () => {
-  const selIdState = { selId: -1 }
-  return {
-    settingsMenu: { adminStats: 0 },
-    uiState: {
-      botMakerMode: false,
-      safeMode: false,
-      sidebarDevTool: false,
-      sideBarOpen: true,
-      settingsOpen: false,
-    },
-    overlayState: {
-      hypaV3PresetListOpen: false,
-      modelPresetListOpen: false,
-      personaListOpen: false,
-      presetListOpen: false,
-      themePresetListOpen: false,
-      realmOpen: false,
-      personaSelectCallback: null,
-    },
-    QuickSettings: { open: false, index: 0 },
-    popUpEditorStore: { open: false },
-    selIdState,
-    selectCharacter: (id: number) => {
-      selIdState.selId = id
-    },
-  }
-})
-vi.mock('src/lang', () => ({ language: {} }))
-vi.mock('./gui/colorscheme', () => ({ updateTextThemeAndCSS: vi.fn() }))
-vi.mock('./routing', () => ({ openSettings: vi.fn(), SettingsRoute: {} }))
-vi.mock('./characters', () => ({ changeChar: vi.fn() }))
 vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
 import { hotkeyMatches, type Hotkey } from './defaulthotkeys'
-import { findMostVisibleMessageAction, initHotkey } from './hotkey'
+import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
+import { findMostVisibleMessageAction, initHotkey, runHotkeyAction } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
-import { getDatabase } from './storage/database.svelte'
-import { uiState } from './stores.svelte'
+import { getCurrentChat, getDatabase, type Chat, type Database } from './storage/database.svelte'
+import { overlayState, uiState } from './stores.svelte'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -96,6 +57,19 @@ describe('hotkeyMatches', () => {
         new KeyboardEvent('keydown', { key: 'V', shiftKey: true }),
       ),
     ).toBe(false)
+  })
+})
+
+describe('binding hotkeys', () => {
+  it.each([true, false])('bind to the chat only with chat bindings enabled=%s', enabled => {
+    vi.mocked(getDatabase).mockReturnValue({ showPresetInSidebar: enabled, showPersonaInSidebar: enabled } as Database)
+    vi.mocked(getCurrentChat)
+      .mockReturnValueOnce({} as Chat)
+      .mockReturnValueOnce({} as Chat)
+    runHotkeyAction('presets', null)
+    runHotkeyAction('persona', null)
+    expect(overlayState.presetSelectCallback).toBe(enabled ? bindPromptPresetToCurrentChat : null)
+    expect(overlayState.personaSelectCallback).toBe(enabled ? bindPersonaToCurrentChat : null)
   })
 })
 
@@ -158,6 +132,26 @@ describe('application hotkeys', () => {
     vi.mocked(canUndo).mockReturnValueOnce(false)
     expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
     expect(undoLastAction).not.toHaveBeenCalled()
+  })
+
+  it('toggles the sidebar with its default shortcut, but not behind settings', () => {
+    const toggle = () => press('b', { ctrlKey: true }).defaultPrevented
+    uiState.sideBarOpen = true
+    try {
+      expect(toggle()).toBe(true)
+      expect(uiState).toMatchObject({ sideBarOpen: true, sideBarClosing: true })
+      // Pressing again before the animation ends keeps the sidebar open.
+      toggle()
+      expect(uiState).toMatchObject({ sideBarOpen: true, sideBarClosing: false })
+      uiState.sideBarOpen = false
+      toggle()
+      expect(uiState.sideBarOpen).toBe(true)
+      uiState.settingsOpen = true
+      expect(toggle()).toBe(true)
+      expect(uiState.sideBarClosing).toBe(false)
+    } finally {
+      Object.assign(uiState, { sideBarOpen: true, sideBarClosing: false, settingsOpen: false })
+    }
   })
 
   it('routes Escape through the shared dialog close action', () => {

@@ -44,7 +44,6 @@ md.renderer.rules.ordered_list_open = (tokens, idx, options, _env, self) => {
 // Tags, parentheticals, whitespace and closing quotes don't decide how a quote ends.
 const quoteEndingNoise = /<[^>]+>|[(（][^()（）]*[)）]|[\s\uE9b1\uE9b3\uE9b6"'’”」』»》]/g
 const quoteBlockEnding = /(?![\p{Ps}\p{Pe}])[\p{P}\p{S}]$/u
-export const QUOTE_BLOCK_SELECTOR = 'mark[risu-mark^="blockquote"]'
 const quoteStyles: Record<string, { close: string; inline: string; block?: string }> = {
   '\uE9b0': { close: '\uE9b1', inline: 'quote2', block: 'blockquote2' },
   '\uE9b2': { close: '\uE9b3', inline: 'quote1', block: 'blockquote1' },
@@ -179,12 +178,11 @@ function renderMath(source: string) {
   })
 }
 
-function renderMarkdown(data: string, highlight = false) {
-  return risuUnescape(md.render(renderMath(straightenQuotes(data)), { highlight }))
-}
-
-export function renderChatMarkdown(data: string) {
-  return renderMarkdown(data)
+export function renderMarkdown(data: string, mode?: 'highlight' | 'inline') {
+  const source = renderMath(straightenQuotes(data))
+  return risuUnescape(
+    mode === 'inline' ? md.renderInline(source) : md.render(source, { highlight: mode === 'highlight' }),
+  )
 }
 
 async function highlightCode(lang: string, code: string) {
@@ -194,7 +192,7 @@ async function highlightCode(lang: string, code: string) {
 }
 
 export async function renderHighlightableMarkdown(data: string) {
-  const rendered = renderMarkdown(data, true)
+  const rendered = renderMarkdown(data, 'highlight')
   const highlighted: string[] = []
   for (const [, lang, encoded] of rendered.matchAll(codePlaceholderPattern)) {
     const code = risuUnescape(decodeURIComponent(encoded))
@@ -208,7 +206,7 @@ export function applyMarkdownToNode(node: Node) {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent
     if (text) {
-      const markdown = renderMarkdown(text)
+      const markdown = renderMarkdown(text, 'inline')
       if (markdown !== text) {
         const span = node.ownerDocument.createElement('span')
         span.innerHTML = markdown

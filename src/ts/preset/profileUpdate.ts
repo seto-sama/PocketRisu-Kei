@@ -51,7 +51,6 @@ function isUsableModelProfileSnapshot(snapshot: ResolvedModelProfileSnapshot | n
   )
 }
 
-// Transient plugin profiles remain snapshot-only.
 export function createModelPresetFromProfile(
   target: ModelPresetProfileTarget,
   options: CreateModelPresetFromProfileOptions,
@@ -80,9 +79,11 @@ export function replaceModelPresetProfile(
 ): ModelPresetProfileRefreshResult | undefined {
   const resolved = resolveProfileTarget(target)
   if (!resolved || !isUsableModelProfileSnapshot(resolved.snapshot)) return undefined
-  const { values, droppedKeys } = migrateUserValues(preset.userValues, resolved.snapshot.schema, {
-    currentSchema: Array.isArray(preset.profileSnapshot?.schema) ? preset.profileSnapshot.schema.filter(Boolean) : [],
-  })
+  const { values, droppedKeys } = migrateUserValues(
+    preset.userValues,
+    resolved.snapshot.schema,
+    Array.isArray(preset.profileSnapshot?.schema) ? preset.profileSnapshot.schema.filter(Boolean) : [],
+  )
   const updatedAt = (options.now ?? Date.now)()
   const orphanValues = preserveDroppedUserValues(preset, droppedKeys)
   return {
@@ -135,7 +136,7 @@ function preserveDroppedUserValues(
 ): Record<string, unknown> | undefined {
   const orphanValues = { ...(preset.orphanValues ?? {}) }
   for (const key of droppedKeys) {
-    if (Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, key)) orphanValues[key] = preset.userValues[key]
+    orphanValues[key] = preset.userValues[key]
   }
   return Object.keys(orphanValues).length > 0 ? orphanValues : undefined
 }

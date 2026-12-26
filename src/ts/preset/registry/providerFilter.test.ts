@@ -43,16 +43,11 @@ function registry(): RegistryCache {
             providerGroupId: 'alpha',
             providerGroupDisplayName: 'Alpha',
           }),
-          'alpha-responses': base('alpha-responses', 'Alpha Responses', {
-            providerGroupId: 'alpha',
-            providerGroupDisplayName: 'Alpha',
-          }),
           beta: base('beta', 'Beta'),
           developer: base('developer', 'Developer', { adapterKind: 'echo' }),
         },
         profiles: {
           'alpha:one': profile('alpha:one', 'alpha-chat'),
-          'alpha:two': profile('alpha:two', 'alpha-responses'),
           'beta:one': profile('beta:one', 'beta'),
           'developer:echo': profile('developer:echo', 'developer'),
         },

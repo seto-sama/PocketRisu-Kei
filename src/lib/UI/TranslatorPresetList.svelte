@@ -4,7 +4,7 @@
   import { openSettings, SettingsRoute } from 'src/ts/routing'
   import type { TranslatorPreset } from 'src/ts/translator/presets'
   import PresetBindingTrigger from './PresetBindingTrigger.svelte'
-  import TranslatorPresetPicker from './TranslatorPresetPicker.svelte'
+  import IndexedPresetPicker from './IndexedPresetPicker.svelte'
 
   interface Props {
     value?: string
@@ -22,7 +22,7 @@
     open = $bindable(false),
     onConfigure = () => {},
   }: Props = $props()
-  const presets = $derived(DBState.db.translatorPresets ?? [])
+  const presets = $derived(DBState.db.translatorPresets)
   const selectedItemIndex = $derived(presets.findIndex(preset => preset.id === value))
   const selectedPreset = $derived(selectedItemIndex >= 0 ? presets[selectedItemIndex] : undefined)
 
@@ -43,7 +43,8 @@
   }
 </script>
 
-<TranslatorPresetPicker
+<IndexedPresetPicker
+  kind="translator"
   bind:open
   selectedIndex={selectedItemIndex}
   onSelect={index => bindPreset(presets[index])}

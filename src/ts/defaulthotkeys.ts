@@ -16,6 +16,7 @@ export const hotkeyActionGroups = {
   menu: ['home', 'settings', 'quickMenu', 'previewRequest', 'toggleLog'],
   features: ['undo', 'popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
   sidebar: [
+    'toggleSidebar',
     'quickSettings',
     'toggleSidebarView',
     'presets',
@@ -58,6 +59,7 @@ export const defaultHotkeys: Hotkey[] = [
   { key: '[', ctrl: true, action: 'prevChar' },
   { key: ']', ctrl: true, action: 'nextChar' },
   { key: '`', ctrl: true, action: 'quickMenu' },
+  { key: 'b', ctrl: true, action: 'toggleSidebar' },
   { key: 'q', ctrl: true, action: 'quickSettings' },
   { key: 'q', ctrl: true, alt: true, action: 'toggleSidebarView' },
   { key: 'l', ctrl: true, action: 'toggleLog' },
@@ -69,6 +71,22 @@ export const defaultHotkeys: Hotkey[] = [
   { key: 'v', ctrl: true, alt: true, action: 'keiClipboard' },
   { key: 'c', ctrl: true, shift: true, action: 'systemCopy' },
 ]
+
+export function hotkeyKeyLabel(key: string): string {
+  return key === ' ' ? 'SPACE' : (key?.toLocaleUpperCase() ?? '')
+}
+
+export const hotkeyMetaLabel = isApplePlatform ? 'Command' : 'Win'
+
+export function hotkeyLabels(hotkey: Hotkey): string[] {
+  return [
+    hotkey.meta && hotkeyMetaLabel,
+    hotkey.ctrl && 'Ctrl',
+    hotkey.alt && 'Alt',
+    hotkey.shift && 'Shift',
+    hotkeyKeyLabel(hotkey.key),
+  ].filter(label => typeof label === 'string')
+}
 
 export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
 const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)

@@ -90,7 +90,7 @@
     style={popupStyle}
   >
     <span class="wheel-edge" style:height={`${edgeSpace}px`} aria-hidden="true"></span>
-    {#each options as option}
+    {#each options as option (option.value)}
       {const selected = $derived(option.value === selectedValue)}
       <button
         type="button"

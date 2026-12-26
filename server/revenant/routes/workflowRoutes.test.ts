@@ -21,8 +21,6 @@ describe('generation workflow routes', () => {
     const chat = { id: 'compact', message: [{ chatId: 'new', data: 'synthetic' }] }
     const route = captureRoutes(app =>
       installRevenantWorkflowRoutes(app, {
-        checkProxyAuth: async () => true,
-        requireSyncClientId: () => true,
         randomUUID: () => 'compact',
         restoreGenerationInput: async () => chat,
         commitWorkflowInput: async (workflow: unknown) => workflow,
@@ -60,7 +58,6 @@ describe('generation workflow routes', () => {
   it('includes consumed jobs from only the requested workflow without provider payloads', async () => {
     const route = captureRoutes(app =>
       installRevenantWorkflowRoutes(app, {
-        checkProxyAuth: async () => true,
         getWorkflowRequestStatusWorkflow: repository.getGenerationWorkflow,
         getWorkflowRequestStatusJobs: repository.listGenerationWorkflowJobs,
       }),
@@ -121,8 +118,6 @@ describe('generation workflow routes', () => {
     create('recent', 'chat-generation')
     const route = captureRoutes(app =>
       installRevenantWorkflowRoutes(app, {
-        checkProxyAuth: async () => true,
-        requireSyncClientId: () => true,
         randomUUID: () => 'new-image',
         terminateGenerationWorkflow: cancelGenerationWorkflow,
       }),

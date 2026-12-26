@@ -2,13 +2,14 @@ import { hash } from 'node:crypto'
 import { ZipReader, Uint8ArrayReader } from '../utils/zip.js'
 import { Uint8ArrayWriter } from '@zip.js/zip.js/lib/zip-core-custom.js'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getAssetUrl, getAssetDataUrl, decodeAssetBatch, encodeAssetBatch } from '../../src/ts/storage/assetTransport'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
+import { writePngText } from '../../src/ts/pngChunk'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import {
   databaseToEntities,
@@ -19,8 +20,6 @@ import {
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
 import { decodeBackup } from '../testSupport/compat/decode'
-import { openDatabase } from '../sqlite.js'
-import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave } from '../utils/risuSave.js'
 import { workingSaveDirArgs } from '../childScripts'
 
@@ -158,6 +157,13 @@ describe('server route composition', () => {
   })
   const chatPath = () => `${base}/api/chat-content/${characterId}/${chatId}`
 
+  const searchBodies = (query: string) =>
+    fetch(base + '/api/chat-content/search', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ query }),
+    })
+
   async function readEntityBootstrap({
     binary = false,
     extraHeaders = {},
@@ -252,6 +258,7 @@ describe('server route composition', () => {
       '/api/backup/settings',
       '/api/bookmarks',
       '/api/tunnel/status',
+      '/api/push',
       '/api/system/update-check',
     ]) {
       const response = await fetch(base + path, { headers })
@@ -269,6 +276,39 @@ describe('server route composition', () => {
       headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] },
     })
     expect((await restored.json()).status).toBe('success')
+  })
+
+  it('registers push devices only for a signed-in session and a known push service', async () => {
+    const register = (endpoint: string, requestHeaders: Record<string, string>) =>
+      fetch(base + '/api/push', {
+        method: 'POST',
+        headers: { ...requestHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          subscription: {
+            endpoint,
+            keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16).toString('base64url') },
+          },
+          labels: { completed: 'a', failed: 'b', attention: 'c', enabled: 'd' },
+        }),
+      })
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/route-test'
+    expect((await register(endpoint, {})).status).toBe(401)
+    for (const invalid of [
+      base,
+      'http://fcm.googleapis.com/fcm/send/a',
+      'https://127.0.0.1/a',
+      'https://fcm.googleapis.com.example.com/a',
+      'https://fcm.googleapis.com:8443/a',
+    ]) {
+      expect((await register(invalid, headers)).status).toBe(400)
+    }
+    expect((await register(endpoint, headers)).status).toBe(200)
+    const removed = await fetch(base + '/api/push', {
+      method: 'DELETE',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+    })
+    expect(removed.status).toBe(200)
   })
 
   it('patches backup settings independently and rejects invalid patches without partial writes', async () => {
@@ -689,6 +729,27 @@ describe('server route composition', () => {
     },
   )
 
+  it('converts an uploaded inlay and leaves it intact if the replacement fails', async () => {
+    const url = base + getAssetDataUrl('inlay/converted')
+    const upload = (bytes: Uint8Array) =>
+      fetch(url, {
+        method: 'PUT',
+        headers: { ...headers, 'content-type': 'application/octet-stream' },
+        body: encodeBinaryMessage({ name: 'photo.png', settings: { format: 'webp', lossy: false } }, bytes),
+      })
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
+      'base64',
+    )
+    const response = await upload(writePngText(png, 'workflow', '{"nodes":[]}'))
+    expect(response.status, await response.text()).toBe(200)
+    expect((await upload(inlayBytes)).status).toBe(400)
+    const read = await fetch(url, { headers })
+    const { metadata, bytes } = decodeInlayAsset(new Uint8Array(await read.arrayBuffer()))
+    expect(metadata).toMatchObject({ name: 'photo.png', ext: 'webp', mime: 'image/webp', width: 1, height: 1 })
+    expect(Buffer.from(bytes).includes('workflow:{"nodes":[]}')).toBe(true)
+  })
+
   it('restores database and inlay data through the mounted backup routes', async () => {
     await writeInlay('backup-test')
     const chat = await readChat()
@@ -852,7 +913,27 @@ describe('server route composition', () => {
     expect((decode(new Uint8Array(await tail.arrayBuffer())) as any).message).toEqual(message.slice(1))
   })
 
-  it('checkpoints and prepares a compressed snapshot with progress', async () => {
+  it('searches cached translations only while messages are translated by a model', async () => {
+    const initial = await readChat()
+    const source = 'The keeper lit the lamp at dusk.'
+    const message = [{ chatId: 'translated', role: 'char', data: source }]
+    expect((await patchChat(initial, { ...initial, message })).status).toBe(200)
+    const saved = await fetch(base + getAssetDataUrl('cache/llm-translate/route-test.json'), {
+      method: 'PUT',
+      headers: { ...headers, 'content-type': 'application/octet-stream' },
+      body: JSON.stringify({ key: source, value: '등대지기가 해 질 녘에 불을 켰다.' }),
+    })
+    expect(saved.status).toBe(200)
+    const hits = async () => (await (await searchBodies('등대')).json()).hits
+    expect(await hits()).toEqual([])
+    const before = await readEntityDatabase()
+    const translating = { ...before, translator: 'ko', translatorType: 'llm' }
+    expect((await patchEntitySnapshot(before, translating)).status).toBe(200)
+    expect(await hits()).toMatchObject([{ chatId, messageId: 'translated', match: '등대' }])
+    expect((await patchChat(await readChat(), initial)).status).toBe(200)
+  })
+
+  it('prepares a compressed snapshot with progress', async () => {
     await writeInlay('backup-size-test')
     const before = await readEntityDatabase()
     const globalNote = 'Latest committed value for export'
@@ -873,13 +954,6 @@ describe('server route composition', () => {
     expect(events.at(-2)).toMatchObject({ type: 'progress', stage: 'ready' })
     expect(events.at(-1).type).toBe('done')
     const url = events.at(-1).url
-    const copyPath = join(directory, 'checkpointed.db')
-    copyFileSync(join(directory, 'save/risuai.db'), copyPath)
-    {
-      using checkpointed = openDatabase(copyPath)
-      const store = createAppDataStore(checkpointed)
-      expect(store.getRootValue('globalNote')).toBe(globalNote)
-    }
     const current = await readEntityDatabase()
     const updated = await patchEntitySnapshot(current, { ...current, globalNote: 'Changed after preparation' })
     expect(updated.status).toBe(200)
@@ -973,6 +1047,14 @@ describe('server route composition', () => {
     const password = 'route-test-password'
     const json = { ...headers, 'content-type': 'application/json' }
     const database = await readEntityDatabase()
+    const bookmark = (method: string, name?: string) =>
+      fetch(base + '/api/bookmarks', {
+        method,
+        headers: json,
+        body: JSON.stringify({ characterId, chatId, messageId: 'tail-three', name }),
+      })
+    expect((await (await bookmark('PUT')).json()).entries).toMatchObject([{ preview: 'three', messageIndex: 2 }])
+    expect((await (await bookmark('PATCH', 'Pinned')).json()).entries).toMatchObject([{ name: 'Pinned' }])
     const hiddenOrder = {
       ...database,
       characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }],
@@ -1013,6 +1095,8 @@ describe('server route composition', () => {
         body: JSON.stringify({ enabled: false, password }),
       })
     expect(await listInlays()).toContain('inlay/guard-inlay')
+    expect((await searchBodies('a')).status).toBe(400)
+    expect((await (await searchBodies('THREE')).json()).hits).toMatchObject([{ characterId, chatId, match: 'three' }])
     expect(
       (
         await fetch(base + '/api/privacy-guard', {
@@ -1024,14 +1108,18 @@ describe('server route composition', () => {
     ).toBe(200)
     expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
     expect(await visibleCharacters()).toEqual([])
+    expect((await (await fetch(base + '/api/bookmarks', { headers })).json()).entries).toEqual([])
+    expect((await bookmark('DELETE')).status).toBe(404)
     expect((await project('hypaSummaries')).status).toBe(404)
     expect((await exportRows()).status).toBe(404)
+    expect(await (await searchBodies('three')).json()).toEqual({ hits: [], more: false })
     expect(await listInlays()).not.toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('incorrect')
     expect(await listPrivateDrive()).toBe(404)
     expect((await disableGuard('wrong')).status).toBe(401)
     expect((await disableGuard(password)).status).toBe(200)
     expect(await visibleCharacters()).toEqual([characterId])
+    expect((await (await bookmark('DELETE')).json()).entries).toEqual([])
     expect(await listInlays()).toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('success')
     expect(await listPrivateDrive()).toBe(200)

@@ -61,18 +61,18 @@ function resolve(owner: ListOwner): [Holder, string] {
     : at(character, owner.key)
 }
 
-export async function removeWithUndo(
+export async function editListsWithUndo(
   lists: unknown[],
-  remove: () => void,
+  edit: () => void,
   message: string,
-  confirmMessage: string,
+  confirmMessage?: string,
   { confirm = false }: { confirm?: boolean } = {},
 ): Promise<boolean> {
   const owners = [...new Set(lists)].map(locate)
   const restorable = owners.every((owner): owner is ListOwner => !!owner)
-  if ((confirm || !restorable) && !(await alertConfirm(confirmMessage))) return false
+  if (confirmMessage && (confirm || !restorable) && !(await alertConfirm(confirmMessage))) return false
   if (!restorable) {
-    remove()
+    edit()
     return true
   }
   // Keyed per list so the delta merges each list on its own instead of comparing them as one value.
@@ -86,7 +86,7 @@ export async function removeWithUndo(
       ),
     )
   const before = read()
-  remove()
+  edit()
   // Bound props write back through effects.
   await tick()
   const characterIds = owners.flatMap(owner => ('characterId' in owner && !owner.chatId ? [owner.characterId] : []))

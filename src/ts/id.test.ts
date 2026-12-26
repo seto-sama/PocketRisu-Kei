@@ -21,6 +21,14 @@ describe('entity ids', () => {
     expect(items).toEqual(before)
   })
 
+  it('does not partially assign generated IDs if one collides with a reserved ID', () => {
+    const items = [{}, {}]
+    const reserved = crypto.randomUUID()
+    const ids = [crypto.randomUUID(), reserved]
+    expect(() => ensureUniqueEntityIds(items, () => ids.shift(), 'id', [reserved])).toThrow('Duplicate entity ID')
+    expect(items).toEqual([{}, {}])
+  })
+
   it('fills identities at initialization and validates them without changing them afterward', () => {
     const database = { characters: [{ chats: [{}] }] }
     const before = structuredClone(database)

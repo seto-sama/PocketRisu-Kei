@@ -1,7 +1,7 @@
 {
   "name": "pocketrisu-kei",
   "private": true,
-  "version": "2.5.3",
+  "version": "2.6.0",
   "homepage": "https://github.com/seto-sama/PocketRisu-Kei",
   "repository": {
     "type": "git",
@@ -38,6 +38,7 @@
   "dependencies": {
     "@dqbd/tiktoken": "^1.0.22",
     "@huggingface/tokenizers": "^0.2.0",
+    "@panpka/rapidcbs": "^0.3.2",
     "@zip.js/zip.js": "2.25.0",
     "aws4fetch": "^1.0.20",
     "buffer": "^6.0.3",
@@ -61,6 +62,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@csstools/css-tokenizer": "4.0.3",
     "@eslint/js": "^10.0.1",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@lucide/svelte": "^1.91.0",
@@ -71,7 +73,6 @@
     "@types/node": "^26.6.12",
     "@types/sortablejs": "^1.15.9",
     "@types/streamsaver": "^2.0.5",
-    "@types/wicg-file-system-access": "^2023.10.7",
     "bits-ui": "^2.24.1",
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",

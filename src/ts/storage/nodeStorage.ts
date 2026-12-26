@@ -1,5 +1,6 @@
 import { chatKey } from '../../../shared/chatShape.mjs'
 import type { CharXEntry } from './charx'
+import type { ConflictSelection } from './saveConflict.svelte'
 import type { chatProjections } from '../../../shared/chatProjections.mjs'
 import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
@@ -16,7 +17,8 @@ import { createMessagePackEncoder } from '../../../shared/messagePack.mjs'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from 'src/lang'
 import { alertPassword } from '../alert.svelte'
-import { normalizeChat, type Chat, type Message } from './database.svelte'
+import type { Chat, Message } from './chatTypes'
+import { normalizeChat, normalizeChatFields } from './chatNormalization'
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
@@ -39,6 +41,7 @@ import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 const encode = createMessagePackEncoder(Packr)
 const BOOKMARKS_API_PATH = '/api/bookmarks'
 const CLIPBOARD_API_PATH = '/api/clipboard'
+const PUSH_API_PATH = '/api/push'
 
 function readSetupToken(): string {
   return new URLSearchParams(location.hash.slice(1)).get('setup') ?? ''
@@ -70,6 +73,16 @@ function serverErrorMessage(body: { code?: unknown; error?: unknown; message?: u
     message: typeof body?.error === 'string' ? body.error : typeof body?.message === 'string' ? body.message : '',
     fallback,
   })
+}
+export interface MessageExcerpt {
+  before: string
+  match: string
+  after: string
+}
+export type MessageSearchHit = BookmarkTarget & MessageExcerpt
+export interface MessageSearchResult {
+  hits: MessageSearchHit[]
+  more: boolean
 }
 type BackupEvent<T, P> =
   | ({ type: 'progress' } & P)
@@ -190,7 +203,6 @@ export interface DriveEntry {
   modifiedAt: number
 }
 export type DriveConflict = 'error' | 'overwrite' | 'rename'
-export type DriveMergeChoice = 'server' | 'local' | 'both' | null
 export interface DriveMergeConflict {
   path: string
   existing: DriveEntry
@@ -202,7 +214,7 @@ export interface DriveMergePlan {
 }
 export interface DriveMergeResolution {
   revision: string
-  choices: Record<string, DriveMergeChoice>
+  choices: Record<string, ConflictSelection>
 }
 export interface DriveRenameResult {
   entry: DriveEntry
@@ -285,19 +297,6 @@ export class NodeStorage {
     const data = await da.json()
     if (data.error) throw new StorageRequestError('setItem', da.status, String(data.error), data.code)
   }
-  async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
-    const response = await this.authFetch('/api/assets/inlays/encode-webp', {
-      method: 'POST',
-      body: value as BodyInit,
-      headers: {
-        'content-type': 'application/octet-stream',
-        'x-inlay-lossy': options.lossy ? '1' : '0',
-        'x-inlay-quality': String(options.quality),
-      },
-    })
-    if (!response.ok) throw await storageRequestError('encodeInlayWebp', response)
-    return new Blob([await response.arrayBuffer()], { type: 'image/webp' })
-  }
   async saveInlayVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
     const response = await this.authFetch(`/api/assets/inlays/${encodeURIComponent(id)}/video-thumbnail`, {
       method: 'PUT',
@@ -367,7 +366,7 @@ export class NodeStorage {
     if (data.status === 'unset') {
       const setupToken = readSetupToken()
       if (!setupToken) throw new Error(language.nodeSetupLinkRequired)
-      const input = await digestPassword(await alertPassword(language.setNodePassword))
+      const input = await sha256Hex(await alertPassword(language.setNodePassword))
       const response = await authRequest('/api/auth/set-password', jsonInit('POST', { password: input, setupToken }))
       if (response.status < 200 || response.status >= 300) {
         throw await apiRequestError(response, 'Failed to set node password')
@@ -378,7 +377,7 @@ export class NodeStorage {
       return
     }
     if (data.status === 'incorrect') {
-      const input = await digestPassword(await alertPassword(language.inputNodePassword))
+      const input = await sha256Hex(await alertPassword(language.inputNodePassword))
       await this.loginWithPassword(input)
       return
     }
@@ -725,24 +724,24 @@ export class NodeStorage {
       '/api/privacy-guard',
       jsonInit('PATCH', {
         enabled,
-        ...(password === undefined ? {} : { password: await digestPassword(password) }),
+        ...(password === undefined ? {} : { password: await sha256Hex(password) }),
       }),
     )
     if (!response.ok) throw await apiRequestError(response)
     await response.arrayBuffer()
   }
-  private async driveRequest<T>(url: string, init?: RequestInit): Promise<T> {
-    return this.jsonRequest('drive', `/api/drive${url}`, init)
+  private driveRequest<T>(url: string, init?: RequestInit): Promise<T> {
+    return this.jsonRequest<T>('drive', `/api/drive${url}`, init)
   }
   private async jsonRequest<T>(operation: string, path: string, init?: RequestInit): Promise<T> {
     const response = await this.authFetch(path, init)
     if (!response.ok) throw await storageRequestError(operation, response)
     return response.json()
   }
-  async listDrive(path = '', signal?: AbortSignal): Promise<{ path: string; entries: DriveEntry[] }> {
+  listDrive(path = '', signal?: AbortSignal): Promise<{ path: string; entries: DriveEntry[] }> {
     return this.driveRequest(`?${new URLSearchParams({ path })}`, { signal })
   }
-  async driveMetadata(path: string, signal?: AbortSignal): Promise<DriveEntry> {
+  driveMetadata(path: string, signal?: AbortSignal): Promise<DriveEntry> {
     return this.driveRequest(`/metadata?${new URLSearchParams({ path })}`, { signal })
   }
   async createDriveDirectory(path: string, name: string, conflict: DriveConflict = 'error'): Promise<DriveEntry> {
@@ -752,7 +751,7 @@ export class NodeStorage {
     )
     return result.entry
   }
-  async renameDriveEntry(
+  renameDriveEntry(
     path: string,
     name: string,
     conflict: DriveConflict = 'error',
@@ -804,14 +803,17 @@ export class NodeStorage {
     )
     return result.entry
   }
-  async downloadDriveFile(path: string): Promise<void> {
-    await this.startCookieDownload(`/api/drive/download?${new URLSearchParams({ path })}`)
+  private driveDownloadUrl(path: string) {
+    return `/api/drive/download?${new URLSearchParams({ path })}`
+  }
+  downloadDriveFile(path: string): Promise<void> {
+    return this.startCookieDownload(this.driveDownloadUrl(path))
   }
   driveThumbnailUrl(entry: DriveEntry): string {
     return `/api/drive/thumbnail?${new URLSearchParams({ path: entry.path, v: `${entry.modifiedAt}:${entry.size}` })}`
   }
   async readDriveFile(path: string, signal?: AbortSignal): Promise<File> {
-    const response = await this.authFetch(`/api/drive/download?${new URLSearchParams({ path })}`, { signal })
+    const response = await this.authFetch(this.driveDownloadUrl(path), { signal })
     if (!response.ok) throw await apiRequestError(response)
     const blob = await response.blob()
     return new File([blob], path.split('/').pop(), { type: blob.type })
@@ -943,6 +945,7 @@ export class NodeStorage {
     assetsRestored: number
     restoredBytes: number
     skippedExisting: number
+    skippedHashMismatch: number
   }> {
     const da = await this.authFetch(`${serverBackupPath(filename)}/restore-assets`, {
       method: 'POST',
@@ -963,6 +966,9 @@ export class NodeStorage {
   }
   async downloadServerBackup(filename: string): Promise<void> {
     await this.startCookieDownload(serverBackupPath(filename))
+  }
+  async searchMessages(query: string, signal: AbortSignal): Promise<MessageSearchResult> {
+    return this.jsonRequest('searchMessages', '/api/chat-content/search', { ...jsonInit('POST', { query }), signal })
   }
   async fetchBookmarkCatalog(): Promise<BookmarkCatalog> {
     return this.jsonRequest('fetchBookmarks', BOOKMARKS_API_PATH)
@@ -1002,6 +1008,20 @@ export class NodeStorage {
     const path = id ? `${CLIPBOARD_API_PATH}/${encodeURIComponent(id)}` : CLIPBOARD_API_PATH
     return this.jsonRequest('keiClipboard', path, { method: 'DELETE' })
   }
+  async fetchPushKey(): Promise<{ publicKey: string }> {
+    return this.jsonRequest('pushNotifications', PUSH_API_PATH)
+  }
+  async putPushSubscription(device: {
+    subscription: PushSubscriptionJSON
+    labels: Record<string, string>
+    showCharacter: boolean
+    confirm: boolean
+  }): Promise<void> {
+    await this.jsonRequest('pushNotifications', PUSH_API_PATH, jsonInit('POST', device))
+  }
+  async deletePushSubscription(endpoint: string): Promise<void> {
+    await this.jsonRequest('pushNotifications', PUSH_API_PATH, jsonInit('DELETE', { endpoint }))
+  }
   async fetchChatState(
     chaId: string,
     chatId: string,
@@ -1025,9 +1045,10 @@ export class NodeStorage {
     const buffer = new Uint8Array(await da.arrayBuffer())
     let decoded = decode(buffer)
     const sync = readChatSyncCursor(da.headers)
-    if (da.headers.get('x-chat-delta') === '1') decoded = applyChatReadDelta(base, decoded)
+    const isDelta = da.headers.get('x-chat-delta') === '1'
+    if (isDelta) decoded = applyChatReadDelta(base, decoded)
     const baseline = cloneChatValue(decoded)
-    const chat = normalizeChat(decoded)
+    const chat = isDelta ? normalizeChatFields(decoded) : normalizeChat(decoded)
     if (etag) this.chatEtags.set(chatKey(chaId, chatId), etag)
     return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
   }
@@ -1101,5 +1122,3 @@ function serverBackupPath(filename: string) {
 function chatContentPath(chaId: string, chatId: string) {
   return `/api/chat-content/${encodeURIComponent(chaId)}/${encodeURIComponent(chatId)}`
 }
-
-const digestPassword = (message: string) => sha256Hex(message)

@@ -12,19 +12,13 @@ export function getProfileUpdateStatus(
   }
   return 'none'
 }
-export interface MigrateUserValuesOptions {
-  currentSchema?: RegistryFieldSchema[]
-  /** Profile replacement seeds defaults; snapshot repair/update leaves them implicit. */
-  seedDefaults?: boolean
-}
-
 export function migrateUserValues(
   oldValues: Record<string, unknown> | undefined,
   newSchema: RegistryFieldSchema[],
-  options: MigrateUserValuesOptions = {},
+  currentSchema: RegistryFieldSchema[] = [],
 ): { values: Record<string, unknown>; droppedKeys: string[] } {
   const newByKey = new Map(newSchema.map(f => [f.key, f]))
-  const currentByKey = new Map((options.currentSchema ?? []).map(f => [f.key, f]))
+  const currentByKey = new Map(currentSchema.map(f => [f.key, f]))
   const values: Record<string, unknown> = {}
   const droppedKeys: string[] = []
   for (const [k, v] of Object.entries(oldValues ?? {})) {
@@ -36,10 +30,8 @@ export function migrateUserValues(
     }
     values[k] = v
   }
-  if (options.seedDefaults !== false) {
-    for (const f of newSchema) {
-      if (f.default !== undefined && !(f.key in values)) values[f.key] = f.default
-    }
+  for (const f of newSchema) {
+    if (f.default !== undefined && !(f.key in values)) values[f.key] = f.default
   }
   return { values, droppedKeys }
 }

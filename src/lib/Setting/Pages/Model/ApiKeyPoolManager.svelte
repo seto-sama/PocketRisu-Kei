@@ -12,12 +12,9 @@
     sortApiKeys,
     normalizeApiKeyProvider,
   } from 'src/ts/preset/apiKeyPool'
-  import {
-    getOfficialRegistry,
-    getOfficialRegistryId,
-    listFilterableProviderGroups,
-    resolveProviderFilterHiddenIds,
-  } from 'src/ts/preset/registry'
+  import { getOfficialRegistry } from 'src/ts/preset/registry/remote'
+  import { getOfficialRegistryId } from 'src/ts/preset/registry/loader'
+  import { listFilterableProviderGroups, resolveProviderFilterHiddenIds } from 'src/ts/preset/registry/providerFilter'
   import { alertConfirm } from 'src/ts/alert.svelte'
   import Button from '../../../UI/components/Button.svelte'
   import ActionBar from '../../../UI/components/ActionBar.svelte'
@@ -182,12 +179,6 @@
 
 <ActionBar mode="footer">
   <IconButtonGroup>
-    <IconButton
-      size="lg"
-      onclick={openAdd}
-      disabled={formOpen && editId === null}
-      title={language.apiKeyAdd}
-      icon={PlusIcon}
-    />
+    <IconButton onclick={openAdd} disabled={formOpen && editId === null} title={language.apiKeyAdd} icon={PlusIcon} />
   </IconButtonGroup>
 </ActionBar>

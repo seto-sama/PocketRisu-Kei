@@ -2,10 +2,10 @@ export const helpKo = {
   shakeGestureConfirm: '흔들기 액션을 실행할 때 확인 창을 표시합니다.',
   trashAutoDeleteSchedule:
     '휴지통에 넣은 뒤 지정한 기간이 지나야 파일이 삭제됩니다. 0을 입력하면 자동 삭제를 하지 않습니다.',
-  usageEntryTokens:
-    '입력 토큰은 전체 입력(캐시 읽기|캐시 생성), 출력 토큰은 전체 출력(추론) 형식입니다. 캐시 생성이 없으면 캐시 읽기만 표시됩니다.',
   translationCacheSearchLimit: '오류를 방지하기 위해 번역 캐시는 최신순으로 100개씩 로딩됩니다.',
   translationDialogClearAfterConfirm: '번역 완료된 내용이 입력창에 붙여넣기된 후 번역 입력칸을 비웁니다.',
+  assistantProvider:
+    '- **ChatGPT 모드**에서는 프롬프트 본문과 캐릭터 설명, 채팅 내용 등이 마스킹됩니다. 캐릭터·페르소나·프리셋의 이름은 전송됩니다.\n- **API 모드**는 모든 텍스트를 원문 그대로 받습니다.\n\n입력한 내용 및 첨부 파일은 두 모드 모두 마스킹 없이 원문으로 전송되니 주의하세요.',
   translationDialog: '입력한 내용을 번역합니다. 번역 후에 확인 버튼을 누르면 해당 내용이 입력창에 붙여넣기됩니다.',
   banCharacterset: '선택된 문자 집합의 문자가 응답에 포함되어 있으면 응답을 자동으로 재생성합니다.',
   tempature: '낮을수록 일관되고 예측 가능한 답변이, 높을수록 창의적이고 무작위적인 답변이 생성됩니다.',
@@ -16,7 +16,8 @@ export const helpKo = {
   sdProvider: '채팅 중 이미지를 생성할 때 사용할 백엔드를 선택합니다.',
   animaArtistTagCompatibility:
     'Anima/ComfyUI 형식의 작가 태그 `(@작가 이름:가중치)`를 NovelAI의 `가중치::artist:작가 이름::` 형식으로 변환하고, ComfyUI에서는 역방향으로 변환합니다.',
-  descBrowserNotification: '응답이 완료되면 브라우저 알림을 표시합니다.',
+  descBrowserNotification: '응답이 완료되면 팝업 알림을 보냅니다. 앱을 사용 중인 동안에는 알림이 오지 않습니다.',
+  notificationShowCharacter: '알림에 캐릭터 이름과 프로필 사진을 표시합니다.',
   descMessageSound: '응답이 완료되면 효과음을 재생합니다.',
   descTranslateSound: '번역이 완료되면 효과음을 재생합니다.',
   charDesc: '캐릭터의 프로필 및 설정 등을 입력하는 곳입니다.',
@@ -31,7 +32,7 @@ export const helpKo = {
   loreorder:
     '숫자가 작은 로어부터 차례대로 프롬프트 블럭 안에 추가됩니다. 최대 토큰 수를 초과한 경우 배치 순서가 작은 것부터 잘립니다.',
   regexScript:
-    '정규식 스크립트는 대상에 매칭되는 텍스트를 출력 형식으로 변경하는 스크립트입니다.\n출력 형식에는 대상에서 캡쳐한 $ 패턴 및 CBS, @@를 이용한 데코레이터를 사용할 수 있습니다.',
+    '정규식 스크립트는 대상에 매칭되는 텍스트를 출력 형식으로 변경하는 스크립트입니다.\n출력 형식에는 대상에서 캡쳐한 $ 패턴 및 CBS, @@를 이용한 데코레이터를 사용할 수 있습니다.\n\n디스플레이 수정에서 `@@inject`와 `<inject>`는 일치하는 부분을 화면에서만 숨깁니다. 메시지 원문은 그대로 유지됩니다.',
   regexOrder: '숫자가 큰 정규식부터 작동합니다. 음수 입력 가능.',
   exampleMessage:
     '캐릭터의 출력에 영향을 주는 예시 대화입니다.\n\n대화의 예시 형식:\n\n```\n<START>\n{{user}}: 안녕\n{{char}}: 안녕하세요\n<START>\n{{user}}: 안녕\n하루이: 안녕하세요\n```\n\n```<START>```는 새로운 대화의 시작을 나타냅니다.',
@@ -66,9 +67,11 @@ export const helpKo = {
     '캐릭터 내보내기 시 이미지를 압축합니다. 애니메이션 이미지가 작동하지 않는 경우 이 옵션을 비활성화해보세요.',
   disableGlobalLorebookRecursiveScanning:
     "로어북의 재귀 검색 기능을 끕니다. 캐릭터 개별 설정에서 '재귀 검색'을 사용하기로 한 경우 해당 설정이 우선됩니다.",
-  inlayImageCompression: '새 인레이 이미지를 압축 후에 저장합니다. 끄면 원본 크기의 무손실 PNG로 저장합니다.',
+  inlayImageCompression:
+    '인레이 이미지는 원본과 메타데이터가 서버로 전송됩니다. 서버에서 아래 설정에 따라 압축하며, 끄면 원본 크기의 무손실 PNG로 저장합니다.',
   inlayImageSize: '설정 해상도를 초과한 이미지를 축소 후 저장합니다. NAI Normal 크기를 사용하는 경우 1K로 충분합니다.',
-  inlayImageFormat: '인레이 이미지를 WebP 또는 무손실 PNG로 저장합니다.',
+  inlayImageFormat:
+    'WebP와 무손실 PNG 모두 원본에 포함된 ComfyUI 워크플로우와 실행 프롬프트를 보존합니다. 이미지를 공유하면 이 정보도 함께 전달됩니다.',
   inlayImageLossy: '켜면 WebP를 손실 방식으로 압축합니다. 끄면 무손실 WebP로 저장합니다.',
   inlayImageQuality: '손실 WebP의 화질을 설정합니다. 높을수록 파일 크기가 커집니다.',
   inlayCompressAllDesc: '모든 인레이 이미지를 현재 압축 설정에 따라 다시 저장합니다.',
@@ -105,7 +108,7 @@ export const helpKo = {
   useRegexLorebook:
     '활성화되면 로어북 검색에 문자열 일치 대신 정규식을 사용합니다.\n/regex/flags 형식을 입력할 수 있습니다.',
   onboarding:
-    '채팅을 시작하기 전에 사용자가 선택지를 고를 수 있는 간단한 설문입니다. 답변은 채팅 변수에 저장되며 `{{getvar::이름}}`이나 트리거에서 사용할 수 있습니다.\n\n**폼** 모드에서는 선택지와 텍스트 질문을 만들 수 있습니다. 다중 선택 답변은 JSON 배열로 저장됩니다.\n**HTML** 모드에서는 CBS와 추가 에셋, `<style>`을 사용해 직접 레이아웃을 작성할 수 있습니다. 요소에 `risu-change-var-name="변수명"`과 `risu-change-var-value="값"`을 추가하면 클릭 시 변수가 설정되고, 클릭된 요소에는 `selected` 클래스가 붙습니다. 단, `<input>`, `<select>`, `<textarea>`는 `risu-change-var-name`만 추가하면 입력하거나 고른 값이 저장됩니다.\n\n선택한 값은 완료를 눌러야 저장되므로, 온보딩 안의 `{{getvar::이름}}` 같은 CBS에는 온보딩을 열기 전의 값이 표시됩니다.',
+    '채팅을 시작하기 전에 사용자가 선택지를 고를 수 있는 간단한 설문입니다. 답변은 채팅 변수에 저장되며 `{{getvar::이름}}`이나 트리거에서 사용할 수 있습니다.\n\n**폼** 모드에서는 선택지와 텍스트 질문을 만들 수 있습니다. 다중 선택 답변은 JSON 배열로 저장됩니다.\n**HTML** 모드에서는 CBS와 추가 에셋, `<style>`을 사용해 직접 레이아웃을 작성할 수 있습니다. 요소에 `risu-change-var-name="변수명"`과 `risu-change-var-value="값"`을 추가하면 클릭 시 변수가 설정되고, 클릭된 요소에는 `selected` 클래스가 붙습니다. 단, `<input>`, `<select>`, `<textarea>`는 `risu-change-var-name`만 추가하면 입력하거나 고른 값이 저장됩니다.\n\n폼은 완료할 때 저장됩니다. HTML은 선택 즉시 저장하고 CBS를 갱신하므로 건너뛰거나 닫아도 값이 남습니다. 전체 화면 HTML과 플로팅 버튼 HTML에도 CBS를 사용할 수 있습니다.',
   customPromptTemplateToggle:
     '`토글 변수=토글 입력 방식(생략 가능)=토글 이름` 형식으로 전용 토글을 정의할 수 있습니다. 각 토글은 개행으로 구분합니다.',
   defaultVariables:
@@ -153,7 +156,13 @@ export const helpKo = {
   automaticCachePoint:
     '명시적으로 설정된 캐시 포인트가 없으면 최근 사용자 메시지 최대 3개에 캐시 포인트를 자동으로 지정합니다.',
   promptInfoInsideChatDesc: '채팅 메타데이터에 프롬프트 프리셋 이름과 활성화된 토글 정보를 저장합니다.',
-  settingsCloseButtonSize: '설정 창 닫기(X) 버튼 크기입니다.',
+  glassOpacity: '스크롤 버튼 및 이미지 정보 등 흐림 효과가 적용되는 UI의 배경색 불투명도입니다.',
+  glassBlur: '스크롤 버튼 및 이미지 정보 등 흐림 효과가 적용되는 UI의 효과 강도입니다.',
+  commandPaletteBackground: '명령 팔레트 창 배경에 표시할 이미지입니다.',
+  commandPaletteBackgroundOpacity: '배경 이미지 자체의 불투명도입니다.',
+  commandPaletteBackgroundBlur: '배경 이미지에 적용되는 흐림 효과 강도입니다.',
+  commandPalettePanelOpacity: '명령 팔레트 배경색의 불투명도입니다.',
+  commandPaletteBackdropBlur: '명령 팔레트 창 뒤로 비치는 화면에 적용되는 흐림 효과 강도입니다.',
   hideAllImagesDesc: '캐릭터 아이콘, 이미지 에셋, RisuRealm 캐릭터 아이콘을 가립니다.',
   preloadChatImagesDesc:
     '스크롤할 때 화면이 튀지 않도록 주변 인레이와 채팅 이미지를 미리 불러옵니다. 끄면 브라우저의 지연 로딩에 맡깁니다.',
@@ -199,10 +208,7 @@ export const helpKo = {
   enableBlockPartialEdit: '메시지 문단 위에 마우스를 올려서 해당 문단만 따로 편집할 수 있게 합니다.',
   showInputActionBar: '큰 입력창 하단에 복사·초기화·편집기 확대 버튼이 있는 도구 모음을 표시합니다.',
   enableDragPartialEdit: '메시지 텍스트를 드래그로 선택한 뒤 그 부분만 편집할 수 있게 합니다.',
-  botSettingAtStart: '캐릭터를 클릭했을 때 채팅 목록이 아닌 캐릭터 설정 페이지를 엽니다.',
-  showMenuChatList: '햄버거 메뉴에 현재 캐릭터의 채팅 목록 버튼을 표시합니다.',
   goCharacterOnImport: '캐릭터 카드를 가져온 직후 그 캐릭터로 자동 이동합니다.',
-  sideMenuRerollButton: '햄버거 메뉴에 메시지 재생성(리롤) 버튼을 표시합니다.',
   localActivationInGlobalLorebook:
     '캐릭터 로어북 항목에 "이 채팅에서 항상 활성화" 옵션을 표시합니다. 활성화한 항목은 키워드와 관계없이 현재 채팅에서 항상 적용됩니다.',
   requestInfoInsideChat: '채팅 메시지 영역에 LLM 요청 정보(전송된 프롬프트, 토큰 수 등)를 표시할 수 있게 합니다.',
@@ -224,6 +230,8 @@ export const helpKo = {
     '지정된 에셋 이름이 에셋 목록에 없을 때, 해당 옵션 수치만큼 글자 수가 다른 에셋을 매칭할 수 있도록 허용합니다.',
   useServerDriveForFileImport:
     '파일을 불러올 때 서버 드라이브 창을 띄웁니다. 설정이 꺼져 있으면 파일 탐색기를 열고, 우클릭으로 서버 드라이브를 열 수 있습니다.',
+  useLegacyCBS:
+    'RapidCBS를 끄고 기존 파서를 사용합니다. 복잡한 상태창 등 연산량이 많은 CBS의 처리가 느려질 수 있습니다.',
   returnCSSError: '커스텀 CSS에 오류가 있으면 해당 스타일 위치에 오류 내용을 표시합니다.',
   privacyGuardIdleLock: '아무런 조작 없이 지정한 시간이 지나면 비밀번호 입력 창으로 돌아갑니다.',
   pluginStorageWarningThreshold:
@@ -239,9 +247,8 @@ export const helpKo = {
   unrecommendedNewGoogleTrans: '번역 요청 엔드포인트를 구글 번역 모바일 페이지로 변경하는 실험적 옵션입니다.',
   themePresets:
     '현재 "소리 및 디스플레이" 설정(레이아웃, 색상/폰트, 크기, 소리 토글 등)을 묶어 프리셋으로 저장하고 전환합니다. 아래 옵션을 수정하면 현재 프리셋에 자동 반영되며, 버튼을 누르면 프리셋 목록 창이 열려 추가·전환·이름 변경·삭제를 할 수 있습니다.',
-  theme: '전체 채팅 화면 레이아웃 테마입니다.',
-  waifuWidth: 'Waifulike 테마의 채팅 영역 너비입니다.',
-  standardChatWidth: 'PocketRisu Standard 테마에서 메시지 카드의 최대 가로폭입니다.',
+  theme: '미리 세팅된 전체 화면 레이아웃을 사용하거나, 직접 화면 구성을 설정할 수 있습니다.',
+  standardChatWidth: '채팅 메시지가 차지하는 영역의 가로폭입니다.',
   colorScheme: '화면을 표시할 때 사용하는 색 목록입니다.',
   darkMode: '기본 텍스트 색상 테마, 토스트 알림 배경, 메인 테마 색 버튼의 글자색 등을 어두운 테마에 맞게 변경합니다.',
   textColor: '채팅 내용을 표시할 때 사용하는 색 목록입니다.',
@@ -253,7 +260,7 @@ export const helpKo = {
   textAreaSize: '캐릭터·로어북·프롬프트 등 편집용 텍스트 박스의 높이입니다.',
   textAreaTextSize: '편집용 텍스트 박스 안의 글자 크기입니다.',
   sideBarSize: '사이드바의 너비입니다.',
-  assetWidth: '채팅 안 에셋 이미지의 최대 너비입니다.',
+  radiusScale: '버튼과 입력창 등의 모서리 둥글기를 조절합니다. 0은 직각, 1은 기본값입니다.',
   animationDurationMultiplier:
     'UI 전환과 애니메이션의 재생 시간 배율입니다. 0을 입력하면 애니메이션 효과 없이 즉시 UI가 전환됩니다.',
   hideRecentChats: '캐릭터를 선택하지 않았을 때 사이드바에 표시되는 최근 대화 목록을 숨깁니다.',
@@ -262,13 +269,12 @@ export const helpKo = {
     '포켓리스 통계 서버 및 OpenRouter 요청에 포켓리스 식별자를 전송하고, 메인 화면에 포켓리스 사용자 통계를 표시합니다.',
   showRequestStatus:
     '생성 요청 중 우상단에 진행 상태(요청 중 / 사고 중 / 응답 중 / 멈춤), 사고·응답 토큰 수, 초당 토큰 속도를 알려주는 토스트를 표시합니다.',
-  customBackground: 'Waifulike 및 Mobile Chat 테마의 채팅 배경에 사용할 커스텀 이미지입니다.',
-  textScreenColor: 'Waifulike 및 Mobile Chat 테마의 메시지 텍스트 영역 배경색을 지정합니다.',
+  customBackground: '채팅 화면 배경에 사용할 이미지입니다.',
+  textScreenColor: '커스텀 배경 이미지 위에 덮을 배경색입니다.',
   textBorder: '글자 바깥쪽에 윤곽선을 그려 가독성을 높입니다.',
   showSavingIcon: '데이터를 저장하는 중일 때 화면 우측 상단에 저장 아이콘을 표시합니다.',
-  useAdditionalAssetsPreview: '캐릭터의 추가 에셋(이미지/비디오/오디오) 목록을 보여줄 때 미리보기를 표시합니다.',
   unformatQuotes:
-    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 색상 팔레트 쪽에서 지정할 수 있습니다.',
+    '따옴표로 감싸진 내용에 이탤릭/색상 등의 포맷팅을 적용합니다. 색상은 {{setting}}에서 지정할 수 있습니다.',
   blockquoteStyling: '따옴표로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   cornerBracketStyling: '낫표 등 일본식 문장 부호로 감싸진 내용을 디자인된 스타일로 렌더합니다.',
   customQuotes:
@@ -277,8 +283,6 @@ export const helpKo = {
   customQuotesDoubleTrailing: '쌍따옴표 끝 자리에 사용할 문자입니다. 예: ", ”, `」`, »',
   customQuotesSingleLeading: "홑따옴표 시작 자리에 사용할 문자입니다. 예: ', ‘, 『",
   customQuotesSingleTrailing: "홑따옴표 끝 자리에 사용할 문자입니다. 예: ', ’, 』",
-  notification:
-    '새 메시지에 대한 브라우저 알림을 켭니다. 처음 켤 때 브라우저가 권한을 요청할 수 있으며, 권한이 거부되면 옵션이 다시 꺼집니다.',
   UiLanguage: 'UI를 설정된 언어로 표시합니다.',
   translatorLanguage: "응답을 설정된 언어로 번역합니다. '비활성화됨' 으로 설정하면 번역 기능이 꺼집니다.",
   translatorType: '사용할 번역 엔진입니다.',
@@ -294,9 +298,9 @@ export const helpKo = {
   personaName: '현재 페르소나 이름. 채팅의 `{{user}}` 변수에 들어가며, 캐릭터가 사용자를 부르는 이름이 됩니다.',
   personaNote: '같은 이름의 여러 페르소나를 운용할 때 사용하는 구분용 식별자로, 프롬프트에 포함되지 않습니다.',
   personaDescription: '페르소나 정보. 사용자가 조작하는 캐릭터의 프로필을 입력하는 곳입니다.',
-  personaLargePortrait: 'Waifulike 등 일부 테마에서 페르소나 아이콘 대신 큰 초상화를 표시합니다.',
-  personaExport: '현재 페르소나를 png 확장자로 내보냅니다.',
-  personaDelete: '현재 페르소나를 삭제합니다. 페르소나는 캐릭터와 달리 휴지통으로 가지 않고 바로 삭제되니 주의하세요.',
+  personaLargePortrait: '페르소나 아이콘을 세로로 긴 비율로 표시합니다.',
+  personaExport: '페르소나를 png 확장자로 내보냅니다.',
+  personaDelete: '페르소나를 삭제합니다. 페르소나는 캐릭터와 달리 휴지통으로 가지 않고 바로 삭제되니 주의하세요.',
   novelaiToken:
     'NovelAI API에 사용하는 토큰입니다. 텍스트 생성, 이미지 생성 및 음성 합성에 동일한 토큰을 사용할 수 있습니다.',
   maxContextSize:
@@ -469,6 +473,8 @@ export const helpKo = {
     '휴지통에서 삭제된 캐릭터를 복구하거나 영구 삭제할 수 있으며, 휴지통 아이콘을 우클릭해 영구 삭제 일정을 지정할 수 있습니다.',
   popularityLevelDesc: '인기도는 이 캐릭터가 얼마나 인기 있는지를 나타냅니다. 여러가지 요소가 영향을 미칩니다.',
   onboardingHTMLHint:
-    '요소에 risu-change-var-name과 risu-change-var-value를 사용해 채팅 변수를 설정하세요. 클릭된 요소에는 .selected 클래스가 붙습니다.',
+    '요소에 risu-change-var-name과 risu-change-var-value를 사용해 채팅 변수를 설정하세요. 클릭된 요소에는 .selected 클래스가 붙습니다. 선택은 즉시 저장되며 건너뛰어도 유지됩니다. 다중 선택은 risu-change-var-mode="toggle", 완료·건너뛰기·닫기는 risu-onboarding-action="done", "skip", "close"를 사용하세요.',
   privacyGuardMode: '사생활 보호 모드입니다. 지정한 폴더 내부 데이터를 숨기고, 접속할 때마다 비밀번호를 묻습니다.',
+  messageMenuNarrow: '이 항목들은 좁은 화면에서만 햄버거 메뉴 안으로 들어갑니다.',
+  messageMenuAlways: '이 항목들은 늘 햄버거 메뉴 안으로 들어갑니다.',
 }

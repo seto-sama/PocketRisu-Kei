@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest'
 import Vips from 'wasm-vips'
+import { pngTextEntries } from '../src/ts/media/pngText.ts'
+import { imageForModel } from '../src/ts/media/inlayMetadata.ts'
+import { textChunk } from '../src/ts/pngChunk.ts'
 import { createInlayImageCodec } from './inlayImageCodec.js'
 
-const { encodeThumbnail } = createInlayImageCodec(() => Vips())
+const { encodeInlayImageBuffer, encodeThumbnail, normalizeInlayImageSettings } = createInlayImageCodec(() => Vips())
 
 test('encodes image thumbnails as WebP and rejects non-image content', async () => {
   const png = Buffer.from(
@@ -26,4 +29,47 @@ test('encodes image thumbnails as WebP and rejects non-image content', async () 
     '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
   )
   expect(() => encodeThumbnail(svg)).toThrow('Unsupported thumbnail image')
+})
+
+test('keeps ComfyUI data across resizing and WebP recompression, including workflows larger than 64 KiB', async () => {
+  const vips = await Vips()
+  const large = vips.Image.black(1100, 1100)
+  const png = large.writeToBuffer('.png')
+  large.delete()
+  const prompt = JSON.stringify({ 1: { class_type: 'SaveImage', inputs: {} } })
+  const workflow = JSON.stringify({ nodes: [{ title: '그림'.repeat(12000) }] })
+  let source = Buffer.concat([
+    png.subarray(0, 33),
+    textChunk('workflow', workflow),
+    textChunk('prompt', prompt),
+    textChunk('Author', 'excluded'),
+    png.subarray(33),
+  ])
+  const thumbnail = await encodeThumbnail(source)
+  expect(thumbnail.buffer.includes('SaveImage')).toBe(false)
+  for (const [format, lossy] of [
+    ['png', false],
+    ['webp', true],
+    ['webp', false],
+    ['png', false],
+  ] as const) {
+    const settings = normalizeInlayImageSettings({ size: '1k', format, lossy })
+    const { buffer, width } = await encodeInlayImageBuffer(source, settings)
+    expect(width).toBe(1024)
+    expect(buffer.includes('excluded')).toBe(false)
+    if (format === 'png') {
+      const entries = [...pngTextEntries(buffer)]
+      expect(entries).toHaveLength(2)
+      expect(Object.fromEntries(entries.map(({ key, value }) => [key, value]))).toEqual({ prompt, workflow })
+    } else {
+      expect(buffer.includes('prompt:' + prompt)).toBe(true)
+      expect(buffer.includes('workflow:' + workflow)).toBe(true)
+    }
+    const stripped = imageForModel(buffer)
+    expect(Buffer.from(stripped).includes('SaveImage')).toBe(false)
+    const image = vips.Image.newFromBuffer(stripped)
+    expect(image.width).toBe(1024)
+    image.delete()
+    source = buffer
+  }
 })

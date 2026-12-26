@@ -35,6 +35,12 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
   let stopped = false
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
+  function reportFocus() {
+    if (socket?.readyState !== WebSocket.OPEN) return
+    const focused = document.visibilityState === 'visible' && document.hasFocus()
+    socket.send(JSON.stringify({ type: 'focus', focused }))
+  }
+
   async function connect() {
     if (stopped) return
     try {
@@ -47,6 +53,7 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
           onMessage(JSON.parse(String(event.data)) as SyncMessage)
         } catch {}
       }
+      socket.onopen = reportFocus
       socket.onclose = () => {
         socket = null
         if (!stopped) reconnectTimer = setTimeout(() => void connect(), 2_000)
@@ -57,8 +64,14 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
     }
   }
   void connect()
+  document.addEventListener('visibilitychange', reportFocus)
+  window.addEventListener('focus', reportFocus)
+  window.addEventListener('blur', reportFocus)
   return () => {
     stopped = true
+    document.removeEventListener('visibilitychange', reportFocus)
+    window.removeEventListener('focus', reportFocus)
+    window.removeEventListener('blur', reportFocus)
     if (reconnectTimer) clearTimeout(reconnectTimer)
     socket?.close()
     socket = null
@@ -74,9 +87,13 @@ let pendingAllEntities = false
 let pendingReconnect = false
 const pendingEntities = new Map<string, EntityTarget>()
 
-function isTerminalCanonicalReason(reason?: string) {
-  return reason === 'generation-result' || reason === 'generation-cancelled' || reason === 'canonical-handoff'
-}
+const terminalCanonicalReasons = new Set([
+  'generation-result',
+  'generation-cancelled',
+  'generation-cancelled-discarded',
+  'workflow-failed',
+  'canonical-handoff',
+])
 
 async function refreshFromServer() {
   if (refreshInFlight) return refreshInFlight
@@ -200,7 +217,7 @@ function handleSyncMessage(message: SyncMessage) {
     if (chat.characterId && chat.chatId) {
       const key = chatKey(chat.characterId, chat.chatId)
       pendingChats.add(key)
-      if (isTerminalCanonicalReason(message.reason)) {
+      if (terminalCanonicalReasons.has(message.reason)) {
         pendingTerminalCanonicalChats.add(key)
         // Sent only after the canonical body is durable, so it can arm handoff without the workflow-status frame.
         awaitChatGenerationCanonical(chat.characterId, chat.chatId)

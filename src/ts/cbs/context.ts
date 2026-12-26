@@ -409,7 +409,7 @@ export function registerChatCommands({
     callback: (str, matcherArg, args) => matcherArg.variableOverrides?.chat?.[args[0]] ?? getChatVar(args[0]),
     preview: 'chatVariable',
     description:
-      "Gets the value of a persistent chat variable by name. Chat variables are saved with the chat and persist between sessions. Returns empty string if variable doesn't exist.\n\nUsage:: {{getvar::variableName}}",
+      "Gets the value of a persistent chat variable by name. Chat variables are saved with the chat and persist between sessions. Returns 'null' if variable doesn't exist.\n\nUsage:: {{getvar::variableName}}",
   })
   registerFunction({
     name: 'calc',
@@ -424,7 +424,9 @@ export function registerChatCommands({
     callback: (str, matcherArg, args) => {
       if (matcherArg.rmVar) return ''
       if (matcherArg.runVar) {
-        setChatVar(args[0], (Number(getChatVar(args[0])) + Number(args[1])).toString())
+        const currentValue = getChatVar(args[0])
+        // Unset counts from 0; RisuAI stores NaN here.
+        setChatVar(args[0], ((currentValue === 'null' ? 0 : Number(currentValue)) + Number(args[1])).toString())
         return ''
       }
       return null
@@ -467,7 +469,7 @@ export function registerChatCommands({
     callback: (str, matcherArg, args) => matcherArg.variableOverrides?.global?.[args[0]] ?? getGlobalChatVar(args[0]),
     preview: 'globalVariable',
     description:
-      "Gets the value of a global chat variable by name. Global variables are shared across all chats and characters. Returns empty string if variable doesn't exist.\n\nUsage:: {{getglobalvar::variableName}}",
+      "Gets the value of a global chat variable by name. Global variables are shared across all chats and characters. Returns 'null' if variable doesn't exist.\n\nUsage:: {{getglobalvar::variableName}}",
   })
 }
 

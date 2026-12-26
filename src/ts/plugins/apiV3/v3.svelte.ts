@@ -1,6 +1,8 @@
+import { createSerialQueue } from '../../util/serialQueue'
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
-import { createPluginApis } from '../pluginApi.svelte'
+import { allowedDbKeys, createPluginApis, saveWrittenCharacters } from '../pluginApi.svelte'
+import { omitPartialKeys, parseDatabasePatch, parseFieldFilter } from '../databaseFieldAccess'
 import {
   pluginProviderRequestContextKey,
   pluginRuntime,
@@ -40,14 +42,15 @@ import { defaultHotkeys } from 'src/ts/defaulthotkeys'
 import {
   automaticPluginSidebarMenuKey,
   pluginSidebarMenuKey,
-  rememberPluginSidebarMenuItem,
+  rememberPluginMenuItem,
   removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
-import { asBuffer, sleep } from 'src/ts/util'
+import { sleep } from 'src/ts/util'
 import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
-import { checkCharOrder, getFetchLogs } from 'src/ts/globalApi.svelte'
+import { checkCharOrder } from 'src/ts/globalApi.svelte'
+import { getFetchLogs } from 'src/ts/requestLogStore'
 import {
   changeColorScheme,
   normalizeColorScheme,
@@ -57,7 +60,7 @@ import {
   type ColorScheme,
   type LegacyColorScheme,
 } from 'src/ts/gui/colorscheme'
-import type { TextThemeColors } from 'src/ts/gui/textTheme'
+import { normalizeTextTheme, type TextThemeColors } from 'src/ts/gui/textTheme'
 import { layerZIndexes } from 'src/ts/gui/layers'
 import { registerMCPModule, unregisterMCPModule } from 'src/ts/process/mcp/pluginmcp'
 import { getLLMCache, searchLLMCache } from 'src/ts/translator/translationCache'
@@ -87,6 +90,7 @@ import type { FetchNativeArgs } from 'src/ts/network/nativeFetch'
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult'
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes'
 import { getInlayAsset, writeInlayImage } from 'src/ts/process/files/inlays'
+import { HypaProcesser } from 'src/ts/process/memory/hypamemory'
 import { getInlayMeta } from 'src/ts/process/files/inlayMeta'
 import { v3ProviderModels } from './providerModels.svelte'
 import { PluginPermissionDialogQueue, type PluginPermissionDesc } from './pluginPermissionState'
@@ -102,10 +106,10 @@ function debugPlugin(name: string, message: string) {
 }
 
 function prepareDatabaseWrite(db: Record<string, unknown>): Record<string, unknown> {
-  const prepared = { ...db }
+  const prepared = omitPartialKeys(db)
   for (const field of ['modules', 'personas']) {
-    if (!Object.hasOwn(db, field)) continue
-    const items = $state.snapshot(db[field])
+    if (!Object.hasOwn(prepared, field)) continue
+    const items = $state.snapshot(prepared[field])
     ensureUniqueEntityIds(items)
     prepared[field] = items
   }
@@ -422,9 +426,9 @@ class SafeMutationRecord {
   #target: SafeElement
   #addedNodes: SafeClassArray<SafeElement>
   #removedNodes: SafeClassArray<SafeElement>
-  constructor(mutation: MutationRecord, pluginName: string) {
+  constructor(mutation: MutationRecord, target: Element, pluginName: string) {
     this.#type = mutation.type
-    this.#target = new SafeElement(mutation.target as HTMLElement, pluginName)
+    this.#target = new SafeElement(target as HTMLElement, pluginName)
     this.#addedNodes = safeElements(mutation.addedNodes, pluginName)
     this.#removedNodes = safeElements(mutation.removedNodes, pluginName)
   }
@@ -448,7 +452,12 @@ class SafeMutationObserver {
   readonly __classType = 'REMOTE_REQUIRED' as const
   constructor(callback: SafeMutationCallback, pluginName: string) {
     this.#observer = new MutationObserver(mutations => {
-      callback(new SafeClassArray(mutations.map(mutation => new SafeMutationRecord(mutation, pluginName))))
+      const records = mutations.flatMap(mutation => {
+        // Text changes target a text node, which SafeElement cannot wrap.
+        const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement
+        return target ? [new SafeMutationRecord(mutation, target, pluginName)] : []
+      })
+      callback(new SafeClassArray(records))
     })
   }
   observe(element: SafeElement, options: MutationObserverInit) {
@@ -462,6 +471,36 @@ class SafeMutationObserver {
   }
   disconnect() {
     this.#observer.disconnect()
+  }
+}
+
+function validateEmbeddingTexts(texts: string[]) {
+  if (!Array.isArray(texts) || !texts.every(text => typeof text === 'string')) {
+    throw new Error('Texts to embed must be an array of strings')
+  }
+}
+
+function validateEmbeddingQuery(query: string) {
+  if (typeof query !== 'string') throw new Error('query must be a string')
+}
+
+class EmbeddingIndex {
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  #processor = new HypaProcesser()
+  #enqueue = createSerialQueue()
+  #getPermission: () => Promise<boolean>
+  constructor(getPermission: () => Promise<boolean>) {
+    this.#getPermission = getPermission
+  }
+  async addText(texts: string[]) {
+    validateEmbeddingTexts(texts)
+    if (!(await this.#getPermission())) return
+    await this.#enqueue(() => this.#processor.addText(texts))
+  }
+  async similaritySearchScored(query: string): Promise<[string, number][]> {
+    validateEmbeddingQuery(query)
+    if (!(await this.#getPermission())) return []
+    return this.#processor.similaritySearchScored(query)
   }
 }
 
@@ -589,6 +628,7 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
   provider: pluginName => language.providerPermissionConsent(pluginName),
   sendChat: pluginName => language.sendChatConsent(pluginName),
   inlay: pluginName => language.inlayPermissionConsent(pluginName),
+  embedding: pluginName => language.embeddingPermissionConsent(pluginName),
 }
 
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
@@ -666,6 +706,8 @@ function storageAliases(name: 'PluginStorage' | 'SafeLocalStorage') {
   }
 }
 
+export type PluginHostApi = ReturnType<typeof makeRisuaiAPIV3>
+
 function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload: (callback: UnloadCallback) => void) {
   const { name: pluginName, script: pluginScript } = plugin
   const apis = createPluginApis(pluginName)
@@ -677,8 +719,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
   }
   const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
   const withDbWrite =
-    <A extends unknown[]>(write: (...args: A) => unknown) =>
-    async (...args: A): Promise<void> => {
+    <A extends unknown[], R>(write: (...args: A) => R) =>
+    async (...args: A): Promise<Awaited<R> | undefined> => {
       const { granted, waited } = await getPermissionDecision('dbWrite')
       if (!granted) return
       // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
@@ -689,8 +731,9 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
             ' Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.',
         )
       }
-      await write(...args)
+      return await write(...args)
     }
+  const patchDatabase = withDbWrite(apis.patchDatabase)
   const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
   const fetchPluginNetwork = (url: string, options: FetchNativeArgs, legacyStringBody?: string) => {
     const token = getRpcAbortSignalMetadata(options.signal, providerRequestContextMetadataKey)
@@ -838,12 +881,20 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       }
       if (!(await getPermission('inlay'))) return null
       const name = typeof options?.name === 'string' && options.name ? options.name : undefined
-      return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name })
+      const bytes = typeof data === 'string' ? new Uint8Array(await (await fetch(data)).arrayBuffer()) : data
+      return writeInlayImage(bytes, { name })
     },
     saveAsset: apis.saveAsset,
-    getDatabase: async (includeOnly: string[] | 'all' = 'all') => {
+    getDatabase: async (includeOnly: string[] | 'all' = 'all', options?: unknown) => {
+      const filter = parseFieldFilter(options, allowedDbKeys)
       if (!(await getPermission('db'))) return null
-      return apis.getDatabaseSnapshot(includeOnly)
+      return apis.getDatabaseSnapshot(includeOnly, filter)
+    },
+    patchDatabase: async (operations: unknown) => {
+      const patch = parseDatabasePatch(operations, allowedDbKeys)
+      // A test lets the plugin probe a value without calling getDatabase.
+      if (patch.tests.length && !(await getPermission('db'))) return false
+      return (await patchDatabase(patch)) ?? false
     },
     installPlugin: handlePluginInstallViaPlugin,
     changeColorScheme,
@@ -860,7 +911,9 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       scheme: withLegacyColorSchemeAliases($state.snapshot(DBState.db.colorScheme)),
     }),
     changeTextTheme: (name: string) => {
-      if (name !== 'standard' && name !== 'highcontrast') throw new Error(`Invalid text theme: ${name}`)
+      if (name === 'custom' || normalizeTextTheme(name) !== name) {
+        throw new Error(`Invalid text theme: ${name}`)
+      }
       DBState.db.textTheme = name
       updateTextThemeAndCSS()
     },
@@ -903,6 +956,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       initializeChatSelection(char, true)
       logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
       DBState.db.characters[id] = char
+      saveWrittenCharacters([char])
     }),
     getChatFromIndex,
     parseRisuChat: async (
@@ -1002,21 +1056,18 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       validateMenu(name, iconType)
       if (typeof icon !== 'string') throw new Error('icon must be a string')
       const id = providedId || createEntityId()
-      let sidebarKey: string | undefined
-      if (location === 'hamburger') {
+      let menuKey: string | undefined
+      if (location === 'hamburger' || location === 'chat') {
         if (providedId) {
-          sidebarKey = pluginSidebarMenuKey(providedId)
+          menuKey = pluginSidebarMenuKey(providedId)
         } else {
-          const count = additionalHamburgerMenu.filter(
-            item => item.pluginName === plugin.name && item.name === name,
-          ).length
-          sidebarKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
+          const menus = location === 'chat' ? additionalChatMenu : additionalHamburgerMenu
+          const count = menus.filter(item => item.pluginName === plugin.name && item.name === name).length
+          menuKey = automaticPluginSidebarMenuKey(plugin.name, name, count)
         }
       }
-      const store = storeButton({ name, pluginName: plugin.name, sidebarKey, icon, iconType, callback, id }, location)
-      if (store === additionalHamburgerMenu && sidebarKey) {
-        rememberPluginSidebarMenuItem(DBState.db, sidebarKey, plugin.name)
-      }
+      const store = storeButton({ name, pluginName: plugin.name, menuKey, icon, iconType, callback, id }, location)
+      if (menuKey) rememberPluginMenuItem(DBState.db, menuKey, plugin.name)
       onUnload(() => removeById(store, id))
       return { id }
     },
@@ -1048,7 +1099,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       removeById(additionalSettingsMenu, id)
       removeById(additionalFloatingActionButtons, id)
       const hamburger = removeById(additionalHamburgerMenu, id)
-      if (hamburger) removeSidebarMenuKeys(DBState.db, [hamburger.sidebarKey ?? pluginSidebarMenuKey(id)])
+      if (hamburger) removeSidebarMenuKeys(DBState.db, [hamburger.menuKey ?? pluginSidebarMenuKey(id)])
       removeById(additionalChatMenu, id)
       removeById(chatPanelStore, id)
     },
@@ -1060,9 +1111,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     },
     onUnload,
     getFetchLogs: async () => {
-      const unsafeFetchLog = getFetchLogs()
       if (!(await getPermission('fetchLogs'))) return null
-      return unsafeFetchLog.map(log => ({
+      return (await getFetchLogs()).map(log => ({
         url: redactFetchLogUrl(log.url),
         body: log.body,
         status: log.status,
@@ -1127,7 +1177,12 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       pluginStorage: storageAliases('PluginStorage'),
       safeLocalStorage: storageAliases('SafeLocalStorage'),
     }),
-    runLLMModel: async (options: { mode: ModelModeExtended; messages: OpenAIChat[]; allowPlugins?: boolean }) => {
+    runLLMModel: async (options: {
+      mode: ModelModeExtended
+      messages: OpenAIChat[]
+      allowPlugins?: boolean
+      abortSignal?: AbortSignal
+    }) => {
       return requestChatDataMain(
         {
           formated: options.messages,
@@ -1137,7 +1192,20 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
           blockPlugins: !options.allowPlugins,
         },
         retireEmotionMode(options.mode),
+        options.abortSignal,
       )
+    },
+    similaritySearchScored: async (query: string, documents: string[]) => {
+      validateEmbeddingQuery(query)
+      validateEmbeddingTexts(documents)
+      if (!(await getPermission('embedding'))) return []
+      const processor = new HypaProcesser()
+      await processor.addText(documents)
+      return processor.similaritySearchScored(query)
+    },
+    createEmbeddingIndex: async () => {
+      if (!(await getPermission('embedding'))) return null
+      return new EmbeddingIndex(() => getPermission('embedding'))
     },
     sendChat: async (message: string) => {
       if (!(await getPermission('sendChat'))) return false

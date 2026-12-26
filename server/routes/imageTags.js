@@ -1,9 +1,8 @@
 import { createImageTagService } from '../imageTags.js'
 
-function installImageTagRoutes(app, { checkAuth }) {
+function installImageTagRoutes(app, { authenticated }) {
   const service = createImageTagService()
-  app.get('/api/generation/images/tags', async (req, res) => {
-    if (!(await checkAuth(req, res))) return
+  app.get('/api/generation/images/tags', authenticated, async (req, res) => {
     const query = req.query.q
     if (typeof query !== 'string' || query.length > 200) {
       res.status(400).json({ error: 'A tag query of at most 200 characters is required' })

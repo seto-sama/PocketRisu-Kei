@@ -1,3 +1,4 @@
+import { stripThoughts } from '../../shared/thoughts.mjs'
 import { resolveRevenantWorkflowRequestBody } from './generation.js'
 import { selectHypaMemory } from './hypaExecutor.js'
 import { GENERATION_REQUEST_DEFAULT_TIMEOUT_MS } from './generationConfig.js'
@@ -53,6 +54,20 @@ function createGenerationWorkers(options) {
     }, delay)
   }
 
+  function failDependentJob(jobId, message) {
+    finishGenerationJob(jobId, 'failed', 'workflow_dependency_failed', message)
+    const job = generationRuntimeJobs.get(jobId)
+    if (!job) return
+    job.terminalEvent = { type: 'error', status: 502, message }
+    markGenerationJobDone(job)
+  }
+
+  function failHypaWorkflow(workflowId, metadata) {
+    finishGenerationWorkflowExecution(workflowId, 'failed', null, metadata.error)
+    updateGenerationWorkflowStep(workflowId, 'memory.hypav3', { status: 'failed', metadata })
+    scheduleGenerationDispatch()
+  }
+
   async function pumpGenerationDispatchQueue() {
     if (dispatchRunning) {
       dispatchRerunDelayMs = 0
@@ -74,12 +89,7 @@ function createGenerationWorkers(options) {
           if (!execution || ['queued', 'running'].includes(execution.status)) continue
           if (execution.status !== 'completed') {
             const message = execution.error || 'HypaV3 workflow selection failed'
-            finishGenerationJob(item.job.jobId, 'failed', 'workflow_dependency_failed', message)
-            const failedJob = generationRuntimeJobs.get(item.job.jobId)
-            if (failedJob) {
-              failedJob.terminalEvent = { type: 'error', status: 502, message }
-              markGenerationJobDone(failedJob)
-            }
+            failDependentJob(item.job.jobId, message)
             continue
           }
           try {
@@ -89,12 +99,7 @@ function createGenerationWorkers(options) {
             }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            finishGenerationJob(item.job.jobId, 'failed', 'workflow_dependency_failed', message)
-            const failedJob = generationRuntimeJobs.get(item.job.jobId)
-            if (failedJob) {
-              failedJob.terminalEvent = { type: 'error', status: 502, message }
-              markGenerationJobDone(failedJob)
-            }
+            failDependentJob(item.job.jobId, message)
             continue
           }
         }
@@ -123,18 +128,7 @@ function createGenerationWorkers(options) {
         job.providerStartedAt = claimed.job.dispatchedAt
         job.updatedAt = Date.now()
         job.deadlineAt = Date.now() + job.timeoutMs
-        job.runPromise = runGenerationProviderJob(job, {
-          serverProviderAuth: request.serverProviderAuth,
-          targetUrl: request.targetUrl,
-          headers: request.headers,
-          method: request.method,
-          body: request.body,
-          adapterKind: claimed.job.adapterKind,
-          usageProviderId: request.usageProviderId,
-          usageModelId: request.usageModelId,
-          usageServiceTier: request.usageServiceTier,
-          requestLog: request.requestLog,
-        })
+        job.runPromise = runGenerationProviderJob(job, { ...request, adapterKind: claimed.job.adapterKind })
         void job.runPromise.finally(() => {
           scheduleGenerationDispatch()
           scheduleHypaWorkflowExecution()
@@ -244,24 +238,14 @@ function createGenerationWorkers(options) {
               }),
             )
             .then(result => {
-              if (
-                !result.success ||
-                !String(result.result ?? '')
-                  .replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '')
-                  .trim()
-              ) {
+              if (!result.success || !stripThoughts(String(result.result ?? '')).trim()) {
                 throw new Error(result.result || 'Empty Hypa summary')
               }
             })
             .catch(error => {
               if (getGenerationWorkflow(item.workflowId)?.status !== 'active') return
               const message = error instanceof Error ? error.message : String(error)
-              finishGenerationWorkflowExecution(item.workflowId, 'failed', null, message)
-              updateGenerationWorkflowStep(item.workflowId, 'memory.hypav3', {
-                status: 'failed',
-                metadata: { error: message },
-              })
-              scheduleGenerationDispatch()
+              failHypaWorkflow(item.workflowId, { error: message })
             })
             .finally(() => {
               summaryRuns.delete(key)
@@ -284,22 +268,12 @@ function createGenerationWorkers(options) {
         const failed = jobs.find(job => job.status !== 'generated')
         if (failed) {
           const error = `Hypa summary ${failed.jobId} ended as ${failed.status}`
-          finishGenerationWorkflowExecution(item.workflowId, 'failed', null, error)
-          updateGenerationWorkflowStep(item.workflowId, 'memory.hypav3', {
-            status: 'failed',
-            metadata: { checkpoint: 'selection.remote', error },
-          })
-          scheduleGenerationDispatch()
+          failHypaWorkflow(item.workflowId, { checkpoint: 'selection.remote', error })
           continue
         }
         if (jobs.some(job => !job.projection?.content?.trim())) {
           const error = 'Hypa summary projection is unavailable'
-          finishGenerationWorkflowExecution(item.workflowId, 'failed', null, error)
-          updateGenerationWorkflowStep(item.workflowId, 'memory.hypav3', {
-            status: 'failed',
-            metadata: { checkpoint: 'selection.remote', error },
-          })
-          scheduleGenerationDispatch()
+          failHypaWorkflow(item.workflowId, { checkpoint: 'selection.remote', error })
           continue
         }
         if (!claimGenerationWorkflowExecution(item.workflowId)) continue
@@ -322,7 +296,7 @@ function createGenerationWorkers(options) {
               .map(request => {
                 const job = byOperation.get(request.operationId)
                 return {
-                  text: job.projection.content.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '').trim(),
+                  text: stripThoughts(job.projection.content).trim(),
                   chatMemos: [...request.chatMemos],
                   isImportant: false,
                 }
@@ -330,10 +304,7 @@ function createGenerationWorkers(options) {
           ]
           const queryOperationId = recipe.summaryRequests.find(request => request.purpose === 'query')?.operationId
           const querySummary = queryOperationId
-            ? byOperation
-                .get(queryOperationId)
-                .projection.content.replace(/<Thoughts>[\s\S]*?<\/Thoughts>/g, '')
-                .trim()
+            ? stripThoughts(byOperation.get(queryOperationId).projection.content).trim()
             : undefined
           const result = await selectMemory({ ...recipe, querySummary }, summaries, {
             sanitizeUrl: sanitizeGenerationTargetUrl,
@@ -347,6 +318,7 @@ function createGenerationWorkers(options) {
               embeddingModel: recipe.embedding.model,
               chatSequence: result.chatSequence,
               currentTokens: result.currentTokens,
+              promptTokens: result.promptTokens,
               hypaMemory: result.memory,
             },
           })
@@ -357,12 +329,7 @@ function createGenerationWorkers(options) {
             : error instanceof Error
               ? error.message
               : String(error)
-          finishGenerationWorkflowExecution(item.workflowId, 'failed', null, message)
-          updateGenerationWorkflowStep(item.workflowId, 'memory.hypav3', {
-            status: 'failed',
-            metadata: { checkpoint: 'selection.remote', error: message },
-          })
-          scheduleGenerationDispatch()
+          failHypaWorkflow(item.workflowId, { checkpoint: 'selection.remote', error: message })
           if (message !== 'workflow_cancelled') logger.error(`[HypaWorkflow] ${item.workflowId} failed:`, error)
         } finally {
           clearTimeout(timeout)

@@ -307,6 +307,7 @@
 
 <div
   class="flex flex-col"
+  data-chat-message-list
   class:chat-preview={messageIndexOffset > 0}
   inert={messageIndexOffset > 0}
   bind:this={chatBody}

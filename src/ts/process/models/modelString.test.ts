@@ -54,7 +54,6 @@ beforeEach(() => {
     modelBinding: {
       main: 'main',
       sub: 'sub',
-      separateAux: false,
       aux: {},
     },
   }

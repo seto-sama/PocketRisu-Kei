@@ -1,3 +1,4 @@
+import { chatKey } from '../shared/chatShape.mjs'
 import { withTransaction } from './sqlite.js'
 const LEGACY_MIGRATION_KEY = 'legacy-chat-bookmarks-v1'
 
@@ -7,41 +8,43 @@ function normalizePreview(value, messageId) {
   return compact.length > 50 ? `${compact.slice(0, 50)}…` : compact
 }
 function normalizeTagIds(value) {
-  return [
-    ...new Set(
-      (Array.isArray(value) ? value : [])
-        .filter(id => typeof id === 'string')
-        .map(id => id.trim())
-        .filter(Boolean),
-    ),
-  ]
+  if (!Array.isArray(value)) return []
+  const ids = new Set()
+  for (const id of value) {
+    const trimmed = typeof id === 'string' && id.trim()
+    if (trimmed) ids.add(trimmed)
+  }
+  return [...ids]
 }
-function readChatCompatibility(chat, options = {}) {
+
+function messageLookup(chat) {
+  const messages = new Map()
+  if (Array.isArray(chat.message)) {
+    for (const message of chat.message) {
+      if (message?.chatId) messages.set(message.chatId, message)
+    }
+  }
+  return id => messages.get(id)
+}
+
+function readChatCompatibility(chat, { includeTagData = true, getMessage } = {}) {
   if (!chat || typeof chat !== 'object') return null
-  const includeTagData = options.includeTagData !== false
   const present =
-    ['bookmarks', 'bookmarkNames'].some(key => Object.prototype.hasOwnProperty.call(chat, key)) ||
-    (includeTagData && Object.prototype.hasOwnProperty.call(chat, 'bookmarkTagIds'))
+    Object.hasOwn(chat, 'bookmarks') ||
+    Object.hasOwn(chat, 'bookmarkNames') ||
+    (includeTagData && Object.hasOwn(chat, 'bookmarkTagIds'))
   if (!present) return null
-  const messages = new Map(
-    (Array.isArray(chat.message) ? chat.message : [])
-      .filter(message => typeof message?.chatId === 'string' && message.chatId)
-      .map(message => [message.chatId, message]),
-  )
-  const getMessage = options.getMessage ?? (messageId => messages.get(messageId))
-  const seen = new Set()
-  return (Array.isArray(chat.bookmarks) ? chat.bookmarks : []).flatMap(messageId => {
-    if (typeof messageId !== 'string' || !messageId || seen.has(messageId)) return []
+  if (!Array.isArray(chat.bookmarks) || !chat.bookmarks.length) return []
+  getMessage ??= messageLookup(chat)
+  return [...new Set(chat.bookmarks)].flatMap(messageId => {
+    if (typeof messageId !== 'string' || !messageId) return []
     const message = getMessage(messageId)
     if (!message) return []
-    seen.add(messageId)
+    const name = chat.bookmarkNames?.[messageId]
     return [
       {
         messageId,
-        customName:
-          typeof chat.bookmarkNames?.[messageId] === 'string' && chat.bookmarkNames[messageId]
-            ? chat.bookmarkNames[messageId]
-            : null,
+        customName: typeof name === 'string' && name ? name : null,
         preview: normalizePreview(message.data, messageId),
         tagIds: includeTagData ? normalizeTagIds(chat.bookmarkTagIds?.[messageId]) : [],
       },
@@ -52,12 +55,35 @@ function stripChatCompatibility(chat) {
   if (!chat || typeof chat !== 'object') return false
   let changed = false
   for (const key of ['bookmarks', 'bookmarkNames', 'bookmarkTagIds']) {
-    if (Object.prototype.hasOwnProperty.call(chat, key)) {
+    if (Object.hasOwn(chat, key)) {
       delete chat[key]
       changed = true
     }
   }
   return changed
+}
+
+function* databaseChats(database) {
+  if (!Array.isArray(database?.characters)) return
+  for (const character of database.characters) {
+    if (!Array.isArray(character?.chats)) continue
+    for (const chat of character.chats) {
+      if (chat) yield [character.chaId, chat]
+    }
+  }
+}
+
+function chatCompatibility(rows) {
+  const data = { bookmarks: rows.map(row => row.messageId) }
+  for (const { messageId, customName, tagIds } of rows) {
+    if (customName) (data.bookmarkNames ??= {})[messageId] = customName
+    if (tagIds.length) (data.bookmarkTagIds ??= {})[messageId] = tagIds
+  }
+  return data
+}
+
+function bookmarkName(value) {
+  return typeof value === 'string' ? value.trim() || null : null
 }
 
 function createBookmarkStore(db) {
@@ -87,6 +113,7 @@ function createBookmarkStore(db) {
       characterId: row.character_id,
       chatId: row.chat_id,
       messageId: row.message_id,
+      messageIndex: row.position,
       customName: row.custom_name,
       preview: row.preview,
       sortOrder: row.sort_order,
@@ -132,60 +159,62 @@ function createBookmarkStore(db) {
       sql.all`SELECT * FROM bookmark_tag_bindings WHERE character_id = ${characterId} AND chat_id = ${chatId}
             ORDER BY rowid`,
     )
-  const allRows = () =>
+  const allRows = includeMessageIndex =>
     withTags(
-      sql.all`SELECT * FROM bookmarks ORDER BY rowid`,
+      includeMessageIndex
+        ? sql.all`SELECT b.*, m.position FROM bookmarks b
+            JOIN messages m ON m.character_id = b.character_id AND m.chat_id = b.chat_id
+              AND m.message_key = b.message_id
+            ORDER BY b.rowid`
+        : sql.all`SELECT * FROM bookmarks ORDER BY rowid`,
       sql.all`SELECT * FROM bookmark_tag_bindings ORDER BY rowid`,
     )
-  function catalog() {
+  function catalog({ includeMessageIndex = false } = {}) {
     return {
       revision: revision(),
-      entries: allRows().map(row => ({
+      entries: allRows(includeMessageIndex).map(row => ({
         ...row,
         name: row.customName || row.preview || row.messageId,
       })),
     }
   }
-  function replaceBindings(entry, ids) {
-    deleteBindings(entry)
-    normalizeTagIds(ids).forEach(
+  function insertBindings(entry, ids) {
+    ids.forEach(
       id => sql.run`
             INSERT OR IGNORE INTO bookmark_tag_bindings (character_id, chat_id, message_id, tag_id)
             VALUES (${entry.characterId}, ${entry.chatId}, ${entry.messageId}, ${id})`,
     )
   }
+  function replaceBindings(entry, ids) {
+    deleteBindings(entry)
+    insertBindings(entry, normalizeTagIds(ids))
+  }
   function upsertBookmarkEntry(entry) {
-    if (!entry?.characterId || !entry.chatId || !entry.messageId) return false
     withTransaction(db, () => {
       const sortOrder =
         getEntry(entry)?.sortOrder ?? sql.get`SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM bookmarks`.next
-      putEntry(entry, sortOrder, entry.name || null, normalizePreview(entry.preview, entry.messageId))
+      putEntry(entry, sortOrder, bookmarkName(entry.name), normalizePreview(entry.preview, entry.messageId))
       replaceBindings(entry, entry.tagIds)
       bump()
     })
     return true
   }
-  const patchBookmarkEntry = (target, patch) =>
+  const patchBookmarkEntry = patch =>
     withTransaction(db, () => {
-      patch ??= {}
-      const row = getEntry(target)
+      const row = getEntry(patch)
       if (!row) return false
-      putEntry(row, row.sortOrder, Object.hasOwn(patch, 'name') ? patch.name || null : row.customName, row.preview)
+      const name = Object.hasOwn(patch, 'name') ? bookmarkName(patch.name) : row.customName
+      putEntry(row, row.sortOrder, name, row.preview)
       if (Object.hasOwn(patch, 'tagIds')) replaceBindings(row, patch.tagIds)
       bump()
       return true
     })
   const removeBookmarkEntry = target =>
-    Boolean(
-      target?.characterId &&
-      target.chatId &&
-      target.messageId &&
-      withTransaction(db, () => {
-        const changed = removeEntry(target) > 0
-        if (changed) bump()
-        return changed
-      }),
-    )
+    withTransaction(db, () => {
+      const changed = removeEntry(target) > 0
+      if (changed) bump()
+      return changed
+    })
   const removeTagBindings = tagIds =>
     withTransaction(db, () => {
       let removed = 0
@@ -196,52 +225,20 @@ function createBookmarkStore(db) {
       return removed
     })
   function compatibilityForTargets(targets) {
-    const entries = []
-    ;(Array.isArray(targets) ? targets : []).forEach(target => {
-      if (!target?.characterId || !target.chatId) return
-      const rows = chatRows(target.characterId, target.chatId)
-      const bookmarkNames = {}
-      const bookmarkTagIds = {}
-      rows.forEach(row => {
-        if (row.customName) bookmarkNames[row.messageId] = row.customName
-        if (row.tagIds.length) bookmarkTagIds[row.messageId] = row.tagIds
-      })
-      entries.push({
-        characterId: target.characterId,
-        chatId: target.chatId,
-        data: {
-          bookmarks: rows.map(row => row.messageId),
-          ...(Object.keys(bookmarkNames).length ? { bookmarkNames } : {}),
-          ...(Object.keys(bookmarkTagIds).length ? { bookmarkTagIds } : {}),
-        },
-      })
-    })
+    const entries = targets.map(({ characterId, chatId }) => ({
+      characterId,
+      chatId,
+      data: chatCompatibility(chatRows(characterId, chatId)),
+    }))
     return { entries }
   }
   function projectDatabaseCompatibility(database) {
-    if (!database || typeof database !== 'object') return database
-    const byChat = new Map()
-    allRows().forEach(row => {
-      const id = `${row.characterId}\0${row.chatId}`
-      byChat.set(id, [...(byChat.get(id) ?? []), row])
-    })
-    ;(Array.isArray(database.characters) ? database.characters : []).forEach(character =>
-      (Array.isArray(character?.chats) ? character.chats : []).forEach(chat => {
-        stripChatCompatibility(chat)
-        const rows = byChat.get(`${character.chaId}\0${chat.id}`) ?? []
-        if (!rows.length) return
-        chat.bookmarks = rows.map(row => row.messageId)
-        const names = {},
-          tagIds = {}
-        rows.forEach(row => {
-          if (row.customName) names[row.messageId] = row.customName
-          const ids = normalizeTagIds(row.tagIds)
-          if (ids.length) tagIds[row.messageId] = ids
-        })
-        if (Object.keys(names).length) chat.bookmarkNames = names
-        if (Object.keys(tagIds).length) chat.bookmarkTagIds = tagIds
-      }),
-    )
+    const byChat = Map.groupBy(allRows(), row => chatKey(row.characterId, row.chatId))
+    for (const [characterId, chat] of databaseChats(database)) {
+      stripChatCompatibility(chat)
+      const rows = byChat.get(chatKey(characterId, chat.id))
+      if (rows) Object.assign(chat, chatCompatibility(rows))
+    }
     return database
   }
   const pruneEntries = remove =>
@@ -270,11 +267,7 @@ function createBookmarkStore(db) {
     )
   function stripDatabaseCompatibility(database) {
     let changed = false
-    ;(Array.isArray(database?.characters) ? database.characters : []).forEach(character =>
-      (Array.isArray(character?.chats) ? character.chats : []).forEach(chat => {
-        changed = stripChatCompatibility(chat) || changed
-      }),
-    )
+    for (const [, chat] of databaseChats(database)) changed = stripChatCompatibility(chat) || changed
     return changed
   }
   function putChatEntries(characterId, chatId, rows) {
@@ -283,7 +276,7 @@ function createBookmarkStore(db) {
     rows.forEach((row, i) => {
       const entry = { characterId, chatId, messageId: row.messageId }
       putEntry(entry, i, row.customName, row.preview)
-      replaceBindings(entry, row.tagIds)
+      insertBindings(entry, row.tagIds)
     })
   }
   const replaceChatEntries = (characterId, chatId, rows) =>
@@ -292,16 +285,12 @@ function createBookmarkStore(db) {
       bump()
     })
   function ingest(database, { includeTagData = false } = {}) {
-    let importedChats = 0
-    ;(Array.isArray(database?.characters) ? database.characters : []).forEach(character =>
-      (Array.isArray(character?.chats) ? character.chats : []).forEach(chat => {
-        const rows = readChatCompatibility(chat, { includeTagData })
-        if (!character?.chaId || !chat?.id || !rows) return
-        putChatEntries(character.chaId, chat.id, rows)
-        importedChats++
-      }),
-    )
-    return importedChats
+    for (const [characterId, chat] of databaseChats(database)) {
+      if (!characterId || !chat.id) continue
+      const rows = readChatCompatibility(chat, { includeTagData })
+      if (!rows) continue
+      putChatEntries(characterId, chat.id, rows)
+    }
   }
   const migrateLegacyRecords = records =>
     withTransaction(db, () => {
@@ -317,20 +306,14 @@ function createBookmarkStore(db) {
       }
       return { changed, migrated: !complete }
     })
-  const replaceDatabaseRecords = records =>
+  const replaceDatabaseCompatibility = database =>
     withTransaction(db, () => {
       clearAll()
-      let importedChats = 0
-      let changed = false
-      for (const database of records) {
-        importedChats += ingest(database, { includeTagData: true })
-        changed = stripDatabaseCompatibility(database) || changed
-      }
+      ingest(database, { includeTagData: true })
+      stripDatabaseCompatibility(database)
       setMeta(LEGACY_MIGRATION_KEY, '1')
       bump()
-      return { changed, migrated: true, importedChats }
     })
-  const replaceDatabaseCompatibility = database => replaceDatabaseRecords([database])
   const replaceCatalog = value =>
     withTransaction(db, () => {
       clearAll()
@@ -376,7 +359,6 @@ function createBookmarkStore(db) {
     replaceChatEntries,
     migrateLegacyRecords,
     replaceDatabaseCompatibility,
-    replaceDatabaseRecords,
     getSnapshotCatalog,
     replaceCatalog,
     takeLegacyTags,
@@ -384,4 +366,4 @@ function createBookmarkStore(db) {
   }
 }
 
-export { createBookmarkStore, normalizePreview, normalizeTagIds, readChatCompatibility, stripChatCompatibility }
+export { createBookmarkStore, readChatCompatibility, stripChatCompatibility }

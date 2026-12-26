@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import * as databaseModule from './database.svelte'
 import { exportPreset } from '../preset/transfer'
 import { DBState } from '../stores.svelte'
@@ -57,21 +58,19 @@ beforeEach(() => {
 
 describe('legacy prompt-preset model fields', () => {
   test('does not apply main or sub model selection from a prompt preset', () => {
-    const db: any = {}
-    setDatabase(db)
-    db.aiModel = 'current-main'
-    db.subModel = 'current-sub'
-    setPreset(db, {
+    const db = Object.assign(DBState.db, { aiModel: 'current-main', subModel: 'current-sub' })
+    const legacy = {
       ...makePreset('legacy', 'Legacy'),
       aiModel: 'legacy-main',
       subModel: 'legacy-sub',
-    } as any)
+    }
+    setPreset(db, legacy)
     expect(db.aiModel).toBe('current-main')
     expect(db.subModel).toBe('current-sub')
   })
 
   test('preserves unknown serialized fields without replacing their values', () => {
-    const db: any = {
+    const db = {
       botPresets: [
         {
           ...makePreset('legacy', 'Legacy'),
@@ -82,9 +81,8 @@ describe('legacy prompt-preset model fields', () => {
       ],
       activePromptPresetId: 'legacy',
     }
-    setDatabase(db)
-    db.aiModel = 'current-main'
-    db.subModel = 'current-sub'
+    setDatabase(db as unknown as databaseModule.Database)
+    Object.assign(db, { aiModel: 'current-main', subModel: 'current-sub' })
     saveCurrentPreset()
     expect(db.botPresets[0].aiModel).toBe('legacy-main')
     expect(db.botPresets[0].subModel).toBe('legacy-sub')
@@ -167,9 +165,9 @@ test('exports an edited preset snapshot without waiting for unrelated database s
 
 describe('prompt preset Hypa integration', () => {
   function setup() {
-    const db: any = {}
+    const db = {} as databaseModule.Database
     setDatabase(db)
-    db.hypaV3Presets = [{ name: 'Default' }, { name: 'Story memory' }, { name: 'Story memory' }]
+    db.hypaV3Presets = ['Default', 'Story memory', 'Story memory'].map(name => createHypaV3Preset(name))
     db.hypaV3PresetId = 0
     return db
   }
@@ -208,9 +206,9 @@ describe('prompt preset selection normalization', () => {
       ({
         botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B')],
         ...(selection === undefined ? {} : { activePromptPresetId: selection }),
-      }) as any
+      }) as databaseModule.Database
     const missingSelection = makeDatabase()
-    missingSelection.botPresetsId = 1
+    Object.assign(missingSelection, { botPresetsId: 1 })
     install(missingSelection)
     expect(missingSelection.activePromptPresetId).toBe('id-a')
     expect(missingSelection).not.toHaveProperty('botPresetsId')

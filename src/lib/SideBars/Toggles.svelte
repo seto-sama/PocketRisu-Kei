@@ -130,7 +130,7 @@
           className={toggleControlClass(toggle.key)}
           bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}
         >
-          {#each toggle.options as option, i}
+          {#each toggle.options as option, i (i)}
             <SelectOption value={i.toString()}>{option}</SelectOption>
           {/each}
         </Select>

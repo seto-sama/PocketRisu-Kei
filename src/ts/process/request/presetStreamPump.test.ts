@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from './presetStreamPump'
-import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter'
+import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter/types'
 
 async function* genOf(
   ...deltas: Array<Partial<AdapterChatStreamDelta>>

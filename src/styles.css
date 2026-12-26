@@ -6,9 +6,8 @@
 
 @plugin '@tailwindcss/typography';
 
-/* Apply hover utilities to keyboard focus as well as pointer hover. */
 @custom-variant hover {
-  &:focus-visible {
+  &:is(:focus-visible, .risu-chosen-item) {
     @slot;
   }
 
@@ -25,6 +24,15 @@
 }
 
 @theme static {
+  --radius: calc(0.25rem * var(--risu-radius-scale));
+  --radius-xs: calc(0.125rem * var(--risu-radius-scale));
+  --radius-sm: calc(0.25rem * var(--risu-radius-scale));
+  --radius-md: calc(0.375rem * var(--risu-radius-scale));
+  --radius-lg: calc(0.5rem * var(--risu-radius-scale));
+  --radius-xl: calc(0.75rem * var(--risu-radius-scale));
+  --radius-2xl: calc(1rem * var(--risu-radius-scale));
+  --radius-3xl: calc(1.5rem * var(--risu-radius-scale));
+  --radius-4xl: calc(2rem * var(--risu-radius-scale));
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
 }
@@ -146,6 +154,8 @@
 
 :root {
   --risu-control-width: min(12rem, 40vw);
+  --risu-glass-opacity: 75%;
+  --risu-glass-blur: 8px;
 }
 
 @utility risu-layer-sticky {
@@ -228,8 +238,8 @@
     @apply from-selected/30 to-selected/30;
   }
 
-  /* An inline action taking keyboard focus must still show which row it acts on. */
-  &:has(:focus-visible) {
+  &:has(:focus-visible),
+  .risu-chosen-item > & {
     @apply from-selected/30 to-selected/30;
   }
 
@@ -244,6 +254,12 @@
 
 @utility risu-list-action-scroll-root {
   --list-action-bar-footer-offset: -1.5rem;
+}
+
+@utility risu-glass-* {
+  background-color: var(--risu-glass-bg, color-mix(in srgb, --value(--color-*) var(--risu-glass-opacity), transparent));
+  -webkit-backdrop-filter: blur(var(--risu-glass-blur));
+  backdrop-filter: blur(var(--risu-glass-blur));
 }
 
 @utility risu-surface-dark {
@@ -293,7 +309,7 @@
   bottom: auto;
   height: 1.25rem;
   border-bottom: 1px solid color-mix(in srgb, var(--risu-folder-color) 40%, transparent);
-  border-bottom-left-radius: 0.4rem;
+  border-bottom-left-radius: calc(0.4rem * var(--risu-radius-scale));
 }
 
 .risu-tree-list > :nth-last-child(1 of [data-tree-item]:not(.sortable-fallback))[data-tree-expanded='true']::after {
@@ -318,7 +334,7 @@
   height: auto;
   padding: 0.25rem;
   border: 1px solid var(--risu-theme-darkborderc);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   background: var(--risu-theme-darkbg);
   color: var(--risu-theme-maintext);
   font-family: var(--risu-font-family);
@@ -350,7 +366,7 @@
   width: 100%;
   height: auto;
   padding: 0.375rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   font-family: var(--risu-font-family);
   font-size: 0.875rem;
   line-height: 1.5;
@@ -442,6 +458,11 @@
 }
 
 @layer base {
+  /* Sortable appends its touch drag copy to body. */
+  .risu-drag-item {
+    color: var(--risu-theme-maintext);
+  }
+
   *,
   ::after,
   ::before,
@@ -509,6 +530,7 @@ body {
   --FontColorItalicBold: #8c8d93;
   --FontColorQuote1: #8c8d93;
   --FontColorQuote2: #8c8d93;
+  --risu-radius-scale: 1;
   --risu-animation-duration-multiplier: 1;
   --risu-glow-gradient: linear-gradient(
     to top,
@@ -522,9 +544,9 @@ body {
   --risu-theme-lightborderc: #6272a4;
   --risu-theme-selected: #44475a;
   --risu-theme-darkborderc: #4b5563;
-  --risu-theme-button: #374151;
+  --risu-theme-button: #333544;
   --risu-theme-maintext: #f5f5f5;
-  --risu-theme-subtext: #64748b;
+  --risu-theme-subtext: #748499;
   --risu-theme-bgcolor: var(--risu-theme-lightbg);
   --risu-theme-borderc: var(--risu-theme-lightborderc);
   --risu-theme-darkbutton: var(--risu-theme-button);
@@ -613,8 +635,12 @@ body {
 }
 
 .risu-toast {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   font-size: 0.875rem;
+}
+
+.risu-request-toast:is([data-mounted='false'], [data-removed='true'][data-swipe-out='false']) {
+  --y: translateX(110%) !important;
 }
 
 .risu-toast-title {
@@ -681,7 +707,7 @@ body {
   background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote1) 10%);
   padding: 0.6em 1em 0.6em 1.2em;
   margin: 1em 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 calc(4px * var(--risu-radius-scale)) calc(4px * var(--risu-radius-scale)) 0;
   font-weight: 500;
   line-height: 1.5;
   color: var(--FontColorQuote1);
@@ -694,7 +720,7 @@ body {
   background-color: color-mix(in srgb, transparent 90%, var(--FontColorQuote2) 10%);
   padding: 0.6em 1em 0.6em 1.2em;
   margin: 1em 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 calc(4px * var(--risu-radius-scale)) calc(4px * var(--risu-radius-scale)) 0;
   font-weight: 500;
   line-height: 1.5;
   color: var(--FontColorQuote2);
@@ -790,7 +816,7 @@ html {
 .x-risu-risu-file {
   padding: 1rem;
   border: 1px solid var(--risu-theme-selected);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   color: var(--FontColorStandard);
   min-width: 0;
   max-width: 20rem;
@@ -837,7 +863,7 @@ html {
 
 .prose :where(code):not(:where([class~='not-prose'], [class~='not-prose'] *)):not(pre code) {
   background-color: var(--tw-prose-pre-bg);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   color: var(--tw-prose-pre-code);
   padding: 0.125rem 0.25rem;
 }
@@ -862,7 +888,7 @@ html {
 
 :is(.x-risu-risu-inlay-image img, .x-risu-asset-prompt-image) {
   filter: drop-shadow(0 0 0.5rem var(--risu-black-50));
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
 }
 
 .x-risu-risu-inlay-image img {
@@ -912,6 +938,43 @@ html {
   }
 }
 
+.risu-chat:has(> .risu-search-highlight) {
+  position: relative;
+}
+
+.risu-search-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: risu-search-fade calc(2s * var(--risu-animation-duration-multiplier)) ease-out both;
+}
+
+:root[data-color-scheme='light'] .risu-search-highlight {
+  mix-blend-mode: multiply;
+}
+
+.risu-search-highlight > span {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -1px -3px;
+  padding: 1px 3px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--risu-theme-primary) 40%, transparent);
+}
+
+@keyframes risu-search-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  60% {
+    opacity: 1;
+  }
+}
+
 /* Hidden-image SVGs have no intrinsic size; zero-specificity defaults yield to card dimensions. */
 :where(img[data-risu-hidden-image]) {
   max-width: 100%;
@@ -939,7 +1002,8 @@ html {
 }
 
 .x-risu-risu-image-notice {
-  @apply inline-flex items-center justify-center text-center align-middle rounded-[10px] border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
+  border-radius: calc(10px * var(--risu-radius-scale));
+  @apply inline-flex items-center justify-center text-center align-middle border-2 border-dashed border-darkborderc bg-darkbg/70 text-subtext px-4 py-3;
   container-type: inline-size;
   width: 20rem;
   max-width: 100%;
@@ -959,7 +1023,7 @@ html {
 }
 
 /* Cards can shrink the box to an avatar, where only the icon fits. */
-@container (max-width: 6rem) {
+@container (max-width: theme(--container-24)) {
   .x-risu-risu-image-notice-caption {
     display: none;
   }
@@ -995,6 +1059,16 @@ html {
   }
   100% {
     background-position: 0 0;
+  }
+}
+
+/* Measure the whole row so avatar size and card padding do not matter. */
+.chat-toolbar-container {
+  container: chat-message / inline-size;
+}
+@container chat-message (width < theme(--breakpoint-md)) {
+  .chat-toolbar-label {
+    display: none;
   }
 }
 

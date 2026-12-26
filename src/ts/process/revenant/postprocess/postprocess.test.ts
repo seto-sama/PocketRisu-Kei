@@ -51,7 +51,6 @@ function recipe(): RevenantPostprocessRecipe {
       personaPrompt: '',
       selectedPersona: 0,
       personas: [],
-      notification: false,
       ttsEnabled: false,
       ttsAutoSpeech: false,
     },

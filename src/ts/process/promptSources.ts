@@ -1,13 +1,24 @@
 import type { OpenAIChat } from './index.svelte'
+import type { PromptPart } from './promptParts'
 
-export type PromptSource = { name: string; kind: string }
+export type PromptSource = { name: string; kind: string; part: PromptPart }
+export type PromptSegment = { source: PromptSource; part: PromptPart; content: string }
+
+export function uniquePromptSources(segments: PromptSegment[]): PromptSource[] {
+  const sources: PromptSource[] = []
+  for (const { source } of segments) {
+    if (!sources.some(s => s.name === source.name && s.kind === source.kind)) sources.push(source)
+  }
+  return sources
+}
 
 // editRequest can return fresh objects; preserve identity matches before matching content or position.
-export function relinkPromptSources(
+export function relinkPromptSegments(
   before: OpenAIChat[],
   after: OpenAIChat[],
-  sources: WeakMap<OpenAIChat, PromptSource[]>,
+  segments: WeakMap<OpenAIChat, PromptSegment[]>,
 ) {
+  if (after.every(chat => segments.has(chat))) return
   const retained = new Set(after)
   const unmatched = new Map<string, Set<number>>()
   const used = new Set<number>()
@@ -23,7 +34,7 @@ export function relinkPromptSources(
   })
   const pending: number[] = []
   after.forEach((chat, index) => {
-    if (sources.has(chat)) return
+    if (segments.has(chat)) return
     const candidates = unmatched.get(chat.role + '\0' + chat.content)
     const match = candidates?.values().next().value
     if (match === undefined) {
@@ -32,10 +43,10 @@ export function relinkPromptSources(
     }
     candidates?.delete(match)
     used.add(match)
-    sources.set(chat, sources.get(before[match]) ?? [])
+    segments.set(chat, segments.get(before[match]) ?? [])
   })
   if (before.length !== after.length) return
   for (const index of pending) {
-    if (!used.has(index)) sources.set(after[index], sources.get(before[index]) ?? [])
+    if (!used.has(index)) segments.set(after[index], segments.get(before[index]) ?? [])
   }
 }
