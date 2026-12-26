@@ -54,10 +54,9 @@ export { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases 
 
 // Definition order is the dropdown order. Metadata stays outside persisted colors.
 export const colorSchemes = {
-  default: { label: 'Default', legacy: false, colors: defaultColorScheme },
+  default: { label: 'Default', colors: defaultColorScheme },
   dark: {
     label: 'Dark',
-    legacy: false,
     colors: {
       lightbg: '#1a1a1a',
       darkbg: '#141414',
@@ -74,7 +73,6 @@ export const colorSchemes = {
   },
   light: {
     label: 'Light',
-    legacy: false,
     colors: {
       lightbg: '#ffffff',
       darkbg: '#f0f0f0',
@@ -91,7 +89,6 @@ export const colorSchemes = {
   },
   realblack: {
     label: 'Real Black',
-    legacy: false,
     colors: {
       lightbg: '#000000',
       darkbg: '#000000',
@@ -108,7 +105,6 @@ export const colorSchemes = {
   },
   'monokai-light': {
     label: 'Monokai Light',
-    legacy: false,
     colors: {
       lightbg: '#f8f8f2',
       darkbg: '#e8e8e3',
@@ -125,7 +121,6 @@ export const colorSchemes = {
   },
   'monokai-black': {
     label: 'Monokai Black',
-    legacy: false,
     colors: {
       lightbg: '#272822',
       darkbg: '#1e1f1a',
@@ -142,7 +137,6 @@ export const colorSchemes = {
   },
   'catppuccin-mocha': {
     label: 'Catppuccin Mocha',
-    legacy: false,
     colors: {
       lightbg: '#1e1e2e',
       darkbg: '#181825',
@@ -159,7 +153,6 @@ export const colorSchemes = {
   },
   'catppuccin-macchiato': {
     label: 'Catppuccin Macchiato',
-    legacy: false,
     colors: {
       lightbg: '#24273a',
       darkbg: '#1e2030',
@@ -176,7 +169,6 @@ export const colorSchemes = {
   },
   'catppuccin-frappe': {
     label: 'Catppuccin Frappé',
-    legacy: false,
     colors: {
       lightbg: '#303446',
       darkbg: '#292c3c',
@@ -193,7 +185,6 @@ export const colorSchemes = {
   },
   'catppuccin-latte': {
     label: 'Catppuccin Latte',
-    legacy: false,
     colors: {
       lightbg: '#ccd0da',
       darkbg: '#bcc0cc',
@@ -210,7 +201,6 @@ export const colorSchemes = {
   },
   'gruvbox-dark': {
     label: 'Gruvbox Dark',
-    legacy: false,
     colors: {
       lightbg: '#282828',
       darkbg: '#1d2021',
@@ -227,7 +217,6 @@ export const colorSchemes = {
   },
   'gruvbox-light': {
     label: 'Gruvbox Light',
-    legacy: false,
     colors: {
       lightbg: '#fbf1c7',
       darkbg: '#f2e5bc',
@@ -242,75 +231,7 @@ export const colorSchemes = {
       type: 'light',
     },
   },
-  cherry: {
-    label: 'Cherry',
-    legacy: true,
-    colors: {
-      lightbg: '#450a0a',
-      darkbg: '#7f1d1d',
-      lightborderc: '#ea580c',
-      selected: '#d97706',
-      darkborderc: '#92400e',
-      button: '#b45309',
-      maintext: '#f8f8f2',
-      subtext: '#fca5a5',
-      danger: '#ff5555',
-      primary: '#fb923c',
-      type: 'dark',
-    },
-  },
-  galaxy: {
-    label: 'Galaxy',
-    legacy: true,
-    colors: {
-      lightbg: '#0f172a',
-      darkbg: '#1f2a48',
-      lightborderc: '#8be9fd',
-      selected: '#457b9d',
-      darkborderc: '#457b9d',
-      button: '#1f2a48',
-      maintext: '#f8f8f2',
-      subtext: '#8be9fd',
-      danger: '#ff5555',
-      primary: '#a78bfa',
-      type: 'dark',
-    },
-  },
-  nature: {
-    label: 'Nature',
-    legacy: true,
-    colors: {
-      lightbg: '#1b4332',
-      darkbg: '#2d6a4f',
-      lightborderc: '#a8dadc',
-      selected: '#4d908e',
-      darkborderc: '#457b9d',
-      button: '#2d6a4f',
-      maintext: '#f8f8f2',
-      subtext: '#4d908e',
-      danger: '#ff5555',
-      primary: '#52b788',
-      type: 'dark',
-    },
-  },
-  lite: {
-    label: 'Lite',
-    legacy: true,
-    colors: {
-      lightbg: '#1f2937',
-      darkbg: '#1C2533',
-      lightborderc: '#475569',
-      selected: '#475569',
-      darkborderc: '#030712',
-      button: '#374151',
-      maintext: '#f8f8f2',
-      subtext: '#64748b',
-      danger: '#ff5555',
-      primary: '#3b82f6',
-      type: 'dark',
-    },
-  },
-} as const satisfies Record<string, { label: string; legacy: boolean; colors: ColorScheme }>
+} as const satisfies Record<string, { label: string; colors: ColorScheme }>
 const EARLY_COLOR_SCHEME_CACHE_KEY = 'risu-early-color-scheme'
 
 function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {

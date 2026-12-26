@@ -1097,7 +1097,6 @@ export const languageEnglish = {
     scoped: 'Scoped / Special Color',
   },
   darkMode: 'Dark Mode',
-  showLegacyColorSchemes: 'Show legacy palettes',
   rangeStart: 'Range Start',
   rangeEnd: 'Range End',
   untilChatEnd: 'Until Chat End',

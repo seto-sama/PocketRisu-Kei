@@ -544,9 +544,9 @@ body {
   --risu-theme-lightborderc: #6272a4;
   --risu-theme-selected: #44475a;
   --risu-theme-darkborderc: #4b5563;
-  --risu-theme-button: #374151;
+  --risu-theme-button: #333544;
   --risu-theme-maintext: #f5f5f5;
-  --risu-theme-subtext: #64748b;
+  --risu-theme-subtext: #748499;
   --risu-theme-bgcolor: var(--risu-theme-lightbg);
   --risu-theme-borderc: var(--risu-theme-lightborderc);
   --risu-theme-darkbutton: var(--risu-theme-button);

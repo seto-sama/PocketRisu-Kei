@@ -1,7 +1,7 @@
 import { tokenize, TokenType } from '@csstools/css-tokenizer'
 
 export type HiddenImageColors = { darkbg?: string; darkborderc?: string; subtext?: string }
-const fallbackColors: Required<HiddenImageColors> = { darkbg: '#21222c', darkborderc: '#4b5563', subtext: '#64748b' }
+const fallbackColors: Required<HiddenImageColors> = { darkbg: '#21222c', darkborderc: '#4b5563', subtext: '#748499' }
 
 // Custom schemes are free text, so only plain color values reach the SVG
 const safeColorRegex = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/]+\))$/i

@@ -60,7 +60,7 @@ import {
   type ColorScheme,
   type LegacyColorScheme,
 } from 'src/ts/gui/colorscheme'
-import type { TextThemeColors } from 'src/ts/gui/textTheme'
+import { normalizeTextTheme, type TextThemeColors } from 'src/ts/gui/textTheme'
 import { layerZIndexes } from 'src/ts/gui/layers'
 import { registerMCPModule, unregisterMCPModule } from 'src/ts/process/mcp/pluginmcp'
 import { getLLMCache, searchLLMCache } from 'src/ts/translator/translationCache'
@@ -911,7 +911,9 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       scheme: withLegacyColorSchemeAliases($state.snapshot(DBState.db.colorScheme)),
     }),
     changeTextTheme: (name: string) => {
-      if (name !== 'standard' && name !== 'highcontrast') throw new Error(`Invalid text theme: ${name}`)
+      if (name === 'custom' || normalizeTextTheme(name) !== name) {
+        throw new Error(`Invalid text theme: ${name}`)
+      }
       DBState.db.textTheme = name
       updateTextThemeAndCSS()
     },

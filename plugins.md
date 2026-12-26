@@ -954,8 +954,7 @@ Change the application color scheme at runtime:
 
 ```javascript
 // Switch to a preset color scheme
-// Available presets: 'default', 'dark', 'light', 'cherry', 'galaxy',
-//                   'nature', 'realblack', 'monokai-light', 'monokai-black'
+// Available presets: 'default', 'dark', 'light', 'realblack', 'monokai-light', 'monokai-black'
 await Risuai.changeColorScheme('dark');
 
 // Get the current scheme name and values
@@ -983,7 +982,7 @@ await Risuai.setColorScheme({
 Control chat text colors:
 
 ```javascript
-// Switch to a preset text theme: 'standard' | 'highcontrast'
+// Switch to a preset text theme: 'standard' | 'highcontrast' | 'dusk'
 await Risuai.changeTextTheme('highcontrast');
 
 // Get current theme

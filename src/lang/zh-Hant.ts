@@ -1606,7 +1606,6 @@ export const languageChineseTraditional = {
     scoped: '限定範圍／特殊色彩',
   },
   darkMode: '深色模式',
-  showLegacyColorSchemes: '顯示舊版調色盤',
   promptTemplateWarnings: {
     title: '提示詞模板警告',
     missing: (item: string) => `缺少 ${item}。`,

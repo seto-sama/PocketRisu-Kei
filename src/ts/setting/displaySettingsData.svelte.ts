@@ -2,7 +2,7 @@ import ColorSchemeColor from 'src/lib/Setting/Pages/Display/ColorSchemeColor.sve
 import TextThemeColor from 'src/lib/Setting/Pages/Display/TextThemeColor.svelte'
 import NotificationToggle from 'src/lib/Setting/Pages/Display/NotificationToggle.svelte'
 import SoundSetting from 'src/lib/Setting/Pages/Sound/SoundSetting.svelte'
-import ColorSchemeSelect, { legacySchemes } from 'src/lib/Setting/Pages/Display/ColorSchemeSelect.svelte'
+import ColorSchemeSelect from 'src/lib/Setting/Pages/Display/ColorSchemeSelect.svelte'
 import CustomBackgroundToggle from 'src/lib/Setting/Pages/Display/CustomBackgroundToggle.svelte'
 import NullableTextColorToggle from 'src/lib/Setting/Pages/Display/NullableTextColorToggle.svelte'
 import { settingGroup } from './boundSetting'
@@ -129,16 +129,6 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
     keywords: ['color', 'scheme', 'theme'],
   },
   {
-    id: 'display.legacyColorSchemes',
-    type: 'check',
-    labelKey: 'showLegacyColorSchemes',
-    getValue: () => legacySchemes.visible,
-    setValue: (_db, visible: boolean) => {
-      legacySchemes.visible = visible
-    },
-    condition: ({ db }) => db.colorSchemeName !== 'custom',
-  },
-  {
     id: 'display.darkMode',
     type: 'check',
     labelKey: 'darkMode',
@@ -175,6 +165,7 @@ export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
       selectOptions: [
         { value: 'standard', labelKey: 'classicRisu' },
         { value: 'highcontrast', labelKey: 'highcontrast' },
+        { value: 'dusk', label: 'Dusk' },
         { value: 'custom', label: 'Custom' },
       ],
     },

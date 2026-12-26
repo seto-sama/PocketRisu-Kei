@@ -1631,7 +1631,8 @@ interface RisuaiPluginAPI {
 
   /**
    * Change to a preset color scheme by name.
-   * Available presets: 'default', 'dark', 'light', 'cherry', 'galaxy', 'nature', 'realblack', 'monokai-light', 'monokai-black'
+   * Available presets: 'default', 'dark', 'light', 'realblack', 'monokai-light', 'monokai-black',
+   * 'catppuccin-mocha', 'catppuccin-macchiato', 'catppuccin-frappe', 'catppuccin-latte', 'gruvbox-dark', 'gruvbox-light'
    * @param name - Preset color scheme name
    */
   changeColorScheme(name: string): Promise<void>
@@ -1652,7 +1653,7 @@ interface RisuaiPluginAPI {
 
   /**
    * Change to a preset text theme.
-   * @param name - 'standard' | 'highcontrast'
+   * @param name - 'standard' | 'highcontrast' | 'dusk'
    */
   changeTextTheme(name: string): Promise<void>
 

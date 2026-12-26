@@ -1093,7 +1093,6 @@ export const languageKorean = {
     scoped: '강조 색상 7 (특수)',
   },
   darkMode: '다크 모드',
-  showLegacyColorSchemes: '구버전 팔레트 보이기',
   rangeStart: '범위 시작',
   rangeEnd: '범위 끝',
   untilChatEnd: '채팅 끝까지',
