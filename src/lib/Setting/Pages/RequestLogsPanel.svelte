@@ -11,7 +11,7 @@
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import { Collapsible } from 'bits-ui'
   import { CopyIcon, Trash2Icon, ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
-  import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
+  import { alertConfirm, alertConfirmMulti, notifyError, type AlertAction } from 'src/ts/alert.svelte'
   import {
     clearServerFetchLogs,
     deleteServerFetchLog,
@@ -21,7 +21,7 @@
     type FetchLogSummary,
   } from 'src/ts/requestLogStore'
   import { language, getCurrentLocale } from 'src/lang'
-  import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { notifyCopied, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import { formatResponseBody } from 'src/ts/requestLogFormat'
   import { LogPager } from './logPager.svelte'
   import LoadMoreButton from './LoadMoreButton.svelte'
@@ -158,12 +158,7 @@
   }
 
   async function copyRequestLog(log: FetchLog) {
-    try {
-      await writeSystemClipboard(formatRequestLog(log))
-      notifySuccess(language.systemLogsCopied)
-    } catch (err) {
-      notifyError(String(err))
-    }
+    await notifyCopied(writeSystemClipboard(formatRequestLog(log)), language.systemLogsCopied)
   }
 
   async function deleteRequestLog(log: FetchLogSummary) {

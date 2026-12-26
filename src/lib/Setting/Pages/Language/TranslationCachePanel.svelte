@@ -29,7 +29,7 @@
     notifyError,
     notifySuccess,
   } from 'src/ts/alert.svelte'
-  import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { copyText, notifyCopied } from 'src/ts/clipboard/keiClipboard.svelte'
   import {
     clearLLMCache,
     deleteLLMCache,
@@ -102,12 +102,7 @@
   }
 
   async function copyTranslationCacheEntry(entry: LLMCacheEntry) {
-    try {
-      await copyText(`${entry.key}\n\n---\n\n${entry.value}`)
-      notifySuccess(language.copied)
-    } catch (error) {
-      notifyError(error)
-    }
+    await notifyCopied(copyText(`${entry.key}\n\n---\n\n${entry.value}`))
   }
 
   async function deleteTranslationCacheEntry(entry: LLMCacheEntry) {

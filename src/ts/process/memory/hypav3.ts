@@ -218,7 +218,6 @@ function planServerHypaSelection(input: {
       availableMemoryTokens: input.availableMemoryTokens,
       memoryTokens: input.reservedMemoryTokens,
       shouldReserveMemoryTokens: true,
-      randomSeed: batchId,
     },
   }
 }
@@ -630,7 +629,6 @@ async function hypaMemoryV3Main(
         memoryTokens: reservedMemoryTokens,
         shouldReserveMemoryTokens: true,
         maxContextTokens,
-        randomSeed: createEntityId(),
       },
       data.summaries,
       {

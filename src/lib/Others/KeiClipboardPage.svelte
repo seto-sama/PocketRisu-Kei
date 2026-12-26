@@ -12,10 +12,11 @@
     keiClipboard,
     refreshKeiClipboard,
     reportKeiClipboardFailure,
+    notifyCopied,
     writeSystemClipboard,
   } from 'src/ts/clipboard/keiClipboard.svelte'
   import type { KeiClipboardEntry } from 'src/ts/clipboard/keiClipboardTypes'
-  import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+  import { alertConfirm } from 'src/ts/alert.svelte'
   import Button from '../UI/components/Button.svelte'
   import IconButton from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
@@ -43,12 +44,7 @@
     void refreshKeiClipboard().catch(reportKeiClipboardFailure)
   })
   async function copyToSystem(entry: KeiClipboardEntry) {
-    try {
-      await writeSystemClipboard(entry.text)
-      notifySuccess(language.copiedToSystemClipboard)
-    } catch (error) {
-      notifyError(error)
-    }
+    await notifyCopied(writeSystemClipboard(entry.text), language.copiedToSystemClipboard)
   }
 
   function handleRowActionKeydown(event: KeyboardEvent) {

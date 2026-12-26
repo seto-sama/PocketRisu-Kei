@@ -1,3 +1,4 @@
+import { hashText } from '../../hash.ts'
 import { isRecord } from '../../util/isRecord.ts'
 const STORAGE_KEY = 'pocketRisuGeminiCacheState'
 
@@ -133,21 +134,12 @@ export function resetGeminiContextCacheRuntime(): void {
   disabledSessions.clear()
 }
 
-function fnv1a32(text: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0')
-}
-
 export function computeGeminiPrefixHash(
   systemInstruction: unknown,
   contents: readonly unknown[],
   boundaryIndex: number,
 ): string {
-  return fnv1a32(
+  return hashText(
     JSON.stringify({
       systemInstruction: systemInstruction ?? null,
       contents: contents.slice(0, boundaryIndex),
@@ -157,7 +149,7 @@ export function computeGeminiPrefixHash(
 
 // Bind entries to the credential that created them without storing the secret.
 export function computeGeminiCredentialFp(credential: string): string {
-  return fnv1a32(credential)
+  return hashText(credential)
 }
 export interface GeminiCachePreRequestInput {
   entry: GeminiCacheStateEntry | undefined

@@ -1,6 +1,7 @@
 import { fetchNative } from 'src/ts/globalApi.svelte'
 import { readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 import { DBState } from 'src/ts/stores.svelte'
+import { hashText } from 'src/ts/hash'
 import type { ModelPreset, RegistryCache } from '../types'
 import { getProfileUpdateStatus, type ProfileUpdateStatus } from '../customProfiles'
 import { getOfficialRegistryId, loadSpecialRegistry } from './loader'
@@ -191,6 +192,7 @@ export async function syncRemoteRegistry(
     }
     if (token !== syncToken) return { ok: true, changed: false, downloaded: false }
     const fetchedAt = dependencies.now()
+    // This hash gates UI refreshes; catalog validation is the trust boundary.
     const contentHash = hashText(raw)
     const changed = runtimeHash !== contentHash
     adoptCatalog(catalog, fetchedAt, contentHash, dependencies)
@@ -238,16 +240,6 @@ export function getPresetUpdateStatus(preset: ModelPreset): ProfileUpdateStatus 
   }
   const current = DBState.db.modelProfileRegistryCache?.registries?.[source.registryId]?.profiles?.[source.profileId]
   return getProfileUpdateStatus(current, source.profileUpdatedAt)
-}
-
-function hashText(value: string): string {
-  // This hash gates UI refreshes; catalog validation is the trust boundary.
-  let hash = 0x811c9dc5
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return `${value.length.toString(36)}-${(hash >>> 0).toString(36)}`
 }
 
 export function resetModelsDevRuntimeForTests(): void {

@@ -1,18 +1,13 @@
 import { language } from 'src/lang'
 import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
 import { forageStorage } from 'src/ts/storage/client'
-import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+import { copyText, notifyCopied } from 'src/ts/clipboard/keiClipboard.svelte'
 import { buildInlayReference, getInlayInfosBatch, getInlayDownloadFileName } from 'src/ts/process/files/inlays'
 
 const pendingDownloads = new Map<string, Promise<void>>()
 
 export async function copyInlayReference(id: string): Promise<void> {
-  try {
-    await copyText(buildInlayReference(id))
-    notifySuccess(language.copied)
-  } catch (error) {
-    notifyError(`${error}`)
-  }
+  await notifyCopied(copyText(buildInlayReference(id)))
 }
 
 export function downloadInlayAsset(id: string): Promise<void> {

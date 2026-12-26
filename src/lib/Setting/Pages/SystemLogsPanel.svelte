@@ -23,12 +23,12 @@
     ServerIcon,
     ScrollTextIcon,
   } from '@lucide/svelte'
-  import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+  import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import { forageStorage } from 'src/ts/globalApi.svelte'
   import { language } from 'src/lang'
   import { LogPager } from './logPager.svelte'
   import LoadMoreButton from './LoadMoreButton.svelte'
-  import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { notifyCopied, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
 
   type LogLevel = 'error' | 'warning' | 'info'
   type LogOrigin = 'client' | 'server'
@@ -211,22 +211,12 @@
   }
 
   async function copyEntry(e: LogEntry) {
-    try {
-      await writeSystemClipboard(formatEntry(e))
-      notifySuccess(language.systemLogsCopied)
-    } catch (err) {
-      notifyError(String(err))
-    }
+    await notifyCopied(writeSystemClipboard(formatEntry(e)), language.systemLogsCopied)
   }
 
   async function copyAllFiltered() {
-    try {
-      const text = displayed.map(formatEntry).join('\n\n---\n\n')
-      await writeSystemClipboard(text)
-      notifySuccess(language.systemLogsCopied)
-    } catch (err) {
-      notifyError(String(err))
-    }
+    const text = displayed.map(formatEntry).join('\n\n---\n\n')
+    await notifyCopied(writeSystemClipboard(text), language.systemLogsCopied)
   }
 
   function deviceLabel(e: LogEntry): string {

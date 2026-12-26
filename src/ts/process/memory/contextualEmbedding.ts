@@ -1,18 +1,8 @@
 import { voyageContextModels } from './embeddingModels'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { getDatabase } from 'src/ts/storage/database.svelte'
+import { hashText } from 'src/ts/hash'
 import type { VectorArray } from './hypamemory'
-
-// Changing this hash invalidates every cached contextual embedding key.
-function contextHash(texts: string[]): string {
-  let h = 0x811c9dc5
-  const s = texts.join('\0')
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return (h >>> 0).toString(36)
-}
 
 export function getContextProvider(hypaModel: string) {
   const model = voyageContextModels[hypaModel]
@@ -33,7 +23,7 @@ export function getContextProvider(hypaModel: string) {
   return {
     embed,
     getCacheKeySuffix(texts: string[]) {
-      const context = texts.length > 1 ? `|ctx:${contextHash(texts)}` : ''
+      const context = texts.length > 1 ? `|ctx:${hashText(texts.join('\0'))}` : ''
       return `|${model}${context}`
     },
   }

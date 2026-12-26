@@ -1,5 +1,6 @@
 // Debug output stays in the console and is not persisted.
 import { addLog, type LogLevel } from './log'
+import { formatLogArgs } from '../../shared/logEntry.mjs'
 
 // Keep native methods so callers that already use addLog can avoid duplicate entries.
 export const nativeConsoleError = console.error.bind(console)
@@ -7,34 +8,12 @@ export const nativeConsoleWarn = console.warn.bind(console)
 let installed = false
 let inLog = false
 
-function formatArg(arg: unknown): string {
-  if (arg instanceof Error) return arg.stack || arg.message || String(arg)
-  if (arg === null || arg === undefined) return String(arg)
-  if (typeof arg === 'string') return arg
-  try {
-    return JSON.stringify(arg)
-  } catch {
-    return String(arg)
-  }
-}
-
-function buildEntry(args: unknown[]): { message: string; description?: string } {
-  if (args.length === 0) return { message: '' }
-  if (args.length === 1) {
-    const a = args[0]
-    if (a instanceof Error) return { message: a.message || String(a), description: a.stack }
-    return { message: formatArg(a) }
-  }
-  const [first, ...rest] = args
-  return { message: formatArg(first), description: rest.map(formatArg).join(' ') }
-}
-
 function patch(level: LogLevel, orig: (...a: unknown[]) => void): (...a: unknown[]) => void {
   return (...args: unknown[]) => {
     if (!inLog) {
       inLog = true
       try {
-        const { message, description } = buildEntry(args)
+        const { message, description } = formatLogArgs(args)
         addLog({ level, message, description, source: 'console' })
       } catch {
         /* never crash callers */
