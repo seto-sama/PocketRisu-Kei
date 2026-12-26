@@ -2,7 +2,7 @@ import { hash } from 'node:crypto'
 import { ZipReader, Uint8ArrayReader } from '../utils/zip.js'
 import { Uint8ArrayWriter } from '@zip.js/zip.js/lib/zip-core-custom.js'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
@@ -19,8 +19,6 @@ import {
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
 import { decodeBackup } from '../testSupport/compat/decode'
-import { openDatabase } from '../sqlite.js'
-import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave } from '../utils/risuSave.js'
 import { workingSaveDirArgs } from '../childScripts'
 
@@ -913,7 +911,7 @@ describe('server route composition', () => {
     expect((await patchChat(await readChat(), initial)).status).toBe(200)
   })
 
-  it('checkpoints and prepares a compressed snapshot with progress', async () => {
+  it('prepares a compressed snapshot with progress', async () => {
     await writeInlay('backup-size-test')
     const before = await readEntityDatabase()
     const globalNote = 'Latest committed value for export'
@@ -934,13 +932,6 @@ describe('server route composition', () => {
     expect(events.at(-2)).toMatchObject({ type: 'progress', stage: 'ready' })
     expect(events.at(-1).type).toBe('done')
     const url = events.at(-1).url
-    const copyPath = join(directory, 'checkpointed.db')
-    copyFileSync(join(directory, 'save/risuai.db'), copyPath)
-    {
-      using checkpointed = openDatabase(copyPath)
-      const store = createAppDataStore(checkpointed)
-      expect(store.getRootValue('globalNote')).toBe(globalNote)
-    }
     const current = await readEntityDatabase()
     const updated = await patchEntitySnapshot(current, { ...current, globalNote: 'Changed after preparation' })
     expect(updated.status).toBe(200)

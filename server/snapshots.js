@@ -38,7 +38,6 @@ function createSnapshotService({
   logger,
   backupLocation,
   queueStorageOperation,
-  prepareDatabaseExport,
   normalizeLegacyDatabaseProjection,
   syncTrashRetention,
 }) {
@@ -181,7 +180,6 @@ function createSnapshotService({
 
   function create(note = '') {
     return queueStorageOperation(() => {
-      prepareDatabaseExport()
       if (!appDataStore.getState().initialized) throw createApiError(codes.DATABASE_NOT_FOUND, 404)
       return withTransaction(sqliteDb, () => saveManual(captureSnapshot(appDataStore), note))
     })
@@ -218,7 +216,6 @@ function createSnapshotService({
 
   function restore(kind, id) {
     return queueStorageOperation(() => {
-      prepareDatabaseExport()
       const record = read(kind, id)
       record.root = normalizeLegacyDatabaseProjection(record.root).database
       record.characters = record.characters.map(

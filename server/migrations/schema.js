@@ -30,14 +30,10 @@ function migrateSchema(db, migrations, schema = 'main', label = 'Database schema
   if (current >= migrations.length) return
   const progress = createMigrationProgress(label, migrations.length - current)
   for (let version = current; version < migrations.length; version++) {
-    withTransaction(
-      db,
-      () => {
-        migrations[version](db)
-        db.exec(`PRAGMA ${schema}.user_version = ${version + 1}`)
-      },
-      'IMMEDIATE',
-    )
+    withTransaction(db, () => {
+      migrations[version](db)
+      db.exec(`PRAGMA ${schema}.user_version = ${version + 1}`)
+    })
     progress.advance()
   }
   progress.finish()

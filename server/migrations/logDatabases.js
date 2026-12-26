@@ -136,22 +136,18 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
       targets: ['system-logs.db'],
       build(tmp) {
         using db = openSystemDatabase(tmp, 'DELETE')
-        withTransaction(
-          db,
-          () => {
-            withLegacyDatabase(saveDir, 'logs.db', source => {
-              copyTable(source, 'logs', db, 'logs')
-              const sequence = source.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'logs'").get()
-              if (sequence) {
-                db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'").run(sequence.seq)
-                db.prepare(
-                  "INSERT INTO sqlite_sequence (name, seq) SELECT 'logs', ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'logs')",
-                ).run(sequence.seq)
-              }
-            })
-          },
-          'IMMEDIATE',
-        )
+        withTransaction(db, () => {
+          withLegacyDatabase(saveDir, 'logs.db', source => {
+            copyTable(source, 'logs', db, 'logs')
+            const sequence = source.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'logs'").get()
+            if (sequence) {
+              db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'").run(sequence.seq)
+              db.prepare(
+                "INSERT INTO sqlite_sequence (name, seq) SELECT 'logs', ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'logs')",
+              ).run(sequence.seq)
+            }
+          })
+        })
       },
     })
   }
@@ -164,18 +160,14 @@ export function migrateLogDatabases({ saveDir, openSystemDatabase, openRequestDa
       targets: ['request-metadata.db', 'request-script.db'],
       build(tmp) {
         using db = openRequestDatabase(tmp, 'DELETE')
-        withTransaction(
-          db,
-          () => {
-            withLegacyDatabase(saveDir, 'request-logs.db', source => migrateRequests(source, db))
-            withLegacyDatabase(saveDir, 'usage.db', source =>
-              copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS),
-            )
-            // The schema steps ran on the empty target before these rows were copied.
-            countGeminiThoughts(db)
-          },
-          'IMMEDIATE',
-        )
+        withTransaction(db, () => {
+          withLegacyDatabase(saveDir, 'request-logs.db', source => migrateRequests(source, db))
+          withLegacyDatabase(saveDir, 'usage.db', source =>
+            copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS),
+          )
+          // The schema steps ran on the empty target before these rows were copied.
+          countGeminiThoughts(db)
+        })
       },
     })
   }

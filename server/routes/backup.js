@@ -68,7 +68,6 @@ function installBackupRoutes(
   const {
     appDataStore,
     snapshots,
-    prepareDatabaseExport,
     normalizeLegacyDatabaseProjection,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
@@ -182,7 +181,6 @@ function installBackupRoutes(
 
   function readBackupSnapshot({ mode, target, moduleAssets }) {
     return queueStorageOperation(() => {
-      prepareDatabaseExport()
       if (!appDataStore.getState().initialized) throw createApiError(API_ERROR_CODES.DATABASE_NOT_FOUND, 500)
       const database = appDataStore.exportProjection({ includeMessages: mode !== 'settings' })
       const assetRows = kvListWithSizes(STORED_ASSET_PREFIX)

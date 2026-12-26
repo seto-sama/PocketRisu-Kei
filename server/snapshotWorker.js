@@ -69,7 +69,7 @@ function createRelationalSnapshot(options) {
   const appDataStore = createAppDataStore(db)
   if (!appDataStore.getState().initialized) throw new Error('Cannot create snapshot: relational database is missing')
   const chunkStore = createChunkStore(db)
-  const value = withTransaction(db, () => encodeSnapshotRecord(captureSnapshot(appDataStore)))
+  const value = withTransaction(db, () => encodeSnapshotRecord(captureSnapshot(appDataStore)), 'DEFERRED')
 
   // Do the CPU-heavy work before taking the writer lock so client writes only wait on row installation.
   const prepared = chunkStore.prepareValue(value)

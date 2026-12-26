@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createBackupSettings } from './backupSettings.js'
 import * as database from './db.js'
+import { isBusyError, openDatabase } from './sqlite.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createSnapshotService } from './snapshots.js'
 import { encodeRisuSave } from './utils/risuSave.js'
@@ -27,7 +28,6 @@ function createServices() {
     logger,
     appDataStore,
     normalizeLegacyDatabaseProjection: (value: any) => ({ database: value }),
-    prepareDatabaseExport() {},
     syncTrashRetention() {},
     queueStorageOperation: async (operation: () => unknown) => operation(),
   }
@@ -145,4 +145,22 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
   gcChunks()
   expect(snapshotSetUsage([key, `database/manual-${snapshot.id}`]).bytes).toBe(0)
   expect(sqliteDb.prepare('SELECT COUNT(*) AS n FROM bones').get().n).toBe(0)
+})
+
+it('keeps the snapshot worker from committing between reading and storing a snapshot', async () => {
+  const { appDataStore, create } = createServices()
+  using worker = openDatabase(sqliteDb.location()!, { timeout: 0 })
+  const exportProjection = appDataStore.exportProjection
+  let workerError: any
+  appDataStore.exportProjection = ((options: any) => {
+    const projection = exportProjection(options)
+    try {
+      worker.exec("INSERT INTO kv (key, value) VALUES ('test/worker', x'00')")
+    } catch (error) {
+      workerError = error
+    }
+    return projection
+  }) as typeof exportProjection
+  expect(await create('manual')).toMatchObject({ note: 'manual' })
+  expect(isBusyError(workerError)).toBe(true)
 })

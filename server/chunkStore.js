@@ -192,23 +192,19 @@ function createChunkStore(db, opts = {}) {
 
   // Prevent snapshot rotation from interleaving chunk deletion and the totals reset.
   function gc() {
-    return withTransaction(
-      db,
-      () => {
-        // A manifest without a live marker row would pin its chunks forever.
-        sql.run`DELETE FROM skeletons WHERE NOT EXISTS (
+    return withTransaction(db, () => {
+      // A manifest without a live marker row would pin its chunks forever.
+      sql.run`DELETE FROM skeletons WHERE NOT EXISTS (
               SELECT 1 FROM kv WHERE kv.key = skeletons.manifest_key AND kv.value = ${CHUNK_MARKER})`
-        sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
+      sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
               SELECT 1 FROM kv WHERE kv.key = skeleton_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`
-        const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`
-        sql.run`UPDATE ossuary_stats
+      const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`
+      sql.run`UPDATE ossuary_stats
               SET chunk_bytes = (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM bones),
                   reclaimable_bytes = 0, reclaimable_dirty = 0
               WHERE id = 1`
-        return changes
-      },
-      'IMMEDIATE',
-    )
+      return changes
+    })
   }
   const selectStats = () => sql.get`
       SELECT reclaimable_bytes AS reclaimableBytes, reclaimable_dirty AS reclaimableDirty

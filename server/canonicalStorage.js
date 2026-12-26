@@ -1,7 +1,6 @@
 import { databaseToEntities } from '../shared/entities.mjs'
 import { createAppDataStore } from './appDataStore.js'
 import { createSnapshotService } from './snapshots.js'
-import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js'
 import { migrateAppData } from './migrations/appDataStartup.js'
 import { createLegacyRestoreService } from './dataRestore/index.js'
 import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts'
@@ -37,13 +36,12 @@ function normalizeOrphanFolderIds(dbObj) {
 }
 
 function createCanonicalStorage(options) {
-  const { sqliteDb, kvGet, checkpointWal, logger, refreshTrashRetention } = options
+  const { sqliteDb, kvGet, logger, refreshTrashRetention } = options
   const logRemovedTriggerCode = createTriggerCodeLogger(logger)
   const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: logRemovedTriggerCode })
   const snapshots = createSnapshotService({
     ...options,
     appDataStore,
-    prepareDatabaseExport,
     normalizeLegacyDatabaseProjection,
     syncTrashRetention,
   })
@@ -84,21 +82,6 @@ function createCanonicalStorage(options) {
     await snapshots.migrateLegacySnapshots()
     appDataStore.bookmarkStore.pruneMissingChats()
     trashRetentionDays = normalizeTrashRetentionDays(readTrashRetentionDays())
-  }
-
-  function prepareDatabaseExport() {
-    const checkpoint = checkpointWal('FULL')
-    if (!checkpoint || checkpoint.busy > 0 || checkpoint.log !== checkpoint.checkpointed) {
-      throw createApiError(
-        API_ERROR_CODES.DATABASE_LOCKED,
-        503,
-        checkpoint && {
-          busy: checkpoint.busy,
-          log: checkpoint.log,
-          checkpointed: checkpoint.checkpointed,
-        },
-      )
-    }
   }
 
   // Read activity metadata inside the transaction so devices don't race on client snapshots.
@@ -156,7 +139,6 @@ function createCanonicalStorage(options) {
     initialize,
     appDataStore,
     snapshots,
-    prepareDatabaseExport,
     persistCanonicalChat,
   }
 }
