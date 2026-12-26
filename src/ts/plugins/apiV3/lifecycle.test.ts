@@ -37,6 +37,7 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
 vi.mock('src/ts/globalApi.svelte', async importOriginal => ({
   ...(await importOriginal<typeof import('src/ts/globalApi.svelte')>()),
   requestImmediateSave: vi.fn(),
+  globalFetch: vi.fn(),
 }))
 vi.mock('src/ts/alert.svelte', async importOriginal => {
   const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
@@ -47,6 +48,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
   return {
     ...actual,
     readPersistentJson: vi.fn(async () => null),
+    readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(async () => {}),
     removePersistentKey: vi.fn(async () => {}),
   }
@@ -55,6 +57,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import * as request from '../../process/request/request'
+import { hypaVectorCache } from '../../process/memory/hypamemory'
 import { type PluginProviderArgument, pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
@@ -62,7 +65,7 @@ import { forageStorage } from '../../storage/client'
 import { cloneStoredValue } from '../../storage/cloneStoredValue'
 import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../storage/chatWorkingCopy'
 import { alertConfirm } from 'src/ts/alert.svelte'
-import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+import { globalFetch, requestImmediateSave } from 'src/ts/globalApi.svelte'
 
 beforeEach(() => {
   bridge.apis.length = 0
@@ -253,6 +256,55 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
   expect(v3ProviderModels).toHaveLength(0)
   expect(bridge.terminate).toHaveBeenCalledOnce()
   expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
+})
+
+describe('embedding search', () => {
+  const vectors: Record<string, number[]> = { near: [1, 0], far: [0, 1], query: [1, 0] }
+  const embedded: string[] = []
+
+  beforeEach(async () => {
+    hypaVectorCache.clear()
+    embedded.length = 0
+    DBState.db.hypaModel = 'openai3small'
+    DBState.db.supaMemoryKey = 'test'
+    vi.mocked(globalFetch).mockImplementation(async (_, { body }) => {
+      const { input } = body as { input: string | string[] }
+      const texts = [input].flat()
+      embedded.push(...texts)
+      return { ok: true, status: 200, headers: {}, data: { data: texts.map(text => ({ embedding: vectors[text] })) } }
+    })
+    await loadPlugins()
+  })
+
+  it('returns each document once, most similar first', async () => {
+    const results = await bridge.apis[0].similaritySearchScored('query', ['far', 'near', 'far'])
+    expect(results).toEqual([
+      ['near', 1],
+      ['far', 0],
+    ])
+  })
+
+  it('indexes a text once when it is added concurrently and recovers from a failed addition', async () => {
+    const index = await bridge.apis[0].createEmbeddingIndex()
+    vi.mocked(globalFetch).mockRejectedValueOnce(new Error('Embedding failed'))
+    await expect(index.addText(['near'])).rejects.toThrow('Embedding failed')
+    await Promise.all([index.addText(['near']), index.addText(['near', 'far'])])
+    expect(embedded.sort()).toEqual(['far', 'near'])
+    expect(await index.similaritySearchScored('query')).toEqual([
+      ['near', 1],
+      ['far', 0],
+    ])
+  })
+
+  it('embeds nothing without permission or for malformed input', async () => {
+    const api = bridge.apis[0]
+    await expect(api.similaritySearchScored(null, ['near'])).rejects.toThrow('query')
+    await expect(api.similaritySearchScored('query', 'near' as never)).rejects.toThrow('array of strings')
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    expect(await api.similaritySearchScored('query', ['near'])).toEqual([])
+    expect(await api.createEmbeddingIndex()).toBeNull()
+    expect(globalFetch).not.toHaveBeenCalled()
+  })
 })
 
 it('passes the abort signal of a plugin request to the model', async () => {

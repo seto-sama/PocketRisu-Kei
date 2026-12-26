@@ -1,3 +1,4 @@
+import { createSerialQueue } from '../../util/serialQueue'
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
 import { allowedDbKeys, createPluginApis, saveWrittenCharacters } from '../pluginApi.svelte'
@@ -88,6 +89,7 @@ import type { FetchNativeArgs } from 'src/ts/network/nativeFetch'
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult'
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes'
 import { getInlayAsset, writeInlayImage } from 'src/ts/process/files/inlays'
+import { HypaProcesser } from 'src/ts/process/memory/hypamemory'
 import { getInlayMeta } from 'src/ts/process/files/inlayMeta'
 import { v3ProviderModels } from './providerModels.svelte'
 import { PluginPermissionDialogQueue, type PluginPermissionDesc } from './pluginPermissionState'
@@ -471,6 +473,36 @@ class SafeMutationObserver {
   }
 }
 
+function validateEmbeddingTexts(texts: string[]) {
+  if (!Array.isArray(texts) || !texts.every(text => typeof text === 'string')) {
+    throw new Error('Texts to embed must be an array of strings')
+  }
+}
+
+function validateEmbeddingQuery(query: string) {
+  if (typeof query !== 'string') throw new Error('query must be a string')
+}
+
+class EmbeddingIndex {
+  readonly __classType = 'REMOTE_REQUIRED' as const
+  #processor = new HypaProcesser()
+  #enqueue = createSerialQueue()
+  #getPermission: () => Promise<boolean>
+  constructor(getPermission: () => Promise<boolean>) {
+    this.#getPermission = getPermission
+  }
+  async addText(texts: string[]) {
+    validateEmbeddingTexts(texts)
+    if (!(await this.#getPermission())) return
+    await this.#enqueue(() => this.#processor.addText(texts))
+  }
+  async similaritySearchScored(query: string): Promise<[string, number][]> {
+    validateEmbeddingQuery(query)
+    if (!(await this.#getPermission())) return []
+    return this.#processor.similaritySearchScored(query)
+  }
+}
+
 function removeById<T extends { id: string }>(store: T[], id: string): T | undefined {
   const index = store.findIndex(item => item.id === id)
   if (index !== -1) return store.splice(index, 1)[0]
@@ -595,6 +627,7 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
   provider: pluginName => language.providerPermissionConsent(pluginName),
   sendChat: pluginName => language.sendChatConsent(pluginName),
   inlay: pluginName => language.inlayPermissionConsent(pluginName),
+  embedding: pluginName => language.embeddingPermissionConsent(pluginName),
 }
 
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
@@ -1158,6 +1191,18 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
         retireEmotionMode(options.mode),
         options.abortSignal,
       )
+    },
+    similaritySearchScored: async (query: string, documents: string[]) => {
+      validateEmbeddingQuery(query)
+      validateEmbeddingTexts(documents)
+      if (!(await getPermission('embedding'))) return []
+      const processor = new HypaProcesser()
+      await processor.addText(documents)
+      return processor.similaritySearchScored(query)
+    },
+    createEmbeddingIndex: async () => {
+      if (!(await getPermission('embedding'))) return null
+      return new EmbeddingIndex(() => getPermission('embedding'))
     },
     sendChat: async (message: string) => {
       if (!(await getPermission('sendChat'))) return false

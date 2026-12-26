@@ -1097,6 +1097,25 @@ await Risuai.addProvider(
 - `content` — generated text, or a `ReadableStream<string>` for streaming
 - `noRetry` — optional; `true` on a failure that a retry cannot fix, such as an invalid request, reports it without retrying
 
+### Similarity Search
+
+Compare texts with the user's embedding model (requires the `'embedding'` permission):
+
+```javascript
+// One search
+const results = await Risuai.similaritySearchScored('cute cat', ['A fluffy kitten', 'A large dog']);
+// [['A fluffy kitten', 0.85], ['A large dog', 0.45]]
+
+// Repeated searches over the same texts
+const index = await Risuai.createEmbeddingIndex();
+if (index) {
+  await index.addText(['A fluffy kitten', 'A large dog']);
+  const matches = await index.similaritySearchScored('cute cat');
+}
+```
+
+Results are sorted by score, and duplicate texts are returned once. An index keeps the embedding model selected when it was created. If the permission is denied, searches return an empty array and `createEmbeddingIndex()` returns `null`.
+
 ### MCP Integration
 
 Register a custom [Model Context Protocol](https://modelcontextprotocol.io/) module to expose tools the AI can call:
@@ -1188,7 +1207,7 @@ await Risuai.loadPlugins();
 
 Some APIs require explicit user consent. Use `requestPluginPermission` to request it before calling a protected API.
 
-**Available permissions:** `'fetchLogs'`, `'db'`, `'dbWrite'`, `'mainDom'`, `'replacer'`, `'provider'`, `'sendChat'`, `'inlay'`
+**Available permissions:** `'fetchLogs'`, `'db'`, `'dbWrite'`, `'mainDom'`, `'replacer'`, `'provider'`, `'sendChat'`, `'inlay'`, `'embedding'`
 
 `'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `patchDatabase`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions. If the user allows it, the write that waited for the dialog still rejects without applying, so read the data again and retry.
 

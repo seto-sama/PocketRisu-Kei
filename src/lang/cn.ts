@@ -771,6 +771,8 @@ export const languageChinese = {
     `插件 ${pluginName} 正在请求访问 Provider 的权限，这可能允许它进行未授权的 API 调用。是否允许？`,
   sendChatConsent: (pluginName: string) =>
     `插件 ${pluginName} 正在请求代表您发送聊天消息的权限，这将触发 AI 回复。是否允许？`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `插件 ${pluginName} 正在请求使用您的嵌入模型进行相似度搜索的权限。文本可能会发送到外部服务并产生费用。是否允许？`,
   inlayPermissionConsent: (pluginName: string) =>
     `插件 ${pluginName} 正在请求访问内嵌资源（inlay）的权限，这可能会暴露聊天中附加的文件。是否允许？`,
   hamburgerButtonBottom: '将菜单按钮移至侧边栏底部',

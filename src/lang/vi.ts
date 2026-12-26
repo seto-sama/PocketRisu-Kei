@@ -818,6 +818,8 @@ export const languageVietnamese = {
     `Plugin ${pluginName} đang yêu cầu quyền truy cập Provider, điều này có thể cho phép nó thực hiện các lệnh gọi API trái phép. Bạn có muốn cho phép không?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} đang yêu cầu quyền gửi tin nhắn trò chuyện thay mặt bạn, điều này sẽ kích hoạt phản hồi AI. Bạn có muốn cho phép không?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} đang yêu cầu quyền dùng mô hình embedding của bạn để tìm kiếm theo độ tương đồng. Văn bản có thể được gửi đến dịch vụ bên ngoài và phát sinh chi phí. Bạn có muốn cho phép không?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} đang yêu cầu quyền truy cập tài nguyên inlay, điều này có thể làm lộ các tệp đính kèm trong cuộc trò chuyện. Bạn có muốn cho phép không?`,
   newMessageButtonRightCenter: 'Trung tâm bên phải',

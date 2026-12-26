@@ -922,6 +922,8 @@ export const languageChineseTraditional = {
     `外掛 ${pluginName} 正在請求存取供應商的權限，此操作可能允許未授權的 API 呼叫。是否允許？`,
   sendChatConsent: (pluginName: string) =>
     `外掛 ${pluginName} 正在請求以您的名義發送對話訊息的權限，這將觸發 AI 回應。是否允許？`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `外掛 ${pluginName} 正在請求使用您的嵌入模型進行相似度搜尋的權限。文字可能會傳送到外部服務並產生費用。是否允許？`,
   inlayPermissionConsent: (pluginName: string) =>
     `外掛 ${pluginName} 正在請求存取內嵌資源（inlay）的權限，這可能會暴露對話中附加的檔案。是否允許？`,
   createFolderOnBranch: '建立分支時自動建立資料夾',

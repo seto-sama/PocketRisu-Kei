@@ -1257,6 +1257,20 @@ interface ProviderOptions {
   }
 }
 
+/** Embedding index for repeated searches, created with createEmbeddingIndex. */
+interface EmbeddingIndex {
+  /**
+   * Adds texts to the index. Texts it already holds are skipped, and embeddings are cached.
+   * Does nothing if the `embedding` permission is denied.
+   */
+  addText(texts: string[]): Promise<void>
+
+  /**
+   * @returns `[text, score]` pairs, most similar first; empty if the `embedding` permission is denied
+   */
+  similaritySearchScored(query: string): Promise<[string, number][]>
+}
+
 // ============================================================================
 // Risuai Global API
 // ============================================================================
@@ -2164,6 +2178,25 @@ interface RisuaiPluginAPI {
     allowPlugins?: boolean
     abortSignal?: AbortSignal
   }): Promise<any>
+
+  /**
+   * Compares the documents with the query, using the user's embedding model.
+   * Requires the `embedding` permission. To search the same documents again, use createEmbeddingIndex.
+   * @returns `[document, score]` pairs, most similar first; empty if the permission is denied
+   *
+   * @example
+   * ```typescript
+   * const [best] = await risuai.similaritySearchScored('cute cat', ['A fluffy kitten', 'A large dog']);
+   * ```
+   */
+  similaritySearchScored(query: string, documents: string[]): Promise<[string, number][]>
+
+  /**
+   * Creates an index that keeps its documents between searches. It keeps using the embedding
+   * model that is selected now. Requires the `embedding` permission.
+   * @returns The index, or null if the permission is denied
+   */
+  createEmbeddingIndex(): Promise<EmbeddingIndex | null>
 
   /**
    * Sends a chat message as if it were sent by the user, triggering the normal chat processing flow.

@@ -1954,6 +1954,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 프로바이더 접근 권한을 요청합니다. 무단 API 호출이 발생할 수 있습니다. 허용하시겠습니까?`,
   sendChatConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 사용자 대신 채팅 메시지를 전송할 권한을 요청합니다. AI 응답이 트리거됩니다. 허용하시겠습니까?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 임베딩 모델을 사용한 유사도 검색 권한을 요청합니다. 텍스트가 외부 서비스로 전송되고 비용이 발생할 수 있습니다. 허용하시겠습니까?`,
   inlayPermissionConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 인레이 에셋 접근 권한을 요청합니다. 채팅에 첨부된 파일이 노출될 수 있습니다. 허용하시겠습니까?`,
   pluginPermissionDenyGuide:

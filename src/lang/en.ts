@@ -1930,6 +1930,8 @@ export const languageEnglish = {
     `Plugin ${pluginName} is requesting permission to access the provider, which may allow it to make unauthorized API calls. Do you want to allow this?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} is requesting permission to send chat messages on your behalf, which will trigger AI responses. Do you want to allow this?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} is requesting permission to use your embedding model for similarity search. Text may be sent to an external service and incur costs. Do you want to allow this?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} is requesting permission to access inlay assets, which may expose files attached to chats. Do you want to allow this?`,
   pluginPermissionDenyGuide:

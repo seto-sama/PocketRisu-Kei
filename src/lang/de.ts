@@ -833,6 +833,8 @@ export const languageGerman = {
     `Plugin ${pluginName} fordert die Berechtigung an, auf den Provider zuzugreifen, was unautorisierte API-Aufrufe ermöglichen könnte. Möchten Sie dies zulassen?`,
   sendChatConsent: (pluginName: string) =>
     `Plugin ${pluginName} fordert die Berechtigung an, in Ihrem Namen Chat-Nachrichten zu senden, was KI-Antworten auslöst. Möchten Sie dies zulassen?`,
+  embeddingPermissionConsent: (pluginName: string) =>
+    `Plugin ${pluginName} fordert die Berechtigung an, Ihr Einbettungsmodell für die Ähnlichkeitssuche zu verwenden. Dabei können Texte an einen externen Dienst gesendet werden und Kosten entstehen. Möchten Sie dies zulassen?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} fordert die Berechtigung an, auf Inlay-Assets zuzugreifen. Dadurch können an Chats angehängte Dateien offengelegt werden. Möchten Sie dies zulassen?`,
   newMessageButtonRightCenter: 'Mitte rechts',
