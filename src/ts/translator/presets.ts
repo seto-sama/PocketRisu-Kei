@@ -1,12 +1,5 @@
 import { normalizePresetTagFields, type PresetTagFields } from 'src/ts/preset/tags'
-import {
-  appendPresetItem,
-  clonePresetWithNewId,
-  duplicatePresetItem,
-  movePresetItem,
-  normalizePresetIndex,
-  removePresetItem,
-} from 'src/ts/preset/collection'
+import { normalizePresetIndex } from 'src/ts/preset/collection'
 import { createEntityId } from 'src/ts/id'
 import { isRecord } from '../util/isRecord'
 import { sanitizeFileName } from 'src/ts/download'
@@ -62,48 +55,6 @@ type TranslatorPresetCollection = {
   translatorPresets: TranslatorPreset[]
   translatorPresetId: number
   translatorPrompt?: string
-}
-
-export function appendTranslatorPreset(state: TranslatorPresetCollection, preset: TranslatorPreset): number {
-  const result = appendPresetItem(state.translatorPresets, preset)
-  state.translatorPresets = result.items
-  state.translatorPresetId = result.selectedIndex
-  syncCurrentTranslatorPresetToLegacyFields(state)
-  return state.translatorPresetId
-}
-
-export function duplicateTranslatorPreset(
-  state: TranslatorPresetCollection,
-  index: number,
-  copyLabel: string,
-): TranslatorPreset | undefined {
-  const result = duplicatePresetItem(state.translatorPresets, index, source => ({
-    ...clonePresetWithNewId(source),
-    name: `${source.name} ${copyLabel}`,
-  }))
-  if (!result.changed) return undefined
-  state.translatorPresets = result.items
-  state.translatorPresetId = result.selectedIndex
-  syncCurrentTranslatorPresetToLegacyFields(state)
-  return result.item
-}
-
-export function moveTranslatorPreset(state: TranslatorPresetCollection, fromIndex: number, toIndex: number): boolean {
-  const result = movePresetItem(state.translatorPresets, state.translatorPresetId, fromIndex, toIndex)
-  if (!result.changed) return false
-  state.translatorPresets = result.items
-  state.translatorPresetId = result.selectedIndex
-  syncCurrentTranslatorPresetToLegacyFields(state)
-  return result.changed
-}
-
-export function removeTranslatorPreset(state: TranslatorPresetCollection, index: number): boolean {
-  const result = removePresetItem(state.translatorPresets, state.translatorPresetId, index)
-  if (!result.changed) return false
-  state.translatorPresets = result.items
-  state.translatorPresetId = result.selectedIndex
-  syncCurrentTranslatorPresetToLegacyFields(state)
-  return result.changed
 }
 
 export function normalizeTranslatorPresetState<T extends TranslatorPresetStateLike>(state: T) {

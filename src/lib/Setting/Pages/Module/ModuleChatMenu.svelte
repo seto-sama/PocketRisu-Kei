@@ -11,7 +11,6 @@
   import { requestImmediateSave } from 'src/ts/globalApi.svelte'
   import { AddonSettingsTab, openAddonSettings } from 'src/ts/routing'
   import { DBState, invalidateDisplay, selIdState } from 'src/ts/stores.svelte'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { movePresetItem } from 'src/ts/preset/collection'
 
   interface Props {
@@ -34,9 +33,6 @@
   }: Props = $props()
   let moduleSearch = $state('')
   let selectedFolder = $state('all')
-  let visibleModuleIndexes = $state<number[]>([])
-  let emptyModuleMessage = $state('')
-  const moduleTags = $derived(DBState.db.moduleTags ?? [])
 
   function currentCharacter() {
     return DBState.db.characters[selIdState.selId]
@@ -86,15 +82,6 @@
     void requestImmediateSave()
   }
 
-  function assignModuleToTag(index: number, tagId: string | undefined) {
-    if (!DBState.db.modules[index]) return
-    DBState.db.modules = toggleItemTag(DBState.db.modules, index, tagId)
-    void requestImmediateSave()
-  }
-
-  // PresetPickerLayout renders the sortable row list only when a row handler exists.
-  const ignoreRowSelect = () => {}
-
   function openModuleSettings() {
     openAddonSettings(AddonSettingsTab.Module)
     open = false
@@ -104,20 +91,13 @@
 <PresetPickerLayout
   title={language.module.plural}
   titleHelpKey={folderManagement ? undefined : 'chatModulesInfo'}
-  folders={moduleTags}
-  itemFolderIds={DBState.db.modules.map(rmodule => rmodule.tagIds)}
-  organizationKind="tag"
-  organizationUndoKeys={['modules', 'moduleTags']}
-  itemNames={DBState.db.modules.map(rmodule => rmodule.name)}
+  collection="modules"
   itemSearchTexts={DBState.db.modules.map(rmodule => `${rmodule.name}\n${rmodule.description ?? ''}`)}
   searchPlaceholder={language.search}
   itemDragDataKey="moduleIndex"
   bind:selectedFolder
   bind:searchQuery={moduleSearch}
-  bind:visibleItemIndexes={visibleModuleIndexes}
-  bind:emptyMessage={emptyModuleMessage}
   onMoveItem={moveModule}
-  onSelectItem={ignoreRowSelect}
   onDuplicateItem={folderManagement ? onDuplicateModule : undefined}
   onExportItem={folderManagement ? onExportModule : undefined}
   onDeleteItem={folderManagement ? onDeleteModule : undefined}
@@ -125,15 +105,6 @@
   showDuplicateItem={index => !DBState.db.modules[index]?.mcp}
   showExportItem={index => !DBState.db.modules[index]?.mcp}
   bind:open
-  onFoldersChange={next => {
-    DBState.db.moduleTags = next
-    void requestImmediateSave()
-  }}
-  onAssignItem={assignModuleToTag}
-  onDeleteFolder={tagId => {
-    DBState.db.modules = removeTagFromItems(DBState.db.modules, tagId)
-    void requestImmediateSave()
-  }}
   configure={folderManagement ? undefined : openModuleSettings}
   itemRenameable={folderManagement}
 >

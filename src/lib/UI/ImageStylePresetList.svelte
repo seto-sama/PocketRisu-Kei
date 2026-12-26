@@ -30,7 +30,7 @@
   import { exportPreset, importPresets } from 'src/ts/preset/transfer'
   import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
-  import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
+  import IndexedPresetPicker from './IndexedPresetPicker.svelte'
   import { onMount } from 'svelte'
 
   interface Props {
@@ -522,7 +522,8 @@
   {/snippet}
 </Dialog>
 
-<ImageGenerationPresetPicker
+<IndexedPresetPicker
+  kind="imageGeneration"
   bind:open={bindingPickerOpen}
   title={language.imageStylePresetGenerationBinding}
   selectedIndex={boundImageGenerationPresetIndex}

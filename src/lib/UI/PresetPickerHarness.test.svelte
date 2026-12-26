@@ -37,9 +37,6 @@
   onDeleteItem={onDelete}
   onDuplicateItem={onDuplicate}
   onExportItem={() => {}}
-  onFoldersChange={() => {}}
-  onAssignItem={() => {}}
-  onDeleteFolder={() => {}}
   itemRenameable
 >
   {#snippet itemContent(index, controller)}

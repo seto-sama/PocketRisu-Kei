@@ -1,18 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const { decodeFile } = vi.hoisted(() => ({
-  decodeFile: vi.fn(),
-}))
-
-vi.mock('src/ts/util', () => ({
-  checkPersonaBinded: () => null,
-}))
-
-vi.mock('src/ts/storage/client', () => ({ forageStorage: { decodeFile } }))
-
+import { describe, expect, it } from 'vitest'
 import {
   createTranslatorPreset,
-  duplicateTranslatorPreset,
   getCurrentTranslatorPresetFromState,
   normalizeTranslatorPresetState,
   type TranslatorPresetStateLike,
@@ -60,21 +48,5 @@ describe('translator preset collection operations', () => {
   it('reads the current preset without mutating legacy fields', () => {
     const state = normalizeTranslatorPresetState({ translatorPrompt: 'legacy' })
     expect(getCurrentTranslatorPresetFromState(Object.freeze(state)).prompt).toBe('legacy')
-  })
-
-  it('duplicates translator fields with a new stable id and syncs legacy fields', () => {
-    const first = createTranslatorPreset('First', { prompt: 'first', tagIds: ['tag-a'] })
-    const state = {
-      translatorPresets: [first],
-      translatorPresetId: 0,
-      translatorPrompt: '',
-    }
-    const duplicate = duplicateTranslatorPreset(state, 0, 'Copy')
-    expect(state.translatorPresetId).toBe(1)
-    expect(duplicate?.name).toBe('First Copy')
-    expect(duplicate?.id).not.toBe(first.id)
-    expect(duplicate?.tagIds).toEqual(['tag-a'])
-    expect(duplicate?.tagIds).not.toBe(first.tagIds)
-    expect(state.translatorPrompt).toBe('first')
   })
 })

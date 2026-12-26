@@ -553,7 +553,6 @@ export const languageVietnamese = {
   list: 'Danh sách',
   trash: 'Thùng rác',
   shareExport: 'Chia sẻ/Xuất',
-  jsonDesc: 'Định dạng JSON là định dạng dễ đọc và viết cho cả con người và máy móc.',
   nickname: 'Biệt danh',
   useRegexLorebook: 'Sử dụng Regex',
   customPromptTemplateToggle: 'Chuyển đổi tùy chỉnh',

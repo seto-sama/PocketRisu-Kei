@@ -61,10 +61,6 @@
   bind:selectedFolder
   itemDragDataKey="realmMuteIndex"
   bind:open
-  onFoldersChange={() => {}}
-  onAssignItem={() => {}}
-  onDeleteFolder={() => {}}
-  onSelectItem={() => {}}
   itemActions={index => [{ label: language.realmMuteEditNote, icon: PencilIcon, onSelect: () => editNote(index) }]}
   onDeleteItem={removeEntry}
   folderReadOnly

@@ -1,13 +1,6 @@
 import type { Database, NAIImgConfig } from '../storage/databaseTypes'
 import { normalizePresetTagFields, normalizeTagIds, type PresetTagFields } from '../preset/tags'
-import {
-  appendPresetItem,
-  clonePresetWithNewId,
-  duplicatePresetItem,
-  movePresetItem,
-  normalizePresetIndex,
-  removePresetItem,
-} from '../preset/collection'
+import { normalizePresetIndex } from '../preset/collection'
 import { createEntityId } from '../id'
 import { cloneStoredValue } from '../storage/cloneStoredValue'
 
@@ -99,52 +92,6 @@ export interface ImageGenerationPreset extends PresetTagFields {
 interface ImageGenerationPresetLabels {
   defaultName: string
   fallbackName: (index: number) => string
-}
-type ImageGenerationPresetCollection = Pick<Database, 'imageGenerationPresets' | 'imageGenerationPresetId'>
-
-export function appendImageGenerationPreset(
-  db: ImageGenerationPresetCollection,
-  preset: ImageGenerationPreset,
-): number {
-  const result = appendPresetItem(db.imageGenerationPresets, preset)
-  db.imageGenerationPresets = result.items
-  db.imageGenerationPresetId = result.selectedIndex
-  return db.imageGenerationPresetId
-}
-
-export function duplicateImageGenerationPreset(
-  db: ImageGenerationPresetCollection,
-  index: number,
-  copyLabel: string,
-): ImageGenerationPreset | undefined {
-  const result = duplicatePresetItem(db.imageGenerationPresets, index, source => ({
-    ...clonePresetWithNewId(source),
-    name: `${source.name} ${copyLabel}`,
-  }))
-  if (!result.changed) return undefined
-  db.imageGenerationPresets = result.items
-  db.imageGenerationPresetId = result.selectedIndex
-  return result.item
-}
-
-export function removeImageGenerationPreset(db: ImageGenerationPresetCollection, index: number): boolean {
-  const result = removePresetItem(db.imageGenerationPresets, db.imageGenerationPresetId, index)
-  if (!result.changed) return false
-  db.imageGenerationPresets = result.items
-  db.imageGenerationPresetId = result.selectedIndex
-  return result.changed
-}
-
-export function moveImageGenerationPreset(
-  db: ImageGenerationPresetCollection,
-  fromIndex: number,
-  toIndex: number,
-): boolean {
-  const result = movePresetItem(db.imageGenerationPresets, db.imageGenerationPresetId, fromIndex, toIndex)
-  if (!result.changed) return false
-  db.imageGenerationPresets = result.items
-  db.imageGenerationPresetId = result.selectedIndex
-  return result.changed
 }
 type ImageGenerationDatabase = Pick<
   Database,

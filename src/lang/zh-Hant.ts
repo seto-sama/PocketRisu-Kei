@@ -626,7 +626,6 @@ export const languageChineseTraditional = {
   list: '清單',
   trash: '垃圾桶',
   shareExport: '分享／匯出',
-  jsonDesc: 'JSON 是人類與機器都容易閱讀與撰寫的格式',
   nickname: '暱稱',
   useRegexLorebook: '使用 Regex',
   customPromptTemplateToggle: '自訂開關',
@@ -758,7 +757,6 @@ export const languageChineseTraditional = {
     openAIAPIKeyLabel: 'OpenAI API 金鑰',
     voyageAPIKeyLabel: 'Voyage API 金鑰',
     urlLabel: '網址',
-    presetRequiredError: '至少需要一個預設集。',
   },
   hypaV3Modal: {
     titleLabel: 'HypaV3 資料',

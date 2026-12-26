@@ -1225,7 +1225,6 @@ export const languageKorean = {
   emptyTrashConfirm2: '정말로 휴지통을 비우시겠습니까? 삭제한 캐릭터는 복구할 수 없습니다.',
   trashEmptied: '휴지통에서 캐릭터 {count}개를 영구 삭제했습니다.',
   shareExport: '공유/엑스포트',
-  jsonDesc: 'JSON은 데이터를 저장하고 불러오기 위한 일반적인 포맷입니다.',
   nickname: '닉네임',
   useRegexLorebook: '정규식 사용',
   customPromptTemplateToggle: '커스텀 토글',
@@ -1503,7 +1502,6 @@ export const languageKorean = {
     openAIAPIKeyLabel: 'OpenAI API 키',
     voyageAPIKeyLabel: 'Voyage API 키',
     urlLabel: 'URL',
-    presetRequiredError: '프리셋은 하나 이상 있어야 합니다.',
   },
   hypaV3Modal: {
     titleLabel: 'HypaV3',

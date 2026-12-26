@@ -221,10 +221,6 @@ export function changeToPreset(id: string, restoreToggles = true) {
   if (chat) loadTogglesFromChat(chat)
 }
 
-export function saveCurrentThemePreset(db: Database = getDatabase()) {
-  saveThemePreset(db)
-}
-
 export function changeToThemePreset(id = 0, saveCurrent = true) {
   const db = getDatabase()
   if (saveCurrent) saveThemePreset(db)

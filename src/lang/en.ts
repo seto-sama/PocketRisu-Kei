@@ -1231,7 +1231,6 @@ export const languageEnglish = {
   emptyTrashConfirm2: 'Do you really want to empty the trash? Deleted characters cannot be recovered.',
   trashEmptied: 'Permanently deleted {count} characters from the trash.',
   shareExport: 'Share/Export',
-  jsonDesc: 'JSON format is a format that is easy to read and write for both humans and machines.',
   nickname: 'Nickname',
   useRegexLorebook: 'Use Regex',
   customPromptTemplateToggle: 'Custom Toggles',
@@ -1505,7 +1504,6 @@ export const languageEnglish = {
     openAIAPIKeyLabel: 'OpenAI API Key',
     voyageAPIKeyLabel: 'Voyage API Key',
     urlLabel: 'URL',
-    presetRequiredError: 'At least one preset is required.',
   },
   hypaV3Modal: {
     titleLabel: 'HypaV3',

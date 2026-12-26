@@ -9,6 +9,19 @@ type LegacyPresetTagFields = PresetTagFields & {
   folderId?: unknown
 }
 
+export const presetTagKeys = {
+  botPresets: 'promptPresetTags',
+  themePresets: 'themePresetTags',
+  imageGenerationPresets: 'imageGenerationPresetTags',
+  imageReferencePresets: 'imageReferencePresetTags',
+  translatorPresets: 'translatorPresetTags',
+  hypaV3Presets: 'hypaV3PresetTags',
+  modelPresets: 'modelPresetTags',
+  personas: 'personaTags',
+  modules: 'moduleTags',
+} as const
+export type TaggedPresetList = keyof typeof presetTagKeys
+
 export function normalizeTagIds(value: unknown): string[] | undefined {
   const values = typeof value === 'string' ? [value] : Array.isArray(value) ? value : []
   const normalized = [...new Set(values.filter((id): id is string => typeof id === 'string' && id.length > 0))]

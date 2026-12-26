@@ -1,7 +1,6 @@
 <script lang="ts">
   import { language } from 'src/lang'
-  import PresetPickerActions from 'src/lib/UI/PresetPickerActions.svelte'
-  import PresetPickerLayout from 'src/lib/UI/PresetPickerLayout.svelte'
+  import IndexedPresetPicker from 'src/lib/UI/IndexedPresetPicker.svelte'
   import ApiKeyModeControl, {
     getInitialApiKeyInputMode,
     type ApiKeyInputMode,
@@ -10,30 +9,13 @@
   import Slider from '../../UI/components/Slider.svelte'
   import Select from '../../UI/components/Select.svelte'
   import SelectOption from '../../UI/components/SelectOption.svelte'
-  import InlineEditableName from '../../UI/components/InlineEditableName.svelte'
-  import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import { exportPreset, importPresets } from 'src/ts/preset/transfer'
   import { listApiKeys } from 'src/ts/preset/apiKeyPool'
-  import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
   import SettingSections from '../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
   import { embeddingProvider } from 'src/ts/setting/hypaMemorySettingsData'
   import { DBState } from 'src/ts/stores.svelte'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
-  import {
-    appendPresetItem,
-    clonePresetWithNewId,
-    duplicatePresetItem,
-    movePresetItem,
-    removePresetItem,
-  } from 'src/ts/preset/collection'
-  import { withPresetUndo } from 'src/ts/preset/undo'
   let { maxMemoryRatio }: { maxMemoryRatio: Promise<number> } = $props()
   let pickerOpen = $state(false)
-  let selectedFolder = $state('all')
-  let searchQuery = $state('')
-  let visibleItemIndexes = $state<number[]>([])
-  let emptyMessage = $state('')
   const initialOpenAIKeyRef = listApiKeys('openai').find(entry => entry.key === DBState.db.supaMemoryKey)?.id ?? ''
   const initialVoyageKeyRef = listApiKeys('voyage').find(entry => entry.key === DBState.db.voyageApiKey)?.id ?? ''
   const initialCustomKeyRef = listApiKeys().find(entry => entry.key === DBState.db.hypaCustomSettings.key)?.id ?? ''
@@ -45,7 +27,6 @@
   let customKeyMode = $state<ApiKeyInputMode>(
     getInitialApiKeyInputMode(initialCustomKeyRef, DBState.db.hypaCustomSettings.key),
   )
-  const tags = $derived(DBState.db.hypaV3PresetTags ?? [])
   const preset = $derived(DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId])
   const settings = $derived(preset?.settings)
   const openAIKeys = $derived(listApiKeys('openai'))
@@ -82,50 +63,6 @@
       else DBState.db.hypaCustomSettings.key = entry.key
     }
   })
-
-  function movePreset(fromIndex: number, toIndex: number) {
-    const result = movePresetItem(DBState.db.hypaV3Presets, DBState.db.hypaV3PresetId, fromIndex, toIndex)
-    if (!result.changed) return
-    DBState.db.hypaV3Presets = result.items
-    DBState.db.hypaV3PresetId = result.selectedIndex
-  }
-
-  function selectPreset(index: number) {
-    DBState.db.hypaV3PresetId = index
-    pickerOpen = false
-  }
-
-  function addPreset() {
-    const next = createHypaV3Preset()
-    next.tagIds = undefined
-    const result = appendPresetItem(DBState.db.hypaV3Presets, next)
-    DBState.db.hypaV3Presets = result.items
-    selectPreset(result.selectedIndex)
-  }
-
-  function duplicatePreset(index: number) {
-    const result = duplicatePresetItem(DBState.db.hypaV3Presets, index, source => {
-      const next = clonePresetWithNewId(source)
-      next.name = `${next.name} ${language.copy}`
-      return next
-    })
-    if (!result.changed) return
-    DBState.db.hypaV3Presets = result.items
-    DBState.db.hypaV3PresetId = result.selectedIndex
-    notifySuccess(language.presetDuplicated)
-  }
-
-  async function removePreset(index: number) {
-    if (DBState.db.hypaV3Presets.length <= 1) return notifyError(language.hypaV3Settings.presetRequiredError)
-    const target = DBState.db.hypaV3Presets[index]
-    if (!(await alertConfirm(language.deleteConfirm(target.name)))) return
-    const result = removePresetItem(DBState.db.hypaV3Presets, DBState.db.hypaV3PresetId, index)
-    if (!result.changed) return
-    withPresetUndo(['hypaV3Presets'], () => {
-      DBState.db.hypaV3Presets = result.items
-      DBState.db.hypaV3PresetId = result.selectedIndex
-    })
-  }
 
   function useKey(id: string, target: 'openai' | 'custom' | 'voyage') {
     if (target === 'openai') openAIKeyRef = id
@@ -245,41 +182,4 @@
   {/snippet}
 </SettingSections>
 
-{#if pickerOpen}
-  <PresetPickerLayout
-    title={`${language.HypaMemory} ${language.presets}`}
-    folders={tags}
-    itemFolderIds={DBState.db.hypaV3Presets.map(item => item.tagIds)}
-    organizationKind="tag"
-    organizationUndoKeys={['hypaV3Presets', 'hypaV3PresetTags']}
-    itemNames={DBState.db.hypaV3Presets.map(item => item.name)}
-    itemDragDataKey="hypaPresetIndex"
-    bind:selectedFolder
-    bind:searchQuery
-    bind:visibleItemIndexes
-    bind:emptyMessage
-    bind:open={pickerOpen}
-    onFoldersChange={next => (DBState.db.hypaV3PresetTags = next)}
-    onAssignItem={(index, tagId) => (DBState.db.hypaV3Presets = toggleItemTag(DBState.db.hypaV3Presets, index, tagId))}
-    onDeleteFolder={tagId => (DBState.db.hypaV3Presets = removeTagFromItems(DBState.db.hypaV3Presets, tagId))}
-    selectedItemIndex={DBState.db.hypaV3PresetId}
-    onMoveItem={movePreset}
-    onSelectItem={selectPreset}
-    onDuplicateItem={duplicatePreset}
-    onExportItem={index => exportPreset('hypaV3', index)}
-    onDeleteItem={removePreset}
-    itemRenameable
-  >
-    {#snippet itemContent(index, renameController)}
-      <InlineEditableName
-        controller={renameController}
-        bind:value={DBState.db.hypaV3Presets[index].name}
-        size="default"
-        editorLeadingInset="row"
-        placeholder="string"
-        onActivate={() => selectPreset(index)}
-      />
-    {/snippet}
-    <PresetPickerActions onCreate={addPreset} onImport={() => importPresets('hypaV3')} />
-  </PresetPickerLayout>
-{/if}
+<IndexedPresetPicker kind="hypaV3" bind:open={pickerOpen} />

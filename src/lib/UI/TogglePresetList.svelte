@@ -104,9 +104,6 @@
   itemDragDataKey="togglePresetIndex"
   bind:selectedFolder
   onRequestClose={close}
-  onFoldersChange={() => {}}
-  onAssignItem={() => {}}
-  onDeleteFolder={() => {}}
   folderReadOnly
   showCreateFolder={false}
   showUncategorized={false}

@@ -563,8 +563,6 @@ export const languageGerman = {
   list: 'Liste',
   trash: 'Papierkorb',
   shareExport: 'Teilen/Exportieren',
-  jsonDesc:
-    'JSON-Format ist ein Format, das sowohl für Menschen als auch für Maschinen leicht zu lesen und zu schreiben ist.',
   nickname: 'Spitzname',
   useRegexLorebook: 'Regex verwenden',
   customPromptTemplateToggle: 'Benutzerdefinierte Schalter',

@@ -601,7 +601,6 @@ export const languageSpanish = {
   list: 'Lista',
   trash: 'Papelera',
   shareExport: 'Compartir/Exportar',
-  jsonDesc: 'El formato JSON es un formato fácil de leer y escribir tanto para humanos como para máquinas.',
   nickname: 'Apodo',
   useRegexLorebook: 'Usar Regex',
   customPromptTemplateToggle: 'Alternar Plantillas Personalizadas',

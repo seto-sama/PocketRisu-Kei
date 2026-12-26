@@ -511,7 +511,6 @@ export const languageChinese = {
   list: '列表',
   trash: '垃圾桶',
   shareExport: '分享/导出',
-  jsonDesc: 'JSON 是一种人机都易于读写的格式。',
   nickname: '昵称',
   useRegexLorebook: '使用正则表达式',
   customPromptTemplateToggle: '自定义开关',

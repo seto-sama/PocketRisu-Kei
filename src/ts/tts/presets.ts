@@ -1,10 +1,4 @@
-import {
-  appendPresetItem,
-  duplicatePresetItem,
-  movePresetItem,
-  normalizePresetIndex,
-  removePresetItem,
-} from '../preset/collection'
+import { normalizePresetIndex } from '../preset/collection'
 import { cloneStoredValue } from '../storage/cloneStoredValue'
 import type { Database } from '../storage/databaseTypes'
 import { createEntityId } from '../id'
@@ -136,37 +130,4 @@ export function getActiveTTSPreset(state: TTSPresetState): TTSPreset {
 export function getBoundTTSPreset(state: TTSPresetState, presetId?: string): TTSPreset | undefined {
   if (!presetId) return undefined
   return state.ttsPresets.find(preset => preset.id === presetId)
-}
-
-export function appendTTSPreset(state: TTSPresetState, preset: TTSPreset): number {
-  const result = appendPresetItem(state.ttsPresets, preset)
-  state.ttsPresets = result.items
-  state.ttsPresetId = result.selectedIndex
-  return state.ttsPresetId
-}
-
-export function duplicateTTSPreset(state: TTSPresetState, index: number, copyLabel: string): boolean {
-  const result = duplicatePresetItem(state.ttsPresets, index, source =>
-    createTTSPreset(`${source.name} ${copyLabel}`, source.settings),
-  )
-  if (!result.changed) return false
-  state.ttsPresets = result.items
-  state.ttsPresetId = result.selectedIndex
-  return result.changed
-}
-
-export function removeTTSPreset(state: TTSPresetState, index: number): boolean {
-  const result = removePresetItem(state.ttsPresets, state.ttsPresetId, index)
-  if (!result.changed) return false
-  state.ttsPresets = result.items
-  state.ttsPresetId = result.selectedIndex
-  return result.changed
-}
-
-export function moveTTSPreset(state: TTSPresetState, fromIndex: number, toIndex: number): boolean {
-  const result = movePresetItem(state.ttsPresets, state.ttsPresetId, fromIndex, toIndex)
-  if (!result.changed) return false
-  state.ttsPresets = result.items
-  state.ttsPresetId = result.selectedIndex
-  return result.changed
 }

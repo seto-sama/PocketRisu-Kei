@@ -14,7 +14,7 @@
   import NovelAIImageControl from './NovelAIImageControl.svelte'
   import SettingRenderer from '../Setting/SettingRenderer.svelte'
   import { naiImageCoreItems } from 'src/ts/setting/imageSettingsData'
-  import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
+  import IndexedPresetPicker from './IndexedPresetPicker.svelte'
   import PresetBindingTrigger from './PresetBindingTrigger.svelte'
 
   interface Props {
@@ -91,7 +91,8 @@
   }
 </script>
 
-<ImageGenerationPresetPicker
+<IndexedPresetPicker
+  kind="imageGeneration"
   bind:open
   configure={showConfigure ? configure : undefined}
   onDeleted={closeEditorFor}

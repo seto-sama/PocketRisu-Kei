@@ -7,7 +7,6 @@
   import PresetPickerActions from './PresetPickerActions.svelte'
   import InlineEditableName from './components/InlineEditableName.svelte'
   import { ModelPresetTab, openSettings, SettingsRoute } from 'src/ts/routing'
-  import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
   import { clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
   import { withPresetUndo } from 'src/ts/preset/undo'
 
@@ -38,9 +37,7 @@
     onConfigure = () => {},
   }: Props = $props()
   let selectedFolder = $state('all')
-  let presets = $derived(DBState.db.modelPresets ?? [])
-  let tags = $derived(DBState.db.modelPresetTags ?? [])
-  let visibleItemIndexes = $state<number[]>([])
+  let presets = $derived(DBState.db.modelPresets)
   const selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1)
   const label = $derived.by(() => {
     if (selectedItemIndex >= 0) return presets[selectedItemIndex].name
@@ -71,10 +68,6 @@
     if (result.changed) DBState.db.modelPresets = result.items
   }
 
-  function assignPresetToTag(index: number, tagId: string | undefined) {
-    DBState.db.modelPresets = toggleItemTag(presets, index, tagId)
-  }
-
   function duplicatePreset(index: number) {
     const result = duplicatePresetItem(presets, index, source => {
       const copy = clonePresetWithNewId($state.snapshot(source))
@@ -92,7 +85,7 @@
   async function deletePreset(index: number) {
     const preset = presets[index]
     if (!preset || !(await alertConfirm(language.deleteConfirm(preset.name)))) return
-    const result = removePresetItem(presets, selectedItemIndex, index, 0)
+    const result = removePresetItem(presets, selectedItemIndex, preset.id, 0)
     if (!result.changed) return
     withPresetUndo(['modelPresets'], () => {
       DBState.db.modelPresets = result.items
@@ -113,23 +106,11 @@
 {#if open}
   <PresetPickerLayout
     title={language.modelPresets}
-    folders={tags}
-    itemFolderIds={presets.map(preset => preset.tagIds)}
-    organizationKind="tag"
-    organizationUndoKeys={['modelPresets', 'modelPresetTags']}
-    itemNames={presets.map(preset => preset.name)}
-    bind:visibleItemIndexes
+    collection="modelPresets"
     bind:selectedFolder
     itemDragDataKey="presetIndex"
     bind:open
     configure={showConfigure ? goToPresetSettings : undefined}
-    onFoldersChange={next => {
-      DBState.db.modelPresetTags = next
-    }}
-    onAssignItem={assignPresetToTag}
-    onDeleteFolder={tagId => {
-      DBState.db.modelPresets = removeTagFromItems(presets, tagId)
-    }}
     {selectedItemIndex}
     onMoveItem={movePreset}
     onSelectItem={index => pick(presets[index].id)}
