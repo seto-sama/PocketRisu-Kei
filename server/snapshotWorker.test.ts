@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAppDataStore } from './appDataStore.js'
-import { createBookmarkStore } from './bookmarkStore.js'
 import { createChunkStore } from './chunkStore.js'
 import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
 import { decodeSnapshotRecord } from './snapshotFormat.js'
@@ -46,7 +45,7 @@ async function createFixture() {
       },
     ],
   })
-  createBookmarkStore(db).upsertBookmarkEntry({
+  appDataStore.bookmarkStore.upsertBookmarkEntry({
     characterId: 'character-1',
     chatId: 'chat-1',
     messageId: 'message-1',
@@ -82,7 +81,6 @@ describe('relational snapshot worker', () => {
     expect(rows.map(row => row.key)).toEqual([second.key])
     expect(second.trim.removed).toBe(1)
     const decoded = decodeSnapshotRecord(chunkStore.getValue(second.key))
-    const bookmarkStore = createBookmarkStore(db)
     const appDataStore = createAppDataStore(db)
     const expected = appDataStore.exportProjection({ includeMessages: true })
     appDataStore.replaceFromProjection({ characters: [] })
@@ -91,7 +89,7 @@ describe('relational snapshot worker', () => {
     expect(decoded.bookmarks.entries).toMatchObject([
       { characterId: 'character-1', messageId: 'message-1', name: 'captured by worker' },
     ])
-    expect(bookmarkStore.getSnapshotCatalog(second.key)).toBeUndefined()
+    expect(appDataStore.bookmarkStore.getSnapshotCatalog(second.key)).toBeUndefined()
   })
 
   it('counts a chunk repeated within one snapshot once against the byte limit', async () => {

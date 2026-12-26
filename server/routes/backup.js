@@ -43,31 +43,37 @@ function endStreamWithError(res, caught, fallbackMessage) {
 function installBackupRoutes(
   app,
   {
-    snapshots,
+    storage,
     backupLocation,
     downloadable,
-    normalizeLegacyDatabaseProjection,
-    bookmarkStore,
-    appDataStore,
     savePath,
-    inlayDir,
-    prepareDatabaseExport,
-    normalizeInlayExt,
-    isSafeInlayId,
-    ensureInlayDir,
-    normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
+    inlayService,
     authenticated,
-    listInlayFiles,
-    getInlaySidecarPath,
-    isInlayCompressionRunning,
     writable,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
     broadcastBookmarksInvalidated,
-    syncTrashRetention,
   },
 ) {
+  const {
+    appDataStore,
+    snapshots,
+    prepareDatabaseExport,
+    normalizeLegacyDatabaseProjection,
+    normalizeColdStorageStorageKey,
+    normalizeColdStorageBackupBuffer,
+    syncTrashRetention,
+  } = storage
+  const { bookmarkStore } = appDataStore
+  const {
+    inlayDir,
+    normalizeInlayExt,
+    isSafeInlayId,
+    ensureInlayDir,
+    listInlayFiles,
+    getInlaySidecarPath,
+    isInlayCompressionRunning,
+  } = inlayService
   const { createBackupAndRotate } = snapshots
   const { backupState, BACKUP_FILENAME_REGEX } = backupLocation
   const BACKUP_IMPORT_MAX_BYTES = Number(process.env.RISU_BACKUP_IMPORT_MAX_BYTES ?? '0')

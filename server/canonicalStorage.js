@@ -1,5 +1,6 @@
 import { databaseToEntities } from '../shared/entities.mjs'
-import { withTransaction } from './sqlite.js'
+import { createAppDataStore } from './appDataStore.js'
+import { createSnapshotService } from './snapshots.js'
 import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js'
 import { migrateAppData } from './migrations/appDataStartup.js'
 import { createLegacyRestoreService } from './dataRestore/index.js'
@@ -35,24 +36,19 @@ function normalizeOrphanFolderIds(dbObj) {
   }
 }
 
-function createCanonicalStorage({
-  sqliteDb,
-  kvGet,
-  kvSetChunked,
-  kvDel,
-  kvDelPrefix,
-  checkpointWal,
-  appDataStore,
-  bookmarkStore,
-  snapshots,
-  logger,
-  scheduleBackupAndRotate,
-  refreshTrashRetention,
-}) {
+function createCanonicalStorage(options) {
+  const { sqliteDb, kvGet, checkpointWal, logger, refreshTrashRetention } = options
+  const logRemovedTriggerCode = createTriggerCodeLogger(logger)
+  const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: logRemovedTriggerCode })
+  const snapshots = createSnapshotService({
+    ...options,
+    appDataStore,
+    prepareDatabaseExport,
+    normalizeLegacyDatabaseProjection,
+    syncTrashRetention,
+  })
   const { normalizeColdStorageStorageKey, normalizeColdStorageBackupBuffer, restoreColdStorageInDb } =
     createLegacyRestoreService({ kvGet, logger })
-  let appDataReadyPromise = null
-  const logRemovedTriggerCode = createTriggerCodeLogger(logger)
 
   function normalizeLegacyDatabaseProjection(dbObj, options) {
     const normalized = normalizeJSON(dbObj)
@@ -64,7 +60,7 @@ function createCanonicalStorage({
     migrateDatabaseTriggers(normalized).forEach(logRemovedTriggerCode)
     return { database: normalized, coldRestoreResult }
   }
-  let trashRetentionDays = normalizeTrashRetentionDays(undefined)
+  let trashRetentionDays
 
   function readTrashRetentionDays() {
     return appDataStore.getState().initialized ? appDataStore.getRootValue('trashRetentionDays') : undefined
@@ -74,41 +70,23 @@ function createCanonicalStorage({
     const next = normalizeTrashRetentionDays(readTrashRetentionDays())
     if (next === trashRetentionDays) return
     trashRetentionDays = next
-    const refresh = refreshTrashRetention?.()
-    if (refresh) {
-      void refresh.catch(error => {
-        logger.warn('[Drive] Failed to refresh trash retention:', error)
-      })
-    }
+    void refreshTrashRetention()
   }
 
-  async function ensureCanonicalStorage() {
-    if (appDataReadyPromise) return appDataReadyPromise
-    appDataReadyPromise = (async () => {
-      await migrateAppData({
-        sqliteDb,
-        kvGet,
-        kvSetChunked,
-        kvDel,
-        kvDelPrefix,
-        appDataStore,
-        bookmarkStore,
-        normalizeLegacyDatabaseProjection,
-        restoreColdStorageInDb,
-        logRemovedTriggerCode,
-      })
-      await snapshots.migrateLegacySnapshots()
-      bookmarkStore.pruneMissingChats()
-      syncTrashRetention()
-    })().catch(error => {
-      appDataReadyPromise = null
-      throw error
+  async function initialize() {
+    await migrateAppData({
+      ...options,
+      appDataStore,
+      normalizeLegacyDatabaseProjection,
+      restoreColdStorageInDb,
+      logRemovedTriggerCode,
     })
-    return appDataReadyPromise
+    await snapshots.migrateLegacySnapshots()
+    appDataStore.bookmarkStore.pruneMissingChats()
+    trashRetentionDays = normalizeTrashRetentionDays(readTrashRetentionDays())
   }
 
-  async function prepareDatabaseExport() {
-    await ensureCanonicalStorage()
+  function prepareDatabaseExport() {
     const checkpoint = checkpointWal('FULL')
     if (!checkpoint || checkpoint.busy > 0 || checkpoint.log !== checkpoint.checkpointed) {
       throw createApiError(
@@ -123,14 +101,8 @@ function createCanonicalStorage({
     }
   }
 
-  async function loadCanonicalChat(characterId, chatId) {
-    await ensureCanonicalStorage()
-    if (!appDataStore.getState().initialized || !characterId || !chatId) return undefined
-    return appDataStore.getChatState(characterId, chatId)
-  }
-
   // Read activity metadata inside the transaction so devices don't race on client snapshots.
-  async function persistCanonicalChat({
+  function persistCanonicalChat({
     characterId,
     chatId,
     chat,
@@ -139,12 +111,11 @@ function createCanonicalStorage({
     generationInput = false,
     mutationPatch,
   }) {
-    await ensureCanonicalStorage()
     if (!appDataStore.getState().initialized) throw new Error('Canonical relational database is missing')
     let committed
     let metadata
     let entities
-    withTransaction(sqliteDb, () => {
+    appDataStore.transaction(() => {
       committed =
         changes !== undefined
           ? appDataStore.commitChatDelta(characterId, chatId, changes, expectedEtag)
@@ -170,7 +141,7 @@ function createCanonicalStorage({
       entities = updates.map(({ target }) => target)
     })
     try {
-      scheduleBackupAndRotate()
+      snapshots.scheduleBackupAndRotate()
     } catch (error) {
       logger.warn('[CanonicalChat] Backup rotation failed:', error)
     }
@@ -182,9 +153,10 @@ function createCanonicalStorage({
     normalizeLegacyDatabaseProjection,
     readTrashRetentionDays,
     syncTrashRetention,
-    ensureCanonicalStorage,
+    initialize,
+    appDataStore,
+    snapshots,
     prepareDatabaseExport,
-    loadCanonicalChat,
     persistCanonicalChat,
   }
 }

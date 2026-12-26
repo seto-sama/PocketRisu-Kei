@@ -16,7 +16,9 @@ import {
   STORED_ASSET_PREFIX,
   findOrphanAssets,
   collectStoredAssetBasenames,
-  assetBasename as statsBasename,
+  assetBasename,
+  assetPaths,
+  characterMedia,
   collectPersistentPluginAssetBasenames,
 } from '../assetReferences.js'
 import fs from 'node:fs/promises'
@@ -31,26 +33,30 @@ function installMaintenanceRoutes(
   app,
   {
     authenticated,
-    ensureCanonicalStorage,
-    backupState,
-    DEFAULT_BACKUPS_DIR,
+    backupLocation,
     sumInlayFsBytes,
     appDataStore,
-    BACKUP_FILENAME_REGEX,
     writable,
     queueStorageOperation,
     databaseFiles = [{ db: sqliteDb, schema: 'main' }],
   },
 ) {
+  const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation
   // risuai.db is measured per table by measureDatabasePages instead.
   const sideDatabases = databaseFiles.filter(({ db }) => db !== sqliteDb)
 
-  function collectProtectedStoredAssetBasenames(options) {
-    const references = collectStoredAssetBasenames(appDataStore, options)
-    for (const basename of collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())) {
-      references.add(basename)
+  function assetByteCounter(rows) {
+    const sizes = new Map(rows.map(({ key, size }) => [assetBasename(key), size]))
+    return (paths, seen = new Set()) => {
+      let bytes = 0
+      for (const path of paths) {
+        const name = assetBasename(path)
+        if (!name || seen.has(name)) continue
+        seen.add(name)
+        bytes += sizes.get(name) ?? 0
+      }
+      return bytes
     }
-    return references
   }
 
   // Freelist pages stay in the file until VACUUM.
@@ -128,7 +134,6 @@ function installMaintenanceRoutes(
   app.get('/api/database/stats', authenticated, async (req, res) => {
     const output = createProgressiveJson(req, res)
     try {
-      await ensureCanonicalStorage()
       if (output.closed) return
       const backupsDir = backupState.backupsDir
       const saveDir = getSaveDir()
@@ -166,7 +171,7 @@ function installMaintenanceRoutes(
         .get()
       const orphan = { count: 0, totalSize: 0, available: false }
       if (appDataStore.getState().initialized) {
-        const victims = findOrphanAssets(storedAssets, collectProtectedStoredAssetBasenames())
+        const victims = findOrphanAssets(storedAssets, collectStoredAssetBasenames(appDataStore))
         orphan.count = victims.length
         orphan.totalSize = victims.reduce((sum, asset) => sum + asset.size, 0)
         orphan.available = true
@@ -233,44 +238,18 @@ function installMaintenanceRoutes(
       output.fail(error)
     }
   })
-  app.get('/api/database/stats/characters', authenticated, async (req, res) => {
-    await ensureCanonicalStorage()
+  app.get('/api/database/stats/characters', authenticated, (req, res) => {
     if (!appDataStore.getState().initialized) {
       res.json({ characters: [], orphan: { count: 0, totalSize: 0 }, chatBytesNote: 'estimate' })
       return
     }
-    const assetSize = new Map()
-    for (const it of kvListWithSizes('assets/')) {
-      assetSize.set(statsBasename(it.key), it.size)
-    }
+    const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX)
+    const countBytes = assetByteCounter(storedAssets)
+    // Attribute shared media to the first character using it.
     const claimed = new Set()
     const characters = []
-    const list = appDataStore.listCharacterStorage()
-    for (const stored of list) {
-      const cha = stored.character
-      if (!cha) continue
-      const refs = []
-      const collect = v => {
-        if (v) refs.push(statsBasename(v))
-      }
-      collect(cha.image)
-      if (Array.isArray(cha.emotionImages)) for (const em of cha.emotionImages) collect(em?.[1])
-      if (Array.isArray(cha.additionalAssets)) for (const em of cha.additionalAssets) collect(em?.[1])
-      if (cha.vits?.files) for (const k of Object.keys(cha.vits.files)) collect(cha.vits.files[k])
-      if (Array.isArray(cha.ccAssets)) for (const a of cha.ccAssets) collect(a?.uri)
-
-      // Same asset shared across characters is attributed to the first one we see — avoids double-counting.
-      let imgBytes = 0
-      for (const bn of refs) {
-        if (!bn || claimed.has(bn)) continue
-        const sz = assetSize.get(bn)
-        if (sz != null) {
-          imgBytes += sz
-          claimed.add(bn)
-        }
-      }
-      const chatBytes = stored.chatBytes
-      const cardBytes = stored.cardBytes
+    for (const { character: cha, cardBytes, chatBytes } of appDataStore.listCharacterStorage()) {
+      const imgBytes = countBytes(characterMedia(cha), claimed)
       characters.push({
         chaId: cha.chaId || '',
         name: cha.name || '',
@@ -282,7 +261,7 @@ function installMaintenanceRoutes(
         totalBytes: cardBytes + imgBytes + chatBytes,
       })
     }
-    const orphanAssets = findOrphanAssets(kvListWithSizes(STORED_ASSET_PREFIX), collectProtectedStoredAssetBasenames())
+    const orphanAssets = findOrphanAssets(storedAssets, collectStoredAssetBasenames(appDataStore))
     characters.sort((a, b) => b.totalBytes - a.totalBytes)
     res.json({
       characters,
@@ -294,33 +273,16 @@ function installMaintenanceRoutes(
       etag: appDataStore.getState().projectionEtag,
     })
   })
-  app.get('/api/database/stats/modules', authenticated, async (req, res) => {
-    await ensureCanonicalStorage()
+  app.get('/api/database/stats/modules', authenticated, (req, res) => {
     if (!appDataStore.getState().initialized) {
       res.json({ modules: [] })
       return
     }
-    const list = appDataStore.listModuleStorage()
-    const assetSize = new Map()
-    for (const it of kvListWithSizes('assets/')) {
-      assetSize.set(statsBasename(it.key), it.size)
-    }
+    const countBytes = assetByteCounter(kvListWithSizes(STORED_ASSET_PREFIX))
     const modules = []
-    for (const stored of list) {
-      const m = stored.module
+    for (const { module: m, bodyBytes } of appDataStore.listModuleStorage()) {
       if (!m) continue
-      const bodyBytes = stored.bodyBytes
-      let assetBytes = 0
-      const seen = new Set()
-      if (Array.isArray(m.assets)) {
-        for (const a of m.assets) {
-          const bn = statsBasename(a?.[1])
-          if (!bn || seen.has(bn)) continue
-          seen.add(bn)
-          const sz = assetSize.get(bn)
-          if (sz != null) assetBytes += sz
-        }
-      }
+      const assetBytes = countBytes(assetPaths(m.assets))
       modules.push({
         id: m.id || m.namespace || m.name || '',
         name: m.name || m.namespace || '',
@@ -333,20 +295,19 @@ function installMaintenanceRoutes(
     res.json({ modules, etag: appDataStore.getState().projectionEtag })
   })
   app.post('/api/database/assets/purge-orphans', writable, async (req, res) => {
-    const result = await queueStorageOperation(async () => {
+    const result = await queueStorageOperation(() => {
       // Decide from persisted bytes after queued writes land, not the dashboard estimate.
       if (!appDataStore.getState().initialized) return { error: 'No relational database' }
       const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX)
       const pluginAssetReferences = collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())
-      const explicitAssetReferences = collectStoredAssetBasenames(appDataStore, { assetsOnly: true })
-      for (const basename of pluginAssetReferences) explicitAssetReferences.add(basename)
-      if (explicitAssetReferences.size === 0 && storedAssets.length > 0) {
+      if (
+        storedAssets.length > 0 &&
+        pluginAssetReferences.size === 0 &&
+        collectStoredAssetBasenames(appDataStore, { assetsOnly: true }, pluginAssetReferences).size === 0
+      ) {
         return { error: 'Reference scan produced no references — refusing to purge' }
       }
-      const databaseReferences = collectStoredAssetBasenames(appDataStore)
-      for (const basename of pluginAssetReferences) {
-        databaseReferences.add(basename)
-      }
+      const databaseReferences = collectStoredAssetBasenames(appDataStore, {}, pluginAssetReferences)
       const victims = findOrphanAssets(storedAssets, databaseReferences)
       withTransaction(sqliteDb, () => {
         for (const asset of victims) kvDel(asset.key)
@@ -379,7 +340,7 @@ function installMaintenanceRoutes(
         free,
       })
     }
-    const result = await queueStorageOperation(async () => {
+    const result = await queueStorageOperation(() => {
       const t0 = Date.now()
       // Drop orphaned chunks first so VACUUM compacts their pages in the same pass.
       let gcDeleted = 0
@@ -407,7 +368,7 @@ function installMaintenanceRoutes(
   })
   app.post('/api/database/wal-checkpoint', writable, async (req, res) => {
     const preWalSize = walFilesSize()
-    const result = await queueStorageOperation(async () => {
+    const result = await queueStorageOperation(() => {
       const t0 = Date.now()
       const failures = logCheckpointFailures('WalCleanup', checkpointDatabases(databaseFiles, 'TRUNCATE'))
       const elapsed = Date.now() - t0

@@ -190,7 +190,6 @@ function createBookmarkStore(db) {
     insertBindings(entry, normalizeTagIds(ids))
   }
   function upsertBookmarkEntry(entry) {
-    if (!entry?.characterId || !entry.chatId || !entry.messageId) return false
     withTransaction(db, () => {
       const sortOrder =
         getEntry(entry)?.sortOrder ?? sql.get`SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM bookmarks`.next
@@ -200,10 +199,9 @@ function createBookmarkStore(db) {
     })
     return true
   }
-  const patchBookmarkEntry = (target, patch) =>
+  const patchBookmarkEntry = patch =>
     withTransaction(db, () => {
-      patch ??= {}
-      const row = getEntry(target)
+      const row = getEntry(patch)
       if (!row) return false
       const name = Object.hasOwn(patch, 'name') ? bookmarkName(patch.name) : row.customName
       putEntry(row, row.sortOrder, name, row.preview)
@@ -212,16 +210,11 @@ function createBookmarkStore(db) {
       return true
     })
   const removeBookmarkEntry = target =>
-    Boolean(
-      target?.characterId &&
-      target.chatId &&
-      target.messageId &&
-      withTransaction(db, () => {
-        const changed = removeEntry(target) > 0
-        if (changed) bump()
-        return changed
-      }),
-    )
+    withTransaction(db, () => {
+      const changed = removeEntry(target) > 0
+      if (changed) bump()
+      return changed
+    })
   const removeTagBindings = tagIds =>
     withTransaction(db, () => {
       let removed = 0
@@ -292,15 +285,12 @@ function createBookmarkStore(db) {
       bump()
     })
   function ingest(database, { includeTagData = false } = {}) {
-    let importedChats = 0
     for (const [characterId, chat] of databaseChats(database)) {
       if (!characterId || !chat.id) continue
       const rows = readChatCompatibility(chat, { includeTagData })
       if (!rows) continue
       putChatEntries(characterId, chat.id, rows)
-      importedChats++
     }
-    return importedChats
   }
   const migrateLegacyRecords = records =>
     withTransaction(db, () => {
@@ -316,20 +306,14 @@ function createBookmarkStore(db) {
       }
       return { changed, migrated: !complete }
     })
-  const replaceDatabaseRecords = records =>
+  const replaceDatabaseCompatibility = database =>
     withTransaction(db, () => {
       clearAll()
-      let importedChats = 0
-      let changed = false
-      for (const database of records) {
-        importedChats += ingest(database, { includeTagData: true })
-        changed = stripDatabaseCompatibility(database) || changed
-      }
+      ingest(database, { includeTagData: true })
+      stripDatabaseCompatibility(database)
       setMeta(LEGACY_MIGRATION_KEY, '1')
       bump()
-      return { changed, migrated: true, importedChats }
     })
-  const replaceDatabaseCompatibility = database => replaceDatabaseRecords([database])
   const replaceCatalog = value =>
     withTransaction(db, () => {
       clearAll()
@@ -375,7 +359,6 @@ function createBookmarkStore(db) {
     replaceChatEntries,
     migrateLegacyRecords,
     replaceDatabaseCompatibility,
-    replaceDatabaseRecords,
     getSnapshotCatalog,
     replaceCatalog,
     takeLegacyTags,

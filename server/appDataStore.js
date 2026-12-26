@@ -4,11 +4,7 @@ import { toBuffer, withTransaction } from './sqlite.js'
 import { PLUGIN_STORAGE_TABLE_SQL } from './appDataSchema.js'
 import crypto from 'node:crypto'
 import { hashedStorageKey, llmTranslateCachePrefix } from '../shared/cacheStorage.mjs'
-import {
-  createContentReferenceCollector,
-  validateReferenceCandidates,
-  matchContentReferences,
-} from '../shared/contentReferences.mjs'
+import { createContentReferenceCollector, matchContentReferences } from '../shared/contentReferences.mjs'
 import { encode, unpackr } from './utils/messagePack.js'
 import { collectionFields, collectionIdentity, entityKey, databaseToEntities } from '../shared/entities.mjs'
 import { valuesEqual } from '../shared/guardedDelta.mjs'
@@ -87,13 +83,13 @@ function withoutKeys(value, keys) {
   return result
 }
 
-function normalizedProjection(value, onTriggerCodeRemoved, checkIds = assertDatabaseIds) {
+function normalizedProjection(value, onTriggerCodeRemoved) {
   const normalized = normalizeJSON(value ?? {})
   if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
     throw new TypeError('Database projection must be an object')
   }
   normalized.characters ??= []
-  checkIds(normalized)
+  ensureDatabaseIds(normalized)
   normalizePromptPresetSelection(normalized)
   for (const removed of migrateDatabaseTriggers(normalized)) onTriggerCodeRemoved?.(removed)
   return normalized
@@ -284,16 +280,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
   }
 
-  function assertExpectedRevision(expectedRevision) {
-    const state = getState()
-    if (expectedRevision !== undefined && expectedRevision !== state.revision) {
-      throw new AppDataConflictError('Database revision changed', {
-        currentRevision: state.revision,
-      })
-    }
-    return state
-  }
-
   function insertCharacterRows(characters, revision) {
     for (let position = 0; position < characters.length; position++) {
       const character = characters[position]
@@ -332,14 +318,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       }
     }
   }
-  const replaceFromProjection = (value, options = {}) =>
+  const replaceFromProjection = value =>
     withTransaction(db, () => {
-      const projection = normalizedProjection(value, onTriggerCodeRemoved, ensureDatabaseIds)
-      const state = assertExpectedRevision(options.expectedRevision)
-      const revision = state.revision + 1
+      const projection = normalizedProjection(value, onTriggerCodeRemoved)
+      const revision = getState().revision + 1
       deleteAllProjectionRows()
       const keys = Object.keys(projection)
-      if (!keys.includes('characters')) keys.unshift('characters')
       for (let position = 0; position < keys.length; position++) {
         const field = keys[position]
         const special = SPECIAL_ROOT_FIELDS.get(field)
@@ -528,23 +512,21 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
 
   // Only caller-owned candidates get usage flags; no text or ids leave the server.
-  const scanContentReferences = (kind, candidates) =>
-    withTransaction(db, () => {
-      validateReferenceCandidates(kind, candidates)
-      const collector = createContentReferenceCollector(
-        kind,
-        kind === 'translation-cache'
-          ? text => hashedStorageKey(llmTranslateCachePrefix, crypto.hash('sha256', text))
-          : undefined,
-      )
-      for (const row of characterRows()) {
-        collector.addCharacter(decodeValue(row.payload))
-        for (const chat of chatRows(row.character_id)) {
-          collector.addChat(assembleChatBody(chat, iterateMessages(row.character_id, chat.chat_id)))
-        }
+  function scanContentReferences(kind, candidates) {
+    const collector = createContentReferenceCollector(
+      kind,
+      kind === 'translation-cache'
+        ? text => hashedStorageKey(llmTranslateCachePrefix, crypto.hash('sha256', text))
+        : undefined,
+    )
+    for (const row of characterRows()) {
+      collector.addCharacter(decodeValue(row.payload))
+      for (const chat of chatRows(row.character_id)) {
+        collector.addChat(assembleChatBody(chat, iterateMessages(row.character_id, chat.chat_id)))
       }
-      return matchContentReferences(collector.result(), candidates)
-    })
+    }
+    return matchContentReferences(collector.result(), candidates)
+  }
 
   function estimateProjectionBytes() {
     return Number(
@@ -844,17 +826,16 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       })),
     ]
   }
-  const readEntities = targets =>
-    withTransaction(db, () => {
-      const characters = targets ? null : new Map(readCharacters(false).map(character => [character.chaId, character]))
-      return {
-        ...getState(),
-        entries: (targets ?? listEntityTargets()).map(target => ({
-          target,
-          value: characters && target.kind === 'character' ? characters.get(target.id) : getEntity(target),
-        })),
-      }
-    })
+  function readEntities(targets) {
+    const characters = targets ? null : new Map(readCharacters(false).map(character => [character.chaId, character]))
+    return {
+      ...getState(),
+      entries: (targets ?? listEntityTargets()).map(target => ({
+        target,
+        value: characters && target.kind === 'character' ? characters.get(target.id) : getEntity(target),
+      })),
+    }
+  }
   function* iterateEntities() {
     for (const target of listEntityTargets()) {
       if (target.kind !== 'character-index') yield { target, value: getEntity(target) }
@@ -1087,11 +1068,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     return result
   }
 
-  function hasChatMessage(characterId, chatId, messageId) {
-    return Boolean(sql.get`
-            SELECT 1 FROM messages
-            WHERE character_id = ${characterId} AND chat_id = ${chatId} AND message_key = ${messageId}
-        `)
+  function getChatMessage(characterId, chatId, messageId) {
+    const row = sql.get`SELECT payload FROM messages WHERE character_id = ${characterId}
+        AND chat_id = ${chatId} AND message_key = ${messageId}`
+    return decodeValue(row?.payload)
   }
 
   function finishChatCommit(characterId, chatId, result, bookmarks) {
@@ -1184,9 +1164,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       const bookmarks = prepareChatCommit(candidate, chatId, {
         getMessage: messageId => {
           if (plan.messageIds.has(messageId)) return candidate.message.find(message => message.chatId === messageId)
-          const row = sql.get`SELECT payload FROM messages WHERE character_id = ${characterId}
-                    AND chat_id = ${chatId} AND message_key = ${messageId}`
-          return row ? decodeValue(row.payload) : undefined
+          return getChatMessage(characterId, chatId, messageId)
         },
       })
       const nextContent = chatContent(candidate)
@@ -1328,31 +1306,21 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     })
   const replaceSnapshot = snapshot =>
     withTransaction(db, () => {
-      ensureDatabaseIds(snapshot.root)
-      ensureDatabaseIds({ characters: snapshot.characters })
-      for (const [field] of Object.entries(collectionFields)) {
-        const items = snapshot.root[field]
-        if (Array.isArray(items) && collectionIdentity(field) === 'id') ensureUniqueEntityIds(items)
+      const database = ensureDatabaseIds({ ...snapshot.root, characters: snapshot.characters })
+      for (const field of Object.keys(collectionFields)) {
+        if (Array.isArray(database[field]) && collectionIdentity(field) === 'id') ensureUniqueEntityIds(database[field])
       }
-      const desired = [
-        ...databaseToEntities(snapshot.root).filter(({ target }) => target.kind !== 'character-index'),
-        { target: { kind: 'character-index' }, value: snapshot.characters.map(({ chaId }) => ({ chaId })) },
-        ...snapshot.characters.map(character => ({
-          target: { kind: 'character', id: character.chaId },
-          value: character,
-        })),
-      ]
-      const byKey = new Map(desired.map(entry => [entityKey(entry.target), entry]))
+      const desired = databaseToEntities(database)
+      const keys = new Set(desired.map(({ target }) => entityKey(target)))
       const updates = listEntityTargets()
-        .filter(target => !byKey.has(entityKey(target)))
+        .filter(target => !keys.has(entityKey(target)))
         .map(target => ({ target, value: undefined }))
       commitEntities([...updates, ...desired])
       for (const character of snapshot.characters) {
         for (const chat of character.chats ?? []) {
           chat.message ??= []
           ensureUniqueEntityIds(chat.message, undefined, 'chatId')
-          const current = getChatState(character.chaId, chat.id)
-          commitChat(character.chaId, chat.id, chat, current?.etag)
+          commitChat(character.chaId, chat.id, chat, chatRow(character.chaId, chat.id).content_etag)
         }
       }
     })
@@ -1462,7 +1430,8 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     getChatReadBody,
     getChatProjection,
     getChatTailBody,
-    hasChatMessage,
+    getChatMessage,
+    bookmarkStore,
     listChatActivity,
     readMessageRange,
     getRootValue,

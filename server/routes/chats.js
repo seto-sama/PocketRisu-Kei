@@ -10,7 +10,6 @@ function installChatsRoutes(
   app,
   {
     authenticated,
-    ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
     kvPage,
@@ -23,7 +22,7 @@ function installChatsRoutes(
   const hiddenChatFilter = () =>
     isPrivacyGuardActive() ? createHiddenChatFilter(appDataStore.exportFolderProjection()) : null
 
-  async function parseChatBatch(req, res, next) {
+  function parseChatBatch(req, res, next) {
     const targets = req.body?.targets
     if (
       !Array.isArray(targets) ||
@@ -33,7 +32,6 @@ function installChatsRoutes(
     ) {
       return res.status(400).json({ error: 'Invalid chat targets' })
     }
-    await ensureCanonicalStorage()
     const hidden = hiddenChatFilter()
     if (hidden && targets.some(({ chaId, chatId }) => hidden(chaId, chatId))) return sendChatNotFound(res)
     res.setHeader('Cache-Control', 'private, no-store')
@@ -70,7 +68,6 @@ function installChatsRoutes(
   app.post('/api/chat-content/search', authenticated, async (req, res) => {
     const query = typeof req.body?.query === 'string' ? req.body.query.trim() : ''
     if (query.length < 2 || query.length > 200) return res.status(400).json({ error: 'Invalid search text' })
-    await ensureCanonicalStorage()
     const projection = appDataStore.exportFolderProjection()
     const guarded = isPrivacyGuardActive()
     const { characters } = guarded ? filterHiddenFolders(projection) : projection
@@ -88,9 +85,8 @@ function installChatsRoutes(
     if (hidden) result.hits = result.hits.filter(hit => !hidden(hit.characterId, hit.chatId))
     res.json(result)
   })
-  app.get('/api/chat-content/:chaId/:chatId', authenticated, async (req, res) => {
+  app.get('/api/chat-content/:chaId/:chatId', authenticated, (req, res) => {
     const { chaId, chatId } = req.params
-    await ensureCanonicalStorage()
     if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res)
     res.setHeader('Cache-Control', 'private, no-store')
     if (req.query.tail !== undefined) {

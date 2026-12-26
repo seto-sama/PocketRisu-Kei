@@ -1,12 +1,8 @@
 import { encode, decode } from '../utils/messagePack.js'
 import { binaryBodyParser, decodeBinaryRequest } from '../utils/binaryHttp.js'
 
-function installPluginStorageRoutes(
-  app,
-  { appDataStore, authenticated, requireSyncClientId, queueStorageOperation, ensureCanonicalStorage },
-) {
-  app.get('/api/plugin-storage/startup-stats', authenticated, async (req, res) => {
-    await ensureCanonicalStorage()
+function installPluginStorageRoutes(app, { appDataStore, authenticated, requireSyncClientId, queueStorageOperation }) {
+  app.get('/api/plugin-storage/startup-stats', authenticated, (req, res) => {
     res.json(appDataStore.pluginStorageFootprint())
   })
   app.post('/api/plugin-storage/:namespace', authenticated, binaryBodyParser('100mb'), async (req, res) => {
@@ -32,8 +28,7 @@ function installPluginStorageRoutes(
       return res.status(400).json({ error: 'Invalid plugin storage request' })
     }
     if (!['get', 'list'].includes(request.op) && !requireSyncClientId(req, res)) return
-    const result = await queueStorageOperation(async () => {
-      await ensureCanonicalStorage()
+    const result = await queueStorageOperation(() => {
       switch (request.op) {
         case 'get':
           return { value: appDataStore.getPluginStorage(namespace, request.key) }

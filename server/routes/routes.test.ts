@@ -1034,6 +1034,14 @@ describe('server route composition', () => {
     const password = 'route-test-password'
     const json = { ...headers, 'content-type': 'application/json' }
     const database = await readEntityDatabase()
+    const bookmark = (method: string, name?: string) =>
+      fetch(base + '/api/bookmarks', {
+        method,
+        headers: json,
+        body: JSON.stringify({ characterId, chatId, messageId: 'tail-three', name }),
+      })
+    expect((await (await bookmark('PUT')).json()).entries).toMatchObject([{ preview: 'three', messageIndex: 2 }])
+    expect((await (await bookmark('PATCH', 'Pinned')).json()).entries).toMatchObject([{ name: 'Pinned' }])
     const hiddenOrder = {
       ...database,
       characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }],
@@ -1087,6 +1095,8 @@ describe('server route composition', () => {
     ).toBe(200)
     expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
     expect(await visibleCharacters()).toEqual([])
+    expect((await (await fetch(base + '/api/bookmarks', { headers })).json()).entries).toEqual([])
+    expect((await bookmark('DELETE')).status).toBe(404)
     expect((await project('hypaSummaries')).status).toBe(404)
     expect((await exportRows()).status).toBe(404)
     expect(await (await searchBodies('three')).json()).toEqual({ hits: [], more: false })
@@ -1096,6 +1106,7 @@ describe('server route composition', () => {
     expect((await disableGuard('wrong')).status).toBe(401)
     expect((await disableGuard(password)).status).toBe(200)
     expect(await visibleCharacters()).toEqual([characterId])
+    expect((await (await bookmark('DELETE')).json()).entries).toEqual([])
     expect(await listInlays()).toContain('inlay/guard-inlay')
     expect(await cookieLogin()).toBe('success')
     expect(await listPrivateDrive()).toBe(200)

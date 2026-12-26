@@ -20,25 +20,9 @@ function decodeSnapshotRecord(value) {
   return snapshot
 }
 
-function encodeSnapshotRecord(record) {
-  return encode(record)
+function captureSnapshot(store) {
+  const { characters, ...root } = store.exportProjection()
+  return { v: 1, root, characters, bookmarks: store.bookmarkStore.catalog() }
 }
 
-function captureSnapshot(store, bookmarkStore) {
-  const root = {}
-  const characters = []
-  for (const { target, value } of store.iterateEntities()) {
-    if (target.kind === 'settings') Object.assign(root, value)
-    else if (target.kind === 'collection') root[target.field] = value
-    else if (target.kind === 'plugin-storage') root.pluginCustomStorage = value
-    else if (target.kind === 'character') {
-      characters.push({
-        ...value,
-        chats: value.chats.map(chat => store.getChatState(target.id, chat.id).chat),
-      })
-    }
-  }
-  return { v: 1, root, characters, bookmarks: bookmarkStore.catalog() }
-}
-
-export { encodeSnapshot, decodeSnapshotRecord, encodeSnapshotRecord, captureSnapshot }
+export { encodeSnapshot, decodeSnapshotRecord, encode as encodeSnapshotRecord, captureSnapshot }

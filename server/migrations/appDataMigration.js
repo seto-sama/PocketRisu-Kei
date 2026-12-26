@@ -44,9 +44,7 @@ async function migrateLegacyDatabaseBlob({
     const projection = normalizeProjection(await decodeLegacyBlob(new Uint8Array(blob)))
     const expectedHash = semanticProjectionHash(projection)
     withTransaction(db, () => {
-      appDataStore.replaceFromProjection(projection, {
-        expectedRevision: appDataStore.getState().revision,
-      })
+      appDataStore.replaceFromProjection(projection)
       const installed = normalizeProjection(appDataStore.exportProjection({ includeMessages: true }))
       if (semanticProjectionHash(installed) !== expectedHash) {
         throw new Error('Relational app data did not match the legacy database blob')

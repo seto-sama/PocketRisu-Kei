@@ -406,18 +406,6 @@ describe('relational app data projection', () => {
     ])
   })
 
-  it('uses revision compare-and-swap for destructive projection replacement', () => {
-    const { store } = createStore()
-    store.replaceFromProjection(sampleDatabase())
-    expect(() => store.replaceFromProjection({ characters: [], language: 'en' }, { expectedRevision: 0 })).toThrow(
-      AppDataConflictError,
-    )
-    expect(store.exportProjection()).toEqual(sampleDatabase())
-    const committed = store.replaceFromProjection({ characters: [], language: 'en' }, { expectedRevision: 1 })
-    expect(committed.revision).toBe(2)
-    expect(store.exportProjection()).toEqual({ characters: [], language: 'en' })
-  })
-
   it('repairs missing and duplicate physical ids once and keeps them stable', () => {
     const { store } = createStore()
     store.replaceFromProjection({

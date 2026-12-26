@@ -2,14 +2,7 @@ import { validateReferenceCandidates } from '../../shared/contentReferences.mjs'
 
 function installDatabaseSupportRoutes(
   app,
-  {
-    appDataStore,
-    authenticated,
-    queueStorageOperation,
-    ensureCanonicalStorage,
-    requireSyncClientId,
-    sessionAuthMiddleware,
-  },
+  { appDataStore, authenticated, queueStorageOperation, requireSyncClientId, sessionAuthMiddleware },
 ) {
   app.post('/api/database/content-references', authenticated, async (req, res) => {
     const { kind, candidates } = req.body ?? {}
@@ -18,10 +11,7 @@ function installDatabaseSupportRoutes(
     } catch (error) {
       return res.status(400).json({ error: error.message })
     }
-    const result = await queueStorageOperation(async () => {
-      await ensureCanonicalStorage()
-      return appDataStore.scanContentReferences(kind, candidates)
-    })
+    const result = await queueStorageOperation(() => appDataStore.scanContentReferences(kind, candidates))
     res.set('Cache-Control', 'no-store').json(result)
   })
   app.post('/api/database/flush', sessionAuthMiddleware, async (req, res) => {

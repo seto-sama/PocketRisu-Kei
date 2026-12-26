@@ -41,7 +41,6 @@ function createAssetStore({
   inlayService,
   queueStorageOperation,
   appDataStore,
-  ensureCanonicalStorage,
   isPrivacyGuardActive,
 }) {
   function target(key) {
@@ -196,7 +195,6 @@ function createAssetStore({
     if (prefix === 'inlay/') {
       let ids = [...new Set((await inlayService.listInlayFiles()).map(entry => entry.id))]
       if (isPrivacyGuardActive()) {
-        await ensureCanonicalStorage()
         if (appDataStore.getState().initialized) {
           const isHidden = createHiddenInlayFilter(appDataStore.exportFolderProjection())
           const visible = []

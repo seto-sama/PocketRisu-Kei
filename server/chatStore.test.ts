@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCanonicalChatService } from './chatStore.js'
 import { createAppDataStore } from './appDataStore.js'
-import { createBookmarkStore } from './bookmarkStore.js'
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { createDelta } from '../shared/guardedDelta.mjs'
@@ -34,7 +33,7 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
   const stored = () => store.getChatState('character-1', initialChat.id)
   return {
     store,
-    bookmarks: createBookmarkStore(sqlite),
+    bookmarks: store.bookmarkStore,
     stored: () => stored()?.chat,
     replaceStored: (chat: any) => store.commitChat('character-1', chat.id, chat, stored()?.etag),
     service,

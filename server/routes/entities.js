@@ -10,7 +10,6 @@ function installEntityRoutes(
     appDataStore,
     authenticated,
     queueStorageOperation,
-    ensureCanonicalStorage,
     isPrivacyGuardActive,
     requireSyncClientId,
     syncTrashRetention,
@@ -57,8 +56,7 @@ function installEntityRoutes(
     async (req, res, next) => {
       if (write && !requireSyncClientId(req, res)) return
       try {
-        const result = await queueStorageOperation(async () => {
-          await ensureCanonicalStorage()
+        const result = await queueStorageOperation(() => {
           const result = operation(req)
           if (write) {
             syncTrashRetention()

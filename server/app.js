@@ -13,7 +13,6 @@ import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.j
 import { createInlayService } from './inlay.js'
 import { createAssetStore } from './assetStore.js'
 import { createAuthService } from './auth.js'
-import { createSnapshotService } from './snapshots.js'
 import { createBackupLocation } from './backupLocation.js'
 import { createBackupSettings } from './backupSettings.js'
 import { installBackupStateRoutes } from './routes/backupState.js'
@@ -24,33 +23,12 @@ import { existsSync, mkdirSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import nodeCrypto from 'node:crypto'
 import { WebSocketServer } from 'ws'
-import {
-  kvGet,
-  kvSet,
-  kvSetChunked,
-  kvDel,
-  kvDelPrefix,
-  kvPage,
-  kvSize,
-  kvList,
-  kvListWithSizes,
-  kvSearchJson,
-  kvCount,
-  kvBytes,
-  snapshotSetUsage,
-  checkpointWal,
-  gcChunks,
-  chunkStore,
-  db as sqliteDb,
-} from './db.js'
+import * as database from './db.js'
 import { checkpointDatabases } from './sqlite.js'
-import { createAppDataStore } from './appDataStore.js'
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js'
-import { createBookmarkStore } from './bookmarkStore.js'
 import { createClipboardStore } from './clipboardStore.js'
 import { createWebPushService } from './webPush.js'
 import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/logs.js'
-import { createTriggerCodeLogger } from './triggerCodeLog.js'
 import { REVENANT_CAPACITY } from './revenant/capacity.js'
 import { db as revenantDb } from './revenant/persistence/connection.js'
 import { systemDb, requestDb } from './logs/logDatabases.js'
@@ -121,13 +99,7 @@ const getVips = () => {
   }
   return _vipsPromise
 }
-const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: createTriggerCodeLogger(logger) })
-const outboundPolicy = createOutboundPolicy({
-  getAllowedLocalUrls: createConfiguredLocalUrlProvider(appDataStore),
-})
-const bookmarkStore = createBookmarkStore(sqliteDb)
-const clipboardStore = createClipboardStore(sqliteDb)
-
+const { db: sqliteDb, kvGet, kvDel, kvList } = database
 installProcessHandlers()
 
 let driveRoutes
@@ -146,54 +118,16 @@ function queueStorageOperation(operation) {
   return operationRun
 }
 
-const backupLocation = createBackupLocation({ kvGet })
-const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation
-const snapshots = createSnapshotService({
-  sqliteDb,
-  chunkStore,
-  kvGet,
-  kvSet,
-  kvSetChunked,
-  kvDel,
-  kvSize,
-  kvList,
-  snapshotSetUsage,
-  appDataStore,
-  bookmarkStore,
-  logger,
-  backupLocation,
-  queueStorageOperation,
-  prepareDatabaseExport: () => canonicalStorage.prepareDatabaseExport(),
-  normalizeLegacyDatabaseProjection: (...args) => canonicalStorage.normalizeLegacyDatabaseProjection(...args),
-  syncTrashRetention: () => canonicalStorage.syncTrashRetention(),
+const backupLocation = createBackupLocation(database)
+const storageOptions = { ...database, sqliteDb, backupLocation, queueStorageOperation, logger }
+const storage = createCanonicalStorage({
+  ...storageOptions,
+  refreshTrashRetention: () => driveRoutes.refreshTrashRetention(),
 })
-const { scheduleBackupAndRotate } = snapshots
-const canonicalStorage = createCanonicalStorage({
-  sqliteDb,
-  kvGet,
-  kvSetChunked,
-  kvDel,
-  kvDelPrefix,
-  checkpointWal,
-  appDataStore,
-  bookmarkStore,
-  snapshots,
-  logger,
-  scheduleBackupAndRotate,
-  // Drive routes are installed later; trash cleanup re-arms once they exist.
-  refreshTrashRetention: () => driveRoutes?.refreshTrashRetention?.(),
+const { appDataStore, snapshots } = storage
+const outboundPolicy = createOutboundPolicy({
+  getAllowedLocalUrls: createConfiguredLocalUrlProvider(appDataStore),
 })
-const {
-  normalizeColdStorageStorageKey,
-  normalizeColdStorageBackupBuffer,
-  normalizeLegacyDatabaseProjection,
-  readTrashRetentionDays,
-  syncTrashRetention,
-  ensureCanonicalStorage,
-  prepareDatabaseExport,
-  loadCanonicalChat,
-  persistCanonicalChat,
-} = canonicalStorage
 
 function shouldCompress(req, res) {
   const url = req.originalUrl || req.url
@@ -270,19 +204,9 @@ const inlayService = createInlayService({
 })
 rollBackInlaySwap({ savePath, inlayDir: inlayService.inlayDir, kvGet, kvDel })
 migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService })
-const {
-  inlayDir,
-  isSafeInlayId,
-  normalizeInlayExt,
-  ensureInlayDir,
-  getInlaySidecarPath,
-  readInlayFile,
-  listInlayFiles,
-  writeInlayFile,
-  sumInlayFsBytes,
-} = inlayService
 
 const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision })
+const { readInlayFile, writeInlayFile } = inlayService
 const {
   isSyncClientConnected,
   isAnyClientFocused,
@@ -336,9 +260,9 @@ const generationWorkers = createGenerationWorkers({
 const { abortHypaWorkflowExecution, scheduleGenerationDispatch, scheduleHypaWorkflowExecution } = generationWorkers
 const canonicalChatService = createCanonicalChatService({
   queueStorageOperation,
-  loadChat: loadCanonicalChat,
+  loadChat: appDataStore.getChatState,
   getGenerationWorkflowInputChat: generationDb.getGenerationWorkflowInputChat,
-  persistChat: persistCanonicalChat,
+  persistChat: storage.persistCanonicalChat,
   publishChatCommitted,
 })
 imageGenerationJobService = createImageGenerationJobService({
@@ -484,237 +408,142 @@ function setupGenerationWebSocket(server) {
   wsServer.on('connection', providerJobs.handleJournalConnection)
 }
 
-installAuthRoutes(app, {
-  auth,
-  privacyGuard,
-  broadcastPrivacyGuardChanged,
-})
+function installRoutes() {
+  installAuthRoutes(app, {
+    auth,
+    privacyGuard,
+    broadcastPrivacyGuardChanged,
+  })
 
-installAuthenticatedBodyParsing(app, { downloadable })
+  installAuthenticatedBodyParsing(app, { downloadable })
 
-installImageGenerationJobRoutes(app, {
-  authenticated,
-  writable,
-  service: imageGenerationJobService,
-})
+  installImageGenerationJobRoutes(app, {
+    authenticated,
+    writable,
+    service: imageGenerationJobService,
+  })
 
-installImageTagRoutes(app, { authenticated })
+  installImageTagRoutes(app, { authenticated })
 
-installRevenantGenerationRoutes(app, {
-  authenticated,
-  writable,
-  isSyncClientConnected,
-  sanitizeGenerationTargetUrl,
-  normalizeForwardHeaders,
-  createGenerationRuntimeJob,
-  runGenerationProviderJob,
-  scheduleGenerationDispatch,
-  scheduleHypaWorkflowExecution,
-  scheduleRevenantPostprocess,
-  scheduleImageGenerationWorkflow,
-  notifyRevenantWorkflowUpdated: broadcastRevenantWorkflowUpdated,
-  terminateGenerationWorkflow: generationWorkflowService.terminateWorkflow,
-  pendingTermination: generationWorkflowService.pendingTermination,
-  restoreGenerationInput: canonicalChatService.restoreGenerationInput,
-  commitWorkflowInput: generationWorkflowService.commitInput,
-  generationRuntimeJobs,
-  countActiveProviderJobs,
-  capacity: REVENANT_CAPACITY,
-  randomUUID: () => nodeCrypto.randomUUID(),
-})
+  installRevenantGenerationRoutes(app, {
+    authenticated,
+    writable,
+    isSyncClientConnected,
+    sanitizeGenerationTargetUrl,
+    normalizeForwardHeaders,
+    createGenerationRuntimeJob,
+    runGenerationProviderJob,
+    scheduleGenerationDispatch,
+    scheduleHypaWorkflowExecution,
+    scheduleRevenantPostprocess,
+    scheduleImageGenerationWorkflow,
+    notifyRevenantWorkflowUpdated: broadcastRevenantWorkflowUpdated,
+    terminateGenerationWorkflow: generationWorkflowService.terminateWorkflow,
+    pendingTermination: generationWorkflowService.pendingTermination,
+    restoreGenerationInput: canonicalChatService.restoreGenerationInput,
+    commitWorkflowInput: generationWorkflowService.commitInput,
+    generationRuntimeJobs,
+    countActiveProviderJobs,
+    capacity: REVENANT_CAPACITY,
+    randomUUID: () => nodeCrypto.randomUUID(),
+  })
 
-installWebRoutes(app, {
-  isPrivacyGuardActive,
-  getDevServer: () => viteDevServer,
-})
+  installWebRoutes(app, {
+    isPrivacyGuardActive,
+    getDevServer: () => viteDevServer,
+  })
 
-installProxyRoutes(app, {
-  checkAuth,
-  outboundPolicy,
-})
+  installProxyRoutes(app, {
+    checkAuth,
+    outboundPolicy,
+  })
 
-installFileFormatRoutes(app, { authenticated })
+  installFileFormatRoutes(app, { authenticated })
 
-installAssetRoutes(app, {
-  assetStore: createAssetStore({
-    sqliteDb,
-    kvGet,
-    kvSet,
-    kvDel,
-    kvDelPrefix,
-    kvPage,
-    kvList,
-    kvListWithSizes,
-    kvSearchJson,
-    kvCount,
-    kvBytes,
-    inlayService,
+  const storageRoutes = {
+    authenticated,
+    writable,
+    requireSyncClientId,
+    sessionAuthMiddleware,
+    isPrivacyGuardActive,
     queueStorageOperation,
     appDataStore,
-    ensureCanonicalStorage,
-    isPrivacyGuardActive,
-  }),
-  inlayService,
-  sessionAuthMiddleware,
-  authenticated,
-  writable,
-  requireSyncClientId,
-})
-
-installPluginStorageRoutes(app, {
-  appDataStore,
-  authenticated,
-  requireSyncClientId,
-  queueStorageOperation,
-  ensureCanonicalStorage,
-})
-
-installDatabaseSupportRoutes(app, {
-  appDataStore,
-  authenticated,
-  queueStorageOperation,
-  ensureCanonicalStorage,
-  requireSyncClientId,
-  sessionAuthMiddleware,
-})
-
-installEntityRoutes(app, {
-  appDataStore,
-  authenticated,
-  queueStorageOperation,
-  ensureCanonicalStorage,
-  isPrivacyGuardActive,
-  requireSyncClientId,
-  syncTrashRetention,
-  scheduleBackupAndRotate,
-  broadcastDatabaseInvalidated,
-  broadcastBookmarksInvalidated,
-})
-
-installLogsRoutes(app, { authenticated, requireSyncClientId })
-
-installBackupStateRoutes(app, {
-  snapshots,
-  backupSettings: createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocation, queueStorageOperation }),
-  authenticated,
-  writable,
-  broadcastDatabaseInvalidated,
-  broadcastBookmarksInvalidated,
-})
-
-installBackupRoutes(app, {
-  snapshots,
-  backupLocation,
-  downloadable,
-  normalizeLegacyDatabaseProjection,
-  bookmarkStore,
-  appDataStore,
-  savePath,
-  inlayDir,
-  prepareDatabaseExport,
-  normalizeInlayExt,
-  isSafeInlayId,
-  ensureInlayDir,
-  normalizeColdStorageStorageKey,
-  normalizeColdStorageBackupBuffer,
-  authenticated,
-  listInlayFiles,
-  getInlaySidecarPath,
-  isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
-  writable,
-  queueStorageOperation,
-  broadcastDatabaseInvalidated,
-  broadcastBookmarksInvalidated,
-  syncTrashRetention,
-})
-
-installBookmarksRoutes(app, {
-  isPrivacyGuardActive,
-  ensureCanonicalStorage,
-  appDataStore,
-  authenticated,
-  bookmarkStore,
-  writable,
-  loadCanonicalChat,
-  broadcastBookmarksInvalidated,
-})
-
-installAssistantRoutes(app, { authenticated, assistantAuth, sessions: createSessionStore({ savePath }) })
-
-installClipboardRoutes(app, {
-  authenticated,
-  clipboardStore,
-  isPrivacyGuardActive,
-  writable,
-  broadcastClipboardInvalidated,
-})
-
-installPushRoutes(app, { authenticated, webPush })
-
-installChatsRoutes(app, {
-  authenticated,
-  ensureCanonicalStorage,
-  isPrivacyGuardActive,
-  appDataStore,
-  kvPage,
-  writable,
-  canonicalChatService,
-  getSyncClientIdFromRequest,
-})
-
-installMaintenanceRoutes(app, {
-  authenticated,
-  ensureCanonicalStorage,
-  backupState,
-  DEFAULT_BACKUPS_DIR,
-  sumInlayFsBytes,
-  appDataStore,
-  BACKUP_FILENAME_REGEX,
-  writable,
-  queueStorageOperation,
-  databaseFiles,
-})
-
-installSystemRoutes(app)
-
-installTunnelRoutes(app, {
-  authenticated,
-  tunnelState,
-  stopTunnel,
-})
-
-driveRoutes = installDriveRoutes(app, {
-  savePath,
-  checkAuth,
-  checkDownloadAuth,
-  isPrivacyGuardActive,
-  encodeThumbnail: inlayService.encodeThumbnail,
-  getTrashRetentionDays: async () => {
-    await ensureCanonicalStorage()
-    return readTrashRetentionDays()
-  },
-})
-
-if (isDevelopment) app.use((req, res, next) => viteDevServer.middlewares(req, res, next))
-
-app.use(expressErrorMiddleware)
-app.use((err, req, res, next) => {
-  if (res.headersSent) return next(err)
-  err = normalizeApiError(err)
-  const unsupportedRemote = err?.code === API_ERROR_CODES.UNSUPPORTED_REMOTE_SAVE
-  const requestedStatus = err?.statusCode ?? err?.httpStatus
-  const status =
-    Number.isInteger(requestedStatus) && requestedStatus >= 400 && requestedStatus <= 599
-      ? requestedStatus
-      : unsupportedRemote
-        ? 400
-        : 500
-  res.status(status).json({
-    error: err?.message || 'internal server error',
-    ...(err?.code ? { code: err.code } : {}),
-    ...(err?.details ? { details: err.details } : {}),
+    broadcastDatabaseInvalidated,
+    broadcastBookmarksInvalidated,
+  }
+  installAssetRoutes(app, {
+    ...storageRoutes,
+    inlayService,
+    assetStore: createAssetStore({ ...storageOptions, inlayService, appDataStore, isPrivacyGuardActive }),
   })
-})
+  installPluginStorageRoutes(app, storageRoutes)
+  installDatabaseSupportRoutes(app, storageRoutes)
+  installEntityRoutes(app, {
+    ...storageRoutes,
+    syncTrashRetention: storage.syncTrashRetention,
+    scheduleBackupAndRotate: snapshots.scheduleBackupAndRotate,
+  })
+  installLogsRoutes(app, { authenticated, requireSyncClientId })
+  installBackupStateRoutes(app, {
+    ...storageRoutes,
+    snapshots,
+    backupSettings: createBackupSettings({ ...storageOptions, snapshots }),
+  })
+  installBackupRoutes(app, { ...storageRoutes, storage, backupLocation, downloadable, savePath, inlayService })
+  installBookmarksRoutes(app, storageRoutes)
+  installAssistantRoutes(app, { authenticated, assistantAuth, sessions: createSessionStore({ savePath }) })
+  installClipboardRoutes(app, {
+    authenticated,
+    clipboardStore: createClipboardStore(sqliteDb),
+    isPrivacyGuardActive,
+    writable,
+    broadcastClipboardInvalidated,
+  })
+  installPushRoutes(app, { authenticated, webPush })
+  installChatsRoutes(app, {
+    ...storageRoutes,
+    kvPage: database.kvPage,
+    canonicalChatService,
+    getSyncClientIdFromRequest,
+  })
+  installMaintenanceRoutes(app, {
+    ...storageRoutes,
+    backupLocation,
+    sumInlayFsBytes: inlayService.sumInlayFsBytes,
+    databaseFiles,
+  })
+  installSystemRoutes(app)
+  installTunnelRoutes(app, { authenticated, tunnelState, stopTunnel })
+  driveRoutes = installDriveRoutes(app, {
+    savePath,
+    checkAuth,
+    checkDownloadAuth,
+    isPrivacyGuardActive,
+    encodeThumbnail: inlayService.encodeThumbnail,
+    getTrashRetentionDays: storage.readTrashRetentionDays,
+  })
+
+  if (isDevelopment) app.use((req, res, next) => viteDevServer.middlewares(req, res, next))
+
+  app.use(expressErrorMiddleware)
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err)
+    err = normalizeApiError(err)
+    const unsupportedRemote = err?.code === API_ERROR_CODES.UNSUPPORTED_REMOTE_SAVE
+    const requestedStatus = err?.statusCode ?? err?.httpStatus
+    const status =
+      Number.isInteger(requestedStatus) && requestedStatus >= 400 && requestedStatus <= 599
+        ? requestedStatus
+        : unsupportedRemote
+          ? 400
+          : 500
+    res.status(status).json({
+      error: err?.message || 'internal server error',
+      ...(err?.code ? { code: err.code } : {}),
+      ...(err?.details ? { details: err.details } : {}),
+    })
+  })
+}
 
 async function getHttpsOptions() {
   const sslPath = await migrateCertificates(process.cwd())
@@ -775,7 +604,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     console.log(`[Server] Received ${sig}, flushing pending data...`)
     await viteDevServer?.close()
     stopTunnel()
-    await driveRoutes.stopTrashCleanup()
+    await driveRoutes?.stopTrashCleanup()
     const generationRuns = providerJobs.abortAll()
     imageGenerationJobService.abortAll()
     const imageGenerationRuns = [...imageGenerationJobService.jobs.values()].map(job => job.runPromise).filter(Boolean)
@@ -790,13 +619,15 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   const storageStartedAt = Date.now()
   console.log('[Startup] Checking storage migrations...')
   try {
-    await ensureCanonicalStorage()
+    await storage.initialize()
   } catch (error) {
     logger.error('[AppData] Failed to initialize canonical relational storage:', error)
     process.exitCode = 1
     return
   }
   console.log(`[Startup] Storage ready (${((Date.now() - storageStartedAt) / 1000).toFixed(1)}s).`)
+  // Installing drive routes starts trash cleanup, which needs the migrated retention settings.
+  installRoutes()
   try {
     await providerJobs.rebuildMissingGenerationProjections()
   } catch (error) {
@@ -822,7 +653,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
       } catch (error) {
         logger.error('[GenerationJob] Retention cleanup failed:', error)
       }
-      queueStorageOperation(() => gcChunks()).catch(error =>
+      queueStorageOperation(database.gcChunks).catch(error =>
         logger.error('[Storage] Chunk garbage collection failed:', error),
       )
     },
