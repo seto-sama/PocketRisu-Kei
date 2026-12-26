@@ -79,11 +79,9 @@ import { language } from 'src/lang'
 import { updateGuisize } from './gui/guisize'
 import { deepTouch } from './gui/deepTouch.svelte'
 import {
-  createFetchLogEntry,
   clearServerFetchLogs as clearServerFetchLogsRequest,
   setServerFetchLogLimit as setServerFetchLogLimitRequest,
   deleteServerFetchLog as deleteServerFetchLogRequest,
-  formatFetchLogValue,
   getServerFetchLogById as getServerFetchLogByIdRequest,
   getServerFetchLogs as getServerFetchLogsRequest,
   type FetchLog,
@@ -92,7 +90,7 @@ import {
   type RequestLogClearScope,
 } from './requestLogStore'
 import { configureRevenantGenerationClient } from './process/revenant/transport'
-import { configureNativeFetchLogging, fetchNative, type FetchNativeArgs } from './network/nativeFetch'
+import { sessionRequestIds, fetchNative, type FetchNativeArgs } from './network/nativeFetch'
 
 export { fetchNative, type FetchNativeArgs }
 
@@ -103,33 +101,6 @@ configureRevenantGenerationClient({
 })
 
 export type { FetchLog, FetchLogPage, FetchLogSummary, RequestLogStorage } from './requestLogStore'
-let fetchLog: FetchLog[] = $state([])
-
-function pushFetchLog(
-  log: Omit<FetchLog, 'id' | 'timestamp' | 'clientId' | 'platform'> & {
-    id?: string
-    timestamp?: number
-    clientId?: string
-    platform?: string
-  },
-) {
-  const entry = createFetchLogEntry(log)
-  fetchLog.unshift(entry)
-  return entry
-}
-
-configureNativeFetchLogging({
-  create: entry => pushFetchLog(entry as Parameters<typeof pushFetchLog>[0]).id,
-  update: (id, response, status, success) => {
-    const entry = fetchLog.find(log => log.id === id)
-    if (!entry) return
-    entry.response = formatFetchLogValue(response)
-    entry.responseType = 'stream'
-    if (status !== undefined) entry.status = status
-    if (success !== undefined) entry.success = success
-  },
-})
-
 export { downloadFile } from './download'
 
 export async function getFileSrc(loc: string) {
@@ -777,9 +748,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
 export async function getFetchData(id: string): Promise<FetchLog | null> {
   if (!id) return null
-  for (const log of fetchLog) {
-    if (log.chatId === id) return log
-  }
   try {
     const [latest] = (await getServerFetchLogs({ chatId: id, limit: 1 })).content
     return latest ? await getServerFetchLogById(latest.id) : null
@@ -845,26 +813,24 @@ export function checkCharOrder() {
   }
 }
 
-export function getFetchLogs() {
-  return fetchLog
+export async function getFetchLogs() {
+  const logs: FetchLog[] = []
+  for (const id of Array.from(sessionRequestIds).reverse()) {
+    try {
+      logs.push(await getServerFetchLogById(id))
+    } catch {
+      // The server can evict old requests independently.
+    }
+  }
+  return logs
 }
 
 export function clearFetchLogs(scope: RequestLogClearScope) {
-  if (scope === 'all') {
-    fetchLog = []
-    return
-  }
-  fetchLog = fetchLog.map(log => ({
-    ...log,
-    body: '',
-    header: '',
-    response: '',
-    payloadAvailable: false,
-  }))
+  if (scope === 'all') sessionRequestIds.clear()
 }
 
 export function deleteFetchLog(id: string) {
-  fetchLog = fetchLog.filter(log => log.id !== id)
+  sessionRequestIds.delete(id)
 }
 
 export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Promise<FetchLogPage> {

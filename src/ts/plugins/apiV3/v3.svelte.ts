@@ -1107,9 +1107,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     },
     onUnload,
     getFetchLogs: async () => {
-      const unsafeFetchLog = getFetchLogs()
       if (!(await getPermission('fetchLogs'))) return null
-      return unsafeFetchLog.map(log => ({
+      return (await getFetchLogs()).map(log => ({
         url: redactFetchLogUrl(log.url),
         body: log.body,
         status: log.status,

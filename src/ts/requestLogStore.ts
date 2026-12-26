@@ -1,6 +1,4 @@
 import { getSyncClientId } from './storage/nodeStorage'
-import { createEntityId } from './id'
-import { getLogClientId } from './log'
 
 export interface FetchLogSummary {
   id: string
@@ -40,35 +38,6 @@ export interface RequestLogStorage {
 }
 export type RequestLogClearScope = 'payload' | 'all'
 
-function getFetchLogPlatform(): string {
-  if (typeof navigator === 'undefined') return 'Unknown'
-  const ua = navigator.userAgent || ''
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
-  return mobile ? 'Mobile' : 'Desktop'
-}
-
-export function createFetchLogEntry(
-  log: Omit<FetchLog, 'id' | 'timestamp' | 'clientId' | 'platform'> & {
-    id?: string
-    timestamp?: number
-    clientId?: string
-    platform?: string
-  },
-): FetchLog {
-  return {
-    ...log,
-    id: log.id ?? createEntityId(),
-    timestamp: log.timestamp ?? Date.now(),
-    clientId: log.clientId ?? getLogClientId(),
-    platform: log.platform ?? getFetchLogPlatform(),
-  }
-}
-
-export function formatFetchLogValue(value: unknown): string {
-  if (typeof value === 'string') return value
-  const formatted = JSON.stringify(value, null, 2)
-  return formatted === undefined ? '' : formatted
-}
 type CreateAuth = () => Promise<string | undefined>
 export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string; chatId?: string }
 
