@@ -17,7 +17,7 @@
   } from '@lucide/svelte'
   import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo'
   import { changeChatTo, foldChatToMessage } from 'src/ts/globalApi.svelte'
-  import { DEFAULT_TEXT_SCREEN_COLOR } from 'src/ts/gui/textOutline'
+  import { getTextScreenBackground } from 'src/ts/gui/textOutline'
   import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
   import { parseChatDisplayMessage, previewOutputScripts } from 'src/ts/process/scripts'
   import { runTrigger } from 'src/ts/process/triggers'
@@ -97,7 +97,7 @@
   const stickyChatToolbarVariant = $derived(getStickyChatToolbarVariant(DBState.db.theme))
   const generationInfoAlignsLeft = $derived(DBState.db.theme === '')
   const floatingToolbarBackground = $derived(
-    DBState.db.theme === 'waifu' ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80` : undefined,
+    DBState.db.theme === 'waifu' ? getTextScreenBackground(DBState.db.textScreenColor) : undefined,
   )
   let activeTranslationTasks = $state(0)
   let cancelTranslationRequest: (() => void) | null = $state(null)

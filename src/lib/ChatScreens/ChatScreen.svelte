@@ -8,7 +8,7 @@
   import BackgroundDom from './BackgroundDom.svelte'
   import SidebarArrow from '../UI/components/SidebarArrow.svelte'
   import ModuleChatMenu from '../Setting/Pages/Module/ModuleChatMenu.svelte'
-  import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR, getTextOutlineStyle } from 'src/ts/gui/textOutline'
+  import { DEFAULT_TEXT_BORDER_COLOR, getTextOutlineStyle, getTextScreenBackground } from 'src/ts/gui/textOutline'
   import { supportsCustomChatBackdrop } from 'src/ts/storage/database.svelte'
   provideChatBackground()
   let localPortalTarget: HTMLDivElement | null = $state(null)
@@ -17,7 +17,7 @@
     DBState.db.textBorder ? getTextOutlineStyle(DBState.db.textBorderColor ?? DEFAULT_TEXT_BORDER_COLOR) : '',
   )
   const externalStyles = $derived(
-    `background: ${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80;\n` + textOutlineStyle,
+    `background: ${getTextScreenBackground(DBState.db.textScreenColor)};\n` + textOutlineStyle,
   )
   const usesCustomChatBackdrop = $derived(supportsCustomChatBackdrop(DBState.db.theme))
   let bgImg = $state('')
