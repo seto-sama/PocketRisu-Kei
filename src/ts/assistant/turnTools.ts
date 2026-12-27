@@ -235,12 +235,12 @@ export async function createTurnTools({
 
 async function activeLore(tools: Runtime, ctx: Context, session: MaskSession | null) {
   const mask = (text: string) => (session ? maskCbs(session, text) : text)
-  const label = (text: string) => (session ? session.value(text) : text)
+  const label = (text: string) => (session ? session.name(text) : text)
   const actives = await tools.activeLorebook(ctx.card, loadedRoom(ctx.chat))
   return JSON.stringify(
     actives.map(lore => ({
       ...lore,
-      source: mask(lore.source),
+      source: label(lore.source),
       prompt: mask(lore.prompt),
       // Custom positions and inject targets name prompt parts or entries the user wrote.
       position: lore.position.startsWith('pt_') ? 'pt_' + label(lore.position.slice(3)) : lore.position,

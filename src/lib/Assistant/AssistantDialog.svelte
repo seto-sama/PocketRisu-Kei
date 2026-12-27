@@ -28,9 +28,13 @@
   import { resolveRequestDiagnosticContext } from 'src/ts/requestDiagnostics'
   import TranslationDialog from '../ChatScreens/TranslationDialog.svelte'
   import ModelPresetList from '../UI/ModelPresetList.svelte'
+  import { createIncrementalList } from '../UI/incrementalList.svelte'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
   import { DBState, overlayState, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
+  import { completionContent } from 'src/ts/gui/completionContent'
+  import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
+  import { mentionChoices, mentionLabel, mentionText, resolveMentions, type Mention } from 'src/ts/assistant/mentions'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
   import { selectFileByDom } from 'src/ts/util'
@@ -120,7 +124,7 @@
       drafts = { codex: emptyDraft(), api: emptyDraft() }
     }
   })
-  const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[] })
+  const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[], mentions: [] as Mention[] })
   let drafts = $state({ codex: emptyDraft(), api: emptyDraft() })
   const draft = $derived(drafts[assistantState.provider])
   const attachments = $derived(draft.attachments)
@@ -271,17 +275,88 @@
     if (await alertConfirm(language.assistant.confirmDeleteSession)) await deleteSession(past)
   }
 
-  async function send() {
-    if (!canSend || exceedsQuestionLimit(draft)) return
-    const { question, attachments: files } = draft
+  const listId = $props.id()
+  let caret = $state(0)
+  let selected = $state(-1)
+  const query = $derived(
+    codex && caret ? draft.question.slice(0, caret).match(/(?:^|[^\p{L}\p{N}_@\\])@([^@\n]*)$/u)?.[1] : undefined,
+  )
+  const choices = $derived(mentionChoices())
+  const mentionList = createIncrementalList({ pageSize: 50, getRoot: node => node.parentElement })
+  const needle = $derived(query?.toLowerCase())
+  const matches = $derived(
+    needle === undefined ? [] : choices.filter(item => item.label.toLowerCase().includes(needle)),
+  )
+  const visibleMatches = $derived(mentionList.slice(matches))
+
+  function suggest() {
+    mentionList.reset()
+    caret = input.selectionStart === input.selectionEnd ? input.selectionEnd : 0
+    selected = -1
+  }
+
+  function dismiss() {
+    const open = matches.length > 0
+    caret = 0
+    return open
+  }
+
+  $effect(() => {
+    if (input) return registerTextEntryEscapeHandler(input, dismiss)
+  })
+
+  function pick(item: Mention) {
+    if (assistantState.error === language.assistant.staleMention) assistantState.error = ''
+    const text = mentionText(item)
+    draft.mentions = [...draft.mentions.filter(old => mentionText(old) !== text), item]
+    input.setRangeText(text + ' ', caret - query.length - 1, caret, 'end')
+    draft.question = input.value
+    dismiss()
+    input.focus()
+  }
+
+  function send() {
+    if (!canSend) return
+    const { question, attachments: files, mentions } = draft
+    const message =
+      codex && question.includes('@')
+        ? resolveMentions(question, choices, mentions)
+        : { shown: question, sent: question }
+    if (!message) {
+      assistantState.error = language.assistant.staleMention
+      return
+    }
+    if (exceedsQuestionLimit({ ...draft, question: message.sent })) return
+    dismiss()
     drafts[assistantState.provider] = emptyDraft()
-    await sendTurn(question, modelId, files)
+    void sendTurn(message, modelId, files)
   }
 
   function onkeydown(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (matches.length) {
+      const { key } = event
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault()
+        const count = visibleMatches.length
+        selected = key === 'ArrowDown' ? (selected + 1) % count : (selected <= 0 ? count : selected) - 1
+        document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      const enter = key === 'Enter' && !event.ctrlKey && !event.metaKey
+      // Enter on a complete name keeps all matches unless the user picked one.
+      const exact =
+        enter && !matches[selected] && matches.some(item => mentionLabel(item, query).toLowerCase() === needle)
+      if (!event.shiftKey && (key === 'Tab' || (enter && !exact))) {
+        event.preventDefault()
+        pick(matches[selected] ?? matches[0])
+        return
+      }
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) dismiss()
+    }
     if (!isSendKey(event)) return
     event.preventDefault()
-    void send()
+    send()
   }
 </script>
 
@@ -585,8 +660,35 @@
           </div>
         {/if}
         <div
-          class="flex items-end gap-1 rounded-md border border-darkborderc bg-darkbutton/40 py-1 pr-1 pl-1 focus-within:border-primary"
+          class="relative flex items-end gap-1 rounded-md border border-darkborderc bg-darkbutton/40 py-1 pr-1 pl-1 focus-within:border-primary"
         >
+          {#if matches.length}
+            <div
+              class="risu-completion-list absolute bottom-full left-0 mb-1 max-h-[30dvh]"
+              style:--risu-completion-width="100%"
+            >
+              <div id={listId} role="listbox" aria-label={language.assistant.mentions} class="risu-completion-scroll">
+                {#each visibleMatches as item, i (item.prefix)}
+                  <button
+                    id={`${listId}-${i}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selected === i}
+                    aria-label={item.label + ' · ' + item.detail}
+                    tabindex={-1}
+                    class="risu-completion-option"
+                    onpointerdown={event => event.preventDefault()}
+                    onclick={() => pick(item)}
+                  >
+                    <span {@attach completionContent(item)}></span>
+                  </button>
+                {/each}
+                {#if visibleMatches.length < matches.length}
+                  <div {@attach mentionList.observeSentinel(matches.length)} class="h-px" aria-hidden="true"></div>
+                {/if}
+              </div>
+            </div>
+          {/if}
           <div class="flex h-8 shrink-0 items-center">
             <IconButton
               icon={PaperclipIcon}
@@ -599,6 +701,12 @@
           <textarea
             bind:this={input}
             bind:value={draft.question}
+            oninput={suggest}
+            onpointerdown={dismiss}
+            onblur={dismiss}
+            aria-autocomplete={codex ? 'list' : undefined}
+            aria-controls={matches.length ? listId : undefined}
+            aria-activedescendant={matches[selected] ? `${listId}-${selected}` : undefined}
             {onkeydown}
             {onpaste}
             rows="1"
@@ -606,7 +714,9 @@
             class:overflow-y-auto={inputOverflow}
             class:overflow-y-hidden={!inputOverflow}
             style:height={inputHeight}
-            placeholder={language.assistant.questionPlaceholder}></textarea>
+            placeholder={codex && characterId
+              ? language.assistant.mentionPlaceholder
+              : language.assistant.questionPlaceholder}></textarea>
           <!-- Same height as one text line, so the button stays level with the last line. -->
           <div class="flex h-8 shrink-0 items-center">
             {#if assistantState.streaming}

@@ -18,6 +18,7 @@ import { getFirstInlayId } from '../util/inlayTokens'
 import { postJson, streamCodex, type Inspection, type Message } from './codexStream'
 import { LUA_CALLBACKS, luaApis } from './luaApis'
 import type { messageAction } from './messageActions'
+import { checkMentionHistory, mentionChoices, type Mention, type MentionTargets } from './mentions'
 import { isLoaded } from './room'
 import {
   deleteStoredSession,
@@ -49,6 +50,7 @@ export type Turn = {
   summary?: boolean
   sent: string
   shown: string
+  mentionTargets?: MentionTargets
   error?: string
   unknown?: string[]
   reads?: string[]
@@ -91,8 +93,14 @@ Check read_docs before writing CBS, Lua, lorebook decorators or regex flags. Tes
 Prefer to end with your findings and proposals. Avoid unsolicited lists of next steps and routine offers like “If you like, I can also…”, “원하시면”, “필요하시면” or “해 드릴까요?”.`
 
 const MASKING = `The app masks tool results to protect the user’s writing. Prose, string literals, comments and variable names appear as placeholders such as ⟦T1⟧ (multi-word text) or ⟦V2⟧ (a single word or name). Chat history text is unavailable.
-The user’s own messages and attachments stay visible, as do character names and nicknames, persona names, preset names and image tag bundle names.
+The user’s own messages and attachments stay visible, as do character names and nicknames, persona names, all preset names and image tag bundle names.
+Each @[prefix] identifies an exact item. Call read_structure with the first part as section. Examples include @[presets.model.0], @[persona.1], @[cbs.card.2] (regex) and @[chat.var.3]. Match masked variable and asset names to CBS or Lua references. Chat variable values are masked as a whole.
+@[lorebook.card.2] identifies an entry. A .key.N or .secondkey.N suffix selects a zero-based keyword in the comma-separated field, including empty slots. Edit the field, preserving the other keys.
+For @[toggles.2], match toggleKey to CBS references or toggle_ followed by that key in getglobalvar and Lua. Propose editing .live to switch it. Toggle presets are read-only. Lua getState and setState use chat variables prefixed with __.
+If a follow-up refers to [expired mention], ask the user to mention the item again before acting. Never reuse its previous index.
+An @[...] with alternatives separated by | means several items share a name. Say how many match and ask which one before proposing changes. Show the category and one-based list number (persona.0 is #1).
 The same placeholder always stands for the same text, and the app restores it in your replies and proposals.
+- HTML, CSS, regex patterns and replacements preserve common syntax. Identical placeholders link class names to selectors and capture names to replacements. They stand for hidden text of unknown length, so test with sample text.
 - Work from structure, control flow, variable use and syntax. There is no need to guess or ask what a placeholder says.
 - Copy placeholders exactly as written. You may move, duplicate or remove them, but the app cannot restore ones you make up.
 - Give code as complete blocks, and write any new text as neutral placeholder-style examples.
@@ -230,10 +238,13 @@ export const logout = () =>
     assistantState.usage = []
   })
 
-export async function sendTurn(question: string, codexModel: string, attachments: PendingAttachment[] = []) {
+type Question = Pick<Turn, 'shown' | 'sent' | 'mentionTargets'>
+
+export async function sendTurn(input: string | Question, codexModel: string, attachments: PendingAttachment[] = []) {
+  const question = typeof input === 'string' ? { shown: input, sent: input } : input
   const model = assistantState.provider === 'codex' ? codexModel : assistantState.preset
   const { session } = assistantState
-  if (assistantState.loading || assistantState.streaming || !model || !question.trim()) return
+  if (assistantState.loading || assistantState.streaming || !model || !question.sent.trim()) return
   assistantState.error = ''
   const turnSession = typeof model === 'string' ? maskerOf(session) : null
   const reply = pushTurn(session, question, attachments)
@@ -260,7 +271,7 @@ export async function sendTurn(question: string, codexModel: string, attachments
           chat,
           reply,
           session: turnSession,
-          question,
+          question: question.sent,
           signal: abort.signal,
           historyAllowed: () => assistantState.provider === 'api',
         })
@@ -294,14 +305,15 @@ export async function sendTurn(question: string, codexModel: string, attachments
 }
 
 // Adds the question and an empty reply, returned as the reactive entry the window shows.
-function pushTurn(session: Session, question: string, attachments: PendingAttachment[]) {
-  session.title ||= question.trim().slice(0, MAX_TITLE)
+function pushTurn(session: Session, { shown, sent, mentionTargets }: Question, attachments: PendingAttachment[]) {
+  session.title ||= shown.trim().slice(0, MAX_TITLE)
   const files = attachments.filter(file => file.text !== undefined)
   session.turns.push(
     {
       role: 'user',
-      sent: [question, ...files.map(file => `<file name="${file.name}">\n${file.text}\n</file>`)].join('\n\n'),
-      shown: question,
+      sent: [sent, ...files.map(file => `<file name="${file.name}">\n${file.text}\n</file>`)].join('\n\n'),
+      shown,
+      mentionTargets,
       attachments: attachments.length ? attachments.map(({ name, thumb }) => ({ name, thumb })) : undefined,
     },
     { role: 'assistant', sent: '', shown: '', reads: [], proposals: [], images: [], actions: [] },
@@ -611,16 +623,24 @@ function decisions(turn: Turn) {
 }
 
 function toMessages(turns: Turn[]) {
+  let current: Map<string, Mention>
   return turns
     .filter(turn => !turn.summary)
-    .map(turn => ({ role: turn.role, content: [turn.sent, ...decisions(turn)].filter(Boolean).join('\n') }))
+    .map(turn => {
+      let text = turn.sent
+      if (turn.mentionTargets) {
+        current ??= new Map(mentionChoices().map(item => [item.prefix, item]))
+        text = checkMentionHistory(text, turn.mentionTargets, current)
+      }
+      return { role: turn.role, content: [text, ...decisions(turn)].filter(Boolean).join('\n') }
+    })
     .filter(turn => turn.content)
 }
 
 // Long conversations fold their older part into a summary turn before it falls out of what is sent.
 const COMPACT_AT = 60
 const KEEP_TURNS = 20
-const SUMMARY_INSTRUCTIONS = `Summarize the conversation below between a user and an assistant that inspects and edits a RisuAI character card, so the assistant can continue from the summary alone. Keep what was asked and decided, changes proposed with their field keys and whether they were applied, rejected or undone, open questions and constraints the user gave. Keep placeholders such as ⟦T1⟧ exactly as written. Under 300 words, in the user's language.`
+const SUMMARY_INSTRUCTIONS = `Summarize the conversation below between a user and an assistant that inspects and edits a RisuAI character card, so the assistant can continue from the summary alone. Keep what was asked and decided, changes proposed with their field keys and whether they were applied, rejected or undone, open questions and constraints the user gave. Preserve [expired mention] and do not carry forward its old field key. Keep placeholders such as ⟦T1⟧ exactly as written. Under 300 words, in the user's language.`
 
 async function compact(
   turns: Turn[],
@@ -629,7 +649,7 @@ async function compact(
   signal: AbortSignal,
 ) {
   const from = turns.findLastIndex(turn => turn.summary) + 1
-  if (toMessages(turns.slice(from)).length <= COMPACT_AT) return
+  if (turns.length - from <= COMPACT_AT || toMessages(turns.slice(from)).length <= COMPACT_AT) return
   // The kept part starts on a question, so the request never opens with an answer.
   let cut = turns.length - KEEP_TURNS
   while (cut > from && turns[cut].role !== 'user') cut--

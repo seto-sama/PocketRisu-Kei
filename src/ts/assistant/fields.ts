@@ -7,6 +7,8 @@ import { getInlayIds } from '../util/inlayTokens'
 import { parseToggleSyntax } from '../util/toggleSyntax'
 import { listBindings } from './bindings'
 import { contents, regexTypes } from './creation'
+import { maskCss, maskFlags, maskHtml, maskPattern } from './displayMask'
+import { maskDefaultVariables, maskLoreKeys, maskLua } from './structureMask'
 import type { Item } from './itemProposals'
 import { loadedRoom } from './room'
 import { placeText } from './textPlace'
@@ -34,6 +36,37 @@ export function regexGroups({ db, card }: Context, modules: Database['modules'])
   return { preset: db.presetRegex, card: card.customscript, module: modules.flatMap(m => m.regex ?? []) }
 }
 
+export function presetGroups(db: Database) {
+  return {
+    prompt: db.botPresets,
+    model: db.modelPresets,
+    memory: db.hypaV3Presets,
+    translation: db.translatorPresets,
+    image: db.imageGenerationPresets,
+    reference: db.imageReferencePresets,
+    style: listImageStylePresets(db),
+    tts: db.ttsPresets,
+    theme: db.themePresets,
+    toggle: db.togglePresets,
+  }
+}
+
+export function chatVariables(chat: Chat) {
+  return Object.keys(chat.scriptstate ?? {}).map((key, i) => ({
+    prefix: 'chat.var.' + i,
+    name: key.replace(/^\$/, ''),
+    key,
+  }))
+}
+
+export function assistantToggles(template: string) {
+  return parseToggleSyntax(template).flatMap((toggle, index) =>
+    toggle.type === undefined || toggle.type === 'text' || toggle.type === 'textarea' || toggle.type === 'select'
+      ? [{ ...toggle, prefix: 'toggles.' + index }]
+      : [],
+  )
+}
+
 // Only fields registered here can become edit targets. Never traverse a model-provided path.
 export function fields(ctx: Context, section: string, offset: number, items?: Map<string, Item>) {
   const { db, card, chat, history, settings, bookmarks } = ctx
@@ -41,7 +74,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
   const info: Record<string, unknown>[] = []
   function readOnlyName(prefix: string, owner: { name?: string }) {
     if (typeof owner?.name === 'string') {
-      entries.set(prefix + '.name', { owner, prop: 'name', value: owner.name, visibleName: true })
+      entries.set(prefix + '.name', { owner, prop: 'name', value: owner.name, mask: 'visible' })
     }
   }
   function add<T extends object>(
@@ -50,7 +83,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
     key: keyof T,
     options: Pick<
       Field,
-      'lua' | 'visibleName' | 'range' | 'decimal' | 'message' | 'local' | 'assetPath' | 'choices' | 'place' | 'preset'
+      'mask' | 'range' | 'decimal' | 'message' | 'local' | 'assetPath' | 'choices' | 'place' | 'preset'
     > & {
       // Replaces the identity of a field that is stored away from the item it belongs to.
       owner?: object
@@ -75,40 +108,26 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
   }
   let nextMessage: number | null = null
   switch (section) {
-    case 'presets': {
-      const groups = {
-        prompt: db.botPresets,
-        model: db.modelPresets,
-        memory: db.hypaV3Presets,
-        translation: db.translatorPresets,
-        image: db.imageGenerationPresets,
-        reference: db.imageReferencePresets,
-        style: listImageStylePresets(db),
-        tts: db.ttsPresets,
-        theme: db.themePresets,
-        toggle: db.togglePresets,
-      }
-      for (const [kind, list] of Object.entries(groups)) {
+    case 'presets':
+      for (const [kind, list] of Object.entries(presetGroups(db))) {
         list?.forEach((preset, i) => readOnlyName('presets.' + kind + '.' + i, preset))
       }
       break
-    }
     case 'bindings':
       listBindings(ctx, entries, info)
       break
     case 'toggles': {
       loadedRoom(chat)
       const saved = db.disableToggleBinding ? undefined : chat.savedToggleValues
-      parseToggleSyntax(ctx.toggleTemplate()).forEach((toggle, index) => {
-        if (toggle.type && !['text', 'textarea', 'select'].includes(toggle.type)) return
-        const prefix = 'toggles.' + index
+      for (const toggle of assistantToggles(ctx.toggleTemplate())) {
+        const { prefix } = toggle
         const key = 'toggle_' + toggle.key
         const options = toggle.type === 'select' ? toggle.options : undefined
         const choices = options ? options.map((_, i) => String(i)) : toggle.type ? undefined : ['0', '1']
-        info.push({ prefix, name: toggle.value, type: toggle.type ?? 'switch', options })
+        info.push({ prefix, name: toggle.value, toggleKey: toggle.key, type: toggle.type ?? 'switch', options })
         add(prefix, db.globalChatVariables, key, { choices, fallback: choices ? '0' : '' }, 'live')
         if (saved && key in saved) add(prefix, saved, key, { choices, local: true }, 'saved')
-      })
+      }
       break
     }
     case 'rooms':
@@ -203,13 +222,11 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       add(section, chat, 'fmIndex', { local: true, fallback: -1, range: [-1, card.alternateGreetings.length - 1] })
       add(section, chat, 'firstMessageDisabled', { local: true, fallback: false })
       // Variable names are data, so they travel in info where Codex masking reaches them.
-      const variables = chat.scriptstate ?? {}
-      Object.keys(variables).forEach((name, i) => {
-        const prefix = 'chat.var.' + i
-        info.push({ prefix, name: name.replace(/^\$/, '') })
-        add(prefix, variables, name, { local: true, decimal: true }, 'value')
-        items?.set(prefix, { kind: 'variable', item: variables[name], name })
-      })
+      for (const { prefix, name, key } of chatVariables(chat)) {
+        info.push({ prefix, name, type: typeof chat.scriptstate[key] })
+        add(prefix, chat.scriptstate, key, { local: true, decimal: true, mask: 'opaque' }, 'value')
+        items?.set(prefix, { kind: 'variable', item: chat.scriptstate[key], name: key })
+      }
       break
     }
     case 'modules':
@@ -217,7 +234,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         const prefix = 'modules.' + i
         info.push({ prefix, binding: 'bindings.module.' + db.modules.indexOf(module) })
         for (const key of ['name', 'description', 'namespace', 'backgroundEmbedding', 'customModuleToggle'] as const) {
-          add(prefix, module, key, { text: true })
+          add(prefix, module, key, { text: true, mask: key === 'backgroundEmbedding' ? maskHtml : undefined })
         }
       })
       break
@@ -231,8 +248,8 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         if (selected) {
           // The database holds its live copy, but a room bound to it reads the stored one, so both are written.
           const live = (key: 'username' | 'personaPrompt' | 'userNote', prop: keyof RisuPersona, name: string) => {
-            const visibleName = prop === 'name'
-            add(prefix, db, key, { text: true, visibleName, owner: persona, prop }, name)
+            const mask = prop === 'name' ? 'visible' : undefined
+            add(prefix, db, key, { text: true, mask, owner: persona, prop }, name)
             const field = entries.get(prefix + '.' + name)
             const { set } = field
             field.set = value => {
@@ -244,7 +261,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
           live('personaPrompt', 'personaPrompt', 'prompt')
           live('userNote', 'note', 'note')
         } else {
-          add(prefix, persona, 'name', { visibleName: true })
+          add(prefix, persona, 'name', { mask: 'visible' })
           add(prefix, persona, 'personaPrompt', {}, 'prompt')
           add(prefix, persona, 'note', { text: true })
         }
@@ -264,7 +281,11 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       for (const setting of settings?.() ?? []) {
         const key = 'settings.' + setting.id
         info.push({ prefix: key, ...setting.info })
-        entries.set(key, { ...setting, prop: setting.id, visibleName: setting.id === 'promptPreset.name' })
+        entries.set(key, {
+          ...setting,
+          prop: setting.id,
+          mask: setting.id === 'promptPreset.name' ? 'visible' : undefined,
+        })
       }
       break
     case 'profile':
@@ -274,8 +295,8 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         add('profile.lore', card.loreSettings, 'recursiveScanning')
         add('profile.lore', card.loreSettings, 'fullWordMatching', { fallback: false })
       }
-      add(section, card, 'name', { text: true, visibleName: true })
-      add(section, card, 'nickname', { text: true, visibleName: true })
+      add(section, card, 'name', { text: true, mask: 'visible' })
+      add(section, card, 'nickname', { text: true, mask: 'visible' })
       for (const key of [
         'desc',
         'personality',
@@ -289,15 +310,17 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         'additionalText',
         'creatorNotes',
         'exampleMessage',
-        'defaultVariables',
         'translatorNote',
         'customModuleToggle',
       ] as const) {
-        add(section, card, key, { text: true })
+        const mask =
+          key === 'backgroundCSS' ? maskCss : key === 'backgroundHTML' || key === 'firstMessage' ? maskHtml : undefined
+        add(section, card, key, { text: true, mask })
       }
+      add(section, card, 'defaultVariables', { text: true, mask: maskDefaultVariables })
       card.alternateGreetings?.forEach((text, i) => {
         const place = placeText(card.alternateGreetings, i)
-        add('profile.alternateGreetings', card.alternateGreetings, i, { place })
+        add('profile.alternateGreetings', card.alternateGreetings, i, { place, mask: maskHtml })
         items?.set('profile.alternateGreetings.' + i, {
           kind: 'greeting',
           item: text,
@@ -341,22 +364,14 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
             if (source !== 'module') {
               items?.set(prefix, { kind: source === 'card' ? 'lorebook' : 'local_lorebook', item: entry, index: i })
             }
-            for (const key of [
-              'comment',
-              'key',
-              'secondkey',
-              'content',
-              'alwaysActive',
-              'selective',
-              'useRegex',
-              'insertorder',
-              'activationPercent',
-            ] as const) {
-              add(prefix, entry, key, {
-                local: source === 'local',
-                range: key === 'activationPercent' ? [0, 100] : undefined,
-              })
+            const local = source === 'local'
+            add(prefix, entry, 'comment', { local, mask: 'opaque' })
+            add(prefix, entry, 'key', { local, mask: maskLoreKeys })
+            add(prefix, entry, 'secondkey', { local, mask: maskLoreKeys })
+            for (const key of ['content', 'alwaysActive', 'selective', 'useRegex', 'insertorder'] as const) {
+              add(prefix, entry, key, { local })
             }
+            add(prefix, entry, 'activationPercent', { local, range: [0, 100] })
           })
         }
         break
@@ -368,11 +383,11 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
             info.push({ prefix, type: regexTypes.includes(script.type) ? script.type : undefined })
             if (source === 'card') items?.set(prefix, { kind: 'regex', item: script, index: i })
             add(prefix, script, 'comment', { text: true })
-            add(prefix, script, 'flag', { text: true })
+            add(prefix, script, 'flag', { text: true, mask: maskFlags })
             add(prefix, script, 'ableFlag', { fallback: false })
             add(prefix, script, 'type', { choices: regexTypes })
-            add(prefix, script, 'in')
-            add(prefix, script, 'out')
+            add(prefix, script, 'in', { mask: maskPattern })
+            add(prefix, script, 'out', { mask: maskHtml })
           })
         }
       }
@@ -393,7 +408,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
           trigger.effect.forEach((effect, j) => {
             if (section === 'lua' && effect.type === 'triggerlua') {
               info.push({ prefix: prefix + '.' + j, type: trigger.type })
-              add(prefix + '.' + j, effect, 'code', { lua: true })
+              add(prefix + '.' + j, effect, 'code', { mask: maskLua })
             }
             if (section === 'cbs' && 'value' in effect && typeof effect.value === 'string') {
               add(prefix + '.' + j, effect, 'value')

@@ -12,6 +12,7 @@ import {
   resetConversation,
   type Turn,
 } from 'src/ts/assistant/assistantClient.svelte'
+import * as codex from 'src/ts/assistant/codexStream'
 import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
@@ -242,6 +243,148 @@ async function openWithDraft() {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return target
 }
+
+async function openMentions() {
+  const stream = vi.spyOn(codex, 'streamCodex').mockResolvedValue([])
+  const target = await openDialog()
+  assistantState.provider = 'codex'
+  await expect.poll(() => target.querySelector('textarea')).toBeTruthy()
+  const input = target.querySelector('textarea')!
+  const type = async (text: string) => {
+    input.value = text
+    input.setSelectionRange(text.length, text.length)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+  }
+  const press = (key: string, options: KeyboardEventInit = {}) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, ...options, bubbles: true, cancelable: true }))
+
+  const options = () => target.querySelectorAll<HTMLButtonElement>('[role="option"]')
+  const send = async () => {
+    button(language.assistant.send).click()
+    await expect.poll(() => assistantState.streaming).toBe(false)
+    return stream.mock.calls.at(-1)[0].input
+  }
+  return { target, input, type, press, options, send, stream }
+}
+
+it('finds scripts beyond the first page without offering assets as mentions', async () => {
+  const db = DBState.db
+  const card = db.characters[0]
+  db.togglePresets = Array.from({ length: 60 }, (_, i) => ({ name: 'Sky' + i, values: {} }))
+  card.name = 'Bloom'
+  card.image = 'assets/icon.png'
+  card.additionalAssets = [['Aurora', 'assets/light.png', 'png']]
+  card.customscript = [{ comment: ' Aurora ', in: 'dawn', out: 'day', type: 'editdisplay' }]
+  db.enabledModules = ['m']
+  db.modules = [{ id: 'm', regex: card.customscript, assets: [['Bloom', 'assets/b.png', 'png']] }] as typeof db.modules
+  const { options, type, send } = await openMentions()
+  await type('@')
+  expect(options().length).toBeLessThan(db.togglePresets.length)
+  await type('@Bloom')
+  expect(options()).toHaveLength(0)
+  await type('@Aurora')
+  expect(options()).toHaveLength(2)
+  await type('@Sample preset @Aurora에서')
+  expect(await send()).toEqual([{ role: 'user', content: '@[presets.model.0] @[cbs.card.0|cbs.module.0]에서' }])
+})
+
+it('mentions lore entries and individual activation keys across sources', async () => {
+  const db = DBState.db
+  const card = db.characters[0]
+  const entry = {
+    comment: 'Estuary',
+    key: 'Reed, Tide',
+    secondkey: 'Mist, Salt',
+    selective: true,
+    mode: 'normal' as const,
+    alwaysActive: false,
+    insertorder: 100,
+    content: 'private text',
+  }
+  card.globalLore = [{ ...entry, mode: 'folder', comment: 'Map', key: 'folder-id' }, entry]
+  card.chats[0].localLore = [{ ...entry, comment: 'Pier', key: 'Tide', selective: false }]
+  db.enabledModules = ['m']
+  db.modules = [
+    { id: 'm', lorebook: [{ ...entry, comment: 'Harbor', key: 'Tide', alwaysActive: true }] },
+  ] as typeof db.modules
+  const { options, type, input, send } = await openMentions()
+  await type('@Salt')
+  const keys = options()
+  expect(keys).toHaveLength(1)
+  expect(keys[0].textContent).toContain('Estuary')
+  keys[0].click()
+  await tick()
+  await type(input.value + '@Estuary @Tide @Harbor')
+  expect(await send()).toEqual([
+    {
+      role: 'user',
+      content:
+        '@[lorebook.card.1.secondkey.1] @[lorebook.card.1] @[lorebook.card.1.key.1|lorebook.local.0.key.0] @[lorebook.module.0]',
+    },
+  ])
+})
+
+it('expires a variable mention when the same key belongs to another room', async () => {
+  const card = DBState.db.characters[0]
+  card.chats[0].scriptstate = { $phase: 'local value' }
+  const { target, type, press, send } = await openMentions()
+  await type('@$pha')
+  expect(target.querySelector('[role="listbox"]').textContent).not.toContain('local value')
+  press('Tab')
+  await tick()
+  expect(await send()).toEqual([{ role: 'user', content: '@[chat.var.0] ' }])
+  card.chats[0] = { ...card.chats[0], id: 'other' }
+  await type('follow up')
+  expect((await send())[0]).toEqual({ role: 'user', content: '[expired mention] ' })
+})
+
+it('picks exact mentions and refuses incomplete or stale selections', async () => {
+  const db = DBState.db
+  db.customPromptTemplateToggle = 'group=Group=group\nfirst=Night light\nsecond=Night light'
+  db.togglePresets = [{ name: 'Soft light', values: {} }]
+  db.personas = Array.from({ length: 3 }, (_, i) => ({
+    name: 'Lilac',
+    id: 'p' + i,
+    note: 'Local note ' + i,
+    icon: '',
+    personaPrompt: '',
+  }))
+  db.selectedPersona = 0
+  db.username = 'Lilac'
+  const { target, input, type, press, options, send, stream } = await openMentions()
+  await type('Check @Night')
+  expect(options()).toHaveLength(2)
+  press('Enter', { isComposing: true })
+  press('Tab', { shiftKey: true })
+  expect(input.value).toBe('Check @Night')
+  press('ArrowDown')
+  press('ArrowDown')
+  press('Enter')
+  await tick()
+  expect(input.value).toContain('Night light')
+  await type(input.value + 'and @Lil')
+  expect(target.textContent).toContain('Local note 2')
+  options()[2].click()
+  await tick()
+  await type(input.value + 'with @soft light')
+  await send()
+  expect(assistantState.turns[0]).toMatchObject({
+    shown: expect.stringContaining('Night light'),
+    sent: 'Check @[toggles.2] and @[persona.2] with @[presets.toggle.0]',
+  })
+  await type('@Night')
+  button(language.assistant.send).click()
+  expect(stream).toHaveBeenCalledTimes(1)
+  expect(assistantState.error).toBe(language.assistant.staleMention)
+  options()[0].click()
+  await tick()
+  db.customPromptTemplateToggle = 'group=Group=group\nother=Night light'
+  button(language.assistant.send).click()
+  expect(stream).toHaveBeenCalledTimes(1)
+  expect(assistantState.error).toBe(language.assistant.staleMention)
+  expect(input.value).toContain('Night light')
+})
 
 it('attaches files from Server Drive on right-click', async () => {
   onTestFinished(installFilePickerContextMenu())

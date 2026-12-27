@@ -65,7 +65,8 @@ export function proposeEdit(env: ProposalEnv, target: string, value: string) {
   if (!field.set && !field.message) throw new ToolError('This field is read-only')
   const before = field.value
   const next = parse(env.session, field, shown, value)
-  if (next === before) return 'Unchanged'
+  // Do not confirm a guessed value to a masked caller.
+  if (next === before && !(env.session && field.mask === 'opaque')) return 'Unchanged'
   if (field.message) return proposeMessageEdit(env, field.message, target, String(before), String(next))
   if (field.assetPath !== undefined && !String(next).trim()) throw new ToolError('Asset name is empty')
   let { place } = field
@@ -93,6 +94,7 @@ export function proposeEdit(env: ProposalEnv, target: string, value: string) {
     const key = locateField(entries, field, target, place, from)
     const current = resolve(entries, key, ctx)
     if (!current || current.value !== from) return null
+    if (from === to) return current
     if (current.local) dirty(ctx.card.chaId, ctx.chat.id)
     current.set(to)
     if (place) place = placeText(field.owner as unknown[], Number(current.prop))
