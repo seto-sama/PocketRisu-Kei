@@ -222,7 +222,7 @@
 
     {#if DynamicGUI.current}
       <div
-        class="risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
+        class="risu-sidebar-overlay risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
         inert={assistantFullscreen}
         class:fixed={uiState.sideBarOpen}
         class:flex={uiState.sideBarOpen}

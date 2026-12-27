@@ -36,4 +36,9 @@
   }
 </script>
 
-<IconTabs value={devTool ? 'devtool' : String(uiState.charConfigSubMenu)} {tabs} onValueChange={selectTab} />
+<IconTabs
+  className="risu-charconfig-tabs"
+  value={devTool ? 'devtool' : String(uiState.charConfigSubMenu)}
+  {tabs}
+  onValueChange={selectTab}
+/>

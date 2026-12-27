@@ -56,7 +56,7 @@
   activationMode="manual"
   class={cn('flex w-full items-center gap-2 border-b border-darkborderc mb-4', className)}
 >
-  <Tabs.List class="setting-tabs flex min-w-0 flex-1 overflow-x-auto">
+  <Tabs.List class="setting-tabs risu-seg flex min-w-0 flex-1 overflow-x-auto">
     {#each tabs as tab (tab.value)}
       {#if tab.contextMenu}
         <MiniSettingsPopup onOpen={tab.onContextMenuOpen}>

@@ -58,7 +58,7 @@
 </script>
 
 {#if isTouchDevice.current}
-  <div class="relative rounded-md border border-darkborderc {className}" class:opacity-50={disabled}>
+  <div class="risu-field relative rounded-md border border-darkborderc {className}" class:opacity-50={disabled}>
     <div
       class="flex items-center justify-between rounded-md bg-transparent text-maintext pointer-events-none select-none {sizeClasses[
         size
@@ -72,7 +72,7 @@
       bind:value
       {onchange}
       {disabled}
-      class="absolute inset-0 size-full cursor-pointer opacity-0"
+      class="risu-select absolute inset-0 size-full cursor-pointer opacity-0"
     >
       {@render children?.()}
     </select>
@@ -92,7 +92,7 @@
     onValueChange={selectValue}
   >
     <Select.Trigger
-      class="flex items-center justify-between rounded-md border border-darkborderc bg-transparent text-maintext outline-none transition-colors risu-interactive-surface disabled:opacity-50 disabled:pointer-events-none {sizeClasses[
+      class="risu-field risu-select flex items-center justify-between rounded-md border border-darkborderc bg-transparent text-maintext outline-none transition-colors risu-interactive-surface disabled:opacity-50 disabled:pointer-events-none {sizeClasses[
         size
       ]} {className}"
       data-slot="select-trigger"

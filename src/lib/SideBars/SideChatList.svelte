@@ -328,7 +328,7 @@
                   data-sortable-no-scale
                   onclick={() => changeChatTo(chatIdx)}
                   onkeydown={event => activateChatRow(event, chatIdx)}
-                  class="risu-interactive-surface risu-chats flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
+                  class="risu-interactive-surface risu-chats risu-chat-row flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
                   data-selected={chatIdx === getChatPage(chara) && !uiState.chatDeselected}
                 >
                   <InlineEditableName
@@ -367,7 +367,7 @@
             data-sortable-no-scale
             onclick={() => changeChatTo(i)}
             onkeydown={event => activateChatRow(event, i)}
-            class="risu-interactive-surface flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
+            class="risu-interactive-surface risu-chat-row flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
             data-selected={i === getChatPage(chara) && !uiState.chatDeselected}
           >
             <InlineEditableName

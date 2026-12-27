@@ -73,7 +73,7 @@
       oninput={handleInput}
       onblur={() => oncommit(value)}
       class={cn(
-        'risu-field-border w-full min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
+        'risu-field risu-field-border w-full min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
         sizeClasses[size],
         className,
       )}

@@ -23,7 +23,7 @@
 </script>
 
 {#if options.disableable && (typeof localValue !== 'number' || localValue === DISABLED_NUMBER)}
-  <Switch checked={false} onCheckedChange={() => commitValue(enabledNumber(item))} />
+  <Switch className="risu-slider-toggle" checked={false} onCheckedChange={() => commitValue(enabledNumber(item))} />
 {:else}
   <div class="w-(--risu-control-width)">
     <!-- One step below the minimum turns a disableable slider off. -->

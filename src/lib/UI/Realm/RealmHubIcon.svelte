@@ -46,7 +46,7 @@
     {:else}
       <Button
         variant="secondary"
-        className="relative h-auto w-full flex-col items-start justify-start whitespace-normal p-4 text-left font-normal"
+        className="risu-card relative h-auto w-full flex-col items-start justify-start whitespace-normal p-4 text-left font-normal"
         onclick={onClick}
       >
         <div class="flex gap-2 w-full">

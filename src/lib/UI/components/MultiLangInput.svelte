@@ -39,7 +39,7 @@
     commit(valueObject)
   }}
   orientation="horizontal"
-  class="flex flex-wrap max-w-fit p-1 gap-2"
+  class="risu-filter-chips flex flex-wrap max-w-fit p-1 gap-2"
 >
   {#each Object.keys(valueObject) as lang (lang)}
     {#if lang !== 'xx'}
@@ -59,7 +59,7 @@
   {/each}
 </RadioGroup.Root>
 {#if addingLang}
-  <div class="m-1 p-1 g-2 flex max-w-fit rounded-md border-t-lightbg flex-wrap gap-1">
+  <div class="risu-filter-chips m-1 p-1 g-2 flex max-w-fit rounded-md border-t-lightbg flex-wrap gap-1">
     {#each languageCodes as lang (lang)}
       {#if toLangName(lang) !== lang}
         <Button

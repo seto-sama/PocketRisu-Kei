@@ -512,7 +512,7 @@
   {#if DBState.db.characters[selIdState.selId].type === 'character'}
     {const char = $derived(DBState.db.characters[selIdState.selId] as character)}
     <div class="mt-6 border-t border-darkborderc pt-4">
-      <h3 class="text-lg font-bold mb-3">{language.characterPackage}</h3>
+      <h3 class="risu-charconfig-title text-lg font-bold mb-3">{language.characterPackage}</h3>
       {#key selIdState.selId}
         <div class="flex items-center justify-between py-1">
           <Checkbox

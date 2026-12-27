@@ -57,6 +57,6 @@
     {@html hubAdditionalHTML}
     {@render cards(visibleCharas)}
   {:else}
-    <div class="text-subtext">Failed to load {language.hub}...</div>
+    <div class="risu-home-note text-subtext">Failed to load {language.hub}...</div>
   {/if}
 {/await}
