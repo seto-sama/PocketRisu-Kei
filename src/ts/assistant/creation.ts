@@ -11,7 +11,7 @@ import type { character, Chat, customscript, loreBook, RisuPersona } from '../st
 import { cloneStoredValue } from '../storage/cloneStoredValue'
 import type { ProposalEnv } from './proposals'
 import { isBusy, isLoaded, loadedRoom } from './room'
-import type { Context, Proposal } from './types'
+import type { Context, Proposal, ToolArgs } from './types'
 
 type Raw = Record<string, unknown>
 type Text = (value: unknown) => string
@@ -192,12 +192,11 @@ export function createProposal(
 export async function importRoom(
   context: () => Context,
   rooms: string[],
-  args: unknown,
+  { source, fields }: ToolArgs,
   dirty: (characterId: string, chatId: string) => void,
 ): Promise<Proposal> {
-  const { source, fields } = itemObject(args)
   const { card, chat } = context()
-  const id = typeof source === 'number' && Number.isInteger(source) && rooms[source]
+  const id = rooms[Number(source)]
   if (!id || !isLoaded(chat) || chat.id === id) throw new ToolError('Read rooms and choose another room')
   const allowed = importChatTool.parameters.properties.fields.items.enum
   if (!Array.isArray(fields) || !fields.length || fields.some(key => !allowed.includes(key))) {
@@ -212,9 +211,7 @@ export async function importRoom(
     )
   }
   const origin = card.chats.find(room => room.id === id)
-  if (isBusy(origin) || context().chat !== chat) {
-    throw new ToolError('Source unavailable')
-  }
+  if (isBusy(origin) || context().chat !== chat) throw new ToolError('Source unavailable')
   const keys = fields as (keyof Chat)[]
   const select = (room: Chat) => Object.fromEntries(keys.map(key => [key, room[key]]))
   const previous = JSON.stringify(select(chat))

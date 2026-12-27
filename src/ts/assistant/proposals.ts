@@ -3,18 +3,22 @@ import type { Message } from '../storage/database.svelte'
 import { contents } from './creation'
 import type { Item } from './itemProposals'
 import type { MaskSession } from './structureMask'
+import { loadedRoom } from './room'
 import { ToolError } from './toolError'
-import type { Context, Field, Proposal, Scalar } from './types'
+import type { Context, Field, Proposal } from './types'
 
-export const pending = 'Pending user review. Do not say this was applied.'
+export const pending = 'Pending user review'
 
-// What the model has read this turn. Proposals can only target what is recorded here.
+// What the model last saw under each key, kept for the whole session.
 export type Reviewed = {
-  fields: Map<string, { field: Field; offset: number; shown: Scalar }>
+  fields: Map<string, Field>
   items: Map<string, Item>
-  messageIds: Map<number, string>
+  // By message number.
+  messageIds: Map<unknown, string>
   summaries?: string
+  roomIds?: string[]
 }
+export const newReviewed = (): Reviewed => ({ fields: new Map(), items: new Map(), messageIds: new Map() })
 
 export type ProposalEnv = {
   session: MaskSession | null
@@ -31,10 +35,13 @@ export type ProposalEnv = {
 
 export function proposeBookmark(env: ProposalEnv, index: unknown, name: string, reviewed?: BookmarkCatalogEntry) {
   const { context, propose } = env
-  const messageId = reviewed?.messageId ?? (typeof index === 'number' && env.reviewed.messageIds.get(index))
-  if (!messageId || !name) throw new ToolError('Read message_index first and provide an index and name')
-  const { chat, card } = context()
-  if (!chat?.id) throw new ToolError('Open a loaded room')
+  const { card } = context()
+  const chat = loadedRoom(context().chat)
+  const messageId = reviewed?.messageId ?? (typeof index === 'number' && chat.message[index]?.chatId)
+  if (!messageId || !name) throw new ToolError('Provide a message number from message_index and a name')
+  if (!reviewed && env.reviewed.messageIds.get(index) !== messageId) {
+    throw new ToolError('Message numbers are unread or have changed. Read message_index again')
+  }
   const target = { characterId: card.chaId, chatId: chat.id, messageId }
   const current = () =>
     context().bookmarks.find(

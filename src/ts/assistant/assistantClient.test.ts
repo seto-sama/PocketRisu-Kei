@@ -174,21 +174,24 @@ function call(name: string, args: object, id = name) {
 }
 
 async function askAboutProfile(question = 'masked request') {
-  call('read_structure', { section: 'profile', offset: 0 }, 'read1')
+  call('list', { section: 'profile', offset: 0 }, 'read1')
   chat.mockImplementationOnce(async (_, init) => {
     const { output } = JSON.parse(String(init.body)).input.at(-1)
-    return stream({ type: 'delta', text: JSON.parse(JSON.parse(output).data).values['profile.desc'] })
+    return stream({ type: 'delta', text: JSON.parse(output).values['profile.desc'] })
   })
   await sendTurn(question, 'model')
 }
 
 async function echoMaskedReply() {
   chat.mockImplementationOnce(async (_, init) =>
-    stream({ type: 'delta', text: JSON.parse(String(init.body)).input[1].content }),
+    stream({ type: 'delta', text: JSON.parse(String(init.body)).input[2].content }),
   )
   await sendTurn('follow up', 'model')
-  expect(lastRequest()).not.toMatch(/synthetic|secret|read1/)
-  expect(JSON.parse(lastRequest()).input[1].content).toMatch(/⟦T\d+⟧/)
+  expect(lastRequest()).not.toMatch(/synthetic|secret/)
+  const { input } = JSON.parse(lastRequest())
+  // The earlier read comes back masked, ahead of the answer it led to.
+  expect(input[1]).toMatchObject({ type: 'inspection', call_id: 'read1', name: 'list' })
+  expect(input[2].content).toMatch(/⟦T\d+⟧/)
   expect(assistantState.turns.at(-1).shown).toBe(description)
 }
 
@@ -201,6 +204,19 @@ it('continues a tool call with masked data and restores the answer only on the d
   expect(inspection.output).not.toMatch(/synthetic|secret/)
   expect(assistantState.turns.at(-1)).toMatchObject({ reads: ['profile'], shown: description })
   await echoMaskedReply()
+})
+
+it('keeps what was read for later questions until the calls outgrow the limit', async () => {
+  await askAboutProfile()
+  call('propose_edit', { target: 'profile.desc', value: 'revised' })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
+  await sendTurn('change it', 'model')
+  expect(assistantState.turns.at(-1).proposals).toMatchObject([{ target: 'profile.desc', after: 'revised' }])
+  assistantState.turns[1].calls[0].output = 'x'.repeat(100_000)
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'done' }))
+  await sendTurn('thanks', 'model')
+  const inspections = JSON.parse(lastRequest()).input.filter(item => item.type === 'inspection')
+  expect(inspections.map(item => item.name)).toEqual(['propose_edit'])
 })
 
 it('updates the usage after each reply and clears it when the lookup fails', async () => {
@@ -225,7 +241,7 @@ it('offers local message actions without returning text, IDs or summaries to Cod
   const message = [0, 1, 2].map(i => ({ chatId: 'private-id-' + i, data: 'private', role: 'char' }))
   const current = { message, hypaV3Data: { summaries: [{ text: 'private', chatMemos: [message[0].chatId] }] } }
   currentChat = current
-  call('read_structure', { section: 'message_index', offset: 0 })
+  call('list', { section: 'message_index', offset: 0 })
   for (const [action, start, end] of [
     ['summarize', 0, 1],
     ['summarize', 2, 1],
@@ -257,7 +273,7 @@ it('copies only selected room state locally and refuses to undo over a later edi
   const source = { id: 'b', message: [{ data: 'private' }], note: 'private', scriptstate: { count: 2 } }
   currentChat = target
   card.chats.push(target, source)
-  call('read_structure', { section: 'rooms', offset: 0 })
+  call('list', { section: 'rooms', offset: 0 })
   call('propose_import_chat', { source: 1, fields: ['message'] })
   call('propose_import_chat', { source: 1, fields: ['scriptstate'] })
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
@@ -279,7 +295,7 @@ it('copies only selected room state locally and refuses to undo over a later edi
 
 it('lets Codex propose a bookmark by message number without seeing its contents', async () => {
   currentChat = { id: 'room', message: [{ role: 'char', chatId: 'private-id', data: 'private-text' }] }
-  call('read_structure', { section: 'message_index', offset: 0 })
+  call('list', { section: 'message_index', offset: 0 })
   call('propose_add', { kind: 'bookmark', value: JSON.stringify({ index: 0, name: 'Start' }) })
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
   await sendTurn('mark', 'test')
@@ -292,11 +308,14 @@ it('lets Codex propose a bookmark by message number without seeing its contents'
     messageId: 'private-id',
     name: 'Start',
   })
-  call('read_structure', { section: 'bookmarks', offset: 0 })
+  call('list', { section: 'bookmarks', offset: 0 })
   call('propose_edit', { target: 'bookmarks.0.name', value: 'Revised' })
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
   await sendTurn('rename', 'test')
-  expect(lastRequest()).not.toMatch(/Start|private/)
+  expect(lastRequest()).not.toContain('private')
+  // Codex wrote the name itself, but reading the bookmark still masks it.
+  const read = JSON.parse(lastRequest()).input.find(item => item.arguments?.includes('bookmarks'))
+  expect(read.output).not.toContain('Start')
   await updateProposals(assistantState.turns.at(-1).proposals, 'apply')
   expect(forageStorage.patchBookmark).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'private-id' }), {
     name: 'Revised',
@@ -308,10 +327,10 @@ it('routes raw context and typed input through the selected API preset only', as
   vi.mocked(requestModelPresetData).mockImplementationOnce(async (arg, selected) => {
     expect(selected).toBe(db.modelPresets[1])
     expect(arg.formated.at(-1).content).toContain('sample code')
-    expect(arg.tools.find(tool => tool.name === 'read_structure').inputSchema).toMatchObject({
+    expect(arg.tools.find(tool => tool.name === 'list').inputSchema).toMatchObject({
       properties: { section: { enum: expect.arrayContaining(['history']) } },
     })
-    const data = await arg.localToolHandler('read_structure', { section: 'profile', offset: 0 })
+    const data = await arg.localToolHandler('list', { section: 'profile', offset: 0 })
     expect(data).toContain('synthetic words')
     return { type: 'success', result: 'raw response' }
   })
@@ -328,8 +347,7 @@ it('restricts message proposals to the API conversation and the original room', 
   const original = { message: [{ chatId: 'sample', role: 'char', data: 'sample reply' }] }
   currentChat = original
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
-    await arg.localToolHandler('read_structure', { section: 'history', offset: 0 })
-    await arg.localToolHandler('load_tools', { groups: ['edit'] })
+    await arg.localToolHandler('list', { section: 'history', offset: 0 })
     await arg.localToolHandler('propose_edit', { target: 'history.0.data', value: 'updated' })
     await arg.localToolHandler('propose_remove', { target: 'history.0' })
     return { type: 'success', result: 'pending' }
@@ -356,8 +374,7 @@ async function proposeMessageEdits(fields: Record<string, string>) {
   currentChat = { message: [message] }
   cache.set('original', 'old translation')
   vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
-    await call('read_structure', { section: 'history', offset: 0 })
-    await call('load_tools', { groups: ['edit'] })
+    await call('list', { section: 'history', offset: 0 })
     for (const [key, value] of Object.entries(fields)) await call('propose_edit', { target: 'history.0.' + key, value })
     return { type: 'success', result: 'pending' }
   })
@@ -412,8 +429,7 @@ it('puts back a translation that a paired edit replaced, and removes one it adde
 async function proposeProfileEdit() {
   selectProvider('api')
   vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
-    await call('read_structure', { section: 'profile', offset: 0 })
-    await call('load_tools', { groups: ['edit'] })
+    await call('list', { section: 'profile', offset: 0 })
     await call('propose_edit', { target: 'profile.desc', value: 'revised sample' })
     return { type: 'success', result: 'raw response' }
   })
@@ -482,7 +498,6 @@ it('views only images referenced by the original room, including generated swipe
     ],
   }
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
-    await arg.localToolHandler('load_tools', { groups: ['image'] })
     expect(arg.tools.map(t => t.name)).toEqual(expect.arrayContaining(['view_asset', 'view_inlay']))
     const view = (index: number, id: string) => arg.localToolHandler('view_inlay', { index, id })
     expect(await view(0, 'c')).toContain('error')
@@ -506,7 +521,7 @@ it('returns only tag and tag bundle names to Codex without resolving masked text
   const tags = [{ name: 'night sky', description: '밤하늘' }, { name: 'starry sky' }]
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ tags }))
   vi.stubGlobal('fetch', fetch)
-  call('read_structure', { section: 'profile', offset: 0 })
+  call('list', { section: 'profile', offset: 0 })
   const query = '하늘 ⟦T1⟧'
   call('search_image_tags', { query })
   call('search_image_tags', { query: '###' })
@@ -548,7 +563,6 @@ it('expands API tag bundles for review and generates once into the open room wit
   }
   db.imageStylePresetId = JSON.stringify(['b', 'soft'])
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
-    await arg.localToolHandler('load_tools', { groups: ['image'] })
     const search = async (query: string) =>
       JSON.parse(String(await arg.localToolHandler('search_image_tags', { query })))
     expect(await search('###')).toEqual(['Dusk', 'Blur'])
@@ -601,7 +615,6 @@ it('expands API tag bundles for review and generates once into the open room wit
 it('uses the requested reference presets for one image without changing the enabled ones', async () => {
   selectProvider('api')
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
-    await arg.localToolHandler('load_tools', { groups: ['image'] })
     const propose = (references: string[]) =>
       arg.localToolHandler('propose_image', {
         prompt: '>>C5|1girl<<',
@@ -942,7 +955,7 @@ it('folds the older part of a long conversation into a summary and sends the res
 })
 
 it('keeps preview placeholders intact and withholds unexpected local errors from Codex', async () => {
-  call('read_structure', { section: 'profile', offset: 0 })
+  call('list', { section: 'profile', offset: 0 })
   const sample = { text: '⟦T1⟧', find: '', replace: '', flags: '' }
   call('preview_text', sample)
   call('preview_text', sample)

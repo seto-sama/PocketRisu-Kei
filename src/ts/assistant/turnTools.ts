@@ -1,14 +1,14 @@
 import {
   activeLoreTool,
-  addTool,
   docsTool,
+  domTool,
   imageTagTool,
   imageTool,
   importChatTool,
   messageActionTool,
   previewTool,
   searchTool,
-  structureTool,
+  listTool,
   viewAssetTool,
   viewInlayTool,
 } from '../../../shared/assistantTool.mjs'
@@ -38,15 +38,17 @@ import {
 } from '../storage/database.svelte'
 import { loadAssetImage, loadInlayImage } from './assetImage'
 import type { ImageRequest, Turn } from './assistantClient.svelte'
-import { importRoom } from './creation'
+import { importRoom, itemObject } from './creation'
 import { readDocs } from './docs'
+import { historyIndexes } from './fields'
 import { createInspector, searchQuery } from './inspect'
 import { messageAction } from './messageActions'
-import { pending } from './proposals'
-import { loadedRoom } from './room'
+import { pending, type Reviewed } from './proposals'
+import { isLoaded, loadedRoom } from './room'
+import { readDom } from './screen'
 import { maskCbs, restoreFor, type MaskSession } from './structureMask'
 import { ToolError } from './toolError'
-import type { Context } from './types'
+import type { Context, ToolArgs } from './types'
 
 type Runtime = typeof import('./runtimeTools')
 
@@ -57,6 +59,7 @@ export async function createTurnTools({
   reply,
   session,
   question,
+  reviewed,
   signal,
   historyAllowed,
 }: {
@@ -66,6 +69,7 @@ export async function createTurnTools({
   // Set for Codex, which only sees masked data.
   session: MaskSession | null
   question: string
+  reviewed: Reviewed
   signal: AbortSignal
   historyAllowed: () => boolean
 }) {
@@ -102,12 +106,11 @@ export async function createTurnTools({
       },
     }
   }
-  let roomIds: string[] = []
   const onRead = (section: string) => {
-    if (section === 'rooms') roomIds = card.chats.map(room => room.id)
     reply.reads.push(section)
   }
-  const inspector = createInspector(session, context, onRead, reply.proposals, markChatWorkingCopyDirty, question)
+  const { proposals } = reply
+  const inspector = createInspector(session, context, onRead, proposals, markChatWorkingCopyDirty, question, reviewed)
   let tagBundles: ImageTagBundle[] | undefined
   const getBundles = () => {
     const { db, card } = context()
@@ -115,7 +118,7 @@ export async function createTurnTools({
     return (tagBundles ??= listImageTagBundles(db, card))
   }
 
-  async function searchTags(args: unknown) {
+  async function searchTags(args: ToolArgs) {
     const query = searchQuery(args).trim()
     if (isImageTagBundleQuery(query)) {
       const bundles = searchImageTagBundles(query, getBundles())
@@ -128,38 +131,40 @@ export async function createTurnTools({
     return JSON.stringify(tags.map(tag => tag.name))
   }
 
-  function requestImage(args: unknown) {
+  function requestImage(args: ToolArgs) {
     const resolve = session
       ? restoreFor(session)
       : (text: string) => (text.includes('###') ? expandImageTagBundles(text, getBundles()).prompt : text)
     return proposeImage(args, resolve, getDatabase(), image => reply.images.push(image))
   }
 
-  function offerAction(args: unknown) {
+  function offerAction(args: ToolArgs) {
     reply.actions.push(messageAction(context(), args))
-    return 'Button offered. The user must open it and start any processing. No message text or result is returned.'
+    return 'Button offered'
   }
 
-  async function importChat(args: unknown) {
-    reply.proposals.push(await importRoom(context, roomIds, args, markChatWorkingCopyDirty))
+  async function importChat(args: ToolArgs) {
+    reply.proposals.push(await importRoom(context, reviewed.roomIds ?? [], args, markChatWorkingCopyDirty))
     return pending
   }
 
-  function lookUpDocs(args: unknown) {
-    const { topic, query } = (args ?? {}) as Record<string, unknown>
+  function dom(args: ToolArgs) {
+    if (session) throw new ToolError('Unknown Theseus tool')
+    if (card !== getCurrentCharacter() || chat !== getCurrentChat()) throw new ToolError('Room changed')
+    const result = readDom(args)
+    onRead('dom')
+    return result
+  }
+
+  function lookUpDocs({ topic, query }: ToolArgs) {
     if (typeof topic !== 'string' || typeof query !== 'string') throw new ToolError('Invalid tool arguments')
     onRead('docs ' + topic)
     return readDocs(topic, query)
   }
 
-  function preview(args: unknown) {
-    const { text, find, replace, flags } = (args ?? {}) as Record<string, unknown>
-    if (
-      typeof text !== 'string' ||
-      typeof find !== 'string' ||
-      typeof replace !== 'string' ||
-      typeof flags !== 'string'
-    ) {
+  function preview(args: ToolArgs) {
+    const { text, find, replace, flags } = args as Record<string, string>
+    if ([text, find, replace, flags].some(value => typeof value !== 'string')) {
       throw new ToolError('Invalid tool arguments')
     }
     // Keep placeholders intact. Even a numeric CBS result could otherwise reveal hidden text.
@@ -167,23 +172,31 @@ export async function createTurnTools({
     return runtime.previewText(session ? null : card, { text, find, replace, flags })
   }
 
-  // Loads what the inspector reads synchronously.
-  async function readStructure(args: unknown) {
-    const { section, offset = 0 } = (args ?? {}) as { section?: unknown; offset?: unknown }
-    if (section === 'bookmarks') await ensureBookmarkCatalog()
+  async function reportCache(offset: number) {
     const ctx = context()
-    if (section === 'cache' && typeof offset === 'number') {
-      const { cacheReport } = await import('./cache')
-      const report = await cacheReport(ctx, offset)
-      if (context().chat !== ctx.chat) throw new ToolError('Room changed')
-      onRead(section)
-      return JSON.stringify(report)
-    }
-    if (section === 'history' && typeof offset === 'number' && ctx.history) await translations.load(ctx, offset)
-    return inspector(structureTool.name, args)
+    const { cacheReport } = await import('./cache')
+    const report = await cacheReport(ctx, offset)
+    if (context().chat !== ctx.chat) throw new ToolError('Room changed')
+    onRead('cache')
+    return JSON.stringify(report)
   }
 
-  const handlers = new Map<string, (args: unknown) => string | Promise<string>>([
+  async function inspect(name: string, args: ToolArgs) {
+    const { section, offset = 0, keys, target, kind } = args
+    if (name === listTool.name && section === 'cache' && typeof offset === 'number') return reportCache(offset)
+    const wanted = [section, target, kind, ...(Array.isArray(keys) ? keys : [])].map(String)
+    if (name === searchTool.name) await ensureBookmarkCatalog().catch(() => undefined)
+    else if (wanted.some(key => /^bookmarks?\b/.test(key))) await ensureBookmarkCatalog()
+    const ctx = context()
+    if (ctx.history && isLoaded(ctx.chat)) {
+      const indexes = wanted.flatMap(key => /^history\.(\d+)/.exec(key)?.[1] ?? []).map(Number)
+      if (section === 'history' && typeof offset === 'number') indexes.push(...historyIndexes(ctx.chat, offset))
+      if (indexes.length) await ctx.history.translations.load(ctx, indexes)
+    }
+    return inspector(name, args)
+  }
+
+  const handlers = new Map<string, (args: ToolArgs) => string | Promise<string>>([
     [imageTagTool.name, searchTags],
     [imageTool.name, requestImage],
     [messageActionTool.name, offerAction],
@@ -191,28 +204,14 @@ export async function createTurnTools({
     [docsTool.name, lookUpDocs],
     [previewTool.name, preview],
     [activeLoreTool.name, () => activeLore(runtime, context(), session)],
-    [structureTool.name, readStructure],
-    [
-      addTool.name,
-      async args => {
-        if ((args as { kind?: string })?.kind === 'bookmark') await ensureBookmarkCatalog()
-        return inspector(addTool.name, args)
-      },
-    ],
-    [
-      searchTool.name,
-      async args => {
-        await ensureBookmarkCatalog().catch(() => undefined)
-        return inspector(searchTool.name, args)
-      },
-    ],
+    [domTool.name, dom],
   ])
 
-  async function execute(name: string, args: unknown) {
+  async function attempt<T>(args: unknown, run: (args: ToolArgs) => T | Promise<T>) {
     signal.throwIfAborted()
     try {
-      const handler = handlers.get(name)
-      return handler ? await handler(args) : inspector(name, args)
+      // Providers may leave out empty arguments.
+      return await run(itemObject(args ?? {}))
     } catch (error) {
       const message =
         error instanceof Error && (!session || error instanceof ToolError)
@@ -222,18 +221,18 @@ export async function createTurnTools({
     }
   }
 
+  const execute = (name: string, args: unknown) =>
+    attempt(args, input => handlers.get(name)?.(input) ?? inspect(name, input))
+
   // Images are only offered to API presets.
   async function executeWithImages(name: string, args: unknown) {
     if (name !== viewAssetTool.name && name !== viewInlayTool.name) return execute(name, args)
-    signal.throwIfAborted()
-    try {
+    return attempt(args, async input => {
       const load = name === viewAssetTool.name ? loadAssetImage : loadInlayImage
-      const { target, text, image } = await load(context(), args)
+      const { target, text, image } = await load(context(), input)
       onRead(target)
       return { text, images: [image] }
-    } catch (error) {
-      return JSON.stringify({ error: error instanceof Error ? error.message : 'Image unavailable' })
-    }
+    })
   }
 
   return { execute, executeWithImages }
@@ -257,18 +256,11 @@ async function activeLore(tools: Runtime, ctx: Context, session: MaskSession | n
 }
 
 function proposeImage(
-  args: unknown,
+  { prompt, negative_prompt: negative, orientation, style, references: names }: ToolArgs,
   resolve: (text: string) => string,
   db: Database,
   add: (image: ImageRequest) => void,
 ) {
-  const {
-    prompt,
-    negative_prompt: negative,
-    orientation,
-    style,
-    references: names,
-  } = (args ?? {}) as Record<string, unknown>
   if (typeof prompt !== 'string' || !prompt.trim() || typeof negative !== 'string') {
     throw new ToolError('Invalid image request')
   }
@@ -296,5 +288,5 @@ function proposeImage(
     messageId: createEntityId(),
     status: 'pending',
   })
-  return `Pending user review${chosen ? ` with style preset ${chosen.name}` : ''}. The user starts generation; do not say an image was generated.`
+  return `Pending user review${chosen ? ` with style preset ${chosen.name}` : ''}`
 }

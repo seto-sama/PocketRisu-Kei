@@ -46,14 +46,14 @@ it('applies a preset setting only to the preset it was proposed for', async () =
     proposals,
     () => {},
   )
-  tool('read_structure', { section: 'settings', offset: 0 })
+  tool('list', { section: 'settings', offset: 0 })
   tool('propose_edit', { target: 'settings.hypa.alwaysToggleOn', value: 'true' })
   db.hypaV3PresetId = 1
   expect(await proposals[0].apply()).toBeNull()
   expect(db.hypaV3Presets.map(entry => entry.settings.alwaysToggleOn)).toEqual([false, false])
   // The active prompt preset is edited through its copy on the database, which switching replaces.
   Object.assign(db, { botPresets: [{ id: 'a' }, { id: 'b' }], activePromptPresetId: 'a', mainPrompt: 'same' })
-  tool('read_structure', { section: 'prompt', offset: 0 })
+  tool('list', { section: 'prompt', offset: 0 })
   tool('propose_edit', { target: 'prompt.mainPrompt', value: 'edited' })
   db.activePromptPresetId = 'b'
   expect(await proposals[1].apply()).toBeNull()

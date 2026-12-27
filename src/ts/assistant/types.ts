@@ -6,6 +6,8 @@ import type { MaskSession } from './structureMask'
 import type { TextPlace } from './textPlace'
 
 export type Scalar = string | number | boolean
+// What a model passed to a tool. Its fields can be anything, as API providers may not enforce the schema.
+export type ToolArgs = Record<string, unknown>
 export type SettingField = {
   id: string
   info: Record<string, unknown>
@@ -21,6 +23,8 @@ export type SettingField = {
 }
 // Cached LLM translations of room messages: listed while loaded, written back on approval.
 export type MessageTranslations = {
+  // Loads the messages a tool is about to read.
+  load: (ctx: Context, indexes: number[]) => Promise<void>
   get: (message: Message) => { key: string; text: string } | undefined
   set: (key: string, expected: string, text: string) => Promise<boolean>
   // Caches a translation for the text a message will have after an edit, and returns how to put back what it replaced.

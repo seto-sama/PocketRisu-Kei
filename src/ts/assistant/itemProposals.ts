@@ -1,4 +1,3 @@
-import { addTool } from '../../../shared/assistantTool.mjs'
 import type { Message } from '../storage/database.svelte'
 import { contents, createProposal, itemObject, newItem } from './creation'
 import { pending, proposeBookmark, type ProposalEnv } from './proposals'
@@ -144,7 +143,6 @@ export function proposeAdd(env: ProposalEnv, kind: string, value: string) {
     propose({ kind: 'add', target: kind, before: '', ...createProposal(kind, raw, text, env) })
     return pending
   }
-  if (!addTool.parameters.properties.kind.enum.includes(kind)) throw new ToolError('Unknown kind')
   const listKind = kind as AddKind
   const item = newItem(listKind, raw, text)
   if (listKind === 'trigger' && listsOf(context()).trigger?.length) {
@@ -196,10 +194,8 @@ function removeMessage({ context, propose }: ProposalEnv, target: string, snapsh
   return pending
 }
 
-export function proposeRemove(env: ProposalEnv, target: string) {
+export function proposeRemove(env: ProposalEnv, target: string, record: Item) {
   const { context, propose } = env
-  const record = env.reviewed.items.get(target)
-  if (!record) throw new ToolError('Read the section first and use a listed card, room or persona item prefix')
   if (record.kind === 'variable') return variableChange(env, 'remove', target, record.name, record.item)
   if (record.kind === 'message') return removeMessage(env, target, record.snapshot)
   const kind = record.kind

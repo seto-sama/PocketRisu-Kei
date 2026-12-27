@@ -508,10 +508,10 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
   card.additionalAssets = [['sample', 'assets/sample.png', 'png']]
   const proposals: Proposal[] = []
   const tool = createInspector(null, () => ({ card, db: DBState.db }), vi.fn(), proposals, vi.fn())
-  tool('read_structure', { section: 'profile' })
+  tool('list', { section: 'profile' })
   tool('propose_edit', { target: 'profile.desc', value: 'after' })
   tool('propose_add', { kind: 'lorebook', value: '{"content":"sample"}' })
-  tool('read_structure', { section: 'assets' })
+  tool('list', { section: 'assets' })
   tool('propose_remove', { target: 'assets.card.0' })
   const target = await openDialog({ role: 'assistant', sent: '', shown: '', proposals })
   const box = target.querySelector<HTMLButtonElement>('[role="checkbox"]')!

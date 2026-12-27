@@ -54,15 +54,15 @@ function locateField(
   return found.length === 1 ? found[0] : undefined
 }
 
-export function proposeEdit(env: ProposalEnv, target: string, value: string) {
+// A field as it is now, with the text the model sees for it.
+type LiveField = { field: Field; shown: Scalar }
+
+export function proposeEdit(env: ProposalEnv, target: string, { field, shown }: LiveField, value: string) {
   const { context, dirty, propose } = env
-  const record = env.reviewed.fields.get(target)
-  if (!record || value.length > 200000) throw new ToolError('Read the field first and use its exact key')
-  const { field, offset, shown } = record
+  if (value.length > 200000) throw new ToolError('The value is too long')
   if (field.bookmark && field.prop === 'name') {
     return proposeBookmark(env, field.bookmark.index, env.restore(value).trim(), field.bookmark.entry)
   }
-  if (!field.set && !field.message) throw new ToolError('This field is read-only')
   const before = field.value
   const next = parse(env.session, field, shown, value)
   // Do not confirm a guessed value to a masked caller.
@@ -90,7 +90,7 @@ export function proposeEdit(env: ProposalEnv, target: string, value: string) {
   // Either direction only applies while the field still holds the value it started from.
   const swap = (from: Scalar, to: Scalar) => {
     const ctx = context()
-    const { entries } = fields(ctx, target.split('.')[0], offset)
+    const { entries } = fields(ctx, target.split('.')[0], 0)
     const key = locateField(entries, field, target, place, from)
     const current = resolve(entries, key, ctx)
     if (!current || current.value !== from) return null
@@ -204,15 +204,13 @@ function applyPatches(text: string, edits: { find: string; replace: string }[]) 
   return text
 }
 
-export function proposePatch(env: ProposalEnv, target: string, edits: unknown) {
-  const record = env.reviewed.fields.get(target)
-  if (!record) throw new ToolError('Read the field first and use its exact key')
-  if (typeof record.shown !== 'string') throw new ToolError('Only text fields can be patched')
+export function proposePatch(env: ProposalEnv, target: string, live: LiveField, edits: unknown) {
+  if (typeof live.shown !== 'string') throw new ToolError('Only text fields can be patched')
   if (
     !Array.isArray(edits) ||
     !edits.every(edit => typeof edit?.find === 'string' && typeof edit?.replace === 'string')
   ) {
     throw new ToolError('edits must be a list of {find, replace}')
   }
-  return proposeEdit(env, target, applyPatches(record.shown, edits))
+  return proposeEdit(env, target, live, applyPatches(live.shown, edits))
 }

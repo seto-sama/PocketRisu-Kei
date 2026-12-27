@@ -28,7 +28,7 @@ Flags apply when ableFlag is true: regex flags (g, i, m, s, u...) plus <...> met
 An out starting with @@move_top or @@move_bottom moves the match. For an indexed message, @@inject or <inject> removes the match from the result. Outside editdisplay it also writes the text before removal into the message. @@repeat_back end|start|end_nl|start_nl copies the same role's previous match when this message has none.`,
   trigger: `Triggers live in card.triggerscript and module trigger. A card is in Lua mode when it has a single trigger whose effect is { type: "triggerlua", code }; edit that code rather than adding triggers.
 Trigger type: start (a reply is requested), input (the user sends), output (a reply arrives), display, request, manual (run by name).
-Block triggers have conditions and effects; their structure is listed by read_structure cbs.`,
+Block triggers have conditions and effects; the cbs section of list shows their structure.`,
 }
 
 const MAX_CBS_RESULTS = 40

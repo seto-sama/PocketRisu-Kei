@@ -360,7 +360,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         for (const [source, list] of Object.entries(loreGroups(ctx, modules))) {
           list?.forEach((entry, i) => {
             const prefix = 'lorebook.' + source + '.' + i
-            info.push({ prefix, mode: entry.mode, role: entry.role })
+            info.push({ prefix, mode: entry.mode === 'normal' ? undefined : entry.mode, role: entry.role })
             if (source !== 'module') {
               items?.set(prefix, { kind: source === 'card' ? 'lorebook' : 'local_lorebook', item: entry, index: i })
             }
@@ -400,6 +400,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
           if (section === 'cbs') {
             info.push({
               prefix,
+              name: trigger.comment || undefined,
               type: trigger.type,
               conditions: trigger.conditions?.map(c => c.type),
               effects: trigger.effect.map(e => e.type),
@@ -407,7 +408,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
           }
           trigger.effect.forEach((effect, j) => {
             if (section === 'lua' && effect.type === 'triggerlua') {
-              info.push({ prefix: prefix + '.' + j, type: trigger.type })
+              info.push({ prefix: prefix + '.' + j, name: trigger.comment || undefined, type: trigger.type })
               add(prefix + '.' + j, effect, 'code', { mask: maskLua })
             }
             if (section === 'cbs' && 'value' in effect && typeof effect.value === 'string') {

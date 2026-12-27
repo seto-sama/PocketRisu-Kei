@@ -3,7 +3,7 @@ import { AssistantError } from '../assistant/chatgptAuth.js'
 import { getUsage, listModels, streamResponse } from '../assistant/responses.js'
 
 const API_PATH = '/api/assistant'
-const MAX_MESSAGES = 200
+const MAX_MESSAGES = 300
 const MAX_TOTAL_CHARS = 1_000_000
 // Images attached to a question; counted apart from text, as data URLs are large by nature.
 const MAX_IMAGES = 6

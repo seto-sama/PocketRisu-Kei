@@ -5,7 +5,6 @@ import type { Message } from '../storage/database.svelte'
 import { createSimpleCharacter } from '../stores.svelte'
 import { getMessageTranslationKey } from '../translator/messageTranslationKey'
 import { deleteLLMCache, getLLMCache, setLLMCache } from '../translator/translationCache'
-import { historyIndexes } from './fields'
 import { isLoaded } from './room'
 import type { Context, MessageTranslations } from './types'
 
@@ -23,19 +22,16 @@ export function messageTranslationKey(room: Context, index: number, data: string
   )
 }
 
-export function createMessageTranslations(): MessageTranslations & {
-  load: (ctx: Context, offset: number) => Promise<void>
-} {
+export function createMessageTranslations(): MessageTranslations {
   const loaded = new WeakMap<Message, { data: string; key: string; text: string }>()
   return {
-    // Loads the history page read_structure is about to list.
-    async load(ctx, offset) {
+    async load(ctx, indexes) {
       const { db, chat } = ctx
       if (db.translatorType !== 'llm' || !isLoaded(chat)) return
       await Promise.all(
-        historyIndexes(chat, offset).map(async index => {
+        indexes.map(async index => {
           const message = chat.message[index]
-          if (message.kind) return
+          if (!message || message.kind) return
           const data = message.data
           const key = await messageTranslationKey(ctx, index, data)
           const text = await getLLMCache(key)

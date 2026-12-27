@@ -1,13 +1,17 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import { resolveChatVar } from '../parser/chatVarCore'
 import { emptyModelBinding } from '../preset/types'
 import { MaskSession } from './structureMask'
 import { assetPath } from './fields'
 import { createInspector } from './inspect'
-import type { MessageTranslations, Proposal, SettingField } from './types'
+import { findLines } from './lineMatches'
+import type { RegexRequest } from './regexWorker'
+import { ToolError } from './toolError'
+import type { Context, MessageTranslations, Proposal, SettingField, ToolArgs } from './types'
 import type { character, Chat, Database } from '../storage/database.svelte'
 
+type SyncTool = (name: string, args: ToolArgs) => string
 const allow = { cbsNames: new Set(['getvar']) }
 
 function setup(session: MaskSession | null = null, history = false, question = '') {
@@ -50,6 +54,7 @@ function setup(session: MaskSession | null = null, history = false, question = '
   const edit = vi.fn()
   const remove = vi.fn()
   const translations = {
+    load: vi.fn<MessageTranslations['load']>(),
     get: vi.fn<MessageTranslations['get']>(),
     set: vi.fn<MessageTranslations['set']>(async () => true),
     link: vi.fn<MessageTranslations['link']>(async () => undefined),
@@ -67,27 +72,21 @@ function setup(session: MaskSession | null = null, history = false, question = '
       set: value => (db.requestRetrys = value as number),
     },
   ]
-  const tool = createInspector(
-    session,
-    () => ({
-      db,
-      card,
-      chat,
-      bookmarks,
-      activatePrompt: id => (db.activePromptPresetId = id),
-      toggleTemplate: () => card.customModuleToggle,
-      history: history ? { edit, remove, translations } : undefined,
-      settings,
-      assetExists: name => name === 'present',
-    }),
-    vi.fn(),
-    proposals,
-    dirty,
-    question,
-  )
-  const read = (section: string, offset = 0) => JSON.parse(JSON.parse(tool('read_structure', { section, offset })).data)
-  const search = (query: string): string[] =>
-    JSON.parse(tool('search_structure', { query })).matches.map(hit => hit.key)
+  const context = (): Context => ({
+    db,
+    card,
+    chat,
+    bookmarks,
+    activatePrompt: id => (db.activePromptPresetId = id),
+    toggleTemplate: () => card.customModuleToggle,
+    history: history ? { edit, remove, translations } : undefined,
+    settings,
+    assetExists: name => name === 'present',
+  })
+  // Only a regex search and a room import answer later.
+  const tool = createInspector(session, context, vi.fn(), proposals, dirty, question) as SyncTool
+  const read = (section: string, offset = 0) => JSON.parse(tool('list', { section, offset }))
+  const search = (query: string): string[] => JSON.parse(tool('search', { query })).matches.map(hit => hit.key)
   const change = (target: string, value: string) => tool('propose_edit', { target, value })
   return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change, search }
 }
@@ -105,8 +104,11 @@ it('only exposes masked fields and preserves cross-section references in Codex',
   for (const section of ['profile', 'cbs', 'lua', 'lorebook', 'prompt']) {
     expect(JSON.stringify(read(section))).not.toContain('hidden')
   }
+  const opened = tool('read', { keys: ['lorebook.local.0', 'profile.desc', 'history.0'], offset: 0 })
+  expect(JSON.parse(opened)).toMatchObject({ values: { 'profile.desc': profile }, missing: ['history.0'] })
+  expect(opened).not.toContain('hidden')
   expect(() => read('history')).toThrow()
-  const matches = JSON.parse(tool('search_structure', { query: '⟦' })).matches
+  const matches = JSON.parse(tool('search', { query: '⟦' })).matches
   expect(matches.some(hit => hit.key.startsWith('history.'))).toBe(false)
   expect(() => change('history.0.data', 'new')).toThrow()
   expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
@@ -204,7 +206,7 @@ it('keeps message numbers and bookmark positions available without granting acce
       { ...mark, chatId: 'other', name: 'outside' },
     )
     expect(read('rooms').info[0]).toMatchObject({ current: true, messages: 2 })
-    expect(read('message_index')).toEqual({
+    expect(read('message_index')).toMatchObject({
       info: [
         { prefix: 'history.1', index: 1, role: 'user' },
         { prefix: 'history.0', index: 0, role: 'char' },
@@ -216,7 +218,7 @@ it('keeps message numbers and bookmark positions available without granting acce
     expect(result.values['bookmarks.0.name']).toBe(session ? session.value(mark.name) : mark.name)
     expect(() => change('bookmarks.0.tags', 'x')).toThrow(/read-only/)
     expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
-    const matches = JSON.parse(tool('search_structure', { query: 'hidden tag' })).matches
+    const matches = JSON.parse(tool('search', { query: 'hidden tag' })).matches
     if (session) {
       expect(JSON.stringify(result)).not.toContain('hidden')
       expect(result.info[0].mentionedAt).toBe(5)
@@ -228,6 +230,24 @@ it('keeps message numbers and bookmark positions available without granting acce
       expect(read('history', result.info[0].historyOffset).values['history.0.data']).toBe('hidden history')
     }
   }
+})
+
+it.each<[string, (tools: ReturnType<typeof setup>) => unknown]>([
+  ['message_index', ({ read }) => read('message_index')],
+  ['a key', ({ tool }) => tool('read', { keys: ['history.1.data'], offset: 0 })],
+  ['a search', ({ search }) => search('text')],
+])('bookmarks by a number seen in %s only while it points to the same message', (_, look) => {
+  const tools = setup(null, true)
+  const { tool, chat, proposals } = tools
+  chat.message = ['a', 'b', 'c'].map(chatId => ({ chatId, role: 'char', data: 'text' }))
+  const add = () => tool('propose_add', { kind: 'bookmark', value: JSON.stringify({ index: 1, name: 'mark' }) })
+  expect(add).toThrow(/message_index/)
+  look(tools)
+  chat.message.shift()
+  expect(add).toThrow(/message_index/)
+  look(tools)
+  add()
+  expect(proposals[0]).toMatchObject({ target: 'bookmarks.1.name', after: 'mark' })
 })
 
 it('reviews room and global bindings by name, validates choices by id and keeps auxiliary slots independent', async () => {
@@ -354,14 +374,14 @@ it('maps summary references to message numbers and keeps summaries out of masked
     chat.hypaV3Data = { summaries: [summary] }
     if (session) {
       expect(() => read('memory')).toThrow()
-      expect(JSON.parse(tool('search_structure', { query: 'recap' })).matches).toEqual([])
+      expect(JSON.parse(tool('search', { query: 'recap' })).matches).toEqual([])
       const transfer = () =>
         tool('propose_add', {
           kind: 'chat',
           value: JSON.stringify({ name: 'Next', copyState: true, summaryIndexes: [0] }),
         })
       expect(transfer).toThrow(/memory_index/)
-      expect(read('memory_index')).toEqual({ info: [{ prefix: 'memory.0', messages: [0] }], values: {} })
+      expect(read('memory_index')).toMatchObject({ info: [{ prefix: 'memory.0', messages: [0] }], values: {} })
       expect(transfer()).not.toContain('private')
       expect(proposals[0].after).not.toContain('private')
       summary.text = 'updated'
@@ -373,6 +393,115 @@ it('maps summary references to message numbers and keeps summaries out of masked
       expect(summary.isImportant).toBe(true)
     }
   }
+})
+
+it('lists a large section briefly and opens chosen items in full', () => {
+  const { read, tool, card, proposals } = setup()
+  const content = 'word '.repeat(200)
+  card.globalLore = Array.from({ length: 60 }, (_, i) => ({ comment: 'entry ' + i, key: '', content })) as never
+  const listed: string[] = []
+  let calls = 0
+  for (let offset: number | null = 0; offset !== null; calls++) {
+    const page = read('lorebook', offset)
+    for (const [key, value] of Object.entries(page.values)) {
+      if (/card\.\d+\.content$/.test(key)) expect(value).toBe(`…(${content.length})`)
+      if (key.endsWith('.content')) listed.push(key)
+    }
+    offset = page.nextOffset
+  }
+  expect(calls).toBeLessThan(4)
+  expect(listed).toHaveLength(61)
+  const open = (keys: string[], offset = 0) => JSON.parse(tool('read', { keys, offset }))
+  const items = open(['lorebook.card.7', 'profile.desc', 'lorebook.card.99', 'unknown.0'])
+  expect(items.values).toMatchObject({ 'lorebook.card.7.content': content, 'profile.desc': card.desc })
+  expect(items.values).not.toHaveProperty(['lorebook.card.8.content'])
+  expect(items.missing).toEqual(['lorebook.card.99', 'unknown.0'])
+  open(['lorebook.card.8', 'lorebook.card.9'])
+  for (const n of [8, 9]) tool('propose_remove', { target: 'lorebook.card.' + n })
+  expect(proposals).toHaveLength(2)
+  card.desc = 'a'.repeat(30000) + 'end'
+  // Repeating the replacement is not enough while its end was never shown.
+  for (let i = 0; i < 2; i++) expect(() => tool('propose_edit', { target: 'profile.desc', value: 'x' })).toThrow()
+  const first = open(['profile.desc'])
+  expect(open(['profile.desc'], first.continueAt['profile.desc']).values['profile.desc']).toBe('end')
+})
+
+it('narrows reads and searches with wildcards in keys', () => {
+  const { tool, card } = setup()
+  card.globalLore = ['Alpha', 'Beta'].map(comment => ({
+    comment,
+    key: comment + ' key',
+    content: 'shared word',
+  })) as never
+  const { info, values } = JSON.parse(tool('read', { keys: ['lorebook.card.*.key'], offset: 0 }))
+  expect(values).toEqual({ 'lorebook.card.0.key': 'Alpha key', 'lorebook.card.1.key': 'Beta key' })
+  expect(info.map(row => row.name)).toEqual(['Alpha', 'Beta'])
+  const found = (query: string, keys: string[]) =>
+    JSON.parse(tool('search', { query, regex: false, keys })).matches.map(hit => hit.key)
+  expect(found('beta', ['lorebook.card.1'])).toEqual(['lorebook.card.1.comment', 'lorebook.card.1.key'])
+  expect(found('shared', ['*.content'])).toEqual(['lorebook.card.0.content', 'lorebook.card.1.content'])
+  expect(found('shared', ['cbs'])).toEqual([])
+  expect(() => found('a', ['*a*b*c*'])).toThrow(/three/)
+})
+
+it('searches with a regex over masked text and stops one that hangs', async () => {
+  let hang = false
+  const terminate = vi.fn()
+  vi.stubGlobal(
+    'Worker',
+    class {
+      onmessage: (event: object) => void
+      terminate = terminate
+      postMessage({ source, lines, limit }: RegexRequest) {
+        const pattern = new RegExp(source, 'i')
+        if (!hang) this.onmessage({ data: findLines(lines, line => line.search(pattern), limit) })
+      }
+    },
+  )
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  const { tool } = setup(new MaskSession(allow))
+  const search = async (query: string) => JSON.parse(await tool('search', { query, regex: true, keys: [] })).matches
+  expect((await search('getvar::⟦v\\d+⟧')).map(hit => hit.key)).toContain('profile.desc')
+  expect(await search('hidden|prose')).toEqual([])
+  await expect(search('(')).rejects.toThrow(ToolError)
+  hang = true
+  const stuck = expect(search('x')).rejects.toThrow(/too long/)
+  await vi.advanceTimersByTimeAsync(3000)
+  await stuck
+  expect(terminate).toHaveBeenCalledTimes(3)
+})
+
+it('shows matches on long lines and names the item they belong to, masked for Codex', () => {
+  for (const session of [null, new MaskSession(allow)]) {
+    const { tool, card } = setup(session)
+    const entry = card.globalLore[0]
+    entry.comment = 'Orchid'
+    entry.content = 'padding '.repeat(100) + '{{getvar::target}} end'
+    const name = session ? session.name('Orchid') : 'Orchid'
+    const { matches } = JSON.parse(tool('search', { query: '{{getvar::' }))
+    const match = matches.find(hit => hit.key === 'lorebook.card.0.content')
+    expect(match).toMatchObject({ name, text: expect.stringContaining('{{getvar::') })
+    const opened = JSON.parse(tool('read', { keys: ['lorebook.card.0.content'], offset: 0 }))
+    expect(opened.info).toEqual([{ prefix: 'lorebook.card.0', name }])
+  }
+})
+
+it('patches unread text, and shows what is there before replacing or removing something else', () => {
+  const { tool, change, read, card, proposals } = setup()
+  tool('propose_patch', { target: 'profile.desc', edits: [{ find: 'prose', replace: 'text' }] })
+  expect(proposals).toHaveLength(1)
+  expect(() => change('lorebook.card.0.content', 'new')).toThrow(/hidden lore/)
+  change('lorebook.card.0.content', 'new')
+  read('lorebook')
+  // Another entry has taken the position the model read.
+  card.globalLore.unshift({ content: 'other lore' } as (typeof card.globalLore)[0])
+  expect(() => change('lorebook.card.0.content', 'new')).toThrow(/other lore/)
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  expect(proposals.map(proposal => proposal.kind)).toEqual(['edit', 'edit', 'remove'])
 })
 
 it('only edits reviewed, unchanged fields', async () => {
@@ -462,7 +591,7 @@ it('reads and searches generated image references without making them editable',
   ]
   const key = 'history.0.inlayIds'
   expect(read('history').values).toEqual({ [key]: 'frame-b\nframe-a' })
-  expect(JSON.parse(tool('search_structure', { query: 'frame-a' })).matches).toMatchObject([{ key, text: 'frame-a' }])
+  expect(JSON.parse(tool('search', { query: 'frame-a' })).matches).toMatchObject([{ key, text: 'frame-a' }])
   expect(() => change(key, '')).toThrow(/read-only/)
   expect(() => change('history.0.data', '')).toThrow()
 })
@@ -471,7 +600,7 @@ it('reports partial search results when older messages require paging', () => {
   const { read, tool, chat } = setup(null, true)
   chat.message[0] = { role: 'char', kind: 'imageGeneration', data: '{{inlayed::frame-c}}' }
   for (let n = 0; n < 200; n++) chat.message.push({ role: 'user', data: String(n) })
-  expect(JSON.parse(tool('search_structure', { query: 'frame-c' }))).toEqual({ matches: [], complete: false })
+  expect(JSON.parse(tool('search', { query: 'frame-c' }))).toEqual({ matches: [], complete: false })
   expect(read('history', 200).values['history.0.inlayIds']).toBe('frame-c')
 })
 

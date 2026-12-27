@@ -1,6 +1,7 @@
 import { createEntityId } from '../id'
 import { forageStorage } from '../storage/client'
 import type { AssistantProvider, Turn } from './assistantClient.svelte'
+import { newReviewed, type Reviewed } from './proposals'
 import type { MaskSession, StoredMask } from './structureMask'
 
 // What the list of past sessions shows, without the conversation.
@@ -20,6 +21,8 @@ export type Session = Omit<SessionInfo, 'savedAt'> & {
   // Codex sessions keep the mask their placeholders refer to: as saved, and once a turn needs it, live.
   mask: StoredMask | null
   masker: MaskSession | null
+  // What the model has read, so later questions need not read it again. Lost on reload.
+  reviewed: Reviewed
   // Turns, edits and images still running, which save the session when they end.
   running: number
   // The contents last stored, so only changes are saved.
@@ -40,6 +43,7 @@ export const newSession = (provider: AssistantProvider): Session => ({
   turns: [],
   mask: null,
   masker: null,
+  reviewed: newReviewed(),
   running: 0,
   stored: '',
   dropped: false,

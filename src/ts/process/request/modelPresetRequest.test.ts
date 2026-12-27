@@ -457,46 +457,57 @@ describe('HTTP ModelPreset completion', () => {
     return preset
   }
 
-  test('sends only enabled assistant tools and resets them on the next turn', async () => {
+  test('sends the same assistant tools every round and replays earlier calls as tool messages', async () => {
     mockDb.showRequestStatus = false
-    const rounds: string[][] = []
-    const calls = [
-      [
-        ['read_structure', { section: 'profile', offset: 0 }],
-        ['load_tools', { groups: ['image', 'docs'] }],
-      ],
-      [
-        ['load_tools', { groups: ['docs'] }],
-        ['read_docs', { topic: 'lua', query: '' }],
-        ['view_inlay', {}],
-      ],
-    ] as const
+    const requests: { tools?: { function: { name: string } }[]; messages: Record<string, unknown>[] }[] = []
     vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
-      const tool_calls = calls[rounds.length]?.map(([name, args], i) => ({
-        id: `call-${rounds.length}-${i}`,
-        type: 'function',
-        function: { name, arguments: JSON.stringify(args) },
-      }))
-      rounds.push(JSON.parse(String(options.body)).tools.map(tool => tool.function.name))
+      requests.push(JSON.parse(String(options.body)))
+      const tool_calls =
+        requests.length === 1
+          ? [{ id: 'call', type: 'function', function: { name: 'read_docs', arguments: '{"topic":"lua"}' } }]
+          : undefined
       return Response.json({ choices: [{ message: { content: 'ok', tool_calls } }] })
     })
     const handler = vi.fn<(name: string, args: unknown) => Promise<string>>(async () => 'result')
-    const ask = () =>
+    const ask = (preset: ReturnType<typeof httpPreset>) =>
       askPreset(
-        httpPreset(),
+        preset,
         'test',
-        [{ role: 'user', content: 'sample' }],
+        [
+          { role: 'user', content: 'before' },
+          {
+            role: 'assistant',
+            content: 'answer',
+            calls: [{ id: 'old', name: 'read', args: '{}', output: 'seen' }],
+          },
+          { role: 'user', content: 'sample' },
+        ],
         handler,
         new AbortController().signal,
         vi.fn(),
       )
-    await ask()
-    await ask()
-    const base = ['load_tools', 'read_structure', 'search_structure']
-    const loaded = [...base, 'search_image_tags', 'propose_image', 'read_docs'].sort()
-    expect(rounds.map(names => names.sort())).toEqual([base, loaded, loaded, base])
-    expect(handler).toHaveBeenCalledWith('read_docs', { topic: 'lua', query: '' })
-    expect(handler).not.toHaveBeenCalledWith('view_inlay', expect.anything())
+    await ask(httpPreset())
+    expect(handler).toHaveBeenCalledWith('read_docs', { topic: 'lua' })
+    const [first, second] = requests
+    expect(second.tools).toEqual(first.tools)
+    const names = first.tools.map(tool => tool.function.name)
+    expect(names).toContain('read_dom')
+    expect(names).not.toContain('view_inlay')
+    expect(first.messages.slice(-4)).toMatchObject([
+      { role: 'assistant', tool_calls: [{ id: 'old', function: { name: 'read', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'old', content: 'seen' },
+      { role: 'assistant', content: 'answer' },
+      { role: 'user', content: 'sample' },
+    ])
+    const toolless = httpPreset()
+    toolless.profileSnapshot.capabilities = []
+    await ask(toolless)
+    expect(requests.at(-1).tools).toBeUndefined()
+    expect(requests.at(-1).messages.slice(-3)).toMatchObject([
+      { role: 'user' },
+      { role: 'assistant', content: 'answer' },
+      { role: 'user' },
+    ])
   })
 
   test.each([
