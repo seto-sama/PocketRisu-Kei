@@ -53,10 +53,13 @@ export const infoOf = (session: Session): SessionInfo => {
 
 export const isSettled = (session: Session) => !session.running && session.sent === session.stored
 
-// Proposal callbacks are dropped by JSON and cannot be restored.
+// Proposal callbacks are dropped by JSON and cannot be restored. Full attached images would bloat every save.
 function serialize({ characterId, provider, open, title, turns, mask, masker }: Session) {
   const kept = turns.slice(-STORED_TURNS)
-  return JSON.stringify({ characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask })
+  return JSON.stringify(
+    { characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask },
+    (key, value) => (key === 'image' ? undefined : value),
+  )
 }
 
 let queue: Promise<unknown> = Promise.resolve()

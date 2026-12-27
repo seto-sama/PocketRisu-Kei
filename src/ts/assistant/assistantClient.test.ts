@@ -3,6 +3,8 @@ import type { Chat, Database } from '../storage/database.svelte'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   assistantState,
+  branchSession,
+  regenerate,
   sendTurn,
   resetConversation,
   applyAll,
@@ -907,11 +909,54 @@ it('puts attached files in the question and sends images with that turn only', a
     shown: 'look',
     attachments: [{ name: 'notes.txt' }, { name: 'shot.png' }],
   })
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'second' }))
+  await regenerate('m', 0)
+  expect(JSON.parse(lastRequest()).input).toEqual([first])
+  expect(assistantState.turns.map(turn => turn.shown)).toEqual(['look', 'second'])
+  await expect.poll(() => JSON.stringify([...saved.values()])).toContain('sample notes')
+  expect(JSON.stringify([...saved.values()])).not.toContain('AAAA')
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
   await sendTurn('again', 'm')
+  expect(lastRequest()).toContain('sample notes')
   expect(lastRequest()).not.toContain('AAAA')
   // A preset without vision refuses images instead of silently dropping them.
   selectProvider('api')
   await sendTurn('look', '', [{ name: 'shot.png', image: 'data:image/png;base64,AAAA' }])
   expect(assistantState.turns.at(-1).error).toMatch(/cannot take images/)
+})
+
+it('regenerates in place but keeps a conversation whose changes can still be undone', async () => {
+  await proposeProfileEdit()
+  const { id } = assistantState.session
+  const reply = (result: string) => vi.mocked(requestModelPresetData).mockResolvedValueOnce({ type: 'success', result })
+  reply('retried')
+  await regenerate('', 0)
+  expect(assistantState.session.id).toBe(id)
+  expect(assistantState.turns.map(turn => turn.shown).slice(1)).toEqual(['retried'])
+
+  resetConversation()
+  await proposeProfileEdit()
+  const original = assistantState.session.id
+  await applyProposal(assistantState.turns[1].proposals[0])
+  reply('retried')
+  await regenerate('', 0)
+  expect(assistantState.turns.map(turn => turn.shown).slice(1)).toEqual(['retried'])
+  await resumeSession(assistantState.history.api.find(past => past.id === original))
+  await revertProposal(assistantState.turns[1].proposals[0])
+  expect(card.desc).toBe(description)
+})
+
+it('branches with the mask its placeholders need and leaves the original as it was', async () => {
+  await askAboutProfile()
+  chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'later answer' }))
+  await sendTurn('later request', 'm')
+  branchSession(2)
+  expect(assistantState.turns).toHaveLength(2)
+  // Reloaded from storage, so the branch has to carry its own mapping.
+  await openCharacter('elsewhere')
+  await openCharacter(card.chaId)
+  expect(assistantState.turns).toHaveLength(2)
+  await echoMaskedReply()
+  await resumeSession(assistantState.history.codex[0])
+  expect(assistantState.turns.at(-1).shown).toBe('later answer')
 })

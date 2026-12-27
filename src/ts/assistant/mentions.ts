@@ -26,6 +26,10 @@ function targetId({ label, identity }: Mention) {
 
 export type MentionTargets = Record<string, string>
 
+// The items a sent question refers to that are still in the same place.
+export const mentionedItems = (choices: Mention[], targets: MentionTargets) =>
+  choices.filter(item => Object.hasOwn(targets, item.prefix) && targets[item.prefix] === targetId(item))
+
 // Only the outgoing history changes. A position can be reused after a reorder or room switch.
 export function checkMentionHistory(sent: string, targets: MentionTargets, current: Map<string, Mention>) {
   return sent.replace(/@\[([\w.|]+)\]/g, (raw, group: string) => {

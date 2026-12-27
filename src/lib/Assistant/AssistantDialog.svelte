@@ -3,6 +3,7 @@
   import {
     BotIcon,
     FileTextIcon,
+    GitBranchIcon,
     PaperclipIcon,
     XIcon,
     ListIcon,
@@ -34,7 +35,14 @@
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { completionContent } from 'src/ts/gui/completionContent'
   import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
-  import { mentionChoices, mentionLabel, mentionText, resolveMentions, type Mention } from 'src/ts/assistant/mentions'
+  import {
+    mentionChoices,
+    mentionedItems,
+    mentionLabel,
+    mentionText,
+    resolveMentions,
+    type Mention,
+  } from 'src/ts/assistant/mentions'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
   import { selectFileByDom } from 'src/ts/util'
@@ -53,6 +61,7 @@
   import {
     assistantState,
     applyAll,
+    branchSession,
     canApply,
     revertAll,
     completeLogin,
@@ -67,10 +76,12 @@
     logout,
     refreshStatus,
     refreshModels,
+    regenerate,
     resetConversation,
     resumeSession,
     selectProvider,
     sendTurn,
+    sentFiles,
     startLogin,
     stopTurn,
   } from 'src/ts/assistant/assistantClient.svelte'
@@ -332,6 +343,34 @@
     void sendTurn(message, modelId, files)
   }
 
+  async function continueFrom(at: number, action: 'regenerate' | 'branch') {
+    const { session } = assistantState
+    const next = session.turns.slice(at).find(turn => turn.role === 'user')
+    if (action === 'branch' && next) {
+      const replacesDraft = !!draft.question.trim() || attachments.length > 0
+      if (!(await alertConfirm(language.assistant.confirmBranch(replacesDraft)))) return
+      if (session !== assistantState.session || busy) return
+    }
+    const files = next ? sentFiles(next) : []
+    const kept = files.filter(file => file.image || file.text !== undefined)
+    const expired = kept.length < files.length
+    if (next) assistantState.error = expired ? language.assistant.attachmentExpired : ''
+    if (action === 'regenerate') {
+      if (expired) return
+      void regenerate(modelId, at)
+    } else {
+      branchSession(at)
+      if (next) {
+        drafts[assistantState.provider] = {
+          question: next.shown,
+          attachments: kept,
+          mentions: next.mentionTargets ? mentionedItems(choices, next.mentionTargets) : [],
+        }
+      }
+    }
+    if (assistantState.session !== session) notifyInfo(language.assistant.branched)
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.isComposing) return
     if (matches.length) {
@@ -556,6 +595,7 @@
               {/if}
             </div>
           {:else}
+            {@const latest = index === assistantState.turns.length - 1}
             {@const applicable = turn.proposals?.filter(canApply).length ?? 0}
             {@const reversible = turn.proposals?.filter(change => change.revert).length ?? 0}
             <div class="min-w-0">
@@ -580,7 +620,7 @@
                 </div>
               {/if}
               <!-- Text arrives per tool round, so the reply can pause mid-way while tools run. -->
-              {#if assistantState.streaming && index === assistantState.turns.length - 1}
+              {#if assistantState.streaming && latest}
                 <LoaderCircleIcon class="mt-1 size-4 animate-spin text-primary" />
               {/if}
               {#each turn.actions ?? [] as item (item)}
@@ -631,6 +671,26 @@
                 <p class="mt-1 text-xs text-warning">
                   {language.assistant.unknownPlaceholders(turn.unknown.join(', '))}
                 </p>
+              {/if}
+              {#if !assistantState.streaming || !latest}
+                <div class="mt-1 flex gap-1">
+                  {#if latest && assistantState.turns[index - 1]?.role === 'user'}
+                    <IconButton
+                      size="sm"
+                      icon={RefreshCwIcon}
+                      title={language.reroll}
+                      disabled={busy}
+                      onclick={() => continueFrom(index - 1, 'regenerate')}
+                    />
+                  {/if}
+                  <IconButton
+                    size="sm"
+                    icon={GitBranchIcon}
+                    title={language.branch}
+                    disabled={busy}
+                    onclick={() => continueFrom(index + 1, 'branch')}
+                  />
+                </div>
               {/if}
             </div>
           {/if}

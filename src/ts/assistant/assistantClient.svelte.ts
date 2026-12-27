@@ -57,8 +57,8 @@ export type Turn = {
   proposals?: Proposal[]
   images?: ImageRequest[]
   actions?: ReturnType<typeof messageAction>[]
-  // Shown on the question; file text is already part of sent, images were sent once.
-  attachments?: { name: string; thumb?: string }[]
+  // File text is part of sent. Full images are never saved, so only their thumbnails survive a reload.
+  attachments?: Omit<PendingAttachment, 'text'>[]
 }
 export type PendingAttachment = { name: string; text?: string; image?: string; thumb?: string }
 export type ImageRequest = {
@@ -242,12 +242,50 @@ type Question = Pick<Turn, 'shown' | 'sent' | 'mentionTargets'>
 
 export async function sendTurn(input: string | Question, codexModel: string, attachments: PendingAttachment[] = []) {
   const question = typeof input === 'string' ? { shown: input, sent: input } : input
+  if (!question.sent.trim()) return
+  let { sent } = question
+  for (const { name, text } of attachments) if (text !== undefined) sent += fileStart(name) + text + FILE_END
+  const kept = attachments.map(({ name, image, thumb }) => ({ name, image, thumb }))
+  await ask({ role: 'user', ...question, sent, attachments: kept.length ? kept : undefined }, codexModel)
+}
+
+const fileStart = (name: string) => `\n\n<file name="${name}">\n`
+const FILE_END = '\n</file>'
+
+// The files of a sent question, with the text taken back out of it.
+export function sentFiles({ sent, attachments = [] }: Turn): PendingAttachment[] {
+  const files: PendingAttachment[] = []
+  for (const file of [...attachments].reverse()) {
+    const marker = fileStart(file.name)
+    const start = !file.thumb && sent.endsWith(FILE_END) ? sent.lastIndexOf(marker) : -1
+    files.unshift(start < 0 ? file : { ...file, text: sent.slice(start + marker.length, -FILE_END.length) })
+    if (start >= 0) sent = sent.slice(0, start)
+  }
+  return files
+}
+
+// Answers the question at `at` again in place of the turns after it.
+export const regenerate = (codexModel: string, at: number) => ask(assistantState.turns[at], codexModel, at)
+
+async function ask(question: Turn, codexModel: string, at?: number) {
   const model = assistantState.provider === 'codex' ? codexModel : assistantState.preset
-  const { session } = assistantState
-  if (assistantState.loading || assistantState.streaming || !model || !question.sent.trim()) return
+  if (assistantState.loading || assistantState.streaming || !model) return
   assistantState.error = ''
+  if (at !== undefined) rewind(at)
+  const { session } = assistantState
   const turnSession = typeof model === 'string' ? maskerOf(session) : null
-  const reply = pushTurn(session, question, attachments)
+  session.title ||= question.shown.trim().slice(0, MAX_TITLE)
+  session.turns.push(question, {
+    role: 'assistant',
+    sent: '',
+    shown: '',
+    reads: [],
+    proposals: [],
+    images: [],
+    actions: [],
+  })
+  // The reactive entry the window shows.
+  const reply = session.turns.at(-1)
   const card = getCurrentCharacter()
   const chat = card ? getCurrentChat() : undefined
   const abort = new AbortController()
@@ -257,8 +295,8 @@ export async function sendTurn(input: string | Question, codexModel: string, att
   try {
     await compact(session.turns, model, turnSession, abort.signal)
     const { messages, summary } = requestHistory(session.turns)
-    // Images go with this request only; later turns keep just the thumbnail.
-    const images = attachments.flatMap(file => (file.image ? [file.image] : []))
+    // Images go with this request only.
+    const images = question.attachments?.flatMap(file => file.image ?? []) ?? []
     if (images.length) messages[messages.length - 1].images = images
     const { describeScreen } = await import('./settingsAccess')
     const access = turnSession
@@ -304,21 +342,23 @@ export async function sendTurn(input: string | Question, codexModel: string, att
   }
 }
 
-// Adds the question and an empty reply, returned as the reactive entry the window shows.
-function pushTurn(session: Session, { shown, sent, mentionTargets }: Question, attachments: PendingAttachment[]) {
-  session.title ||= shown.trim().slice(0, MAX_TITLE)
-  const files = attachments.filter(file => file.text !== undefined)
-  session.turns.push(
-    {
-      role: 'user',
-      sent: [sent, ...files.map(file => `<file name="${file.name}">\n${file.text}\n</file>`)].join('\n\n'),
-      shown,
-      mentionTargets,
-      attachments: attachments.length ? attachments.map(({ name, thumb }) => ({ name, thumb })) : undefined,
-    },
-    { role: 'assistant', sent: '', shown: '', reads: [], proposals: [], images: [], actions: [] },
-  )
-  return session.turns.at(-1)
+// Continues from the turns before `at` in a new session and keeps the original under previous sessions.
+export function branchSession(at: number) {
+  if (assistantState.loading || assistantState.streaming) return
+  const { provider, title, turns, masker, mask } = assistantState.session
+  closeSession(provider)
+  // Both share the kept turns, so a change applied or undone in one shows in the other.
+  Object.assign(assistantState.session, { title, turns: turns.slice(0, at), mask: masker?.export() ?? mask })
+  void save(assistantState.session)
+}
+
+function rewind(at: number) {
+  const { turns, running } = assistantState.session
+  // Only the turn that made a change can undo it, so such a conversation is kept.
+  const changed = ({ proposals, images }: Turn) =>
+    proposals?.some(change => change.status === 'applied') || images?.some(image => image.status === 'done')
+  if (running || turns.slice(at).some(changed)) branchSession(at)
+  else turns.splice(at)
 }
 
 // What this request carries of the conversation: recent turns, and the summary of those before them.

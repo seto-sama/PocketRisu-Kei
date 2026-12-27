@@ -386,6 +386,45 @@ it('picks exact mentions and refuses incomplete or stale selections', async () =
   expect(input.value).toContain('Night light')
 })
 
+it('branches after confirmation and refills the next question with its mentions', async () => {
+  DBState.db.customPromptTemplateToggle = 'first=Night light\nsecond=Night light'
+  const { target, input, type, options, send } = await openMentions()
+  assistantState.session.turns = []
+  await type('first question')
+  await send()
+  await type('@Night')
+  options()[1].click()
+  await tick()
+  await send()
+  // As loaded from storage: file text is part of the question and the original image is gone.
+  assistantState.turns[2].attachments = [
+    { name: 'note.txt' },
+    { name: 'shot.png', thumb: 'data:sample' },
+    { name: 'more.txt' },
+  ]
+  assistantState.turns[2].sent += '\n\n<file name="note.txt">\nkept\n</file>\n\n<file name="more.txt">\nalso\n</file>'
+  await type('unsent')
+  button(language.reroll).click()
+  expect(assistantState.error).toBe(language.assistant.attachmentExpired)
+  expect(assistantState.streaming).toBe(false)
+  assistantState.error = ''
+  button(language.branch).click()
+  alertState.confirmations.at(-1).complete(false)
+  await tick()
+  expect(assistantState.turns).toHaveLength(4)
+  expect(input.value).toBe('unsent')
+  button(language.branch).click()
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => input.value).toContain('Night light')
+  expect(assistantState.turns).toHaveLength(2)
+  expect(target.textContent).toContain(language.assistant.attachmentExpired)
+  await type(input.value + 'again')
+  expect((await send()).at(-1)).toEqual({
+    role: 'user',
+    content: '@[toggles.1] again\n\n<file name="note.txt">\nkept\n</file>\n\n<file name="more.txt">\nalso\n</file>',
+  })
+})
+
 it('attaches files from Server Drive on right-click', async () => {
   onTestFinished(installFilePickerContextMenu())
   const target = await openDialog()

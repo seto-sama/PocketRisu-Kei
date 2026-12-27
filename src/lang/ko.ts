@@ -1825,6 +1825,10 @@ export const languageKorean = {
     toggle: '토글',
     staleMention: '멘션을 인식할 수 없습니다. 다시 멘션하거나, @ 앞에 \\를 붙여 입력한 내용을 그대로 전송하세요.',
     questionPlaceholder: '테세우스에게 질문할 내용을 입력하세요.',
+    confirmBranch: (replacesDraft: boolean) =>
+      `새 분기를 생성할까요? 분기 시점 직후 질문이 자동으로 입력창에 채워집니다.${replacesDraft ? ' 지금 입력 중인 내용은 삭제됩니다.' : ''}`,
+    attachmentExpired: '첨부 파일 원본을 찾지 못했습니다. 파일을 다시 첨부해주세요.',
+    branched: '원래 대화는 이전 세션에 보관했습니다.',
     backToChat: '대화로 돌아가기',
     collapse: '테세우스 접기',
     expand: '테세우스 펼치기',
