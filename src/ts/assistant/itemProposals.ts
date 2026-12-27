@@ -141,7 +141,7 @@ export function proposeAdd(env: ProposalEnv, kind: string, value: string) {
     throw new ToolError('Read memory_index first')
   }
   if (kind === 'character' || kind === 'module' || kind === 'chat') {
-    propose({ kind: 'add', target: kind, before: '', ...createProposal(kind, raw, text, context) })
+    propose({ kind: 'add', target: kind, before: '', ...createProposal(kind, raw, text, env) })
     return pending
   }
   if (!addTool.parameters.properties.kind.enum.includes(kind)) throw new ToolError('Unknown kind')

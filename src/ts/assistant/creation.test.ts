@@ -4,6 +4,7 @@ import { createBlankChar } from '../blankCharacter'
 import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import { DBState, selectCharacter } from '../stores.svelte'
 import { getCurrentChat } from '../storage/database.svelte'
+import * as globalApi from '../globalApi.svelte'
 import * as storage from '../storage/chatStorage'
 import { createProposal } from './creation'
 
@@ -45,7 +46,7 @@ it('carries recent messages and their summaries into an independent room and pro
     'chat',
     { name: 'Next', copyState: true, keepMessages: 1, summaryIndexes: [0], summary: 'Recap' },
     text,
-    () => ({ db, card, chat, bookmarks }),
+    { context: () => ({ db, card, chat, bookmarks }), dirty: vi.fn() },
   )
   chat.note = 'manual'
   expect(await proposal.apply()).toBeNull()
@@ -98,9 +99,10 @@ it('creates a character without elevated privileges and only trashes it if uncha
       lua: 'return 1',
     },
     text,
-    () => ({ db, card }),
+    { context: () => ({ db, card }), dirty: vi.fn() },
   )
   expect(db.characters).toHaveLength(1)
+  const save = vi.spyOn(globalApi, 'requestImmediateSave').mockResolvedValue(undefined)
   const undo = await proposal.apply()
   const created = db.characters[1]
   expect(db.characterOrder).toContain(created.chaId)
@@ -116,6 +118,7 @@ it('creates a character without elevated privileges and only trashes it if uncha
   expect(await undo()).toBe(false)
   created.name = 'Sample'
   expect(await undo()).toBe(true)
+  expect(save).toHaveBeenCalledWith({ characterIds: [created.chaId] })
   expect(created.trashTime).toBeTruthy()
   expect(db.characterOrder).toEqual([card.chaId])
 })

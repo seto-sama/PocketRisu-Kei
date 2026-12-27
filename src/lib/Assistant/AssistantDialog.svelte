@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import {
     BotIcon,
     FileTextIcon,
+    GitBranchIcon,
     PaperclipIcon,
     XIcon,
     ListIcon,
@@ -28,9 +29,23 @@
   import { resolveRequestDiagnosticContext } from 'src/ts/requestDiagnostics'
   import TranslationDialog from '../ChatScreens/TranslationDialog.svelte'
   import ModelPresetList from '../UI/ModelPresetList.svelte'
+  import { createIncrementalList } from '../UI/incrementalList.svelte'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
+  import { changeChar } from 'src/ts/characters'
+  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { ensureChatHydrated } from 'src/ts/storage/chatStorage'
   import { DBState, overlayState, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
+  import { completionContent } from 'src/ts/gui/completionContent'
+  import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
+  import {
+    mentionChoices,
+    mentionedItems,
+    mentionLabel,
+    mentionText,
+    resolveMentions,
+    type Mention,
+  } from 'src/ts/assistant/mentions'
   import { isSendKey } from 'src/ts/gui/sendKey'
   import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
   import { selectFileByDom } from 'src/ts/util'
@@ -48,13 +63,15 @@
   import AssistantWindow from './AssistantWindow.svelte'
   import {
     assistantState,
-    applyAll,
+    branchSession,
     canApply,
-    revertAll,
+    canRevert,
+    updateProposals,
     completeLogin,
     deleteSession,
+    needsOpenCard,
     noteFocusedSetting,
-    openCharacter,
+    openSessions,
     readAttachment,
     MAX_ATTACHMENTS,
     MAX_QUESTION_CHARS,
@@ -63,14 +80,17 @@
     logout,
     refreshStatus,
     refreshModels,
+    regenerate,
     resetConversation,
     resumeSession,
     selectProvider,
     sendTurn,
+    sentFiles,
     startLogin,
     stopTurn,
   } from 'src/ts/assistant/assistantClient.svelte'
   import type { SessionInfo } from 'src/ts/assistant/sessions'
+  import type { Proposal } from 'src/ts/assistant/types'
 
   let loginUrl = $state('')
   let callbackUrl = $state('')
@@ -112,16 +132,34 @@
     void [uiState.settingsOpen, ...Object.values(settingsMenu)]
     noteFocusedSetting(null)
   })
-  // Switching rooms keeps the conversation; only another character loads a different one.
-  const characterId = $derived(getCurrentCharacter()?.chaId ?? null)
-  $effect(() => {
-    void openCharacter(characterId)
-    return () => {
-      drafts = { codex: emptyDraft(), api: emptyDraft() }
+  const characterId = $derived(getCurrentCharacter()?.chaId)
+  const characterName = (id: string) => DBState.db.characters.find(card => card.chaId === id)?.name
+
+  // Waits for the room, since loading it puts its saved toggles over the live ones.
+  async function openCard(id: string) {
+    if (!changeChar(id)) return false
+    const card = getCurrentCharacter()
+    const chat = await ensureChatHydrated(card, getChatPage(card)).catch((): null => null)
+    await tick()
+    return !!chat
+  }
+
+  // A proposal goes to the card it was made for, so ask first when that is not the open one.
+  async function allowOn(turn: Turn, changes: Proposal[], undo = false) {
+    const card = DBState.db.characters.find(card => card.chaId === turn.characterId)
+    if (!card || card.chaId === characterId) return true
+    if (changes.some(needsOpenCard)) {
+      return (await alertConfirm(language.assistant.confirmOpenCharacter(card.name, undo))) && openCard(card.chaId)
     }
-  })
-  const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[] })
-  let drafts = $state({ codex: emptyDraft(), api: emptyDraft() })
+    return undo || alertConfirm(language.assistant.confirmOtherCharacter(card.name))
+  }
+
+  async function review(turn: Turn, changes: Proposal[], action: 'apply' | 'revert') {
+    if (await allowOn(turn, changes, action === 'revert')) await updateProposals(changes, action, turn.characterId)
+  }
+
+  const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[], mentions: [] as Mention[] })
+  const drafts = $state({ codex: emptyDraft(), api: emptyDraft() })
   const draft = $derived(drafts[assistantState.provider])
   const attachments = $derived(draft.attachments)
   let translationInput = $state<string>()
@@ -169,7 +207,9 @@
   const canSend = $derived(ready && !busy && !!draft.question.trim())
 
   $effect(() => {
-    if (overlayState.assistantOpen) void refreshStatus()
+    if (!overlayState.assistantOpen) return
+    void refreshStatus()
+    untrack(() => void openSessions())
   })
 
   // The loopback listener may finish sign-in on its own when the browser runs on the server.
@@ -271,17 +311,116 @@
     if (await alertConfirm(language.assistant.confirmDeleteSession)) await deleteSession(past)
   }
 
-  async function send() {
-    if (!canSend || exceedsQuestionLimit(draft)) return
-    const { question, attachments: files } = draft
+  const listId = $props.id()
+  let caret = $state(0)
+  let selected = $state(-1)
+  const query = $derived(
+    codex && caret ? draft.question.slice(0, caret).match(/(?:^|[^\p{L}\p{N}_@\\])@([^@\n]*)$/u)?.[1] : undefined,
+  )
+  const choices = $derived(mentionChoices())
+  const mentionList = createIncrementalList({ pageSize: 50, getRoot: node => node.parentElement })
+  const needle = $derived(query?.toLowerCase())
+  const matches = $derived(
+    needle === undefined ? [] : choices.filter(item => item.label.toLowerCase().includes(needle)),
+  )
+  const visibleMatches = $derived(mentionList.slice(matches))
+
+  function suggest() {
+    mentionList.reset()
+    caret = input.selectionStart === input.selectionEnd ? input.selectionEnd : 0
+    selected = -1
+  }
+
+  function dismiss() {
+    const open = matches.length > 0
+    caret = 0
+    return open
+  }
+
+  $effect(() => {
+    if (input) return registerTextEntryEscapeHandler(input, dismiss)
+  })
+
+  function pick(item: Mention) {
+    if (assistantState.error === language.assistant.staleMention) assistantState.error = ''
+    const text = mentionText(item)
+    draft.mentions = [...draft.mentions.filter(old => mentionText(old) !== text), item]
+    input.setRangeText(text + ' ', caret - query.length - 1, caret, 'end')
+    draft.question = input.value
+    dismiss()
+    input.focus()
+  }
+
+  function send() {
+    if (!canSend) return
+    const { question, attachments: files, mentions } = draft
+    const message =
+      codex && question.includes('@')
+        ? resolveMentions(question, choices, mentions)
+        : { shown: question, sent: question }
+    if (!message) {
+      assistantState.error = language.assistant.staleMention
+      return
+    }
+    if (exceedsQuestionLimit({ ...draft, question: message.sent })) return
+    dismiss()
     drafts[assistantState.provider] = emptyDraft()
-    await sendTurn(question, modelId, files)
+    void sendTurn(message, modelId, files)
+  }
+
+  async function continueFrom(at: number, action: 'regenerate' | 'branch') {
+    const { session } = assistantState
+    const next = session.turns.slice(at).find(turn => turn.role === 'user')
+    if (action === 'branch' && next) {
+      const replacesDraft = !!draft.question.trim() || attachments.length > 0
+      if (!(await alertConfirm(language.assistant.confirmBranch(replacesDraft)))) return
+      if (session !== assistantState.session || busy) return
+    }
+    const files = next ? sentFiles(next) : []
+    const kept = files.filter(file => file.image || file.text !== undefined)
+    const expired = kept.length < files.length
+    if (next) assistantState.error = expired ? language.assistant.attachmentExpired : ''
+    if (action === 'regenerate') {
+      if (expired) return
+      void regenerate(modelId, at)
+    } else {
+      branchSession(at)
+      if (next) {
+        drafts[assistantState.provider] = {
+          question: next.shown,
+          attachments: kept,
+          mentions: next.mentionTargets ? mentionedItems(choices, next.mentionTargets) : [],
+        }
+      }
+    }
+    if (assistantState.session !== session) notifyInfo(language.assistant.branched)
   }
 
   function onkeydown(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (matches.length) {
+      const { key } = event
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault()
+        const count = visibleMatches.length
+        selected = key === 'ArrowDown' ? (selected + 1) % count : (selected <= 0 ? count : selected) - 1
+        document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      const enter = key === 'Enter' && !event.ctrlKey && !event.metaKey
+      // Enter on a complete name keeps all matches unless the user picked one.
+      const exact =
+        enter && !matches[selected] && matches.some(item => mentionLabel(item, query).toLowerCase() === needle)
+      if (!event.shiftKey && (key === 'Tab' || (enter && !exact))) {
+        event.preventDefault()
+        pick(matches[selected] ?? matches[0])
+        return
+      }
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) dismiss()
+    }
     if (!isSendKey(event)) return
     event.preventDefault()
-    void send()
+    send()
   }
 </script>
 
@@ -415,7 +554,7 @@
         >
           <span class="line-clamp-2 break-keep break-words text-maintext">{past.title}</span>
           <span class="text-xs text-subtext">
-            {formatTimestamp(past.savedAt)}
+            {[characterName(past.characterId), formatTimestamp(past.savedAt)].filter(Boolean).join(' · ')}
           </span>
         </button>
         <IconButton
@@ -481,8 +620,9 @@
               {/if}
             </div>
           {:else}
-            {@const applicable = turn.proposals?.filter(canApply).length ?? 0}
-            {@const reversible = turn.proposals?.filter(change => change.revert).length ?? 0}
+            {@const latest = index === assistantState.turns.length - 1}
+            {@const applicable = turn.proposals?.filter(canApply) ?? []}
+            {@const reversible = turn.proposals?.filter(canRevert) ?? []}
             <div class="min-w-0">
               {#if turn.reads?.length}
                 <details class="mb-1 text-xs text-subtext">
@@ -505,7 +645,7 @@
                 </div>
               {/if}
               <!-- Text arrives per tool round, so the reply can pause mid-way while tools run. -->
-              {#if assistantState.streaming && index === assistantState.turns.length - 1}
+              {#if assistantState.streaming && latest}
                 <LoaderCircleIcon class="mt-1 size-4 animate-spin text-primary" />
               {/if}
               {#each turn.actions ?? [] as item (item)}
@@ -522,29 +662,29 @@
                 {/if}
               {/each}
               {#each turn.proposals ?? [] as change, changeIndex (changeIndex)}
-                <AssistantProposal {change} />
+                <AssistantProposal {change} toggle={checked => review(turn, [change], checked ? 'apply' : 'revert')} />
               {/each}
               {#each turn.images ?? [] as image, imageIndex (imageIndex)}
-                <AssistantImage {image} />
+                <AssistantImage {image} characterId={turn.characterId} allow={() => allowOn(turn, [])} />
               {/each}
-              {#if applicable > 1 || reversible > 1}
+              {#if applicable.length > 1 || reversible.length > 1}
                 <div class="mt-2 flex justify-end gap-2">
-                  {#if reversible > 1}
+                  {#if reversible.length > 1}
                     <Button
                       size="xs"
                       variant="outline"
                       disabled={assistantState.streaming}
-                      onclick={() => revertAll(turn)}
+                      onclick={() => review(turn, reversible, 'revert')}
                     >
                       {language.assistant.revertAll}
                     </Button>
                   {/if}
-                  {#if applicable > 1}
+                  {#if applicable.length > 1}
                     <Button
                       size="xs"
                       variant="primary"
                       disabled={assistantState.streaming}
-                      onclick={() => applyAll(turn)}
+                      onclick={() => review(turn, applicable, 'apply')}
                     >
                       {language.assistant.applyAll}
                     </Button>
@@ -556,6 +696,26 @@
                 <p class="mt-1 text-xs text-warning">
                   {language.assistant.unknownPlaceholders(turn.unknown.join(', '))}
                 </p>
+              {/if}
+              {#if !assistantState.streaming || !latest}
+                <div class="mt-1 flex gap-1">
+                  {#if latest && assistantState.turns[index - 1]?.role === 'user'}
+                    <IconButton
+                      size="sm"
+                      icon={RefreshCwIcon}
+                      title={language.reroll}
+                      disabled={busy}
+                      onclick={() => continueFrom(index - 1, 'regenerate')}
+                    />
+                  {/if}
+                  <IconButton
+                    size="sm"
+                    icon={GitBranchIcon}
+                    title={language.branch}
+                    disabled={busy}
+                    onclick={() => continueFrom(index + 1, 'branch')}
+                  />
+                </div>
               {/if}
             </div>
           {/if}
@@ -585,8 +745,35 @@
           </div>
         {/if}
         <div
-          class="flex items-end gap-1 rounded-md border border-darkborderc bg-darkbutton/40 py-1 pr-1 pl-1 focus-within:border-primary"
+          class="relative flex items-end gap-1 rounded-md border border-darkborderc bg-darkbutton/40 py-1 pr-1 pl-1 focus-within:border-primary"
         >
+          {#if matches.length}
+            <div
+              class="risu-completion-list absolute bottom-full left-0 mb-1 max-h-[30dvh]"
+              style:--risu-completion-width="100%"
+            >
+              <div id={listId} role="listbox" aria-label={language.assistant.mentions} class="risu-completion-scroll">
+                {#each visibleMatches as item, i (item.prefix)}
+                  <button
+                    id={`${listId}-${i}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selected === i}
+                    aria-label={item.label + ' · ' + item.detail}
+                    tabindex={-1}
+                    class="risu-completion-option"
+                    onpointerdown={event => event.preventDefault()}
+                    onclick={() => pick(item)}
+                  >
+                    <span {@attach completionContent(item)}></span>
+                  </button>
+                {/each}
+                {#if visibleMatches.length < matches.length}
+                  <div {@attach mentionList.observeSentinel(matches.length)} class="h-px" aria-hidden="true"></div>
+                {/if}
+              </div>
+            </div>
+          {/if}
           <div class="flex h-8 shrink-0 items-center">
             <IconButton
               icon={PaperclipIcon}
@@ -599,6 +786,12 @@
           <textarea
             bind:this={input}
             bind:value={draft.question}
+            oninput={suggest}
+            onpointerdown={dismiss}
+            onblur={dismiss}
+            aria-autocomplete={codex ? 'list' : undefined}
+            aria-controls={matches.length ? listId : undefined}
+            aria-activedescendant={matches[selected] ? `${listId}-${selected}` : undefined}
             {onkeydown}
             {onpaste}
             rows="1"
@@ -606,7 +799,9 @@
             class:overflow-y-auto={inputOverflow}
             class:overflow-y-hidden={!inputOverflow}
             style:height={inputHeight}
-            placeholder={language.assistant.questionPlaceholder}></textarea>
+            placeholder={codex && characterId
+              ? language.assistant.mentionPlaceholder
+              : language.assistant.questionPlaceholder}></textarea>
           <!-- Same height as one text line, so the button stays level with the last line. -->
           <div class="flex h-8 shrink-0 items-center">
             {#if assistantState.streaming}

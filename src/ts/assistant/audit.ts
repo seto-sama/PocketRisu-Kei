@@ -3,7 +3,8 @@ import { getEnabledModules } from '../process/moduleSelection'
 import { parseRegexScript } from '../process/regexScriptCore'
 import type { customscript } from '../storage/database.svelte'
 import { fields, loreGroups, regexGroups, searchSections } from './fields'
-import { maskCbs, type MaskSession } from './structureMask'
+import { maskPattern } from './displayMask'
+import { maskDefaultVariables, maskLoreKeys, maskLua, type MaskSession } from './structureMask'
 import type { Context, Field } from './types'
 
 // Counts only; nested CBS inside names or regex escapes make a full parse here unreliable.
@@ -31,7 +32,7 @@ function regexIssue(script: customscript, session: MaskSession | null) {
     // V8 quotes the entire pattern. Keep the reason only when we can separate it exactly.
     const prefix = 'Invalid regular expression: /' + script.in + '/' + flag + ': '
     const reason = message.startsWith(prefix) ? message.slice(prefix.length) : 'does not compile'
-    return maskCbs(session, script.in) + ' — ' + reason
+    return maskPattern(session, script.in) + ' — ' + reason
   }
 }
 
@@ -39,7 +40,7 @@ function regexIssue(script: customscript, session: MaskSession | null) {
 export function auditCard(ctx: Context, session: MaskSession | null) {
   const assetExists = ctx.assetExists
   const findings: { level: 'error' | 'warn'; key: string; issue: string }[] = []
-  const label = (text: string) => (session ? session.value(text) : text)
+  const label = (text: string) => (session ? session.reference(text) : text)
   for (const section of searchSections) {
     if (section === 'settings') continue
     let entries: Map<string, Field>
@@ -48,12 +49,13 @@ export function auditCard(ctx: Context, session: MaskSession | null) {
     } catch {
       continue
     }
-    for (const [key, field] of entries) {
-      // Patterns and Lua may use braces literally.
-      if (typeof field.value !== 'string' || field.lua || key.endsWith('.in')) continue
-      const issue = cbsIssue(field.value)
+    for (const [key, { value, mask }] of entries) {
+      // Patterns and Lua may use braces literally. Auditing opaque data would reveal its contents.
+      if (typeof value !== 'string' || mask === maskLua || mask === maskPattern) continue
+      if (session && (mask === 'opaque' || mask === maskDefaultVariables || mask === maskLoreKeys)) continue
+      const issue = cbsIssue(value)
       if (issue) findings.push({ level: 'error', key, issue })
-      for (const [, kind, asset] of field.value.matchAll(assetRegex)) {
+      for (const [, kind, asset] of value.matchAll(assetRegex)) {
         if (kind === 'source' || asset.includes('{{') || assetExists?.(asset) !== false) continue
         findings.push({ level: 'warn', key, issue: `references a missing asset ${label(asset)}` })
       }

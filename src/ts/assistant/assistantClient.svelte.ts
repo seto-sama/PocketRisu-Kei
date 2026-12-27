@@ -12,17 +12,18 @@ import { getCurrentImageGenerationPreset } from '../imageGeneration/presets'
 import { expandImageTagBundles, listImageTagBundles } from '../imageGeneration/tagBundles'
 import type { ModelPreset } from '../preset/types'
 import { forageStorage } from '../storage/client'
+import { getChatPage } from '../storage/chatSelection.svelte'
 import { getCurrentCharacter, getCurrentChat, getDatabase } from '../storage/database.svelte'
 import { invalidateDisplay } from '../stores.svelte'
 import { getFirstInlayId } from '../util/inlayTokens'
 import { postJson, streamCodex, type Inspection, type Message } from './codexStream'
 import { LUA_CALLBACKS, luaApis } from './luaApis'
 import type { messageAction } from './messageActions'
+import { checkMentionHistory, mentionChoices, type Mention, type MentionTargets } from './mentions'
 import { isLoaded } from './room'
 import {
   deleteStoredSession,
   infoOf,
-  isSettled,
   listSessions,
   loadSession,
   newSession,
@@ -49,14 +50,17 @@ export type Turn = {
   summary?: boolean
   sent: string
   shown: string
+  mentionTargets?: MentionTargets
+  // The card that was open. Its proposals and images only make sense there.
+  characterId?: string
   error?: string
   unknown?: string[]
   reads?: string[]
   proposals?: Proposal[]
   images?: ImageRequest[]
   actions?: ReturnType<typeof messageAction>[]
-  // Shown on the question; file text is already part of sent, images were sent once.
-  attachments?: { name: string; thumb?: string }[]
+  // File text is part of sent. Full images are never saved, so only their thumbnails survive a reload.
+  attachments?: Omit<PendingAttachment, 'text'>[]
 }
 export type PendingAttachment = { name: string; text?: string; image?: string; thumb?: string }
 export type ImageRequest = {
@@ -91,8 +95,14 @@ Check read_docs before writing CBS, Lua, lorebook decorators or regex flags. Tes
 Prefer to end with your findings and proposals. Avoid unsolicited lists of next steps and routine offers like “If you like, I can also…”, “원하시면”, “필요하시면” or “해 드릴까요?”.`
 
 const MASKING = `The app masks tool results to protect the user’s writing. Prose, string literals, comments and variable names appear as placeholders such as ⟦T1⟧ (multi-word text) or ⟦V2⟧ (a single word or name). Chat history text is unavailable.
-The user’s own messages and attachments stay visible, as do character names and nicknames, persona names, preset names and image tag bundle names.
+The user’s own messages and attachments stay visible, as do character names and nicknames, persona names, all preset names and image tag bundle names.
+Each @[prefix] identifies an exact item. Call read_structure with the first part as section. Examples include @[presets.model.0], @[persona.1], @[cbs.card.2] (regex) and @[chat.var.3]. Match masked variable and asset names to CBS or Lua references. Chat variable values are masked as a whole.
+@[lorebook.card.2] identifies an entry. A .key.N or .secondkey.N suffix selects a zero-based keyword in the comma-separated field, including empty slots. Edit the field, preserving the other keys.
+For @[toggles.2], match toggleKey to CBS references or toggle_ followed by that key in getglobalvar and Lua. Propose editing .live to switch it. Toggle presets are read-only. Lua getState and setState use chat variables prefixed with __.
+If a follow-up refers to [expired mention], ask the user to mention the item again before acting. Never reuse its previous index.
+An @[...] with alternatives separated by | means several items share a name. Say how many match and ask which one before proposing changes. Show the category and one-based list number (persona.0 is #1).
 The same placeholder always stands for the same text, and the app restores it in your replies and proposals.
+- HTML, CSS, regex patterns and replacements preserve common syntax. Identical placeholders link class names to selectors and capture names to replacements. They stand for hidden text of unknown length, so test with sample text.
 - Work from structure, control flow, variable use and syntax. There is no need to guess or ask what a placeholder says.
 - Copy placeholders exactly as written. You may move, duplicate or remove them, but the app cannot restore ones you make up.
 - Give code as complete blocks, and write any new text as neutral placeholder-style examples.
@@ -109,7 +119,7 @@ export const assistantState = $state({
     return db.modelPresets.find(preset => preset.id === db.assistantModelPresetId)
   },
   // The open session of each provider. They stay apart: raw replies must never reach Codex.
-  sessions: { codex: newSession('codex', ''), api: newSession('api', '') } as Record<AssistantProvider, Session>,
+  sessions: { codex: newSession('codex'), api: newSession('api') } as Record<AssistantProvider, Session>,
   get session(): Session {
     return this.sessions[this.provider]
   },
@@ -139,8 +149,7 @@ const maskerOf = (session: Session) =>
     : new MaskSession(getAllowlist()))
 let controller: AbortController | null = null
 
-// Every session shown since its character opened, and older ones that are unsaved or still running, so coming back
-// continues the same copy.
+// Every session used since the page loaded, so coming back to one continues the same copy with its undo.
 const memory = new Map<string, Session>()
 
 function show(session: Session) {
@@ -149,20 +158,22 @@ function show(session: Session) {
   memory.set(session.id, assistantState.sessions[session.provider])
 }
 
+// Resolves to whether the session is stored.
 async function save(session: Session) {
-  let message = language.assistant.saveConflict
   try {
     const previousId = await saveSession(session)
-    if (!previousId) return
+    if (!previousId) return true
     memory.delete(previousId)
     memory.set(session.id, session)
     const past = assistantState.history[session.provider].find(info => info.id === previousId)
     if (past) past.id = session.id
+    assistantState.error = language.assistant.saveConflict
+    return true
   } catch (error) {
     console.error('[Theseus] Failed to save the session', error)
-    message = language.assistant.saveFailed
+    assistantState.error = language.assistant.saveFailed
+    return false
   }
-  if (session.characterId === characterId) assistantState.error = message
 }
 
 // Runs a change to the open session and saves that session, even if another one is open by the time it ends.
@@ -224,21 +235,69 @@ export const completeLogin = (callbackUrl: string) =>
 export const logout = () =>
   guard(async () => {
     if (assistantState.provider === 'codex') stopTurn()
-    closeSession('codex')
+    switchSession(newSession('codex'))
     assistantState.status = await api<AssistantStatus>('/logout', postJson({}))
     assistantState.models = []
     assistantState.usage = []
   })
 
-export async function sendTurn(question: string, codexModel: string, attachments: PendingAttachment[] = []) {
+type Question = Pick<Turn, 'shown' | 'sent' | 'mentionTargets'>
+
+export async function sendTurn(input: string | Question, codexModel: string, attachments: PendingAttachment[] = []) {
+  const question = typeof input === 'string' ? { shown: input, sent: input } : input
+  if (!question.sent.trim()) return
+  let { sent } = question
+  for (const { name, text } of attachments) if (text !== undefined) sent += fileStart(name) + text + FILE_END
+  const kept = attachments.map(({ name, image, thumb }) => ({ name, image, thumb }))
+  await ask({ role: 'user', ...question, sent, attachments: kept.length ? kept : undefined }, codexModel)
+}
+
+const fileStart = (name: string) => `\n\n<file name="${name}">\n`
+const FILE_END = '\n</file>'
+
+// The files of a sent question, with the text taken back out of it.
+export function sentFiles({ sent, attachments = [] }: Turn): PendingAttachment[] {
+  const files: PendingAttachment[] = []
+  for (const file of [...attachments].reverse()) {
+    const marker = fileStart(file.name)
+    const start = !file.thumb && sent.endsWith(FILE_END) ? sent.lastIndexOf(marker) : -1
+    files.unshift(start < 0 ? file : { ...file, text: sent.slice(start + marker.length, -FILE_END.length) })
+    if (start >= 0) sent = sent.slice(0, start)
+  }
+  return files
+}
+
+// Answers the question at `at` again in place of the turns after it.
+export const regenerate = (codexModel: string, at: number) => ask(assistantState.turns[at], codexModel, at)
+
+async function ask(question: Turn, codexModel: string, at?: number) {
   const model = assistantState.provider === 'codex' ? codexModel : assistantState.preset
-  const { session } = assistantState
-  if (assistantState.loading || assistantState.streaming || !model || !question.trim()) return
+  if (assistantState.loading || assistantState.streaming || !model) return
   assistantState.error = ''
+  if (at !== undefined) rewind(at)
+  const { session } = assistantState
   const turnSession = typeof model === 'string' ? maskerOf(session) : null
-  const reply = pushTurn(session, question, attachments)
   const card = getCurrentCharacter()
   const chat = card ? getCurrentChat() : undefined
+  const characterId = card?.chaId
+  memory.set(session.id, session)
+  session.title ||= question.shown.trim().slice(0, MAX_TITLE)
+  if (characterId) session.characterId = characterId
+  session.turns.push(
+    { ...question, characterId },
+    {
+      role: 'assistant',
+      characterId,
+      sent: '',
+      shown: '',
+      reads: [],
+      proposals: [],
+      images: [],
+      actions: [],
+    },
+  )
+  // The reactive entry the window shows.
+  const reply = session.turns.at(-1)
   const abort = new AbortController()
   controller = abort
   assistantState.streaming = true
@@ -246,8 +305,8 @@ export async function sendTurn(question: string, codexModel: string, attachments
   try {
     await compact(session.turns, model, turnSession, abort.signal)
     const { messages, summary } = requestHistory(session.turns)
-    // Images go with this request only; later turns keep just the thumbnail.
-    const images = attachments.flatMap(file => (file.image ? [file.image] : []))
+    // Images go with this request only.
+    const images = question.attachments?.flatMap(file => file.image ?? []) ?? []
     if (images.length) messages[messages.length - 1].images = images
     const { describeScreen } = await import('./settingsAccess')
     const access = turnSession
@@ -260,7 +319,7 @@ export async function sendTurn(question: string, codexModel: string, attachments
           chat,
           reply,
           session: turnSession,
-          question,
+          question: question.sent,
           signal: abort.signal,
           historyAllowed: () => assistantState.provider === 'api',
         })
@@ -293,30 +352,35 @@ export async function sendTurn(question: string, codexModel: string, attachments
   }
 }
 
-// Adds the question and an empty reply, returned as the reactive entry the window shows.
-function pushTurn(session: Session, question: string, attachments: PendingAttachment[]) {
-  session.title ||= question.trim().slice(0, MAX_TITLE)
-  const files = attachments.filter(file => file.text !== undefined)
-  session.turns.push(
-    {
-      role: 'user',
-      sent: [question, ...files.map(file => `<file name="${file.name}">\n${file.text}\n</file>`)].join('\n\n'),
-      shown: question,
-      attachments: attachments.length ? attachments.map(({ name, thumb }) => ({ name, thumb })) : undefined,
-    },
-    { role: 'assistant', sent: '', shown: '', reads: [], proposals: [], images: [], actions: [] },
-  )
-  return session.turns.at(-1)
+// Continues from the turns before `at` in a new session and keeps the original under previous sessions.
+export function branchSession(at: number) {
+  if (assistantState.loading || assistantState.streaming) return
+  const { provider, characterId, title, turns, masker, mask } = assistantState.session
+  // Both share the kept turns, so a change applied or undone in one shows in the other.
+  const kept = { characterId, title, turns: turns.slice(0, at), mask: masker?.export() ?? mask }
+  switchSession({ ...newSession(provider), ...kept })
+}
+
+function rewind(at: number) {
+  const { turns, running } = assistantState.session
+  // Only the turn that made a change can undo it, so such a conversation is kept.
+  const changed = ({ proposals, images }: Turn) =>
+    proposals?.some(change => change.status === 'applied') || images?.some(image => image.status === 'done')
+  if (running || turns.slice(at).some(changed)) branchSession(at)
+  else turns.splice(at)
 }
 
 // What this request carries of the conversation: recent turns, and the summary of those before them.
 function requestHistory(turns: Turn[]) {
   const summaryAt = turns.findLastIndex(turn => turn.summary)
-  const messages: Message[] = toMessages(turns.slice(summaryAt + 1))
+  const messages: Message[] = toMessages(turns, summaryAt + 1)
   recentOnly(messages)
   if (summaryAt < 0) return { messages, summary: '' }
   // Proposals from the summarized part can still be applied or undone, which the summary cannot know.
-  const earlier = turns.slice(0, summaryAt).flatMap(decisions)
+  const { characterId } = turns.at(-1)
+  const earlier = turns
+    .slice(0, summaryAt)
+    .flatMap(turn => decisions(turn).map(line => line + (turn.characterId === characterId ? '' : ' (another card)')))
   const summary =
     `\nEarlier conversation, summarized:\n${turns[summaryAt].sent}` +
     (earlier.length ? `\nCurrent state of its proposals:\n${earlier.join('\n')}` : '')
@@ -366,54 +430,53 @@ export function canApply(change: Proposal) {
   return !!change.apply && (change.status === 'pending' || change.status === 'reverted')
 }
 
+export const canRevert = (change: Proposal) => change.status === 'applied' && !!change.revert
+
+const isClosed = (characterId?: string) => !!characterId && characterId !== getCurrentCharacter()?.chaId
+
+// Live toggles and new rooms act on whatever is open, so on another card they would change the wrong one.
+export const needsOpenCard = ({ target }: Proposal) => target === 'chat' || target.startsWith('toggles.')
+
+// Edits are only tracked for saving on the open card.
+async function saveClosed(characterId?: string) {
+  if (!isClosed(characterId)) return
+  const { requestImmediateSave } = await import('../globalApi.svelte')
+  await requestImmediateSave({ characterIds: [characterId] })
+}
+
 const applying = new WeakSet<Proposal>()
 
-async function apply(change: Proposal) {
-  if (!canApply(change) || assistantState.streaming || applying.has(change)) return
-  applying.add(change)
-  try {
-    const revert = await change.apply()
-    change.status = revert ? 'applied' : 'stale'
-    change.revert = revert ?? undefined
-    if (revert) invalidateDisplay()
-  } catch {
-    change.status = 'stale'
-  } finally {
-    applying.delete(change)
-  }
-}
-
-async function revert(change: Proposal) {
-  if (change.status !== 'applied' || !change.revert || assistantState.streaming || applying.has(change)) return
-  applying.add(change)
-  try {
-    if (await change.revert()) {
-      change.status = 'reverted'
-      change.error = false
-      change.revert = undefined
-      invalidateDisplay()
-    } else change.error = true
-  } catch {
-    change.error = true
-  } finally {
-    applying.delete(change)
-  }
-}
-
-export const applyProposal = (change: Proposal) => changeSession(() => apply(change))
-
-export const revertProposal = (change: Proposal) => changeSession(() => revert(change))
-
 // Later proposals may touch the same list, so apply in order and undo in reverse.
-export const applyAll = (turn: Turn) =>
-  changeSession(async () => {
-    for (const change of turn.proposals ?? []) await apply(change)
+export function updateProposals(changes: Proposal[], action: 'apply' | 'revert', characterId?: string) {
+  const undo = action === 'revert'
+  const eligible = undo ? canRevert : canApply
+  return changeSession(async () => {
+    for (const change of undo ? [...changes].reverse() : changes) {
+      if (!eligible(change) || assistantState.streaming || applying.has(change)) continue
+      if (needsOpenCard(change) && isClosed(characterId)) continue
+      applying.add(change)
+      try {
+        if (undo) {
+          change.error = !(await change.revert())
+          if (change.error) continue
+          change.revert = undefined
+          change.status = 'reverted'
+        } else {
+          change.revert = (await change.apply()) ?? undefined
+          change.status = change.revert ? 'applied' : 'stale'
+          if (!change.revert) continue
+        }
+        invalidateDisplay()
+        void saveClosed(characterId)
+      } catch {
+        if (undo) change.error = true
+        else change.status = 'stale'
+      } finally {
+        applying.delete(change)
+      }
+    }
   })
-
-export const revertAll = (turn: Turn) =>
-  changeSession(async () => {
-    for (const change of [...(turn.proposals ?? [])].reverse()) await revert(change)
-  })
+}
 
 export function stopTurn() {
   controller?.abort()
@@ -425,50 +488,46 @@ export function selectProvider(next: AssistantProvider) {
   assistantState.error = ''
 }
 
-let characterId: string | null = null
-// Counts character switches, so a load started before leaving and coming back is still told apart.
-let visit = 0
 // The settings row the user touched last, since focus moves to the assistant when they type.
 let focusedSetting: string | null = null
 export function noteFocusedSetting(id: string | null) {
   focusedSetting = id
 }
 
-function closeSession(provider: AssistantProvider) {
+function switchSession(next: Session) {
+  const { provider } = next
   const session = assistantState.sessions[provider]
   if (session.turns.length) {
     session.open = false
     void save(session)
     assistantState.history[provider].unshift(infoOf(session))
-  }
-  show(newSession(provider, characterId ?? ''))
+  } else memory.delete(session.id)
+  show(next)
+  void save(assistantState.sessions[provider])
 }
 
 export function resetConversation() {
   stopTurn()
-  closeSession(assistantState.provider)
+  switchSession(newSession(assistantState.provider))
 }
 
 function forgetPast({ id, provider }: Pick<SessionInfo, 'id' | 'provider'>) {
   assistantState.history[provider] = assistantState.history[provider].filter(past => past.id !== id)
 }
 
+async function withSessionLoading(task: () => Promise<void>) {
+  if (assistantState.loading || assistantState.streaming) return
+  assistantState.loading = true
+  await guard(task)
+  assistantState.loading = false
+}
+
 export const resumeSession = (past: SessionInfo) =>
-  guard(async () => {
-    if (assistantState.streaming || assistantState.loading) return
-    const started = visit
-    assistantState.loading = true
-    try {
-      const session = memory.get(past.id) ?? (await loadSession(past.id))
-      if (started !== visit) return
-      closeSession(past.provider)
-      forgetPast(past)
-      session.open = true
-      show(session)
-      void save(assistantState.sessions[past.provider])
-    } finally {
-      if (started === visit) assistantState.loading = false
-    }
+  withSessionLoading(async () => {
+    const session = memory.get(past.id) ?? (await loadSession(past.id))
+    session.open = true
+    switchSession(session)
+    forgetPast(past)
   })
 
 export const deleteSession = (past: SessionInfo) =>
@@ -479,63 +538,61 @@ export const deleteSession = (past: SessionInfo) =>
     forgetPast(session)
   })
 
-// Sessions belong to a character, so a reply from one room can be used in another.
-export async function openCharacter(id: string | null) {
-  if (id === characterId) return
-  stopTurn()
-  characterId = id
-  const started = ++visit
-  for (const provider of ['codex', 'api'] as const) show(newSession(provider, id ?? ''))
-  assistantState.history = { codex: [], api: [] }
-  assistantState.error = ''
-  assistantState.loading = !!id
-  // Keeps what a stopped turn already produced, and retries saves that failed.
-  for (const session of memory.values()) void save(session)
-  if (!id) return
-  await guard(async () => {
-    const saved = await listSessions(id)
-    if (started !== visit) return
-    for (const session of [...memory.values()]) {
-      const current = saved.find(info => info.id === session.id)
-      if (session.characterId !== id ? isSettled(session) : session.revision !== (current?.revision ?? 0)) {
+// Runs whenever the window opens, so sessions from other devices show up and saves that failed are retried.
+export const openSessions = () =>
+  withSessionLoading(async () => {
+    const firstLoad = !memory.size
+    // A copy that still cannot be saved may be the only one, so it stays whatever the list says.
+    const unsaved = new Set<Session>()
+    await Promise.all([...memory.values()].map(async session => (await save(session)) || unsaved.add(session)))
+    const saved = await listSessions()
+    const byId = new Map(saved.map(info => [info.id, info]))
+    const local: SessionInfo[] = []
+    for (const session of memory.values()) {
+      const info = byId.get(session.id)
+      if (!unsaved.has(session) && session.revision !== (info?.revision ?? 0)) {
+        // Another device saved a newer version or deleted it.
         session.dropped = true
         memory.delete(session.id)
+      } else if (!info && session.turns.length) local.push(infoOf(session))
+    }
+    const infos = [...local, ...saved]
+    for (const provider of ['codex', 'api'] as const) {
+      const { id } = assistantState.sessions[provider]
+      if (!memory.has(id)) {
+        const latest = saved.find(info => info.provider === provider)
+        const info = [byId.get(id), latest].find(info => info?.open)
+        try {
+          show(info ? (memory.get(info.id) ?? (await loadSession(info.id))) : newSession(provider))
+        } catch {
+          // Keep the failed session in history and retry on the next open.
+          assistantState.sessions[provider] = newSession(provider)
+        }
       }
+      const current = assistantState.sessions[provider].id
+      assistantState.history[provider] = infos.filter(info => info.provider === provider && info.id !== current)
     }
-    const unsaved = [...memory.values()].filter(session => session.characterId === id && !session.revision)
-    const infos = [...unsaved.filter(session => session.turns.length).map(infoOf), ...saved]
-    const open = (['codex', 'api'] as const)
-      .map(provider => infos.find(info => info.provider === provider && info.open))
-      .filter(Boolean)
-    // One that fails to load stays in the list instead of hiding the others.
-    const sessions = await Promise.all(
-      open.map(info => memory.get(info.id) ?? loadSession(info.id).catch((): Session => null)),
-    )
-    if (started !== visit) return
-    for (const session of sessions.filter(Boolean)) show(session)
-    for (const info of infos) {
-      if (!sessions.some(session => session?.id === info.id)) assistantState.history[info.provider].push(info)
-    }
-    if (infos.length) assistantState.provider = infos[0].provider
+    if (firstLoad && saved.length) assistantState.provider = saved[0].provider
   })
-  if (started === visit) assistantState.loading = false
-}
 
-// Images go to whatever room is open now, which may differ from the one the request came from.
-function imageTarget() {
-  const card = getCurrentCharacter()
-  const chat = card ? getCurrentChat() : undefined
-  if (card?.chaId !== characterId || !isLoaded(chat)) {
-    throw new Error('Open a room of this character')
+// Images go to whatever room of their character is open now, which may differ from the one the request came from.
+async function imageTarget(characterId?: string) {
+  const isOpen = !isClosed(characterId)
+  const card = isOpen ? getCurrentCharacter() : getDatabase().characters.find(({ chaId }) => chaId === characterId)
+  let chat = isOpen && card ? getCurrentChat() : undefined
+  if (!isOpen && card) {
+    const { ensureChatHydrated } = await import('../storage/chatStorage')
+    chat = await ensureChatHydrated(card, getChatPage(card))
   }
+  if (!isLoaded(chat)) throw new Error('Open a room of this character')
   return { card, chat }
 }
 
-async function runImage(image: ImageRequest) {
+async function runImage(image: ImageRequest, characterId?: string) {
   image.status = 'generating'
   image.error = undefined
   try {
-    const { card, chat } = imageTarget()
+    const { card, chat } = await imageTarget(characterId)
     const added = chat.message.find(message => message.chatId === image.messageId)
     if (added) {
       // Only the image itself: the message may have been edited, and Codex is told the reference.
@@ -588,12 +645,14 @@ async function runImage(image: ImageRequest) {
   }
 }
 
-export async function generateImage(image: ImageRequest) {
-  if (image.status === 'pending' || image.status === 'failed') await changeSession(() => runImage(image))
+export const canGenerate = ({ status }: ImageRequest) => status === 'pending' || status === 'failed'
+
+export async function generateImage(image: ImageRequest, characterId?: string) {
+  if (canGenerate(image)) await changeSession(() => runImage(image, characterId))
 }
 
 export function rejectImage(image: ImageRequest) {
-  if (image.status !== 'pending' && image.status !== 'failed') return
+  if (!canGenerate(image)) return
   image.status = 'rejected'
   void save(assistantState.session)
 }
@@ -610,17 +669,34 @@ function decisions(turn: Turn) {
   return lines
 }
 
-function toMessages(turns: Turn[]) {
+const CARD_CHANGED =
+  '[The user has opened a different character card since the previous message. Card content, field keys and proposals above belong to the earlier card.]\n'
+
+function toMessages(turns: Turn[], from = 0, to = turns.length) {
+  let current: Map<string, Mention>
+  let openCard = turns.slice(0, from).findLast(turn => turn.characterId)?.characterId
   return turns
+    .slice(from, to)
     .filter(turn => !turn.summary)
-    .map(turn => ({ role: turn.role, content: [turn.sent, ...decisions(turn)].filter(Boolean).join('\n') }))
+    .map(turn => {
+      let text = turn.sent
+      if (turn.mentionTargets) {
+        current ??= new Map(mentionChoices().map(item => [item.prefix, item]))
+        text = checkMentionHistory(text, turn.mentionTargets, current)
+      }
+      if (turn.characterId) {
+        if (openCard && turn.characterId !== openCard) text = CARD_CHANGED + text
+        openCard = turn.characterId
+      }
+      return { role: turn.role, content: [text, ...decisions(turn)].filter(Boolean).join('\n') }
+    })
     .filter(turn => turn.content)
 }
 
 // Long conversations fold their older part into a summary turn before it falls out of what is sent.
 const COMPACT_AT = 60
 const KEEP_TURNS = 20
-const SUMMARY_INSTRUCTIONS = `Summarize the conversation below between a user and an assistant that inspects and edits a RisuAI character card, so the assistant can continue from the summary alone. Keep what was asked and decided, changes proposed with their field keys and whether they were applied, rejected or undone, open questions and constraints the user gave. Keep placeholders such as ⟦T1⟧ exactly as written. Under 300 words, in the user's language.`
+const SUMMARY_INSTRUCTIONS = `Summarize the conversation below between a user and an assistant that inspects and edits a RisuAI character card, so the assistant can continue from the summary alone. Keep what was asked and decided, changes proposed with their field keys and whether they were applied, rejected or undone, open questions and constraints the user gave. If the user changed cards, say which points belong to an earlier card. Preserve [expired mention] and do not carry forward its old field key. Keep placeholders such as ⟦T1⟧ exactly as written. Under 300 words, in the user's language.`
 
 async function compact(
   turns: Turn[],
@@ -629,12 +705,12 @@ async function compact(
   signal: AbortSignal,
 ) {
   const from = turns.findLastIndex(turn => turn.summary) + 1
-  if (toMessages(turns.slice(from)).length <= COMPACT_AT) return
+  if (turns.length - from <= COMPACT_AT || toMessages(turns, from).length <= COMPACT_AT) return
   // The kept part starts on a question, so the request never opens with an answer.
   let cut = turns.length - KEEP_TURNS
   while (cut > from && turns[cut].role !== 'user') cut--
   if (cut <= from) return
-  const older = toMessages(turns.slice(from, cut))
+  const older = toMessages(turns, from, cut)
   const previous = from > 0 ? `\nSummary of what came before it:\n${turns[from - 1].sent}` : ''
   try {
     const text = (await summarize(model, SUMMARY_INSTRUCTIONS + previous, older, signal)).trim()

@@ -15,7 +15,7 @@ import { proposeEdit, proposePatch } from './fieldProposals'
 import { fields, HISTORY_PAGE, searchSections } from './fields'
 import { proposeAdd, proposeRemove } from './itemProposals'
 import type { ProposalEnv, Reviewed } from './proposals'
-import { maskCbs, maskLua, restoreFor, type MaskSession } from './structureMask'
+import { maskCbs, restoreFor, type MaskSession } from './structureMask'
 import { ToolError } from './toolError'
 import type { Context, Field, Proposal, Scalar } from './types'
 
@@ -35,28 +35,31 @@ function display(session: MaskSession | null, field: Field) {
   if (field.binding) {
     return field.value ? (field.binding.find(item => item.id === field.value)?.prefix ?? 'missing') : ''
   }
-  if (!session || field.visibleName) return field.value
-  if (typeof field.value !== 'string') {
-    // Room variables are user data, so a long number is hidden there as it is in text.
-    const shown = field.prop.startsWith('$') ? session.value(String(field.value)) : ''
-    return shown.startsWith('⟦') ? shown : field.value
-  }
-  if (field.choices?.includes(field.value)) return field.value
+  if (!session || field.mask === 'visible') return field.value
+  if (field.mask === 'opaque') return session.name(String(field.value))
+  if (typeof field.value !== 'string' || field.choices?.includes(field.value)) return field.value
+  if (field.assetPath !== undefined) return session.reference(field.value)
   // An unnamed bookmark's display label is a chat excerpt, even for numeric messages.
   if (field.bookmark && field.prop === 'name') return session.value(field.bookmark.entry.customName ?? '')
-  if (field.assetPath !== undefined || field.bookmark) return session.value(field.value)
-  return (field.lua ? maskLua : maskCbs)(session, field.value)
+  if (field.bookmark) return session.value(field.value)
+  return (field.mask ?? maskCbs)(session, field.value)
 }
 
 // Codex sees names as placeholders, apart from those it needs to pick bindings.
 function maskInfo(session: MaskSession, info: Record<string, unknown>[], question: string) {
   return info.map(item => {
-    const { name, prefix } = item
+    const { name, prefix, toggleKey, options } = item
     if (typeof name !== 'string') return item
     if (typeof prefix === 'string' && /^(?:model|prompt|persona)\.\d+$/.test(prefix)) return item
     const at = name ? question.indexOf(name.toLowerCase()) : -1
-    const options = Array.isArray(item.options) ? item.options.map(option => session.value(option)) : undefined
-    return { ...item, name: session.value(name), options, mentionedAt: at >= 0 ? at : undefined }
+    const reference = typeof prefix === 'string' && /^(?:chat\.var|assets)\./.test(prefix)
+    return {
+      ...item,
+      name: reference ? session.reference(name) : session.name(name),
+      toggleKey: typeof toggleKey === 'string' ? session.reference(toggleKey) : undefined,
+      options: Array.isArray(options) ? options.map(option => session.name(option)) : undefined,
+      mentionedAt: at >= 0 ? at : undefined,
+    }
   })
 }
 

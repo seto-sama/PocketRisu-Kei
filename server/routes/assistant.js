@@ -96,7 +96,7 @@ function installAssistantRoutes(app, { authenticated, assistantAuth, sessions, f
   }
   route('get', '/sessions', async (req, res) => {
     res.set('cache-control', 'no-store')
-    res.json(await sessions.list(req.query.character))
+    res.json(await sessions.list())
   })
   route('get', '/sessions/:id', async (req, res) => {
     res.set('cache-control', 'no-store')

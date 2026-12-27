@@ -10,8 +10,8 @@ const MAX_CHARACTER_ID = 500
 // Longer than any first line the limits above allow.
 const INFO_BYTES = 8192
 
-// One file per session. Its first line says which character it belongs to and what a list shows, and its second line
-// holds the conversation, so listing never reads whole conversations.
+// One file per session. Its first line holds what a list shows and its second line holds the conversation, so listing
+// never reads whole conversations.
 export function createSessionStore({ savePath }) {
   const directory = path.join(savePath, 'theseus')
   const queues = new Map()
@@ -51,14 +51,14 @@ export function createSessionStore({ savePath }) {
   }
 
   // Newest first. An unreadable file is left alone and only missing from the list.
-  async function list(characterId) {
+  async function list() {
     const names = (await orNull(fs.readdir(directory))) ?? []
     const infos = await Promise.all(
       names
         .filter(name => name.endsWith(EXTENSION))
         .map(name => readInfo(path.join(directory, name)).catch(() => null)),
     )
-    return infos.filter(info => info?.characterId === characterId).sort((a, b) => b.savedAt - a.savedAt)
+    return infos.filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)
   }
 
   async function read(id) {
@@ -72,7 +72,6 @@ export function createSessionStore({ savePath }) {
     const { characterId, provider, open, title, turns, mask } = value ?? {}
     if (
       typeof characterId !== 'string' ||
-      !characterId ||
       characterId.length > MAX_CHARACTER_ID ||
       (provider !== 'codex' && provider !== 'api') ||
       typeof title !== 'string' ||

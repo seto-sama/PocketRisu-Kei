@@ -379,7 +379,7 @@ describe('assistant responses', () => {
 })
 
 describe('assistant sessions', () => {
-  it('keeps one file per session in save/theseus, lists them by character and refuses stale saves', async () => {
+  it('keeps one file per session in save/theseus, lists them and refuses stale saves', async () => {
     const { savePath, url: base } = await serve()
     const url = (id: string, revision = 0) => `${base}/sessions/${encodeURIComponent(id)}?revision=${revision}`
     const put = (id: string, body: object, revision = 0) =>
@@ -388,9 +388,8 @@ describe('assistant sessions', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ characterId: 'card/1', provider: 'api', title: id, turns: [], ...body }),
       })
-    const list = async (character: string) =>
-      (await fetch(`${base}/sessions?character=${encodeURIComponent(character)}`)).json()
-    expect(await list('card/1')).toEqual([])
+    const list = async () => (await fetch(`${base}/sessions`)).json()
+    expect(await list()).toEqual([])
     // Only one tab can save from the same revision.
     const saves = await Promise.all([put('a', {}), put('a', {})])
     expect(saves.map(response => response.status).sort()).toEqual([200, 409])
@@ -403,15 +402,15 @@ describe('assistant sessions', () => {
     const turns = [{ role: 'user', sent: 'line\nbreak', shown: 'x'.repeat(20_000) }]
     expect(await (await put('a', { title, turns, open: true, mask: null }, 1)).json()).toEqual({ revision: 2 })
     await put('b', {})
-    await put('c', { characterId: 'card-2' })
+    await put('c', { characterId: '' })
     writeFileSync(path.join(savePath, 'theseus', 'damaged.jsonl'), '{"characterId":"card/1"')
-    const listed = await list('card/1')
-    expect(listed.map((info: { id: string }) => info.id).sort()).toEqual(['a', 'b'])
+    const listed = await list()
+    expect(listed.map((info: { id: string }) => info.id).sort()).toEqual(['a', 'b', 'c'])
     const info = listed.find((entry: { id: string }) => entry.id === 'a')
     expect(info).toMatchObject({ title: '가'.repeat(200), open: true, provider: 'api', revision: 2, questions: 7 })
     expect(info).not.toHaveProperty('turns')
     expect(await (await fetch(url('a'))).json()).toEqual({ ...info, turns, mask: null })
-    for (const body of [{ characterId: '' }, { provider: 'other' }, { turns: null }]) {
+    for (const body of [{ characterId: null }, { provider: 'other' }, { turns: null }]) {
       expect((await put('d', body)).status).toBe(400)
     }
     expect((await put('../escape', {})).status).toBe(400)

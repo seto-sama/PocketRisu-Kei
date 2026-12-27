@@ -1839,7 +1839,18 @@ export const languageEnglish = {
     noPreviousSessions: 'No previous sessions for this character.',
     deleteSession: 'Delete session',
     confirmDeleteSession: irreversible(deleteConfirm('this session')),
+    mentionPlaceholder: 'Ask a question or type @ to pick a preset, variable or other item',
+    mentions: 'Mention suggestions',
+    toggle: 'Toggle',
+    staleMention: 'Choose the mention again with @ or type \\@ to send both characters as written.',
     questionPlaceholder: 'Type a question or paste code (sent as written)',
+    confirmBranch: (replacesDraft: boolean) =>
+      `Branch from here? The next question will be placed in the input.${replacesDraft ? ' This replaces what you have typed.' : ''}`,
+    attachmentExpired: 'Some attachments are no longer available. Attach the files again and send the question.',
+    confirmOtherCharacter: (name: string) => `This was made for ${name}. Apply it to ${name}?`,
+    confirmOpenCharacter: (name: string, undo: boolean) =>
+      `This was made for ${name}. Open ${name} and ${undo ? 'undo' : 'apply'} it?`,
+    branched: 'The original conversation is kept under previous sessions.',
     backToChat: 'Back to chat',
     collapse: 'Collapse Theseus',
     expand: 'Expand Theseus',

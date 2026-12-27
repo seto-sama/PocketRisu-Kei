@@ -1,61 +1,29 @@
 import { findCbsClose } from '../parser/cbsTags'
 import { ToolError } from './toolError'
 
-// Masks prose in CBS and Lua so an assistant sees only structure; unmask restores the original text locally.
-
 export const placeholderPattern = /⟦([TV]\d+)⟧/g
 // Longer digit runs may be phone numbers, dates or codes rather than values the structure depends on.
 const safeLiteral = /^(?:-?\d{1,6}(?:\.\d{1,6})?|true|false|null|nil)$/
-const blockNames = new Set([
-  'if',
-  'if_pure',
-  'when',
-  'each',
-  'func',
-  'pure',
-  'pure_display',
-  'puredisplay',
-  'code',
-  'escape',
-])
+
+export const wordSet = (list: string) => new Set(list.trim().split(/\s+/))
+
+const blockNames = wordSet('if if_pure when each func pure pure_display puredisplay code escape')
 const luaToken = /0[xX][\da-fA-F.]*(?:[pP][+-]?\d+)?|\d[\d.]*(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|[\u0080-\uffff]+/g
-const luaLanguageNames = new Set(
-  (
-    'and break do else elseif end false for function goto if in local nil not or repeat return then true until while self ' +
-    '_G _VERSION _ENV assert collectgarbage dofile error getmetatable ipairs load loadfile next pairs pcall print rawequal ' +
-    'rawget rawlen rawset require select setmetatable tonumber tostring type xpcall warn unpack ' +
-    'coroutine create isyieldable resume running status wrap yield close ' +
-    'string byte char dump find format gmatch gsub len lower match rep reverse sub upper pack packsize ' +
-    'table concat insert move remove sort ' +
-    'math abs acos asin atan ceil cos deg exp floor fmod huge log max maxinteger min mininteger modf pi rad random ' +
-    'randomseed sin sqrt tan tointeger ult os clock date difftime getenv time utf8 charpattern codes codepoint offset'
-  ).split(' '),
-)
+const luaLanguageNames = wordSet(`
+  and break do else elseif end false for function goto if in local nil not or repeat return then true until
+  while self _G _VERSION _ENV assert collectgarbage dofile error getmetatable ipairs load loadfile next pairs
+  pcall print rawequal rawget rawlen rawset require select setmetatable tonumber tostring type xpcall warn
+  unpack coroutine create isyieldable resume running status wrap yield close string byte char dump find format
+  gmatch gsub len lower match rep reverse sub upper pack packsize table concat insert move remove sort math
+  abs acos asin atan ceil cos deg exp floor fmod huge log max maxinteger min mininteger modf pi rad random
+  randomseed sin sqrt tan tointeger ult os clock date difftime getenv time utf8 charpattern codes codepoint
+  offset
+`)
 // CBS matches names case-insensitively, ignoring spaces, underscores and hyphens.
 export const cbsNameKey = (name: string) => name.toLocaleLowerCase().replace(/[\s_-]/g, '')
 
-const blockKeywords = new Set([
-  'as',
-  'and',
-  'or',
-  'not',
-  'is',
-  'isnot',
-  'keep',
-  'legacy',
-  'vis',
-  'tis',
-  'var',
-  'toggle',
-  '>',
-  '<',
-  '>=',
-  '<=',
-  '==',
-  '!=',
-])
+const blockKeywords = wordSet('as and or not is isnot keep legacy vis tis var toggle > < >= <= == !=')
 
-// Names outside the allowlists are masked, so a missing allowlist entry hides more rather than leaking.
 export type MaskAllowlist = { cbsNames?: ReadonlySet<string>; luaNames?: ReadonlySet<string> }
 
 export class MaskSession {
@@ -77,9 +45,19 @@ export class MaskSession {
     return luaLanguageNames.has(name) || !!this.allow.luaNames?.has(name)
   }
 
-  // Same text gets the same id everywhere, so a variable name stays linked across CBS and Lua.
   value(text: string): string {
     if (!text.trim() || safeLiteral.test(text)) return text
+    return this.reference(text)
+  }
+
+  // Global toggles and Lua state store their keys with prefixes absent from shorthand references.
+  reference(text: string) {
+    const prefix = /^(?:toggle_|__)+(?=.)/.exec(text)?.[0] ?? ''
+    return prefix + this.name(text.slice(prefix.length))
+  }
+
+  name(text: string): string {
+    if (!text) return text
     let id = this.ids.get(text)
     if (!id) {
       id = `${/\s/.test(text) ? 'T' : 'V'}${++this.count}`
@@ -111,27 +89,48 @@ export class MaskSession {
 
 export type StoredMask = { entries: [string, string][]; count: number }
 
-export function maskCbs(session: MaskSession, text: string): string {
+// Keep the comma positions used by keyword mentions, including empty slots.
+export function maskLoreKeys(session: MaskSession, text: string) {
+  return text.replace(/[^,]+/g, part => {
+    const key = part.trim()
+    return part.replace(key, session.name(key))
+  })
+}
+
+export function maskDefaultVariables(session: MaskSession, text: string) {
+  return text.replace(/[^\r\n]+/g, line => {
+    const at = line.indexOf('=')
+    return at < 0 ? session.name(line) : session.reference(line.slice(0, at)) + '=' + session.name(line.slice(at + 1))
+  })
+}
+
+export function mapCbs(text: string, plain: (part: string) => string, tag: (raw: string) => string) {
   let out = ''
   let i = 0
   while (i < text.length) {
     const open = text.indexOf('{{', i)
     const close = open < 0 ? -1 : findCbsClose(text, open)
-    if (close < 0) {
-      out += maskProse(session, text.slice(i))
-      break
-    }
-    out += maskProse(session, text.slice(i, open)) + '{{' + maskTag(session, text.slice(open + 2, close)) + '}}'
+    if (close < 0) return out + plain(text.slice(i))
+    out += plain(text.slice(i, open)) + tag(text.slice(open, close + 2))
     i = close + 2
   }
   return out
 }
 
+export function maskCbs(session: MaskSession, text: string, plain = maskProse): string {
+  return mapCbs(
+    text,
+    part => plain(session, part),
+    raw => '{{' + maskTag(session, raw.slice(2, -2), plain) + '}}',
+  )
+}
+
 export function maskLua(session: MaskSession, code: string): string {
+  const longBracket = /(?:--)?\[(=*)\[/y
   let out = ''
   let plain = 0
   let i = 0
-  const emit = (bodyStart: number, bodyEnd: number, end: number) => {
+  const emit = (bodyStart: number, bodyEnd: number, end = bodyEnd) => {
     out +=
       maskLuaCode(session, code.slice(plain, bodyStart)) +
       maskCbs(session, code.slice(bodyStart, bodyEnd)) +
@@ -140,16 +139,16 @@ export function maskLua(session: MaskSession, code: string): string {
   }
   while (i < code.length) {
     const c = code[i]
-    if (c === '-' && code[i + 1] === '-') {
-      const long = longBracketAt(code, i + 2)
-      if (long) {
-        const close = code.indexOf(long.close, long.bodyStart)
-        const bodyEnd = close < 0 ? code.length : close
-        emit(long.bodyStart, bodyEnd, close < 0 ? bodyEnd : close + long.close.length)
-      } else {
-        const newline = code.indexOf('\n', i)
-        emit(i + 2, newline < 0 ? code.length : newline, newline < 0 ? code.length : newline)
-      }
+    longBracket.lastIndex = i
+    const long = (c === '[' || c === '-') && longBracket.exec(code)
+    if (long) {
+      const close = ']' + long[1] + ']'
+      const end = code.indexOf(close, longBracket.lastIndex)
+      if (end < 0) emit(longBracket.lastIndex, code.length)
+      else emit(longBracket.lastIndex, end, end + close.length)
+    } else if (code.startsWith('--', i)) {
+      const newline = code.indexOf('\n', i)
+      emit(i + 2, newline < 0 ? code.length : newline)
     } else if (c === '"' || c === "'") {
       let j = i + 1
       while (j < code.length && code[j] !== c && code[j] !== '\n') {
@@ -161,11 +160,6 @@ export function maskLua(session: MaskSession, code: string): string {
       }
       const bodyEnd = Math.min(j, code.length)
       emit(i + 1, bodyEnd, code[bodyEnd] === c ? bodyEnd + 1 : bodyEnd)
-    } else if (c === '[' && longBracketAt(code, i)) {
-      const long = longBracketAt(code, i)!
-      const close = code.indexOf(long.close, long.bodyStart)
-      const bodyEnd = close < 0 ? code.length : close
-      emit(long.bodyStart, bodyEnd, close < 0 ? bodyEnd : close + long.close.length)
     } else {
       i++
     }
@@ -193,76 +187,71 @@ export function unmask(session: MaskSession, text: string) {
   return { text: restored, unknown: [...unknown] }
 }
 
-function maskTag(session: MaskSession, inner: string): string {
-  if (inner.startsWith('//')) return '//' + maskCbs(session, inner.slice(2))
-  if (inner === ':else' || inner === '/') return inner
+function maskTag(session: MaskSession, inner: string, plain: typeof maskProse): string {
+  const nested = (part: string) => maskCbs(session, part, plain)
+  if (inner.startsWith('//')) return '//' + nested(inner.slice(2))
+  if (inner === ':else' || inner === '/' || inner === 'data') return inner
   if (inner.startsWith('/')) return blockNames.has(inner.slice(1)) ? inner : '/' + session.value(inner.slice(1))
   if (inner.startsWith('? ')) {
-    return '? ' + mapParts(inner.slice(2), /[\s+\-*/%^()<>=!&|]+/y, part => maskCbs(session, part))
+    return '? ' + mapParts(inner.slice(2), /[\s+\-*/%^()<>=!&|]+/y, nested)
   }
   if (inner.startsWith('#')) {
     const head = /^#[\w-]*/.exec(inner)![0]
     const rest = inner.slice(head.length)
-    const maskWord = (word: string) => (blockKeywords.has(word) ? word : maskCbs(session, word))
+    const maskWord = (word: string, start: number) => {
+      const key =
+        head === '#when' &&
+        (/::(?:toggle|var)::$/.test(rest.slice(0, start)) ||
+          /^::[tv]is(?:not)?::/.test(rest.slice(start + word.length)))
+      if (key && (safeLiteral.test(word) || blockKeywords.has(word))) return session.name(word)
+      return blockKeywords.has(word) ? word : nested(word)
+    }
     const shownHead = blockNames.has(head.slice(1)) ? head : '#' + session.value(head.slice(1))
     return shownHead + mapParts(rest, rest.startsWith('::') ? /::/y : /\s+/y, maskWord)
   }
   const colon = inner.indexOf(':')
   const name = colon < 0 ? inner : inner.slice(0, colon)
-  if (!session.allowsCbs(name)) {
-    return colon < 0 ? maskProse(session, inner) : maskProse(session, name) + maskArgs(session, inner.slice(colon))
-  }
-  return colon < 0 ? inner : name + maskArgs(session, inner.slice(colon))
+  const shown = session.allowsCbs(name) ? name : maskProse(session, name)
+  if (colon < 0) return shown
+  const separator = inner[colon + 1] === ':' ? '::' : ':'
+  const body = inner.slice(colon + separator.length)
+  const args = mapParts(body, separator === '::' ? /::/y : /:/y, (part, start) => {
+    if (!start && safeLiteral.test(part) && referenceCommands.has(cbsNameKey(name))) return session.name(part)
+    return nested(part)
+  })
+  return shown + separator + args
 }
 
-function maskArgs(session: MaskSession, args: string): string {
-  return mapParts(args, args.startsWith('::') ? /::/y : /:/y, part => maskCbs(session, part))
-}
+const referenceCommands = wordSet(`
+  getvar setvar addvar setdefaultvar getglobalvar raw path img image video audio bgm bg emotion asset videoimg
+`)
 
-function maskProse(session: MaskSession, text: string): string {
-  return text.replace(/[^\n]+/g, line =>
-    line
-      .split(/(<(?:user|char|bot)>)/i)
-      .map((part, k) =>
-        k % 2
-          ? part
-          : part.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, lead, core, trail) => lead + session.value(core) + trail),
-      )
-      .join(''),
-  )
+export function maskProse(session: MaskSession, text: string): string {
+  return text
+    .split(/(\n|<(?:user|char|bot)>)/i)
+    .map((part, i) => (i % 2 ? part : part.replace(/\S(?:[\s\S]*\S)?/, core => session.value(core))))
+    .join('')
 }
 
 // Splits on `separator` outside nested {{ }}, masks the parts and keeps the separators.
-function mapParts(text: string, separator: RegExp, mask: (part: string) => string): string {
+function mapParts(text: string, separator: RegExp, mask: (part: string, start: number) => string): string {
   let out = ''
-  let depth = 0
   let start = 0
   for (let i = 0; i < text.length;) {
     if (text.startsWith('{{', i)) {
-      depth++
-      i += 2
-    } else if (depth > 0 && text.startsWith('}}', i)) {
-      depth--
-      i += 2
-    } else {
-      separator.lastIndex = i
-      const match = depth === 0 ? separator.exec(text) : null
-      if (match) {
-        out += mask(text.slice(start, i)) + match[0]
-        i = start = i + match[0].length
-      } else {
-        i++
-      }
+      const close = findCbsClose(text, i)
+      if (close < 0) break
+      i = close + 2
+      continue
     }
+    separator.lastIndex = i
+    const match = separator.exec(text)
+    if (match) {
+      out += mask(text.slice(start, i), start) + match[0]
+      i = start = separator.lastIndex
+    } else i++
   }
-  return out + mask(text.slice(start))
-}
-
-function longBracketAt(code: string, i: number) {
-  const pattern = /\[(=*)\[/y
-  pattern.lastIndex = i
-  const match = pattern.exec(code)
-  return match ? { bodyStart: i + match[0].length, close: `]${match[1]}]` } : null
+  return out + mask(text.slice(start), start)
 }
 
 // Only restore model-written text for local proposals.
