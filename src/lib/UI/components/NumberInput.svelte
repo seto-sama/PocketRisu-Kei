@@ -142,7 +142,7 @@
   aria-label={ariaLabel}
   data-slot="number-input"
   class={cn(
-    'risu-field-border numinput rounded-md bg-transparent shadow-xs disabled:cursor-not-allowed',
+    'risu-field risu-field-border numinput rounded-md bg-transparent shadow-xs disabled:cursor-not-allowed',
     disabled ? 'text-subtext' : 'text-maintext',
     padding && sizeClasses[size],
     !padding &&

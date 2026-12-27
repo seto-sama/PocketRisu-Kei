@@ -10,12 +10,12 @@ import { captureClipboardTarget, focusedEditableField, textInputOf } from '../gu
 export const keiClipboard = $state({ entries: [] as KeiClipboardEntry[] })
 type ClipboardTarget = ReturnType<typeof captureClipboardTarget>
 export const keiClipboardPicker = $state({ open: false, target: null as ClipboardTarget })
-let requestQueue: Promise<unknown> = Promise.resolve()
+let requestQueue = Promise.resolve()
 let queuedRefresh: Promise<void> | null = null
+let activeRefresh: Promise<void> | null = null
 let localSequence = 0
-const pendingCopies = new Set<string>()
-// External copy times are unavailable; use the last time the user left the page.
-let lastLeftPageAt = Date.now()
+const pendingCopies = new Map<string, string>()
+let lastLeftPageAt = 0
 let nativeClipboardPassthrough = false
 const TOP_SEEN_KEY = 'pocketrisu:kei-clipboard-top'
 const EXTERNAL_SEEN_KEY = 'pocketrisu:kei-clipboard-external'
@@ -25,11 +25,10 @@ export function keiClipboardEnabled(): boolean {
 }
 
 export function enableKeiClipboardForPrivacyGuard() {
-  DBState.db.keiClipboardBeforePrivacyGuard ??= DBState.db.keiClipboard !== false
+  DBState.db.keiClipboardBeforePrivacyGuard ??= keiClipboardEnabled()
   DBState.db.keiClipboard = true
 }
 
-// Restore on unguarded startup or roll back a failed guard enable.
 export function restoreKeiClipboardAfterPrivacyGuard(): boolean {
   const previous = DBState.db.keiClipboardBeforePrivacyGuard
   if (previous === undefined) return false
@@ -53,49 +52,37 @@ function readSeen(key: string): SeenMark | null {
   }
 }
 
-function writeSeen(key: string, mark: SeenMark) {
+function writeSeen(key: string, hash: string, at = Date.now()) {
   try {
-    localStorage.setItem(key, JSON.stringify(mark))
+    localStorage.setItem(key, JSON.stringify({ hash, at }))
   } catch {}
+  return at
 }
 
-// Server acknowledgements preserve the local copy time; re-copying resets it.
-function noteTopEntry(copiedNow = false) {
-  const top = keiClipboard.entries[0]
-  if (!top) return
-  const hash = hashText(top.text)
-  if (copiedNow || readSeen(TOP_SEEN_KEY)?.hash !== hash) writeSeen(TOP_SEEN_KEY, { hash, at: Date.now() })
-}
-
-function noteSystemClipboardWrite(text: string) {
-  writeSeen(EXTERNAL_SEEN_KEY, { hash: hashText(text), at: Date.now() })
-}
-
-function noteExternalText(text: string): SeenMark | null {
-  if (!text) return null
+// Server acknowledgements must preserve the original copy time.
+function seenAt(key: string, text: string, at: number) {
   const hash = hashText(text)
-  const previous = readSeen(EXTERNAL_SEEN_KEY)
-  if (previous?.hash === hash) return previous
-  const mark = { hash, at: lastLeftPageAt }
-  writeSeen(EXTERNAL_SEEN_KEY, mark)
-  return mark
+  const previous = readSeen(key)
+  return previous?.hash === hash ? previous.at : writeSeen(key, hash, at)
 }
 
 function installCatalog(catalog: KeiClipboardCatalog) {
-  // A stale refresh must not displace copies still waiting for acknowledgement.
   const copying = keiClipboard.entries.filter(entry => pendingCopies.has(entry.text))
   keiClipboard.entries = [...copying, ...catalog.entries.filter(entry => !pendingCopies.has(entry.text))]
-  noteTopEntry()
+  const top = keiClipboard.entries[0]
+  if (top) seenAt(TOP_SEEN_KEY, top.text, Date.now())
 }
 
-function enqueue<T>(operation: () => Promise<T>): Promise<T> {
-  const run = requestQueue.then(operation)
+type ClipboardRequest = () => Promise<KeiClipboardCatalog>
+
+function enqueue(request: ClipboardRequest) {
+  const run = requestQueue.then(request).then(installCatalog)
   requestQueue = run.catch(() => {})
   return run
 }
 
-function mutate(operation: () => Promise<KeiClipboardCatalog>) {
-  void enqueue(async () => installCatalog(await operation())).catch(reportKeiClipboardFailure)
+function mutate(request: ClipboardRequest) {
+  void enqueue(request).catch(reportKeiClipboardFailure)
 }
 
 export function reportKeiClipboardFailure(error: unknown) {
@@ -104,32 +91,34 @@ export function reportKeiClipboardFailure(error: unknown) {
 }
 
 export function refreshKeiClipboard(): Promise<void> {
-  queuedRefresh ??= enqueue(async () => {
+  // Changes during a fetch require a second read.
+  queuedRefresh ??= enqueue(() => {
+    activeRefresh = queuedRefresh
     queuedRefresh = null
-    installCatalog(await forageStorage.fetchKeiClipboard())
+    return forageStorage.fetchKeiClipboard()
+  }).finally(() => {
+    activeRefresh = null
   })
   return queuedRefresh
 }
 
 export function addKeiClipboardText(text: string) {
   if (!text) return
+  const id = `local-${++localSequence}`
   const existing = keiClipboard.entries.find(entry => entry.text === text)
   keiClipboard.entries = [
-    { id: `local-${++localSequence}`, text, createdAt: Date.now(), pinned: existing?.pinned ?? false },
+    { id, text, createdAt: Date.now(), pinned: existing?.pinned ?? false },
     ...keiClipboard.entries.filter(entry => entry.text !== text),
   ]
-  noteTopEntry(true)
-  pendingCopies.add(text)
-  const copiedUnderGuard = isPrivacyGuardActive
-  void enqueue(async () => {
-    let catalog: KeiClipboardCatalog
+  writeSeen(TOP_SEEN_KEY, hashText(text))
+  pendingCopies.set(text, id)
+  mutate(async () => {
     try {
-      catalog = await forageStorage.addKeiClipboardEntry(text, copiedUnderGuard)
+      return await forageStorage.addKeiClipboardEntry(text, isPrivacyGuardActive)
     } finally {
-      pendingCopies.delete(text)
+      if (pendingCopies.get(text) === id) pendingCopies.delete(text)
     }
-    installCatalog(catalog)
-  }).catch(reportKeiClipboardFailure)
+  })
 }
 
 export function pinKeiClipboardEntry(entry: KeiClipboardEntry, pinned: boolean) {
@@ -155,40 +144,41 @@ function selectedText(): string {
   return window.getSelection()?.toString() ?? ''
 }
 
+function copyNativeSelection(text: string) {
+  nativeClipboardPassthrough = true
+  try {
+    if (!document.execCommand('copy')) return false
+    writeSeen(EXTERNAL_SEEN_KEY, hashText(text))
+    return true
+  } finally {
+    nativeClipboardPassthrough = false
+  }
+}
+
 export async function writeSystemClipboard(text: string): Promise<void> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-      noteSystemClipboardWrite(text)
+      writeSeen(EXTERNAL_SEEN_KEY, hashText(text))
       return
     }
   } catch {}
   const textarea = document.createElement('textarea')
   textarea.value = text
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
+  textarea.style.cssText = 'position:fixed;opacity:0'
   const previousFocus = document.activeElement as HTMLElement | null
   document.body.appendChild(textarea)
   textarea.select()
-  nativeClipboardPassthrough = true
-  let copied: boolean
   try {
-    copied = document.execCommand('copy')
+    if (!copyNativeSelection(text)) throw new Error('The browser refused to copy to the OS clipboard.')
   } finally {
-    nativeClipboardPassthrough = false
     textarea.remove()
     previousFocus?.focus({ preventScroll: true })
   }
-  if (!copied) throw new Error('The browser refused to copy to the OS clipboard.')
-  noteSystemClipboardWrite(text)
 }
 
 export async function copyText(text: string): Promise<void> {
-  if (keiClipboardEnabled()) {
-    addKeiClipboardText(text)
-    return
-  }
-  await writeSystemClipboard(text)
+  return keiClipboardEnabled() ? addKeiClipboardText(text) : writeSystemClipboard(text)
 }
 
 export async function notifyCopied(copy: Promise<void>, message = language.copied): Promise<void> {
@@ -202,14 +192,7 @@ export async function notifyCopied(copy: Promise<void>, message = language.copie
 
 export function copySelectionToSystemClipboard(): boolean {
   const text = selectedText()
-  if (!text) return false
-  nativeClipboardPassthrough = true
-  try {
-    if (!document.execCommand('copy')) return false
-  } finally {
-    nativeClipboardPassthrough = false
-  }
-  noteSystemClipboardWrite(text)
+  if (!text || !copyNativeSelection(text)) return false
   notifySuccess(language.copiedToSystemClipboard)
   return true
 }
@@ -238,41 +221,42 @@ export function applyKeiClipboardChoice(entry: KeiClipboardEntry | null, target:
 
 function handleCopy(event: ClipboardEvent) {
   if (nativeClipboardPassthrough || !keiClipboardEnabled() || !event.clipboardData) return
-  let text: string
-  if (event.defaultPrevented) {
-    // Editors may supply their own transfer; keep it off the OS clipboard too.
-    text = event.clipboardData.getData('text/plain')
-    if (!text) return
-    event.clipboardData.clearData()
-  } else {
-    text = selectedText()
-    if (!text) return
+  const text = event.defaultPrevented ? event.clipboardData.getData('text/plain') : selectedText()
+  if (!text) return
+  // Keep editor-supplied transfers off the OS clipboard too.
+  if (event.defaultPrevented) event.clipboardData.clearData()
+  else {
     event.preventDefault()
     if (event.type === 'cut' && focusedEditableField()) document.execCommand('delete')
   }
   addKeiClipboardText(text)
 }
 
-function handlePaste(event: ClipboardEvent) {
+async function handlePaste(event: ClipboardEvent) {
   // Let the synthetic paste reach the editor without intercepting it again.
   if (!event.isTrusted) return
   const data = event.clipboardData
   if (data && Array.from(data.items).some(item => item.kind === 'file')) return
-  const text = resolveKeiClipboardPaste(data?.getData('text/plain') ?? '')
-  if (text === null) return
   const target = focusedEditableField()
   if (!target) return
+  const osText = data?.getData('text/plain') ?? ''
+  const paste = resolveKeiClipboardPaste(osText)
+  if (paste === null) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  captureClipboardTarget(target)?.(text)
+  const text = typeof paste === 'string' ? paste : ((await paste) ?? osText)
+  if (text && focusedEditableField() === target) captureClipboardTarget(target)?.(text)
 }
 
-export function resolveKeiClipboardPaste(osText: string): string | null {
+export function resolveKeiClipboardPaste(osText: string) {
   if (!keiClipboardEnabled()) return null
-  const external = noteExternalText(osText)
-  const top = keiClipboard.entries[0]
-  if (!top || (external && external.at > (readSeen(TOP_SEEN_KEY)?.at ?? 0))) return null
-  return top.text
+  const externalAt = osText ? seenAt(EXTERNAL_SEEN_KEY, osText, lastLeftPageAt) : 0
+  function latest() {
+    if (externalAt > (readSeen(TOP_SEEN_KEY)?.at ?? 0)) return null
+    return keiClipboard.entries[0]?.text ?? null
+  }
+  const pending = activeRefresh ?? queuedRefresh
+  return pending && !keiClipboard.entries.length ? pending.then(latest, () => null) : latest()
 }
 
 function notePageLeft() {
@@ -280,16 +264,14 @@ function notePageLeft() {
 }
 
 export function installKeiClipboard(): () => void {
-  window.addEventListener('blur', notePageLeft)
-  document.addEventListener('visibilitychange', notePageLeft)
-  window.addEventListener('copy', handleCopy)
-  window.addEventListener('cut', handleCopy)
-  window.addEventListener('paste', handlePaste, true)
-  return () => {
-    window.removeEventListener('blur', notePageLeft)
-    document.removeEventListener('visibilitychange', notePageLeft)
-    window.removeEventListener('copy', handleCopy)
-    window.removeEventListener('cut', handleCopy)
-    window.removeEventListener('paste', handlePaste, true)
-  }
+  // Without a previous hash, reloading says nothing about when the OS text changed.
+  lastLeftPageAt = readSeen(EXTERNAL_SEEN_KEY) ? Date.now() : 0
+  const controller = new AbortController()
+  const { signal } = controller
+  window.addEventListener('blur', notePageLeft, { signal })
+  document.addEventListener('visibilitychange', notePageLeft, { signal })
+  window.addEventListener('copy', handleCopy, { signal })
+  window.addEventListener('cut', handleCopy, { signal })
+  window.addEventListener('paste', handlePaste, { signal, capture: true })
+  return () => controller.abort()
 }

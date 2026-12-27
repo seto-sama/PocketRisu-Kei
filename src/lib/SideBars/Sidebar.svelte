@@ -151,11 +151,10 @@
   )
   const openFolders: string[] = $state([])
   let characterListElement: HTMLDivElement | undefined = $state()
-  let sidebarSortElement: HTMLDivElement | undefined = $state()
   let mergeTargetId: string | null = $state(null)
   let folderDropTargetId: string | null = $state(null)
   const sidebarDragController = createSidebarDragController({
-    root: () => sidebarSortElement,
+    root: () => characterListElement,
     onTargetChange: (target: SidebarDropTarget | null) => {
       mergeTargetId = target?.kind === 'merge' ? target.id : null
       folderDropTargetId = target?.kind === 'folder' ? target.id : null
@@ -309,10 +308,10 @@
   }
 
   function syncSidebarOrderUnlessDropping(_orderedKeys: string[], event: SortableEvent) {
-    if (!sidebarSortElement || !sidebarDragController.shouldSyncOrder(event)) return
+    if (!characterListElement || !sidebarDragController.shouldSyncOrder(event)) return
     commitSidebarOrder(
       readSidebarOrderFromDom(
-        sidebarSortElement,
+        characterListElement,
         DBState.db.characterOrder,
         new Set(DBState.db.hiddenCharacterIds ?? []),
       ),
@@ -407,16 +406,16 @@
     class:sidebar-menu-editing={editMode}
   >
     <div
-      class="h-full w-20 min-w-20 flex-col items-center bg-lightbg text-maintext shadow-lg relative rs-sidebar"
+      class="h-full w-20 min-w-20 relative bg-lightbg text-maintext shadow-lg rs-sidebar"
       class:risu-layer-chrome={!editMode}
       class:sidebar-menu-bottom={DBState.db.hamburgerButtonBottom}
       class:max-md:hidden={uiState.leftBarCollapsed}
-      class:flex={!hidden}
+      class:grid={!hidden}
     >
       <div class="sidebar-controls" class:risu-layer-blocking={editMode} class:bg-lightbg={editMode}>
         <IconButtonGroup size="xl" direction="vertical" className="sidebar-control-buttons w-full">
           <button
-            class="flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc"
+            class="risu-sidebar-menu flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc"
             class:cursor-pointer={!editMode}
             class:cursor-default={editMode}
             class:max-md:hidden={uiState.leftBarCollapsed}
@@ -441,245 +440,235 @@
         </IconButtonGroup>
       </div>
 
-      <div class="sidebar-content relative flex min-h-0 w-full flex-1">
-        {#if menuMode === 1 || editMode}
-          <SortableList
-            disabled={!editMode}
-            className="absolute left-0 w-20 min-w-20 flex max-h-full bg-lightbg flex-col items-center gap-2 {editMode
-              ? 'risu-layer-blocking'
-              : 'z-20'} py-4 overflow-x-hidden overflow-y-auto hamburger-menu"
-            draggable="[data-sidebar-menu-key]"
-            dataAttribute="data-sidebar-menu-key"
-            onReorder={reorderSidebarMenu}
-          >
-            {#if editMode && DBState.db.hamburgerButtonBottom}
-              <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
-                <IconButton
-                  size="default"
-                  aria-label={language.sidebarMenuAddDivider}
-                  onclick={addSidebarMenuDivider}
-                  icon={PlusIcon}
-                />
+      {#if menuMode === 1 || editMode}
+        <SortableList
+          disabled={!editMode}
+          className="absolute left-0 w-20 min-w-20 flex max-h-full bg-lightbg flex-col items-center gap-2 {editMode
+            ? 'risu-layer-blocking'
+            : 'z-20'} py-4 overflow-x-hidden hamburger-menu risu-sidebar-popout"
+          draggable="[data-sidebar-menu-key]"
+          dataAttribute="data-sidebar-menu-key"
+          onReorder={reorderSidebarMenu}
+        >
+          {#if editMode && DBState.db.hamburgerButtonBottom}
+            <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
+              <IconButton
+                size="default"
+                aria-label={language.sidebarMenuAddDivider}
+                onclick={addSidebarMenuDivider}
+                icon={PlusIcon}
+              />
+            </div>
+          {/if}
+          {#each displayedSidebarMenuOrder as menuKey (menuKey)}
+            {#if isSidebarMenuDivider(menuKey)}
+              <div
+                class="flex h-3 min-h-3 w-full shrink-0 items-center justify-center"
+                class:sidebar-menu-edit-item={editMode}
+                role="separator"
+                aria-orientation="horizontal"
+                data-sidebar-menu-key={menuKey}
+                data-sortable-no-scale
+                oncontextmenu={preventMenuInEditor}
+              >
+                {#if editMode}
+                  <button
+                    type="button"
+                    class="flex h-full w-full items-center justify-center"
+                    aria-label={language.sidebarMenuDeleteDivider}
+                    onclick={() => removeSidebarMenuDivider(menuKey)}
+                  >
+                    <span class="h-px w-10 bg-selected"></span>
+                  </button>
+                {:else}
+                  <div class="h-px w-10 bg-selected"></div>
+                {/if}
               </div>
-            {/if}
-            {#each displayedSidebarMenuOrder as menuKey (menuKey)}
-              {#if isSidebarMenuDivider(menuKey)}
-                <div
-                  class="flex h-3 min-h-3 w-full shrink-0 items-center justify-center"
-                  class:sidebar-menu-edit-item={editMode}
-                  role="separator"
-                  aria-orientation="horizontal"
-                  data-sidebar-menu-key={menuKey}
-                  data-sortable-no-scale
-                  oncontextmenu={preventMenuInEditor}
-                >
-                  {#if editMode}
-                    <button
-                      type="button"
-                      class="flex h-full w-full items-center justify-center"
-                      aria-label={language.sidebarMenuDeleteDivider}
-                      onclick={() => removeSidebarMenuDivider(menuKey)}
+            {:else}
+              {const editLabel = $derived(
+                !editMode
+                  ? undefined
+                  : isSidebarMenuHidden(menuKey)
+                    ? language.sidebarMenuShowIcon
+                    : language.sidebarMenuHideIcon,
+              )}
+              <div
+                class:sidebar-menu-edit-item={editMode}
+                role="listitem"
+                data-sidebar-menu-key={menuKey}
+                data-sortable-no-scale
+                oncontextmenu={preventMenuInEditor}
+              >
+                <div class:opacity-40={editMode && isSidebarMenuHidden(menuKey)}>
+                  {#if menuKey === SIDEBAR_MENU_HOME}
+                    <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openHome)}>
+                      <HomeIcon />
+                    </BarIcon>
+                  {:else if menuKey === SIDEBAR_MENU_CHARACTERS}
+                    <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openCharacters)}>
+                      <LayoutGridIcon />
+                    </BarIcon>
+                  {:else if menuKey === SIDEBAR_MENU_BOOKMARKS}
+                    <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openBookmarks)}>
+                      <BookmarkCheckIcon />
+                    </BarIcon>
+                  {:else if menuKey === SIDEBAR_MENU_DRIVE}
+                    <BarIcon
+                      label={editLabel ?? language.serverDrive.title}
+                      onClick={() =>
+                        clickSidebarMenuItem(menuKey, () => {
+                          reseter()
+                          openDrive()
+                        })}
                     >
-                      <span class="h-px w-10 bg-selected"></span>
-                    </button>
+                      <HardDriveIcon />
+                    </BarIcon>
+                  {:else if menuKey === SIDEBAR_MENU_SETTINGS}
+                    <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openSettings)}>
+                      <SettingsIcon />
+                    </BarIcon>
                   {:else}
-                    <div class="h-px w-10 bg-selected"></div>
-                  {/if}
-                </div>
-              {:else}
-                {const editLabel = $derived(
-                  !editMode
-                    ? undefined
-                    : isSidebarMenuHidden(menuKey)
-                      ? language.sidebarMenuShowIcon
-                      : language.sidebarMenuHideIcon,
-                )}
-                <div
-                  class:sidebar-menu-edit-item={editMode}
-                  role="listitem"
-                  data-sidebar-menu-key={menuKey}
-                  data-sortable-no-scale
-                  oncontextmenu={preventMenuInEditor}
-                >
-                  <div class:opacity-40={editMode && isSidebarMenuHidden(menuKey)}>
-                    {#if menuKey === SIDEBAR_MENU_HOME}
-                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openHome)}>
-                        <HomeIcon />
-                      </BarIcon>
-                    {:else if menuKey === SIDEBAR_MENU_CHARACTERS}
-                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openCharacters)}>
-                        <LayoutGridIcon />
-                      </BarIcon>
-                    {:else if menuKey === SIDEBAR_MENU_BOOKMARKS}
-                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openBookmarks)}>
-                        <BookmarkCheckIcon />
-                      </BarIcon>
-                    {:else if menuKey === SIDEBAR_MENU_DRIVE}
+                    {const menu = $derived(sidebarMenuPluginsByKey.get(menuKey))}
+                    {#if menu}
                       <BarIcon
-                        label={editLabel ?? language.serverDrive.title}
+                        label={editLabel}
                         onClick={() =>
                           clickSidebarMenuItem(menuKey, () => {
                             reseter()
-                            openDrive()
+                            menu.callback()
                           })}
                       >
-                        <HardDriveIcon />
+                        <PluginDefinedIcon ico={menu} />
                       </BarIcon>
-                    {:else if menuKey === SIDEBAR_MENU_SETTINGS}
-                      <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openSettings)}>
-                        <SettingsIcon />
-                      </BarIcon>
-                    {:else}
-                      {const menu = $derived(sidebarMenuPluginsByKey.get(menuKey))}
-                      {#if menu}
-                        <BarIcon
-                          label={editLabel}
-                          onClick={() =>
-                            clickSidebarMenuItem(menuKey, () => {
-                              reseter()
-                              menu.callback()
-                            })}
-                        >
-                          <PluginDefinedIcon ico={menu} />
-                        </BarIcon>
-                      {/if}
                     {/if}
-                  </div>
-                </div>
-              {/if}
-            {/each}
-            {#if editMode && !DBState.db.hamburgerButtonBottom}
-              <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
-                <IconButton
-                  size="default"
-                  aria-label={language.sidebarMenuAddDivider}
-                  onclick={addSidebarMenuDivider}
-                  icon={PlusIcon}
-                />
-              </div>
-            {/if}
-          </SortableList>
-        {/if}
-
-        <div
-          bind:this={characterListElement}
-          class="character-list flex min-h-0 w-full grow flex-col items-center overflow-x-hidden overflow-y-auto pr-0"
-          class:max-md:hidden={uiState.leftBarCollapsed}
-          role="list"
-          inert={editMode}
-          onkeydown={event => focusAdjacentRow(event, '.avatar[role="button"]')}
-        >
-          <SortableList
-            bind:element={sidebarSortElement}
-            className="sidebar-character-root flex w-full shrink-0 flex-col items-center gap-4 py-4"
-            draggable="[data-sidebar-order-key]"
-            dataAttribute="data-sidebar-order-key"
-            options={sidebarRootSortableOptions}
-            onReorder={syncSidebarOrderUnlessDropping}
-            onDragStart={startSidebarDrag}
-            onDragEnd={finishSidebarDrag}
-          >
-            {#each charImages as char}
-              <div
-                class="flex flex-col items-center"
-                data-sidebar-order-key={char.type === 'normal' ? char.chaId : char.id}
-                data-sidebar-kind={char.type === 'normal' ? 'character' : 'folder'}
-                data-sortable-no-scale
-              >
-                <div class="group relative flex items-center" role="listitem">
-                  {#if char.type === 'normal'}
-                    <SidebarAvatar
-                      onClick={() => {
-                        if (!suppressNextClick) changeChar(char.chaId, { reseter })
-                      }}
-                      src={char.img ? getCharImage(char.img, 'plain') : ''}
-                      size={String(SIDEBAR_ROOT_ITEM_SIZE)}
-                      name={char.name}
-                      chaId={char.chaId}
-                      selected={selectedCharacterId === char.chaId && sideBarMode !== 1}
-                      mergeTarget={mergeTargetId === char.chaId}
-                    />
-                  {:else if char.type === 'folder'}
-                    {#key char.color}
-                      {#key char.name}
-                        <FolderAvatar
-                          folder={char.settings}
-                          expanded={openFolders.includes(char.id)}
-                          size={String(SIDEBAR_ROOT_ITEM_SIZE)}
-                          selected={sideBarMode !== 1 &&
-                            char.folder.some(folderChar => folderChar.chaId === selectedCharacterId)}
-                          mergeTarget={folderDropTargetId === char.id}
-                          oncontextmenu={isTouchDevice.current
-                            ? undefined
-                            : e => {
-                                e.preventDefault()
-                                void openSidebarFolderMenu(char.id)
-                              }}
-                          onClick={() => {
-                            if (suppressNextClick) return
-                            if (openFolders.includes(char.id)) {
-                              openFolders.splice(openFolders.indexOf(char.id), 1)
-                            } else {
-                              openFolders.push(char.id)
-                            }
-                          }}
-                        />
-                      {/key}
-                    {/key}
                   {/if}
                 </div>
-                {#if char.type === 'folder' && openFolders.includes(char.id)}
-                  {#key char.color}
-                    <div class="mt-1 flex flex-col items-center">
-                      <SortableList
-                        containerKey={char.id}
-                        className="sidebar-folder-characters flex flex-col items-center gap-3 py-2"
-                        draggable="[data-sidebar-order-key]"
-                        dataAttribute="data-sidebar-order-key"
-                        options={sidebarFolderSortableOptions}
-                        onReorder={syncSidebarOrderUnlessDropping}
-                        onDragStart={startSidebarDrag}
-                        onDragEnd={finishSidebarDrag}
-                      >
-                        {#each char.folder as char2}
-                          <div
-                            class="group relative flex items-center z-10"
-                            role="listitem"
-                            data-sidebar-order-key={char2.chaId}
-                            data-sidebar-kind="character"
-                            data-sortable-no-scale
-                          >
-                            <SidebarAvatar
-                              onClick={() => {
-                                if (!suppressNextClick && char2.type === 'normal') changeChar(char2.chaId, { reseter })
-                              }}
-                              src={char2.img ? getCharImage(char2.img, 'plain') : ''}
-                              size={String(SIDEBAR_FOLDER_ITEM_SIZE)}
-                              name={char2.name}
-                              chaId={char2.chaId}
-                              selected={selectedCharacterId === char2.chaId && sideBarMode !== 1}
-                            />
-                          </div>
-                        {/each}
-                      </SortableList>
-                    </div>
-                  {/key}
-                {/if}
               </div>
-            {/each}
-          </SortableList>
-          <div class="sidebar-character-add flex shrink-0 flex-col items-center gap-2 px-2">
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className="size-14 border-dashed text-subtext opacity-75"
-              onclick={() => addCharacter({ reseter })}
-            >
-              <PlusIcon size={20} />
-            </Button>
+            {/if}
+          {/each}
+          {#if editMode && !DBState.db.hamburgerButtonBottom}
+            <div class="no-sort mt-1 flex items-center justify-center" data-sortable-no-scale>
+              <IconButton
+                size="default"
+                aria-label={language.sidebarMenuAddDivider}
+                onclick={addSidebarMenuDivider}
+                icon={PlusIcon}
+              />
+            </div>
+          {/if}
+        </SortableList>
+      {/if}
+
+      <SortableList
+        bind:element={characterListElement}
+        className="character-list sidebar-character-root flex min-h-0 w-full flex-col items-center gap-y-4 overflow-x-hidden overflow-y-auto"
+        role="list"
+        inert={editMode}
+        onkeydown={event => focusAdjacentRow(event, '.avatar[role="button"]')}
+        draggable="[data-sidebar-order-key]"
+        dataAttribute="data-sidebar-order-key"
+        options={sidebarRootSortableOptions}
+        onReorder={syncSidebarOrderUnlessDropping}
+        onDragStart={startSidebarDrag}
+        onDragEnd={finishSidebarDrag}
+      >
+        {#each charImages as char}
+          <div
+            class="group relative flex shrink-0 flex-col items-center"
+            role="listitem"
+            data-sidebar-order-key={char.type === 'normal' ? char.chaId : char.id}
+            data-sidebar-kind={char.type === 'normal' ? 'character' : 'folder'}
+            data-sortable-no-scale
+          >
+            {#if char.type === 'normal'}
+              <SidebarAvatar
+                onClick={() => {
+                  if (!suppressNextClick) changeChar(char.chaId, { reseter })
+                }}
+                src={char.img ? getCharImage(char.img, 'plain') : ''}
+                size={String(SIDEBAR_ROOT_ITEM_SIZE)}
+                name={char.name}
+                chaId={char.chaId}
+                selected={selectedCharacterId === char.chaId && sideBarMode !== 1}
+                mergeTarget={mergeTargetId === char.chaId}
+              />
+            {:else if char.type === 'folder'}
+              {#key char.color}
+                {#key char.name}
+                  <FolderAvatar
+                    folder={char.settings}
+                    expanded={openFolders.includes(char.id)}
+                    size={String(SIDEBAR_ROOT_ITEM_SIZE)}
+                    selected={sideBarMode !== 1 &&
+                      char.folder.some(folderChar => folderChar.chaId === selectedCharacterId)}
+                    mergeTarget={folderDropTargetId === char.id}
+                    oncontextmenu={isTouchDevice.current
+                      ? undefined
+                      : e => {
+                          e.preventDefault()
+                          void openSidebarFolderMenu(char.id)
+                        }}
+                    onClick={() => {
+                      if (suppressNextClick) return
+                      if (openFolders.includes(char.id)) {
+                        openFolders.splice(openFolders.indexOf(char.id), 1)
+                      } else {
+                        openFolders.push(char.id)
+                      }
+                    }}
+                  />
+                {/key}
+              {/key}
+            {/if}
+            {#if char.type === 'folder' && openFolders.includes(char.id)}
+              {#key char.color}
+                <SortableList
+                  containerKey={char.id}
+                  className="sidebar-folder-characters mt-1 flex flex-col items-center gap-3 py-2"
+                  role="list"
+                  draggable="[data-sidebar-order-key]"
+                  dataAttribute="data-sidebar-order-key"
+                  options={sidebarFolderSortableOptions}
+                  onReorder={syncSidebarOrderUnlessDropping}
+                  onDragStart={startSidebarDrag}
+                  onDragEnd={finishSidebarDrag}
+                >
+                  {#each char.folder as char2}
+                    <div
+                      class="group relative flex items-center z-10"
+                      role="listitem"
+                      data-sidebar-order-key={char2.chaId}
+                      data-sidebar-kind="character"
+                      data-sortable-no-scale
+                    >
+                      <SidebarAvatar
+                        onClick={() => {
+                          if (!suppressNextClick && char2.type === 'normal') changeChar(char2.chaId, { reseter })
+                        }}
+                        src={char2.img ? getCharImage(char2.img, 'plain') : ''}
+                        size={String(SIDEBAR_FOLDER_ITEM_SIZE)}
+                        name={char2.name}
+                        chaId={char2.chaId}
+                        selected={selectedCharacterId === char2.chaId && sideBarMode !== 1}
+                      />
+                    </div>
+                  {/each}
+                </SortableList>
+              {/key}
+            {/if}
           </div>
+        {/each}
+        <div class="sidebar-character-add risu-sidebar-add shrink-0 px-2" role="listitem">
+          <Button
+            variant="outline"
+            size="icon-lg"
+            className="size-14 border-dashed text-subtext opacity-75"
+            onclick={() => addCharacter({ reseter })}
+          >
+            <PlusIcon size={20} />
+          </Button>
         </div>
-      </div>
+      </SortableList>
     </div>
 
     <div
@@ -770,7 +759,7 @@
             </button>
           </div>
         {:else}
-          <nav class="sidebar-mode-switch" aria-label={language.sidebarView}>
+          <nav class="sidebar-mode-switch risu-sidebar-tabs" aria-label={language.sidebarView}>
             <IconButtonGroup size="sm" className="contents">
               <button
                 type="button"
@@ -1071,20 +1060,22 @@
     opacity: 0;
   }
   :global(.hamburger-menu) {
-    top: 0;
+    grid-row: 2 / 3;
+    overflow-y: auto;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     scrollbar-width: none;
     overscroll-behavior: none;
   }
   .rs-sidebar {
     --sidebar-menu-gap: 1rem;
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .rs-sidebar:not(.sidebar-menu-bottom) :global(.hamburger-menu) {
     top: calc(-1 * var(--sidebar-menu-gap));
     padding-top: var(--sidebar-menu-gap);
   }
-  .rs-sidebar:not(.sidebar-menu-bottom) :global(.sidebar-character-root) {
-    padding-top: 0;
+  .rs-sidebar:not(.sidebar-menu-bottom) :global(.character-list) {
+    padding-bottom: var(--sidebar-menu-gap);
   }
   :global(.sidebar-menu-edit-item) {
     cursor: grab;
@@ -1109,6 +1100,9 @@
   .dynamic-sidebar-slot.sidebar-menu-edit-active {
     overflow: visible;
   }
+  .sidebar-menu-bottom {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
   .sidebar-menu-bottom .sidebar-controls {
     order: 9999;
     margin: var(--sidebar-menu-gap) 0 0;
@@ -1121,39 +1115,23 @@
     flex-direction: column-reverse;
   }
   .sidebar-menu-bottom :global(.hamburger-menu) {
-    top: auto;
+    grid-row: 1 / 2;
     bottom: calc(-1 * var(--sidebar-menu-gap));
     padding-bottom: var(--sidebar-menu-gap);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
-  .sidebar-menu-bottom :global(.sidebar-character-root) {
-    padding-bottom: 0;
+  .sidebar-menu-bottom :global(.character-list) {
+    padding-top: var(--sidebar-menu-gap);
   }
   .sidebar-menu-bottom .sidebar-character-add {
     order: -1;
     margin-top: auto;
   }
-  :global(.sidebar-character-root:empty) {
-    padding-block: 0;
-  }
-  :global(.hamburger-menu::-webkit-scrollbar) {
-    display: none;
-  }
-  .character-list {
+  .rs-sidebar :global(.character-list) {
     scrollbar-width: none;
   }
-  .rs-sidebar:not(.sidebar-menu-bottom) .character-list::after {
-    content: '';
-    width: 100%;
-    flex: 0 0 var(--sidebar-menu-gap);
-  }
-  .sidebar-menu-bottom .character-list::before {
-    content: '';
-    order: -2;
-    width: 100%;
-    flex: 0 0 var(--sidebar-menu-gap);
-  }
-  .character-list::-webkit-scrollbar {
+  :global(.hamburger-menu::-webkit-scrollbar),
+  .rs-sidebar :global(.character-list::-webkit-scrollbar) {
     display: none;
   }
 </style>

@@ -780,7 +780,7 @@ export const languageChinese = {
   dbWriteAllowedNextWrite: (pluginName: string) =>
     `插件“${pluginName}”现在可以修改你的数据。由于询问期间数据可能已发生变化，本次修改未应用，已通知插件重试。`,
   pluginPermissionDenyGuide:
-    '已拒绝插件 "{}" 的权限请求。被拒绝的权限不会再次询问。\n\n如果是误操作，可以在 [设置] > [插件] 中重置该插件的权限回应来撤销。',
+    '已拒绝插件 "{}" 的权限请求。被拒绝的权限不会再次询问。\n\n如需更改，请在设置中点击该插件的盾牌图标。',
   keepSessionAlive: '保持会话',
   support: '赞助',
 } satisfies DeepPartial<typeof import('./en').languageEnglish>

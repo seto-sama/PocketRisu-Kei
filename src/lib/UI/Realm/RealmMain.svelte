@@ -116,7 +116,7 @@
     <span class="block truncate">{language.getMoreCharacters}</span>
   {/snippet}
 
-  <div class="mb-3 flex w-full items-stretch gap-2">
+  <div class="risu-search-bar mb-3 flex w-full items-stretch gap-2">
     <Input
       bind:value={search}
       className="h-11 min-h-11 grow text-xl"

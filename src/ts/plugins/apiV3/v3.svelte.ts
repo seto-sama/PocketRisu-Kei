@@ -69,7 +69,7 @@ import type { CbsConditions } from 'src/ts/parser/cbsCore'
 import { sha256Hex } from 'src/ts/hash'
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from 'src/ts/model/types'
 import { DEFAULT_PLUGIN_PARAMETERS, PLUGIN_MODEL_ID_PREFIX } from 'src/ts/preset/pluginModels'
-import { readPersistentJson, removePersistentKey, writePersistentJson } from 'src/ts/storage/persistentKv'
+import { readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 import { sendChat as processSendChat, chatProcessState, type OpenAIChat } from 'src/ts/process/index.svelte'
 import { processScriptFull } from 'src/ts/process/scripts'
 import type { ModelModeExtended } from 'src/ts/process/request/shared'
@@ -583,7 +583,8 @@ async function unloadV3Plugin(pluginName: string) {
   }
 }
 
-const pluginPermissions = new Map<string, boolean>()
+let pluginPermissions = new Map<string, boolean>()
+const enqueuePermissionWrite = createSerialQueue()
 const pluginPermissionStateKey = 'cache/plugin-permissions/state.json'
 let pluginPermissionLoadPromise: Promise<void> | null = null
 
@@ -599,35 +600,73 @@ async function ensurePluginPermissionStateLoaded() {
 
 export async function resetAllPluginPermissions() {
   await ensurePluginPermissionStateLoaded()
-  pluginPermissions.clear()
-  await removePersistentKey(pluginPermissionStateKey)
+  await updatePluginPermissions(next => next.clear())
 }
 
-export async function resetPluginPermission(pluginName: string) {
-  const plugin = DBState.db.plugins?.find(plugin => plugin.name === pluginName)
-  if (!plugin?.script) return
-  const prefix = `${await sha256Hex(plugin.script)}_`
+function updatePluginPermissions(update: (next: Map<string, boolean>) => void) {
+  return enqueuePermissionWrite(async () => {
+    const next = new Map(pluginPermissions)
+    update(next)
+    await writePersistentJson(pluginPermissionStateKey, { decisions: [...next] })
+    pluginPermissions = next
+  })
+}
+
+export async function editPluginPermissions({ name, script }: RisuPlugin) {
+  const prefix = `${await sha256Hex(script)}_`
   await ensurePluginPermissionStateLoaded()
-  for (const key of pluginPermissions.keys()) {
-    if (key.startsWith(prefix)) pluginPermissions.delete(key)
+  const permissions = Object.keys(permissionConsentTexts) as PluginPermissionDesc[]
+  const decisions = permissions
+    .map(permission => {
+      const granted = pluginPermissions.get(prefix + permission)
+      return { permission, granted, original: granted }
+    })
+    .filter(row => row.original !== undefined || permissionApis[row.permission].test(script))
+
+  /** Resets every answer when called without changes. */
+  async function save(
+    changes: { permission: PluginPermissionDesc; granted?: boolean }[] = permissions.map(permission => ({
+      permission,
+    })),
+  ) {
+    await updatePluginPermissions(next => {
+      for (const { permission, granted } of changes) {
+        if (granted === undefined) next.delete(prefix + permission)
+        else next.set(prefix + permission, granted)
+      }
+    })
+    // Reload to release previously granted DOM handles and registered hooks.
+    const plugin = DBState.db.plugins.find(p => p.name === name && p.script === script)
+    if (plugin && v3PluginInstances.has(name)) await reloadV3Plugin($state.snapshot(plugin))
   }
-  await persistPluginPermissionState()
+
+  return { decisions, save }
 }
 
-async function persistPluginPermissionState() {
-  await writePersistentJson(pluginPermissionStateKey, { decisions: [...pluginPermissions] })
+// Plugins do not declare permissions, so the editor looks for these API names in the script.
+// Names built at runtime are missed, but still prompt and are listed once answered.
+const permissionApis: Record<PluginPermissionDesc, RegExp> = {
+  db: /\b(getDatabase|patchDatabase)\b/,
+  dbWrite: /\b(setDatabase|setDatabaseLite|patchDatabase|setChar|setCharacter|setCharacterToIndex|setChatToIndex)\b/,
+  mainDom: /\bgetRootDocument\b/,
+  replacer: /\b(addRisuReplacer|addRisuChatListener|registerBodyIntercepter)\b/,
+  inlay: /\b(readInlay|createInlay)\b/,
+  fetchLogs: /\bgetFetchLogs\b/,
+  provider: /\baddProvider\b/,
+  sendChat: /\bsendChat\b/,
+  embedding: /\b(similaritySearchScored|createEmbeddingIndex)\b/,
 }
 
-// Read at prompt time so the current UI language is used.
+// Key order sets the dialog order. Resolve translations at prompt time.
 const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) => string> = {
-  fetchLogs: pluginName => language.fetchLogConsent(pluginName),
   db: pluginName => language.getFullDatabaseConsent(pluginName),
   dbWrite: pluginName => language.dbWriteConsent(pluginName),
   mainDom: pluginName => language.mainDomAccessConsent(pluginName),
   replacer: pluginName => language.replacerPermissionConsent(pluginName),
+  inlay: pluginName => language.inlayPermissionConsent(pluginName),
+  fetchLogs: pluginName => language.fetchLogConsent(pluginName),
   provider: pluginName => language.providerPermissionConsent(pluginName),
   sendChat: pluginName => language.sendChatConsent(pluginName),
-  inlay: pluginName => language.inlayPermissionConsent(pluginName),
   embedding: pluginName => language.embeddingPermissionConsent(pluginName),
 }
 
@@ -640,8 +679,7 @@ const getPluginPermission = async (pluginName: string, scriptHash: string, permi
     async (): Promise<boolean> => {
       if (!Object.hasOwn(permissionConsentTexts, permissionDesc)) return false
       const conf = await alertConfirm(permissionConsentTexts[permissionDesc](pluginName))
-      pluginPermissions.set(permissionKey, conf)
-      await persistPluginPermissionState()
+      await updatePluginPermissions(next => next.set(permissionKey, conf))
       if (!conf) await alertNormalWait(language.pluginPermissionDenyGuide.replace('{}', pluginName))
       return conf
     },

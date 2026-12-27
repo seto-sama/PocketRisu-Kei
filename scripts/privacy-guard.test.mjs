@@ -206,3 +206,98 @@ test('changed bytes at a pinned binary fixture path are rejected', async t => {
 
   assertBlocked(runGuard(root, ['--staged']))
 })
+
+// Assembled at runtime so this file passes the guard itself.
+const pemHeader = '-----BEGIN ' + 'PRIVATE KEY-----'
+const apiKey = 'sk-' + 'a1'.repeat(16)
+const email = 'person' + '@' + 'mail.co.kr'
+const privateLines = [
+  ['API key or token', apiKey],
+  ...['sk_', 'xai-', 'csk-', 'pst-'].map(prefix => ['API key or token', prefix + 'a1'.repeat(24)]),
+  ['private key', pemHeader],
+  ['private key', `"${pemHeader}\\n${'Ab1+'.repeat(12)}"`],
+  ['email address', email],
+  ['home directory path', '/home/' + 'someone/project'],
+  ['home directory path', 'C:\\\\Users\\\\' + '사람\\\\project'],
+]
+
+test('added private text is rejected by location without being printed', async t => {
+  const root = await makeRepo(t)
+  await put(root, 'src/a.mjs', 'first\nlast\n')
+  stageAll(root)
+  commit(root, 'add safe source')
+  for (const [reason, text] of privateLines) {
+    await put(root, 'src/a.mjs', `first\n++ ${text}\nlast\n`)
+    stageAll(root)
+    const result = runGuard(root, ['--staged'])
+    assertBlocked(result)
+    assert.ok(result.stderr.includes(`src/a.mjs:2: ${reason}`), result.stderr)
+    assert.ok(!result.stderr.includes(text), 'the match must stay out of the output')
+  }
+})
+
+test('placeholders and removed private text pass', async t => {
+  const root = await makeRepo(t)
+  await put(root, 'src/a.mjs', privateLines.map(([, text]) => text).join('\n'))
+  stageAll(root)
+  commit(root, 'add private text')
+  await put(
+    root,
+    'src/a.mjs',
+    [
+      'person@example.com. person@SUB.EXAMPLE.TEST 1+person@users.noreply.github.com git@github.com:owner/repo.git',
+      'svc@demo.iam.gserviceaccount.com pkg@1.2.3',
+      '/home/node/app /Users/user/app files/home/.profile C:\\Users\\user\\app',
+      '-----BEGIN PUBLIC KEY-----',
+      'MII' + 'Ab1+'.repeat(12),
+      'sk-ant-... -----BEGIN PRIVATE KEY-----\\nMIIBVwIB...',
+    ].join('\n'),
+  )
+  stageAll(root)
+  assertPass(runGuard(root, ['--staged']))
+})
+
+test('range scan catches private text removed before the head or added by a merge', async t => {
+  const root = await makeRepo(t)
+  await put(root, 'src/a.mjs', 'base\n')
+  stageAll(root)
+  const base = commit(root, 'add safe source')
+  await put(root, 'src/a.mjs', apiKey)
+  stageAll(root)
+  commit(root, 'add private text')
+  await put(root, 'src/a.mjs', 'base\n')
+  stageAll(root)
+  assertBlocked(runGuard(root, ['--range', base, commit(root, 'remove private text')]))
+
+  git(root, ['reset', '-q', '--hard', base])
+  git(root, ['switch', '-q', '-c', 'topic'])
+  await put(root, 'src/b.mjs', 'topic\n')
+  stageAll(root)
+  commit(root, 'add topic')
+  git(root, ['switch', '-q', '-'])
+  git(root, ['merge', '-q', '--no-ff', '--no-commit', 'topic'])
+  await put(root, 'src/b.mjs', email)
+  stageAll(root)
+  assertBlocked(runGuard(root, ['--range', base, commit(root, 'merge topic')]))
+})
+
+test('attributes, NUL bytes and user config cannot hide private text', async t => {
+  const root = await makeRepo(t)
+  git(root, ['config', 'log.showRoot', 'false'])
+  git(root, ['config', 'diff.interHunkContext', '10'])
+  await put(root, '.gitattributes', '*.txt -diff\n')
+  await put(root, 'attribute.txt', apiKey)
+  await put(root, 'nul.mjs', `\0\n${apiKey}\n`)
+  stageAll(root)
+  const result = runGuard(root, ['--range', zeroOid, commit(root, 'add private text')])
+  assertBlocked(result)
+  assert.match(result.stderr, /attribute\.txt:1 /)
+  assert.match(result.stderr, /nul\.mjs:2 /)
+
+  await put(root, 'src/a.mjs', '1\n2\n3\n')
+  stageAll(root)
+  commit(root, 'add safe source')
+  await put(root, 'src/a.mjs', `one\n2\n${email}\n3\n`)
+  stageAll(root)
+  assert.match(runGuard(root, ['--staged']).stderr, /src\/a\.mjs:3: email address/)
+})

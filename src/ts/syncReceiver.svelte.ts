@@ -174,7 +174,8 @@ function handleSyncMessage(message: SyncMessage) {
     void refreshInlayCompressionStatus().catch(error => {
       console.error('[Sync] Failed to refresh inlay compression status:', error)
     })
-    // Copies made on other devices while this socket was down sent no invalidation.
+  }
+  if (message.type === 'sync-ready' || message.type === 'clipboard-invalidated') {
     void refreshKeiClipboard().catch(error => {
       console.error('[Sync] Failed to refresh the Kei clipboard:', error)
     })
@@ -192,12 +193,6 @@ function handleSyncMessage(message: SyncMessage) {
   if (message.type === 'bookmarks-invalidated') {
     void refreshBookmarkCatalog({ queueIfBusy: true }).catch(error => {
       console.error('[Sync] Failed to refresh bookmarks:', error)
-    })
-    return
-  }
-  if (message.type === 'clipboard-invalidated') {
-    void refreshKeiClipboard().catch(error => {
-      console.error('[Sync] Failed to refresh the Kei clipboard:', error)
     })
     return
   }

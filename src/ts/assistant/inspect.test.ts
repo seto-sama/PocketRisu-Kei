@@ -8,6 +8,8 @@ import { createInspector } from './inspect'
 import type { MessageTranslations, Proposal, SettingField } from './types'
 import type { character, Chat, Database } from '../storage/database.svelte'
 
+const allow = { cbsNames: new Set(['getvar']) }
+
 function setup(session: MaskSession | null = null, history = false, question = '') {
   const card = {
     desc: 'hidden prose {{getvar::hiddenKey}}',
@@ -84,12 +86,14 @@ function setup(session: MaskSession | null = null, history = false, question = '
     question,
   )
   const read = (section: string, offset = 0) => JSON.parse(JSON.parse(tool('read_structure', { section, offset })).data)
+  const search = (query: string): string[] =>
+    JSON.parse(tool('search_structure', { query })).matches.map(hit => hit.key)
   const change = (target: string, value: string) => tool('propose_edit', { target, value })
-  return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change }
+  return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change, search }
 }
 
 it('only exposes masked fields and preserves cross-section references in Codex', () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { read, change, proposals, card, tool } = setup(session, true)
   const profile = read('profile').values['profile.desc']
   const key = session.value('hiddenKey')
@@ -111,8 +115,29 @@ it('only exposes masked fields and preserves cross-section references in Codex',
   expect(proposals[0].after).toBe(card.desc + '!')
 })
 
+it('masks individual lore keys while preserving field positions and whitespace on edits', async () => {
+  const session = new MaskSession()
+  const { card, read, change, proposals } = setup(session)
+  const entry = card.globalLore[0]
+  Object.assign(entry, {
+    comment: '123',
+    key: 'leaf, , 73',
+    secondkey: 'shade, leaf',
+    alwaysActive: false,
+    selective: true,
+  })
+  const { values } = read('lorebook')
+  const prefix = 'lorebook.card.0.'
+  expect(values[prefix + 'comment']).toBe(session.name('123'))
+  expect(values[prefix + 'key']).toBe(session.name('leaf') + ', , ' + session.name('73'))
+  expect(values[prefix + 'secondkey']).toBe(session.name('shade') + ', ' + session.name('leaf'))
+  change(prefix + 'key', values[prefix + 'key'].replace(session.name('73'), 'branch'))
+  await proposals[0].apply()
+  expect(entry.key).toBe('leaf, , branch')
+})
+
 it('shows names in their own fields without revealing the same words in masked content', () => {
-  const { read, db, chat, card, change, tool } = setup(new MaskSession())
+  const { read, db, chat, card, change, search } = setup(new MaskSession())
   card.name = 'Orchid'
   card.nickname = 'Iris'
   card.desc = chat.name = 'Orchid'
@@ -123,6 +148,7 @@ it('shows names in their own fields without revealing the same words in masked c
     personaPrompt: 'Orchid',
     personas: [{ name: 'old' }, { name: 'Cedar', personaPrompt: 'Orchid' }],
     translatorPresets: [{ name: 'Bilingual', prompt: 'private' }],
+    togglePresets: [{ name: 'Dusk', values: { toggle_light: 'private' } }],
     ttsPresets: [{ name: 'Narrator', settings: { elevenLabsKey: 'private' } }],
   })
   db.botPresets[0].name = 'Dialogue'
@@ -133,15 +159,16 @@ it('shows names in their own fields without revealing the same words in masked c
   expect(prompt.values['prompt.name']).toBe('Dialogue')
   expect(JSON.stringify(prompt)).not.toMatch(/Opening|hidden/)
   expect(read('presets').values).toEqual({
+    'presets.toggle.0.name': 'Dusk',
     'presets.prompt.0.name': 'Dialogue',
     'presets.translation.0.name': 'Bilingual',
     'presets.tts.0.name': 'Narrator',
   })
   expect(() => change('presets.tts.0.name', 'Edited')).toThrow(/read-only/)
   expect(JSON.stringify(read('rooms'))).not.toContain('Orchid')
-  const search = (query: string) => JSON.parse(tool('search_structure', { query })).matches.map(hit => hit.key)
   expect(search('Orchid')).toEqual(['profile.name'])
   expect(search('Bilingual')).toEqual(['presets.translation.0.name'])
+  expect(search('Dusk')).toEqual(['presets.toggle.0.name'])
   expect(search('private')).toEqual([])
   expect(search('Opening')).toEqual([])
   db.activePromptPresetId = 'bound'
@@ -267,7 +294,12 @@ it('keeps prompt activation, module scope and live and pinned toggles reversible
   change('bindings.chat.prompt', 'prompt.0')
   change('bindings.module.0.scope', 'chat')
   const toggles = read('toggles')
-  expect(JSON.stringify(toggles)).not.toMatch(/hidden|slow|fast/)
+  expect(JSON.stringify(toggles)).not.toMatch(/hidden|slow|fast|speed/)
+  card.desc = '{{#when::toggle::speed}}{{getglobalvar::toggle_speed}}{{/when}}'
+  const key = toggles.info[0].toggleKey
+  const desc = read('profile').values['profile.desc']
+  expect(desc).toContain('::toggle::' + key + '}}')
+  expect(desc).toContain('::toggle_' + key + '}}')
   expect(toggles.values).toEqual({ 'toggles.0.live': '0', 'toggles.0.saved': '1' })
   expect(() => change('toggles.0.saved', '2')).toThrow()
   change('toggles.0.live', '1')
@@ -444,7 +476,7 @@ it('reports partial search results when older messages require paging', () => {
 })
 
 it('keeps asset names masked in Codex and allows renaming only card assets', async () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { read, card, chat, db, proposals, tool, change } = setup(session)
   card.image = 'assets/icon.png'
   db.modules[0].assets = [['shared', 'assets/shared.png', 'png']]
@@ -452,7 +484,7 @@ it('keeps asset names masked in Codex and allows renaming only card assets', asy
   const asset = assets.info[1]
   expect(asset).toEqual({ prefix: 'assets.card.0', name: session.value('hiddenKey'), ext: 'png' })
   expect(assets.values).toEqual({ 'assets.card.0.name': asset.name })
-  expect(JSON.stringify(assets)).not.toContain('assets/')
+  expect(JSON.stringify(assets)).not.toMatch(/assets\/|hiddenKey|shared/)
   expect(read('profile').values['profile.desc']).toContain(asset.name)
   const context = { db, card, chat }
   expect(assetPath(context, 'assets.card.0')).toBe('assets/sample.png')
@@ -496,7 +528,7 @@ it('restores a removed asset and its prompt exclusion while other asset edits fo
 })
 
 it('adds and removes only listed card or local items after review, restoring placeholders', async () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { read, tool, card, chat, dirty, proposals } = setup(session)
   const key = session.value('hiddenKey')
   const add = (kind: string, value: object) => tool('propose_add', { kind, value: JSON.stringify(value) })
@@ -654,7 +686,7 @@ it('edits the selected persona through its live copy and never deletes it', asyn
 })
 
 it('patches only exact, unique text in the masked field', () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { read, tool, card, proposals } = setup(session)
   const shown = read('profile').values['profile.desc']
   const key = session.value('hiddenKey')
@@ -666,10 +698,29 @@ it('patches only exact, unique text in the masked field', () => {
   expect(shown).not.toContain('hiddenKey')
 })
 
+it('links chat variable names to CBS but masks each stored value in full', () => {
+  const session = new MaskSession(allow)
+  const { read, chat, card, search, change } = setup(session)
+  chat.scriptstate = { $hiddenKey: 'draft\n{{getvar::secret}}', $score: 42, flag: false, $text: '123' }
+  card.defaultVariables = 'hiddenKey=initial\r\nscore=42'
+  const { info, values } = read('chat')
+  expect(info.map(item => item.type)).toEqual(['string', 'number', 'boolean', 'string'])
+  expect(change('chat.var.1.value', '42')).toBe(change('chat.var.1.value', '43'))
+  const profile = read('profile').values
+  expect(profile['profile.desc']).toContain('{{getvar::' + info[0].name + '}}')
+  expect(profile['profile.defaultVariables']).toBe(
+    info[0].name + '=' + session.name('initial') + '\r\n' + info[1].name + '=' + values['chat.var.1.value'],
+  )
+  Object.values(chat.scriptstate).forEach((value, i) => {
+    expect(values['chat.var.' + i + '.value']).toBe(session.name(String(value)))
+  })
+  expect(search('getvar')).not.toContain('chat.var.0.value')
+})
+
 it('edits room data only while that room is open and not replying', async () => {
   const { read, change, chat, dirty, proposals } = setup()
   chat.scriptstate = { mood: 'calm' }
-  expect(read('chat').info).toEqual([{ prefix: 'chat.var.0', name: 'mood' }])
+  expect(read('chat').info).toEqual([{ prefix: 'chat.var.0', name: 'mood', type: 'string' }])
   change('chat.var.0.value', 'tense')
   chat.isStreaming = true
   expect(await proposals[0].apply()).toBeNull()
@@ -680,7 +731,7 @@ it('edits room data only while that room is open and not replying', async () => 
 })
 
 it('links new variables to CBS and keeps later changes on undo', async () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { tool, read, chat, proposals } = setup(session)
   const name = session.value('hiddenKey')
   tool('propose_add', { kind: 'variable', value: JSON.stringify({ name, value: 2 }) })
@@ -696,23 +747,53 @@ it('links new variables to CBS and keeps later changes on undo', async () => {
 })
 
 it('searches what Codex would read and lets found fields be patched', () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
-  const { tool, proposals, card } = setup(session)
-  const search = (query: string) => JSON.parse(tool('search_structure', { query })).matches
-  // Masked prose cannot be probed by its original words.
+  const session = new MaskSession(allow)
+  const { tool, proposals, card, search } = setup(session)
   expect(search('hidden')).toEqual([])
   const key = session.value('hiddenKey')
-  expect(search(`getvar::${key}`).map(match => match.key)).toEqual(
-    expect.arrayContaining(['profile.desc', 'cbs.card.0.out']),
-  )
+  expect(search(`getvar::${key}`)).toEqual(expect.arrayContaining(['profile.desc', 'cbs.card.0.out']))
   tool('propose_patch', { target: 'cbs.card.0.out', edits: [{ find: '}}', replace: '}}!' }] })
   expect(proposals[0].after).toBe(card.customscript[0].out + '!')
 })
 
+it('edits a masked display script without changing hidden literals, selectors or capture names', async () => {
+  const { card, read, tool, search, proposals } = setup(new MaskSession(allow))
+  const script = card.customscript[0]
+  const pattern = '^\\[Orchid\\]\\s*(?<amount>\\d{1,3})\\s+\\k<amount>$'
+  const html =
+    '<div class="panel bold" title="hidden > label"><progress value="{{getvar::level}}" max="10"></progress>$<amount> $1</div>'
+  const css = '.panel:hover { display: grid; gap: 2px; background: url(hidden.png) }'
+  Object.assign(script, { in: pattern, out: html, flag: '<order 2,cbs,repeat_back>gi', ableFlag: true })
+  card.backgroundCSS = css
+  const values = read('cbs').values
+  const shown = values['cbs.card.0.out']
+  const style = read('profile').values['profile.backgroundCSS']
+  const selector = shown.match(/class="(⟦V\d+⟧) /)[1]
+  const capture = shown.match(/\$<(⟦V\d+⟧)>/)[1]
+  expect(shown).toContain('<progress value="{{getvar::')
+  expect(shown).toContain('$1</div>')
+  expect(style).toContain('.' + selector + ':hover { display: grid; gap: 2px;')
+  expect(values['cbs.card.0.in']).toContain('\\]\\s*(?<' + capture + '>\\d{1,3})\\s+\\k<' + capture + '>$')
+  expect(values['cbs.card.0.flag']).toBe(script.flag)
+  expect(JSON.stringify({ values, style })).not.toMatch(/Orchid|amount|panel|bold|hidden|level/)
+  expect(search('panel')).toEqual([])
+  for (const [target, find, replace] of [
+    ['cbs.card.0.out', 'max="10"', 'max="20"'],
+    ['cbs.card.0.in', '{1,3}', '{1,4}'],
+    ['profile.backgroundCSS', '2px', '4px'],
+  ]) {
+    tool('propose_patch', { target, edits: [{ find, replace }] })
+  }
+  for (const proposal of proposals) expect(await proposal.apply()).toBeTypeOf('function')
+  expect(script.out).toBe(html.replace('10', '20'))
+  expect(script.in).toBe(pattern.replace('{1,3}', '{1,4}'))
+  expect(card.backgroundCSS).toBe(css.replace('2px', '4px'))
+})
+
 it('audits braces, regex patterns, asset names and unreachable lorebook entries', () => {
-  const session = new MaskSession({ cbsNames: new Set(['getvar']) })
+  const session = new MaskSession(allow)
   const { tool, card, read } = setup(session)
-  card.desc += ' {{// a comment}} {{img::present}} {{img::absent}} {{#if 1}}'
+  card.desc += ' {{// a comment}} {{img::present}} {{img::42}} {{#if 1}}'
   card.customscript.push({
     comment: '',
     in: 'hidden pattern(',
@@ -737,7 +818,7 @@ it('audits braces, regex patterns, asset names and unreachable lorebook entries'
   expect(findings).toEqual(
     expect.arrayContaining([
       { level: 'error', key: 'profile.desc', issue: 'opens 1 CBS blocks but closes 0' },
-      { level: 'warn', key: 'profile.desc', issue: `references a missing asset ${session.value('absent')}` },
+      { level: 'warn', key: 'profile.desc', issue: `references a missing asset ${session.name('42')}` },
       { level: 'error', key: 'cbs.card.1.in', issue: pattern + ' — Unterminated group' },
       { level: 'warn', key: 'lorebook.card.1', issue: 'is in a folder that no longer exists' },
       { level: 'warn', key: 'lorebook.card.1', issue: 'has no keys and is not always active, so it never activates' },

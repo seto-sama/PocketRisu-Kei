@@ -9,6 +9,7 @@ import type { RisuModule } from '../process/modules'
 import type { triggerscript } from '../process/triggerTypes'
 import type { character, Chat, customscript, loreBook, RisuPersona } from '../storage/database.svelte'
 import { cloneStoredValue } from '../storage/cloneStoredValue'
+import type { ProposalEnv } from './proposals'
 import { isBusy, isLoaded, loadedRoom } from './room'
 import type { Context, Proposal } from './types'
 
@@ -88,7 +89,7 @@ export function createProposal(
   kind: 'character' | 'module' | 'chat',
   raw: Raw,
   text: Text,
-  context: () => Context,
+  { context, dirty }: Pick<ProposalEnv, 'context' | 'dirty'>,
 ): Addition {
   const name = text(raw.name).trim()
   if (!name) throw new ToolError('A name is required')
@@ -117,7 +118,10 @@ export function createProposal(
         if (enable && isBusy(chat)) return null
         if (db.modules.some(m => m.id === module.id)) return null
         db.modules.push(cloneStoredValue(module))
-        if (enable) setModuleScope(card, chat, module.id, 'chat')
+        if (enable) {
+          dirty(card.chaId, chat.id)
+          setModuleScope(card, chat, module.id, 'chat')
+        }
         return async () => {
           const { deleteModuleWithUndo } = await import('../settingsUndo')
           const current = context()
@@ -135,6 +139,7 @@ export function createProposal(
           ) {
             return false
           }
+          if (enable) dirty(card.chaId, chat.id)
           deleteModuleWithUndo(module.id)
           return true
         }
@@ -165,7 +170,7 @@ export function createProposal(
     after: JSON.stringify(fields, null, 2),
     async apply() {
       const { createBlankChar } = await import('../blankCharacter')
-      const { checkCharOrder } = await import('../globalApi.svelte')
+      const { checkCharOrder, requestImmediateSave } = await import('../globalApi.svelte')
       const { db } = context()
       const card = Object.assign(createBlankChar(), cloneStoredValue(fields))
       db.characters.push(card)
@@ -176,6 +181,8 @@ export function createProposal(
         if (!created || contents(created) !== snapshot) return false
         moveToTrash(db.characterOrder, created)
         checkCharOrder()
+        // The new card is not open, so its trash mark is not tracked for saving.
+        void requestImmediateSave({ characterIds: [card.chaId] })
         return true
       }
     },

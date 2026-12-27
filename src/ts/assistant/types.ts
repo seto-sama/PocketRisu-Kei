@@ -2,6 +2,7 @@ import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import type { deleteMessages, editMessageWithUndo } from '../chatUndo'
 import type { character, Chat, Database, Message } from '../storage/database.svelte'
 import type { BindingChoice } from './bindings'
+import type { MaskSession } from './structureMask'
 import type { TextPlace } from './textPlace'
 
 export type Scalar = string | number | boolean
@@ -44,8 +45,7 @@ export type Field = {
   owner: object
   prop: string
   value: Scalar
-  lua?: boolean
-  visibleName?: boolean
+  mask?: 'visible' | 'opaque' | ((session: MaskSession, value: string) => string)
   range?: [number, number]
   decimal?: boolean
   disabledValue?: number

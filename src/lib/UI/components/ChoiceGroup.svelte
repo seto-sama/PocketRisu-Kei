@@ -48,14 +48,14 @@
   const rootClass = $derived(
     cn(
       variant === 'default' && 'flex flex-col gap-0.5',
-      variant === 'pill' && 'inline-flex overflow-hidden rounded-md border border-darkborderc',
+      variant === 'pill' && 'risu-seg inline-flex overflow-hidden rounded-md border border-darkborderc',
       variant === 'pill' && fullWidth && 'flex w-full',
       variant === 'grid' && 'grid w-full overflow-hidden rounded-md border border-darkborderc',
       variant === 'grid' && columns === 2 && 'grid-cols-2',
       variant === 'grid' && columns === 3 && 'grid-cols-3',
       variant === 'grid' && columns === 4 && 'grid-cols-4',
       variant === 'segment' &&
-        'relative inline-flex w-fit items-center gap-0.5 border border-darkborderc bg-darkbg p-0.5 select-none',
+        'risu-seg relative inline-flex w-fit items-center gap-0.5 border border-darkborderc bg-darkbg p-0.5 select-none',
       variant === 'segment' && (size === 'sm' ? 'h-7 rounded-md' : 'h-8 rounded-lg'),
       variant === 'segment' && fullWidth && 'flex w-full',
       className,

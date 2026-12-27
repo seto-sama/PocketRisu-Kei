@@ -287,7 +287,7 @@
     <!-- Plugins locate the composer through div[class*="items-stretch"]. -->
     <IconButtonGroup
       size="lg"
-      className="risu-field-border risu-chat-composer-field rounded-3xl items-end gap-1 p-1.5 plugin-compat-items-stretch {standardTheme
+      className="risu-chat-input-bar risu-field-border risu-chat-composer-field rounded-3xl items-end gap-1 p-1.5 plugin-compat-items-stretch {standardTheme
         ? chatCardClass(DBState.db.standardChatWidth)
         : 'sm:rounded-md bg-lightbg'}"
     >
@@ -313,7 +313,7 @@
         <DropdownMenu.Content
           side="top"
           align="start"
-          class="min-w-48"
+          class="risu-chat-menu min-w-48"
           dimmed={menuOpen && menuEditing}
           onInteractOutside={event => {
             // The click ending a long press must not close the menu.

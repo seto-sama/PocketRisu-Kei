@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, tick, unmount } from 'svelte'
+import { language } from 'src/lang'
+import PluginSettings from 'src/lib/Setting/Pages/PluginSettings.svelte'
 import type { character } from '../../storage/chatTypes'
 import type { PluginHostApi } from './v3.svelte'
 
@@ -19,9 +22,7 @@ vi.mock('./factory', () => ({
     run(_iframe: HTMLIFrameElement, script: string) {
       bridge.scripts.push(script)
     }
-    terminate() {
-      bridge.terminate()
-    }
+    terminate = bridge.terminate
   },
 }))
 vi.mock('../pluginApi.svelte', async importOriginal => {
@@ -39,6 +40,7 @@ vi.mock('src/ts/globalApi.svelte', async importOriginal => ({
   requestImmediateSave: vi.fn(),
   globalFetch: vi.fn(),
 }))
+vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
 vi.mock('src/ts/alert.svelte', async importOriginal => {
   const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
   return { ...actual, alertConfirm: vi.fn(async () => true), alertNormalWait: vi.fn(async () => {}) }
@@ -50,7 +52,6 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
     readPersistentJson: vi.fn(async () => null),
     readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(async () => {}),
-    removePersistentKey: vi.fn(async () => {}),
   }
 })
 
@@ -59,9 +60,10 @@ import { loadPlugins } from '../plugins.svelte'
 import * as request from '../../process/request/request'
 import { hypaVectorCache } from '../../process/memory/hypamemory'
 import { type PluginProviderArgument, pluginProviderRequestContextKey, pluginRuntime } from '../pluginRuntime'
-import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
+import { editPluginPermissions, loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions } from './v3.svelte'
 import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/client'
+import { writePersistentJson } from '../../storage/persistentKv'
 import { cloneStoredValue } from '../../storage/cloneStoredValue'
 import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../storage/chatWorkingCopy'
 import { alertConfirm } from 'src/ts/alert.svelte'
@@ -234,15 +236,6 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     }
     if (request.op === 'list') return { entries: [...values.keys()].map(key => ({ key })) }
     if (request.op === 'get') return { value: values.get(request.key) ?? null }
-    if (request.op === 'remove') {
-      values.delete(request.key)
-      return { success: true }
-    }
-    if (request.op === 'clear') {
-      values.clear()
-      return { success: true }
-    }
-    if (request.op === 'import') return { success: true }
     throw new Error('Unexpected plugin storage operation')
   })
   await api[aliases.safeLocalStorage.setItem]('key', 'value')
@@ -560,12 +553,11 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   expect(otherRoot).toBeTruthy()
   expect(alertConfirm).toHaveBeenCalledOnce()
   const body = root.querySelector('body')
-  const parent = root.createElement('div')
-  const first = root.createElement('div')
-  const second = root.createElement('div')
-  parent.setClassName('listener-parent')
-  first.setClassName('listener-first')
-  second.setClassName('listener-second')
+  const [parent, first, second] = ['parent', 'first', 'second'].map(name => {
+    const element = root.createElement('div')
+    element.setClassName(`listener-${name}`)
+    return element
+  })
   parent.appendChild(first)
   parent.appendChild(second)
   body.appendChild(parent)
@@ -619,47 +611,89 @@ it('targets DOM event listeners to their elements and detaches them on remove or
   expect(scrollListener).toHaveBeenCalledOnce()
 })
 
-it('keeps decisions across reloads and resets only the installed code', async () => {
-  DBState.db.plugins[0].script = 'source A'
+it('edits and preapproves permissions through the shield', async ({ onTestFinished }) => {
+  DBState.db.plugins[0].arguments = {}
+  DBState.db.plugins[0].script = 'risuai.createEmbeddingIndex()'
   await loadPlugins()
+  const api = bridge.apis[0]
+  await api.requestPluginPermission('db')
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-  expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
-  expect(alertConfirm).toHaveBeenCalledOnce()
-  await loadPlugins()
-  expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
-  expect(alertConfirm).toHaveBeenCalledOnce()
-  DBState.db.plugins[0].script = 'source B'
-  await loadPlugins()
-  expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
-  expect(alertConfirm).toHaveBeenCalledTimes(2)
-  await resetPluginPermission('current')
-  DBState.db.plugins[0].script = 'source A'
-  await loadPlugins()
-  expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
-  expect(alertConfirm).toHaveBeenCalledTimes(2)
-  DBState.db.plugins[0].script = 'source B'
-  await loadPlugins()
-  expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
+  await api.requestPluginPermission('dbWrite')
+  await api.requestPluginPermission('mainDom')
+
+  const component = mount(PluginSettings, { target: document.body, props: { embedded: true } })
+  onTestFinished(() => unmount(component))
+  await tick()
+  document.querySelector<HTMLButtonElement>(`[aria-label="${language.managePluginPermissions}"]`).click()
+  const dialog = await vi.waitUntil(() => document.querySelector('[role="dialog"]'))
+  const buttons = [...dialog.querySelectorAll('button')]
+  const button = (label: string) => buttons.find(button => button.textContent.trim() === label)
+  const labels = language.pluginPermissionLabels
+  const states = () =>
+    [labels.db, labels.dbWrite, labels.embedding].map(label => button(label).getAttribute('aria-checked'))
+  expect(states()).toEqual(['true', 'false', 'mixed'])
+  expect(button(labels.sendChat)).toBeUndefined()
+  const save = button(language.save)
+  expect(save.disabled).toBe(true)
+  button(labels.mainDom).click()
+  button(labels.db).click()
+  button(labels.embedding).click()
+  await tick()
+  expect(states()).toEqual(['mixed', 'false', 'false'])
+  button(labels.db).click()
+  button(labels.dbWrite).click()
+  button(labels.embedding).click()
+  await tick()
+  expect(states()).toEqual(['false', 'true', 'true'])
+  save.click()
+  await vi.waitFor(() => expect(bridge.terminate).toHaveBeenCalledOnce())
+  const restarted = bridge.apis.at(-1)
+  expect(await restarted.requestPluginPermission('db')).toBe(false)
+  expect(await restarted.requestPluginPermission('dbWrite')).toBe(true)
+  expect(await restarted.requestPluginPermission('embedding')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(3)
+  await restarted.requestPluginPermission('mainDom')
+  await restarted.requestPluginPermission('inlay')
+  expect(alertConfirm).toHaveBeenCalledTimes(5)
 })
 
-it('retains approvals and denials until permissions are reset', async () => {
+it('preapproves a disabled plugin without starting it or applying a failed save', async () => {
+  const plugin = DBState.db.plugins[0]
+  plugin.enabled = false
+  plugin.script = 'risuai.setDatabase({})'
+  const editor = await editPluginPermissions(plugin)
+  const write = editor.decisions.find(row => row.permission === 'dbWrite')
+  write.granted = true
+  vi.mocked(writePersistentJson).mockRejectedValueOnce(new Error('Storage unavailable'))
+  await expect(editor.save([write])).rejects.toThrow('Storage unavailable')
+  expect((await editPluginPermissions(plugin)).decisions.every(row => row.granted === undefined)).toBe(true)
+  await editor.save([write])
+  expect(bridge.scripts).toHaveLength(0)
+
+  plugin.enabled = true
   await loadPlugins()
-  const api = bridge.apis.at(-1)
-  const dateNow = vi.spyOn(Date, 'now').mockReturnValue(10_000)
-  expect(await api.requestPluginPermission('replacer')).toBe(true)
-  expect(alertConfirm).toHaveBeenCalledOnce()
-  dateNow.mockReturnValue(10_000 + 3 * 24 * 60 * 60 * 1000 + 1)
-  expect(await api.requestPluginPermission('replacer')).toBe(true)
-  expect(alertConfirm).toHaveBeenCalledOnce()
-  await resetAllPluginPermissions()
+  expect(await bridge.apis[0].requestPluginPermission('dbWrite')).toBe(true)
+  expect(alertConfirm).not.toHaveBeenCalled()
+})
+
+it('keeps decisions across reloads and resets only the installed code', async () => {
+  const plugin = DBState.db.plugins[0]
+  const opensDom = async (script: string) => {
+    plugin.script = script
+    await loadPlugins()
+    return !!(await bridge.apis.at(-1).getRootDocument())
+  }
   vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-  expect(await api.requestPluginPermission('replacer')).toBe(false)
+  expect(await opensDom('source A')).toBe(false)
+  expect(await opensDom('source A')).toBe(false)
+  expect(alertConfirm).toHaveBeenCalledOnce()
+  expect(await opensDom('source B')).toBe(true)
+  expect(await opensDom('source B')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-  expect(await api.requestPluginPermission('replacer')).toBe(false)
+  await (await editPluginPermissions(plugin)).save()
+  expect(await opensDom('source A')).toBe(false)
   expect(alertConfirm).toHaveBeenCalledTimes(2)
-  await resetPluginPermission('current')
-  expect(await api.requestPluginPermission('replacer')).toBe(true)
+  expect(await opensDom('source B')).toBe(true)
   expect(alertConfirm).toHaveBeenCalledTimes(3)
 })
 

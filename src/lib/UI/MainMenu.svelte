@@ -28,16 +28,11 @@
     'h-40 w-40 md:h-44 md:w-44 origin-right -rotate-12 opacity-[0.12] transition-all duration-500 group-hover:scale-105 group-hover:opacity-[0.22]'
 </script>
 
-<div class="h-full w-full flex flex-col overflow-y-auto items-center">
+<div class="risu-home h-full w-full flex flex-col overflow-y-auto items-center">
   <Title />
-  <h3 class="text-subtext mt-1">v{getVersionString()}</h3>
+  <h3 class="risu-home-version text-subtext mt-1">v{getVersionString()}</h3>
   {#if updateState.info?.hasUpdate}
-    <Button
-      variant="success"
-      size="sm"
-      className="mt-1.5"
-      onclick={() => (updateState.popup = updateState.info)}
-    >
+    <Button variant="success" size="sm" className="mt-1.5" onclick={() => (updateState.popup = updateState.info)}>
       {language.updateAvailable.replace('{{version}}', updateState.info.latestVersion)}
     </Button>
   {/if}
@@ -56,21 +51,20 @@
   {/if}
   <div class="w-full flex p-4 flex-col text-maintext max-w-4xl">
     <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
-    <div class="flex items-center gap-2 sm:flex-nowrap">
-      <button
-        type="button"
-        class="flex min-w-0 flex-1 basis-full items-center gap-2 rounded border border-transparent text-left text-2xl font-bold transition-colors sm:basis-auto"
-        aria-expanded={realmOpen}
-        aria-controls="main-realm-section"
-        onclick={() => (realmOpen = !realmOpen)}
-      >
-        <span>{language.recentlyUploadedCharacters}</span>
-        <ChevronDownIcon size={20} class="shrink-0 transition-transform duration-150 {realmOpen ? 'rotate-180' : ''}" />
-      </button>
+    <div class="risu-home-section flex items-center gap-2 sm:flex-nowrap">
+      <!-- The first section button opens Realm for plugins. Keep the controls on the right. -->
       <IconButtonGroup
         size="lg"
-        className="ml-auto shrink-0 rounded-md border border-darkborderc bg-darkbg p-1 sm:ml-0"
+        className="order-last ml-auto shrink-0 rounded-md border border-darkborderc bg-darkbg p-1 sm:ml-0"
       >
+        <IconButton
+          className="risu-home-chip order-last"
+          title={language.getMoreCharacters}
+          onclick={() => {
+            overlayState.realmOpen = true
+          }}
+          icon={CompassIcon}
+        />
         <IconButton
           active={realmViewMode === 'list'}
           activeColor="primary"
@@ -85,14 +79,17 @@
           onclick={() => setRealmViewMode('icons')}
           icon={LayoutGridIcon}
         />
-        <IconButton
-          title={language.getMoreCharacters}
-          onclick={() => {
-            overlayState.realmOpen = true
-          }}
-          icon={CompassIcon}
-        />
       </IconButtonGroup>
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 basis-full items-center gap-2 rounded border border-transparent text-left text-2xl font-bold transition-colors sm:basis-auto"
+        aria-expanded={realmOpen}
+        aria-controls="main-realm-section"
+        onclick={() => (realmOpen = !realmOpen)}
+      >
+        <span class="risu-home-heading">{language.recentlyUploadedCharacters}</span>
+        <ChevronDownIcon size={20} class="shrink-0 transition-transform duration-150 {realmOpen ? 'rotate-180' : ''}" />
+      </button>
     </div>
     <div id="main-realm-section" role="region" aria-hidden={!realmOpen} inert={!realmOpen}>
       {#if realmOpen && !alertState.tosAccepted}
@@ -102,8 +99,8 @@
       {/if}
     </div>
     <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
-    <h1 class="text-2xl font-bold mb-4">
-      {language.relatedLinks}
+    <h1 class="risu-home-section text-2xl font-bold mb-4">
+      <span class="risu-home-heading">{language.relatedLinks}</span>
     </h1>
     <div class="grid w-full grid-cols-1 gap-4 py-2 md:grid-cols-2">
       <button

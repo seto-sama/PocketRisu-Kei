@@ -77,7 +77,7 @@
   }
   const classes = $derived(
     cn(
-      'risu-field-border min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
+      'risu-field risu-field-border min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
       padding && 'px-2.5 py-1',
       sizeClasses[size],
       fullwidth && 'w-full',

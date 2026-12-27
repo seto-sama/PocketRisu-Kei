@@ -6,6 +6,7 @@ import type { MaskSession, StoredMask } from './structureMask'
 // What the list of past sessions shows, without the conversation.
 export type SessionInfo = {
   id: string
+  // The card that was open for the latest question, shown in the list. Empty when none was.
   characterId: string
   provider: AssistantProvider
   open: boolean
@@ -21,8 +22,7 @@ export type Session = Omit<SessionInfo, 'savedAt'> & {
   masker: MaskSession | null
   // Turns, edits and images still running, which save the session when they end.
   running: number
-  // The contents last sent and last stored. They differ while a save is pending or after it failed.
-  sent: string
+  // The contents last stored, so only changes are saved.
   stored: string
   // Deleted, or replaced by a newer copy, so nothing may save it anymore.
   dropped: boolean
@@ -30,9 +30,9 @@ export type Session = Omit<SessionInfo, 'savedAt'> & {
 
 const STORED_TURNS = 100
 
-export const newSession = (provider: AssistantProvider, characterId: string): Session => ({
+export const newSession = (provider: AssistantProvider): Session => ({
   id: createEntityId(),
-  characterId,
+  characterId: '',
   provider,
   open: true,
   title: '',
@@ -41,7 +41,6 @@ export const newSession = (provider: AssistantProvider, characterId: string): Se
   mask: null,
   masker: null,
   running: 0,
-  sent: '',
   stored: '',
   dropped: false,
 })
@@ -51,12 +50,13 @@ export const infoOf = (session: Session): SessionInfo => {
   return { id, characterId, provider, open, title, revision, savedAt: Date.now() }
 }
 
-export const isSettled = (session: Session) => !session.running && session.sent === session.stored
-
-// Proposal callbacks are dropped by JSON and cannot be restored.
+// Proposal callbacks are dropped by JSON and cannot be restored. Full attached images would bloat every save.
 function serialize({ characterId, provider, open, title, turns, mask, masker }: Session) {
   const kept = turns.slice(-STORED_TURNS)
-  return JSON.stringify({ characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask })
+  return JSON.stringify(
+    { characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask },
+    (key, value) => (key === 'image' ? undefined : value),
+  )
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -82,9 +82,8 @@ const put = ({ id, revision }: Pick<Session, 'id' | 'revision'>, body: string) =
 
 // Resolves to the previous ID when the session had changed elsewhere and was saved as a new one, so both are kept.
 export async function saveSession(session: Session): Promise<string | undefined> {
-  // Without an open character there is nothing to file the conversation under.
-  if (!session.turns.length || !session.characterId || session.dropped) return
-  const body = (session.sent = serialize(session))
+  if (!session.turns.length || session.dropped) return
+  const body = serialize(session)
   return enqueue(async () => {
     if (session.dropped || session.stored === body) return
     let previousId: string | undefined
@@ -101,19 +100,21 @@ export async function saveSession(session: Session): Promise<string | undefined>
   })
 }
 
-export const listSessions = (characterId: string): Promise<SessionInfo[]> =>
-  enqueue(async () => (await request('?character=' + encodeURIComponent(characterId))).json())
+export const listSessions = (): Promise<SessionInfo[]> => enqueue(async () => (await request('')).json())
 
 export function loadSession(id: string): Promise<Session> {
   return enqueue(async () => {
     const saved = await (await request('/' + id)).json()
     const { characterId, provider, open, title, revision, turns, mask } = saved
-    const session = { ...newSession(provider, characterId), id, open, title, revision, turns, mask }
-    for (const turn of session.turns as Turn[]) {
+    const session: Session = { ...newSession(provider), id, characterId, open, title, revision, turns, mask }
+    // Sessions used to belong to one character, so their turns did not name it.
+    const unnamed = !session.turns.some(turn => turn.characterId)
+    for (const turn of session.turns) {
+      if (unnamed && characterId) turn.characterId = characterId
       for (const change of turn.proposals ?? []) if (change.status === 'pending') change.status = 'stale'
       for (const image of turn.images ?? []) if (image.status === 'generating') image.status = 'failed'
     }
-    session.sent = session.stored = serialize(session)
+    session.stored = serialize(session)
     return session
   })
 }

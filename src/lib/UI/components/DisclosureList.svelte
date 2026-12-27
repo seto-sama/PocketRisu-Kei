@@ -45,7 +45,7 @@
   const listClasses = $derived(
     cn(
       'w-full max-w-full flex flex-col',
-      appearance === 'divided' ? 'p-2 border border-selected rounded-md' : 'gap-1',
+      appearance === 'divided' ? 'risu-panel p-2 border border-selected rounded-md' : 'gap-1',
       appearance === 'divided' && background && 'bg-darkbg',
       className,
     ),

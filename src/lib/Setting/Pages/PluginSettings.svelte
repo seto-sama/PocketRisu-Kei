@@ -26,7 +26,10 @@
   } from 'src/ts/plugins/plugins.svelte'
   import { downloadFile, requestImmediateSave } from 'src/ts/globalApi.svelte'
   import { sanitizeFileName } from 'src/ts/download'
-  import { resetPluginPermission } from 'src/ts/plugins/apiV3/v3.svelte'
+  import Button from '../../UI/components/Button.svelte'
+  import Dialog from '../../UI/components/Dialog.svelte'
+  import SettingsList from '../../UI/components/SettingsList.svelte'
+  import { editPluginPermissions } from 'src/ts/plugins/apiV3/v3.svelte'
   import Input from '../../UI/components/Input.svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import NumberInput from '../../UI/components/NumberInput.svelte'
@@ -52,6 +55,36 @@
 
   function pluginTitle(plugin: RisuPlugin) {
     return plugin.displayName ?? plugin.name
+  }
+
+  let permissionEditor = $state<Awaited<ReturnType<typeof editPluginPermissions>>>()
+  let permissionTitle = $state('')
+  let permissionOpen = $state(false)
+  let savingPermissions = $state(false)
+  const permissionChanges = $derived(permissionEditor?.decisions.filter(row => row.granted !== row.original))
+
+  async function openPermissions(plugin: RisuPlugin) {
+    try {
+      permissionEditor = await editPluginPermissions(plugin)
+      permissionTitle = pluginTitle(plugin)
+      permissionOpen = true
+    } catch (error) {
+      notifyError(error)
+    }
+  }
+
+  async function savePermissions(reset = false) {
+    if (reset && !(await alertConfirm(language.resetPluginPermissionConfirm.replace('{}', permissionTitle)))) return
+    savingPermissions = true
+    try {
+      await permissionEditor.save(reset ? undefined : permissionChanges)
+      permissionOpen = false
+      if (reset) notifySuccess(language.resetPluginPermissionDone.replace('{}', permissionTitle))
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      savingPermissions = false
+    }
   }
 
   function pluginDescription(plugin: RisuPlugin) {
@@ -278,16 +311,11 @@
           </Tooltip>
 
           <IconButton
-            title={language.resetPluginPermission}
-            onclick={async e => {
+            title={language.managePluginPermissions}
+            disabled={pluginUnsupported}
+            onclick={e => {
               e.stopPropagation()
-              const v = await alertConfirm(
-                language.resetPluginPermissionConfirm.replace('{}', plugin.displayName ?? plugin.name),
-              )
-              if (v) {
-                await resetPluginPermission(plugin.name)
-                notifySuccess(language.resetPluginPermissionDone.replace('{}', plugin.displayName ?? plugin.name))
-              }
+              void openPermissions(plugin)
             }}
             icon={ShieldIcon}
           />
@@ -431,3 +459,46 @@
     {@render content()}
   </SettingPage>
 {/if}
+
+<Dialog
+  bind:open={permissionOpen}
+  size="lg"
+  closable={!savingPermissions}
+  dismissible={!savingPermissions}
+  titleClass="wrap-anywhere"
+  bodyClass="overflow-y-auto"
+>
+  {#snippet title()}{language.managePluginPermissions} · {permissionTitle}{/snippet}
+  {#snippet description()}{language.help.pluginPermissions}{/snippet}
+  <SettingsList spacing="spaced" className="items-start text-sm">
+    {#each permissionEditor?.decisions ?? [] as row (row.permission)}
+      <Checkbox
+        name={language.pluginPermissionLabels[row.permission]}
+        margin={false}
+        check={row.granted}
+        indeterminate={row.granted === undefined}
+        onChange={() => (row.granted = row.granted ? undefined : row.granted === false)}
+        disabled={savingPermissions}
+      />
+    {:else}
+      <p class="text-subtext">{language.pluginPermissionsEmpty}</p>
+    {/each}
+  </SettingsList>
+  {#snippet footer()}
+    <Button
+      variant="destructive"
+      className="sm:mr-auto"
+      disabled={savingPermissions || !permissionEditor?.decisions.some(row => row.original !== undefined)}
+      onclick={() => savePermissions(true)}
+    >
+      {language.resetPluginPermission}
+    </Button>
+    <Button
+      variant="primary"
+      disabled={savingPermissions || !permissionChanges?.length}
+      onclick={() => savePermissions()}
+    >
+      {language.save}
+    </Button>
+  {/snippet}
+</Dialog>

@@ -101,7 +101,7 @@
 
 <svelte:window onpointerup={() => (sliderActive = false)} onkeyup={() => (sliderActive = false)} />
 
-<div class={cn('flex items-center gap-2 w-full', className)}>
+<div class={cn('risu-slider flex items-center gap-2 w-full', className)}>
   <SliderPrimitive.Root
     type="single"
     bind:value={internal}
@@ -119,8 +119,14 @@
       'data-[unset]:opacity-40'}
   >
     {#snippet children({ thumbItems })}
-      <span data-slot="slider-track" class="bg-button relative h-2 grow overflow-hidden rounded-full">
-        <SliderPrimitive.Range data-slot="slider-range" class="bg-primary absolute h-full" />
+      <span
+        data-slot="slider-track"
+        class="risu-slider-track bg-[color:var(--risu-slider-rest,var(--color-button))] relative h-2 grow overflow-hidden rounded-full"
+      >
+        <SliderPrimitive.Range
+          data-slot="slider-range"
+          class="bg-[color:var(--risu-slider-fill,var(--color-primary))] absolute h-full"
+        />
       </span>
       {#each thumbItems as thumb (thumb)}
         <SliderPrimitive.Thumb
@@ -152,7 +158,7 @@
       {disabled}
       placeholder={inputPlaceholder}
       class={cn(
-        'risu-field-border shrink-0 numinput rounded-md bg-transparent ' +
+        'risu-field risu-field-border shrink-0 numinput rounded-md bg-transparent ' +
           'h-8 px-2 py-1 text-sm text-maintext text-right ' +
           'placeholder:text-xs ' +
           'disabled:opacity-50 disabled:cursor-not-allowed',

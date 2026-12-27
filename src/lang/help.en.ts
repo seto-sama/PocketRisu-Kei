@@ -9,7 +9,7 @@ export const helpEn = {
   translationDialogClearAfterConfirm:
     'Clears the translation input after the translated content has been appended to the message input.',
   assistantProvider:
-    '- In **ChatGPT mode**, the assistant can see character, persona and preset names. The app masks prompt text and character descriptions. The assistant cannot read chat messages or summaries.\n- In **API mode**, the assistant receives all requested text without masking. Character, module and preset files (charx, risum, risup) can only be attached in this mode.\n\nBoth modes send anything you type, paste or attach without masking. Check for private information before sending.',
+    '- In **ChatGPT mode**, the app masks prompt text, character descriptions and similar content. The assistant cannot read chat messages. Character, persona and preset names are visible.\nUse @ to select a variable, regex or other item. Only its ID is sent in your question, so the content stays masked.\n- In **API mode**, the assistant receives all requested text without masking.\n\nBoth modes send all other text you enter and any attachments without masking.',
   translationDialog:
     'Translates the entered text. After translation, select Confirm to append the result to the chat input.',
   banCharacterset: 'Automatically regenerates the response if it contains any character from a selected character set.',
@@ -301,6 +301,8 @@ export const helpEn = {
     'Use the original parser instead of RapidCBS. Computation-heavy CBS templates, such as complex status panels, may become slower.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
+  pluginPermissions:
+    'Each click cycles through V (allow) > - (ask when requested) > empty (deny).\nSome permissions may not be listed if the plugin is obfuscated.',
   pluginStorageWarningThreshold:
     'Warn at startup when total plugin storage reaches this size (1 MB = 1,000,000 bytes). Saved only in this browser, applied on next page load. Default: 256 MB. Clear the input to disable; set 0 to always show. This is not a measured memory limit.',
   claude1HourCaching:

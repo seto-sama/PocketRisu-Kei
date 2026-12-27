@@ -40,7 +40,7 @@
   const onPrimary = $derived(checkedColor === 'primary' || !card)
   const controlClass = $derived(
     cn(
-      'box-border flex shrink-0 items-center justify-center border transition-colors duration-150',
+      'risu-check-box box-border flex shrink-0 items-center justify-center border transition-colors duration-150',
       size === 'sm' ? 'm-0.5 size-4' : 'size-5 min-h-5 min-w-5',
       card || size === 'sm' ? 'rounded' : 'rounded-md',
       check || indeterminate
@@ -60,7 +60,8 @@
   aria-label={name || undefined}
   onCheckedChange={onChange}
   class={cn(
-    'border-0 bg-transparent p-0 leading-none items-center gap-2 text-left select-none',
+    'risu-check border-0 bg-transparent p-0 leading-none items-center gap-2 text-left select-none',
+    (hiddenName || (!name && !children)) && 'risu-check-solo',
     hiddenName ? 'flex size-5 min-h-5 min-w-5 shrink-0' : 'inline-flex',
     disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
     grayText ? 'text-subtext' : 'text-maintext',

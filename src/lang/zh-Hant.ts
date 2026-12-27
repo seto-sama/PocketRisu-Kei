@@ -1015,7 +1015,7 @@ export const languageChineseTraditional = {
   importTranslationCacheFailed: '已匯入 {0} 筆，但有 {1} 筆無法儲存。儲存空間可能已滿',
   standardChatWidth: '對話寬度',
   pluginPermissionDenyGuide:
-    '已拒絕外掛「{}」的權限請求，系統不會再次詢問。\n\n若要變更，請在設定 > 外掛中使用此外掛的權限重設按鈕。',
+    '已拒絕外掛「{}」的權限請求，系統不會再次詢問。\n\n若要變更，請在設定 > 附加功能 > 外掛中點選此外掛的盾牌圖示。',
   resetPluginPermission: '重設權限回應',
   resetPluginPermissionConfirm: '重設外掛「{}」的權限回應（允許 / 拒絕）？\n\n下次此外掛請求權限時，系統會再次詢問。',
   resetPluginPermissionDone: '已重設「{}」的權限回應',

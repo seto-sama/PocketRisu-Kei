@@ -8,14 +8,16 @@ import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
 import {
   assistantState,
   MAX_QUESTION_CHARS,
-  openCharacter,
+  openSessions,
   resetConversation,
   type Turn,
 } from 'src/ts/assistant/assistantClient.svelte'
+import * as codex from 'src/ts/assistant/codexStream'
 import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
 import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
+import { getCurrentCharacter } from 'src/ts/storage/database.svelte'
 import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/stores.svelte'
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
@@ -25,16 +27,26 @@ import { installFilePickerContextMenu, serverDriveFileRequest } from 'src/ts/ser
 import HypaV3Modal from '../Others/HypaV3Modal.svelte'
 import AssistantDialog from './AssistantDialog.svelte'
 
+const { saved } = vi.hoisted(() => ({ saved: new Map<string, object>() }))
 vi.mock('src/ts/storage/client', () => ({
   forageStorage: {
-    authFetch: async (url: string) =>
-      url.includes('/sessions?')
-        ? Response.json([])
-        : Response.json(
-            url.endsWith('/models')
-              ? [{ id: 'sample-model', name: 'Sample model' }]
-              : { connected: url.endsWith('/status'), planUsage: true },
-          ),
+    authFetch: async (url: string, init: RequestInit = {}) => {
+      if (url.endsWith('/sessions')) return Response.json([...saved.values()])
+      const { pathname, searchParams } = new URL(url, 'http://x')
+      if (pathname.includes('/sessions/')) {
+        const id = pathname.split('/').at(-1)
+        if (init.method === 'DELETE') saved.delete(id)
+        if (init.method !== 'PUT') return Response.json(saved.get(id) ?? {})
+        const revision = Number(searchParams.get('revision')) + 1
+        saved.set(id, { ...JSON.parse(String(init.body)), id, revision, savedAt: 0 })
+        return Response.json({ revision })
+      }
+      return Response.json(
+        url.endsWith('/models')
+          ? [{ id: 'sample-model', name: 'Sample model' }]
+          : { connected: url.endsWith('/status'), planUsage: true },
+      )
+    },
   },
 }))
 
@@ -44,7 +56,10 @@ beforeEach(async () => {
   assistantState.error = ''
   DBState.db = { characters: [createBlankChar()] } as typeof DBState.db
   selectCharacter(0)
-  await openCharacter(DBState.db.characters[0].chaId)
+  // Once every session is stored, an empty store drops them all.
+  await openSessions()
+  saved.clear()
+  await openSessions()
   assistantState.status = null
   assistantState.models = []
 })
@@ -140,11 +155,12 @@ async function openDialog(turn: Turn = { role: 'user', shown: 'sample', sent: 's
   ] as ModelPreset[]
   DBState.db.assistantModelPresetId = 'sample'
   assistantState.provider = 'api'
-  assistantState.session.turns = [turn]
+  assistantState.session.turns = [{ characterId: DBState.db.characters[0].chaId, ...turn }]
   overlayState.assistantOpen = true
   const target = createTarget()
   mountTest(AssistantDialog, { target })
   await tick()
+  await expect.poll(() => assistantState.loading).toBe(false)
   return target
 }
 
@@ -242,6 +258,187 @@ async function openWithDraft() {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   return target
 }
+
+async function openMentions() {
+  const stream = vi.spyOn(codex, 'streamCodex').mockResolvedValue([])
+  const target = await openDialog()
+  assistantState.provider = 'codex'
+  await expect.poll(() => target.querySelector('textarea')).toBeTruthy()
+  const input = target.querySelector('textarea')!
+  const type = async (text: string) => {
+    input.value = text
+    input.setSelectionRange(text.length, text.length)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+  }
+  const press = (key: string, options: KeyboardEventInit = {}) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, ...options, bubbles: true, cancelable: true }))
+
+  const options = () => target.querySelectorAll<HTMLButtonElement>('[role="option"]')
+  const send = async () => {
+    button(language.assistant.send).click()
+    await expect.poll(() => assistantState.streaming).toBe(false)
+    return stream.mock.calls.at(-1)[0].input
+  }
+  return { target, input, type, press, options, send, stream }
+}
+
+it('finds scripts beyond the first page without offering assets as mentions', async () => {
+  const db = DBState.db
+  const card = db.characters[0]
+  db.togglePresets = Array.from({ length: 60 }, (_, i) => ({ name: 'Sky' + i, values: {} }))
+  card.name = 'Bloom'
+  card.image = 'assets/icon.png'
+  card.additionalAssets = [['Aurora', 'assets/light.png', 'png']]
+  card.customscript = [{ comment: ' Aurora ', in: 'dawn', out: 'day', type: 'editdisplay' }]
+  db.enabledModules = ['m']
+  db.modules = [{ id: 'm', regex: card.customscript, assets: [['Bloom', 'assets/b.png', 'png']] }] as typeof db.modules
+  const { options, type, send } = await openMentions()
+  await type('@')
+  expect(options().length).toBeLessThan(db.togglePresets.length)
+  await type('@Bloom')
+  expect(options()).toHaveLength(0)
+  await type('@Aurora')
+  expect(options()).toHaveLength(2)
+  await type('@Sample preset @Aurora에서')
+  expect(await send()).toEqual([{ role: 'user', content: '@[presets.model.0] @[cbs.card.0|cbs.module.0]에서' }])
+})
+
+it('mentions lore entries and individual activation keys across sources', async () => {
+  const db = DBState.db
+  const card = db.characters[0]
+  const entry = {
+    comment: 'Estuary',
+    key: 'Reed, Tide',
+    secondkey: 'Mist, Salt',
+    selective: true,
+    mode: 'normal' as const,
+    alwaysActive: false,
+    insertorder: 100,
+    content: 'private text',
+  }
+  card.globalLore = [{ ...entry, mode: 'folder', comment: 'Map', key: 'folder-id' }, entry]
+  card.chats[0].localLore = [{ ...entry, comment: 'Pier', key: 'Tide', selective: false }]
+  db.enabledModules = ['m']
+  db.modules = [
+    { id: 'm', lorebook: [{ ...entry, comment: 'Harbor', key: 'Tide', alwaysActive: true }] },
+  ] as typeof db.modules
+  const { options, type, input, send } = await openMentions()
+  await type('@Salt')
+  const keys = options()
+  expect(keys).toHaveLength(1)
+  expect(keys[0].textContent).toContain('Estuary')
+  keys[0].click()
+  await tick()
+  await type(input.value + '@Estuary @Tide @Harbor')
+  expect(await send()).toEqual([
+    {
+      role: 'user',
+      content:
+        '@[lorebook.card.1.secondkey.1] @[lorebook.card.1] @[lorebook.card.1.key.1|lorebook.local.0.key.0] @[lorebook.module.0]',
+    },
+  ])
+})
+
+it('expires a variable mention when the same key belongs to another room', async () => {
+  const card = DBState.db.characters[0]
+  card.chats[0].scriptstate = { $phase: 'local value' }
+  const { target, type, press, send } = await openMentions()
+  await type('@$pha')
+  expect(target.querySelector('[role="listbox"]').textContent).not.toContain('local value')
+  press('Tab')
+  await tick()
+  expect(await send()).toEqual([{ role: 'user', content: '@[chat.var.0] ' }])
+  card.chats[0] = { ...card.chats[0], id: 'other' }
+  await type('follow up')
+  expect((await send())[0]).toEqual({ role: 'user', content: '[expired mention] ' })
+})
+
+it('picks exact mentions and refuses incomplete or stale selections', async () => {
+  const db = DBState.db
+  db.customPromptTemplateToggle = 'group=Group=group\nfirst=Night light\nsecond=Night light'
+  db.togglePresets = [{ name: 'Soft light', values: {} }]
+  db.personas = Array.from({ length: 3 }, (_, i) => ({
+    name: 'Lilac',
+    id: 'p' + i,
+    note: 'Local note ' + i,
+    icon: '',
+    personaPrompt: '',
+  }))
+  db.selectedPersona = 0
+  db.username = 'Lilac'
+  const { target, input, type, press, options, send, stream } = await openMentions()
+  await type('Check @Night')
+  expect(options()).toHaveLength(2)
+  press('Enter', { isComposing: true })
+  press('Tab', { shiftKey: true })
+  expect(input.value).toBe('Check @Night')
+  press('ArrowDown')
+  press('ArrowDown')
+  press('Enter')
+  await tick()
+  expect(input.value).toContain('Night light')
+  await type(input.value + 'and @Lil')
+  expect(target.textContent).toContain('Local note 2')
+  options()[2].click()
+  await tick()
+  await type(input.value + 'with @soft light')
+  await send()
+  expect(assistantState.turns[0]).toMatchObject({
+    shown: expect.stringContaining('Night light'),
+    sent: 'Check @[toggles.2] and @[persona.2] with @[presets.toggle.0]',
+  })
+  await type('@Night')
+  button(language.assistant.send).click()
+  expect(stream).toHaveBeenCalledTimes(1)
+  expect(assistantState.error).toBe(language.assistant.staleMention)
+  options()[0].click()
+  await tick()
+  db.customPromptTemplateToggle = 'group=Group=group\nother=Night light'
+  button(language.assistant.send).click()
+  expect(stream).toHaveBeenCalledTimes(1)
+  expect(assistantState.error).toBe(language.assistant.staleMention)
+  expect(input.value).toContain('Night light')
+})
+
+it('branches after confirmation and refills the next question with its mentions', async () => {
+  DBState.db.customPromptTemplateToggle = 'first=Night light\nsecond=Night light'
+  const { target, input, type, options, send } = await openMentions()
+  assistantState.session.turns = []
+  await type('first question')
+  await send()
+  await type('@Night')
+  options()[1].click()
+  await tick()
+  await send()
+  // As loaded from storage: file text is part of the question and the original image is gone.
+  assistantState.turns[2].attachments = [
+    { name: 'note.txt' },
+    { name: 'shot.png', thumb: 'data:sample' },
+    { name: 'more.txt' },
+  ]
+  assistantState.turns[2].sent += '\n\n<file name="note.txt">\nkept\n</file>\n\n<file name="more.txt">\nalso\n</file>'
+  await type('unsent')
+  button(language.reroll).click()
+  expect(assistantState.error).toBe(language.assistant.attachmentExpired)
+  expect(assistantState.streaming).toBe(false)
+  assistantState.error = ''
+  button(language.branch).click()
+  alertState.confirmations.at(-1).complete(false)
+  await tick()
+  expect(assistantState.turns).toHaveLength(4)
+  expect(input.value).toBe('unsent')
+  button(language.branch).click()
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => input.value).toContain('Night light')
+  expect(assistantState.turns).toHaveLength(2)
+  expect(target.textContent).toContain(language.assistant.attachmentExpired)
+  await type(input.value + 'again')
+  expect((await send()).at(-1)).toEqual({
+    role: 'user',
+    content: '@[toggles.1] again\n\n<file name="note.txt">\nkept\n</file>\n\n<file name="more.txt">\nalso\n</file>',
+  })
+})
 
 it('attaches files from Server Drive on right-click', async () => {
   onTestFinished(installFilePickerContextMenu())
@@ -342,4 +539,46 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
       .poll(() => [card.globalLore.length, card.additionalAssets.length, card.desc])
       .toEqual([length, 1 - length, length ? 'after' : 'before'])
   }
+})
+
+it('keeps the conversation on another card and asks before applying a proposal to its own', async () => {
+  const card = DBState.db.characters[0]
+  card.name = 'Sample card'
+  DBState.db.characters.push(createBlankChar())
+  const apply = vi.fn(() => () => true)
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, apply }
+  const target = await openDialog({
+    role: 'assistant',
+    sent: '',
+    shown: 'reply',
+    proposals: [
+      { ...change, target: 'profile.desc' },
+      { ...change, target: 'toggles.0.live' },
+    ],
+  })
+  const input = target.querySelector('textarea')!
+  input.value = 'draft'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  selectCharacter(1)
+  await tick()
+  expect(target.textContent).toContain('reply')
+  expect(input.value).toBe('draft')
+  const [box, toggle] = target.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
+  const asked = alertState.confirmations.length
+  for (const confirmed of [false, true]) {
+    box.click()
+    await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
+    expect(apply).not.toHaveBeenCalled()
+    alertState.confirmations.at(-1).complete(confirmed)
+    await tick()
+  }
+  await expect.poll(() => box.getAttribute('aria-checked')).toBe('true')
+  expect(apply).toHaveBeenCalledTimes(1)
+  expect(getCurrentCharacter()).not.toBe(card)
+  // Live toggles belong to the open card, so this one opens its card first.
+  toggle.click()
+  await tick()
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+  expect(getCurrentCharacter()).toBe(card)
 })

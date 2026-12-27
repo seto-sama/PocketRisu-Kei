@@ -13,12 +13,13 @@
 
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte'
+  import type { HTMLAttributes } from 'svelte/elements'
   import Sortable, { type Options, type SortableEvent } from 'sortablejs'
   import { sortableOptions } from 'src/ts/util'
   import { getAnimationDuration } from 'src/ts/gui/animation'
   import { layerZIndexes } from 'src/ts/gui/layers'
 
-  interface Props {
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'draggable' | 'class'> {
     children: Snippet
     element?: HTMLDivElement
     containerKey?: string
@@ -49,6 +50,7 @@
     onReorder,
     onDragStart = () => {},
     onDragEnd = () => {},
+    ...rest
   }: Props = $props()
   let keysBeforeDrag: string[] = []
   let dragOrigin: SortableDragOrigin | null = null
@@ -166,7 +168,7 @@
   })
 </script>
 
-<div bind:this={element} class={className} data-risu-sortable-list data-sortable-container-key={containerKey}>
+<div {...rest} bind:this={element} class={className} data-risu-sortable-list data-sortable-container-key={containerKey}>
   {@render children()}
 </div>
 

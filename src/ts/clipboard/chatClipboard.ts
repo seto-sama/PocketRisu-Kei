@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from '../branding'
 import { getFileSrc } from '../globalApi.svelte'
 import { escapeHtml } from '../util/html'
-import { copyText, keiClipboardEnabled, writeSystemClipboard } from './keiClipboard.svelte'
+import { addKeiClipboardText, keiClipboardEnabled, writeSystemClipboard } from './keiClipboard.svelte'
 
 const embeddableImageSource = /^(?:https?:|data:|\/)/
 
@@ -88,10 +88,7 @@ async function formatChatHtml({ html, displayName, isUserMessage, model, icon }:
 }
 
 export async function copyChatMessage(text: string, render: () => Promise<ChatClipboardContent>) {
-  if (keiClipboardEnabled()) {
-    await copyText(text)
-    return
-  }
+  if (keiClipboardEnabled()) return addKeiClipboardText(text)
   if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
     try {
       const html = await formatChatHtml(await render())

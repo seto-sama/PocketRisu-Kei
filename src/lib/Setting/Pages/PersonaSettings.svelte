@@ -127,6 +127,7 @@
             <button
               type="button"
               data-persona-index={index}
+              data-risu-idx={index}
               class="persona-picker-item flex shrink-0 items-center justify-center"
               style={`--persona-picker-item-size: ${PERSONA_PICKER_ITEM_SIZE}px`}
               aria-current={index === DBState.db.selectedPersona ? 'true' : undefined}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getCustomBackground } from '../../ts/characters'
-  import { DBState, overlayState } from 'src/ts/stores.svelte'
+  import { DBState, overlayState, selIdState } from 'src/ts/stores.svelte'
   import DefaultChatScreen from './DefaultChatScreen.svelte'
   import defaultWallpaper from '../../etc/bg.jpg'
   import ChatList from '../Others/ChatList.svelte'
@@ -55,7 +55,11 @@
     </div>
   </div>
 {:else}
-  <div bind:this={localPortalTarget} class="risu-local-stack grow h-full min-w-0 relative justify-center flex">
+  <div
+    bind:this={localPortalTarget}
+    class="risu-main-stage risu-local-stack grow h-full min-w-0 relative justify-center flex"
+    class:risu-stage-chat={selIdState.selId >= 0}
+  >
     <SidebarArrow />
     <BackgroundDom />
     <div style={defaultLayoutBackground} class="h-full w-full" class:max-w-6xl={DBState.db.classicMaxWidth}>

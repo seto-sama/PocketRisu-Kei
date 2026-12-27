@@ -1048,26 +1048,6 @@
           {/if}
 
           {#if currentChat.length <= loadPages}
-            {#if activeOnboarding && !currentChatSlot.onboardingDone}
-              <div class="mx-4 my-2 flex justify-center">
-                <Alert className="w-full max-w-xl">
-                  {#snippet icon()}<CompassIcon />{/snippet}
-                  {#snippet title()}{language.onboardingAvailable}{/snippet}
-                  {language.onboardingAvailableDesc}
-                  {#snippet action()}
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onclick={() => {
-                        onboardingOpen = true
-                      }}
-                    >
-                      {language.onboardingStart}
-                    </Button>
-                  {/snippet}
-                </Alert>
-              </div>
-            {/if}
             {#if aiLawApplies() && currentChat.length === 0}
               <div
                 class="generated-by-ai-disclaimer ml-auto mr-auto mt-4 text-subtext italic max-w-2/3 wrap-break-word text-center"
@@ -1114,6 +1094,26 @@
                 : null}
               translationRecoveryTarget={null}
             />
+            {#if activeOnboarding && !currentChatSlot.onboardingDone}
+              <div class="mx-4 my-2 flex justify-center">
+                <Alert className="w-full max-w-xl">
+                  {#snippet icon()}<CompassIcon />{/snippet}
+                  {#snippet title()}{language.onboardingAvailable}{/snippet}
+                  {language.onboardingAvailableDesc}
+                  {#snippet action()}
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onclick={() => {
+                        onboardingOpen = true
+                      }}
+                    >
+                      {language.onboardingStart}
+                    </Button>
+                  {/snippet}
+                </Alert>
+              </div>
+            {/if}
           {/if}
         {/if}
 

@@ -829,7 +829,7 @@ export const languageVietnamese = {
   dbWriteAllowedNextWrite: (pluginName: string) =>
     `Plugin “${pluginName}” hiện có thể sửa đổi dữ liệu của bạn. Vì dữ liệu có thể đã thay đổi trong lúc chờ xác nhận, thay đổi vừa yêu cầu chưa được áp dụng và plugin đã được yêu cầu thử lại.`,
   pluginPermissionDenyGuide:
-    'Đã từ chối yêu cầu quyền của plugin "{}". Các quyền bị từ chối sẽ không được hỏi lại.\n\nNếu đây là nhầm lẫn, bạn có thể hoàn tác trong [Cài đặt] > [Plugin] bằng cách đặt lại phản hồi quyền của plugin đó.',
+    'Đã từ chối yêu cầu quyền của plugin "{}". Các quyền bị từ chối sẽ không được hỏi lại.\n\nĐể thay đổi, hãy chọn biểu tượng khiên của plugin này trong phần Cài đặt.',
   keepSessionAlive: 'Duy trì phiên',
   support: 'Ủng hộ',
 } satisfies DeepPartial<typeof import('./en').languageEnglish>
