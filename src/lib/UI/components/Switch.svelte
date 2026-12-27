@@ -3,27 +3,19 @@
   import { cn } from 'src/lib/utils'
 
   interface Props {
-    ref?: HTMLButtonElement | null
     checked?: boolean
     reverse?: boolean
     size?: 'default' | 'sm'
     disabled?: boolean
-    name?: string
-    value?: string
-    required?: boolean
     ariaLabel?: string
     className?: string
     onCheckedChange?: (checked: boolean) => void
   }
   let {
-    ref = $bindable(null),
     checked = $bindable(),
     reverse = false,
     size = 'default',
     disabled = false,
-    name,
-    value,
-    required,
     ariaLabel,
     className = '',
     onCheckedChange,
@@ -31,12 +23,8 @@
 </script>
 
 <SwitchPrimitive.Root
-  bind:ref
   checked={reverse ? !checked : !!checked}
   {disabled}
-  {name}
-  {value}
-  {required}
   aria-label={ariaLabel}
   onCheckedChange={value => {
     checked = reverse ? !value : value

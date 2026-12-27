@@ -16,7 +16,6 @@
     position?: number
     total?: number
     loading?: boolean
-    error?: string
     canGoPrev?: boolean
     canGoNext?: boolean
     onOpenChange?: (open: boolean) => void
@@ -37,7 +36,6 @@
     position = -1,
     total = 0,
     loading = false,
-    error = '',
     canGoPrev = false,
     canGoNext = false,
     onOpenChange,
@@ -144,8 +142,6 @@
         <LoaderCircleIcon class="size-12 animate-spin text-primary" />
         <p class="text-subtext text-sm">{language.inlayGallery.inlayLoadingOriginal}</p>
       </div>
-    {:else if error}
-      <p class="text-danger text-sm">{error}</p>
     {:else if viewerContent}
       {@render viewerContent()}
     {:else if src}

@@ -8,12 +8,10 @@
 
   interface Props {
     value: string
-    markdown?: boolean
-    showLanguageSelector?: boolean
     className?: string
     contentClass?: string
   }
-  let { value, markdown = false, showLanguageSelector = true, className = '', contentClass = '' }: Props = $props()
+  let { value, className = '', contentClass = '' }: Props = $props()
   let valueObject: { [code: string]: string } = $derived(parseMultilangString(value))
   let userLang = $derived(DBState.db.language)
   let defaultLang = $derived.by(() => {
@@ -22,15 +20,9 @@
     return 'xx'
   })
   let selectedLang = $derived(defaultLang)
-  let sortedLangs = $derived.by(() => {
-    const keys = Object.keys(valueObject)
-    const prioritized = keys.find(k => k === userLang)
-    if (!prioritized) return { priority: null, rest: keys }
-    return {
-      priority: prioritized,
-      rest: keys.filter(k => k !== prioritized),
-    }
-  })
+  const langs = $derived(Object.keys(valueObject))
+  const priorityLang = $derived(langs.includes(userLang) ? userLang : null)
+  const restLangs = $derived(langs.filter(lang => lang !== priorityLang))
 </script>
 
 {#snippet langButton(lang: string)}
@@ -50,39 +42,28 @@
 {/snippet}
 
 <div class={cn('flex flex-col', className)}>
-  {#if showLanguageSelector}
-    <RadioGroup.Root
-      value={selectedLang}
-      onValueChange={lang => {
-        selectedLang = lang
-      }}
-      orientation="horizontal"
-      class="flex max-w-fit flex-wrap items-center gap-2 px-1 pb-1"
-    >
-      {#if sortedLangs.priority}
-        {#if sortedLangs.priority !== 'xx' || Object.keys(valueObject).length === 1}
-          {@render langButton(sortedLangs.priority)}
-        {/if}
-        {#if sortedLangs.rest.length > 0}
-          <div class="border-l border-l-selected h-6"></div>
-        {/if}
+  <RadioGroup.Root
+    bind:value={selectedLang}
+    orientation="horizontal"
+    class="flex max-w-fit flex-wrap items-center gap-2 px-1 pb-1"
+  >
+    {#if priorityLang}
+      {#if priorityLang !== 'xx' || langs.length === 1}
+        {@render langButton(priorityLang)}
       {/if}
-      {#each sortedLangs.rest as lang (lang)}
-        {#if lang !== 'xx' || Object.keys(valueObject).length === 1}
-          {@render langButton(lang)}
-        {/if}
-      {/each}
-    </RadioGroup.Root>
-  {/if}
-  {#if markdown}
-    <div class={cn('ml-2 max-w-full wrap-break-word text chat chattext prose', contentClass)}>
-      {#await ParseMarkdown(valueObject[selectedLang]) then md}
-        {@html md}
-      {/await}
-    </div>
-  {:else}
-    <div class={cn('ml-2 max-w-full wrap-break-word text chat chattext prose', contentClass)}>
-      {valueObject[selectedLang]}
-    </div>
-  {/if}
+      {#if restLangs.length > 0}
+        <div class="border-l border-l-selected h-6"></div>
+      {/if}
+    {/if}
+    {#each restLangs as lang (lang)}
+      {#if lang !== 'xx' || langs.length === 1}
+        {@render langButton(lang)}
+      {/if}
+    {/each}
+  </RadioGroup.Root>
+  <div class={cn('ml-2 max-w-full wrap-break-word text chat chattext prose', contentClass)}>
+    {#await ParseMarkdown(valueObject[selectedLang]) then md}
+      {@html md}
+    {/await}
+  </div>
 </div>

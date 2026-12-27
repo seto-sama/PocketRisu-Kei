@@ -1,21 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements'
+  import type { HTMLButtonAttributes } from 'svelte/elements'
   import { cn } from 'src/lib/utils'
   import type { ButtonSize, ButtonVariant } from './Button.types'
   import Tooltip from './Tooltip.svelte'
 
-  type Props = (HTMLButtonAttributes & HTMLAnchorAttributes) & {
+  type Props = HTMLButtonAttributes & {
     variant?: ButtonVariant
     size?: ButtonSize
-    href?: string
     className?: string
     children?: Snippet
   }
   let {
     variant = 'default',
     size = 'default',
-    href,
     className = '',
     disabled,
     type = 'button',
@@ -56,32 +54,17 @@
 </script>
 
 {#snippet button(tooltipProps: Record<string, unknown> = {})}
-  {#if href}
-    <a
-      {...tooltipProps}
-      href={disabled ? undefined : href}
-      aria-disabled={disabled}
-      aria-label={ariaLabel ?? (iconOnly ? title : undefined)}
-      tabindex={disabled ? -1 : undefined}
-      class={classes}
-      data-slot="button"
-      {...rest}
-    >
-      {@render children?.()}
-    </a>
-  {:else}
-    <button
-      {...tooltipProps}
-      {type}
-      {disabled}
-      aria-label={ariaLabel ?? (iconOnly ? title : undefined)}
-      class={classes}
-      data-slot="button"
-      {...rest}
-    >
-      {@render children?.()}
-    </button>
-  {/if}
+  <button
+    {...tooltipProps}
+    {type}
+    {disabled}
+    aria-label={ariaLabel ?? (iconOnly ? title : undefined)}
+    class={classes}
+    data-slot="button"
+    {...rest}
+  >
+    {@render children?.()}
+  </button>
 {/snippet}
 
 {#if title}

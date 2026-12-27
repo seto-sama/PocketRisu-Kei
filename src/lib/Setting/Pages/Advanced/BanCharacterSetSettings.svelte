@@ -48,7 +48,7 @@
   const scriptName = (set: string) => scriptNames.of(set)
 </script>
 
-<Accordion name={DBState.db.banCharacterset.map(scriptName).join(', ') || language.none} variant="card">
+<Accordion name={DBState.db.banCharacterset.map(scriptName).join(', ') || language.none}>
   <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
     {#each characterSets as set (set)}
       <Button

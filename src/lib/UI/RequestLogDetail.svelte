@@ -2,7 +2,7 @@
   import { language } from 'src/lang'
   import { formatRequestBody, formatResponseBody, getResponseBodyDetails } from 'src/ts/requestLogFormat'
   import type { FetchLog } from 'src/ts/requestLogStore'
-  let { log, className = '' }: { log: FetchLog; className?: string } = $props()
+  let { log }: { log: FetchLog } = $props()
   const headers = $derived.by(() => {
     try {
       const parsed = JSON.parse(log.header)
@@ -25,7 +25,7 @@
   </div>
 {/snippet}
 
-<div class="flex flex-col gap-4 text-xs text-subtext {className}">
+<div class="flex flex-col gap-4 text-xs text-subtext">
   <section>
     <h3 class="mb-2 mt-0 text-sm font-semibold text-maintext">{language.requestDiagnostics.url}</h3>
     <div class="break-all rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext">

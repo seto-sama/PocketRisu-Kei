@@ -117,7 +117,7 @@
   {#each items as toggle, index}
     {#if toggle.type === 'group' && toggle.children.length > 0}
       <div class="w-full">
-        <Accordion name={toggle.value} variant="card">
+        <Accordion name={toggle.value}>
           <SettingsList spacing="spaced">
             {@render toggles((toggle as sidebarToggleGroup).children)}
           </SettingsList>

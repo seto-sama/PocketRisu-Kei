@@ -39,25 +39,20 @@
   import { longpress } from 'src/ts/gui/longtouch'
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence'
-  import { INPUT_COMMIT_DEBOUNCE_MS, resolveInputCommitMode, type InputCommitMode } from 'src/ts/inputCommit'
+  import { INPUT_COMMIT_DEBOUNCE_MS, type InputCommitMode } from 'src/ts/inputCommit'
   interface BaseProps {
     size?: TextareaSize
-    autocomplete?: 'on' | 'off'
     placeholder?: string
     value: string
-    id?: string
     padding?: boolean
     margin?: 'none' | 'top' | 'bottom' | 'both'
     onInput?: () => void
     fullwidth?: boolean
     height?: '20' | '24' | '28' | '32' | '36' | 'full' | 'default'
     className?: string
-    optimaizedInput?: boolean
     commitMode?: InputCommitMode
-    debounceMs?: number
     oncommit?: (value: string) => void
     ondraft?: (value: string) => void
-    onchange?: () => void
     actionBar?: boolean
     readonly?: boolean
     tabindex?: number
@@ -78,22 +73,17 @@
     )
   let {
     size = 'default',
-    autocomplete = 'off',
     placeholder = '',
     value = $bindable(),
-    id = undefined,
     padding = true,
     margin = 'none',
     onInput = () => {},
     fullwidth = false,
     height = 'default',
     className = '',
-    optimaizedInput = true,
-    commitMode = undefined,
-    debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
+    commitMode = 'debounce',
     oncommit = () => {},
     ondraft = () => {},
-    onchange = () => {},
     actionBar = undefined,
     actionBarVariant = 'default',
     customActionBar = undefined,
@@ -109,7 +99,6 @@
     imageTags = false,
   }: Props = $props()
   const showActionBar = $derived(actionBar ?? DBState.db.showInputActionBar ?? true)
-  const resolvedCommitMode = $derived(resolveInputCommitMode(commitMode, optimaizedInput))
   let copied = $state(false)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
   let draftValue = $state(untrack(() => value ?? ''))
@@ -127,17 +116,14 @@
     onInput()
     oncommit(nextValue)
   }
-  const commitWriter = createDebouncedDraftWriter<string>(
-    nextValue => {
-      if (!composing) commitDraft(nextValue)
-    },
-    untrack(() => debounceMs),
-  )
+  const commitWriter = createDebouncedDraftWriter<string>(nextValue => {
+    if (!composing) commitDraft(nextValue)
+  }, INPUT_COMMIT_DEBOUNCE_MS)
 
   function scheduleCommit() {
     if (composing) return
-    if (resolvedCommitMode === 'input') commitDraft()
-    else if (resolvedCommitMode === 'debounce') commitWriter.schedule(draftValue)
+    if (commitMode === 'input') commitDraft()
+    else if (commitMode === 'debounce') commitWriter.schedule(draftValue)
   }
 
   function revertDraft() {
@@ -148,7 +134,7 @@
   }
 
   function handleBlur() {
-    if (resolvedCommitMode !== 'input') commitDraft()
+    if (commitMode !== 'input') commitDraft()
   }
   const labelText = (element: Element | null) => {
     const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -271,9 +257,8 @@
         contentClassName,
         { 'risu-textarea-padding-x py-2': padding },
       ]}
-      {autocomplete}
+      autocomplete="off"
       {placeholder}
-      {id}
       {readonly}
       {tabindex}
       bind:this={textareaRef}
@@ -287,8 +272,7 @@
         scheduleCommit()
       }}
       onchange={() => {
-        if (resolvedCommitMode !== 'input') commitDraft()
-        onchange()
+        if (commitMode !== 'input') commitDraft()
       }}
       onkeydown={e => {
         if (!composing && e.key === 'Escape' && dirty) {

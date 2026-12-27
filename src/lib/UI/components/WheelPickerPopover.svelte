@@ -1,6 +1,8 @@
 <script lang="ts">
   import OverlayPortal from './overlay/OverlayPortal.svelte'
 
+  const ITEM_HEIGHT = 28
+
   type OptionValue = string | number
 
   interface Props {
@@ -9,9 +11,7 @@
     options: Array<{ value: OptionValue; label: string }>
     selectedValue: OptionValue
     visibleItems?: number
-    itemHeight?: number
     inlinePadding?: number
-    ref?: HTMLDivElement
     onSelect: (value: OptionValue) => void
     onClose: () => void
   }
@@ -21,23 +21,22 @@
     options,
     selectedValue,
     visibleItems = 5,
-    itemHeight = 28,
     inlinePadding = 0,
-    ref = $bindable(),
     onSelect,
     onClose,
   }: Props = $props()
+  let ref = $state<HTMLDivElement>()
   let popupStyle = $state('')
   let positionFrame: number | null = null
   let alignmentFrame: number | null = null
-  const edgeSpace = $derived(((visibleItems - 1) * itemHeight) / 2)
+  const edgeSpace = $derived(((visibleItems - 1) * ITEM_HEIGHT) / 2)
 
   function positionPopup() {
     if (!trigger || !ref) return
     const rect = trigger.getBoundingClientRect()
     const width = rect.width + inlinePadding * 2
-    const height = visibleItems * itemHeight + 2
-    popupStyle = `top:${rect.top + rect.height / 2 - height / 2}px;left:${rect.left + rect.width / 2 - width / 2}px;width:${width}px;height:${height}px;--wheel-picker-row-height:${itemHeight}px;`
+    const height = visibleItems * ITEM_HEIGHT + 2
+    popupStyle = `top:${rect.top + rect.height / 2 - height / 2}px;left:${rect.left + rect.width / 2 - width / 2}px;width:${width}px;height:${height}px;--wheel-picker-row-height:${ITEM_HEIGHT}px;`
   }
 
   function schedulePosition() {
@@ -59,7 +58,7 @@
     if (index >= 0) {
       alignmentFrame = requestAnimationFrame(() => {
         alignmentFrame = null
-        if (ref) ref.scrollTop = index * itemHeight
+        if (ref) ref.scrollTop = index * ITEM_HEIGHT
       })
     }
     document.addEventListener('pointerdown', handleOutside, true)

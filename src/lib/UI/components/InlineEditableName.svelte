@@ -10,7 +10,6 @@
     editorLeadingInset?: 'border' | 'row'
     placeholder?: string
     disabled?: boolean
-    className?: string
     controller?: InlineEditableNameController
     display?: Snippet
     onActivate?: () => void
@@ -24,7 +23,6 @@
     editorLeadingInset = 'border',
     placeholder = '',
     disabled = false,
-    className = '',
     controller,
     display,
     onActivate,
@@ -125,7 +123,7 @@
 <div
   bind:this={root}
   role="group"
-  class="editable-name flex min-w-0 grow items-center {className}"
+  class="editable-name flex min-w-0 grow items-center"
   onclick={handleClick}
   onkeydown={event => event.stopPropagation()}
 >

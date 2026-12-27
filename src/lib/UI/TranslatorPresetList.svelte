@@ -8,7 +8,6 @@
 
   interface Props {
     value?: string
-    onChange?: (value: string) => void
     showConfigure?: boolean
     compact?: boolean
     open?: boolean
@@ -16,7 +15,6 @@
   }
   let {
     value = $bindable(''),
-    onChange = () => {},
     showConfigure = false,
     compact = false,
     open = $bindable(false),
@@ -29,7 +27,6 @@
   function bindPreset(preset: TranslatorPreset | undefined) {
     if (!preset) return
     value = preset.id
-    onChange(value)
   }
 
   function rebindDeleted(removed: TranslatorPreset) {

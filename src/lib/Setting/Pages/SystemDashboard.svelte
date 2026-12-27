@@ -635,7 +635,7 @@
   {/each}
 
   {#if stats}
-    <Accordion name={language.storageDebug} variant="card">
+    <Accordion name={language.storageDebug}>
       <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
         <div>journal_mode</div>
         <div class="text-maintext">{stats.sqlite.journalMode}</div>

@@ -11,15 +11,11 @@
     size?: 'sm' | 'md' | 'lg'
     value?: number
     allowEmpty?: boolean
-    id?: string
     padding?: boolean
-    marginBottom?: boolean
     fullwidth?: boolean
-    fullh?: boolean
     onChange?: (event: Event & { currentTarget: EventTarget & HTMLInputElement }) => void
     onCommit?: (value: number | undefined) => void
     commitMode?: InputCommitMode
-    debounceMs?: number
     className?: string
     disabled?: boolean
     placeholder?: string
@@ -32,15 +28,11 @@
     size = 'md',
     value = $bindable(),
     allowEmpty = false,
-    id,
     padding = true,
-    marginBottom = false,
     fullwidth = false,
-    fullh = false,
     onChange = () => {},
     onCommit = () => {},
     commitMode = 'blur',
-    debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
     className = '',
     disabled = false,
     placeholder,
@@ -88,10 +80,7 @@
     value = nextValue
     onCommit(nextValue)
   }
-  const writer = createDebouncedDraftWriter<void>(
-    () => commit(),
-    untrack(() => debounceMs),
-  )
+  const writer = createDebouncedDraftWriter<void>(() => commit(), INPUT_COMMIT_DEBOUNCE_MS)
 
   function scheduleCommit() {
     if (commitMode === 'input') commit()
@@ -131,7 +120,6 @@
   {min}
   {max}
   {step}
-  {id}
   {disabled}
   value={draftValue}
   oninput={handleInput}
@@ -150,9 +138,7 @@
         .split(' ')
         .filter(token => !token.startsWith('px-') && !token.startsWith('py-'))
         .join(' '),
-    marginBottom && 'mb-4',
     fullwidth && 'w-full',
-    fullh && 'h-full',
     className,
   )}
 />
