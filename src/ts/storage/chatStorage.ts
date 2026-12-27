@@ -303,7 +303,11 @@ export async function ensureChatHydrated(character: ChatOwner, index: number): P
         console.error(`[chatStorage] hydrate failed: chat not found on server (${key})`)
         return null
       }
-      await new Promise<void>(r => requestAnimationFrame(() => r()))
+      // Hidden tabs pause animation frames.
+      await new Promise<void>(resolve => {
+        requestAnimationFrame(() => resolve())
+        setTimeout(resolve, 50)
+      })
 
       // Resolve against the live array: deleting or moving a chat replaces it.
       const chats = character.chats

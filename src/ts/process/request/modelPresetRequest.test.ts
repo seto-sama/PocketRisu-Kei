@@ -338,7 +338,6 @@ describe('plugin-backed ModelPreset dispatch', () => {
     })
     expect(receivedSignal).toBeInstanceOf(AbortSignal)
     expect(received[pluginProviderRequestContextKey]).toMatchObject({
-      interceptor: 'model_preset',
       generationRequest: {
         job: {
           jobType: 'otherAx',

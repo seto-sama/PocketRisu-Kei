@@ -40,7 +40,3 @@ export async function getInlayInfosBatch(ids: string[]): Promise<Record<string, 
   }
   return result
 }
-
-export async function updateInlayInfo(id: string, patch: Partial<InlayInfo>): Promise<void> {
-  await forageStorage.setItem(PREFIX + id, new TextEncoder().encode(JSON.stringify(patch)))
-}

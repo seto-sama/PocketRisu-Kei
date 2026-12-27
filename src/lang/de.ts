@@ -124,7 +124,7 @@ export const languageGerman = {
     ],
     v2SpliceArrayVar: [
       'Zu Array-Variable an Index hinzufügen',
-      '{{value}} als {{start}}-ten Wert der Array-Variable {{var}} hinzufügen',
+      '{{item}} als {{start}}-ten Wert der Array-Variable {{var}} hinzufügen',
     ],
     v2SliceArrayVar: [
       'Array-Variable schneiden',

@@ -69,17 +69,17 @@ export async function* exportChatRows<T extends Owner>(owners: T[]) {
   }
 }
 
-export async function collectChatValues(owners: Owner[], field: Exclude<keyof ChatProjection, 'modelBinding'>) {
-  const values: string[] = []
-  for await (const batch of projectedBatches(chatTargets(owners), field)) {
+export async function collectChatSummaries(owners: Owner[]) {
+  const summaries: string[] = []
+  for await (const batch of projectedBatches(chatTargets(owners), 'hypaSummaries')) {
     for (const { target, row } of batch) {
       const chat = liveChat(target)
-      const value = chat._placeholder ? row : chatProjections[field](chat)
+      const value = chat._placeholder ? row : chatProjections.hypaSummaries(chat)
       if (!Array.isArray(value)) throw new Error('Incomplete chat projection')
-      for (const item of value) values.push(item)
+      for (const item of value) summaries.push(item)
     }
   }
-  return values
+  return summaries
 }
 type Binding = ChatProjection['modelBinding']
 

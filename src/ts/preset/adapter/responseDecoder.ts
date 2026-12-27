@@ -36,10 +36,7 @@ export function parseAdapterResponseDecoder(value: unknown): AdapterResponseDeco
   if (input.replayReasoning === true) decoder.replayReasoning = true
   if (input.inferred === true) decoder.inferred = true
   if (input.imageGeneration === true) decoder.imageGeneration = true
-  if (input.batchCustomId !== undefined) {
-    if (typeof input.batchCustomId !== 'string' || input.batchCustomId.length > 256) return undefined
-    decoder.batchCustomId = input.batchCustomId
-  }
+  if (input.batch === true) decoder.batch = true
   return decoder
 }
 

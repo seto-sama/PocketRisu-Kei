@@ -16,7 +16,7 @@
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { uiState } from 'src/ts/stores.svelte'
   import { getDatabase } from 'src/ts/storage/database.svelte'
-  import { collectChatValues } from 'src/ts/storage/chatProjections'
+  import { collectChatSummaries } from 'src/ts/storage/chatProjections'
   import { prepareUnusedHypaCleanup } from 'src/ts/process/memory/hypamemory'
   import { changeChar } from 'src/ts/characters'
   import { language } from 'src/lang'
@@ -190,7 +190,7 @@
   async function runHypaCleanup() {
     hypaCleanupMessage = language.storageHypaScanning
     try {
-      const summaries = await collectChatValues(getDatabase().characters, 'hypaSummaries')
+      const summaries = await collectChatSummaries(getDatabase().characters)
       const plan = await prepareUnusedHypaCleanup(summaries)
       hypaCleanupMessage = ''
       if (!plan) return notifySuccess(language.storageHypaCleanupNoop)

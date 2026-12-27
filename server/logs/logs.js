@@ -24,6 +24,10 @@ const MASK_PATTERNS = [
   { re: /sk-ant-[A-Za-z0-9_\-]{20,}/g, replacement: '[REDACTED_API_KEY]' },
   { re: /AIza[0-9A-Za-z_\-]{35}/g, replacement: '[REDACTED_API_KEY]' },
   { re: /sk-[A-Za-z0-9_\-]{20,}/g, replacement: '[REDACTED_API_KEY]' },
+  {
+    re: /([?&][\w-]*(?:key|token|secret|signature|password|auth)=)[^&#\s'"`\\<>)]+/gi,
+    replacement: '$1[REDACTED]',
+  },
 ]
 
 function maskSensitive(value) {

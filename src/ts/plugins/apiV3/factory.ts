@@ -504,6 +504,11 @@ function quietSandboxTerminated(): Promise<never> {
   return failed
 }
 
+// Both sequences change where the HTML parser ends the script. These escapes keep strings and regexes equal.
+function escapeInlineScript(code: string): string {
+  return code.replace(/<\/(?=script)/gi, '<\\/').replace(/<!--/g, '<!-\\x2d')
+}
+
 export class SandboxHost {
   private iframe: HTMLIFrameElement
   private apiFactory: Record<string, unknown>
@@ -800,7 +805,7 @@ export class SandboxHost {
                 ${GUEST_BRIDGE_SCRIPT}
                     
                 (async () => {
-                    ${userCode}
+                    ${escapeInlineScript(userCode)}
                 })()
             })();
         </script>

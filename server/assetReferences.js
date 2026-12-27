@@ -77,6 +77,9 @@ function collectDatabaseAssetBasenames(dbObj, { assetsOnly = false, includeModul
   add(dbObj.userIcon)
   add(dbObj.messageSound)
   add(dbObj.translateSound)
+  if (Array.isArray(dbObj.themePresets)) {
+    for (const preset of dbObj.themePresets) add(preset?.customBackground)
+  }
   if (Array.isArray(dbObj.customSounds)) {
     for (const sound of dbObj.customSounds) add(sound?.path)
   }

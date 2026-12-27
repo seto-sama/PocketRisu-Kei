@@ -145,6 +145,14 @@ describe('chat body hydration failures', () => {
     expect(failureFor()).toBeUndefined()
   })
 
+  test('loads a chat in a hidden tab, where animation frames never run', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
+    const hydrated = makeTestChat({ id: 'c1' })
+    storageMocks.fetchChatState.mockResolvedValue({ chat: hydrated })
+    await expect(ensureChatHydrated({ chaId: 'character-1', chats }, 0)).resolves.toBe(hydrated)
+  })
+
   test('keeps a tail preview only while the full chat is loading', async () => {
     const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
     const resolveFetch = deferChatFetch()

@@ -204,6 +204,7 @@ function installBackupRoutes(
   function partialBackup(database, assetRows, pluginStorage) {
     const imageDatabase = {
       customBackground: database.customBackground,
+      themePresets: database.themePresets,
       commandPalette: database.commandPalette,
       userIcon: database.userIcon,
       characters: (database.characters ?? []).map(character => ({

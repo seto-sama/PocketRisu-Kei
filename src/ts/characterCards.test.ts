@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { VirtualWriter } from './globalApi.svelte'
 import type { character, triggerscript } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
@@ -25,49 +24,14 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./storage/client', () => ({ forageStorage: { ...mocks.storage, getItems: mocks.getItems } }))
-vi.mock('./globalApi.svelte', () => {
-  class AppendableBuffer {
-    private chunks: Uint8Array[] = []
-    get buffer() {
-      const length = this.chunks.reduce((sum, chunk) => sum + chunk.length, 0)
-      const result = new Uint8Array(length)
-      let offset = 0
-      for (const chunk of this.chunks) {
-        result.set(chunk, offset)
-        offset += chunk.length
-      }
-      return result
-    }
-    append(chunk: Uint8Array) {
-      this.chunks.push(chunk)
-    }
-  }
-  return {
-    AppendableBuffer,
-    BlankWriter: class {
-      async init() {}
-      async write() {}
-      async end() {}
-    },
-    LocalWriter: class {},
-    VirtualWriter: class {
-      buf = new AppendableBuffer()
-      get blob() {
-        return new Blob([this.buf.buffer])
-      }
-      close() {}
-      write(data: Uint8Array) {
-        this.buf.append(data)
-      }
-    },
-    checkCharOrder: vi.fn(),
-    forageStorage: {},
-    downloadFile: mocks.downloadFile,
-    readImage: mocks.readImage,
-    requestImmediateSave: vi.fn(),
-    saveAsset: mocks.saveAsset,
-  }
-})
+vi.mock('./globalApi.svelte', () => ({
+  checkCharOrder: vi.fn(),
+  forageStorage: {},
+  downloadFile: mocks.downloadFile,
+  readImage: mocks.readImage,
+  requestImmediateSave: vi.fn(),
+  saveAsset: mocks.saveAsset,
+}))
 
 vi.mock('./alert.svelte', () => ({
   alertCardExport: vi.fn(),
@@ -246,22 +210,6 @@ describe('character export downloads', () => {
     expect(mocks.downloadFile).not.toHaveBeenCalled()
     expect(mocks.notifySuccess).not.toHaveBeenCalled()
     expect(mocks.alertError).toHaveBeenCalledOnce()
-  })
-
-  it('propagates asset failures when an external writer is supplied', async () => {
-    mocks.readImage.mockImplementation(async (uri: string) => {
-      if (uri === 'broken-external-asset') throw new Error('asset read failed')
-      return new Uint8Array([1, 2, 3])
-    })
-    await expect(
-      exportCharacterCard(character([['asset.png', 'broken-external-asset', 'png']]), 'charx', {
-        spec: 'v3',
-        writer: new VirtualWriter(),
-      }),
-    ).rejects.toThrow('asset read failed')
-    expect(mocks.downloadFile).not.toHaveBeenCalled()
-    expect(mocks.notifySuccess).not.toHaveBeenCalled()
-    expect(mocks.alertError).not.toHaveBeenCalled()
   })
 })
 

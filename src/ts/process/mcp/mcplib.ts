@@ -26,6 +26,14 @@ export type RPCToolCallImageAudioContent = { type: 'image' | 'audio'; data: stri
 export type RPCToolCallContentResource = { type: 'resource'; resource: { uri: string; mimeType: string; text: string } }
 export type RPCToolCallContent = RPCToolCallTextContent | RPCToolCallImageAudioContent | RPCToolCallContentResource
 
+const MAX_TOOL_PAGES = 100
+
+function oauthUrl(value: string): URL {
+  const url = new URL(value)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`Invalid OAuth URL: ${value}`)
+  return url
+}
+
 const httpInfo = (response: Response): RPCRequestResult['http'] => ({
   status: response.status,
   headers: Object.fromEntries(response.headers.entries()),
@@ -38,7 +46,6 @@ export class MCPClient {
   url: string
   sseEndpoint: string
   accessToken: string | null = null
-  sseIdDone: Set<string | number> = new Set()
   protocolVersion: '2025-03-26' | '2024-11-05' = '2025-03-26'
   private connections = new Set<AbortController>()
   private sseClosed: Promise<void>
@@ -79,8 +86,7 @@ export class MCPClient {
         } catch {
           continue
         }
-        if (!rpc || typeof rpc !== 'object' || this.sseIdDone.has(rpc.id)) continue
-        this.sseIdDone.add(rpc.id)
+        if (!rpc || typeof rpc !== 'object') continue
         if ('method' in rpc && rpc.method === 'ping') {
           await this.request('response', {}, { notifications: true, id: rpc.id })
           continue
@@ -273,8 +279,10 @@ export class MCPClient {
       const connectionResult = await this.waitForSSE('connected', httpInfo(connection), closed)
       const endpoint = (connectionResult.rpc.result as { endpoint?: string })?.endpoint
       if (!endpoint) throw new Error('Failed to get endpoint from MCP server')
-      const baseUrl = new URL(this.url).origin
-      this.sseEndpoint = `${baseUrl}${endpoint}`
+      const endpointUrl = new URL(endpoint, this.url)
+      // Requests to the endpoint carry the access token.
+      if (endpointUrl.origin !== new URL(this.url).origin) throw new Error('MCP server sent a cross-origin endpoint')
+      this.sseEndpoint = endpointUrl.toString()
       ;({ rpc: d, http } = await this.initialize())
     }
     if (http.status === 401) {
@@ -335,9 +343,12 @@ export class MCPClient {
       token_endpoint: OauthDiscovery.origin + '/token',
       registration_endpoint: OauthDiscovery.origin + '/register',
     }
-    if (oauthResponse.status === 200) discoveryURLS = await oauthResponse.json()
+    if (oauthResponse.status === 200) discoveryURLS = { ...discoveryURLS, ...(await oauthResponse.json()) }
+    const authUrl = oauthUrl(discoveryURLS.authorization_endpoint)
+    const tokenEndpoint = oauthUrl(discoveryURLS.token_endpoint).href
+    const registrationEndpoint = oauthUrl(discoveryURLS.registration_endpoint).href
     const redirectURL = 'https://account.sionyw.com/oauthhelper'
-    const registerResponse = await fetchNative(discoveryURLS.registration_endpoint, {
+    const registerResponse = await fetchNative(registrationEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -360,7 +371,6 @@ export class MCPClient {
       .replace(/=/g, '')
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
-    const authUrl = new URL(discoveryURLS.authorization_endpoint)
     authUrl.searchParams.set('client_id', clientData.client_id)
     authUrl.searchParams.set('response_type', 'code')
     authUrl.searchParams.set('redirect_uri', redirectURL)
@@ -384,7 +394,7 @@ export class MCPClient {
     if (authHelperResponseJson.success !== true) throw new Error('Failed to get authorization code from helper')
     const payload = authHelperResponseJson.payload
     if (payload?.state !== state) throw new Error('OAuth state mismatch')
-    const tokenResponse = await fetchNative(discoveryURLS.token_endpoint, {
+    const tokenResponse = await fetchNative(tokenEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -400,12 +410,13 @@ export class MCPClient {
     })
     if (tokenResponse.status !== 200) throw new Error('Failed to exchange authorization code for access token')
     const tokenData = await tokenResponse.json()
+    if (!tokenData.access_token) throw new Error('OAuth server returned no access token')
     if (tokenData.refresh_token) {
       this.registerRefreshToken?.({
         clientId: clientData.client_id,
         clientSecret: clientData.client_secret,
         refreshToken: tokenData.refresh_token,
-        tokenUrl: discoveryURLS.token_endpoint,
+        tokenUrl: tokenEndpoint,
       })
     }
     this.accessToken = tokenData.access_token
@@ -414,21 +425,23 @@ export class MCPClient {
     await this.checkHandshake()
     if (!this.serverInfo.capabilities?.tools) return []
     if (this.cachedTools.length > 0) return this.cachedTools
-    const tools: MCPTool[] = []
-    let cursor: string | null = null
-    while (true) {
-      const args = cursor ? { cursor } : {}
-      const response = await this.request('tools/list', args)
+    // Keyed by name because a server that ignores cursors keeps sending the same page.
+    const tools = new Map<string, MCPTool>()
+    const cursors = new Set<string>()
+    let cursor: string | undefined
+    for (let count = 0; count < MAX_TOOL_PAGES; count++) {
+      const response = await this.request('tools/list', cursor ? { cursor } : {})
       if (isDebugEnabled()) console.debug('MCP Tools List Response', response)
       const page = response.rpc.result as { tools?: MCPTool[]; nextCursor?: string }
       // A failed page must not be cached as the full list.
-      if (!page?.tools) return tools
-      tools.push(...page.tools)
+      if (!page?.tools) return [...tools.values()]
+      for (const tool of page.tools) tools.set(tool.name, tool)
       cursor = page.nextCursor
-      if (!cursor) break
+      if (!cursor || cursors.has(cursor)) break
+      cursors.add(cursor)
     }
-    this.cachedTools = tools
-    return tools
+    this.cachedTools = [...tools.values()]
+    return this.cachedTools
   }
   async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
     await this.checkHandshake()
@@ -445,6 +458,5 @@ export class MCPClient {
     this.sseClosed = null
     this.cachedTools = []
     for (const connection of this.connections) connection.abort()
-    this.sseIdDone.clear()
   }
 }

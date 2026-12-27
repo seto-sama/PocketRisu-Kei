@@ -9,7 +9,7 @@ vi.mock('./nativeFetch', () => ({
 }))
 
 import { createLLMTransportFetch } from './llmTransport'
-import { WORKFLOW_LLM_EXECUTION } from './transportTypes'
+import { EPHEMERAL_SERVER_LLM_EXECUTION, WORKFLOW_LLM_EXECUTION, type LLMRequestInit } from './transportTypes'
 import type { RevenantGenerationRequest } from '../process/revenant'
 
 beforeEach(() => {
@@ -26,7 +26,6 @@ describe('createLLMTransportFetch', () => {
       },
     }
     const fetchImpl = createLLMTransportFetch({
-      interceptor: 'model_preset',
       chatId: 'generation-1',
       getGenerationRequest: () => request,
       getExecutionPolicy: () => WORKFLOW_LLM_EXECUTION,
@@ -42,7 +41,6 @@ describe('createLLMTransportFetch', () => {
         method: 'POST',
         body: '{"messages":[]}',
         chatId: 'generation-1',
-        interceptor: 'model_preset',
         generationRequest: request,
         llmExecutionPolicy: WORKFLOW_LLM_EXECUTION,
         networkRoute: 'auto',
@@ -53,7 +51,6 @@ describe('createLLMTransportFetch', () => {
   test('passes an explicit execution policy to nativeFetch', async () => {
     const directPolicy = { kind: 'ephemeral', durability: 'off', providerRoute: 'direct' } as const
     const fetchImpl = createLLMTransportFetch({
-      interceptor: 'model_preset',
       getGenerationRequest: () => undefined,
       getExecutionPolicy: () => directPolicy,
     })
@@ -68,9 +65,21 @@ describe('createLLMTransportFetch', () => {
     )
   })
 
+  test('sends follow-up requests without registering a generation', async () => {
+    const fetchImpl = createLLMTransportFetch({
+      getGenerationRequest: () => ({ job: { chatId: 'generation-1', jobType: 'model' } }),
+      getExecutionPolicy: () => WORKFLOW_LLM_EXECUTION,
+    })
+    const init: LLMRequestInit = { method: 'GET', ephemeral: true }
+    await fetchImpl('https://api.example.com/v1/messages/batches/batch-1', init)
+    expect(fetchNativeMock).toHaveBeenCalledWith(
+      'https://api.example.com/v1/messages/batches/batch-1',
+      expect.objectContaining({ generationRequest: undefined, llmExecutionPolicy: EPHEMERAL_SERVER_LLM_EXECUTION }),
+    )
+  })
+
   test('applies the centralized local-network route and timeout', async () => {
     const fetchImpl = createLLMTransportFetch({
-      interceptor: 'model_preset',
       getGenerationRequest: () => ({
         job: {
           chatId: 'aux-1',
@@ -100,7 +109,6 @@ describe('createLLMTransportFetch', () => {
       return new Response('{}', { status: 200 })
     })
     const fetchImpl = createLLMTransportFetch({
-      interceptor: 'model_preset',
       getGenerationRequest: () => ({
         job: {
           chatId,
@@ -112,5 +120,20 @@ describe('createLLMTransportFetch', () => {
     chatId = 'second'
     await fetchImpl('https://api.example.com/v1/chat/completions', { method: 'POST', body: '{}' })
     expect(dispatchedChatIds).toEqual(['first', 'second'])
+  })
+
+  test('runs body interceptors only for chat responses', async () => {
+    const fetchImpl = createLLMTransportFetch({ getGenerationRequest: () => undefined })
+    const inits: LLMRequestInit[] = [
+      { responseDecoder: { adapterKind: 'openai-compatible', stream: true } },
+      { responseDecoder: { adapterKind: 'anthropic-messages', stream: false, batch: true } },
+      {},
+    ]
+    for (const init of inits) await fetchImpl('https://api.example.com/v1', { method: 'POST', body: '{}', ...init })
+    expect(fetchNativeMock.mock.calls.map(([, options]) => options.interceptor)).toEqual([
+      'openai_streaming',
+      'anthropic_batching',
+      undefined,
+    ])
   })
 })

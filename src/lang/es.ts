@@ -126,7 +126,7 @@ export const languageSpanish = {
     ],
     v2SpliceArrayVar: [
       'Agregar a Variable de Matriz en Índice',
-      'Agregar {{value}} como valor {{start}} de Variable de Matriz {{var}}',
+      'Agregar {{item}} como valor {{start}} de Variable de Matriz {{var}}',
     ],
     v2SliceArrayVar: [
       'Rebanar Variable de Matriz',

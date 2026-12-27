@@ -797,9 +797,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       if (context) {
         options.chatId = context.chatId
         options.generationRequest = context.generationRequest
-        options.interceptor = context.interceptor
         // Legacy generation calls forward pre-encoded strings verbatim.
-        if (legacyStringBody !== undefined && context.generationRequest && context.interceptor) {
+        if (legacyStringBody !== undefined && context.generationRequest) {
           options.body = legacyStringBody
         }
       }

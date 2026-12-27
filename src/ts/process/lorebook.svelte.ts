@@ -95,7 +95,7 @@ export async function loadLoreBookV3Prompt(
       matches?: LorebookMatch[]
     },
   ) => {
-    const sliced = messages.slice(messages.length - arg.searchDepth, messages.length)
+    const sliced = messages.slice(Math.max(0, messages.length - arg.searchDepth))
     const keys: string[] = []
     for (const key of arg.keys) {
       const trimmed = key.trim()
