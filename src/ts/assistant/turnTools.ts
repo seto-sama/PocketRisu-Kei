@@ -24,6 +24,7 @@ import {
   searchImageTagBundles,
   type ImageTagBundle,
 } from '../imageGeneration/tagBundles'
+import { getChatPage } from '../storage/chatSelection.svelte'
 import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
 import {
   changeToPreset,
@@ -74,18 +75,23 @@ export async function createTurnTools({
     import('./messageTranslations'),
   ])
   const translations = session ? undefined : createMessageTranslations()
-  // Card changes still apply from another room of the same character; room changes need their room.
+  // Card changes still apply from another room or card; room changes need their room selected on its card.
   const context = (): Context => {
-    if (card !== getCurrentCharacter()) throw new ToolError('Card context changed')
     const db = getDatabase()
-    const room = chat === getCurrentChat() ? chat : undefined
+    const isOpen = card === getCurrentCharacter()
+    if (!isOpen && !db.characters.includes(card)) throw new ToolError('The card no longer exists')
+    const room = chat === (isOpen ? getCurrentChat() : card.chats[getChatPage(card)]) ? chat : undefined
     return {
       db,
       card,
       chat: room,
       bookmarks: bookmarkState.catalog.entries,
-      activatePrompt: id => changeToPreset(id),
-      toggleTemplate: () => getToggleTemplate(db, card, room),
+      // Retained undo callbacks run later, when another card may be open.
+      activatePrompt: id => {
+        if (card === getCurrentCharacter()) changeToPreset(id)
+      },
+      // Live toggle values belong to the open card.
+      toggleTemplate: () => (isOpen ? getToggleTemplate(db, card, room) : ''),
       history:
         translations && historyAllowed()
           ? { edit: editMessageWithUndo, remove: deleteMessages, translations }

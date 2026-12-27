@@ -7,15 +7,13 @@ import {
   regenerate,
   sendTurn,
   resetConversation,
-  applyAll,
-  applyProposal,
-  revertAll,
-  revertProposal,
+  updateProposals,
   selectProvider,
-  openCharacter,
+  openSessions,
   generateImage,
   resumeSession,
   deleteSession,
+  type ImageRequest,
   type Turn,
 } from './assistantClient.svelte'
 import { listSessions, type SessionInfo } from './sessions'
@@ -87,8 +85,7 @@ vi.mock('../storage/client', () => ({
       const { pathname, searchParams } = new URL(url, 'http://x')
       const id = pathname.split('/')[4]
       if (!id) {
-        const all = [...saved.values()].filter(session => session.characterId === searchParams.get('character'))
-        const infos = all.map(({ turns: _turns, mask: _mask, ...info }) => info)
+        const infos = [...saved.values()].map(({ turns: _turns, mask: _mask, ...info }) => info)
         return Response.json(infos.sort((a, b) => b.savedAt - a.savedAt))
       }
       const current = saved.get(id)
@@ -153,9 +150,10 @@ beforeEach(async ({ task }) => {
   db = makeDb()
   card = { chaId: task.id, desc: description, chats: [] }
   currentChat = undefined
-  // Opening a different character drains pending saves and clears both conversations and their mask.
-  await openCharacter(card.chaId)
+  // Once every session is stored, an empty store drops them all, like deleting them on another device.
+  await openSessions()
   saved.clear()
+  await openSessions()
   cache.clear()
   selectProvider('codex')
 })
@@ -268,14 +266,14 @@ it('copies only selected room state locally and refuses to undo over a later edi
   const proposals = assistantState.turns.at(-1).proposals
   expect(proposals).toHaveLength(1)
   expect(target.scriptstate.count).toBe(1)
-  await applyProposal(proposals[0])
+  await updateProposals(proposals, 'apply')
   expect(target).toMatchObject({ message: [{ data: 'unchanged' }], note: 'old', scriptstate: { count: 2 } })
   target.scriptstate.count++
   expect(source.scriptstate.count).toBe(2)
-  await revertProposal(proposals[0])
+  await updateProposals(proposals, 'revert')
   expect(target.scriptstate.count).toBe(3)
   target.scriptstate.count--
-  await revertProposal(proposals[0])
+  await updateProposals(proposals, 'revert')
   expect(target.scriptstate.count).toBe(1)
 })
 
@@ -287,7 +285,7 @@ it('lets Codex propose a bookmark by message number without seeing its contents'
   await sendTurn('mark', 'test')
   expect(lastRequest()).not.toContain('private')
   expect(forageStorage.putBookmark).not.toHaveBeenCalled()
-  await applyProposal(assistantState.turns.at(-1).proposals[0])
+  await updateProposals(assistantState.turns.at(-1).proposals, 'apply')
   expect(forageStorage.putBookmark).toHaveBeenCalledWith({
     characterId: card.chaId,
     chatId: 'room',
@@ -299,7 +297,7 @@ it('lets Codex propose a bookmark by message number without seeing its contents'
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
   await sendTurn('rename', 'test')
   expect(lastRequest()).not.toMatch(/Start|private/)
-  await applyProposal(assistantState.turns.at(-1).proposals[0])
+  await updateProposals(assistantState.turns.at(-1).proposals, 'apply')
   expect(forageStorage.patchBookmark).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'private-id' }), {
     name: 'Revised',
   })
@@ -348,7 +346,7 @@ it('restricts message proposals to the API conversation and the original room', 
   expect(deleteMessages).not.toHaveBeenCalled()
   expect(editMessageWithUndo).not.toHaveBeenCalled()
   currentChat = original
-  await applyProposal(removal)
+  await updateProposals([removal], 'apply')
   expect(deleteMessages).toHaveBeenCalledWith(expect.anything(), original, 0)
 })
 
@@ -368,15 +366,13 @@ async function proposeMessageEdits(fields: Record<string, string>) {
 }
 
 it('keeps a newer manual translation when undoing an assistant edit', async () => {
-  const {
-    proposals: [proposal],
-  } = await proposeMessageEdits({ translation: 'second' })
-  await applyProposal(proposal)
+  const { proposals } = await proposeMessageEdits({ translation: 'second' })
+  await updateProposals(proposals, 'apply')
   expect(cache.get('original')).toBe('second')
   cache.set('original', 'manual')
-  await revertProposal(proposal)
+  await updateProposals(proposals, 'revert')
   expect(cache.get('original')).toBe('manual')
-  expect(proposal.error).toBe(true)
+  expect(proposals[0].error).toBe(true)
 })
 
 it.each([
@@ -385,18 +381,17 @@ it.each([
 ])('applies and undoes the same message and translation pair in either proposal order (%#)', async fields => {
   const { message, proposals } = await proposeMessageEdits(fields)
   expect(proposals).toHaveLength(1)
-  const [proposal] = proposals
-  expect(proposal).toMatchObject({
+  expect(proposals[0]).toMatchObject({
     target: 'history.0.data',
     before: 'original',
     after: 'revised',
     translation: { before: 'old translation', after: 'new translation' },
   })
   expect(cache.has('revised')).toBe(false)
-  await applyProposal(proposal)
+  await updateProposals(proposals, 'apply')
   expect(message.data).toBe('revised')
   expect(cache.get(message.data)).toBe('new translation')
-  await revertProposal(proposal)
+  await updateProposals(proposals, 'revert')
   expect(message.data).toBe('original')
   expect(cache.get(message.data)).toBe('old translation')
 })
@@ -407,9 +402,9 @@ it('puts back a translation that a paired edit replaced, and removes one it adde
     if (existing) cache.set('revised', existing)
     else cache.delete('revised')
     const { proposals } = await proposeMessageEdits(fields)
-    await applyProposal(proposals[0])
+    await updateProposals(proposals, 'apply')
     expect(cache.get('revised')).toBe('new translation')
-    await revertProposal(proposals[0])
+    await updateProposals(proposals, 'revert')
     expect(cache.get('revised')).toBe(existing)
   }
 })
@@ -429,7 +424,7 @@ async function proposeProfileEdit() {
 it('keeps a proposed replacement local and keeps each provider conversation apart', async () => {
   const proposal = await proposeProfileEdit()
   expect(proposal.status).toBe('pending')
-  await applyProposal(proposal)
+  await updateProposals([proposal], 'apply')
   expect(proposal.status).toBe('applied')
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'ok' }))
   selectProvider('codex')
@@ -441,19 +436,16 @@ it('keeps a proposed replacement local and keeps each provider conversation apar
   expect(assistantState.turns.at(-1).proposals[0]).toBe(proposal)
 })
 
-it('keeps each character conversation across reloads, with stale proposals and the Codex mapping', async () => {
+it('keeps conversations across reloads, with stale proposals and the Codex mapping', async () => {
   await proposeProfileEdit()
   selectProvider('codex')
   await askAboutProfile()
-  await openCharacter('second')
-  expect(assistantState.turns).toEqual([])
-  await openCharacter(card.chaId)
-  expect(assistantState.provider).toBe('codex')
+  await reopen()
   await echoMaskedReply()
   selectProvider('api')
   const [proposal] = assistantState.turns[1].proposals
   expect(proposal).toMatchObject({ after: 'revised sample', status: 'stale' })
-  await applyProposal(proposal)
+  await updateProposals([proposal], 'apply')
   expect(proposal.status).toBe('stale')
 })
 
@@ -465,8 +457,7 @@ it('keeps past sessions per provider across reloads and resumes Codex ones with 
   selectProvider('api')
   expect(assistantState.history.api).toEqual([])
   selectProvider('codex')
-  await openCharacter('elsewhere')
-  await openCharacter(card.chaId)
+  await reopen()
   const titles = () => assistantState.history.codex.map(past => past.title)
   expect(titles()).toEqual(['masked request'])
   await resumeSession(assistantState.history.codex[0])
@@ -476,7 +467,7 @@ it('keeps past sessions per provider across reloads and resumes Codex ones with 
   await deleteSession(assistantState.history.codex[0])
   resetConversation()
   await deleteSession(assistantState.history.codex[0])
-  await openCharacter('elsewhere')
+  await drain()
   expect(saved.size).toBe(0)
 })
 
@@ -647,27 +638,31 @@ const ask = async (text: string) => {
   chat.mockResolvedValueOnce(stream({ type: 'delta', text }))
   await sendTurn(text, 'model')
 }
-// Opening a character waits for the saves of the one that was left.
-const reopen = async () => {
-  await openCharacter('elsewhere')
-  await openCharacter(card.chaId)
-}
 // Requests are queued, so this one is answered after every save made before it.
-const drain = () => listSessions('none')
+const drain = () => listSessions()
+// Loads what is stored, as after a reload: a newer revision replaces every copy in memory.
+const reopen = async () => {
+  await openSessions()
+  for (const session of saved.values()) session.revision++
+  await openSessions()
+}
 const stored = () => [...saved.values()].map(({ title, open, revision }) => ({ title, open, revision }))
 
 it('saves each session on its own, only when it changed, and reopens the latest provider', async () => {
   await ask('first')
   selectProvider('api')
   assistantState.turns.push({ role: 'user', sent: 'private', shown: 'private' })
-  await reopen()
-  expect(assistantState.provider).toBe('api')
-  expect(assistantState.turns).toMatchObject([{ shown: 'private' }])
+  await openSessions()
+  vi.resetModules()
+  const reloaded = await import('./assistantClient.svelte')
+  await reloaded.openSessions()
+  expect(reloaded.assistantState.provider).toBe('api')
+  expect(reloaded.assistantState.turns).toMatchObject([{ shown: 'private' }])
   selectProvider('codex')
   expect(assistantState.turns).toMatchObject([{ shown: 'first' }, { shown: 'first' }])
   resetConversation()
   await ask('second')
-  await reopen()
+  await openSessions()
   // Looking at sessions saves nothing: the first was saved when asked and when closed.
   expect(stored()).toMatchObject([
     { title: 'first', open: false, revision: 2 },
@@ -677,7 +672,7 @@ it('saves each session on its own, only when it changed, and reopens the latest 
   expect(assistantState.history).toMatchObject({ codex: [{ title: 'first' }], api: [] })
 })
 
-it('keeps a session whose saves failed and stores it when the character is opened again', async () => {
+it('keeps a session whose saves failed and stores it when the window is opened again', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const online = forageStorage.authFetch
   const request = vi
@@ -688,10 +683,11 @@ it('keeps a session whose saves failed and stores it when the character is opene
   await ask('first')
   await vi.waitFor(() => expect(assistantState.error).toBe(language.assistant.saveFailed))
   resetConversation()
-  await openCharacter('elsewhere')
+  await openSessions()
   expect(saved.size).toBe(0)
+  expect(assistantState.history.codex).toMatchObject([{ title: 'first' }])
   request.mockRestore()
-  await openCharacter(card.chaId)
+  await openSessions()
   expect(stored()).toMatchObject([{ title: 'first', open: false }])
   expect(assistantState.history.codex).toMatchObject([{ title: 'first' }])
   log.mockRestore()
@@ -763,7 +759,7 @@ async function startSlowChange() {
   const apply = () => new Promise<() => true>(resolve => (finish = () => resolve(() => true)))
   const change = { kind: 'edit' as const, target: 'x', before: '', after: '', status: 'pending' as const, apply }
   assistantState.turns[1].proposals.push(change)
-  const done = applyProposal(assistantState.turns[1].proposals[0])
+  const done = updateProposals(assistantState.turns[1].proposals, 'apply')
   return async () => {
     finish()
     await done
@@ -771,9 +767,9 @@ async function startSlowChange() {
   }
 }
 
-it('continues the same copy after switching characters while a change was still running', async () => {
+it('continues the same copy when the window is opened while a change was still running', async () => {
   const finish = await startSlowChange()
-  await reopen()
+  await openSessions()
   await ask('second')
   await finish()
   const [session] = saved.values()
@@ -784,33 +780,102 @@ it('continues the same copy after switching characters while a change was still 
 
 it('does not let a change that was still running replace what another tab saved meanwhile', async () => {
   const finish = await startSlowChange()
-  await openCharacter('elsewhere')
+  await openSessions()
   saveElsewhere()
-  await openCharacter(card.chaId)
+  await openSessions()
   await finish()
   expect(assistantState.turns).toMatchObject([{ shown: 'newer' }])
   expect(stored()).toMatchObject([{ title: 'newer', revision: 5 }])
 })
 
-it('lists past sessions once when a character is left and reopened while loading', async () => {
-  await ask('first')
+it('opens only the latest of the sessions that earlier versions kept open per character', async () => {
+  const legacy = (id: string, savedAt: number) =>
+    saved.set(id, {
+      id,
+      characterId: id,
+      provider: 'codex',
+      open: true,
+      title: id,
+      revision: 1,
+      savedAt,
+      turns: [{ role: 'user', sent: id, shown: id }],
+      mask: null,
+    })
+  legacy('older', ++clock.now)
+  legacy('newer', ++clock.now)
   resetConversation()
-  await openCharacter('elsewhere')
-  await Promise.all([openCharacter(card.chaId), openCharacter('elsewhere'), openCharacter(card.chaId)])
-  expect(assistantState.history.codex).toHaveLength(1)
-  expect(assistantState.loading).toBe(false)
+  saved.get('newer').open = false
+  vi.resetModules()
+  const closed = await import('./assistantClient.svelte')
+  await closed.openSessions()
+  // The latest was closed for a new conversation, which an older one must not replace.
+  expect(closed.assistantState.turns).toEqual([])
+  expect(closed.assistantState.history.codex.map(past => past.title)).toEqual(['newer', 'older'])
+  saved.get('newer').open = true
+  vi.resetModules()
+  const client = await import('./assistantClient.svelte')
+  await client.openSessions()
+  expect(client.assistantState.turns).toMatchObject([{ shown: 'newer', characterId: 'newer' }])
+  expect(client.assistantState.history.codex.map(past => past.title)).toEqual(['older'])
+})
+
+it('tells the model where the open card changed, including right after a summary', async () => {
+  await ask('first')
+  await ask('second')
+  card = { ...card, chaId: 'other card' }
+  await ask('third')
+  const contents = () => JSON.parse(lastRequest()).input.map((message: { content: string }) => message.content)
+  expect(contents()).toEqual(['first', 'first', 'second', 'second', expect.stringMatching(/different.*card.*\nthird$/)])
+  await ask('fourth')
+  expect(contents().at(-1)).toBe('fourth')
+  assistantState.turns.splice(4, 0, { role: 'assistant', summary: true, sent: 'summary', shown: 'summary' })
+  await ask('fifth')
+  expect(contents()[0]).toMatch(/different.*card.*\nthird$/)
 })
 
 it('lists a session that fails to load instead of hiding the others', async () => {
   await ask('first')
-  await openCharacter('elsewhere')
-  const [session] = saved.values()
-  const request = vi.spyOn(forageStorage, 'authFetch')
-  request.mockResolvedValueOnce(Response.json([session])).mockRejectedValueOnce(new Error('damaged'))
-  await openCharacter(card.chaId)
+  await drain()
+  saveElsewhere()
+  const online = forageStorage.authFetch
+  const request = vi
+    .spyOn(forageStorage, 'authFetch')
+    .mockImplementation((url, init) =>
+      String(url).endsWith('/sessions') ? online(url, init) : Promise.reject(new Error('damaged')),
+    )
+  await openSessions()
   expect(assistantState.turns).toEqual([])
-  expect(assistantState.history.codex).toMatchObject([{ title: 'first' }])
+  expect(assistantState.history.codex).toMatchObject([{ title: 'newer' }])
   request.mockRestore()
+  await openSessions()
+  expect(assistantState.turns).toMatchObject([{ shown: 'newer' }])
+  // Closed on the other device, so it is not brought back here.
+  saveElsewhere()
+  saved.values().next().value.open = false
+  saved.values().next().value.revision = 9
+  await openSessions()
+  expect(assistantState.turns).toEqual([])
+  expect(assistantState.history.codex).toMatchObject([{ title: 'newer' }])
+})
+
+it('keeps an unsaved copy while saving it still fails, even when another device has a newer version', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await ask('first')
+  await drain()
+  saveElsewhere()
+  assistantState.turns.push({ role: 'user', sent: 'only here', shown: 'only here' })
+  const online = forageStorage.authFetch
+  const request = vi
+    .spyOn(forageStorage, 'authFetch')
+    .mockImplementation((url, init) =>
+      init?.method === 'PUT' ? Promise.reject(new Error('offline')) : online(url, init),
+    )
+  await openSessions()
+  expect(assistantState.turns.at(-1).shown).toBe('only here')
+  request.mockRestore()
+  await openSessions()
+  expect(stored()).toMatchObject([{ title: 'newer' }, { title: 'first' }])
+  log.mockRestore()
 })
 
 it('applies and undoes a batch in order with one save each', async () => {
@@ -829,11 +894,11 @@ it('applies and undoes a batch in order with one save each', async () => {
   assistantState.turns.push({ role: 'assistant', sent: 'x', shown: 'x', proposals })
   const turn = assistantState.turns.at(-1)
   const save = vi.spyOn(forageStorage, 'authFetch')
-  await applyAll(turn)
-  await revertAll(turn)
-  await openCharacter('elsewhere')
+  await updateProposals(turn.proposals, 'apply')
+  await updateProposals(turn.proposals, 'revert')
+  await drain()
   expect(log).toEqual(['+a', '+b', '-b', '-a'])
-  // One for each batch, and the list of the next character.
+  // One for each batch, then the list.
   expect(save.mock.calls.map(([, init]) => init?.method)).toEqual(['PUT', 'PUT', undefined])
   save.mockRestore()
 })
@@ -937,12 +1002,12 @@ it('regenerates in place but keeps a conversation whose changes can still be und
   resetConversation()
   await proposeProfileEdit()
   const original = assistantState.session.id
-  await applyProposal(assistantState.turns[1].proposals[0])
+  await updateProposals(assistantState.turns[1].proposals, 'apply')
   reply('retried')
   await regenerate('', 0)
   expect(assistantState.turns.map(turn => turn.shown).slice(1)).toEqual(['retried'])
   await resumeSession(assistantState.history.api.find(past => past.id === original))
-  await revertProposal(assistantState.turns[1].proposals[0])
+  await updateProposals(assistantState.turns[1].proposals, 'revert')
   expect(card.desc).toBe(description)
 })
 
@@ -953,10 +1018,34 @@ it('branches with the mask its placeholders need and leaves the original as it w
   branchSession(2)
   expect(assistantState.turns).toHaveLength(2)
   // Reloaded from storage, so the branch has to carry its own mapping.
-  await openCharacter('elsewhere')
-  await openCharacter(card.chaId)
+  await reopen()
   expect(assistantState.turns).toHaveLength(2)
   await echoMaskedReply()
   await resumeSession(assistantState.history.codex[0])
   expect(assistantState.turns.at(-1).shown).toBe('later answer')
+})
+
+it('applies and undoes a proposal on its own card while another is open, and saves that card', async () => {
+  const proposal = await proposeProfileEdit()
+  const original = card
+  const other = { ...card, chaId: 'other card' }
+  Object.assign(db, { characters: [original, other] })
+  card = other
+  const { requestImmediateSave } = await import('../globalApi.svelte')
+  await updateProposals([proposal], 'apply', original.chaId)
+  expect([original.desc, other.desc]).toEqual(['revised sample', description])
+  await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledWith({ characterIds: [original.chaId] }))
+  await updateProposals([proposal], 'revert', original.chaId)
+  expect(original.desc).toBe(description)
+  await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledTimes(2))
+  original.chats = [{ id: 'own room', message: [] }]
+  currentChat = { id: 'open room', message: [] }
+  const image: ImageRequest = { prompt: 'sky', negative: '', messageId: 'image', status: 'pending' }
+  await generateImage(image, original.chaId)
+  expect(generateImageThroughWorkflow).toHaveBeenCalledWith(
+    expect.objectContaining({ characterId: original.chaId, roomId: 'own room' }),
+  )
+  Object.assign(db, { characters: [other] })
+  await updateProposals([proposal], 'apply', original.chaId)
+  expect(proposal.status).toBe('stale')
 })

@@ -1847,6 +1847,9 @@ export const languageEnglish = {
     confirmBranch: (replacesDraft: boolean) =>
       `Branch from here? The next question will be placed in the input.${replacesDraft ? ' This replaces what you have typed.' : ''}`,
     attachmentExpired: 'Some attachments are no longer available. Attach the files again and send the question.',
+    confirmOtherCharacter: (name: string) => `This was made for ${name}. Apply it to ${name}?`,
+    confirmOpenCharacter: (name: string, undo: boolean) =>
+      `This was made for ${name}. Open ${name} and ${undo ? 'undo' : 'apply'} it?`,
     branched: 'The original conversation is kept under previous sessions.',
     backToChat: 'Back to chat',
     collapse: 'Collapse Theseus',

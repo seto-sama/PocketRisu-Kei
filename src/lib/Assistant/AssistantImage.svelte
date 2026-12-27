@@ -2,10 +2,15 @@
   import { language } from 'src/lang'
   import { getInlayAssetUrl } from 'src/ts/process/files/inlays'
   import { getFirstInlayId } from 'src/ts/util/inlayTokens'
-  import { generateImage, rejectImage, type ImageRequest } from 'src/ts/assistant/assistantClient.svelte'
+  import { canGenerate, generateImage, rejectImage, type ImageRequest } from 'src/ts/assistant/assistantClient.svelte'
   import Button from '../UI/components/Button.svelte'
 
-  let { image }: { image: ImageRequest } = $props()
+  let { image, characterId, allow }: { image: ImageRequest; characterId?: string; allow: () => Promise<boolean> } =
+    $props()
+
+  async function generate() {
+    if (await allow()) await generateImage(image, characterId)
+  }
   const inlayId = $derived(image.reference ? getFirstInlayId(image.reference) : undefined)
 </script>
 
@@ -28,9 +33,11 @@
   {/if}
   {#if image.error}<p class="border-t border-darkborderc px-2 py-1 text-danger">{image.error}</p>{/if}
   <div class="flex flex-wrap items-center justify-end gap-2 border-t border-darkborderc px-2 py-1.5">
-    {#if image.status === 'pending' || image.status === 'failed'}
+    {#if canGenerate(image)}
       <Button size="xs" variant="ghost" onclick={() => rejectImage(image)}>{language.cancel}</Button>
-      <Button size="xs" variant="primary" onclick={() => generateImage(image)}>{language.assistant.generate}</Button>
+      <Button size="xs" variant="primary" onclick={generate}>
+        {language.assistant.generate}
+      </Button>
     {:else if image.status === 'generating'}
       <span class="mr-auto text-subtext">{language.assistant.generating}</span>
     {:else if image.status === 'done'}

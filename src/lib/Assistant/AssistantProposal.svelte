@@ -1,14 +1,14 @@
 <script lang="ts">
   import { language } from 'src/lang'
   import type { Proposal } from 'src/ts/assistant/types'
-  import { applyProposal, assistantState, canApply, revertProposal } from 'src/ts/assistant/assistantClient.svelte'
+  import { assistantState, canApply, canRevert } from 'src/ts/assistant/assistantClient.svelte'
   import Checkbox from '../UI/components/Checkbox.svelte'
   import AssistantDiff from './AssistantDiff.svelte'
 
-  let { change }: { change: Proposal } = $props()
+  let { change, toggle }: { change: Proposal; toggle: (checked: boolean) => void } = $props()
 
   const applied = $derived(change.status === 'applied')
-  const editable = $derived(canApply(change) || !!change.revert)
+  const editable = $derived(canApply(change) || canRevert(change))
 </script>
 
 <div class="mt-2 overflow-hidden rounded-md border border-darkborderc bg-darkbg/60">
@@ -25,7 +25,7 @@
     {#if editable}
       <Checkbox
         size="sm"
-        bind:check={() => applied, checked => (checked ? applyProposal(change) : revertProposal(change))}
+        bind:check={() => applied, toggle}
         disabled={assistantState.streaming}
         name={`${change.target} · ${language.apply}`}
         hiddenName

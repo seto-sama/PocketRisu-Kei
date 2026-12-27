@@ -1828,6 +1828,10 @@ export const languageKorean = {
     confirmBranch: (replacesDraft: boolean) =>
       `새 분기를 생성할까요? 분기 시점 직후 질문이 자동으로 입력창에 채워집니다.${replacesDraft ? ' 지금 입력 중인 내용은 삭제됩니다.' : ''}`,
     attachmentExpired: '첨부 파일 원본을 찾지 못했습니다. 파일을 다시 첨부해주세요.',
+    confirmOtherCharacter: (name: string) =>
+      `'${name}' 캐릭터를 대상으로 만들어진 제안입니다. '${name}'에게 적용할까요?`,
+    confirmOpenCharacter: (name: string, undo: boolean) =>
+      `'${name}' 캐릭터를 대상으로 만들어진 제안입니다. '${name}' 캐릭터로 이동한 뒤 ${undo ? '되돌릴까요' : '적용할까요'}?`,
     branched: '원래 대화는 이전 세션에 보관했습니다.',
     backToChat: '대화로 돌아가기',
     collapse: '테세우스 접기',

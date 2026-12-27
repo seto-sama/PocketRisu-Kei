@@ -8,7 +8,7 @@ import { cleanupMounted, createTarget, mountTest } from 'src/lib/__testMount'
 import {
   assistantState,
   MAX_QUESTION_CHARS,
-  openCharacter,
+  openSessions,
   resetConversation,
   type Turn,
 } from 'src/ts/assistant/assistantClient.svelte'
@@ -17,6 +17,7 @@ import { createInspector } from 'src/ts/assistant/inspect'
 import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
 import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
+import { getCurrentCharacter } from 'src/ts/storage/database.svelte'
 import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/stores.svelte'
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
@@ -26,16 +27,26 @@ import { installFilePickerContextMenu, serverDriveFileRequest } from 'src/ts/ser
 import HypaV3Modal from '../Others/HypaV3Modal.svelte'
 import AssistantDialog from './AssistantDialog.svelte'
 
+const { saved } = vi.hoisted(() => ({ saved: new Map<string, object>() }))
 vi.mock('src/ts/storage/client', () => ({
   forageStorage: {
-    authFetch: async (url: string) =>
-      url.includes('/sessions?')
-        ? Response.json([])
-        : Response.json(
-            url.endsWith('/models')
-              ? [{ id: 'sample-model', name: 'Sample model' }]
-              : { connected: url.endsWith('/status'), planUsage: true },
-          ),
+    authFetch: async (url: string, init: RequestInit = {}) => {
+      if (url.endsWith('/sessions')) return Response.json([...saved.values()])
+      const { pathname, searchParams } = new URL(url, 'http://x')
+      if (pathname.includes('/sessions/')) {
+        const id = pathname.split('/').at(-1)
+        if (init.method === 'DELETE') saved.delete(id)
+        if (init.method !== 'PUT') return Response.json(saved.get(id) ?? {})
+        const revision = Number(searchParams.get('revision')) + 1
+        saved.set(id, { ...JSON.parse(String(init.body)), id, revision, savedAt: 0 })
+        return Response.json({ revision })
+      }
+      return Response.json(
+        url.endsWith('/models')
+          ? [{ id: 'sample-model', name: 'Sample model' }]
+          : { connected: url.endsWith('/status'), planUsage: true },
+      )
+    },
   },
 }))
 
@@ -45,7 +56,10 @@ beforeEach(async () => {
   assistantState.error = ''
   DBState.db = { characters: [createBlankChar()] } as typeof DBState.db
   selectCharacter(0)
-  await openCharacter(DBState.db.characters[0].chaId)
+  // Once every session is stored, an empty store drops them all.
+  await openSessions()
+  saved.clear()
+  await openSessions()
   assistantState.status = null
   assistantState.models = []
 })
@@ -141,11 +155,12 @@ async function openDialog(turn: Turn = { role: 'user', shown: 'sample', sent: 's
   ] as ModelPreset[]
   DBState.db.assistantModelPresetId = 'sample'
   assistantState.provider = 'api'
-  assistantState.session.turns = [turn]
+  assistantState.session.turns = [{ characterId: DBState.db.characters[0].chaId, ...turn }]
   overlayState.assistantOpen = true
   const target = createTarget()
   mountTest(AssistantDialog, { target })
   await tick()
+  await expect.poll(() => assistantState.loading).toBe(false)
   return target
 }
 
@@ -524,4 +539,46 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
       .poll(() => [card.globalLore.length, card.additionalAssets.length, card.desc])
       .toEqual([length, 1 - length, length ? 'after' : 'before'])
   }
+})
+
+it('keeps the conversation on another card and asks before applying a proposal to its own', async () => {
+  const card = DBState.db.characters[0]
+  card.name = 'Sample card'
+  DBState.db.characters.push(createBlankChar())
+  const apply = vi.fn(() => () => true)
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, apply }
+  const target = await openDialog({
+    role: 'assistant',
+    sent: '',
+    shown: 'reply',
+    proposals: [
+      { ...change, target: 'profile.desc' },
+      { ...change, target: 'toggles.0.live' },
+    ],
+  })
+  const input = target.querySelector('textarea')!
+  input.value = 'draft'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  selectCharacter(1)
+  await tick()
+  expect(target.textContent).toContain('reply')
+  expect(input.value).toBe('draft')
+  const [box, toggle] = target.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
+  const asked = alertState.confirmations.length
+  for (const confirmed of [false, true]) {
+    box.click()
+    await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
+    expect(apply).not.toHaveBeenCalled()
+    alertState.confirmations.at(-1).complete(confirmed)
+    await tick()
+  }
+  await expect.poll(() => box.getAttribute('aria-checked')).toBe('true')
+  expect(apply).toHaveBeenCalledTimes(1)
+  expect(getCurrentCharacter()).not.toBe(card)
+  // Live toggles belong to the open card, so this one opens its card first.
+  toggle.click()
+  await tick()
+  alertState.confirmations.at(-1).complete(true)
+  await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+  expect(getCurrentCharacter()).toBe(card)
 })

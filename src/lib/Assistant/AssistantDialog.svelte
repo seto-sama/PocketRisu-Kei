@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import {
     BotIcon,
     FileTextIcon,
@@ -31,6 +31,9 @@
   import ModelPresetList from '../UI/ModelPresetList.svelte'
   import { createIncrementalList } from '../UI/incrementalList.svelte'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
+  import { changeChar } from 'src/ts/characters'
+  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { ensureChatHydrated } from 'src/ts/storage/chatStorage'
   import { DBState, overlayState, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
   import { completionContent } from 'src/ts/gui/completionContent'
@@ -60,14 +63,15 @@
   import AssistantWindow from './AssistantWindow.svelte'
   import {
     assistantState,
-    applyAll,
     branchSession,
     canApply,
-    revertAll,
+    canRevert,
+    updateProposals,
     completeLogin,
     deleteSession,
+    needsOpenCard,
     noteFocusedSetting,
-    openCharacter,
+    openSessions,
     readAttachment,
     MAX_ATTACHMENTS,
     MAX_QUESTION_CHARS,
@@ -86,6 +90,7 @@
     stopTurn,
   } from 'src/ts/assistant/assistantClient.svelte'
   import type { SessionInfo } from 'src/ts/assistant/sessions'
+  import type { Proposal } from 'src/ts/assistant/types'
 
   let loginUrl = $state('')
   let callbackUrl = $state('')
@@ -127,16 +132,34 @@
     void [uiState.settingsOpen, ...Object.values(settingsMenu)]
     noteFocusedSetting(null)
   })
-  // Switching rooms keeps the conversation; only another character loads a different one.
-  const characterId = $derived(getCurrentCharacter()?.chaId ?? null)
-  $effect(() => {
-    void openCharacter(characterId)
-    return () => {
-      drafts = { codex: emptyDraft(), api: emptyDraft() }
+  const characterId = $derived(getCurrentCharacter()?.chaId)
+  const characterName = (id: string) => DBState.db.characters.find(card => card.chaId === id)?.name
+
+  // Waits for the room, since loading it puts its saved toggles over the live ones.
+  async function openCard(id: string) {
+    if (!changeChar(id)) return false
+    const card = getCurrentCharacter()
+    const chat = await ensureChatHydrated(card, getChatPage(card)).catch((): null => null)
+    await tick()
+    return !!chat
+  }
+
+  // A proposal goes to the card it was made for, so ask first when that is not the open one.
+  async function allowOn(turn: Turn, changes: Proposal[], undo = false) {
+    const card = DBState.db.characters.find(card => card.chaId === turn.characterId)
+    if (!card || card.chaId === characterId) return true
+    if (changes.some(needsOpenCard)) {
+      return (await alertConfirm(language.assistant.confirmOpenCharacter(card.name, undo))) && openCard(card.chaId)
     }
-  })
+    return undo || alertConfirm(language.assistant.confirmOtherCharacter(card.name))
+  }
+
+  async function review(turn: Turn, changes: Proposal[], action: 'apply' | 'revert') {
+    if (await allowOn(turn, changes, action === 'revert')) await updateProposals(changes, action, turn.characterId)
+  }
+
   const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[], mentions: [] as Mention[] })
-  let drafts = $state({ codex: emptyDraft(), api: emptyDraft() })
+  const drafts = $state({ codex: emptyDraft(), api: emptyDraft() })
   const draft = $derived(drafts[assistantState.provider])
   const attachments = $derived(draft.attachments)
   let translationInput = $state<string>()
@@ -184,7 +207,9 @@
   const canSend = $derived(ready && !busy && !!draft.question.trim())
 
   $effect(() => {
-    if (overlayState.assistantOpen) void refreshStatus()
+    if (!overlayState.assistantOpen) return
+    void refreshStatus()
+    untrack(() => void openSessions())
   })
 
   // The loopback listener may finish sign-in on its own when the browser runs on the server.
@@ -529,7 +554,7 @@
         >
           <span class="line-clamp-2 break-keep break-words text-maintext">{past.title}</span>
           <span class="text-xs text-subtext">
-            {formatTimestamp(past.savedAt)}
+            {[characterName(past.characterId), formatTimestamp(past.savedAt)].filter(Boolean).join(' · ')}
           </span>
         </button>
         <IconButton
@@ -596,8 +621,8 @@
             </div>
           {:else}
             {@const latest = index === assistantState.turns.length - 1}
-            {@const applicable = turn.proposals?.filter(canApply).length ?? 0}
-            {@const reversible = turn.proposals?.filter(change => change.revert).length ?? 0}
+            {@const applicable = turn.proposals?.filter(canApply) ?? []}
+            {@const reversible = turn.proposals?.filter(canRevert) ?? []}
             <div class="min-w-0">
               {#if turn.reads?.length}
                 <details class="mb-1 text-xs text-subtext">
@@ -637,29 +662,29 @@
                 {/if}
               {/each}
               {#each turn.proposals ?? [] as change, changeIndex (changeIndex)}
-                <AssistantProposal {change} />
+                <AssistantProposal {change} toggle={checked => review(turn, [change], checked ? 'apply' : 'revert')} />
               {/each}
               {#each turn.images ?? [] as image, imageIndex (imageIndex)}
-                <AssistantImage {image} />
+                <AssistantImage {image} characterId={turn.characterId} allow={() => allowOn(turn, [])} />
               {/each}
-              {#if applicable > 1 || reversible > 1}
+              {#if applicable.length > 1 || reversible.length > 1}
                 <div class="mt-2 flex justify-end gap-2">
-                  {#if reversible > 1}
+                  {#if reversible.length > 1}
                     <Button
                       size="xs"
                       variant="outline"
                       disabled={assistantState.streaming}
-                      onclick={() => revertAll(turn)}
+                      onclick={() => review(turn, reversible, 'revert')}
                     >
                       {language.assistant.revertAll}
                     </Button>
                   {/if}
-                  {#if applicable > 1}
+                  {#if applicable.length > 1}
                     <Button
                       size="xs"
                       variant="primary"
                       disabled={assistantState.streaming}
-                      onclick={() => applyAll(turn)}
+                      onclick={() => review(turn, applicable, 'apply')}
                     >
                       {language.assistant.applyAll}
                     </Button>
