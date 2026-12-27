@@ -133,6 +133,16 @@ async function runPluginGuest(script = '') {
 }
 
 describe('SandboxHost guest bridge', () => {
+  it('runs plugin code that contains script tags and HTML comments', async () => {
+    const report = vi.fn(async (..._values: unknown[]) => {})
+    const host = new SandboxHost({ report, _getPropertiesForInitialization: () => ({ list: [] }) })
+    runGuestBridge(host, `await risuai.report('<!-- <script>a</script>', '</SCRIPT>', /<!--/u.test('<!--'))`)
+    await expect.poll(() => report.mock.calls).toEqual([['<!-- <script>a</script>', '</SCRIPT>', true]])
+    // An unclosed comment before a script tag would swallow the real closing tag.
+    expect(document.querySelector('iframe')!.srcdoc).not.toContain('<!--')
+    host.terminate()
+  })
+
   it('bridges paste and history choices into plugin fields and follows the clipboard setting', async () => {
     const entry = { id: 'synthetic', text: 'Kei text', createdAt: 1, pinned: false }
     DBState.db.keiClipboard = true
