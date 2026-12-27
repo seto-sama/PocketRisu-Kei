@@ -23,6 +23,7 @@ describe('asset references', () => {
         },
       ],
       personas: [{ image: 'assets/legacy-persona.png' }],
+      themePresets: [{ customBackground: 'assets/theme-background.png' }, {}],
       imageReferencePresets: [{ preciseReferences: [{ image: 'assets/nai.png' }, {}] }],
       pluginCustomStorage: { nested: { path: 'assets/plugin-db.webp' } },
     })
@@ -33,6 +34,7 @@ describe('asset references', () => {
         'reference.wav',
         'trashed-folder.png',
         'legacy-persona.png',
+        'theme-background.png',
         'plugin-db.webp',
       ]),
     )
@@ -41,6 +43,7 @@ describe('asset references', () => {
   it('matches the file-export adapter when scanning native stored entities', () => {
     const database = {
       customBackground: 'assets/background.png',
+      themePresets: [{ id: 'theme', customBackground: 'assets/theme-background.png' }],
       commandPalette: { background: 'assets/palette.png' },
       customSounds: [{ path: 'assets/sound.wav' }],
       imageReferencePresets: [{ id: 'reference', preciseReferences: [{ image: 'assets/reference.png' }] }],
