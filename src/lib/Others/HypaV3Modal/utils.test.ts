@@ -32,7 +32,7 @@ vi.mock('src/ts/process/scripts', () => ({
   parseChatDisplayMessage: mocks.parseChatDisplayMessage,
 }))
 
-vi.mock('src/ts/process/memory/hypav3', () => ({
+vi.mock('src/ts/process/memory/hypav3Summarize', () => ({
   getCurrentHypaV3Preset: () => ({
     settings: { processRegexScript: false },
   }),

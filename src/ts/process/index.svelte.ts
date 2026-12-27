@@ -72,7 +72,8 @@ import { observeRevenantServerImageActions } from './revenant/workflow/imageWork
 import { observeRevenantWorkflowRequests } from './revenant/workflow/requestStatus'
 import { createChatGenerationSession, restoreFailedReroll, type PreparedChatReroll } from './revenant/chatGeneration'
 import { finishRevenantJobRequestStatus, registerRevenantRequestStatus } from './revenant/jobStatus'
-import { hypaMemoryV3, type SerializableHypaV3Data } from './memory/hypav3'
+import { hypaMemoryV3 } from './memory/hypav3'
+import type { SerializableHypaV3Data } from './memory/hypav3Data'
 import { getModuleRegexScripts, getModules, getModuleTriggers } from './modules'
 import { LUA_AX_LLM_MODES } from './luaLlmCore'
 import type { ModelModeExtended, RevenantProviderSnapshot } from './revenant/types'
@@ -655,7 +656,6 @@ export async function sendChat(
     if (isDebugEnabled()) console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
     const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, currentChar, tokenizer, {
       preview,
-      planServerExecution: !!compiledMainPreset,
       signal: abortSignal,
       deferredMemoryPrompt: deferredHypaMemoryPrompt,
     })
@@ -671,15 +671,12 @@ export async function sendChat(
     summaryPending = !!sp.summaryPending
     plannedHypaExecution = sp.serverExecution
     chats = sp.chats
-    if (sp.deferredRemoteSelection && deferredHypaMemoryPrompt) {
-      revenantMainDependency = {
-        kind: 'hypav3-selection',
-        placeholder: deferredHypaMemoryPrompt,
-      }
+    if (sp.serverExecution) {
+      revenantMainDependency = { kind: 'hypav3-selection', placeholder: deferredHypaMemoryPrompt }
     }
     if (isDebugEnabled()) console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
     stageTimings.stage2Duration = Date.now() - stageTimings.stage2Start
-    if (!sp.deferredRemoteSelection) chatProcessState.stage = 1
+    if (!sp.serverExecution) chatProcessState.stage = 1
   } else {
     stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
     const trimmed = trimOldestHistory(chats, chatTokens, currentTokens, maxContextTokens)

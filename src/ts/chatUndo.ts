@@ -4,6 +4,7 @@ import { recordPatchUndo, recordUndo } from './undo'
 import { changeChatTo, createPersistedChat, requestImmediateSave } from './globalApi.svelte'
 import { DBState, invalidateChatMessageRender, selIdState, selectCharacter } from './stores.svelte'
 import type { Chat, Message, character } from './storage/database.svelte'
+import { dropSummaries, preservesLaterSummaries } from './process/memory/hypav3Data'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { ensureChatHydrated, saveChatToServer } from './storage/chatStorage'
 import {
@@ -50,6 +51,8 @@ export function deleteMessages(character: character, chat: Chat, index: number, 
   const after = chat.message[index + messages.length]?.chatId
   markChatWorkingCopyDirty(target.characterId, target.chatId)
   chat.message.splice(index, messages.length)
+  const rewinds = index === chat.message.length
+  const restoreSummaries = rewinds && !preservesLaterSummaries(chat) ? dropSummaries(chat, messages) : undefined
   function restore(chat: Chat) {
     const existing = new Set(chat.message.map(message => message.chatId))
     const removed = messages.filter(message => !existing.has(message.chatId))
@@ -60,6 +63,7 @@ export function deleteMessages(character: character, chat: Chat, index: number, 
       nextIndex >= 0 ? nextIndex : previousIndex >= 0 ? previousIndex + 1 : Math.min(index, chat.message.length)
     markChatWorkingCopyDirty(target.characterId, target.chatId)
     chat.message.splice(position, 0, ...cloneChatValue(removed))
+    restoreSummaries?.(chat)
     return true
   }
   const forget = recordUndo(

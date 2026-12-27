@@ -57,6 +57,7 @@ import {
   pruneChatServerStates,
 } from './storage/chatWorkingCopy'
 import { reissueChatIds } from './chatClone'
+import { preservesLaterSummaries } from './process/memory/hypav3Data'
 import { finalizeImportedBookmarks, prepareBookmarkCompatibleChats } from './bookmarks/bookmarkService.svelte'
 import { reconcilePendingChanges } from './storage/patchRebase'
 import { chooseEntitySaveConflict } from './storage/saveConflict.svelte'
@@ -998,8 +999,8 @@ export async function createPersistedChatCopy(
 ): Promise<Chat> {
   const compatible = await prepareBookmarkCompatibleChats(character.chaId, [source])
   const copy = compatible.chats[0]
-  const sourceMessageIds =
-    prepare && copy.hypaV3Data?.summaries ? copy.message.map(message => message.chatId) : undefined
+  const dropsCutSummaries = prepare && !(type === 'Branch' && preservesLaterSummaries(source))
+  const sourceMessageIds = dropsCutSummaries ? copy.message.map(message => message.chatId) : undefined
   copy.name = createChatCopyName(copy.name, type, character.chats)
   prepare?.(copy)
   reissueChatIds(copy, sourceMessageIds)

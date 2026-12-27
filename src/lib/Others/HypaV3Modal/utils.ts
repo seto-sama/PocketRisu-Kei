@@ -10,11 +10,8 @@ import { maskUntranslatable } from 'src/ts/translator/translationMask'
 import { getUserName } from 'src/ts/util'
 import { language } from 'src/lang'
 import type { Category, SummaryResultState } from './types'
-import {
-  getCurrentHypaV3Preset,
-  type SerializableHypaV3Data,
-  type SerializableSummary,
-} from 'src/ts/process/memory/hypav3'
+import { getCurrentHypaV3Preset } from 'src/ts/process/memory/hypav3Summarize'
+import { unsummarizedStart, type SerializableSummary } from 'src/ts/process/memory/hypav3Data'
 
 export async function alertConfirmTwice(firstMessage: string, secondMessage: string): Promise<boolean> {
   return (await alertConfirm(firstMessage)) && (await alertConfirm(secondMessage))
@@ -91,21 +88,18 @@ export async function processHypaV3Message(
   return { ...msg, data }
 }
 
-export async function getNextSummarizationTarget(hypaV3Data: SerializableHypaV3Data): Promise<Message | null> {
+export async function getNextSummarizationTarget(): Promise<Message | null> {
   const char = DBState.db.characters[selIdState.selId]
   const chat = char.chats[getChatPage(char)]
   const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript
-  const lastChatMemo = hypaV3Data.summaries.at(-1)?.chatMemos.at(-1)
-  const lastIndex = lastChatMemo == null ? -1 : chat.message.findIndex(message => message.chatId === lastChatMemo)
-  if (lastIndex !== -1) {
-    const next = chat.message[lastIndex + 1]
-    return next ? await processHypaV3Message(next, lastIndex + 1, shouldProcess) : null
-  }
-  const firstMessage = getFirstMessage()
+  const start = unsummarizedStart(chat)
+  const firstMessage = start < 0 && getFirstMessage()
   if (firstMessage) {
     return await processHypaV3Message({ role: 'char', chatId: 'first', data: firstMessage }, -1, shouldProcess)
   }
-  return chat.message[0] ? await processHypaV3Message(chat.message[0], 0, shouldProcess) : null
+  const index = Math.max(start, 0)
+  const next = chat.message[index]
+  return next ? await processHypaV3Message(next, index, shouldProcess) : null
 }
 
 export function getCategoryName(categoryId: string | undefined, categories: Category[]): string {
@@ -116,10 +110,6 @@ export function getCategoryName(categoryId: string | undefined, categories: Cate
 export function getCategoriesWithUnclassified(categories: Category[] | undefined): Category[] {
   const unclassified = { id: '', name: language.hypaV3Modal.unclassified }
   return [unclassified, ...(categories ?? []).filter(category => category.id !== '')]
-}
-
-export function createCategoryId(): string {
-  return `cat_${Date.now()}`
 }
 
 export function shouldShowSummary(

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { overlayState } from 'src/ts/stores.svelte'
   import OverlayPortal from '../UI/components/overlay/OverlayPortal.svelte'
+  let { message, queued }: { message: string; queued: number } = $props()
   let isExpanded = $state(false)
   const toggleExpand = () => {
     isExpanded = !isExpanded
@@ -15,12 +15,12 @@
         type="button"
         onclick={toggleExpand}
       >
-        <span class="mb-6 text-left text-subtext text-sm">{overlayState.hypaV3Progress.msg || ''}</span>
+        <span class="mb-6 text-left text-subtext text-sm">{message}</span>
         <div class="w-full min-w-64 md:min-w-138 h-2 bg-darkbg border border-darkborderc rounded-md">
           <div class="h-full bg-linear-to-r risu-saving-gradient saving-animation transition-[width]"></div>
         </div>
         <span class="w-full mt-6 text-center text-subtext text-sm">
-          {overlayState.hypaV3Progress.subMsg || ''}
+          {queued} queued
         </span>
       </button>
     </div>
@@ -36,7 +36,7 @@
       <div class="w-8 h-8 relative">
         <div class="absolute inset-0 border-t-2 border-danger rounded-full animate-spin"></div>
         <div class="absolute inset-1 flex items-center justify-center text-xs text-maintext">
-          {overlayState.hypaV3Progress.miniMsg || ''}
+          {queued}
         </div>
       </div>
     </button>

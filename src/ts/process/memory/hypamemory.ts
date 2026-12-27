@@ -16,7 +16,6 @@ import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
 import { chunkEmbeddingInputs, openAIEmbeddingModels } from './embeddingModels'
 
 export const hypaVectorCache = new Map<string, memoryVector>()
-export { hypaVectorCachePrefix }
 const MAX_CACHED_VECTORS = 512
 
 export async function prepareUnusedHypaCleanup(summaries: string[]) {

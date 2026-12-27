@@ -676,7 +676,6 @@ export const languageVietnamese = {
     connectedMessageLoadingError: 'Lỗi khi tải tin nhắn liên kết: {0}',
     connectedMessageTranslationLabel: 'Bản dịch',
     nextSummarizationFirstMessageLabel: 'Tin nhắn Đầu tiên',
-    nextSummarizationNoMessageIdLabel: 'Không có ID Tin nhắn',
     nextSummarizationLabel: 'HypaV3 sẽ tóm tắt [{0}]',
     nextSummarizationNoMessagesFoundLabel: 'CẢNH BÁO: Không tìm thấy tin nhắn',
     nextSummarizationLoadingError: 'Lỗi khi tải mục tiêu tóm tắt tiếp theo: {0}',

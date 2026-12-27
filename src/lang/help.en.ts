@@ -235,6 +235,8 @@ export const helpEn = {
   hypaV3RandomMemoryRatio: 'Randomly filled from summaries not already selected by other categories.',
   hypaV3PreserveOrphanedMemory:
     'If enabled, summaries that reference deleted chat messages will be preserved. If disabled, summaries whose source messages no longer exist are automatically removed.',
+  hypaV3PreserveOnlyEarlierMemory:
+    'Removes only summaries of what came after the last remaining message and preserves the rest.',
   hypaV3ProcessRegexScript:
     'If enabled, regex scripts will be applied to the input chat messages when regenerating summaries in the HypaV3 modal.',
   hypaV3DoNotSummarizeUserMessage: 'If enabled, user messages are excluded from the max messages per summary count.',

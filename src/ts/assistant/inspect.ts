@@ -8,7 +8,7 @@ import {
   searchTool,
   auditTool,
 } from '../../../shared/assistantTool.mjs'
-import { manualSummaryStart } from '../process/memory/manualSummary'
+import { unsummarizedStart } from '../process/memory/hypav3Data'
 import { auditCard } from './audit'
 import { contents } from './creation'
 import { proposeEdit, proposePatch } from './fieldProposals'
@@ -148,7 +148,7 @@ export function createInspector(
     const shownInfo = session ? maskInfo(session, info, question.toLowerCase()) : info
     const text = JSON.stringify({ info: shownInfo, values })
     if (section === 'history' || section === 'message_index') {
-      const summaryFrom = ctx.db.hypaV3 ? Math.max(0, manualSummaryStart(ctx.chat)) : null
+      const summaryFrom = ctx.db.hypaV3 ? Math.max(0, unsummarizedStart(ctx.chat)) : null
       return { section, offset, total: ctx.chat.message.length, summaryFrom, data: text, nextOffset: nextMessage }
     }
     return {

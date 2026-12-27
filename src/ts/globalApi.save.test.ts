@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => {
     modules: [],
     plugins: [],
     pluginCustomStorage: {},
+    hypaV3Presets: [{ settings: {} }],
+    hypaV3PresetId: 0,
   }
   const dbState = { db: structuredClone(database) as Database & Record<string, unknown> }
   const patchEntities = vi.fn(async (_patch: EntityPatch) => ({ success: true, etag: 'etag-1', revision: 1 }))
@@ -202,6 +204,25 @@ describe('saveDb immediate saves', () => {
     }
     expect(source.message.map(message => message.chatId)).toEqual(['one', 'two'])
     expect(source).not.toHaveProperty('bookmarks')
+  })
+
+  it('branches with later summaries only while every orphan is preserved', async () => {
+    const character = mocks.dbState.db.characters[0]
+    const source = character.chats[0]
+    source.message = ['one', 'two'].map(chatId => ({ chatId, role: 'user', data: chatId }))
+    const summary = (text: string, memo: string) => ({ text, chatMemos: [memo], isImportant: false })
+    source.hypaV3Data = { summaries: [summary('orphan', 'gone'), summary('earlier', 'one'), summary('later', 'two')] }
+    mocks.fetchBookmarkCompatibility.mockResolvedValue({ entries: [] })
+    const branch = async (preserveOrphanedMemory: boolean, preserveOnlyEarlierMemory: boolean) => {
+      Object.assign(mocks.dbState.db.hypaV3Presets[0].settings, { preserveOrphanedMemory, preserveOnlyEarlierMemory })
+      const copy = await createPersistedChatCopy(character, source, 'Branch', chat => {
+        chat.message = chat.message.slice(0, 1)
+      })
+      return copy.hypaV3Data.summaries.map(summary => summary.text)
+    }
+    expect(await branch(true, false)).toEqual(['orphan', 'earlier', 'later'])
+    expect(await branch(true, true)).toEqual(['orphan', 'earlier'])
+    expect(await branch(false, false)).toEqual(['orphan', 'earlier'])
   })
 
   it('persists a chat edit submitted by an immediate save while another is in flight', async () => {

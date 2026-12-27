@@ -1,11 +1,12 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-  import { onDestroy, untrack } from 'svelte'
-  import { type SerializableSummary, summarize } from 'src/ts/process/memory/hypav3'
+  import { getCurrentChat } from 'src/ts/storage/database.svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import type { SerializableSummary } from 'src/ts/process/memory/hypav3Data'
+  import { summarize } from 'src/ts/process/memory/hypav3Summarize'
   import { alertNormalWait, notifyWarning } from 'src/ts/alert.svelte'
-  import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte'
+  import { overlayState } from 'src/ts/stores.svelte'
   import { language } from 'src/lang'
   import { alertConfirmTwice, shouldShowSummary, isGuidLike, getCategoriesWithUnclassified } from './HypaV3Modal/utils'
   import ModalHeader from './HypaV3Modal/modal-header.svelte'
@@ -22,16 +23,12 @@
     SearchState,
     SearchResult,
     SummaryResultState,
-    CategoryManagerState,
-    ResummarySelectionState,
     FilterState,
   } from './HypaV3Modal/types'
   import type { OpenAIChat } from 'src/ts/process/index.svelte'
   import Input from '../UI/components/Input.svelte'
   import Button from '../UI/components/Button.svelte'
-  const hypaV3Data = $derived(
-    DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].hypaV3Data,
-  )
+  const hypaV3Data = $derived(getCurrentChat().hypaV3Data)
   let categories = $derived(getCategoriesWithUnclassified(hypaV3Data.categories))
   const summaryItemStateMap = new WeakMap<SerializableSummary, SummaryItemState>()
   let expandedMessageState = $state<ExpandedMessageState>(null)
@@ -42,14 +39,8 @@
   let manualPanel = $state<ReturnType<typeof ManualSummaryPanel>>()
   let resummaryMode = $state(false)
   let resummarySearch = $state('')
-  let categoryManagerState = $state<CategoryManagerState>({
-    isOpen: false,
-    editingCategory: null,
-  })
-  const resummarySelectionState = $state<ResummarySelectionState>({
-    isEnabled: false,
-    selectedSummaries: new SvelteSet(),
-  })
+  let categoryManagerOpen = $state(false)
+  const selectedSummaries = new SvelteSet<number>()
   const filterState = $state<FilterState>({
     showImportantOnly: false,
     selectedCategoryFilter: 'all',
@@ -77,11 +68,7 @@
     void filterState.showImportantOnly
     void filterState.selectedCategoryFilter
     untrack(() => {
-      DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].hypaV3Data ??=
-        {
-          summaries: [],
-          categories: [{ id: '', name: language.hypaV3Modal.unclassified }],
-        }
+      getCurrentChat().hypaV3Data ??= { summaries: [] }
       expandedMessageState = null
       searchState = null
       collapseAllSummaries()
@@ -112,49 +99,35 @@
   })
 
   function handleToggleSummarySelection(summaryIndex: number) {
-    const selection = resummarySelectionState.selectedSummaries
-    if (selection.has(summaryIndex)) {
-      selection.delete(summaryIndex)
-    } else {
-      selection.add(summaryIndex)
-    }
+    if (!selectedSummaries.delete(summaryIndex)) selectedSummaries.add(summaryIndex)
+  }
+
+  function resetResummary() {
+    resummarySearch = ''
+    selectedSummaries.clear()
+    resummaryState = null
   }
 
   function handleToggleManualSummaryMode() {
     manualSummaryMode = !manualSummaryMode
     resummaryMode = false
-    resummarySearch = ''
     searchState = null
-    resummarySelectionState.isEnabled = false
-    resummarySelectionState.selectedSummaries.clear()
-    resummaryState = null
+    resetResummary()
   }
 
   function handleToggleResummaryMode() {
     resummaryMode = !resummaryMode
     manualSummaryMode = false
-    resummarySearch = ''
     searchState = null
-    resummarySelectionState.isEnabled = resummaryMode
-    resummarySelectionState.selectedSummaries.clear()
-    resummaryState = null
+    resetResummary()
   }
 
-  function onSearch(e: KeyboardEvent) {
-    if (e.key === 'Enter') {
-      if (!searchState || !searchState.query.trim()) return
-      performSearch(searchState.query, e.shiftKey)
-    }
-  }
-
-  function performSearch(query: string, backward: boolean = false) {
-    if (!searchState) return
-    if (searchState.results.length === 0) {
-      searchState.results = findAllMatches(query)
-      searchState.currentResultIndex = -1
-    }
-    const result = getNextSearchResult(backward)
-    if (result) navigateToSearchResult(result)
+  function performSearch(backward: boolean) {
+    const { query } = searchState
+    if (!query.trim()) return
+    // Summaries may have been edited or filtered out since the last move.
+    searchState.results = findAllMatches(query)
+    if (searchState.results.length > 0) void navigateToSearchResult(getNextSearchResult(backward))
   }
 
   function findAllMatches(query: string): SearchResult[] {
@@ -175,7 +148,7 @@
       }
       if (isGuidLike(query)) {
         summary.chatMemos.forEach((chatMemo, memoIndex) => {
-          if (chatMemo && chatMemo.toLowerCase().includes(lowerQuery)) {
+          if (chatMemo?.toLowerCase().includes(lowerQuery)) {
             results.push({ type: 'chatmemo', summaryIndex, memoIndex })
           }
         })
@@ -184,25 +157,14 @@
     return results
   }
 
-  function buildResummaryInput(selectedIndices: number[]): {
-    oaiMessages: OpenAIChat[]
-    chatMemos: (string | null)[]
-  } {
-    const oaiMessages = selectedIndices.map(index => ({
-      role: 'user' as const,
-      content: hypaV3Data.summaries[index].text,
-    }))
-    const chatMemos = selectedIndices.flatMap(index => hypaV3Data.summaries[index].chatMemos)
-    return { oaiMessages, chatMemos: [...new Set(chatMemos)] }
-  }
-
   async function runResummary(selectedIndices: number[], failureLabel: string) {
-    const { oaiMessages, chatMemos } = buildResummaryInput(selectedIndices)
+    const summaries = selectedIndices.map(index => hypaV3Data.summaries[index])
+    const oaiMessages = summaries.map(({ text }): OpenAIChat => ({ role: 'user', content: text }))
     resummaryState = {
       isProcessing: true,
       result: null,
       selectedIndices,
-      mergedChatMemos: chatMemos,
+      mergedChatMemos: [...new Set(summaries.flatMap(summary => summary.chatMemos))],
       isTranslating: false,
       translation: null,
     }
@@ -221,42 +183,22 @@
     }
   }
 
-  async function resummarizeSelected() {
-    if (resummarySelectionState.selectedSummaries.size < 2) return
-    const sortedIndices = Array.from(resummarySelectionState.selectedSummaries).sort((a, b) => a - b)
-    await runResummary(sortedIndices, 'Re-summarize Failed')
-  }
-
-  async function applyResummary() {
-    if (!resummaryState || !resummaryState.result) return
-    const sortedIndices = resummaryState.selectedIndices
-    const minIndex = sortedIndices[0]
-    hypaV3Data.summaries[minIndex] = {
-      text: resummaryState.result,
-      chatMemos: resummaryState.mergedChatMemos,
-      isImportant: hypaV3Data.summaries[minIndex].isImportant,
-      categoryId: hypaV3Data.summaries[minIndex].categoryId,
-      tags: hypaV3Data.summaries[minIndex].tags,
-    }
-    for (let i = sortedIndices.length - 1; i > 0; i--) {
-      hypaV3Data.summaries.splice(sortedIndices[i], 1)
-    }
+  function applyResummary() {
+    const { result, selectedIndices, mergedChatMemos } = resummaryState
+    const [first, ...merged] = selectedIndices
+    Object.assign(hypaV3Data.summaries[first], { text: result, chatMemos: mergedChatMemos })
+    for (const index of merged.toReversed()) hypaV3Data.summaries.splice(index, 1)
+    delete hypaV3Data.metrics
     collapseAllSummaries()
-    resummaryState = null
-    resummarySelectionState.selectedSummaries.clear()
-    resummarySelectionState.isEnabled = false
+    resetResummary()
     resummaryMode = false
-  }
-
-  async function rerollResummary() {
-    if (resummaryState) await runResummary(resummaryState.selectedIndices, 'Re-summarize Retry Failed')
   }
 
   async function handleResetData() {
     if (
       await alertConfirmTwice(language.hypaV3Modal.resetConfirmMessage, language.hypaV3Modal.resetConfirmSecondMessage)
     ) {
-      DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].hypaV3Data = {
+      getCurrentChat().hypaV3Data = {
         summaries: [],
       }
     }
@@ -266,8 +208,7 @@
     if (!collapsedSummaries.delete(summaryIndex)) collapsedSummaries.add(summaryIndex)
   }
 
-  function getNextSearchResult(backward: boolean): SearchResult | null {
-    if (!searchState || searchState.results.length === 0) return null
+  function getNextSearchResult(backward: boolean): SearchResult {
     let nextIndex: number
     if (searchState.requestedSearchFromIndex !== -1) {
       const fromSummaryIndex = searchState.requestedSearchFromIndex
@@ -277,60 +218,38 @@
       if (nextIndex === -1) nextIndex = backward ? searchState.results.length - 1 : 0
       searchState.requestedSearchFromIndex = -1
     } else {
-      const delta = backward ? -1 : 1
-      nextIndex = (searchState.currentResultIndex + delta + searchState.results.length) % searchState.results.length
+      const { currentResultIndex, results } = searchState
+      nextIndex = backward
+        ? (Math.max(currentResultIndex, 0) + results.length - 1) % results.length
+        : (currentResultIndex + 1) % results.length
     }
     searchState.currentResultIndex = nextIndex
     return searchState.results[nextIndex]
   }
 
-  function navigateToSearchResult(result: SearchResult) {
-    if (!searchState) return
-    searchState.isNavigating = true
+  async function navigateToSearchResult(result: SearchResult) {
+    const itemState = summaryItemStateMap.get(hypaV3Data.summaries[result.summaryIndex])
     if (result.type === 'summary') {
-      const summary = hypaV3Data.summaries[result.summaryIndex]
-      const summaryItemState = summaryItemStateMap.get(summary)
-      const textarea = summaryItemState?.originalRef
-      if (!textarea) {
-        searchState.isNavigating = false
-        return
-      }
-      textarea.scrollIntoView({
-        behavior: 'instant',
-        block: 'center',
-      })
-      if (result.start === result.end) {
-        searchState.isNavigating = false
-        return
-      }
+      searchState.isNavigating = true
+      const textarea = itemState.originalRef
+      textarea.scrollIntoView({ behavior: 'instant', block: 'center' })
       textarea.setSelectionRange(result.start, result.end)
       scrollToSelection(textarea)
+      searchState.isNavigating = false
     } else {
-      const summary = hypaV3Data.summaries[result.summaryIndex]
-      const summaryItemState = summaryItemStateMap.get(summary)
-      const button = summaryItemState?.chatMemoRefs[result.memoIndex]
-      if (!button) {
-        searchState.isNavigating = false
-        return
-      }
-      button.scrollIntoView({
-        behavior: 'instant',
-        block: 'center',
-      })
+      // Linked message buttons render only while the summary is expanded.
+      collapsedSummaries.delete(result.summaryIndex)
+      await tick()
+      const button = itemState.chatMemoRefs[result.memoIndex]
+      button.scrollIntoView({ behavior: 'instant', block: 'center' })
       button.classList.add('ring-2', 'ring-lightborderc')
-      window.setTimeout(() => {
-        button.classList.remove('ring-2', 'ring-lightborderc')
-      }, 1000)
+      window.setTimeout(() => button.classList.remove('ring-2', 'ring-lightborderc'), 1000)
     }
-    searchState.isNavigating = false
   }
 
   function scrollToSelection(textarea: HTMLTextAreaElement) {
-    const { selectionStart, selectionEnd } = textarea
-    if (selectionStart === null || selectionEnd === null || selectionStart === selectionEnd) return
-
     // Match textarea wrapping and font to measure the text before the selection.
-    const textBeforeSelection = textarea.value.substring(0, selectionStart)
+    const textBeforeSelection = textarea.value.substring(0, textarea.selectionStart)
     const tempDiv = document.createElement('div')
     tempDiv.style.position = 'absolute'
     tempDiv.style.whiteSpace = 'pre-wrap'
@@ -351,10 +270,7 @@
       shouldShowSummary(summary, filterState.showImportantOnly, filterState.selectedCategoryFilter) &&
       (!filterSelected ||
         !hypaV3Data.metrics ||
-        hypaV3Data.metrics.lastImportantSummaries.includes(index) ||
-        hypaV3Data.metrics.lastRecentSummaries.includes(index) ||
-        hypaV3Data.metrics.lastSimilarSummaries.includes(index) ||
-        hypaV3Data.metrics.lastRandomSummaries.includes(index))
+        Object.values(hypaV3Data.metrics).some(indexes => indexes.includes(index)))
     )
   }
 
@@ -369,9 +285,7 @@
   }
 
   function getResummarySelectedLabel(): string {
-    const indices =
-      resummaryState?.selectedIndices ?? Array.from(resummarySelectionState.selectedSummaries).sort((a, b) => a - b)
-    const indexText = indices.map(index => `#${index + 1}`).join(', ')
+    const indexText = resummaryState.selectedIndices.map(index => `#${index + 1}`).join(', ')
     return language.hypaV3Modal.reSummarizeSelectedSummaries.replace('{0}', indexText)
   }
   let modalWindow = $state<HTMLElement>()
@@ -396,8 +310,9 @@
     bind:searchState
     {filterSelected}
     {categories}
-    {resummarySelectionState}
-    {collapsedSummaries}
+    selectable={resummaryMode}
+    selected={selectedSummaries.has(summaryIndex)}
+    collapsed={collapsedSummaries.has(summaryIndex)}
     summarySignal={summaryAbortController.signal}
     onRequestStatusActivate={reopenModalFromRequestStatus}
     onToggleSummarySelection={handleToggleSummarySelection}
@@ -432,7 +347,7 @@
       onResetData={handleResetData}
       onToggleManualSummaryMode={handleToggleManualSummaryMode}
       onToggleResummaryMode={handleToggleResummaryMode}
-      onOpenCategoryManager={() => (categoryManagerState.isOpen = true)}
+      onOpenCategoryManager={() => (categoryManagerOpen = true)}
     />
 
     <ManualSummaryPanel
@@ -451,8 +366,7 @@
         </div>
         <SummaryResult
           summaryResultState={resummaryState}
-          fillHeight
-          onReroll={rerollResummary}
+          onReroll={() => runResummary(resummaryState.selectedIndices, 'Re-summarize Retry Failed')}
           onApply={applyResummary}
           onCancel={() => (resummaryState = null)}
         />
@@ -463,18 +377,19 @@
             <Button
               variant="primary"
               className="w-full sm:w-24"
-              disabled={resummarySelectionState.selectedSummaries.size < 2}
-              onclick={resummarizeSelected}
+              disabled={selectedSummaries.size < 2}
+              onclick={() =>
+                runResummary(
+                  [...selectedSummaries].sort((a, b) => a - b),
+                  'Re-summarize Failed',
+                )}
             >
               {language.hypaV3Modal.reSummarize}
             </Button>
           </div>
 
           <div class="text-xs text-subtext">
-            {language.hypaV3Modal.reSummarizeSelectedCount.replace(
-              '{0}',
-              resummarySelectionState.selectedSummaries.size.toString(),
-            )}
+            {language.hypaV3Modal.reSummarizeSelectedCount.replace('{0}', selectedSummaries.size.toString())}
           </div>
 
           <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto sm:gap-4" tabindex="-1">
@@ -488,7 +403,7 @@
       {/if}
     {:else if !manualSummaryMode}
       {#if searchState && hypaV3Data.summaries.length > 0}
-        <ModalSearch {searchState} {onSearch} />
+        <ModalSearch {searchState} onSearch={performSearch} />
       {/if}
 
       <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto sm:gap-4" tabindex="-1">
@@ -502,14 +417,14 @@
           {/if}
         {/each}
 
-        <NextSummarizationTarget {hypaV3Data} />
+        <NextSummarizationTarget />
       </div>
     {/if}
   </div>
 </Dialog>
 
 <CategoryManagerModal
-  bind:categoryManagerState
+  bind:open={categoryManagerOpen}
   bind:searchState
   {filterState}
   onCategoryFilter={categoryId => (filterState.selectedCategoryFilter = categoryId)}

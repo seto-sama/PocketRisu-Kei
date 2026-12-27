@@ -21,7 +21,6 @@ function recipe() {
     maxContextTokens: 100,
     availableMemoryTokens: 8,
     memoryTokens: 4,
-    shouldReserveMemoryTokens: true,
   }
 }
 

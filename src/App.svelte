@@ -304,8 +304,8 @@
   {/if}
   <AssistantDialog />
   <SavePopupIconComp />
-  {#if overlayState.hypaV3Progress.open}
-    <HypaV3Progress />
+  {#if overlayState.hypaV3Progress}
+    <HypaV3Progress {...overlayState.hypaV3Progress} />
   {/if}
   <LoadingOverlay />
   <UpdatePopup />

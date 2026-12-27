@@ -687,7 +687,6 @@ export const languageGerman = {
     connectedMessageLoadingError: 'Fehler beim Laden der verbundenen Nachricht: {0}',
     connectedMessageTranslationLabel: 'Übersetzung',
     nextSummarizationFirstMessageLabel: 'Erste Nachricht',
-    nextSummarizationNoMessageIdLabel: 'Keine Nachrichten-ID',
     nextSummarizationLabel: 'HypaV3 wird [{0}] zusammenfassen',
     nextSummarizationNoMessagesFoundLabel: 'WARNUNG: Keine Nachrichten gefunden',
     nextSummarizationLoadingError: 'Fehler beim Laden des nächsten Zusammenfassungsziels: {0}',

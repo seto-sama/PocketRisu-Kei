@@ -1,5 +1,3 @@
-import type { SvelteSet } from 'svelte/reactivity'
-
 export interface SummaryItemState {
   originalRef: HTMLTextAreaElement | null
   translationRef: HTMLTextAreaElement | null
@@ -46,22 +44,7 @@ export interface Category {
   id: string
   name: string
 }
-export interface CategoryManagerState {
-  isOpen: boolean
-  editingCategory: Category | null
-}
-export interface ResummarySelectionState {
-  isEnabled: boolean
-  selectedSummaries: SvelteSet<number>
-}
 export interface FilterState {
   showImportantOnly: boolean
   selectedCategoryFilter: string
 }
-
-export const DISPLAY_MODE = {
-  All: 'All',
-  Range: 'Range',
-  Recent: 'Recent',
-} as const
-export type DisplayMode = (typeof DISPLAY_MODE)[keyof typeof DISPLAY_MODE]

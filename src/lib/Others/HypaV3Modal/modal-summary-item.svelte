@@ -1,7 +1,6 @@
 <script lang="ts">
   import { contextAction } from 'src/ts/gui/longtouch'
   import { tick, untrack } from 'svelte'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import {
     LanguagesIcon,
     StarIcon,
@@ -16,18 +15,13 @@
     ChevronDownIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import {
-    type SerializableHypaV3Data,
-    type SerializableSummary,
-    summarize,
-    getCurrentHypaV3Preset,
-  } from 'src/ts/process/memory/hypav3'
+  import type { SerializableHypaV3Data, SerializableSummary } from 'src/ts/process/memory/hypav3Data'
+  import { summarize, getCurrentHypaV3Preset } from 'src/ts/process/memory/hypav3Summarize'
   import { type OpenAIChat } from 'src/ts/process/index.svelte'
-  import { type Message } from 'src/ts/storage/database.svelte'
+  import { getCurrentChat, type Message } from 'src/ts/storage/database.svelte'
   import { translateHTML } from 'src/ts/translator/translator'
-  import { alertConfirm } from 'src/ts/alert.svelte'
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
-  import type { SummaryItemState, ExpandedMessageState, SearchState, Category, ResummarySelectionState } from './types'
+  import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
+  import type { SummaryItemState, ExpandedMessageState, SearchState, Category } from './types'
   import {
     alertConfirmTwice,
     getFirstMessage,
@@ -51,8 +45,9 @@
     searchState: SearchState
     filterSelected: boolean
     categories: Category[]
-    resummarySelectionState: ResummarySelectionState
-    collapsedSummaries: Set<number>
+    selectable: boolean
+    selected: boolean
+    collapsed: boolean
     summarySignal: AbortSignal
     onRequestStatusActivate: () => void
     onToggleSummarySelection: (index: number) => void
@@ -66,8 +61,9 @@
     searchState = $bindable(),
     filterSelected,
     categories,
-    resummarySelectionState,
-    collapsedSummaries,
+    selectable,
+    selected,
+    collapsed,
     summarySignal,
     onRequestStatusActivate,
     onToggleSummarySelection,
@@ -126,17 +122,12 @@
     }
   }
 
-  function toggleImportant(): void {
-    summary.isImportant = !summary.isImportant
-  }
-
   function isOrphan(): boolean {
     return summary.chatMemos.some(chatMemo => !findChatMemoMessage(chatMemo))
   }
 
   async function toggleReroll(): Promise<void> {
     if (isRerolling) return
-    if (isOrphan()) return
     isRerolling = true
     rerolled = language.loading
     try {
@@ -149,14 +140,14 @@
           }
         }),
       )
-      const summarizeResult = await summarize(toSummarize, false, {
+      rerolled = await summarize(toSummarize, false, {
         signal: summarySignal,
         onRequestStatusActivate,
       })
-      rerolled = summarizeResult
-    } catch {
+    } catch (error) {
       if (summarySignal.aborted) return
-      rerolled = 'Reroll failed'
+      cancelRerolled()
+      await alertNormalWait(`Reroll failed: ${error.message || error}`)
     } finally {
       isRerolling = false
     }
@@ -167,8 +158,7 @@
       const firstMessage = getFirstMessage()
       return firstMessage ? { msg: { role: 'char', data: firstMessage }, msgIndex: -1 } : null
     }
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char.chats[getChatPage(char)]
+    const chat = getCurrentChat()
     const msgIndex = chat.message.findIndex(m => m.chatId === chatMemo)
     return msgIndex === -1 ? null : { msg: chat.message[msgIndex], msgIndex }
   }
@@ -184,7 +174,8 @@
 
   async function deleteThis(): Promise<void> {
     if (await alertConfirm(language.hypaV3Modal.deleteThisConfirmMessage)) {
-      hypaV3Data.summaries = hypaV3Data.summaries.filter((_, i) => i !== summaryIndex)
+      hypaV3Data.summaries.splice(summaryIndex, 1)
+      delete hypaV3Data.metrics
     }
   }
 
@@ -196,6 +187,7 @@
       )
     ) {
       hypaV3Data.summaries.splice(summaryIndex + 1)
+      delete hypaV3Data.metrics
     }
   }
 
@@ -221,8 +213,7 @@
   function applyRerolled(): void {
     summary.text = rerolled
     translation = null
-    rerolled = null
-    rerolledTranslation = null
+    cancelRerolled()
   }
 
   async function toggleTranslateExpandedMessage(regenerate: boolean): Promise<void> {
@@ -245,8 +236,7 @@
   }
 
   function isMessageExpanded(chatMemo: string | null): boolean {
-    if (!expandedMessageState) return false
-    return expandedMessageState.summaryIndex === summaryIndex && expandedMessageState.selectedChatMemo === chatMemo
+    return expandedMessageState?.summaryIndex === summaryIndex && expandedMessageState.selectedChatMemo === chatMemo
   }
 
   function toggleExpandMessage(chatMemo: string | null): void {
@@ -260,27 +250,19 @@
           translationRef: null,
         }
   }
-
-  function isCollapsed(): boolean {
-    return collapsedSummaries.has(summaryIndex)
-  }
-
-  function isSelected(): boolean {
-    return resummarySelectionState.selectedSummaries.has(summaryIndex)
-  }
 </script>
 
 <div
-  class="flex flex-col rounded-md border bg-lightbg/50 p-3 text-maintext {isSelected()
+  class="flex flex-col rounded-md border bg-lightbg/50 p-3 text-maintext {selected
     ? 'border-lightborderc'
     : 'border-darkborderc'}"
 >
   <div class="flex items-center justify-between">
     <div class="flex min-w-0 flex-wrap items-center gap-2">
-      {#if resummarySelectionState.isEnabled}
+      {#if selectable}
         <Checkbox
           card
-          check={isSelected()}
+          check={selected}
           hiddenName
           margin={false}
           name={language.hypaV3Modal.summaryNumberLabel.replace('{0}', (summaryIndex + 1).toString())}
@@ -349,19 +331,23 @@
         <LanguagesIcon />
       </IconButton>
 
-      <IconButton active={summary.isImportant} tabindex={-1} onclick={toggleImportant}>
+      <IconButton
+        active={summary.isImportant}
+        tabindex={-1}
+        onclick={() => (summary.isImportant = !summary.isImportant)}
+      >
         <StarIcon />
       </IconButton>
 
-      <IconButton tabindex={-1} disabled={isOrphan()} onclick={async () => await toggleReroll()}>
+      <IconButton tabindex={-1} disabled={isOrphan()} onclick={toggleReroll}>
         <RefreshCwIcon />
       </IconButton>
 
-      <IconButton tone="destructive" tabindex={-1} onclick={async () => await deleteThis()}>
+      <IconButton tone="destructive" tabindex={-1} onclick={deleteThis}>
         <Trash2Icon />
       </IconButton>
 
-      <IconButton tone="destructive" tabindex={-1} onclick={async () => await deleteAfter()}>
+      <IconButton tone="destructive" tabindex={-1} onclick={deleteAfter}>
         <ScissorsLineDashedIcon />
       </IconButton>
     </IconButtonGroup>
@@ -420,7 +406,7 @@
             <XIcon />
           </IconButton>
 
-          <IconButton active activeColor="primary" tabindex={-1} onclick={applyRerolled}>
+          <IconButton active activeColor="primary" tabindex={-1} disabled={isRerolling} onclick={applyRerolled}>
             <CheckIcon />
           </IconButton>
         </IconButtonGroup>
@@ -455,10 +441,10 @@
       <button
         class="flex items-center gap-2 text-sm text-subtext transition-colors risu-interactive-foreground"
         tabindex="-1"
-        aria-expanded={!isCollapsed()}
+        aria-expanded={!collapsed}
         onclick={() => onToggleCollapse(summaryIndex)}
       >
-        {#if isCollapsed()}
+        {#if collapsed}
           <ChevronDownIcon size={18} />
         {:else}
           <ChevronUpIcon size={18} />
@@ -483,7 +469,7 @@
     </div>
   </div>
 
-  {#if !isCollapsed()}
+  {#if !collapsed}
     <div class="mt-3 flex flex-wrap gap-2">
       {#key summary.chatMemos.length}
         {#each summary.chatMemos as chatMemo, memoIndex (chatMemo)}

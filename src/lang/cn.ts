@@ -630,7 +630,6 @@ export const languageChinese = {
     connectedMessageLoadingError: '加载关联消息时出错：{0}',
     connectedMessageTranslationLabel: '翻译',
     nextSummarizationFirstMessageLabel: '第一条消息',
-    nextSummarizationNoMessageIdLabel: '无消息 ID',
     nextSummarizationLabel: 'HypaV3 将总结 [{0}]',
     nextSummarizationNoMessagesFoundLabel: '警告：未找到消息',
     nextSummarizationLoadingError: '加载下一个总结目标时出错：{0}',

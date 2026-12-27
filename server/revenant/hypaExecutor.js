@@ -64,61 +64,54 @@ function createRemoteEmbedder(config, deps = {}) {
     })
   }
 
-  async function standard(contents, inputType) {
-    const batches = await chunkEmbeddingInputs(contents, count)
-    const results = await Promise.all(
-      batches.map(batch =>
-        runRequest(async () => {
-          let url
-          let headers
-          let body
-          if (config.model === 'custom') {
-            const base = String(config.customUrl || '').replace(/\/+$/, '')
-            url = base.endsWith('/embeddings') ? base : `${base}/embeddings`
-            url = sanitizeUrl(url)
-            if (!url) throw new Error('Invalid custom embedding URL')
-            headers = config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}
-            body = { input: batch, ...(config.customModel ? { model: config.customModel } : {}) }
-          } else if (config.model === 'voyage4large') {
-            url = 'https://api.voyageai.com/v1/embeddings'
-            headers = { authorization: `Bearer ${config.apiKey}` }
-            body = { input: batch, model: 'voyage-4-large', input_type: inputType }
-          } else {
-            url = 'https://api.openai.com/v1/embeddings'
-            headers = { authorization: `Bearer ${config.apiKey}` }
-            body = { input: batch, model: openAIEmbeddingModels[config.model] }
-          }
-          const data = await requestJson(fetchImpl, url, headers, body, deps.signal)
-          if (!Array.isArray(data.data)) throw new Error('Embedding response has no data array')
-          return data.data.map(item => item.embedding)
-        }),
-      ),
-    )
-    return results.flat()
+  async function embedBatches(inputs, embed) {
+    const batches = await chunkEmbeddingInputs(inputs, count)
+    return (await Promise.all(batches.map(batch => runRequest(() => embed(batch))))).flat()
   }
 
-  async function contextual(inputs, inputType) {
-    const batches = await chunkEmbeddingInputs(inputs, count)
-    const results = await Promise.all(
-      batches.map(batch =>
-        runRequest(async () => {
-          const data = await requestJson(
-            fetchImpl,
-            'https://api.voyageai.com/v1/contextualizedembeddings',
-            { authorization: `Bearer ${config.apiKey}` },
-            {
-              model: contextModel,
-              inputs: inputType === 'query' ? batch.map(text => [text]) : batch,
-              input_type: inputType,
-            },
-            deps.signal,
-          )
-          if (!Array.isArray(data.data)) throw new Error('Contextual embedding response has no data array')
-          return data.data.map(group => group.data.map(item => item.embedding))
-        }),
-      ),
-    )
-    return results.flat()
+  function standard(contents, inputType) {
+    return embedBatches(contents, async batch => {
+      let url
+      let headers
+      let body
+      if (config.model === 'custom') {
+        const base = String(config.customUrl || '').replace(/\/+$/, '')
+        url = base.endsWith('/embeddings') ? base : `${base}/embeddings`
+        url = sanitizeUrl(url)
+        if (!url) throw new Error('Invalid custom embedding URL')
+        headers = config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}
+        body = { input: batch, ...(config.customModel ? { model: config.customModel } : {}) }
+      } else if (config.model === 'voyage4large') {
+        url = 'https://api.voyageai.com/v1/embeddings'
+        headers = { authorization: `Bearer ${config.apiKey}` }
+        body = { input: batch, model: 'voyage-4-large', input_type: inputType }
+      } else {
+        url = 'https://api.openai.com/v1/embeddings'
+        headers = { authorization: `Bearer ${config.apiKey}` }
+        body = { input: batch, model: openAIEmbeddingModels[config.model] }
+      }
+      const data = await requestJson(fetchImpl, url, headers, body, deps.signal)
+      if (!Array.isArray(data.data)) throw new Error('Embedding response has no data array')
+      return data.data.map(item => item.embedding)
+    })
+  }
+
+  function contextual(inputs, inputType) {
+    return embedBatches(inputs, async batch => {
+      const data = await requestJson(
+        fetchImpl,
+        'https://api.voyageai.com/v1/contextualizedembeddings',
+        { authorization: `Bearer ${config.apiKey}` },
+        {
+          model: contextModel,
+          inputs: inputType === 'query' ? batch.map(text => [text]) : batch,
+          input_type: inputType,
+        },
+        deps.signal,
+      )
+      if (!Array.isArray(data.data)) throw new Error('Contextual embedding response has no data array')
+      return data.data.map(group => group.data.map(item => item.embedding))
+    })
   }
 
   return {
@@ -165,12 +158,7 @@ async function selectHypaMemory(recipe, summaries, deps = {}) {
     currentTokens: selection.currentTokens,
     // The client already counted the message overhead with the placeholder.
     promptTokens: selection.promptTokens - recipe.tokenizer.chatAdditionalTokens,
-    memory: {
-      summaries,
-      ...(recipe.memory.categories ? { categories: recipe.memory.categories } : {}),
-      ...(recipe.memory.modalSettings ? { modalSettings: recipe.memory.modalSettings } : {}),
-      metrics: selection.metrics,
-    },
+    memory: { ...recipe.memory, summaries, metrics: selection.metrics },
     chatSequence: [
       { chat: { role: 'system', content: selection.memoryText, memo: 'supaMemory' } },
       ...recipe.chats.slice(recipe.startIdx).map((chat, offset) => ({

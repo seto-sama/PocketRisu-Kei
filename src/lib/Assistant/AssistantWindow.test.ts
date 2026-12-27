@@ -22,7 +22,7 @@ import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/st
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
-import * as memory from 'src/ts/process/memory/hypav3'
+import * as memory from 'src/ts/process/memory/hypav3Summarize'
 import { installFilePickerContextMenu, serverDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
 import HypaV3Modal from '../Others/HypaV3Modal.svelte'
 import AssistantDialog from './AssistantDialog.svelte'

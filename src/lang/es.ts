@@ -725,7 +725,6 @@ export const languageSpanish = {
     connectedMessageLoadingError: 'Error al cargar mensaje conectado: {0}',
     connectedMessageTranslationLabel: 'Traducción',
     nextSummarizationFirstMessageLabel: 'Primer Mensaje',
-    nextSummarizationNoMessageIdLabel: 'Sin ID de Mensaje',
     nextSummarizationLabel: 'HypaV3 resumirá [{0}]',
     nextSummarizationNoMessagesFoundLabel: 'ADVERTENCIA: No se encontraron mensajes',
     nextSummarizationLoadingError: 'Error al cargar el siguiente objetivo de resumen: {0}',

@@ -1,6 +1,6 @@
 import { ToolError } from './toolError'
 import { messageActionTool } from '../../../shared/assistantTool.mjs'
-import { manualSummaryStart } from '../process/memory/manualSummary'
+import { unsummarizedStart } from '../process/memory/hypav3Data'
 import type { Chat, Database } from '../storage/database.svelte'
 import { itemObject } from './creation'
 import { isBusy, loadedRoom } from './room'
@@ -26,7 +26,7 @@ export function messageAction({ db, chat }: Context, args: unknown) {
   const unavailableReason = (db: Database) => {
     if (action === 'summarize') {
       if (!db.hypaV3 || !db.hypaV3Presets?.[db.hypaV3PresetId]) return 'Enable Hypa V3 and select a preset first'
-      const first = manualSummaryStart(chat)
+      const first = unsummarizedStart(chat)
       if (start < first) return 'Already summarized. Manual selection starts at message ' + first
     }
     if (action === 'translate' && !db.translator) return 'Enable the translator first'

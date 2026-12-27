@@ -84,12 +84,7 @@ export const overlayState = $state({
   },
   // Separate state lets child alertConfirm/alertInput overlays open without overwriting the selector.
   togglePresetsOpen: false,
-  hypaV3Progress: {
-    open: false,
-    miniMsg: '',
-    msg: '',
-    subMsg: '',
-  },
+  hypaV3Progress: null as { message: string; queued: number } | null,
   bootBackupPrompt: null as BootBackupPromptData | null,
   loadingOverlay: { active: false, text: '', onCancel: null } as LoadingOverlayData,
 })

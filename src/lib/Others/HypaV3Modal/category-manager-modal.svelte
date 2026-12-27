@@ -1,11 +1,10 @@
 <script lang="ts">
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+  import { getCurrentChat } from 'src/ts/storage/database.svelte'
   import { PlusIcon, XIcon, Trash2Icon, CheckIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
-  import type { CategoryManagerState, SearchState, FilterState } from './types'
-  import { createCategoryId, getCategoriesWithUnclassified } from './utils'
+  import type { SearchState, FilterState } from './types'
+  import { getCategoriesWithUnclassified } from './utils'
   import Dialog from '../../UI/components/Dialog.svelte'
   import Input from '../../UI/components/Input.svelte'
   import IconButton from '../../UI/components/IconButton.svelte'
@@ -15,57 +14,37 @@
   import { InlineEditableNameController } from 'src/lib/UI/components/InlineEditableNameController.svelte'
 
   interface Props {
-    categoryManagerState: CategoryManagerState
+    open: boolean
     searchState: SearchState
     filterState: FilterState
     onCategoryFilter: (categoryId: string) => void
   }
-  let { categoryManagerState = $bindable(), searchState = $bindable(), filterState, onCategoryFilter }: Props = $props()
-  const hypaV3Data = $derived(
-    DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].hypaV3Data,
-  )
+  let { open = $bindable(), searchState = $bindable(), filterState, onCategoryFilter }: Props = $props()
+  const hypaV3Data = $derived(getCurrentChat().hypaV3Data)
+  let newCategoryName = $state<string | null>(null)
   let categories = $derived(getCategoriesWithUnclassified(hypaV3Data.categories))
 
   function closeCategoryManager() {
-    categoryManagerState.isOpen = false
-    categoryManagerState.editingCategory = null
+    open = false
+    newCategoryName = null
   }
 
-  function startAddCategory() {
-    categoryManagerState.editingCategory = { id: '', name: '' }
-  }
-
-  function saveEditingCategory() {
-    if (!categoryManagerState.editingCategory) return
-    if (categoryManagerState.editingCategory.id === '') {
-      addCategory(categoryManagerState.editingCategory.name)
-    } else {
-      updateCategory(categoryManagerState.editingCategory.id, categoryManagerState.editingCategory.name)
-    }
-    categoryManagerState.editingCategory = null
-  }
-
-  function cancelEditingCategory() {
-    categoryManagerState.editingCategory = null
-  }
-
-  function addCategory(name: string) {
-    const id = createCategoryId()
-    hypaV3Data.categories = [...getCategoriesWithUnclassified(hypaV3Data.categories), { id, name }]
+  function addCategory() {
+    hypaV3Data.categories = [...categories, { id: `cat_${Date.now()}`, name: newCategoryName }]
+    newCategoryName = null
   }
 
   function updateCategory(id: string, name: string) {
     const trimmedName = name.trim()
     if (!trimmedName) return
-    hypaV3Data.categories = (hypaV3Data.categories || []).map(c => (c.id === id ? { ...c, name: trimmedName } : c))
+    hypaV3Data.categories = hypaV3Data.categories.map(c => (c.id === id ? { ...c, name: trimmedName } : c))
   }
 
   function deleteCategory(id: string) {
-    if (id === '') return
     for (const summary of hypaV3Data.summaries) {
       if (summary.categoryId === id) summary.categoryId = undefined
     }
-    hypaV3Data.categories = (hypaV3Data.categories || []).filter(c => c.id !== id)
+    hypaV3Data.categories = hypaV3Data.categories.filter(c => c.id !== id)
     if (filterState.selectedCategoryFilter === id) onCategoryFilter('all')
   }
 
@@ -81,15 +60,15 @@
 </script>
 
 <Dialog
-  bind:open={categoryManagerState.isOpen}
+  bind:open
   size="default"
   onOpenChange={open => {
-    if (!open) closeCategoryManager()
+    if (!open) newCategoryName = null
   }}
 >
   {#snippet title()}{language.hypaV3Modal.categoryManager}{/snippet}
   <div class="flex justify-end">
-    <IconButton title={language.add} onclick={startAddCategory} icon={PlusIcon} />
+    <IconButton title={language.add} onclick={() => (newCategoryName = '')} icon={PlusIcon} />
   </div>
 
   <div class="max-h-80 space-y-1 overflow-y-auto">
@@ -114,17 +93,17 @@
           ? 'bg-selected'
           : 'bg-lightbg/50 risu-interactive-surface'}"
       >
-        {#if categoryManagerState.editingCategory?.id === '' && category.id === ''}
+        {#if newCategoryName !== null && category.id === ''}
           <Input
             className="h-8 min-h-8 flex-1 text-sm"
-            bind:value={categoryManagerState.editingCategory.name}
+            bind:value={newCategoryName}
             placeholder={language.hypaV3Modal.categoryName}
           />
           <IconButtonGroup>
-            <IconButton active activeColor="primary" onclick={saveEditingCategory}>
+            <IconButton active activeColor="primary" onclick={addCategory}>
               <CheckIcon />
             </IconButton>
-            <IconButton onclick={cancelEditingCategory}>
+            <IconButton onclick={() => (newCategoryName = null)}>
               <XIcon />
             </IconButton>
           </IconButtonGroup>
@@ -151,7 +130,7 @@
       </div>
     {/each}
 
-    {#if categories.filter(c => c.id !== '').length === 0 && !categoryManagerState.editingCategory}
+    {#if categories.length === 1 && newCategoryName === null}
       <EmptyState
         title={language.hypaV3Modal.noCategoriesYet}
         description={language.hypaV3Modal.addNewCategoryHint}

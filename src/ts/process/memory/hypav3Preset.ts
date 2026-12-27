@@ -1,6 +1,37 @@
 import { createEntityId } from 'src/ts/id'
 import { pickFields } from '../../util/pickFields'
-import type { HypaV3Preset, HypaV3Settings } from './hypav3'
+import type { PresetTagFields } from '../../preset/tags'
+
+export const HYPA_CONCURRENT_REQUEST_MIN = 1
+export const HYPA_CONCURRENT_REQUEST_MAX = 12
+export const HYPA_CHAT_COUNT_MIN = 1
+export const HYPA_CHAT_COUNT_MAX = 12
+
+export interface HypaV3Preset extends PresetTagFields {
+  id: string
+  name: string
+  settings: HypaV3Settings
+}
+export interface HypaV3Settings {
+  summarizationPrompt: string
+  reSummarizationPrompt: string
+  memoryTokensRatio: number
+  extraSummarizationRatio: number
+  maxChatsPerSummary: number
+  recentMemoryRatio: number
+  similarMemoryRatio: number
+  enableSimilarityCorrection: boolean
+  preserveOrphanedMemory: boolean
+  preserveOnlyEarlierMemory: boolean
+  processRegexScript: boolean
+  doNotSummarizeUserMessage: boolean
+  summaryChunkSeparator: string
+  useExperimentalImpl: boolean
+  summarizationMaxConcurrent: number
+  embeddingMaxConcurrent: number
+  alwaysToggleOn: boolean
+  queryChatCount: number
+}
 
 const defaultSettings: HypaV3Settings = {
   summarizationPrompt: '',
@@ -12,6 +43,7 @@ const defaultSettings: HypaV3Settings = {
   similarMemoryRatio: 0.4,
   enableSimilarityCorrection: false,
   preserveOrphanedMemory: false,
+  preserveOnlyEarlierMemory: false,
   processRegexScript: false,
   doNotSummarizeUserMessage: false,
   summaryChunkSeparator: '\\n\\n',

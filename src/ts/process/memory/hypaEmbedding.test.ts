@@ -3,7 +3,6 @@ import { getPersistedHypaVectors, HypaProcesser, setPersistedHypaVector, hypaVec
 import { readPersistentJsonBatch } from 'src/ts/storage/persistentKv'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
-import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
 import { chunkEmbeddingInputs } from './embeddingModels'
 
 vi.mock('../../tokenizer', () => ({
@@ -37,7 +36,7 @@ describe('Hypa embedding infrastructure', () => {
       voyageApiKey: '',
     }
   })
-  const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }), 'tik')
+  const embedder = () => createClientHypaEmbedder('tik', 1)
 
   it('bounds the shared vector cache without losing persisted embeddings', async () => {
     for (let index = 0; index < 600; index++) {

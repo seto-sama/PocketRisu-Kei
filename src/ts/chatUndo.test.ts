@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat, character } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
-  DBState: { db: { characters: [] as character[] } },
+  DBState: { db: { characters: [] as character[], hypaV3PresetId: 0, hypaV3Presets: [] as unknown[] } },
   selIdState: { selId: 0 },
   save: vi.fn(async (_options?: unknown) => {}),
   hydrate: vi.fn(),
@@ -22,6 +22,7 @@ vi.mock('./globalApi.svelte', () => ({
   createPersistedChat: mocks.create,
   changeChatTo: vi.fn(),
 }))
+vi.mock('./storage/chatPromptState.svelte', () => ({ getChatDatabase: () => mocks.DBState.db }))
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: mocks.hydrate, saveChatToServer: mocks.saveChat }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
@@ -85,6 +86,23 @@ describe('deleted messages and chats', () => {
     expect(await undoLastAction()).toBe(true)
     expect(again()).toBe(false)
     expect(chat.message.slice(1)).toEqual(original)
+  })
+
+  it.each([
+    { preserveOnlyEarlierMemory: false, kept: ['orphan', 'old', 'last'] },
+    { preserveOnlyEarlierMemory: true, kept: ['orphan', 'old'] },
+  ])('keeps $kept after deleting the last messages and restores the rest on undo', async ({ kept, ...option }) => {
+    mocks.DBState.db.hypaV3Presets = [{ settings: { preserveOrphanedMemory: true, ...option } }]
+    const character = mocks.DBState.db.characters[0]
+    const chat = character.chats[0]
+    const summaries = Object.entries({ orphan: ['gone'], old: ['a', 'b'], last: ['c', 'd'] }).map(
+      ([text, chatMemos]) => ({ text, chatMemos, isImportant: false }),
+    )
+    chat.hypaV3Data = { summaries: structuredClone(summaries) }
+    deleteMessages(character, chat, 2, 2)
+    expect(chat.hypaV3Data.summaries.map(summary => summary.text)).toEqual(kept)
+    await undoLastAction()
+    expect(chat.hypaV3Data.summaries).toEqual(summaries)
   })
 
   it('hydrates a deleted room and restores its identity, position and body after navigation', async () => {
