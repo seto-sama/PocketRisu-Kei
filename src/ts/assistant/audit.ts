@@ -62,11 +62,11 @@ export function auditCard(ctx: Context, session: MaskSession | null) {
     }
   }
   const modules = getEnabledModules(ctx.db, ctx.card, ctx.chat)
-  for (const [source, list] of Object.entries(regexGroups(ctx, modules))) {
-    list?.forEach((script, i) => {
+  for (const [source, rows] of Object.entries(regexGroups(ctx, modules))) {
+    for (const { index, script } of rows) {
       const issue = regexIssue(script, session)
-      if (issue) findings.push({ level: 'error', key: 'cbs.' + source + '.' + i + '.in', issue })
-    })
+      if (issue) findings.push({ level: 'error', key: 'cbs.' + source + '.' + index + '.in', issue })
+    }
   }
   for (const [source, list] of Object.entries(loreGroups(ctx, modules))) {
     const folders = new Set(list?.filter(entry => entry.mode === 'folder').map(entry => entry.key))

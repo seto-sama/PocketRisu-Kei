@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { DBState, settingsMenu, uiState } from '../stores.svelte'
 import { describeScreen, listSettings } from './settingsAccess'
 import { createInspector } from './inspect'
@@ -9,6 +9,10 @@ import type { character } from '../storage/database.svelte'
 import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 
 const find = (id: string) => listSettings(DBState.db).find(field => field.id === id)
+
+beforeEach(() => {
+  Object.assign(DBState.db, { hypaV3Presets: [], ttsPresets: [], imageGenerationPresets: [] })
+})
 
 it('reads and writes settings rows the way their controls do', () => {
   const db = DBState.db
@@ -46,14 +50,14 @@ it('applies a preset setting only to the preset it was proposed for', async () =
     proposals,
     () => {},
   )
-  tool('read_structure', { section: 'settings', offset: 0 })
+  tool('list', { section: 'settings', offset: 0 })
   tool('propose_edit', { target: 'settings.hypa.alwaysToggleOn', value: 'true' })
   db.hypaV3PresetId = 1
   expect(await proposals[0].apply()).toBeNull()
   expect(db.hypaV3Presets.map(entry => entry.settings.alwaysToggleOn)).toEqual([false, false])
   // The active prompt preset is edited through its copy on the database, which switching replaces.
   Object.assign(db, { botPresets: [{ id: 'a' }, { id: 'b' }], activePromptPresetId: 'a', mainPrompt: 'same' })
-  tool('read_structure', { section: 'prompt', offset: 0 })
+  tool('list', { section: 'prompt', offset: 0 })
   tool('propose_edit', { target: 'prompt.mainPrompt', value: 'edited' })
   db.activePromptPresetId = 'b'
   expect(await proposals[1].apply()).toBeNull()

@@ -66,7 +66,12 @@ import { buildEchoRequest } from 'src/ts/preset/runtime/echo'
 import { cancelOnOutputRepetition, normalizeOutputRepetitionLimit } from './repetitionDetector'
 import { requestRetryDelayMs } from './retryPolicy'
 import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from './modelPresetBinding'
-import { expandAdapterMessages, getPromptResponseId, toolResponseText } from './modelPresetMessages'
+import {
+  expandAdapterMessages,
+  getPromptResponseId,
+  toolResponseText,
+  type DecodeToolCall,
+} from './modelPresetMessages'
 import { pluginArgumentValues, pluginProviderName } from 'src/ts/preset/pluginModels'
 import { createLLMTransportFetch } from 'src/ts/network/llmTransport'
 import {
@@ -131,6 +136,8 @@ export interface requestDataArgument {
   escape?: boolean
   tools?: MCPTool[]
   localToolHandler?: (name: string, args: unknown) => Promise<string | { text: string; images: AdapterImagePart[] }>
+  // Reads tool call markers in the messages from somewhere other than the chat's own records.
+  decodeToolCall?: DecodeToolCall
   onToolStep?: (text: string) => void
   rememberToolUsage?: boolean
   forceStreaming?: boolean
@@ -882,12 +889,16 @@ async function requestModelPreset(
   }
   let messages = await expandAdapterMessages(
     arg.formated,
-    tools ? decodeToolCall : undefined,
+    arg.decodeToolCall ?? (tools ? decodeToolCall : undefined),
     supportsVision,
     tools && kind === 'openai-compatible' && isDeepSeek(preset) ? 'all' : compiled.behavior.reasoningInput,
     supportsAudioInput,
     supportsVideoInput,
   )
+  // Providers reject tool messages in a request without tools.
+  if (arg.decodeToolCall && !tools) {
+    messages = messages.filter(message => message.role !== 'tool' && !message.toolCalls)
+  }
   messages = restoreThoughtSignatures(messages, contexts)
   if (compiled.behavior.developerRole) {
     for (const message of messages) {
@@ -1192,6 +1203,7 @@ async function runModelPresetToolLoop(
   promptCacheKey?: string,
 ): Promise<{ result: string; toolsExecuted: boolean }> {
   let toolsExecuted = false
+  const toolDefs = tools.map(toAdapterToolDef)
   const result = await runToolLoop(messages, {
     maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
     formatReasoning: formatAdapterReasoning,
@@ -1202,8 +1214,7 @@ async function runModelPresetToolLoop(
         preset,
         {
           messages: convo,
-          // A local handler can enable additional tools between rounds.
-          tools: tools.map(toAdapterToolDef),
+          tools: toolDefs,
           structuredOutput,
           promptCacheKey,
           abortSignal: abortSignal ?? undefined,

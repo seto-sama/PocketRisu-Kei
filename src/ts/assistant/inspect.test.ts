@@ -1,13 +1,18 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import { resolveChatVar } from '../parser/chatVarCore'
 import { emptyModelBinding } from '../preset/types'
 import { MaskSession } from './structureMask'
+import { locateProposals, reviveProposal } from './changes'
 import { assetPath } from './fields'
 import { createInspector } from './inspect'
-import type { MessageTranslations, Proposal, SettingField } from './types'
+import { findLines } from './lineMatches'
+import type { RegexRequest } from './regexWorker'
+import { ToolError } from './toolError'
+import type { Context, MessageTranslations, Proposal, SettingField, ToolArgs } from './types'
 import type { character, Chat, Database } from '../storage/database.svelte'
 
+type SyncTool = (name: string, args: ToolArgs) => string
 const allow = { cbsNames: new Set(['getvar']) }
 
 function setup(session: MaskSession | null = null, history = false, question = '') {
@@ -50,9 +55,11 @@ function setup(session: MaskSession | null = null, history = false, question = '
   const edit = vi.fn()
   const remove = vi.fn()
   const translations = {
+    load: vi.fn<MessageTranslations['load']>(),
     get: vi.fn<MessageTranslations['get']>(),
     set: vi.fn<MessageTranslations['set']>(async () => true),
     link: vi.fn<MessageTranslations['link']>(async () => undefined),
+    unlink: vi.fn<MessageTranslations['unlink']>(),
   }
   const dirty = vi.fn()
   // Stands in for a settings row; the real rows come from the settings screens.
@@ -67,29 +74,47 @@ function setup(session: MaskSession | null = null, history = false, question = '
       set: value => (db.requestRetrys = value as number),
     },
   ]
-  const tool = createInspector(
-    session,
-    () => ({
-      db,
-      card,
-      chat,
-      bookmarks,
-      activatePrompt: id => (db.activePromptPresetId = id),
-      toggleTemplate: () => card.customModuleToggle,
-      history: history ? { edit, remove, translations } : undefined,
-      settings,
-      assetExists: name => name === 'present',
-    }),
-    vi.fn(),
-    proposals,
-    dirty,
-    question,
-  )
-  const read = (section: string, offset = 0) => JSON.parse(JSON.parse(tool('read_structure', { section, offset })).data)
-  const search = (query: string): string[] =>
-    JSON.parse(tool('search_structure', { query })).matches.map(hit => hit.key)
+  const context = (): Context => ({
+    db,
+    card,
+    chat,
+    bookmarks,
+    activatePrompt: id => (db.activePromptPresetId = id),
+    toggleTemplate: () => card.customModuleToggle,
+    history: history ? { edit, remove, translations } : undefined,
+    settings,
+    assetExists: name => name === 'present',
+  })
+  // Only a regex search and a room import answer later.
+  const tool = createInspector(session, context, vi.fn(), proposals, dirty, question) as SyncTool
+  const read = (section: string, offset = 0) => JSON.parse(tool('list', { section, offset }))
+  const search = (query: string): string[] => JSON.parse(tool('search', { query })).matches.map(hit => hit.key)
   const change = (target: string, value: string) => tool('propose_edit', { target, value })
-  return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change, search }
+  const save = (changes = proposals) =>
+    JSON.stringify(changes.map(({ data, ...proposal }) => ({ ...proposal, change: data() })))
+  function load(saved: string) {
+    const loaded: Proposal[] = JSON.parse(saved)
+    for (const proposal of loaded) reviveProposal({ context, dirty }, proposal)
+    locateProposals(loaded)
+    return loaded
+  }
+  return {
+    card,
+    chat,
+    db,
+    bookmarks,
+    proposals,
+    edit,
+    remove,
+    translations,
+    dirty,
+    tool,
+    read,
+    change,
+    search,
+    save,
+    load,
+  }
 }
 
 it('only exposes masked fields and preserves cross-section references in Codex', () => {
@@ -105,8 +130,11 @@ it('only exposes masked fields and preserves cross-section references in Codex',
   for (const section of ['profile', 'cbs', 'lua', 'lorebook', 'prompt']) {
     expect(JSON.stringify(read(section))).not.toContain('hidden')
   }
+  const opened = tool('read', { keys: ['lorebook.local.0', 'profile.desc', 'history.0'], offset: 0 })
+  expect(JSON.parse(opened)).toMatchObject({ values: { 'profile.desc': profile }, missing: ['history.0'] })
+  expect(opened).not.toContain('hidden')
   expect(() => read('history')).toThrow()
-  const matches = JSON.parse(tool('search_structure', { query: '⟦' })).matches
+  const matches = JSON.parse(tool('search', { query: '⟦' })).matches
   expect(matches.some(hit => hit.key.startsWith('history.'))).toBe(false)
   expect(() => change('history.0.data', 'new')).toThrow()
   expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
@@ -179,6 +207,19 @@ it('shows names in their own fields without revealing the same words in masked c
   expect(JSON.stringify(active)).not.toMatch(/Live block|private/)
 })
 
+it('masks the names in the list of cards, marking one the question names', () => {
+  const [card, other] = ['Orchid', 'Iris'].map(name => ({ name }) as character)
+  const db = { characters: [card, other] } as Database
+  const context = () => ({ db, card })
+  const tool = createInspector(new MaskSession(), context, vi.fn(), [], vi.fn(), 'fix iris too') as SyncTool
+  const list = tool('list', { section: 'characters' })
+  expect(list).not.toMatch(/Orchid|Iris/)
+  expect(JSON.parse(list).info).toMatchObject([
+    { prefix: 'characters.0', current: true },
+    { prefix: 'characters.1', mentionedAt: 4 },
+  ])
+})
+
 it('keeps message numbers and bookmark positions available without granting access to chat text', () => {
   for (const session of [null, new MaskSession()]) {
     const { read, change, db, card, chat, tool, bookmarks } = setup(session, !session, 'find hidden title')
@@ -204,7 +245,7 @@ it('keeps message numbers and bookmark positions available without granting acce
       { ...mark, chatId: 'other', name: 'outside' },
     )
     expect(read('rooms').info[0]).toMatchObject({ current: true, messages: 2 })
-    expect(read('message_index')).toEqual({
+    expect(read('message_index')).toMatchObject({
       info: [
         { prefix: 'history.1', index: 1, role: 'user' },
         { prefix: 'history.0', index: 0, role: 'char' },
@@ -216,7 +257,7 @@ it('keeps message numbers and bookmark positions available without granting acce
     expect(result.values['bookmarks.0.name']).toBe(session ? session.value(mark.name) : mark.name)
     expect(() => change('bookmarks.0.tags', 'x')).toThrow(/read-only/)
     expect(() => tool('propose_remove', { target: 'history.0' })).toThrow()
-    const matches = JSON.parse(tool('search_structure', { query: 'hidden tag' })).matches
+    const matches = JSON.parse(tool('search', { query: 'hidden tag' })).matches
     if (session) {
       expect(JSON.stringify(result)).not.toContain('hidden')
       expect(result.info[0].mentionedAt).toBe(5)
@@ -228,6 +269,24 @@ it('keeps message numbers and bookmark positions available without granting acce
       expect(read('history', result.info[0].historyOffset).values['history.0.data']).toBe('hidden history')
     }
   }
+})
+
+it.each<[string, (tools: ReturnType<typeof setup>) => unknown]>([
+  ['message_index', ({ read }) => read('message_index')],
+  ['a key', ({ tool }) => tool('read', { keys: ['history.1.data'], offset: 0 })],
+  ['a search', ({ search }) => search('text')],
+])('bookmarks by a number seen in %s only while it points to the same message', (_, look) => {
+  const tools = setup(null, true)
+  const { tool, chat, proposals } = tools
+  chat.message = ['a', 'b', 'c'].map(chatId => ({ chatId, role: 'char', data: 'text' }))
+  const add = () => tool('propose_add', { kind: 'bookmark', value: JSON.stringify({ index: 1, name: 'mark' }) })
+  expect(add).toThrow(/message_index/)
+  look(tools)
+  chat.message.shift()
+  expect(add).toThrow(/message_index/)
+  look(tools)
+  add()
+  expect(proposals[0].data()).toMatchObject({ messageId: 'c' })
 })
 
 it('reviews room and global bindings by name, validates choices by id and keeps auxiliary slots independent', async () => {
@@ -354,14 +413,14 @@ it('maps summary references to message numbers and keeps summaries out of masked
     chat.hypaV3Data = { summaries: [summary] }
     if (session) {
       expect(() => read('memory')).toThrow()
-      expect(JSON.parse(tool('search_structure', { query: 'recap' })).matches).toEqual([])
+      expect(JSON.parse(tool('search', { query: 'recap' })).matches).toEqual([])
       const transfer = () =>
         tool('propose_add', {
           kind: 'chat',
           value: JSON.stringify({ name: 'Next', copyState: true, summaryIndexes: [0] }),
         })
       expect(transfer).toThrow(/memory_index/)
-      expect(read('memory_index')).toEqual({ info: [{ prefix: 'memory.0', messages: [0] }], values: {} })
+      expect(read('memory_index')).toMatchObject({ info: [{ prefix: 'memory.0', messages: [0] }], values: {} })
       expect(transfer()).not.toContain('private')
       expect(proposals[0].after).not.toContain('private')
       summary.text = 'updated'
@@ -373,6 +432,115 @@ it('maps summary references to message numbers and keeps summaries out of masked
       expect(summary.isImportant).toBe(true)
     }
   }
+})
+
+it('lists a large section briefly and opens chosen items in full', () => {
+  const { read, tool, card, proposals } = setup()
+  const content = 'word '.repeat(200)
+  card.globalLore = Array.from({ length: 60 }, (_, i) => ({ comment: 'entry ' + i, key: '', content })) as never
+  const listed: string[] = []
+  let calls = 0
+  for (let offset: number | null = 0; offset !== null; calls++) {
+    const page = read('lorebook', offset)
+    for (const [key, value] of Object.entries(page.values)) {
+      if (/card\.\d+\.content$/.test(key)) expect(value).toBe(`…(${content.length})`)
+      if (key.endsWith('.content')) listed.push(key)
+    }
+    offset = page.nextOffset
+  }
+  expect(calls).toBeLessThan(4)
+  expect(listed).toHaveLength(61)
+  const open = (keys: string[], offset = 0) => JSON.parse(tool('read', { keys, offset }))
+  const items = open(['lorebook.card.7', 'profile.desc', 'lorebook.card.99', 'unknown.0'])
+  expect(items.values).toMatchObject({ 'lorebook.card.7.content': content, 'profile.desc': card.desc })
+  expect(items.values).not.toHaveProperty(['lorebook.card.8.content'])
+  expect(items.missing).toEqual(['lorebook.card.99', 'unknown.0'])
+  open(['lorebook.card.8', 'lorebook.card.9'])
+  for (const n of [8, 9]) tool('propose_remove', { target: 'lorebook.card.' + n })
+  expect(proposals).toHaveLength(2)
+  card.desc = 'a'.repeat(30000) + 'end'
+  // Repeating the replacement is not enough while its end was never shown.
+  for (let i = 0; i < 2; i++) expect(() => tool('propose_edit', { target: 'profile.desc', value: 'x' })).toThrow()
+  const first = open(['profile.desc'])
+  expect(open(['profile.desc'], first.continueAt['profile.desc']).values['profile.desc']).toBe('end')
+})
+
+it('narrows reads and searches with wildcards in keys', () => {
+  const { tool, card } = setup()
+  card.globalLore = ['Alpha', 'Beta'].map(comment => ({
+    comment,
+    key: comment + ' key',
+    content: 'shared word',
+  })) as never
+  const { info, values } = JSON.parse(tool('read', { keys: ['lorebook.card.*.key'], offset: 0 }))
+  expect(values).toEqual({ 'lorebook.card.0.key': 'Alpha key', 'lorebook.card.1.key': 'Beta key' })
+  expect(info.map(row => row.name)).toEqual(['Alpha', 'Beta'])
+  const found = (query: string, keys: string[]) =>
+    JSON.parse(tool('search', { query, regex: false, keys })).matches.map(hit => hit.key)
+  expect(found('beta', ['lorebook.card.1'])).toEqual(['lorebook.card.1.comment', 'lorebook.card.1.key'])
+  expect(found('shared', ['*.content'])).toEqual(['lorebook.card.0.content', 'lorebook.card.1.content'])
+  expect(found('shared', ['cbs'])).toEqual([])
+  expect(() => found('a', ['*a*b*c*'])).toThrow(/three/)
+})
+
+it('searches with a regex over masked text and stops one that hangs', async () => {
+  let hang = false
+  const terminate = vi.fn()
+  vi.stubGlobal(
+    'Worker',
+    class {
+      onmessage: (event: object) => void
+      terminate = terminate
+      postMessage({ source, lines, limit }: RegexRequest) {
+        const pattern = new RegExp(source, 'i')
+        if (!hang) this.onmessage({ data: findLines(lines, line => line.search(pattern), limit) })
+      }
+    },
+  )
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  const { tool } = setup(new MaskSession(allow))
+  const search = async (query: string) => JSON.parse(await tool('search', { query, regex: true, keys: [] })).matches
+  expect((await search('getvar::⟦v\\d+⟧')).map(hit => hit.key)).toContain('profile.desc')
+  expect(await search('hidden|prose')).toEqual([])
+  await expect(search('(')).rejects.toThrow(ToolError)
+  hang = true
+  const stuck = expect(search('x')).rejects.toThrow(/too long/)
+  await vi.advanceTimersByTimeAsync(3000)
+  await stuck
+  expect(terminate).toHaveBeenCalledTimes(3)
+})
+
+it('shows matches on long lines and names the item they belong to, masked for Codex', () => {
+  for (const session of [null, new MaskSession(allow)]) {
+    const { tool, card } = setup(session)
+    const entry = card.globalLore[0]
+    entry.comment = 'Orchid'
+    entry.content = 'padding '.repeat(100) + '{{getvar::target}} end'
+    const name = session ? session.name('Orchid') : 'Orchid'
+    const { matches } = JSON.parse(tool('search', { query: '{{getvar::' }))
+    const match = matches.find(hit => hit.key === 'lorebook.card.0.content')
+    expect(match).toMatchObject({ name, text: expect.stringContaining('{{getvar::') })
+    const opened = JSON.parse(tool('read', { keys: ['lorebook.card.0.content'], offset: 0 }))
+    expect(opened.info).toEqual([{ prefix: 'lorebook.card.0', name }])
+  }
+})
+
+it('patches unread text, and shows what is there before replacing or removing something else', () => {
+  const { tool, change, read, card, proposals } = setup()
+  tool('propose_patch', { target: 'profile.desc', edits: [{ find: 'prose', replace: 'text' }] })
+  expect(proposals).toHaveLength(1)
+  expect(() => change('lorebook.card.0.content', 'new')).toThrow(/hidden lore/)
+  change('lorebook.card.0.content', 'new')
+  read('lorebook')
+  // Another entry has taken the position the model read.
+  card.globalLore.unshift({ content: 'other lore' } as (typeof card.globalLore)[0])
+  expect(() => change('lorebook.card.0.content', 'new')).toThrow(/other lore/)
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  expect(proposals.map(proposal => proposal.kind)).toEqual(['edit', 'edit', 'remove'])
 })
 
 it('only edits reviewed, unchanged fields', async () => {
@@ -433,6 +601,9 @@ it('checks the whole message for changes before deleting and follows shifted mes
   expect(await proposals[0].apply()).toBeNull()
   expect(remove).not.toHaveBeenCalled()
   first.swipes[1] = 'another'
+  first.disabled = true
+  expect(await proposals[0].apply()).toBeNull()
+  delete first.disabled
   const restore = vi.fn(() => true)
   remove.mockImplementationOnce(() => {
     chat.message.shift()
@@ -462,7 +633,7 @@ it('reads and searches generated image references without making them editable',
   ]
   const key = 'history.0.inlayIds'
   expect(read('history').values).toEqual({ [key]: 'frame-b\nframe-a' })
-  expect(JSON.parse(tool('search_structure', { query: 'frame-a' })).matches).toMatchObject([{ key, text: 'frame-a' }])
+  expect(JSON.parse(tool('search', { query: 'frame-a' })).matches).toMatchObject([{ key, text: 'frame-a' }])
   expect(() => change(key, '')).toThrow(/read-only/)
   expect(() => change('history.0.data', '')).toThrow()
 })
@@ -471,7 +642,7 @@ it('reports partial search results when older messages require paging', () => {
   const { read, tool, chat } = setup(null, true)
   chat.message[0] = { role: 'char', kind: 'imageGeneration', data: '{{inlayed::frame-c}}' }
   for (let n = 0; n < 200; n++) chat.message.push({ role: 'user', data: String(n) })
-  expect(JSON.parse(tool('search_structure', { query: 'frame-c' }))).toEqual({ matches: [], complete: false })
+  expect(JSON.parse(tool('search', { query: 'frame-c' }))).toEqual({ matches: [], complete: false })
   expect(read('history', 200).values['history.0.inlayIds']).toBe('frame-c')
 })
 
@@ -641,6 +812,150 @@ it('applies and undoes edits of items that approved removals shifted', async () 
   expect(card.alternateGreetings).toEqual(['manual', 'two', 'three'])
 })
 
+it('applies and undoes every kind of list and field change after reloads', async () => {
+  const { read, tool, change, card, chat, db, save, load } = setup()
+  const lore = ['a', 'b', 'c', 'd'].map(content => ({ comment: 'same', content, insertorder: 100 }))
+  card.globalLore = structuredClone(lore) as typeof card.globalLore
+  card.alternateGreetings = ['one', 'two', 'three']
+  chat.scriptstate = { $count: 1 }
+  card.prebuiltAssetExclude = ['assets/sample.png']
+  Object.assign(db, { selectedPersona: 0, personas: [{ id: 'p', name: 'p', personaPrompt: '', note: '' }] })
+  for (const section of ['lorebook', 'profile', 'chat', 'assets', 'lua', 'settings', 'cbs']) read(section)
+  const state = () => structuredClone([card, chat, db])
+  const before = state()
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  tool('propose_remove', { target: 'lorebook.card.2' })
+  // Two edits of one entry, whose contents the first of them changes.
+  change('lorebook.card.1.comment', 'renamed')
+  change('lorebook.card.1.content', 'B')
+  // Same value on every entry, so only the entry itself tells them apart.
+  change('lorebook.card.3.insertorder', '7')
+  tool('propose_remove', { target: 'profile.alternateGreetings.0' })
+  change('profile.alternateGreetings.2', 'THREE')
+  change('chat.var.0.value', '2')
+  change('settings.retries', '5')
+  change('lua.module.0.0.code', 'local hiddenKey = 3')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  tool('propose_remove', { target: 'assets.card.0' })
+  const add = (kind: string, value: object) => tool('propose_add', { kind, value: JSON.stringify(value) })
+  add('local_lorebook', { content: 'new' })
+  add('greeting', { text: 'four' })
+  add('persona', { name: 'q' })
+  add('variable', { name: 'fresh', value: true })
+  const pending = load(save())
+  for (const proposal of pending) {
+    locateProposals(pending)
+    expect(await proposal.apply(), proposal.target).toBeTypeOf('function')
+    proposal.status = 'applied'
+  }
+  expect(card.globalLore).toEqual([
+    { ...lore[1], comment: 'renamed', content: 'B' },
+    { ...lore[3], insertorder: 7 },
+  ])
+  expect(card.alternateGreetings).toEqual(['two', 'THREE', 'four'])
+  expect([card.additionalAssets, card.prebuiltAssetExclude, card.customscript]).toEqual([[], [], []])
+  expect([chat.scriptstate, db.requestRetrys, db.personas.length]).toEqual([{ $count: 2, $fresh: true }, 5, 2])
+  const applied = load(save(pending))
+  for (const proposal of applied.reverse()) {
+    locateProposals(applied)
+    expect(await proposal.revert(), proposal.target).toBe(true)
+  }
+  expect(state()).toEqual(before)
+})
+
+it('leaves a loaded change alone when its target changed or cannot be told apart', async () => {
+  const { read, change, card, save, load } = setup()
+  const entry = { comment: '', content: 'same', insertorder: 100 }
+  card.globalLore = [entry, entry, { ...entry, content: 'other' }].map(item => ({ ...item })) as typeof card.globalLore
+  read('lorebook')
+  change('lorebook.card.1.insertorder', '1')
+  change('lorebook.card.2.insertorder', '2')
+  const saved = save()
+  card.globalLore = structuredClone(card.globalLore)
+  // The first two are the same, so once they moved either could be meant.
+  const added = ['x', 'y'].map(content => ({ ...entry, content }))
+  card.globalLore.unshift(...(added as typeof card.globalLore))
+  card.globalLore[4].content = 'edited'
+  for (const proposal of load(saved)) expect(await proposal.apply()).toBeNull()
+  expect(card.globalLore.map(item => item.insertorder)).toEqual([100, 100, 100, 100, 100])
+})
+
+it('applies a loaded prompt edit only to its own preset, not to a copy of it', async () => {
+  const { read, change, db, save, load } = setup()
+  const template = () => [{ type: 'plain', text: 'same' }] as Database['promptTemplate']
+  Object.assign(db, {
+    activePromptPresetId: 'a',
+    botPresets: [{ id: 'a' }, { id: 'copy' }],
+    promptTemplate: template(),
+  })
+  read('prompt')
+  change('prompt.0.text', 'edited')
+  const saved = save()
+  Object.assign(db, { activePromptPresetId: 'copy', promptTemplate: template() })
+  const [proposal] = load(saved)
+  expect(await proposal.apply()).toBeNull()
+  Object.assign(db, { activePromptPresetId: 'a', promptTemplate: template() })
+  expect(await proposal.apply()).toBeTypeOf('function')
+  expect(db.promptTemplate).toMatchObject([{ text: 'edited' }])
+})
+
+it('shows a regex with several types as one script and keeps its records together', async () => {
+  const { read, change, tool, card, proposals, save, load } = setup()
+  const script = { comment: 'x', in: 'a', out: 'b', flag: '', ableFlag: false }
+  const other = { ...script, comment: 'other', type: 'editinput' }
+  const stored = () => card.customscript.map(({ comment, in: pattern, type }) => [comment, pattern, type].join(' '))
+  card.customscript = [{ ...script, type: 'editinput' }, { ...script, type: 'editdisplay' }, other]
+  const original = stored()
+  const { values } = read('cbs')
+  expect(Object.keys(values).filter(key => key.endsWith('.type'))).toEqual(['cbs.card.0.type', 'cbs.card.2.type'])
+  expect(values['cbs.card.0.type']).toBe('editinput,editdisplay')
+  for (const type of ['editinput,nope', 'editinput,disabled', '']) {
+    expect(() => change('cbs.card.0.type', type)).toThrow(/one or more/)
+  }
+  change('cbs.card.0.in', 'c')
+  change('cbs.card.0.type', 'editoutput, editinput')
+  const undo = [await proposals[0].apply(), await proposals[1].apply()]
+  expect(stored()).toEqual(['x c editinput', 'x c editoutput', 'other a editinput'])
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(stored()).toEqual(original)
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  tool('propose_add', { kind: 'regex', value: JSON.stringify({ ...script, in: 'new', type: 'edittrans,editoutput' }) })
+  for (const at of [2, 3]) expect(await proposals[at].apply()).toBeTypeOf('function')
+  expect(stored()).toEqual(['other a editinput', 'x new editoutput', 'x new edittrans'])
+  // The same goes for undoing after a reload.
+  proposals.slice(2).forEach(proposal => (proposal.status = 'applied'))
+  const [, , removal, addition] = load(save())
+  expect(await addition.revert()).toBe(true)
+  expect(await removal.revert()).toBe(true)
+  expect(stored()).toEqual(original)
+  // Records apart from each other return to where they were.
+  card.customscript = [card.customscript[0], other, card.customscript[1]]
+  const apart = stored()
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  const undoRemoval = await proposals.at(-1).apply()
+  expect(stored()).toEqual(['other a editinput'])
+  expect(await undoRemoval()).toBe(true)
+  expect(stored()).toEqual(apart)
+})
+
+it('never takes an identical item for the one it changed', async () => {
+  const { read, tool, card, proposals } = setup()
+  const script = (comment: string) => ({ comment, in: 'a', out: '', type: 'editinput', flag: '', ableFlag: false })
+  card.customscript = ['x', 'y', 'x', 'z'].map(script)
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.3' })
+  const undoRemoval = await proposals[0].apply()
+  expect(await undoRemoval()).toBe(true)
+  expect(card.customscript.map(item => item.comment)).toEqual(['x', 'y', 'x', 'z'])
+  tool('propose_add', { kind: 'regex', value: JSON.stringify(script('x')) })
+  const undoAddition = await proposals[1].apply()
+  card.customscript.pop()
+  expect(await undoAddition()).toBe(false)
+  expect(card.customscript).toHaveLength(4)
+})
+
 it('keeps a persona edit on its persona when another one is selected', async () => {
   const { read, db, change, proposals } = setup()
   const personas = ['a', 'b'].map(id => ({ id, name: id, personaPrompt: 'same', note: '' }))
@@ -683,6 +998,27 @@ it('edits the selected persona through its live copy and never deletes it', asyn
   expect([db.personas.length, db.selectedPersona]).toEqual([1, 0])
   await undo()
   expect([db.personas[0].id, db.selectedPersona]).toEqual(['a', 1])
+})
+
+it('adds or returns a persona once when branched conversations share the proposal', async () => {
+  const { read, tool, db, proposals, save, load } = setup()
+  Object.assign(db, {
+    selectedPersona: 0,
+    personas: ['a', 'b'].map(id => ({ id, name: id })),
+  })
+  tool('propose_add', { kind: 'persona', value: JSON.stringify({ name: 'c' }) })
+  const added = save()
+  expect(await load(added)[0].apply()).toBeTypeOf('function')
+  expect(await load(added)[0].apply()).toBeNull()
+  expect(db.personas.map(persona => persona.name)).toEqual(['a', 'b', 'c'])
+  read('persona')
+  tool('propose_remove', { target: 'persona.1' })
+  await proposals[1].apply()
+  proposals[1].status = 'applied'
+  const removed = save([proposals[1]])
+  expect(await load(removed)[0].revert()).toBe(true)
+  expect(await load(removed)[0].revert()).toBe(false)
+  expect(db.personas.map(persona => persona.name)).toEqual(['a', 'b', 'c'])
 })
 
 it('patches only exact, unique text in the masked field', () => {

@@ -11,7 +11,7 @@
   import Help from 'src/lib/Others/Help.svelte'
   import IconButton from '../../UI/components/IconButton.svelte'
   import type { IconButtonSize } from '../../UI/components/IconButton.svelte'
-  import type { ActiveRegexScriptType } from './regexScriptGroups'
+  import type { ActiveRegexScriptType } from 'src/ts/process/regexScriptGroups'
   import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
   interface Props {
     value: customscript

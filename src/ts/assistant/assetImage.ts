@@ -5,7 +5,7 @@ import { forageStorage } from '../storage/client'
 import { bytesToBase64 } from '../util/bytes'
 import { assetPath, messageInlayIds } from './fields'
 import { isLoaded } from './room'
-import type { Context } from './types'
+import type { Context, ToolArgs } from './types'
 
 // Providers downscale anything larger, so sending more only costs upload and tokens.
 const MAX_EDGE = 1568
@@ -17,15 +17,13 @@ const mimes: Partial<Record<ReturnType<typeof getImageType>, string>> = {
   WEBP: 'image/webp',
 }
 
-export async function loadAssetImage(ctx: Context, args: unknown) {
-  const target = (args as { target?: unknown })?.target
+export async function loadAssetImage(ctx: Context, { target }: ToolArgs) {
   if (typeof target !== 'string') throw new Error('Invalid tool arguments')
   const image = await encodeImage(new Uint8Array(await forageStorage.getItem(assetPath(ctx, target))))
   return { target, text: 'Image attached below: ' + target, image }
 }
 
-export async function loadInlayImage({ history, chat }: Context, args: unknown) {
-  const { index, id } = (args ?? {}) as Record<string, unknown>
+export async function loadInlayImage({ history, chat }: Context, { index, id }: ToolArgs) {
   const message = history && isLoaded(chat) && typeof index === 'number' && chat.message[index]
   if (!message || typeof id !== 'string' || !messageInlayIds(message).includes(id)) {
     throw new Error('Use an image id and its message index from the open room history')

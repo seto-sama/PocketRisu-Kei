@@ -5,19 +5,29 @@ import { moveToTrash } from '../characterTrash'
 import { createEntityId } from '../id'
 import { setModuleScope } from '../process/moduleSelection'
 import { activeRegexScriptTypes } from '../process/regexScriptCore'
+import { splitRegexScriptTypes } from '../process/regexScriptGroups'
 import type { RisuModule } from '../process/modules'
 import type { triggerscript } from '../process/triggerTypes'
 import type { character, Chat, customscript, loreBook, RisuPersona } from '../storage/database.svelte'
 import { cloneStoredValue } from '../storage/cloneStoredValue'
-import type { ProposalEnv } from './proposals'
+import { bind, hashOf, pending, type ChangeEnv, type ProposalEnv } from './proposals'
+import { loadRoom } from './context'
 import { isBusy, isLoaded, loadedRoom } from './room'
-import type { Context, Proposal } from './types'
+import type { ToolArgs } from './types'
 
 type Raw = Record<string, unknown>
 type Text = (value: unknown) => string
-type Addition = Pick<Proposal, 'after' | 'apply'>
 
-export const regexTypes: string[] = [...activeRegexScriptTypes, 'disabled']
+const regexTypes: string[] = [...activeRegexScriptTypes, 'disabled']
+export const knownRegexType = (value: string) => value.split(',').every(type => regexTypes.includes(type))
+
+export function parseRegexType(value: unknown) {
+  const type = String(value).replace(/\s/g, '')
+  if (!knownRegexType(type) || /,disabled|disabled,/.test(type)) {
+    throw new ToolError('type is disabled, or one or more of ' + activeRegexScriptTypes.join(','))
+  }
+  return regexTypes.filter(item => type.split(',').includes(item)).join(',')
+}
 
 // Lore activation rewrites this cache on every request, which is not an edit.
 export const contents = (item: unknown) =>
@@ -45,10 +55,15 @@ function lore(raw: Raw, text: Text = value => String(value ?? '')): loreBook {
 }
 
 function regex(raw: Raw, text: Text): customscript {
-  const type = raw.type
-  if (typeof type !== 'string' || !regexTypes.includes(type)) throw new ToolError('Unknown regex type')
   const flag = text(raw.flag)
-  return { comment: text(raw.comment), in: text(raw.in), out: text(raw.out), type, flag, ableFlag: !!flag }
+  return {
+    comment: text(raw.comment),
+    in: text(raw.in),
+    out: text(raw.out),
+    type: parseRegexType(raw.type),
+    flag,
+    ableFlag: !!flag,
+  }
 }
 
 function trigger(code: string, comment = ''): triggerscript {
@@ -85,17 +100,12 @@ function list<T>(raw: unknown, build: (item: Raw) => T): T[] {
   return raw.map(item => build(itemObject(item)))
 }
 
-export function createProposal(
-  kind: 'character' | 'module' | 'chat',
-  raw: Raw,
-  text: Text,
-  { context, dirty }: Pick<ProposalEnv, 'context' | 'dirty'>,
-): Addition {
+export function createProposal(kind: 'character' | 'module' | 'chat', raw: Raw, text: Text, env: ChangeEnv) {
   const name = text(raw.name).trim()
   if (!name) throw new ToolError('A name is required')
-  if (kind === 'chat') return createRoom(context, name, raw, text)
+  if (kind === 'chat') return createRoom(env, name, raw, text)
   const lorebook = list(raw.lorebook, item => lore(item, text))
-  const scripts = list(raw.regex, item => regex(item, text))
+  const scripts = list(raw.regex, item => regex(item, text)).flatMap(splitRegexScriptTypes)
   const code = text(raw.lua)
   const customModuleToggle = text(raw.customModuleToggle)
   if (kind === 'module') {
@@ -113,37 +123,7 @@ export function createProposal(
     const enable = raw.enableInChat === true
     return {
       after: JSON.stringify({ ...module, enableInChat: enable }, null, 2),
-      apply() {
-        const { db, chat, card } = context()
-        if (enable && isBusy(chat)) return null
-        if (db.modules.some(m => m.id === module.id)) return null
-        db.modules.push(cloneStoredValue(module))
-        if (enable) {
-          dirty(card.chaId, chat.id)
-          setModuleScope(card, chat, module.id, 'chat')
-        }
-        return async () => {
-          const { deleteModuleWithUndo } = await import('../settingsUndo')
-          const current = context()
-          const id = module.id
-          if (contents(current.db.modules.find(m => m.id === id)) !== contents(module)) return false
-          if (enable && (current.chat !== chat || chat.isStreaming || !chat.modules?.includes(id))) return false
-          if (db.enabledModules.includes(id) || db.moduleModelBindings?.[id]) return false
-          if (Object.values(db.personaEnabledModules ?? {}).some(ids => ids.includes(id))) return false
-          if (
-            db.characters.some(
-              owner =>
-                owner.modules?.includes(id) ||
-                owner.chats.some(room => (!enable || room !== chat) && room.modules?.includes(id)),
-            )
-          ) {
-            return false
-          }
-          if (enable) dirty(card.chaId, chat.id)
-          deleteModuleWithUndo(module.id)
-          return true
-        }
-      },
+      ...bindModule(env, { type: 'module', module, enable }),
     }
   }
   const fields: Partial<character> = {
@@ -168,79 +148,144 @@ export function createProposal(
   }
   return {
     after: JSON.stringify(fields, null, 2),
-    async apply() {
-      const { createBlankChar } = await import('../blankCharacter')
-      const { checkCharOrder, requestImmediateSave } = await import('../globalApi.svelte')
-      const { db } = context()
-      const card = Object.assign(createBlankChar(), cloneStoredValue(fields))
-      db.characters.push(card)
-      checkCharOrder()
-      const snapshot = contents(card)
-      return () => {
-        const created = context().db.characters.find(item => item.chaId === card.chaId)
-        if (!created || contents(created) !== snapshot) return false
-        moveToTrash(db.characterOrder, created)
-        checkCharOrder()
-        // The new card is not open, so its trash mark is not tracked for saving.
-        void requestImmediateSave({ characterIds: [card.chaId] })
-        return true
-      }
-    },
+    ...bindCharacter(env, { type: 'character', fields, undoLost: true }),
   }
 }
 
-export async function importRoom(
-  context: () => Context,
-  rooms: string[],
-  args: unknown,
-  dirty: (characterId: string, chatId: string) => void,
-): Promise<Proposal> {
-  const { source, fields } = itemObject(args)
+type ModuleChange = { type: 'module'; module: RisuModule; enable: boolean }
+
+export function bindModule({ context, dirty }: ChangeEnv, change: ModuleChange) {
+  const { module, enable } = change
+  const { id } = module
+  return bind(
+    change,
+    () => {
+      const { db, chat, card } = context()
+      if (enable && isBusy(chat)) return false
+      if (db.modules.some(m => m.id === id)) return false
+      db.modules.push(cloneStoredValue(module))
+      if (enable) {
+        dirty(card.chaId, chat.id)
+        setModuleScope(card, chat, id, 'chat')
+      }
+      return true
+    },
+    async () => {
+      const { deleteModuleWithUndo } = await import('../settingsUndo')
+      const { db, chat, card } = context()
+      if (contents(db.modules.find(m => m.id === id)) !== contents(module)) return false
+      if (enable && (isBusy(chat) || !chat.modules?.includes(id))) return false
+      if (db.enabledModules.includes(id) || db.moduleModelBindings?.[id]) return false
+      if (Object.values(db.personaEnabledModules ?? {}).some(ids => ids.includes(id))) return false
+      if (
+        db.characters.some(
+          owner =>
+            owner.modules?.includes(id) ||
+            owner.chats.some(room => (!enable || room !== chat) && room.modules?.includes(id)),
+        )
+      ) {
+        return false
+      }
+      if (enable) dirty(card.chaId, chat.id)
+      deleteModuleWithUndo(id)
+      return true
+    },
+  )
+}
+
+// The card or room a change made, and its contents then. Loading either again alters them, so it is not saved.
+type Created = { id: string; hash: string }
+
+type CharacterChange = { type: 'character'; fields: Partial<character>; undoLost: true }
+
+export function bindCharacter({ context }: ChangeEnv, change: CharacterChange) {
+  let created: Created
+  return bind(
+    change,
+    async () => {
+      const { createBlankChar } = await import('../blankCharacter')
+      const { checkCharOrder } = await import('../globalApi.svelte')
+      const card = Object.assign(createBlankChar(), cloneStoredValue(change.fields))
+      context().db.characters.push(card)
+      checkCharOrder()
+      created = { id: card.chaId, hash: hashOf(card) }
+      return true
+    },
+    async () => {
+      const { checkCharOrder, requestImmediateSave } = await import('../globalApi.svelte')
+      const { db } = context()
+      const card = db.characters.find(item => item.chaId === created.id)
+      if (!card || hashOf(card) !== created.hash) return false
+      moveToTrash(db.characterOrder, card)
+      checkCharOrder()
+      // The new card is not open, so its trash mark is not tracked for saving.
+      void requestImmediateSave({ characterIds: [created.id] })
+      return true
+    },
+  )
+}
+
+export async function importRoom(env: ProposalEnv, { source, fields }: ToolArgs) {
+  const { context, reviewed, propose } = env
   const { card, chat } = context()
-  const id = typeof source === 'number' && Number.isInteger(source) && rooms[source]
+  const id = reviewed.roomIds?.[Number(source)]
   if (!id || !isLoaded(chat) || chat.id === id) throw new ToolError('Read rooms and choose another room')
   const allowed = importChatTool.parameters.properties.fields.items.enum
   if (!Array.isArray(fields) || !fields.length || fields.some(key => !allowed.includes(key))) {
     throw new ToolError('Choose which room fields to replace')
   }
-  if (card.chats.find(room => room.id === id)?._placeholder) {
-    const { ensureChatHydrated } = await import('../storage/chatStorage')
-    if (context().chat !== chat) throw new ToolError('Room changed')
-    await ensureChatHydrated(
-      card,
-      card.chats.findIndex(room => room.id === id),
-    )
-  }
+  await loadRoom({ characterId: card.chaId, roomId: id })
   const origin = card.chats.find(room => room.id === id)
-  if (isBusy(origin) || context().chat !== chat) {
-    throw new ToolError('Source unavailable')
-  }
+  if (isBusy(origin) || context().chat !== chat) throw new ToolError('Source unavailable')
   const keys = fields as (keyof Chat)[]
-  const select = (room: Chat) => Object.fromEntries(keys.map(key => [key, room[key]]))
-  const previous = JSON.stringify(select(chat))
-  const incoming = JSON.stringify(select(origin))
-  const swap = (expected: string, next: string) => {
-    if (context().chat !== chat || chat.isStreaming || JSON.stringify(select(chat)) !== expected) return false
-    dirty(card.chaId, chat.id)
-    Object.assign(chat, select(JSON.parse(next)))
-    return true
-  }
-  return {
+  const previous = pickFields(chat, keys)
+  const incoming = pickFields(origin, keys)
+  propose({
     kind: 'edit',
     target: 'chat.import',
-    status: 'pending',
-    before: JSON.stringify({ room: chat.name, ...select(chat) }, null, 2),
-    after: JSON.stringify({ from: origin.name, ...select(origin) }, null, 2),
-    apply() {
-      if (!card.chats.includes(origin) || origin.isStreaming || JSON.stringify(select(origin)) !== incoming) return null
-      if (!swap(previous, incoming)) return null
-      return () => swap(incoming, previous)
-    },
-  }
+    before: JSON.stringify({ room: chat.name, ...JSON.parse(previous) }, null, 2),
+    after: JSON.stringify({ from: origin.name, ...JSON.parse(incoming) }, null, 2),
+    ...bindImport(env, { type: 'import', sourceId: id, keys, previous, incoming }),
+  })
+  return pending
 }
 
-function createRoom(context: () => Context, name: string, raw: Raw, text: Text): Addition {
-  const source = loadedRoom(context().chat)
+const pickFields = (room: Chat, keys: (keyof Chat)[]) =>
+  JSON.stringify(Object.fromEntries(keys.map(key => [key, room[key]])))
+
+// The chosen fields of both rooms, as JSON.
+type ImportChange = {
+  type: 'import'
+  sourceId: string
+  keys: (keyof Chat)[]
+  previous: string
+  incoming: string
+}
+
+export function bindImport({ context, dirty }: ChangeEnv, change: ImportChange) {
+  const { sourceId, keys, previous, incoming } = change
+  const swap = (expected: string, next: string) => {
+    const { card, chat } = context()
+    if (isBusy(chat) || pickFields(chat, keys) !== expected) return false
+    dirty(card.chaId, chat.id)
+    const values = JSON.parse(next)
+    Object.assign(chat, Object.fromEntries(keys.map(key => [key, values[key]])))
+    return true
+  }
+  return bind(
+    change,
+    async () => {
+      const { card } = context()
+      await loadRoom({ characterId: card.chaId, roomId: sourceId })
+      const origin = card.chats.find(room => room.id === sourceId)
+      return !isBusy(origin) && pickFields(origin, keys) === incoming && swap(previous, incoming)
+    },
+    () => swap(incoming, previous),
+  )
+}
+
+function createRoom(env: ChangeEnv, name: string, raw: Raw, text: Text) {
+  const source = loadedRoom(env.context().chat)
   const carry = raw.copyState === true
   const keep = raw.keepMessages ?? 0
   if (
@@ -270,16 +315,14 @@ function createRoom(context: () => Context, name: string, raw: Raw, text: Text):
     }
     return item.text
   })
-  const snapshot = carry || recaps.length ? contents(source) : null
-  const unchanged = () => context().chat === source && !isBusy(source) && (!snapshot || contents(source) === snapshot)
-  const prepare = (room: Chat) => {
-    room.name = name
-    if (carry) {
-      if (!unchanged()) throw new ToolError('Room changed')
-      room.message = room.message.slice(room.message.length - keep)
-    }
-    const recap = [...recaps, summary].filter(Boolean).join('\n\n')
-    if (recap) room.localLore.push(lore({ comment: name, content: recap, alwaysActive: true }))
+  const change: RoomChange = {
+    type: 'chat',
+    name,
+    carry,
+    keep,
+    recap: [...recaps, summary].filter(Boolean).join('\n\n'),
+    source: { id: source.id, hash: carry || recaps.length ? hashState(source) : null },
+    undoLost: true,
   }
   return {
     after: JSON.stringify(
@@ -293,40 +336,74 @@ function createRoom(context: () => Context, name: string, raw: Raw, text: Text):
       null,
       2,
     ),
-    async apply() {
-      const { createPersistedChat, createPersistedChatCopy, changeChatTo } = await import('../globalApi.svelte')
-      const { getCurrentChat, newChatModelDefaults } = await import('../storage/database.svelte')
-      const { deleteChat } = await import('../chatUndo')
+    ...bindRoom(env, change),
+  }
+}
+
+type RoomChange = {
+  type: 'chat'
+  name: string
+  carry: boolean
+  keep: number
+  recap: string
+  // The room it continues, which must not have changed when anything of it carries over.
+  source: { id: string; hash: string | null }
+  undoLost: true
+}
+
+// What a new room can take over from this one.
+const hashState = ({ message, hypaV3Data, localLore, note, scriptstate }: Chat) =>
+  hashOf([message.map(({ chatId, data }) => [chatId, data]), hypaV3Data?.summaries, localLore, note, scriptstate])
+
+export function bindRoom({ context }: ChangeEnv, change: RoomChange) {
+  const { name, carry, keep, recap, source } = change
+  let created: Created
+  const unchanged = () => {
+    const { chat } = context()
+    return !isBusy(chat) && (!source.hash || hashState(chat) === source.hash)
+  }
+  const prepare = (room: Chat) => {
+    room.name = name
+    if (carry) {
+      if (!unchanged()) throw new ToolError('Room changed')
+      room.message = room.message.slice(room.message.length - keep)
+    }
+    if (recap) room.localLore.push(lore({ comment: name, content: recap, alwaysActive: true }))
+  }
+  const hashRoom = (room: Chat) => {
+    const { bookmarks, card } = context()
+    return hashOf([room, bookmarks?.filter(entry => entry.characterId === card.chaId && entry.chatId === room.id)])
+  }
+  return bind(
+    change,
+    async () => {
+      const { createPersistedChat, createPersistedChatCopy } = await import('../globalApi.svelte')
+      const { newChatModelDefaults } = await import('../storage/database.svelte')
       const { card, chat } = context()
-      if (!unchanged()) return null
-      let created: Chat
-      if (carry) created = await createPersistedChatCopy(card, chat, 'Copy', prepare)
+      if (!unchanged()) return false
+      let room: Chat
+      if (carry) room = await createPersistedChatCopy(card, chat, 'Copy', prepare)
       else {
         const blank = { ...createBlankChat(), ...newChatModelDefaults(), fmIndex: -1 }
         prepare(blank)
-        created = await createPersistedChat(card, blank)
+        room = await createPersistedChat(card, blank)
       }
-      const snapshotRoom = (room: Chat) =>
-        contents([
-          room,
-          context().bookmarks?.filter(entry => entry.characterId === card.chaId && entry.chatId === room.id),
-        ])
-      const saved = snapshotRoom(created)
-      return async () => {
-        const current = getCurrentChat()
-        if (
-          context().card !== card ||
-          current?.id !== created.id ||
-          current.isStreaming ||
-          snapshotRoom(current) !== saved
-        ) {
-          return false
-        }
-        if (!card.chats.some(room => room.id === source.id)) return false
-        await deleteChat(card.chaId, created.id)
-        if (getCurrentChat() && card.chats.includes(getCurrentChat())) changeChatTo(source.id)
-        return true
-      }
+      created = { id: room.id, hash: hashRoom(room) }
+      return true
     },
-  }
+    async () => {
+      const { changeChatTo } = await import('../globalApi.svelte')
+      const { getCurrentChat } = await import('../storage/database.svelte')
+      const { ensureBookmarkCatalog } = await import('../bookmarks/bookmarkService.svelte')
+      const { deleteChat } = await import('../chatUndo')
+      await ensureBookmarkCatalog()
+      const { card } = context()
+      const current = getCurrentChat()
+      if (current?.id !== created.id || isBusy(current) || hashRoom(current) !== created.hash) return false
+      if (!card.chats.some(room => room.id === source.id)) return false
+      await deleteChat(card.chaId, created.id)
+      if (getCurrentChat() && card.chats.includes(getCurrentChat())) changeChatTo(source.id)
+      return true
+    },
+  )
 }

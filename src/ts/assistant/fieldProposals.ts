@@ -1,10 +1,10 @@
 import { fields } from './fields'
-import { pending, proposeBookmark, type ProposalEnv } from './proposals'
+import { bind, hashOf, pending, proposeBookmark, type ChangeEnv, type ProposalEnv } from './proposals'
 import { isBusy } from './room'
 import { placeholderPattern, unmask, type MaskSession } from './structureMask'
 import { findText, placeText, type TextPlace } from './textPlace'
 import { ToolError } from './toolError'
-import type { Context, Field, MessageField, Scalar } from './types'
+import type { Field, LinkedTranslation, MessageField, Scalar } from './types'
 
 function parse(session: MaskSession | null, field: Field, shown: Scalar, value: string): Scalar {
   const before = field.value
@@ -14,6 +14,7 @@ function parse(session: MaskSession | null, field: Field, shown: Scalar, value: 
     if (!choice) throw new ToolError('Use a listed binding prefix or an empty string')
     return choice.id
   }
+  if (field.parse) return field.parse(value)
   if (typeof before === 'string') {
     if (field.choices && !field.choices.includes(value)) throw new ToolError('Use one of the listed choices')
     if (!session) return value
@@ -39,153 +40,231 @@ function parse(session: MaskSession | null, field: Field, shown: Scalar, value: 
   return next
 }
 
-// Another approved change may have shifted the item to a different key.
-function locateField(
-  entries: Map<string, Field>,
-  { owner, prop }: Field,
-  key: string,
-  place: TextPlace | undefined,
-  text: Scalar,
-) {
-  if (place) return key.replace(/\d+$/, String(findText(owner as unknown[], text, place)))
-  const matches = (entry: Field | undefined) => entry?.owner === owner && entry.prop === prop
-  if (matches(entries.get(key))) return key
-  const found = [...entries.keys()].filter(other => matches(entries.get(other)))
-  return found.length === 1 ? found[0] : undefined
+type FieldChange = {
+  type: 'field'
+  key: string
+  prop: string
+  from: Scalar
+  to: Scalar
+  owner: string
+  local?: boolean
+  place?: TextPlace
+  preset?: string
+  assetPath?: string
+  max?: number
+  // Names of the bound items by ID, as reviewed.
+  names?: Record<string, string>
+  // The undo needs state that is not saved.
+  undoLost?: boolean
 }
 
-export function proposeEdit(env: ProposalEnv, target: string, value: string) {
-  const { context, dirty, propose } = env
-  const record = env.reviewed.fields.get(target)
-  if (!record || value.length > 200000) throw new ToolError('Read the field first and use its exact key')
-  const { field, offset, shown } = record
+// Items of these lists may have no ID, so they are known by their contents. Any other owner is the only one for its key.
+const listed = /^(?:lorebook|cbs|lua|memory|prompt|assets)\.(?:\w+\.)*\d/
+function ownerId(key: string, owner: object) {
+  const { chaId, id = chaId } = owner as { chaId?: unknown; id?: unknown }
+  if (typeof id === 'string') return id
+  return listed.test(key) ? hashOf(owner) : ''
+}
+
+const maxOf = ({ range }: Field) => (Number.isFinite(range?.[1]) ? range[1] : undefined)
+const shapeOf = (key: string) => key.replace(/\d+/g, '#')
+
+export function bindField({ context, dirty }: ChangeEnv, change: FieldChange, owner?: object) {
+  const { key, prop, from, to, preset, assetPath, max, names } = change
+  // The room the owner was found in, if it belongs to one.
+  let room = owner && context().chat
+  let afterUndo: Field['afterUndo']
+
+  // The owner is held from here on, so other changes to it or its list no longer matter.
+  function locate() {
+    const ctx = context()
+    if (owner && (!change.local || ctx.chat === room)) return
+    // The room was unloaded and loaded again.
+    if (owner) change.owner = ownerId(key, owner)
+    owner = undefined
+    room = ctx.chat
+    const { entries } = fields(ctx, key.split('.')[0], 0)
+    const matches = (name: string) => {
+      const field = entries.get(name)
+      if (!field || field.preset !== preset || (!change.place && field.prop !== prop)) return false
+      return ownerId(name, field.owner) === change.owner
+    }
+    const names = matches(key)
+      ? [key]
+      : [...entries.keys()].filter(name => shapeOf(name) === shapeOf(key) && matches(name))
+    const owners = new Set(names.map(name => entries.get(name).owner))
+    if (owners.size === 1) [owner] = owners
+  }
+
+  // Another approved change may have shifted the item to a different key.
+  function find(entries: Map<string, Field>, text: Scalar) {
+    const { place } = change
+    if (place) return entries.get(key.replace(/\d+$/, String(findText(owner as unknown[], text, place))))
+    const matches = (field: Field | undefined) => field?.owner === owner && field.prop === prop
+    if (matches(entries.get(key))) return entries.get(key)
+    const found = [...entries.values()].filter(matches)
+    return found.length === 1 ? found[0] : undefined
+  }
+
+  // Either direction only applies while the field still holds the value it started from.
+  function swap(from: Scalar, to: Scalar) {
+    locate()
+    if (!owner) return null
+    const ctx = context()
+    const current = find(fields(ctx, key.split('.')[0], 0).entries, from)
+    if (current?.owner !== owner || current.value !== from) return null
+    if (current.assetPath !== assetPath || current.preset !== preset || maxOf(current) !== max) return null
+    if (current.local && isBusy(ctx.chat)) return null
+    if (current.choices && !current.choices.includes(String(change.to))) return null
+    // The reviewed choices are resolved by stable ID even if the picker was reordered.
+    if (names && [from, to].some(id => current.binding?.find(item => item.id === id)?.name !== names[String(id)])) {
+      return null
+    }
+    if (from === to) return current
+    if (current.local) dirty(ctx.card.chaId, ctx.chat.id)
+    current.set(to)
+    if (change.place) change.place = placeText(owner as unknown[], Number(current.prop))
+    return current
+  }
+
+  return bind(
+    change,
+    () => {
+      const applied = swap(from, to)
+      if (!applied) return false
+      afterUndo = applied.afterUndo
+      change.undoLost = !!afterUndo
+      return true
+    },
+    () => {
+      if (!swap(to, from)) return false
+      afterUndo?.(to)
+      return true
+    },
+    locate,
+    () => {
+      if (owner) change.owner = ownerId(key, owner)
+      return change
+    },
+  )
+}
+
+// A field as it is now, with the text the model sees for it.
+type LiveField = { field: Field; shown: Scalar }
+
+export function proposeEdit(env: ProposalEnv, target: string, { field, shown }: LiveField, value: string) {
+  if (value.length > 200000) throw new ToolError('The value is too long')
   if (field.bookmark && field.prop === 'name') {
     return proposeBookmark(env, field.bookmark.index, env.restore(value).trim(), field.bookmark.entry)
   }
-  if (!field.set && !field.message) throw new ToolError('This field is read-only')
   const before = field.value
   const next = parse(env.session, field, shown, value)
   // Do not confirm a guessed value to a masked caller.
   if (next === before && !(env.session && field.mask === 'opaque')) return 'Unchanged'
   if (field.message) return proposeMessageEdit(env, field.message, target, String(before), String(next))
   if (field.assetPath !== undefined && !String(next).trim()) throw new ToolError('Asset name is empty')
-  let { place } = field
-  const resolve = (entries: Map<string, Field>, key: string | undefined, ctx: Context) => {
-    const current = entries.get(key)
-    if (current?.owner !== field.owner || current.assetPath !== field.assetPath) return null
-    if (current.preset !== field.preset) return null
-    if (current.local && isBusy(ctx.chat)) return null
-    if (current.range?.[1] !== field.range?.[1]) return null
-    if (current.choices && !current.choices.includes(String(next))) return null
-    if (field.binding) {
-      // Resolve the reviewed choices by stable ID even if the picker was reordered.
-      for (const id of [before, next]) {
-        if (current.binding.find(item => item.id === id)?.name !== field.binding.find(item => item.id === id)?.name) {
-          return null
-        }
-      }
-    }
-    return current
-  }
-  // Either direction only applies while the field still holds the value it started from.
-  const swap = (from: Scalar, to: Scalar) => {
-    const ctx = context()
-    const { entries } = fields(ctx, target.split('.')[0], offset)
-    const key = locateField(entries, field, target, place, from)
-    const current = resolve(entries, key, ctx)
-    if (!current || current.value !== from) return null
-    if (from === to) return current
-    if (current.local) dirty(ctx.card.chaId, ctx.chat.id)
-    current.set(to)
-    if (place) place = placeText(field.owner as unknown[], Number(current.prop))
-    return current
-  }
+  const choice = (id: Scalar) => field.binding?.find(item => item.id === id)
   const label = (value: Scalar) => {
     if (!field.binding || !value) return String(value)
-    const option = field.binding.find(item => item.id === value)
+    const option = choice(value)
     return option ? option.name + ' (' + option.prefix + ')' : 'missing'
   }
-  propose({
-    kind: 'edit',
-    target,
-    before: label(before),
-    after: label(next),
-    apply() {
-      const applied = swap(before, next)
-      if (!applied) return null
-      return () => {
-        if (!swap(next, before)) return false
-        applied.afterUndo?.(next)
-        return true
-      }
-    },
-  })
+  const { owner, prop, local, place, preset, assetPath } = field
+  const change: FieldChange = {
+    type: 'field',
+    key: target,
+    prop,
+    from: before,
+    to: next,
+    owner: ownerId(target, owner),
+    local,
+    place,
+    preset,
+    assetPath,
+    max: maxOf(field),
+    names: field.binding && Object.fromEntries([before, next].map(id => [String(id), choice(id)?.name])),
+  }
+  env.propose({ kind: 'edit', target, before: label(before), after: label(next), ...bindField(env, change, owner) })
   return pending
 }
 
-function proposeMessageEdit(
-  { context, messageEdits, propose }: ProposalEnv,
-  field: MessageField,
-  target: string,
-  before: string,
-  after: string,
-) {
+export type MessageChange = {
+  type: 'message'
+  messageId: string
+  swipeId?: number
+  // The message text, and what it becomes unless only its translation changes.
+  from: string
+  to?: string
+  translation?: { key: string; from: string; to: string }
+  // What caching the translation of the new text replaced.
+  linked?: LinkedTranslation
+}
+
+export function bindMessage({ context }: ChangeEnv, change: MessageChange) {
+  const { messageId, swipeId, from } = change
+  function find(expected: string) {
+    const ctx = context()
+    if (!ctx.history || isBusy(ctx.chat)) return null
+    const item = ctx.chat.message.find(message => message.chatId === messageId)
+    return item && !item.kind && item.swipeId === swipeId && item.data === expected ? { ctx, item } : null
+  }
+  function swap(expected: string, text: string) {
+    const found = find(expected)
+    if (!found) return false
+    const { ctx, item } = found
+    ctx.history.edit(ctx.card, ctx.chat, item, text)
+    return true
+  }
+  async function translate(expected: string, text: string) {
+    const found = find(from)
+    return !!found && found.ctx.history.translations.set(change.translation.key, expected, text)
+  }
+  async function unlink() {
+    const { linked, translation } = change
+    change.linked = undefined
+    if (linked) await context().history?.translations.unlink(linked, translation.to)
+  }
+  return bind(
+    change,
+    async () => {
+      const { to, translation } = change
+      if (to === undefined) return translate(translation.from, translation.to)
+      if (translation) {
+        // Cache the new pair before the chat renders. Undo still resolves the old key.
+        const found = find(from)
+        if (!found) return false
+        change.linked = await found.ctx.history.translations.link(found.ctx, found.item, to, translation.to)
+      }
+      if (swap(from, to)) return true
+      await unlink()
+      return false
+    },
+    async () => {
+      const { to, translation } = change
+      if (to === undefined) return translate(translation.to, translation.from)
+      if (!swap(to, from)) return false
+      await unlink()
+      return true
+    },
+  )
+}
+
+function proposeMessageEdit(env: ProposalEnv, field: MessageField, target: string, before: string, after: string) {
   const { item, data, swipeId, translationKey } = field
   const isTranslation = translationKey !== undefined
   if (isTranslation && !after.trim()) throw new ToolError('Translation cannot be empty')
-  const matches = (ctx: Context, expected: string) =>
-    ctx.history &&
-    !isBusy(ctx.chat) &&
-    ctx.chat.message.includes(item) &&
-    !item.kind &&
-    item.swipeId === swipeId &&
-    item.data === expected
-  const edit = { kind: 'edit' as const, target, before, after }
-  const first = messageEdits.get(item)
-  const paired = first && first.data === data && first.swipeId === swipeId && first.isTranslation !== isTranslation
-  const proposal = paired ? first.proposal : propose(edit)
-  if (paired) {
-    messageEdits.delete(item)
-    const translation = isTranslation ? edit : proposal
-    proposal.translation = { before: translation.before, after: translation.after }
-    if (isTranslation) return pending
-    Object.assign(proposal, edit)
-  } else {
-    messageEdits.set(item, { data, swipeId, isTranslation, proposal })
+  const part = isTranslation ? { translation: { key: translationKey, from: before, to: after } } : { to: after }
+  const shown = { kind: 'edit' as const, target, before, after }
+  const first = env.messageEdits.get(item)
+  if (first?.change.from === data && first.change.swipeId === swipeId && !(Object.keys(part)[0] in first.change)) {
+    const { change, proposal } = first
+    Object.assign(change, part)
+    if (!isTranslation) Object.assign(proposal, shown)
+    proposal.translation = { before: change.translation.from, after: change.translation.to }
+    return pending
   }
-  if (isTranslation) {
-    const write = async (expected: string, text: string) => {
-      const ctx = context()
-      if (!matches(ctx, data)) return false
-      return ctx.history.translations.set(translationKey, expected, text)
-    }
-    proposal.apply = async () => ((await write(before, after)) ? () => write(after, before) : null)
-  } else {
-    const swap = (from: string, to: string) => {
-      const ctx = context()
-      if (!matches(ctx, from)) return false
-      ctx.history.edit(ctx.card, ctx.chat, item, to)
-      return true
-    }
-    proposal.apply = async () => {
-      // Cache the new pair before the chat renders. Undo still resolves the old key.
-      let unlink: (() => Promise<void>) | undefined
-      if (proposal.translation) {
-        const ctx = context()
-        if (!matches(ctx, before)) return null
-        unlink = await ctx.history.translations.link(ctx, item, after, proposal.translation.after)
-      }
-      if (swap(before, after)) {
-        return async () => {
-          if (!swap(after, before)) return false
-          await unlink?.()
-          return true
-        }
-      }
-      await unlink?.()
-      return null
-    }
-  }
+  const change: MessageChange = { type: 'message', messageId: item.chatId, swipeId, from: data, ...part }
+  env.messageEdits.set(item, { change, proposal: env.propose({ ...shown, ...bindMessage(env, change) }) })
   return pending
 }
 
@@ -204,15 +283,13 @@ function applyPatches(text: string, edits: { find: string; replace: string }[]) 
   return text
 }
 
-export function proposePatch(env: ProposalEnv, target: string, edits: unknown) {
-  const record = env.reviewed.fields.get(target)
-  if (!record) throw new ToolError('Read the field first and use its exact key')
-  if (typeof record.shown !== 'string') throw new ToolError('Only text fields can be patched')
+export function proposePatch(env: ProposalEnv, target: string, live: LiveField, edits: unknown) {
+  if (typeof live.shown !== 'string') throw new ToolError('Only text fields can be patched')
   if (
     !Array.isArray(edits) ||
     !edits.every(edit => typeof edit?.find === 'string' && typeof edit?.replace === 'string')
   ) {
     throw new ToolError('edits must be a list of {find, replace}')
   }
-  return proposeEdit(env, target, applyPatches(record.shown, edits))
+  return proposeEdit(env, target, live, applyPatches(live.shown, edits))
 }

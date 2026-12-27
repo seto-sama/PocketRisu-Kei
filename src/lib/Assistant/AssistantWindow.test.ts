@@ -18,7 +18,8 @@ import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
 import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
 import { getCurrentCharacter } from 'src/ts/storage/database.svelte'
-import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/stores.svelte'
+import { DBState, overlayState, selectCharacter, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
+import { SettingsRoute } from 'src/ts/routing'
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
@@ -508,10 +509,10 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
   card.additionalAssets = [['sample', 'assets/sample.png', 'png']]
   const proposals: Proposal[] = []
   const tool = createInspector(null, () => ({ card, db: DBState.db }), vi.fn(), proposals, vi.fn())
-  tool('read_structure', { section: 'profile' })
+  tool('list', { section: 'profile' })
   tool('propose_edit', { target: 'profile.desc', value: 'after' })
   tool('propose_add', { kind: 'lorebook', value: '{"content":"sample"}' })
-  tool('read_structure', { section: 'assets' })
+  tool('list', { section: 'assets' })
   tool('propose_remove', { target: 'assets.card.0' })
   const target = await openDialog({ role: 'assistant', sent: '', shown: '', proposals })
   const box = target.querySelector<HTMLButtonElement>('[role="checkbox"]')!
@@ -541,12 +542,13 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
   }
 })
 
-it('keeps the conversation on another card and asks before applying a proposal to its own', async () => {
+it('names the target of a proposal and opens its room only for changes that need it', async () => {
   const card = DBState.db.characters[0]
   card.name = 'Sample card'
   DBState.db.characters.push(createBlankChar())
-  const apply = vi.fn(() => () => true)
-  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, apply }
+  const apply = vi.fn(async () => () => true)
+  const at = { characterId: card.chaId, roomId: card.chats[0].id, scope: 'card' as const }
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, at, apply }
   const target = await openDialog({
     role: 'assistant',
     sent: '',
@@ -564,21 +566,46 @@ it('keeps the conversation on another card and asks before applying a proposal t
   expect(target.textContent).toContain('reply')
   expect(input.value).toBe('draft')
   const [box, toggle] = target.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
-  const asked = alertState.confirmations.length
-  for (const confirmed of [false, true]) {
-    box.click()
-    await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
-    expect(apply).not.toHaveBeenCalled()
-    alertState.confirmations.at(-1).complete(confirmed)
-    await tick()
-  }
+  expect(target.textContent).toContain('Sample card')
+  box.click()
   await expect.poll(() => box.getAttribute('aria-checked')).toBe('true')
-  expect(apply).toHaveBeenCalledTimes(1)
   expect(getCurrentCharacter()).not.toBe(card)
-  // Live toggles belong to the open card, so this one opens its card first.
+  // Live toggles belong to the open room, so this one opens its room first.
+  const asked = alertState.confirmations.length
   toggle.click()
-  await tick()
+  await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
+  expect(apply).toHaveBeenCalledTimes(1)
   alertState.confirmations.at(-1).complete(true)
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+  expect(getCurrentCharacter()).toBe(card)
+})
+
+it('goes to the room or settings page a proposal or image is for', async () => {
+  const card = DBState.db.characters[0]
+  card.name = 'Sample card'
+  card.chats[0].name = 'Sample room'
+  DBState.db.characters.push(createBlankChar())
+  const at = { characterId: card.chaId, roomId: card.chats[0].id }
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const }
+  const target = await openDialog({
+    role: 'assistant',
+    sent: '',
+    shown: 'reply',
+    proposals: [
+      { ...change, target: 'settings.display.hideAllImages', at },
+      { ...change, target: 'lorebook.module.0.content', at },
+    ],
+    images: [{ prompt: 'sky', negative: '', messageId: 'image', status: 'pending', at: { ...at, scope: 'room' } }],
+  })
+  onTestFinished(() => void (uiState.settingsOpen = false))
+  const link = (text: string) => [...target.querySelectorAll('button')].find(item => item.textContent.includes(text))
+  link(language.hideAllImages).click()
+  expect(uiState.settingsOpen).toBe(true)
+  expect(settingsMenu.index).toBe(SettingsRoute.Display)
+  link(language.module.plural).click()
+  expect(settingsMenu).toMatchObject({ index: SettingsRoute.Addons, addon: 1 })
+  selectCharacter(1)
+  link('Sample card · Sample room').click()
+  expect(uiState.settingsOpen).toBe(false)
   expect(getCurrentCharacter()).toBe(card)
 })

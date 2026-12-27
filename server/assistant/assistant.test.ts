@@ -316,7 +316,7 @@ describe('assistant responses', () => {
     await signIn(openai, auth)
     const call = {
       type: 'function_call',
-      name: 'read_structure',
+      name: 'list',
       call_id: 'sample',
       arguments: '{"section":"lua","offset":0}',
     }
@@ -332,7 +332,7 @@ describe('assistant responses', () => {
     expect(await request()).toEqual([{ type: 'delta', text: 'answer' }, { type: 'done' }])
     const body = openai.calls.at(-1)!.json
     for (const tool of body.tools) expect(assistantTools).toContainEqual(tool)
-    const read = body.tools.find(tool => tool.name === 'read_structure')
+    const read = body.tools.find(tool => tool.name === 'list')
     expect(read.parameters.properties.section.enum).not.toContain('history')
     expect(body.input.slice(1)).toEqual([call, { type: 'function_call_output', call_id: 'sample', output: 'masked' }])
   })

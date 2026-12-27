@@ -70,8 +70,10 @@ export function searchSettings(rawQuery: string, db: Database): SettingSearchRes
   return results.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).slice(0, 30)
 }
 
+export const findSettingItem = (itemId: string) => mappedItems.find(item => item.itemId === itemId)
+
 export function openSettingItem(itemId: string): void {
-  const target = mappedItems.find(item => item.itemId === itemId)
+  const target = findSettingItem(itemId)
   if (target) openSetting(target)
 }
 

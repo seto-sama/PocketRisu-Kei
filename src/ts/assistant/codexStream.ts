@@ -1,7 +1,10 @@
 import { readNdjson } from '../network/ndjson'
 import { forageStorage } from '../storage/client'
 
-export type Message = { role: 'user' | 'assistant'; content: string; images?: string[] }
+// A finished tool call, as the model saw it.
+export type ToolCall = { id: string; name: string; args: string; output: string }
+// The calls of an answer came before its text.
+export type Message = { role: 'user' | 'assistant'; content: string; images?: string[]; calls?: ToolCall[] }
 type Call = { type: 'call'; name: string; call_id: string; arguments: string }
 export type Inspection = Omit<Call, 'type'> & { type: 'inspection'; output: string }
 type StreamEvent =

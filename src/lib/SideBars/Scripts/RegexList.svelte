@@ -15,7 +15,7 @@
     syncRegexScriptGroup,
     toggleRegexScriptType,
     type RegexScriptGroup,
-  } from './regexScriptGroups'
+  } from 'src/ts/process/regexScriptGroups'
   interface Props {
     value?: customscript[]
     embedded?: boolean

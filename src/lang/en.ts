@@ -1821,6 +1821,7 @@ export const languageEnglish = {
     saveConflict:
       'This session changed in another tab or device, so the current conversation was saved as a new session.',
     saveFailed: 'The conversation could not be saved.',
+    interrupted: 'The answer was cut off because the page was closed.',
     summary: 'Earlier conversation, summarized',
     attach: 'Attach files',
     attachmentBinary: (name: string) =>
@@ -1846,9 +1847,7 @@ export const languageEnglish = {
     confirmBranch: (replacesDraft: boolean) =>
       `Branch from here? The next question will be placed in the input.${replacesDraft ? ' This replaces what you have typed.' : ''}`,
     attachmentExpired: 'Some attachments are no longer available. Attach the files again and send the question.',
-    confirmOtherCharacter: (name: string) => `This was made for ${name}. Apply it to ${name}?`,
-    confirmOpenCharacter: (name: string, undo: boolean) =>
-      `This was made for ${name}. Open ${name} and ${undo ? 'undo' : 'apply'} it?`,
+    confirmOpenRoom: (name: string, undo: boolean) => `Open ${name} and ${undo ? 'undo' : 'apply'} this there?`,
     branched: 'The original conversation is kept under previous sessions.',
     backToChat: 'Back to chat',
     collapse: 'Collapse Theseus',
