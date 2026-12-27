@@ -1,4 +1,5 @@
-import type { Message, RisuPersona } from '../storage/database.svelte'
+import { groupRegexScripts, regexScriptGroupType, splitRegexScriptTypes } from '../process/regexScriptGroups'
+import type { customscript, Message, RisuPersona } from '../storage/database.svelte'
 import { contents, createProposal, itemObject, newItem } from './creation'
 import { bind, hashOf, pending, proposeBookmark, type ChangeEnv, type ProposalEnv } from './proposals'
 import { isBusy } from './room'
@@ -28,6 +29,19 @@ type Position = { index: number; hash: string; place?: TextPlace }
 
 // The stored item itself. After a reload, or once its list was replaced, only its contents tell it apart.
 type Live = { list: unknown[]; item: unknown }
+
+// A stored record. An item has one, except for a regex script with several types, which has one per type.
+type Stored = { index: number; record: unknown }
+
+// The list with each regex script's types on its first record, so positions stay the same.
+function itemsOf(kind: ListKind, list: unknown[]) {
+  if (kind !== 'regex') return list
+  const items = [...(list as customscript[])]
+  for (const group of groupRegexScripts(items)) {
+    items[group.indexes[0]] = { ...group.scripts[0], type: regexScriptGroupType(group) }
+  }
+  return items
+}
 
 // Tells identical items apart by their order.
 function labelsOf(list: unknown[]) {
@@ -65,18 +79,19 @@ function listFor(ctx: Context, kind: ListKind, adding?: unknown) {
   return listsOf(ctx)[kind] ?? null
 }
 
-// The reactive list wraps inserted objects, so this returns the instance it actually stores.
-function insert(env: ChangeEnv, ctx: Context, kind: ListKind, list: unknown[], item: unknown, at: number): Live {
-  list.splice(at, 0, item)
+// Keeps the distance between the records. The reactive list wraps inserted objects, so this returns the instance it
+// actually stores.
+function insert(env: ChangeEnv, ctx: Context, kind: ListKind, list: unknown[], stored: Stored[], at: number): Live {
+  for (const { index, record } of stored) list.splice(at + index - stored[0].index, 0, record)
   if (kind === 'persona' && at <= ctx.db.selectedPersona) ctx.db.selectedPersona++
   if (kind === 'local_lorebook') env.dirty(ctx.card.chaId, ctx.chat.id)
   return { list, item: list[at] }
 }
 
-function findItem(list: unknown[], item: unknown, { index, hash, place }: Position, live?: Live) {
+function findItem(kind: ListKind, list: unknown[], item: unknown, { index, hash, place }: Position, live?: Live) {
   if (place) return findText(list, item, place)
   if (live?.list === list) return list.indexOf(live.item)
-  const matches = list.flatMap((other, i) => (hashOf(other) === hash ? i : []))
+  const matches = itemsOf(kind, list).flatMap((other, i) => (hashOf(other) === hash ? i : []))
   return matches.includes(index) ? index : matches.length === 1 ? matches[0] : -1
 }
 
@@ -89,15 +104,23 @@ function extract(
   live?: Live,
 ) {
   const list = listFor(ctx, kind)
-  if (!list) return -1
-  const at = findItem(list, item, position, live)
-  if (at < 0 || hashOf(list[at]) !== position.hash) return -1
+  if (!list) return null
+  const at = findItem(kind, list, item, position, live)
+  if (at < 0 || hashOf(itemsOf(kind, list)[at]) !== position.hash) return null
   // The selected persona's text lives on the database copy, so it stays put.
-  if (kind === 'persona' && at === ctx.db.selectedPersona) return -1
-  list.splice(at, 1)
+  if (kind === 'persona' && at === ctx.db.selectedPersona) return null
+  let indexes = [at]
+  if (kind === 'regex') {
+    const scripts = list as customscript[]
+    const types = splitRegexScriptTypes(item as customscript).map(script => script.type)
+    const group = groupRegexScripts(scripts).find(group => group.indexes.includes(at))
+    indexes = group.indexes.filter(index => types.includes(scripts[index].type))
+  }
+  const removed = indexes.map((index): Stored => ({ index, record: list[index] }))
+  for (const index of indexes.reverse()) list.splice(index, 1)
   if (kind === 'persona' && at < ctx.db.selectedPersona) ctx.db.selectedPersona--
   if (kind === 'local_lorebook') env.dirty(ctx.card.chaId, ctx.chat.id)
-  return at
+  return removed
 }
 
 function addVariable(env: ProposalEnv, raw: Record<string, unknown>, text: (value: unknown) => string) {
@@ -201,12 +224,14 @@ export function bindAdd(env: ChangeEnv, change: AddChange) {
       const list = listFor(ctx, kind, item)
       if (!list || (kind === 'trigger' && list.length)) return false
       const index = list.length
-      live = insert(env, ctx, kind, list, item, index)
+      const records = kind === 'regex' ? splitRegexScriptTypes(item as customscript) : [item]
+      const stored = records.map((record, index) => ({ index, record }))
+      live = insert(env, ctx, kind, list, stored, index)
       const place = typeof item === 'string' ? placeText(list, index) : undefined
-      change.added = { index, hash: hashOf(live.item), place }
+      change.added = { index, hash: hashOf(itemsOf(kind, list)[index]), place }
       return true
     },
-    () => extract(env, env.context(), change, change.added, live) >= 0,
+    () => extract(env, env.context(), change, change.added, live) !== null,
   )
 }
 
@@ -243,8 +268,8 @@ type RemoveChange = {
   from: Position
   // Labels of the whole list, which tell where the item goes back.
   order: string[]
-  // Where it was when it was removed, and where its path was among the assets left out of prompts.
-  at?: number
+  // What was removed, and where its path was among the assets left out of prompts.
+  removed?: Stored[]
   excludedAt?: number
 }
 
@@ -255,21 +280,22 @@ export function bindRemove(env: ChangeEnv, change: RemoveChange, live?: Live) {
     change,
     () => {
       const ctx = env.context()
-      const at = extract(env, ctx, change, from, live)
-      if (at < 0) return false
+      const removed = extract(env, ctx, change, from, live)
+      if (!removed) return false
       const { card } = ctx
       const excluded = path === undefined ? -1 : (card.prebuiltAssetExclude?.indexOf(path) ?? -1)
       const dropsPath = excluded >= 0 && !card.additionalAssets.some(asset => asset[1] === path)
       if (dropsPath) card.prebuiltAssetExclude.splice(excluded, 1)
-      Object.assign(change, { at, excludedAt: dropsPath ? excluded : undefined })
+      Object.assign(change, { removed, excludedAt: dropsPath ? excluded : undefined })
       return true
     },
     () => {
       const ctx = env.context()
-      const { at, excludedAt } = change
-      const list = listFor(ctx, kind, item)
+      const { removed, excludedAt } = change
+      const list = listFor(ctx, kind, removed[0].record)
       if (!list) return false
-      live = insert(env, ctx, kind, list, item, returnIndex(labelsOf(list), order, from.index, at))
+      const at = returnIndex(labelsOf(itemsOf(kind, list)), order, from.index, removed[0].index)
+      live = insert(env, ctx, kind, list, removed, at)
       if (excludedAt !== undefined) {
         const paths = (ctx.card.prebuiltAssetExclude ??= [])
         if (!paths.includes(path)) paths.splice(excludedAt, 0, path)
@@ -296,14 +322,14 @@ export function proposeRemove(env: ProposalEnv, target: string, record: Item) {
   }
   const list: unknown[] = listsOf(context())[kind]
   const from = { index, hash: hashOf(item), place }
-  const change: RemoveChange = { type: 'remove', kind, item, from, order: labelsOf(list) }
+  const change: RemoveChange = { type: 'remove', kind, item, from, order: labelsOf(itemsOf(kind, list)) }
   const preview = record.kind === 'asset' ? record.item[0] : item
   propose({
     kind: 'remove',
     target,
     before: typeof preview === 'string' ? preview : JSON.stringify(preview, null, 2),
     after: '',
-    ...bindRemove(env, change, { list, item }),
+    ...bindRemove(env, change, { list, item: list[index] }),
   })
   return pending
 }

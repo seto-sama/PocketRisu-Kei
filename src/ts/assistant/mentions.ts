@@ -113,11 +113,11 @@ export function mentionChoices(): Mention[] {
       if (entry.selective) keys('secondkey', language.SecondaryKeys)
     })
   }
-  for (const [source, scripts] of Object.entries(regexGroups(ctx, modules))) {
+  for (const [source, rows] of Object.entries(regexGroups(ctx, modules))) {
     const kind = sources[source] + ' ' + language.moduleRegexLabel
-    scripts?.forEach((script, i) =>
-      add('cbs.' + source + '.' + i, script.comment || script.in || script.type, kind, script, script.type),
-    )
+    for (const { index, script, type } of rows) {
+      add('cbs.' + source + '.' + index, script.comment || script.in || type, kind, script, type)
+    }
   }
   return choices
 }

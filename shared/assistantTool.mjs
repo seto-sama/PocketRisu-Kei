@@ -90,7 +90,7 @@ export const patchTool = tool(
 
 export const addTool = tool(
   'propose_add',
-  'value is a JSON object string. lorebook (card) or local_lorebook (room) {comment,key,secondkey,content,alwaysActive,selective,useRegex,insertorder}, regex {comment,in,out,type,flag} (editinput/editoutput/editprocess/editdisplay/edittrans), trigger {comment,code} (Lua on cards without triggers), greeting {text}, persona {name,prompt,note}, variable {name,value} (CBS name without $), bookmark {index,name} (add/rename by message number). ' +
+  'value is a JSON object string. lorebook (card) or local_lorebook (room) {comment,key,secondkey,content,alwaysActive,selective,useRegex,insertorder}, regex {comment,in,out,type,flag} (type is one or more of editinput,editoutput,editprocess,editdisplay,edittrans), trigger {comment,code} (Lua on cards without triggers), greeting {text}, persona {name,prompt,note}, variable {name,value} (CBS name without $), bookmark {index,name} (add/rename by message number). ' +
     'character {name,desc,firstMessage,alternateGreetings,personality,scenario,exampleMessage,systemPrompt,defaultVariables,backgroundHTML,backgroundCSS}, module {name,description,namespace,backgroundEmbedding,enableInChat}. Both allow customModuleToggle, lua, lorebook[] and regex[]. ' +
     'chat {name,copyState,keepMessages,summary,summaryIndexes} opens a new room. copyState true copies state and last keepMessages (default 0) with bookmarks. summary (text) and summaryIndexes (numbers from memory_index) add always-active local lore. Propose it last.',
   {

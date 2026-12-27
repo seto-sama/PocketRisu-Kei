@@ -14,6 +14,7 @@ function parse(session: MaskSession | null, field: Field, shown: Scalar, value: 
     if (!choice) throw new ToolError('Use a listed binding prefix or an empty string')
     return choice.id
   }
+  if (field.parse) return field.parse(value)
   if (typeof before === 'string') {
     if (field.choices && !field.choices.includes(value)) throw new ToolError('Use one of the listed choices')
     if (!session) return value

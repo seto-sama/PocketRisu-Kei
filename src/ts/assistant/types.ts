@@ -58,6 +58,8 @@ export type Field = {
   decimal?: boolean
   disabledValue?: number
   choices?: string[]
+  // Checks a new value and puts it in the form it is read in.
+  parse?: (value: string) => string
   binding?: BindingChoice[]
   // Set for texts in a plain list, whose owner is the list itself.
   place?: TextPlace

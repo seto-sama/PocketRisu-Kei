@@ -2,11 +2,17 @@ import { ToolError } from './toolError'
 import { getChatBoundPersona, getChatBoundPromptPreset } from '../chatBindingState'
 import { listImageStylePresets } from '../imageGeneration/stylePresets'
 import { getEnabledModules } from '../process/moduleSelection'
-import type { character, Chat, Database, Message, RisuPersona } from '../storage/database.svelte'
+import {
+  groupRegexScripts,
+  regexScriptGroupType,
+  setRegexScriptTypes,
+  syncRegexScriptGroup,
+} from '../process/regexScriptGroups'
+import type { character, Chat, customscript, Database, Message, RisuPersona } from '../storage/database.svelte'
 import { getInlayIds } from '../util/inlayTokens'
 import { parseToggleSyntax } from '../util/toggleSyntax'
 import { listBindings } from './bindings'
-import { contents, regexTypes } from './creation'
+import { contents, knownRegexType, parseRegexType } from './creation'
 import { maskCss, maskFlags, maskHtml, maskPattern } from './displayMask'
 import { maskDefaultVariables, maskLoreKeys, maskLua } from './structureMask'
 import type { Item } from './itemProposals'
@@ -32,8 +38,23 @@ export function loreGroups({ card, chat }: Context, modules: Database['modules']
   return { card: card.globalLore, local: chat?.localLore, module: modules.flatMap(m => m.lorebook ?? []) }
 }
 
+// A script with several types is stored as one record per type, but shown once under the position of its first record.
 export function regexGroups({ db, card }: Context, modules: Database['modules']) {
-  return { preset: db.presetRegex, card: card.customscript, module: modules.flatMap(m => m.regex ?? []) }
+  const rows = (...lists: customscript[][]) => {
+    let start = 0
+    return lists.flatMap((list = []) => {
+      const from = start
+      start += list.length
+      return groupRegexScripts(list).map(group => ({
+        index: from + group.indexes[0],
+        script: group.scripts[0],
+        type: regexScriptGroupType(group),
+        sync: () => syncRegexScriptGroup(group),
+        setTypes: (types: string[]) => list.splice(0, list.length, ...setRegexScriptTypes(list, group, types)),
+      }))
+    })
+  }
+  return { preset: rows(db.presetRegex), card: rows(card.customscript), module: rows(...modules.map(m => m.regex)) }
 }
 
 export function presetGroups(db: Database) {
@@ -90,6 +111,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       prop?: string
       text?: boolean
       fallback?: Scalar
+      onSet?: () => void
     } = {},
     name = String(key),
   ) {
@@ -103,6 +125,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       ...options,
       set: next => {
         owner[key] = next as T[keyof T]
+        options.onSet?.()
       },
     })
   }
@@ -384,19 +407,28 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
         break
       }
       if (section === 'cbs') {
-        for (const [source, list] of Object.entries(regexGroups(ctx, modules))) {
-          list?.forEach((script, i) => {
-            const prefix = 'cbs.' + source + '.' + i
-            info.push({ prefix, type: regexTypes.includes(script.type) ? script.type : undefined })
-            if (source === 'card') items?.set(prefix, { kind: 'regex', item: script, index: i })
-            const preset = source === 'preset' ? db.activePromptPresetId : undefined
-            add(prefix, script, 'comment', { text: true, preset })
-            add(prefix, script, 'flag', { text: true, mask: maskFlags, preset })
-            add(prefix, script, 'ableFlag', { fallback: false, preset })
-            add(prefix, script, 'type', { choices: regexTypes, preset })
-            add(prefix, script, 'in', { mask: maskPattern, preset })
-            add(prefix, script, 'out', { mask: maskHtml, preset })
-          })
+        for (const [source, rows] of Object.entries(regexGroups(ctx, modules))) {
+          for (const { index, script, type, sync, setTypes } of rows) {
+            const prefix = 'cbs.' + source + '.' + index
+            const known = knownRegexType(type)
+            info.push({ prefix, type: known ? type : undefined })
+            if (source === 'card') items?.set(prefix, { kind: 'regex', item: { ...script, type }, index })
+            const shared = { preset: source === 'preset' ? db.activePromptPresetId : undefined, onSet: sync }
+            add(prefix, script, 'comment', { ...shared, text: true })
+            add(prefix, script, 'flag', { ...shared, text: true, mask: maskFlags })
+            add(prefix, script, 'ableFlag', { ...shared, fallback: false })
+            add(prefix, script, 'in', { ...shared, mask: maskPattern })
+            add(prefix, script, 'out', { ...shared, mask: maskHtml })
+            entries.set(prefix + '.type', {
+              owner: script,
+              prop: 'type',
+              value: type,
+              preset: shared.preset,
+              mask: known ? 'visible' : undefined,
+              parse: parseRegexType,
+              set: next => setTypes(String(next).split(',')),
+            })
+          }
         }
       }
       const triggers = { card: card.triggerscript, module: modules.flatMap(m => m.trigger ?? []) }

@@ -899,6 +899,47 @@ it('applies a loaded prompt edit only to its own preset, not to a copy of it', a
   expect(db.promptTemplate).toMatchObject([{ text: 'edited' }])
 })
 
+it('shows a regex with several types as one script and keeps its records together', async () => {
+  const { read, change, tool, card, proposals, save, load } = setup()
+  const script = { comment: 'x', in: 'a', out: 'b', flag: '', ableFlag: false }
+  const other = { ...script, comment: 'other', type: 'editinput' }
+  const stored = () => card.customscript.map(({ comment, in: pattern, type }) => [comment, pattern, type].join(' '))
+  card.customscript = [{ ...script, type: 'editinput' }, { ...script, type: 'editdisplay' }, other]
+  const original = stored()
+  const { values } = read('cbs')
+  expect(Object.keys(values).filter(key => key.endsWith('.type'))).toEqual(['cbs.card.0.type', 'cbs.card.2.type'])
+  expect(values['cbs.card.0.type']).toBe('editinput,editdisplay')
+  for (const type of ['editinput,nope', 'editinput,disabled', '']) {
+    expect(() => change('cbs.card.0.type', type)).toThrow(/one or more/)
+  }
+  change('cbs.card.0.in', 'c')
+  change('cbs.card.0.type', 'editoutput, editinput')
+  const undo = [await proposals[0].apply(), await proposals[1].apply()]
+  expect(stored()).toEqual(['x c editinput', 'x c editoutput', 'other a editinput'])
+  for (const revert of undo.reverse()) expect(await revert()).toBe(true)
+  expect(stored()).toEqual(original)
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  tool('propose_add', { kind: 'regex', value: JSON.stringify({ ...script, in: 'new', type: 'edittrans,editoutput' }) })
+  for (const at of [2, 3]) expect(await proposals[at].apply()).toBeTypeOf('function')
+  expect(stored()).toEqual(['other a editinput', 'x new editoutput', 'x new edittrans'])
+  // The same goes for undoing after a reload.
+  proposals.slice(2).forEach(proposal => (proposal.status = 'applied'))
+  const [, , removal, addition] = load(save())
+  expect(await addition.revert()).toBe(true)
+  expect(await removal.revert()).toBe(true)
+  expect(stored()).toEqual(original)
+  // Records apart from each other return to where they were.
+  card.customscript = [card.customscript[0], other, card.customscript[1]]
+  const apart = stored()
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  const undoRemoval = await proposals.at(-1).apply()
+  expect(stored()).toEqual(['other a editinput'])
+  expect(await undoRemoval()).toBe(true)
+  expect(stored()).toEqual(apart)
+})
+
 it('never takes an identical item for the one it changed', async () => {
   const { read, tool, card, proposals } = setup()
   const script = (comment: string) => ({ comment, in: 'a', out: '', type: 'editinput', flag: '', ableFlag: false })

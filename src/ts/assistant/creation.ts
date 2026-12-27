@@ -5,6 +5,7 @@ import { moveToTrash } from '../characterTrash'
 import { createEntityId } from '../id'
 import { setModuleScope } from '../process/moduleSelection'
 import { activeRegexScriptTypes } from '../process/regexScriptCore'
+import { splitRegexScriptTypes } from '../process/regexScriptGroups'
 import type { RisuModule } from '../process/modules'
 import type { triggerscript } from '../process/triggerTypes'
 import type { character, Chat, customscript, loreBook, RisuPersona } from '../storage/database.svelte'
@@ -17,7 +18,16 @@ import type { ToolArgs } from './types'
 type Raw = Record<string, unknown>
 type Text = (value: unknown) => string
 
-export const regexTypes: string[] = [...activeRegexScriptTypes, 'disabled']
+const regexTypes: string[] = [...activeRegexScriptTypes, 'disabled']
+export const knownRegexType = (value: string) => value.split(',').every(type => regexTypes.includes(type))
+
+export function parseRegexType(value: unknown) {
+  const type = String(value).replace(/\s/g, '')
+  if (!knownRegexType(type) || /,disabled|disabled,/.test(type)) {
+    throw new ToolError('type is disabled, or one or more of ' + activeRegexScriptTypes.join(','))
+  }
+  return regexTypes.filter(item => type.split(',').includes(item)).join(',')
+}
 
 // Lore activation rewrites this cache on every request, which is not an edit.
 export const contents = (item: unknown) =>
@@ -45,10 +55,15 @@ function lore(raw: Raw, text: Text = value => String(value ?? '')): loreBook {
 }
 
 function regex(raw: Raw, text: Text): customscript {
-  const type = raw.type
-  if (typeof type !== 'string' || !regexTypes.includes(type)) throw new ToolError('Unknown regex type')
   const flag = text(raw.flag)
-  return { comment: text(raw.comment), in: text(raw.in), out: text(raw.out), type, flag, ableFlag: !!flag }
+  return {
+    comment: text(raw.comment),
+    in: text(raw.in),
+    out: text(raw.out),
+    type: parseRegexType(raw.type),
+    flag,
+    ableFlag: !!flag,
+  }
 }
 
 function trigger(code: string, comment = ''): triggerscript {
@@ -90,7 +105,7 @@ export function createProposal(kind: 'character' | 'module' | 'chat', raw: Raw, 
   if (!name) throw new ToolError('A name is required')
   if (kind === 'chat') return createRoom(env, name, raw, text)
   const lorebook = list(raw.lorebook, item => lore(item, text))
-  const scripts = list(raw.regex, item => regex(item, text))
+  const scripts = list(raw.regex, item => regex(item, text)).flatMap(splitRegexScriptTypes)
   const code = text(raw.lua)
   const customModuleToggle = text(raw.customModuleToggle)
   if (kind === 'module') {
