@@ -715,8 +715,6 @@ export const languageKorean = {
   imageStylePresetDeleteConfirm: deleteConfirm('이 그림체 프리셋'),
   imageStylePresetPositive: '긍정 프롬프트',
   imageStylePresetNegative: '부정 프롬프트',
-  imageStylePresetTagView: '태그별 보기',
-  imageStylePresetModuleView: '모듈별 보기',
   imageCharacterPreset: '캐릭터 프리셋',
   imageCharacterPresetSettings: '캐릭터 프리셋 설정',
   imageReferenceSettings: '이미지 참조 설정',

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { RisuModule } from '../process/modules'
 import type { loreBook } from '../storage/database.svelte'
-import { createImageStylePreset } from './stylePresets'
+import { createImageStylePreset, IMAGE_STYLE_PRESET_MODULE_NAMESPACE } from './stylePresets'
 import {
   expandImageTagBundles,
   getImageTagBundleLorebook,
@@ -76,9 +76,17 @@ it('expands multiple references inside weight wrappers while preserving unknown 
 it('stores an inactive bundle lorebook with a stable UUID and keeps editing it after rename', () => {
   const moduleId = 'illustration'
   const db: { modules: RisuModule[] } = {
-    modules: [{ id: moduleId, name: 'Illustration', description: '', lorebook: [] }],
+    modules: [
+      {
+        id: moduleId,
+        name: 'Illustration',
+        description: '',
+        namespace: IMAGE_STYLE_PRESET_MODULE_NAMESPACE,
+        lorebook: [],
+      },
+    ],
   }
-  createImageStylePreset(db, 'Ink', 'ink', '', { moduleId })
+  createImageStylePreset(db, 'Ink', 'ink', '')
   const originalStyle = structuredClone(db.modules[0].lorebook![0])
   saveImageTagBundleLorebook(db, '### Miku\nboy', moduleId)
   expect(db.modules).toHaveLength(1)

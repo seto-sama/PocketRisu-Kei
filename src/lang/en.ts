@@ -718,8 +718,6 @@ export const languageEnglish = {
   imageStylePresetDeleteConfirm: deleteConfirm('this art style preset'),
   imageStylePresetPositive: 'Positive Prompt',
   imageStylePresetNegative: 'Negative Prompt',
-  imageStylePresetTagView: 'View by Tag',
-  imageStylePresetModuleView: 'View by Module',
   imageCharacterPreset: 'Character Presets',
   imageCharacterPresetSettings: 'Character Preset Settings',
   imageReferenceSettings: 'Image Reference Settings',

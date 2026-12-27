@@ -1338,8 +1338,6 @@ export const languageChineseTraditional = {
   imageStylePresetDeleteConfirm: deleteConfirm('此畫風預設集'),
   imageStylePresetPositive: '正向提示詞',
   imageStylePresetNegative: '負向提示詞',
-  imageStylePresetTagView: '依標籤檢視',
-  imageStylePresetModuleView: '依模組檢視',
   imageCharacterPreset: '角色預設集',
   imageCharacterPresetSettings: '角色預設集設定',
   imageReferenceSettings: '參考圖片設定',

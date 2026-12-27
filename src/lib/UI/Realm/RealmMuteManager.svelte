@@ -21,8 +21,8 @@
   let { open = $bindable(true) }: Props = $props()
   let selectedFolder = $state('all')
   const folders = $derived([
-    { id: 'characters', name: language.realmMutedCharacters, sortable: false },
-    { id: 'creators', name: language.realmMutedCreators, sortable: false },
+    { id: 'characters', name: language.realmMutedCharacters },
+    { id: 'creators', name: language.realmMutedCreators },
   ])
   const mutes = $derived(getRealmMutes())
   const entries = $derived([
@@ -64,9 +64,6 @@
   itemActions={index => [{ label: language.realmMuteEditNote, icon: PencilIcon, onSelect: () => editNote(index) }]}
   onDeleteItem={removeEntry}
   folderReadOnly
-  folderReorderable={false}
-  folderEditable={false}
-  allowItemReorder={false}
   showCreateFolder={false}
   showUncategorized={false}
   searchPlaceholder={language.realmMuteSearchPlaceholder}
