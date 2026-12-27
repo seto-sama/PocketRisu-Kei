@@ -34,7 +34,7 @@
       />
     {/if}
   </div>
-  <AssistantTarget at={change.at} />
+  <AssistantTarget at={change.at} target={change.target} />
   {#if change.swipeCount > 1}
     <p class="px-2 py-1 text-xs text-warning">{language.assistant.removeSwipes(change.swipeCount)}</p>
   {/if}

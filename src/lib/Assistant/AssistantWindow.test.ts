@@ -18,7 +18,8 @@ import type { Proposal } from 'src/ts/assistant/types'
 import { mdViewport } from 'src/ts/gui/breakpoints'
 import { requestDialogCloseAction } from 'src/ts/gui/escapeKey'
 import { getCurrentCharacter } from 'src/ts/storage/database.svelte'
-import { DBState, overlayState, selectCharacter, messageScroll } from 'src/ts/stores.svelte'
+import { DBState, overlayState, selectCharacter, messageScroll, settingsMenu, uiState } from 'src/ts/stores.svelte'
+import { SettingsRoute } from 'src/ts/routing'
 import { messageAction } from 'src/ts/assistant/messageActions'
 import { createBlankChar } from 'src/ts/blankCharacter'
 import { createHypaV3Preset } from 'src/ts/process/memory/hypav3Preset'
@@ -576,5 +577,35 @@ it('names the target of a proposal and opens its room only for changes that need
   expect(apply).toHaveBeenCalledTimes(1)
   alertState.confirmations.at(-1).complete(true)
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+  expect(getCurrentCharacter()).toBe(card)
+})
+
+it('goes to the room or settings page a proposal or image is for', async () => {
+  const card = DBState.db.characters[0]
+  card.name = 'Sample card'
+  card.chats[0].name = 'Sample room'
+  DBState.db.characters.push(createBlankChar())
+  const at = { characterId: card.chaId, roomId: card.chats[0].id }
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const }
+  const target = await openDialog({
+    role: 'assistant',
+    sent: '',
+    shown: 'reply',
+    proposals: [
+      { ...change, target: 'settings.display.hideAllImages', at },
+      { ...change, target: 'lorebook.module.0.content', at },
+    ],
+    images: [{ prompt: 'sky', negative: '', messageId: 'image', status: 'pending', at: { ...at, scope: 'room' } }],
+  })
+  onTestFinished(() => void (uiState.settingsOpen = false))
+  const link = (text: string) => [...target.querySelectorAll('button')].find(item => item.textContent.includes(text))
+  link(language.hideAllImages).click()
+  expect(uiState.settingsOpen).toBe(true)
+  expect(settingsMenu.index).toBe(SettingsRoute.Display)
+  link(language.module.plural).click()
+  expect(settingsMenu).toMatchObject({ index: SettingsRoute.Addons, addon: 1 })
+  selectCharacter(1)
+  link('Sample card · Sample room').click()
+  expect(uiState.settingsOpen).toBe(false)
   expect(getCurrentCharacter()).toBe(card)
 })
