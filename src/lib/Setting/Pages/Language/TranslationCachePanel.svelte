@@ -41,7 +41,7 @@
     subscribeLLMTranslationCache,
     type LLMCacheEntry,
   } from 'src/ts/translator/translationCache'
-  import { downloadFile } from 'src/ts/globalApi.svelte'
+  import { downloadFile } from 'src/ts/download'
   import { textareaScale } from 'src/ts/gui/guisize'
   import { selectFileByDom } from 'src/ts/util'
   import { DBState } from 'src/ts/stores.svelte'

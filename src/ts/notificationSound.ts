@@ -1,6 +1,6 @@
 // A stored value is a bundled preset id, an uploaded asset path, or empty for silence.
 
-import { getFileSrc } from './globalApi.svelte'
+import { getFileSrc } from './storage/assets'
 
 import sendSound from '../etc/send.mp3'
 import announce from '../etc/sounds/announce.mp3'

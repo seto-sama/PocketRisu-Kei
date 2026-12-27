@@ -1,6 +1,6 @@
 import { stripThoughts } from '../../../shared/thoughts.mjs'
 import { Buffer } from 'buffer'
-import { readImage } from '../globalApi.svelte'
+import { readImage } from '../storage/assets'
 import { chatCbsParser } from '../parser/cbsParser'
 import type { character, Chat, Message } from '../storage/database.svelte'
 import { getMessagePromptIdentity } from '../storage/messageIdentity'

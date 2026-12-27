@@ -50,7 +50,7 @@ vi.mock('../process/revenant/workflow/imageWorkflow', () => ({
 const hydrate = vi.hoisted(() => vi.fn(async (owner: { chats: object[] }, index: number) => owner.chats[index]))
 vi.mock('../storage/chatStorage', () => ({ ensureChatHydrated: hydrate }))
 vi.mock('../storage/chatWorkingCopy', () => ({ markChatWorkingCopyDirty: vi.fn() }))
-vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
+vi.mock('../storage/databaseSave.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 
 vi.mock('./settingsAccess', () => ({ listSettings: () => [], describeScreen: () => 'Chat' }))
 const preview = vi.hoisted(() => vi.fn((_card, args) => args.text))
@@ -544,7 +544,7 @@ it('works on another card and room without opening them, and saves them after ap
   expect([note, desc].map(change => targetName(change.at))).toEqual(['Other · Far', 'Other'])
   await updateProposals([note, desc], 'apply')
   expect([room.note, other.desc, card.desc]).toEqual(['after', 'fancy', description])
-  const { requestImmediateSave } = await import('../globalApi.svelte')
+  const { requestImmediateSave } = await import('../storage/databaseSave.svelte')
   await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledTimes(2))
   expect(requestImmediateSave).toHaveBeenCalledWith({
     characterIds: ['other'],
@@ -1135,7 +1135,7 @@ it('applies and undoes a proposal on its own card while another is open, and sav
   const other = { ...card, chaId: 'other card' }
   Object.assign(db, { characters: [original, other] })
   card = other
-  const { requestImmediateSave } = await import('../globalApi.svelte')
+  const { requestImmediateSave } = await import('../storage/databaseSave.svelte')
   await updateProposals([proposal], 'apply')
   expect([original.desc, other.desc]).toEqual(['revised sample', description])
   await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledWith({ characterIds: [original.chaId] }))

@@ -13,7 +13,7 @@
   import * as DropdownMenu from 'src/lib/UI/components/dropdown-menu'
   import { Trash2Icon, ChartNoAxesColumnIcon, ListIcon } from '@lucide/svelte'
   import { alertConfirm, alertMd, notifyError } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { language, getCurrentLocale } from 'src/lang'
   import { DBState } from 'src/ts/stores.svelte'

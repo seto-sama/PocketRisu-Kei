@@ -12,10 +12,7 @@ vi.mock(
     }) as typeof import('../storage/database.svelte'),
 )
 
-vi.mock(import('../globalApi.svelte'), () => ({
-  aiWatermarkingLawApplies: () => false,
-  getFileSrc: () => Promise.resolve(''),
-}))
+vi.mock(import('../storage/assets'), () => ({ getFileSrc: () => Promise.resolve('') }))
 
 vi.mock(import('../stores.svelte'), () => {
   const selIdState = { selId: 0 }

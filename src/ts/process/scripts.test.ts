@@ -15,7 +15,6 @@ vi.mock(import('../storage/database.svelte'), () => ({
   getCurrentChat: () => mocks.currentChat as never,
 }))
 vi.mock(import('../stores.svelte'), async importOriginal => ({ ...(await importOriginal()), selIdState: { selId: 0 } }))
-vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
 vi.mock(
   import('../parser/cbsParser'),
   () =>

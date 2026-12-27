@@ -18,11 +18,6 @@ vi.mock(import('../storage/database.svelte'), () => ({
   getDatabase: () => storeMocks.DBState.db,
 }))
 
-vi.mock(import('../globalApi.svelte'), () => ({
-  aiWatermarkingLawApplies: () => false,
-  getFileSrc: () => Promise.resolve(''),
-}))
-
 vi.mock(import('../stores.svelte'), () => ({
   DBState: storeMocks.DBState,
   selIdState: { selId: 0 },

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock(import('src/ts/stores.svelte'), () => ({ DBState: mocks.DBState as { db: Database } }))
 vi.mock(import('src/ts/util'), () => ({ selectSingleImageFile: mocks.file }))
-vi.mock(import('src/ts/globalApi.svelte'), () => ({ saveAsset: mocks.save }))
+vi.mock(import('src/ts/storage/assets'), () => ({ saveAsset: mocks.save }))
 
 import {
   closeFolderSettings,

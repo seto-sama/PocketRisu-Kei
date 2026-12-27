@@ -1,7 +1,7 @@
 import { JsonRecord, jsonRowsBlob } from '../jsonExport'
 import { exportChatRows } from './chatProjections'
 import { getDatabase } from './database.svelte'
-import { downloadFile } from '../globalApi.svelte'
+import { downloadFile } from '../download'
 import { alertError, notifySuccess } from '../alert.svelte'
 import { language } from 'src/lang'
 

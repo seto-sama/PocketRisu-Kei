@@ -7,7 +7,7 @@
   import SettingSections from '../../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
   import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
 
   const defaultBinding = ensureModelBinding(DBState.db)

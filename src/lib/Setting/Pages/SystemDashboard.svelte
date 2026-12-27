@@ -12,7 +12,7 @@
   import SegmentedBar from '../../UI/components/SegmentedBar.svelte'
   import { HardDriveIcon, UsersIcon, SparklesIcon, TriangleAlertIcon, BlocksIcon } from '@lucide/svelte'
   import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { uiState } from 'src/ts/stores.svelte'
   import { getDatabase } from 'src/ts/storage/database.svelte'

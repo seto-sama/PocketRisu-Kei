@@ -212,7 +212,8 @@ export function bindCharacter({ context }: ChangeEnv, change: CharacterChange) {
       return true
     },
     async () => {
-      const { checkCharOrder, requestImmediateSave } = await import('../globalApi.svelte')
+      const { checkCharOrder } = await import('../globalApi.svelte')
+      const { requestImmediateSave } = await import('../storage/databaseSave.svelte')
       const { db } = context()
       const card = db.characters.find(item => item.chaId === created.id)
       if (!card || hashOf(card) !== created.hash) return false

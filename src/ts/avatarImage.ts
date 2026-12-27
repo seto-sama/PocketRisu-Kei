@@ -1,4 +1,4 @@
-import { readImage } from './globalApi.svelte'
+import { readImage } from './storage/assets'
 
 const DEFAULT_AVATAR_PATH = '/none.webp'
 let defaultAvatarImagePromise: Promise<Uint8Array> | null = null

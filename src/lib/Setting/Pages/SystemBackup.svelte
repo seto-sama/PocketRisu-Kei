@@ -33,7 +33,7 @@
     SettingsIcon,
   } from '@lucide/svelte'
   import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { language } from 'src/lang'
   import { formatTimestamp } from 'src/ts/util/dateTime'
   import {

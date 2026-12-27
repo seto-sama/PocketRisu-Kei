@@ -14,7 +14,7 @@
     notifyWarning,
     notifyError,
   } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { RotateCcwIcon, DownloadIcon, TrashIcon } from '@lucide/svelte'
   import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
   import IconButton from '../UI/components/IconButton.svelte'

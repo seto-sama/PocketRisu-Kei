@@ -24,8 +24,8 @@
     updatePlugin,
     type RisuPlugin,
   } from 'src/ts/plugins/plugins.svelte'
-  import { downloadFile, requestImmediateSave } from 'src/ts/globalApi.svelte'
-  import { sanitizeFileName } from 'src/ts/download'
+  import { downloadFile, sanitizeFileName } from 'src/ts/download'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import Button from '../../UI/components/Button.svelte'
   import Dialog from '../../UI/components/Dialog.svelte'
   import SettingsList from '../../UI/components/SettingsList.svelte'

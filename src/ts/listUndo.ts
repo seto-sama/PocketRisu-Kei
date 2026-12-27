@@ -1,7 +1,7 @@
 import { tick } from 'svelte'
 import { language } from 'src/lang'
 import { alertConfirm } from './alert.svelte'
-import { requestImmediateSave } from './globalApi.svelte'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { DBState } from './stores.svelte'
 import { ensureChatHydrated } from './storage/chatStorage'
 import { cloneChatValue } from './storage/chatWorkingCopy'

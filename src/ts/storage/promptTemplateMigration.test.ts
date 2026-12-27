@@ -9,13 +9,7 @@ const { decodeFile } = vi.hoisted(() => ({
 
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
 
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { decodeFile },
-  downloadFile: () => {},
-  saveAsset: async () => '',
-}))
-
-vi.mock('./client', () => ({ forageStorage: {} }))
+vi.mock('./client', () => ({ forageStorage: { decodeFile } }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 

@@ -10,10 +10,10 @@ vi.mock('../alert.svelte', () => ({
   alertConfirm: mocks.alertConfirm,
   alertWait: vi.fn(),
 }))
-vi.mock('../globalApi.svelte', () => ({
+vi.mock('../storage/client', () => ({
   forageStorage: { authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init) },
-  requestImmediateSave: mocks.requestImmediateSave,
 }))
+vi.mock('../storage/databaseSave.svelte', () => ({ requestImmediateSave: mocks.requestImmediateSave }))
 vi.mock('../util', () => ({ selectFileByDom: vi.fn() }))
 
 import { language } from 'src/lang'

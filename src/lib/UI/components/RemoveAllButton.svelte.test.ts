@@ -12,7 +12,6 @@ vi.mock('src/ts/stores.svelte', () => ({
     },
   },
 }))
-vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: mocks.confirm, notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('src/ts/storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))

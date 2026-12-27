@@ -4,7 +4,8 @@ import { makeTestChat } from '../../storage/__testChat'
 import type { character, Chat, Database } from '../../storage/database.svelte'
 import { DBState, selectCharacter } from '../../stores.svelte'
 import { MCPClient } from './mcplib'
-import { fetchNative, openURL } from '../../globalApi.svelte'
+import { fetchNative } from '../../network/nativeFetch'
+import { openURL } from '../../globalApi.svelte'
 import { callTool, getTools } from './mcp'
 import { registeredCustomPluginMCPs, registerMCPModule } from './pluginmcp'
 
@@ -12,10 +13,10 @@ vi.mock('src/ts/alert.svelte', () => ({
   alertTOS: async () => true,
   alertInput: async () => 'synthetic',
 }))
-vi.mock(import('../../globalApi.svelte'), async importOriginal => ({
+vi.mock(import('../../globalApi.svelte'), async importOriginal => ({ ...(await importOriginal()), openURL: vi.fn() }))
+vi.mock(import('../../network/nativeFetch'), async importOriginal => ({
   ...(await importOriginal()),
   fetchNative: vi.fn(),
-  openURL: vi.fn(),
 }))
 
 const plugin = 'plugin:open'

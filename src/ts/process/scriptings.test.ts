@@ -44,7 +44,7 @@ vi.mock('../stores.svelte', () => ({
   triggerRuntime: { currentTriggerId: null },
 }))
 vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
-vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
+vi.mock('../storage/databaseSave.svelte', () => ({ requestImmediateSave: state.save }))
 vi.mock('./modules', () => ({
   getModules: () => [],
   getModuleTriggers: () => [],

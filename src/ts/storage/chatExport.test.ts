@@ -4,7 +4,6 @@ import type { character } from './database.svelte'
 const storage = vi.hoisted(() => ({ exportChats: vi.fn(), fetchBookmarkCompatibility: vi.fn() }))
 vi.mock('./client', () => ({ forageStorage: storage }))
 vi.mock('./database.svelte', () => ({ getDatabase: () => ({}) }))
-vi.mock('../globalApi.svelte', () => ({}))
 import { allChatsBlob } from './chatExport'
 
 it('exports unopened chat messages with bookmark compatibility and local folder metadata', async () => {

@@ -35,9 +35,12 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
     }),
   }
 })
-vi.mock('src/ts/globalApi.svelte', async importOriginal => ({
-  ...(await importOriginal<typeof import('src/ts/globalApi.svelte')>()),
+vi.mock(import('src/ts/storage/databaseSave.svelte'), async importOriginal => ({
+  ...(await importOriginal()),
   requestImmediateSave: vi.fn(),
+}))
+vi.mock(import('src/ts/network/globalFetch'), async importOriginal => ({
+  ...(await importOriginal()),
   globalFetch: vi.fn(),
 }))
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
@@ -67,7 +70,8 @@ import { writePersistentJson } from '../../storage/persistentKv'
 import { cloneStoredValue } from '../../storage/cloneStoredValue'
 import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../storage/chatWorkingCopy'
 import { alertConfirm } from 'src/ts/alert.svelte'
-import { globalFetch, requestImmediateSave } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
+import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
 
 beforeEach(() => {
   bridge.apis.length = 0

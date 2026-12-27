@@ -83,9 +83,6 @@ export const languageChineseTraditional = {
     chatContentChangedOnAnotherClient: '其他用戶端已變更對話內容。',
     saveConflictRetryExhausted:
       '因多次發生儲存衝突，已停止自動重試。尚未儲存的變更仍在此分頁。請保持分頁開啟，停止在其他裝置上編輯，再於此處編輯以重試。詳情請查看系統記錄。',
-    chatGuardTitle: '已觸發對話資料保護 — 已切換至安全儲存模式',
-    chatGuardDesc:
-      '系統已阻擋可疑的儲存模式。您的變更會改用安全的完整寫入方式儲存。若持續發生，請連同瀏覽器主控台記錄一起回報問題',
   },
   showHelp: '顯示說明',
   help: helpZhHant,

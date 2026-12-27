@@ -2,7 +2,7 @@
   import { contextAction } from 'src/ts/gui/longtouch'
   import { language } from 'src/lang'
   import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { getCharImage } from 'src/ts/characters'
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import {

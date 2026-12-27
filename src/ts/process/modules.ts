@@ -13,7 +13,7 @@ import {
   type triggerscript,
 } from '../storage/database.svelte'
 import { getChatDatabase } from '../storage/chatPromptState.svelte'
-import { saveAsset } from '../globalApi.svelte'
+import { saveAsset } from '../storage/assets'
 import { AppendableBuffer } from '../util/byteWriters'
 import { createEntityId } from '../id'
 import { compressImage } from '../media'

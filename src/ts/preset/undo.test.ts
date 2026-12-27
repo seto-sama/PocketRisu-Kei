@@ -5,7 +5,6 @@ const db = vi.hoisted(() => ({
   modelPresets: [{ id: 'preset', name: 'Preset', tagIds: ['tag'] }],
 }))
 vi.mock('../stores.svelte', () => ({ DBState: { db } }))
-vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 

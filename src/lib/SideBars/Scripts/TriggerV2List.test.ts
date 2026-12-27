@@ -7,7 +7,7 @@ import type { triggerscript } from 'src/ts/process/triggerTypes'
 import { language } from 'src/lang'
 import { DBState } from 'src/ts/stores.svelte'
 import TriggerListHarness from './TriggerListHarness.test.svelte'
-import * as globalApi from 'src/ts/globalApi.svelte'
+import * as databaseSave from 'src/ts/storage/databaseSave.svelte'
 import { clearUndoHistory, undoLastAction } from 'src/ts/undo'
 
 vi.mock('src/ts/alert.svelte', async importOriginal => ({
@@ -20,7 +20,7 @@ afterEach(cleanupMounted)
 describe('Trigger V2 effect picker', () => {
   test('initializes an empty stored list and restores events after row deletion and bulk clear', async () => {
     clearUndoHistory()
-    const save = vi.spyOn(globalApi, 'requestImmediateSave').mockResolvedValue(undefined)
+    const save = vi.spyOn(databaseSave, 'requestImmediateSave').mockResolvedValue(undefined)
     DBState.db = {
       modules: [],
       characters: [{ chaId: 'synthetic-character', triggerscript: [], chats: [] }],

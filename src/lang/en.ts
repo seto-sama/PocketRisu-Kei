@@ -149,9 +149,6 @@ export const languageEnglish = {
     chatContentChangedOnAnotherClient: apiErrorMessages.CHAT_CONTENT_CHANGED,
     saveConflictRetryExhausted:
       'Repeated save conflicts stopped automatic retries. Your pending edits remain in this tab but are not saved. Keep this tab open, stop editing on other devices, then edit again to retry. Check System Logs for conflict details.',
-    chatGuardTitle: 'Chat data guard triggered — switched to safe save mode',
-    chatGuardDesc:
-      'Suspicious save patterns blocked. Your changes will be persisted via the safe full-write fallback. If this keeps happening, please report it with browser console logs.',
   },
   showHelp: 'Show Help',
   requestDiagnostics: {

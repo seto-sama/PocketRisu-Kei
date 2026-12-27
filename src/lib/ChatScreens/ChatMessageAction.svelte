@@ -9,7 +9,8 @@
     deleteBookmark,
     ensureBookmarkCatalog,
   } from 'src/ts/bookmarks/bookmarkService.svelte'
-  import { createPersistedChatCopy, requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { createPersistedChatCopy } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { createEntityId } from 'src/ts/id'
   import {
     addChatInlaysToCharacterAssets,

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestChat } from './storage/__testChat'
-import type { SyncedDatabaseOptions } from './sync/databaseSync'
-import type { character, Chat, Database } from './storage/database.svelte'
-import { createPersistedChatCopy, requestImmediateSave, saveDb } from './globalApi.svelte'
-import type { EntityPatch } from './storage/nodeStorage'
+import { makeTestChat } from './__testChat'
+import type { SyncedDatabaseOptions } from '../sync/databaseSync'
+import type { character, Chat, Database } from './database.svelte'
+import { createPersistedChatCopy } from '../globalApi.svelte'
+import { requestImmediateSave, saveDb } from './databaseSave.svelte'
+import type { EntityPatch } from './nodeStorage'
 
 const mocks = vi.hoisted(() => {
   const database = {
@@ -49,7 +50,7 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('./stores.svelte', () => ({
+vi.mock('../stores.svelte', () => ({
   DBState: mocks.dbState,
   uiState: { loaded: false, chatDeselected: false, botMakerMode: false },
   LoadingStatusState: { text: '' },
@@ -61,7 +62,7 @@ vi.mock('./stores.svelte', () => ({
   dismissClaimedLoadingOverlay() {},
 }))
 
-vi.mock('./storage/database.svelte', () => ({
+vi.mock('./database.svelte', () => ({
   getDatabase: () => mocks.dbState.db,
   setDatabase: (database: typeof mocks.dbState.db) => {
     mocks.dbState.db = database
@@ -71,7 +72,7 @@ vi.mock('./storage/database.svelte', () => ({
   loadTogglesFromChat() {},
 }))
 
-vi.mock('./storage/client', () => ({
+vi.mock('./client', () => ({
   forageStorage: {
     getDbRevision: () => 0,
     setDbEtag() {},
@@ -82,8 +83,8 @@ vi.mock('./storage/client', () => ({
   },
 }))
 
-vi.mock('./storage/chatSelection.svelte', () => ({ getChatPage: () => 0, setChatPage() {} }))
-vi.mock('./storage/chatStorage', () => ({
+vi.mock('./chatSelection.svelte', () => ({ getChatPage: () => 0, setChatPage() {} }))
+vi.mock('./chatStorage', () => ({
   discardPendingChatSaves() {},
   saveChatToServer: mocks.saveChatToServer,
   convertStubsToPlaceholders: (chats: unknown[]) => chats,
@@ -94,7 +95,7 @@ vi.mock('./storage/chatStorage', () => ({
   setChatServerEtag() {},
   mergeHydratedChatWithMetadata: (_local: unknown, remote: unknown) => remote,
 }))
-vi.mock('./storage/chatWorkingCopy', () => ({
+vi.mock('./chatWorkingCopy', () => ({
   discardAllChatWorkingCopies() {},
   discardAllChatGenerationProjections() {},
   consumeChatSyncApplied: () => false,
@@ -105,28 +106,28 @@ vi.mock('./storage/chatWorkingCopy', () => ({
   pruneChatServerStates() {},
   rebaseChatWorkingCopy() {},
 }))
-vi.mock('./storage/nodeStorage', () => ({
+vi.mock('./nodeStorage', () => ({
   ConflictError: class ConflictError extends Error {},
   getSyncClientId: () => 'test-client',
 }))
-vi.mock('./sync/databaseSync', () => ({
+vi.mock('../sync/databaseSync', () => ({
   registerSyncedDatabaseHandler(handler: typeof mocks.syncHandler) {
     mocks.syncHandler = handler
   },
   reconcileHydratedChats() {},
 }))
-vi.mock('./util', () => ({
+vi.mock('../util', () => ({
   checkNullish: (value: unknown) => value === null || value === undefined,
   sleep: () => {
     mocks.saveLoopReady = true
     return new Promise<void>(() => {})
   },
 }))
-vi.mock('./gui/animation', () => ({ updateAnimationDurationMultiplier() {} }))
-vi.mock('./gui/colorscheme', () => ({ updateColorScheme() {}, updateTextThemeAndCSS() {} }))
-vi.mock('./gui/guisize', () => ({ updateGuisize() {} }))
-vi.mock('./gui/deepTouch.svelte', () => ({ deepTouch() {} }))
-vi.mock('./process/revenant/transport', () => ({ configureRevenantGenerationClient() {} }))
+vi.mock('../gui/animation', () => ({ updateAnimationDurationMultiplier() {} }))
+vi.mock('../gui/colorscheme', () => ({ updateColorScheme() {}, updateTextThemeAndCSS() {} }))
+vi.mock('../gui/guisize', () => ({ updateGuisize() {} }))
+vi.mock('../gui/deepTouch.svelte', () => ({ deepTouch() {} }))
+vi.mock('../process/revenant/transport', () => ({ configureRevenantGenerationClient() {} }))
 
 describe('saveDb immediate saves', () => {
   let startupError: unknown
@@ -304,7 +305,7 @@ describe('saveDb immediate saves', () => {
     mocks.savedChatSnapshots.length = 0
     inactive.message.push({ chatId: 'inactive-message', role: 'user', data: 'inactive edit' })
     mocks.dirtyChats.push({ characterId: character.chaId, chatId: inactive.id })
-    await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
+    await requestImmediateSave({ characterIds: [character.chaId], requireSuccess: true })
     expect(mocks.savedChatSnapshots.at(-1)).toMatchObject({ id: inactive.id, message: inactive.message })
     expect(mocks.patchEntities).not.toHaveBeenCalled()
   })
@@ -319,26 +320,11 @@ describe('saveDb immediate saves', () => {
     expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
   }, 3000)
 
-  it('includes untracked metadata and plugin edits in an explicit full write', async () => {
-    mocks.dbState.db.exportSetting = { enabled: true }
-    mocks.dbState.db.plugins = [{ name: 'untracked-plugin', enabled: true }] as Database['plugins']
-    mocks.dbState.db.pluginCustomStorage = { 'untracked-plugin': { value: 'exported' } }
-    await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
-    expect(mocks.patchEntities).toHaveBeenCalledOnce()
-    const [{ operations }] = mocks.patchEntities.mock.calls[0]
-    expect(operations.map(({ target }) => target)).toEqual(
-      expect.arrayContaining([
-        { kind: 'settings' },
-        { kind: 'collection', field: 'plugins' },
-        { kind: 'plugin-storage' },
-      ]),
-    )
-  })
-
   it('merges partial entity reads without reverting acknowledged settings or pending unrelated edits', async () => {
-    const { EntityBaseline } = await import('./storage/entityBaseline')
-    mocks.dbState.db.acknowledgedSetting = 'saved'
-    await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
+    const { EntityBaseline } = await import('./entityBaseline')
+    const saved = { ...structuredClone(mocks.dbState.db), acknowledgedSetting: 'saved' }
+    await mocks.syncHandler!(saved, 'saved-etag', { revision: ++revision })
+    mocks.markBootstrapApplied.mockClear()
     const baseline = new EntityBaseline()
     await baseline.init(mocks.dbState.db)
     const remote = baseline.getBaselineView()

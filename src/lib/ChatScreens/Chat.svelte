@@ -945,7 +945,6 @@
         {lastOutputAutoTranslationCandidate}
         {showTranslationSource}
         {adjacentSwipeMessages}
-        modelShortName={messageGenerationInfo?.model ?? ''}
         role={role ?? null}
         onTranslationTaskChange={updateTranslationTasks}
         onTranslationCancelAvailabilityChange={cancel => (cancelTranslationRequest = cancel)}

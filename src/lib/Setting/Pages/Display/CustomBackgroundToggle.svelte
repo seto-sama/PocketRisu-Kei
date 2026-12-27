@@ -1,6 +1,6 @@
 <script lang="ts">
   import { language } from 'src/lang'
-  import { getFileSrc, saveAsset } from 'src/ts/globalApi.svelte'
+  import { getFileSrc, saveAsset } from 'src/ts/storage/assets'
   import { DBState } from 'src/ts/stores.svelte'
   import { selectSingleImageFile } from 'src/ts/util'
   import Button from '../../../UI/components/Button.svelte'

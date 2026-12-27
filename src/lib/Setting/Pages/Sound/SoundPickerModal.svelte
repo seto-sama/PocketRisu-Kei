@@ -3,7 +3,7 @@
   import Dialog from '../../../UI/components/Dialog.svelte'
   import Button from '../../../UI/components/Button.svelte'
   import { bundledSoundIds, playSoundPreview } from 'src/ts/notificationSound'
-  import { saveAsset } from 'src/ts/globalApi.svelte'
+  import { saveAsset } from 'src/ts/storage/assets'
   import { selectSingleFile } from 'src/ts/util'
   import { DBState } from 'src/ts/stores.svelte'
   import { createEntityId } from 'src/ts/id'

@@ -28,7 +28,6 @@ vi.mock('../../lang', () => ({
     loreBook: 'Lorebook',
   },
 }))
-vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn(), requestImmediateSave: vi.fn() }))
 vi.mock(import('../storage/chatStorage'), () => ({ ensureChatHydrated: vi.fn(), getChatServerEtag: vi.fn() }))
 vi.mock(import('../storage/chatWorkingCopy'), () => ({ markChatWorkingCopyDirty: vi.fn() }))
 vi.mock(import('./modules'), () => ({ getModuleLorebooks: () => [] }))

@@ -13,7 +13,7 @@ vi.mock('../storage/database.svelte', () => ({
   getDatabase: () => state.db,
   normalizeChat: (chat: unknown) => chat,
 }))
-vi.mock('../globalApi.svelte', () => ({
+vi.mock('../storage/databaseSave.svelte', () => ({
   requestImmediateSave: async (options: unknown) => {
     state.saved.push(options)
   },

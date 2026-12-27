@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getCurrentLocale, language } from 'src/lang'
   import Tooltip from './components/Tooltip.svelte'
-  import { globalFetch } from 'src/ts/globalApi.svelte'
+  import { globalFetch } from 'src/ts/network/globalFetch'
   import { getApiKey } from 'src/ts/preset/apiKeyPool'
   import type { ImageGenerationPresetSettings } from 'src/ts/imageGeneration/presets'
   let { settings, open, generating }: { settings: ImageGenerationPresetSettings; open: boolean; generating: boolean } =

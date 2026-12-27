@@ -33,13 +33,6 @@ vi.mock('src/ts/storage/chatSelection.svelte', () => ({
   initializeChatSelection: vi.fn(),
   withChatSelection: vi.fn(value => value),
 }))
-vi.mock('src/ts/globalApi.svelte', () => ({
-  fetchNative: vi.fn(),
-  globalFetch: vi.fn(),
-  readImage: vi.fn(),
-  saveAsset: vi.fn(),
-  requestImmediateSave: vi.fn(async () => {}),
-}))
 vi.mock('../alert.svelte', () => ({
   alertConfirm: vi.fn(async (message: string) => !message.includes('denied')),
   alertError: vi.fn(),

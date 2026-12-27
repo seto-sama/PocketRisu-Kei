@@ -1,5 +1,5 @@
 import { voyageContextModels } from './embeddingModels'
-import { globalFetch } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
 import { getDatabase } from 'src/ts/storage/database.svelte'
 import { hashText } from 'src/ts/hash'
 import type { VectorArray } from './hypamemory'

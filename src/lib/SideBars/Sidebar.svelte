@@ -43,7 +43,8 @@
   import { getCharacterIndexObject } from 'src/ts/util'
   import { formatRelative } from 'src/ts/util/dateTime'
   import { createEntityId } from 'src/ts/id'
-  import { checkCharOrder, getFileSrc } from 'src/ts/globalApi.svelte'
+  import { checkCharOrder } from 'src/ts/globalApi.svelte'
+  import { getFileSrc } from 'src/ts/storage/assets'
   import SideChatList from './SideChatList.svelte'
   import { openSidebarFolderMenu } from './sidebarFolderMenu.svelte'
   import {

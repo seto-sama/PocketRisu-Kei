@@ -9,7 +9,8 @@ import {
   waitAlert,
   notifySuccess,
 } from '../alert.svelte'
-import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
+import { forageStorage } from '../storage/client'
+import { requestImmediateSave } from '../storage/databaseSave.svelte'
 import { type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from '../storage/nodeStorage'
 import { language } from 'src/lang'
 import { selectFileByDom } from '../util'

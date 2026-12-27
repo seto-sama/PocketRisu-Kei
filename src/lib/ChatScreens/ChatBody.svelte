@@ -5,7 +5,7 @@
   import { DBState } from 'src/ts/stores.svelte'
   import { alertError } from '../../ts/alert.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
-  import { addMetadataToElement, prepareMarkdownSource, renderPreparedMarkdown } from '../../ts/parser/parser'
+  import { prepareMarkdownSource, renderPreparedMarkdown } from '../../ts/parser/parser'
   import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from '../../ts/parser/chatImagePreload'
   import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from '../../ts/parser/inlayRender'
   import { replaceBrokenChatImage } from '../../ts/parser/imageNotice'
@@ -40,7 +40,6 @@
     onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
     onBodyReplace?: (followLayout: boolean) => (() => void) | null
     bodyRoot?: HTMLElement | null
-    modelShortName: string
     translationRevision?: number
     isStreamingDisplay?: boolean
     renderRevision?: string
@@ -67,7 +66,6 @@
     onTranslationCancelAvailabilityChange = () => {},
     onBodyReplace = () => null,
     bodyRoot,
-    modelShortName = '',
     translationRevision = 0,
     isStreamingDisplay = false,
     renderRevision = '',
@@ -361,10 +359,6 @@
     }
   })
 
-  function mountedHtml(html: string, appendTerminalMetadata = true) {
-    return addMetadataToElement(trimMarkdown(html, true), modelShortName, appendTerminalMetadata)
-  }
-
   async function replaceBody(result: RenderedBody, isPreview = false) {
     const previous = displayed
     const followLayout = previous === preview && !!preview
@@ -413,7 +407,7 @@
 
 {#if displayed}
   {#each displayed.stableBlocks ?? [] as block (block.key)}
-    {@html mountedHtml(block.html, false)}
+    {@html trimMarkdown(block.html, true)}
   {/each}
-  {@html mountedHtml(displayed.tail ?? displayed.html)}
+  {@html trimMarkdown(displayed.tail ?? displayed.html, true)}
 {/if}

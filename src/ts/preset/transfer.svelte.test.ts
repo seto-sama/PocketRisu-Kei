@@ -20,9 +20,7 @@ const { forageStorage, assets, savedAssets } = vi.hoisted(() => {
   }
   return { forageStorage, assets: new Map<string, Uint8Array>(), savedAssets: new Map<string, Uint8Array>() }
 })
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage,
-  requestImmediateSave: vi.fn(async () => {}),
+vi.mock('../storage/assets', () => ({
   readImage: vi.fn(async (path: string) => assets.get(path)),
   saveAsset: vi.fn(async (data: Uint8Array, _id: string, name: string) => {
     const path = `assets/imported-${name}`

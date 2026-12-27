@@ -13,7 +13,6 @@ vi.mock('src/ts/alert.svelte', () => ({
 }))
 vi.mock('src/ts/util', () => ({ sortableOptions: {} }))
 vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }))
-vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('src/ts/preset/transfer', () => ({ exportPreset: vi.fn(), importPresets: vi.fn() }))
 vi.mock('src/ts/undo', () => ({ recordPatchUndo: vi.fn() }))
 

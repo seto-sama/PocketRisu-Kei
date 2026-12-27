@@ -3,7 +3,8 @@ import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import * as databaseModule from './database.svelte'
 import { exportPreset } from '../preset/transfer'
 import { DBState } from '../stores.svelte'
-import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
+import { forageStorage } from './client'
+import { requestImmediateSave } from './databaseSave.svelte'
 import { downloadFile } from '../download'
 import { notifySuccess } from '../alert.svelte'
 
@@ -12,15 +13,10 @@ vi.mock('../stores.svelte', () => ({
   selIdState: { selId: -1 },
 }))
 
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
-  requestImmediateSave: vi.fn(async () => {}),
-  saveAsset: () => Promise.resolve(''),
-}))
-
+vi.mock('./databaseSave.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 
-vi.mock('./client', () => ({ forageStorage: {} }))
+vi.mock('./client', () => ({ forageStorage: { encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) } }))
 
 vi.mock('../alert.svelte', () => ({
   notifySuccess: vi.fn(),

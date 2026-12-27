@@ -2,7 +2,7 @@
   import { getChatBoundPersona } from 'src/ts/chatBindingState'
   import { language } from '../../lang'
   import { getCharImage } from 'src/ts/characters'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import {
     changeUserPersona,
     createUserPersona,

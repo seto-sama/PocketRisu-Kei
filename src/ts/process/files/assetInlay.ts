@@ -1,4 +1,4 @@
-import { readImage } from '../../globalApi.svelte'
+import { readImage } from '../../storage/assets'
 import { buildInlayReference, writeInlayImage } from './inlays'
 
 /** Returns '' when the asset is missing or unreadable, matching Lua's "no image" result. */

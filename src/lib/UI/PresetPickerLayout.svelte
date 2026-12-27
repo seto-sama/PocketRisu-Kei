@@ -49,7 +49,7 @@
     type PresetTagFields,
     type TaggedPresetList,
   } from 'src/ts/preset/tags'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { DBState } from 'src/ts/stores.svelte'
 
   interface PresetFolder {

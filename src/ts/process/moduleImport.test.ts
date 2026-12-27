@@ -13,7 +13,6 @@ vi.mock(import('../alert.svelte'), () => ({
   alertWait: vi.fn(),
   notifySuccess: vi.fn(),
 }))
-vi.mock(import('../globalApi.svelte'), () => ({}) as never)
 vi.mock(import('../storage/client'), () => ({ forageStorage: mocks }) as never)
 vi.mock(import('../rpack/rpack_js'), () => ({ decodeRPack: async (data: Uint8Array) => data, encodeRPack: vi.fn() }))
 

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCharacterByIndex } from './database.svelte'
 import { DBState, selectCharacter } from '../stores.svelte'
 
-vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, saveAsset: async () => '' }))
 vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))

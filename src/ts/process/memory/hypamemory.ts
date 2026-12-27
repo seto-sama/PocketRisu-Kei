@@ -1,7 +1,7 @@
 import { tokenize } from '../../tokenizer'
 import { hypaVectorCachePrefix } from '../../../../shared/cacheStorage.mjs'
 import { forageStorage } from 'src/ts/storage/client'
-import { globalFetch } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
 import { appendLastPath } from 'src/ts/util'
 import { getDatabase } from 'src/ts/storage/database.svelte'
 import {

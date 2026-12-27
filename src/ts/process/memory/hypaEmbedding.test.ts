@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getPersistedHypaVectors, HypaProcesser, setPersistedHypaVector, hypaVectorCache } from './hypamemory'
 import { readPersistentJsonBatch } from 'src/ts/storage/persistentKv'
-import { globalFetch } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
 import { chunkEmbeddingInputs } from './embeddingModels'
 
@@ -11,7 +11,7 @@ vi.mock('../../tokenizer', () => ({
 }))
 const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
-vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
+vi.mock('src/ts/network/globalFetch', () => ({ globalFetch: vi.fn() }))
 const storage = vi.hoisted(() => ({ hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() }))
 vi.mock('src/ts/storage/client', () => ({ forageStorage: storage }))
 vi.mock('src/ts/storage/persistentKv', async importOriginal => ({

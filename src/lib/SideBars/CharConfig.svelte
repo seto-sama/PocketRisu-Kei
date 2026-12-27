@@ -5,7 +5,7 @@
   import { type character, getCurrentCharacter } from '../../ts/storage/database.svelte'
   import { convertCharacterToModule } from 'src/ts/interchangeability'
   import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { DBState, uiState, selIdState } from 'src/ts/stores.svelte'
   import { PlusIcon, TrashIcon, DownloadIcon, UploadIcon, TriangleAlertIcon, GripVerticalIcon } from '@lucide/svelte'
   import { getCharImage, selectCharImg, removeChar, changeCharImage } from '../../ts/characters'

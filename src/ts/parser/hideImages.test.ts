@@ -23,10 +23,7 @@ vi.mock(import('../storage/database.svelte'), () => ({
   getDatabase: () => mocks.DBState.db,
 }))
 
-vi.mock(import('../globalApi.svelte'), () => ({
-  aiWatermarkingLawApplies: () => false,
-  getFileSrc: async (path: string) => `/resolved/${path}`,
-}))
+vi.mock(import('../storage/assets'), () => ({ getFileSrc: async (path: string) => `/resolved/${path}` }))
 
 vi.mock(import('../stores.svelte'), () => ({
   DBState: mocks.DBState,

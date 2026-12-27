@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   saveChat: vi.fn(),
 }))
+vi.mock('./globalApi.svelte', () => ({ createPersistedChat: mocks.create, changeChatTo: vi.fn() }))
 vi.mock('./stores.svelte', () => ({
   DBState: mocks.DBState,
   selIdState: mocks.selIdState,
@@ -17,11 +18,7 @@ vi.mock('./stores.svelte', () => ({
   },
   invalidateChatMessageRender: vi.fn(),
 }))
-vi.mock('./globalApi.svelte', () => ({
-  requestImmediateSave: mocks.save,
-  createPersistedChat: mocks.create,
-  changeChatTo: vi.fn(),
-}))
+vi.mock('./storage/databaseSave.svelte', () => ({ requestImmediateSave: mocks.save }))
 vi.mock('./storage/chatPromptState.svelte', () => ({ getChatDatabase: () => mocks.DBState.db }))
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: mocks.hydrate, saveChatToServer: mocks.saveChat }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))

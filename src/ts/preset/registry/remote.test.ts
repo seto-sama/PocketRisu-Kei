@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storeStub = vi.hoisted(() => ({ DBState: { db: {} as RemoteRegistryDependencies['db'] } }))
 vi.mock('src/ts/stores.svelte', () => storeStub)
-vi.mock('src/ts/globalApi.svelte', () => ({
+vi.mock('src/ts/network/nativeFetch', () => ({
   fetchNative: () => Promise.reject(new Error('default fetch must not be used in this test')),
 }))
 vi.mock('src/ts/storage/persistentKv', () => ({

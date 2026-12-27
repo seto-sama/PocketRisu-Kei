@@ -1,6 +1,6 @@
 import { language } from 'src/lang'
 import { DBState } from './stores.svelte'
-import { requestImmediateSave } from './globalApi.svelte'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { cloneChatValue } from './storage/chatWorkingCopy'
 import { clearCharacterModuleConnections } from './process/moduleSelection'
 import { removePresetItem } from './preset/collection'

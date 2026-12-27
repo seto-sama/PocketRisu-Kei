@@ -9,7 +9,6 @@ import { discardAllChatWorkingCopies } from 'src/ts/storage/chatWorkingCopy'
 import { DBState } from 'src/ts/stores.svelte'
 import OnboardingDialog from './OnboardingDialog.svelte'
 
-vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn() }))
 vi.mock('src/ts/parser/parser', () => ({ parseOnboardingHTML: async (html: string) => html }))
 vi.mock('src/ts/alert.svelte', () => ({ alertError: vi.fn() }))
 

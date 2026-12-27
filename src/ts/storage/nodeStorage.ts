@@ -125,7 +125,6 @@ export interface PatchItemResult {
   etag?: string
   revision?: number
   conflict?: boolean
-  chatGuardRejected?: boolean
 }
 export type ChatProjection = {
   [K in keyof typeof chatProjections]: K extends 'modelBinding' ? Pick<Chat, K> : string[]
@@ -522,14 +521,13 @@ export class NodeStorage {
       const currentEtag = data.currentEtag as string | undefined
       const currentRevision = data.currentRevision as number | undefined
       this.rememberDbVersion(currentEtag, currentRevision)
-      const rejectedByChatGuard = data.code === apiErrorCodes.CHAT_GUARD_REJECTED
       return {
         success: false,
         etag: currentEtag,
         revision: currentRevision,
-        conflict: !rejectedByChatGuard,
+        // Merging and resending cannot fix a rejected patch.
+        conflict: data.code !== apiErrorCodes.CHAT_GUARD_REJECTED,
         conflictCode: typeof data.code === 'string' ? data.code : undefined,
-        chatGuardRejected: rejectedByChatGuard,
       }
     }
     if (da.status < 200 || da.status >= 300) throw await storageRequestError('patchEntities', da)

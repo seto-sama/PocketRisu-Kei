@@ -6,7 +6,7 @@
   import { getCharImage } from 'src/ts/characters'
   import { getCurrentCharacter } from 'src/ts/storage/database.svelte'
   import { DBState } from 'src/ts/stores.svelte'
-  import { saveAsset } from 'src/ts/globalApi.svelte'
+  import { saveAsset } from 'src/ts/storage/assets'
   import { alertError } from 'src/ts/alert.svelte'
   import { selectSingleFile, selectSingleImportFile } from 'src/ts/util'
   import { createEntityId } from 'src/ts/id'

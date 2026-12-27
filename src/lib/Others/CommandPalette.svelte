@@ -12,7 +12,7 @@
   } from 'src/ts/commandPalette'
   import { applyKeiClipboardChoice } from 'src/ts/clipboard/keiClipboard.svelte'
   import { hotkeyLabels } from 'src/ts/defaulthotkeys'
-  import { getFileSrc } from 'src/ts/globalApi.svelte'
+  import { getFileSrc } from 'src/ts/storage/assets'
   import { captureClipboardTarget, focusedEditableField } from 'src/ts/gui/editableField'
   import { isMobile } from 'src/ts/platform'
   import { commandPaletteItems } from 'src/ts/setting/displaySettingsData.svelte'

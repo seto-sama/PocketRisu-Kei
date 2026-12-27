@@ -1,4 +1,4 @@
-import { fetchNative } from 'src/ts/globalApi.svelte'
+import { fetchNative } from 'src/ts/network/nativeFetch'
 import { readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 import { DBState } from 'src/ts/stores.svelte'
 import { hashText } from 'src/ts/hash'

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   importCharacterProcess: vi.fn(),
 }))
 
+vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
   getDatabase: () => mocks.db,
   getCharacterByIndex: (index: number) => mocks.db.characters[index],
@@ -34,7 +35,6 @@ vi.mock('./util', () => ({
   selectFileByDom: mocks.selectFileByDom,
   checkNullish: (value: unknown) => value === null || value === undefined,
 }))
-vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./characterCards', () => ({ importCharacterProcess: mocks.importCharacterProcess }))
 vi.mock('./translator/translator', () => ({}))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))

@@ -491,7 +491,7 @@ const needsOpenRoom = ({ target, translation, at, status }: Proposal) =>
 async function saveUnopened({ at }: Proposal) {
   if (!at.scope || (at.scope === 'card' ? at.characterId === getCurrentCharacter()?.chaId : isOpenRoom(at))) return
   const { characterId, roomId, scope } = at
-  const { requestImmediateSave } = await import('../globalApi.svelte')
+  const { requestImmediateSave } = await import('../storage/databaseSave.svelte')
   const chatTargets = scope === 'room' ? [{ characterId, chatId: roomId }] : undefined
   await requestImmediateSave({ characterIds: [characterId], ...(chatTargets && { chatTargets }) })
 }
@@ -656,7 +656,7 @@ async function runImage(image: ImageRequest) {
     const db = getDatabase()
     const [{ generateImageThroughWorkflow }, { requestImmediateSave }] = await Promise.all([
       import('../process/revenant/workflow/imageWorkflow'),
-      import('../globalApi.svelte'),
+      import('../storage/databaseSave.svelte'),
     ])
     let request = { prompt: image.prompt, negativePrompt: image.negative }
     if (image.style) {

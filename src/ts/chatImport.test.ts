@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   finalizeBookmarks: vi.fn(),
 }))
 
-vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: mocks.save }))
+vi.mock('./storage/databaseSave.svelte', () => ({ requestImmediateSave: mocks.save }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({
   mergeBookmarkTagsForImport: mocks.mergeTags,
   finalizeImportedBookmarks: mocks.finalizeBookmarks,

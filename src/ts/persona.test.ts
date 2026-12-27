@@ -24,7 +24,6 @@ vi.mock('./alert.svelte', () => ({
   notifySuccess: vi.fn(),
   notifyError: vi.fn(),
 }))
-vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: vi.fn(), saveAsset: vi.fn(async () => '') }))
 vi.mock('./process/files/inlays', () => ({ reencodeImage: async (image: Uint8Array) => image }))
 vi.mock('./avatarImage', () => ({ readAvatarImageOrDefault: mocks.readAvatarImageOrDefault }))
 vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))

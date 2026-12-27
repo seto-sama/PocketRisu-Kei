@@ -24,15 +24,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./storage/client', () => ({ forageStorage: { ...mocks.storage, getItems: mocks.getItems } }))
-vi.mock('./globalApi.svelte', () => ({
-  checkCharOrder: vi.fn(),
-  forageStorage: {},
-  downloadFile: mocks.downloadFile,
-  readImage: mocks.readImage,
-  requestImmediateSave: vi.fn(),
-  saveAsset: mocks.saveAsset,
-}))
-
+vi.mock('./storage/assets', () => ({ readImage: mocks.readImage, saveAsset: mocks.saveAsset }))
 vi.mock('./alert.svelte', () => ({
   alertCardExport: vi.fn(),
   alertConfirm: mocks.alertConfirm,

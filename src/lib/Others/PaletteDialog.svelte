@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { getFileSrc } from 'src/ts/globalApi.svelte'
+  import { getFileSrc } from 'src/ts/storage/assets'
   import { DBState } from 'src/ts/stores.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
 

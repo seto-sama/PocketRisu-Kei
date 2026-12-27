@@ -20,14 +20,10 @@ import { language } from '../lang'
 import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from './util'
 import { createEntityId } from 'src/ts/id'
 import { getImageType } from './media'
-import {
-  checkCharOrder,
-  hydrateSelectedChat,
-  downloadFile,
-  getFileSrc,
-  requestImmediateSave,
-  saveAsset,
-} from './globalApi.svelte'
+import { checkCharOrder, hydrateSelectedChat } from './globalApi.svelte'
+import { downloadFile } from './download'
+import { getFileSrc, saveAsset } from './storage/assets'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { parseMarkdownSafe, sanitizeRenderedMarkdown } from './parser/htmlSanitize'
 import { translateHTML } from './translator/translator'
 import { pngTextEntries } from './media/pngText'

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ChatScrollController } from './chatScroll'
-import { requestImmediateSave } from '../../ts/globalApi.svelte'
+import { requestImmediateSave } from '../../ts/storage/databaseSave.svelte'
 import { setChatPage } from '../../ts/storage/chatSelection.svelte'
 import { deleteSwipeWithUndo } from '../../ts/chatUndo'
 
@@ -51,14 +51,7 @@ vi.mock('src/ts/gui/breakpoints', () => ({
   lgViewport: { current: true },
   isTouchDevice: { current: false },
 }))
-vi.mock('src/ts/globalApi.svelte', () => ({
-  requestImmediateSave: vi.fn(async () => {}),
-  changeChatTo: vi.fn(),
-  chatFoldedStateMessageIndex: { index: -1 },
-  createPersistedChatCopy: vi.fn(),
-  foldChatToMessage: vi.fn(),
-  getFileSrc: async (value: string) => value,
-}))
+vi.mock('src/ts/storage/databaseSave.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('src/ts/process/scriptings', () => interactionMocks)
 vi.mock('src/ts/process/scripts', () => ({
   risuChatParser: (value: string) => value,
@@ -99,7 +92,6 @@ vi.mock('../../ts/alert.svelte', () => ({
 }))
 vi.mock('../../ts/parser/parser', () => ({
   ParseMarkdown: parserMocks.ParseMarkdown,
-  addMetadataToElement: (value: string) => value,
   postTranslationParse: (value: string) => value,
   prepareMarkdownSource: parserMocks.prepareMarkdownSource,
   renderPreparedMarkdown: parserMocks.renderPreparedMarkdown,

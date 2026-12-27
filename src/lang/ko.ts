@@ -147,9 +147,6 @@ export const languageKorean = {
     chatContentChangedOnAnotherClient: '다른 클라이언트에 의한 수정사항이 있습니다. 잠시 후에 다시 시도해주세요.',
     saveConflictRetryExhausted:
       '저장 충돌이 반복되어 자동 재시도를 멈췄습니다. 미저장 변경은 이 탭에 남아 있습니다. 탭을 닫지 말고 다른 기기의 편집을 멈춘 뒤 다시 편집하면 저장을 재시도합니다. 충돌 상세는 시스템 로그에서 확인할 수 있습니다.',
-    chatGuardTitle: '채팅 데이터 보호 작동 — 안전 저장 모드로 전환됨',
-    chatGuardDesc:
-      '비정상적인 저장 패턴이 차단되어 안전 저장(full-write)으로 전환됐어요. 변경사항은 그 경로로 디스크에 저장됩니다. 반복되면 브라우저 콘솔 로그와 함께 제보해주세요.',
   },
   showHelp: '도움말 보기',
   requestDiagnostics: {

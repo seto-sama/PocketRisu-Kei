@@ -20,7 +20,7 @@ vi.mock(import('../stores.svelte'), () => ({
   },
 }))
 vi.mock(import('../util'), () => ({ selectSingleImportFile: mocks.selectFile }))
-vi.mock(import('../globalApi.svelte'), () => ({ requestImmediateSave: mocks.save }))
+vi.mock(import('../storage/databaseSave.svelte'), () => ({ requestImmediateSave: mocks.save }))
 vi.mock(import('../storage/chatStorage'), () => ({
   ensureChatHydrated: mocks.hydrate,
   getChatServerEtag: () => 'current-etag',

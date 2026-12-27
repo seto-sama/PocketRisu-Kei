@@ -24,7 +24,7 @@
     ScrollTextIcon,
   } from '@lucide/svelte'
   import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { language } from 'src/lang'
   import { LogPager } from './logPager.svelte'
   import LoadMoreButton from './LoadMoreButton.svelte'

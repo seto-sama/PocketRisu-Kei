@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyReplacement, messageSources, translationSources, type ReplaceSource } from './chatReplace'
-import * as globalApi from './globalApi.svelte'
+import * as databaseSave from './storage/databaseSave.svelte'
 import { forageStorage } from './storage/client'
 import { applyDatabaseDefaults } from './storage/databaseDefaults'
 import type { Database } from './storage/database.svelte'
@@ -23,7 +23,7 @@ const loadTranslations = () => translationSources(room(), new AbortController().
 beforeEach(async () => {
   vi.restoreAllMocks()
   stored.clear()
-  vi.spyOn(globalApi, 'requestImmediateSave').mockResolvedValue(undefined)
+  vi.spyOn(databaseSave, 'requestImmediateSave').mockResolvedValue(undefined)
   vi.spyOn(forageStorage, 'clearTranslations').mockResolvedValue(undefined)
   vi.spyOn(forageStorage, 'setItem').mockImplementation(async (key, value) => void stored.set(key, value))
   vi.spyOn(forageStorage, 'getItems').mockImplementation(async keys =>
