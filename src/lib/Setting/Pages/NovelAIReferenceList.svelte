@@ -188,7 +188,7 @@
         {#if thumbnail}
           <img src={image} alt="" class="size-full object-cover object-top" loading="lazy" />
         {:else}
-          {@const ratio = previewAspectRatios.get(image)}
+          {const ratio = $derived(previewAspectRatios.get(image))}
           {#if ratio && ratio !== 1}
             <img
               src={image}
@@ -243,8 +243,8 @@
 {/snippet}
 
 {#snippet preciseImageActions(reference: NAIPreciseReference)}
-  {@const type = referenceType(reference)}
-  {@const characterDefault = usesNAICharacterImage(reference)}
+  {const type = $derived(referenceType(reference))}
+  {const characterDefault = $derived(usesNAICharacterImage(reference))}
   <ImageOverlayButton
     label={language.imageSettings.useCharacterImage}
     icon={UserRoundIcon}
@@ -253,7 +253,7 @@
     onclick={() => (reference.useCharacterImage = !characterDefault)}
   />
   {#if supportsOutfitReference && (type === 'character' || type === 'character&style')}
-    {@const sameOutfit = getNAIPreferSameOutfit(type, reference.preferSameOutfit)}
+    {const sameOutfit = $derived(getNAIPreferSameOutfit(type, reference.preferSameOutfit))}
     <ImageOverlayButton
       label={language.imageSettings.preferSameOutfit}
       icon={ShirtIcon}
@@ -318,7 +318,7 @@
   {#if reference.data && !getNAIVibeEncoding(reference, generationModel)}
     <p class="pb-3 text-xs text-danger">{language.imageSettings.vibeEncodingMissing}</p>
   {:else if reference.data}
-    {@const informationValues = informationOptions(reference)}
+    {const informationValues = $derived(informationOptions(reference))}
     {#if informationValues.length > 1}
       {#snippet informationControl()}
         <Select
@@ -345,11 +345,12 @@
 <div class="w-full">
   <DisclosureList>
     {#each references as reference, index (reference.id)}
-      {@const preview = getReferencePreview(reference)}
-      {@const summary =
+      {const preview = $derived(getReferencePreview(reference))}
+      {const summary = $derived(
         kind === 'precise'
           ? preciseReferenceSummary(reference as NAIPreciseReference)
-          : vibeReferenceSummary(reference as NAIVibeReference)}
+          : vibeReferenceSummary(reference as NAIVibeReference),
+      )}
       <DisclosureList
         variant="item"
         open={openedRows.has(reference.id)}
@@ -373,7 +374,7 @@
         {/snippet}
         <div class="flex items-start gap-3 md:gap-5">
           {#if kind === 'precise'}
-            {@const precise = reference as NAIPreciseReference}
+            {const precise = $derived(reference as NAIPreciseReference)}
             {#snippet imageActions()}{@render preciseImageActions(precise)}{/snippet}
             {@render imageColumn(
               preview,
@@ -382,7 +383,7 @@
               imageActions,
             )}
           {:else}
-            {@const vibe = reference as NAIVibeReference}
+            {const vibe = $derived(reference as NAIVibeReference)}
             {@render imageColumn(
               preview,
               () => uploadVibeFile(vibe),

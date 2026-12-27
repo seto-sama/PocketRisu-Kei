@@ -30,7 +30,7 @@
   let revealed = $state(false)
 </script>
 
-<div class="relative" class:w-full={fullwidth}>
+<div class={['relative', { 'w-full': fullwidth }]}>
   <Input
     {size}
     className={`pr-10 w-full ${className}`}

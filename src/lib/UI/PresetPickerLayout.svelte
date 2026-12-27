@@ -245,8 +245,11 @@
     noneSelected ? -1 : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0],
   )
 
-  function folderCount(id: string) {
-    return folderCounts.get(id) ?? 0
+  function folderClass(id: string) {
+    return [
+      'risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext',
+      itemDropTarget === id && 'folder-drop-target',
+    ]
   }
 
   async function createFolder() {
@@ -417,6 +420,19 @@
   }
 </script>
 
+{#snippet folderLabel(folder: PresetFolder, editable = false)}
+  {#if folder.kind === 'module'}
+    <PackageIcon size={18} class="shrink-0" />
+  {:else if organizationKind === 'tag'}
+    {const Icon = $derived(folder.id === 'all' ? TagsIcon : TagIcon)}
+    <Icon size={18} class="shrink-0" />
+  {:else}
+    <FolderIcon size={18} class="shrink-0" />
+  {/if}
+  <span class="truncate grow text-left">{folder.name}</span>
+  <span class={['text-xs text-subtext', editable && 'group-hover:hidden']}>{folderCounts.get(folder.id) ?? 0}</span>
+{/snippet}
+
 <Dialog
   bind:open
   {onOpenChange}
@@ -449,10 +465,9 @@
         <div class="flex flex-col gap-1">
           {#each [{ id: 'all', name: language.presetAll }, ...(showUncategorized ? [{ id: 'uncategorized', name: organizationKind === 'tag' ? language.presetUntagged : language.presetUncategorized }] : [])] as folder (folder.id)}
             <button
-              class="risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
+              class={folderClass(folder.id)}
               data-selected={selectedFolder === folder.id}
               data-preset-folder-drop={folder.id}
-              class:folder-drop-target={itemDropTarget === folder.id}
               ondragover={e => dragItemOverFolder(folder.id, e)}
               ondragleave={() => {
                 itemDropTarget = null
@@ -460,16 +475,7 @@
               ondrop={e => dropOnFolder(folder.id, e)}
               onclick={() => (selectedFolder = folder.id)}
             >
-              {#if organizationKind === 'tag'}
-                {#if folder.id === 'all'}<TagsIcon size={18} class="shrink-0" />{:else}<TagIcon
-                    size={18}
-                    class="shrink-0"
-                  />{/if}
-              {:else}
-                <FolderIcon size={18} class="shrink-0" />
-              {/if}
-              <span class="truncate grow text-left">{folder.name}</span>
-              <span class="text-xs text-subtext">{folderCount(folder.id)}</span>
+              {@render folderLabel(folder)}
             </button>
           {/each}
         </div>
@@ -496,13 +502,12 @@
         >
           {#each folders as folder (folder.id)}
             <div
-              class="risu-interactive-surface group w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
+              class={['group', folderClass(folder.id)]}
               data-sortable-key={folder.sortable === false ? undefined : folder.id}
               data-sortable-no-scale
               data-selected={selectedFolder === folder.id}
               data-preset-folder-drop={folder.id}
               style:padding-left={`${8 + (folder.depth ?? 0) * 16}px`}
-              class:folder-drop-target={itemDropTarget === folder.id}
               role="button"
               tabindex="0"
               ondragover={e => {
@@ -521,15 +526,8 @@
                 selectedFolder = folder.id
               }}
             >
-              {#if folder.kind === 'module'}
-                <PackageIcon size={18} class="shrink-0" />
-              {:else if organizationKind === 'tag'}
-                <TagIcon size={18} class="shrink-0" />
-              {:else}
-                <FolderIcon size={18} class="shrink-0" />
-              {/if}<span class="truncate grow">{folder.name}</span>
+              {@render folderLabel(folder, folderEditable)}
               {#if folderEditable}
-                <span class="text-xs text-subtext group-hover:hidden">{folderCount(folder.id)}</span>
                 <IconButtonGroup size="sm" className="no-sort hidden shrink-0 group-hover:flex">
                   <IconButton
                     aria-label={language.togglePresetMenuRename}
@@ -549,8 +547,6 @@
                     <TrashIcon />
                   </IconButton>
                 </IconButtonGroup>
-              {:else}
-                <span class="text-xs text-subtext">{folderCount(folder.id)}</span>
               {/if}
             </div>
           {/each}
@@ -631,10 +627,12 @@
               data-sortable-key={String(index)}
               data-sortable-no-scale
               data-inline-rename-row={itemRenameable ? '' : undefined}
-              class="risu-interactive-surface preset-picker-item w-full h-9 min-w-0 flex items-center rounded-md text-left text-maintext px-2"
+              class={[
+                'risu-interactive-surface preset-picker-item w-full h-9 min-w-0 flex items-center rounded-md text-left text-maintext px-2',
+                { 'cursor-grab': !!onMoveItem || allowFolderAssignmentDrag },
+              ]}
               data-selected={index === selectedItemIndex}
               data-risu-dialog-autofocus={index === autofocusIndex || undefined}
-              class:cursor-grab={!!onMoveItem || allowFolderAssignmentDrag}
               onclick={() => onSelectItem?.(index)}
               onkeydown={e => {
                 if (isEventFromInteractiveChild(e)) return

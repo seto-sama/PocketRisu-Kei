@@ -426,7 +426,7 @@
               {...hexField}
             />
           {:else}
-            {@const channelFormat = format}
+            {const channelFormat = $derived(format)}
             {#each CHANNELS[channelFormat] as channel, index (`${channelFormat}-${channel.label}`)}
               <input
                 type="text"

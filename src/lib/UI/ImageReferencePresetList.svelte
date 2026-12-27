@@ -167,9 +167,9 @@
     itemRenameable={mode === 'manage'}
   >
     {#snippet itemContent(index, renameController)}
-      {@const preset = presets[index]}
-      {@const reason = mode === 'toggle' ? blockedReason(preset) : undefined}
-      {@const icon = iconSource(preset)}
+      {const preset = $derived(presets[index])}
+      {const reason = $derived(mode === 'toggle' ? blockedReason(preset) : undefined)}
+      {const icon = $derived(iconSource(preset))}
       {#if icon}
         {#await resolveIcon(icon)}
           <span class="mr-2 size-6 min-w-6 shrink-0 rounded-md bg-selected"></span>
@@ -205,7 +205,7 @@
         {/snippet}
       </InlineEditableName>
       {#if mode === 'toggle'}
-        {@const enabled = isEnabled(preset.id)}
+        {const enabled = $derived(isEnabled(preset.id))}
         <div
           class="mr-1 flex shrink-0 items-center"
           role="presentation"

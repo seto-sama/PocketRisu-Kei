@@ -85,9 +85,10 @@
             {language.pluginMemoryStillToDisable}
           </div>
           <div
-            class:text-danger={bytesToDisable > 0}
-            class:text-success={bytesToDisable === 0}
-            class="whitespace-nowrap font-medium tabular-nums"
+            class={[
+              'whitespace-nowrap font-medium tabular-nums',
+              { 'text-danger': bytesToDisable > 0, 'text-success': bytesToDisable === 0 },
+            ]}
           >
             {formatBytes(bytesToDisable)}
           </div>

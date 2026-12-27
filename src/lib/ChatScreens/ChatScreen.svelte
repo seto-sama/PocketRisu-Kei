@@ -57,12 +57,14 @@
 {:else}
   <div
     bind:this={localPortalTarget}
-    class="risu-main-stage risu-local-stack grow h-full min-w-0 relative justify-center flex"
-    class:risu-stage-chat={selIdState.selId >= 0}
+    class={[
+      'risu-main-stage risu-local-stack grow h-full min-w-0 relative justify-center flex',
+      { 'risu-stage-chat': selIdState.selId >= 0 },
+    ]}
   >
     <SidebarArrow />
     <BackgroundDom />
-    <div style={defaultLayoutBackground} class="h-full w-full" class:max-w-6xl={DBState.db.classicMaxWidth}>
+    <div style={defaultLayoutBackground} class={['h-full w-full', { 'max-w-6xl': DBState.db.classicMaxWidth }]}>
       <DefaultChatScreen portalTarget={localPortalTarget} customStyle={defaultLayoutStyle} />
     </div>
   </div>

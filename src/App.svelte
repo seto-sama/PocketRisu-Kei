@@ -222,11 +222,11 @@
 
     {#if DynamicGUI.current}
       <div
-        class="risu-sidebar-overlay risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
+        class={[
+          'risu-sidebar-overlay risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center',
+          uiState.sideBarOpen ? 'fixed flex' : 'hidden',
+        ]}
         inert={assistantFullscreen}
-        class:fixed={uiState.sideBarOpen}
-        class:flex={uiState.sideBarOpen}
-        class:hidden={!uiState.sideBarOpen}
       >
         <Sidebar
           openGrid={openCharacterGrid}

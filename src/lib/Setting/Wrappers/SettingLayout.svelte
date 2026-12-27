@@ -127,10 +127,11 @@
   {/if}
 {:else if variant === 'list'}
   <div
-    class="flex flex-col bg-darkbg/30 overflow-hidden divide-y divide-darkborderc/50 {className}"
-    class:border={!embedded}
-    class:border-darkborderc={!embedded}
-    class:rounded-md={!embedded}
+    class={[
+      'flex flex-col bg-darkbg/30 overflow-hidden divide-y divide-darkborderc/50',
+      className,
+      { 'border border-darkborderc rounded-md': !embedded },
+    ]}
   >
     {@render children?.()}
   </div>

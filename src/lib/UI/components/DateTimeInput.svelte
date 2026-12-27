@@ -125,10 +125,10 @@
     {/if}
     <button
       type="button"
-      class="segment"
-      class:segment-period={part === 'period'}
-      class:segment-year={part === 'year'}
-      class:active={openPart === part}
+      class={[
+        'segment',
+        { 'segment-period': part === 'period', 'segment-year': part === 'year', active: openPart === part },
+      ]}
       onclick={event => open(part, event.currentTarget)}
       onkeydown={event => handleSegmentKeydown(event, part)}
       aria-label={part === 'period' ? periods.join('/') : part}

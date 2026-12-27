@@ -838,10 +838,14 @@
 
 {#snippet stickyChatFooter()}
   <div
-    class="chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer"
-    class:chat-toolbar-above-fixed-composer={DBState.db.fixedChatTextarea}
-    class:chat-toolbar-stable-origin={// Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
-    !isMobile}
+    class={[
+      'chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer',
+      {
+        'chat-toolbar-above-fixed-composer': DBState.db.fixedChatTextarea,
+        // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
+        'chat-toolbar-stable-origin': !isMobile,
+      },
+    ]}
   >
     <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
       <div class="chat-toolbar-sticky-footer-content chat-toolbar-row">
@@ -966,7 +970,7 @@
 {/snippet}
 
 {#snippet iconButtons(compactComment = false)}
-  <div class="flex items-center justify-end text-subtext" class:grow={!compactComment}>
+  <div class={['flex items-center justify-end text-subtext', { grow: !compactComment }]}>
     {#if isComment}
       <IconButton
         size={compactComment ? 'default' : 'lg'}
@@ -1127,8 +1131,7 @@
   <div class="w-full border-t-2 border-dashed border-primary"></div>
 {/if}
 <div
-  class="flex max-w-full justify-center risu-chat"
-  class:chat-toolbar-container={stickyChatToolbarVariant !== null}
+  class={['flex max-w-full justify-center risu-chat', { 'chat-toolbar-container': stickyChatToolbarVariant !== null }]}
   bind:this={partialEditRoot}
   data-chat-index={idx}
   data-chat-id={selectedMessage?.chatId ?? ''}
@@ -1139,17 +1142,15 @@
   onsubmitcapture={handleFormSubmitWithin}
 >
   {#if DBState.db.theme === ''}
-    <div
-      class="text-maintext grow max-w-full sm:px-4"
-      class:py-2={isBranchedFromComment}
-      class:py-4={!isBranchedFromComment}
-    >
+    <div class={['text-maintext grow max-w-full sm:px-4', isBranchedFromComment ? 'py-2' : 'py-4']}>
       {#if !blankMessage}
         <div
-          class="chat-message-shell flex flex-col min-w-0 {chatCardClass(
-            DBState.db.standardChatWidth,
-          )} md:[--chat-shell-inline-padding:2rem]"
-          class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
+          class={[
+            'chat-message-shell flex flex-col min-w-0',
+            chatCardClass(DBState.db.standardChatWidth),
+            'md:[--chat-shell-inline-padding:2rem]',
+            { 'chat-message-shell-sticky': DBState.db.stickyChatToolbar },
+          ]}
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
           style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
           style:--chat-toolbar-pixel={`${getPhysicalPixelQuantum(devicePixelRatio.current ?? 1)}px`}
@@ -1195,10 +1196,11 @@
     </div>
   {:else}
     <div
-      class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"
-      class:min-w-0={stickyChatToolbarVariant === 'floating'}
-      class:py-1={isBranchedFromComment}
-      class:py-2={!isBranchedFromComment}
+      class={[
+        'text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full',
+        isBranchedFromComment ? 'py-1' : 'py-2',
+        { 'min-w-0': stickyChatToolbarVariant === 'floating' },
+      ]}
     >
       {#if DBState.db.theme === 'mobilechat' && !blankMessage}
         <div class={role === 'user' ? 'flex items-start w-full justify-end' : 'flex items-start'}>
@@ -1206,9 +1208,10 @@
             {@render senderIcon()}
           {/if}
           <div
-            class="bg-darkbg rounded-lg p-3 max-w-[70%] mx-2"
-            class:rounded-tl-none={role !== 'user'}
-            class:rounded-tr-none={role === 'user'}
+            class={[
+              'bg-darkbg rounded-lg p-3 max-w-[70%] mx-2',
+              role === 'user' ? 'rounded-tr-none' : 'rounded-tl-none',
+            ]}
           >
             <p class="text-maintext">{@render textBox()}</p>
             {#if selectedMessage?.time}

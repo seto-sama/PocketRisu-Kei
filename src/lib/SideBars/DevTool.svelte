@@ -144,7 +144,7 @@
     {#if variablesOpen}
       <SettingsList spacing="none">
         {#each variableKeys as key (key)}
-          {@const value = currentChat.scriptstate[key]}
+          {const value = $derived(currentChat.scriptstate[key])}
           <SettingsList
             variant="row"
             size="compact"

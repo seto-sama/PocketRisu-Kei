@@ -77,7 +77,7 @@
     }}
   >
     {#each requestStatuses as [id, entry] (id)}
-      <span class="edge-bar {phaseColor(entry.phase)}" class:edge-live={!isTerminalPhase(entry.phase)}></span>
+      <span class={['edge-bar', phaseColor(entry.phase), { 'edge-live': !isTerminalPhase(entry.phase) }]}></span>
     {/each}
   </button>
 {/if}

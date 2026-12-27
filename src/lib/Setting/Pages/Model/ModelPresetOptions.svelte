@@ -46,7 +46,7 @@
         <Button variant="outline" size="sm" onclick={() => overwriteChatBindings('sub')}>{language.submodel}</Button>
       </div>
     {:else}
-      {@const aux = id.slice('modelPreset.binding.'.length) as keyof typeof defaultBinding.aux}
+      {const aux = $derived(id.slice('modelPreset.binding.'.length) as keyof typeof defaultBinding.aux)}
       <ModelPresetList compact blankable bind:value={defaultBinding.aux[aux]} />
     {/if}
   {/snippet}

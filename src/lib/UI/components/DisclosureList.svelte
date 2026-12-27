@@ -108,8 +108,10 @@
       <div
         role="button"
         tabindex="0"
-        class="flex min-w-0 grow cursor-pointer items-center text-left"
-        class:risu-interactive-accent={appearance === 'divided'}
+        class={[
+          'flex min-w-0 grow cursor-pointer items-center text-left',
+          { 'risu-interactive-accent': appearance === 'divided' },
+        ]}
         data-disclosure-toggle
         aria-expanded={disclosure ? open : undefined}
         onclick={onToggle}

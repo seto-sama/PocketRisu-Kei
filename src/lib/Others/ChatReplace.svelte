@@ -192,7 +192,7 @@
       </p>
     {:else if find}
       {#each matches.slice(0, shown) as match (match.index)}
-        {@const sender = messageSender(room, match.message)}
+        {const sender = $derived(messageSender(room, match.message))}
         <div class="rounded-md px-3 py-1.5 text-sm hover:bg-selected/50">
           <label class="flex cursor-pointer items-start gap-3">
             <Checkbox

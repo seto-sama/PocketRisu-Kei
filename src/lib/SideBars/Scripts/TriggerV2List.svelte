@@ -430,6 +430,8 @@
                 onReorder={(_orderedKeys, event) => reorderEffect(i, event)}
               >
                 {#each trigger.effect as effect, effectIndex (effect)}
+                  {const open = $derived(openedEffects.has(effect))}
+                  {const removable = $derived(effect.type !== 'v2EndIndent' && effect.type !== 'v2Else')}
                   {#if effect.type === 'v2EndIndent'}
                     <div
                       class="no-sort -my-1 h-2"
@@ -449,16 +451,16 @@
                       ? ''
                       : undefined}
                     data-trigger-v2-else={effect.type === 'v2Else' ? '' : undefined}
-                    class:trigger-v2-drag-disabled={openedEffects.has(effect)}
-                    class:no-sort={effect.type === 'v2EndIndent' || effect.type === 'v2Else'}
-                    class:cursor-grab={!openedEffects.has(effect) &&
-                      effect.type !== 'v2EndIndent' &&
-                      effect.type !== 'v2Else'}
+                    class={{
+                      'trigger-v2-drag-disabled': open,
+                      'no-sort': !removable,
+                      'cursor-grab': !open && removable,
+                    }}
                   >
                     <TriggerV2EffectData
                       value={effect as triggerEffectV2}
-                      open={openedEffects.has(effect)}
-                      removable={effect.type !== 'v2EndIndent' && effect.type !== 'v2Else'}
+                      {open}
+                      {removable}
                       divider={topLevelDividerIndexes.has(effectIndex)}
                       {triggerNames}
                       titleHtml={effect.type === 'v2EndIndent'

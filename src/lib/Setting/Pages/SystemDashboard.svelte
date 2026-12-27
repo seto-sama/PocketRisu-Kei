@@ -353,7 +353,7 @@
 </script>
 
 {#snippet breakdownRow(row: CharBreakdown | ModuleBreakdown)}
-  {@const parts =
+  {const parts = $derived(
     'chaId' in row
       ? [
           { color: 'bg-palette-1', label: language.storageCharactersCard, bytes: row.cardBytes },
@@ -363,7 +363,8 @@
       : [
           { color: 'bg-palette-7', label: language.storageModulesBody, bytes: row.bodyBytes },
           { color: 'bg-palette-2', label: language.storageModulesAssets, bytes: row.assetBytes },
-        ]}
+        ],
+  )}
   <div class="flex items-baseline justify-between gap-2 mb-1">
     <div class="flex items-center gap-2 min-w-0">
       {#if 'trashed' in row && row.trashed}
@@ -550,11 +551,11 @@
   </SettingLayout>
 
   {#each [characters, modules] as panel (panel.kind)}
-    {@const isCharacter = panel === characters}
-    {@const Icon = isCharacter ? UsersIcon : BlocksIcon}
-    {@const measure = isCharacter ? language.storageCharactersMeasure : language.storageModulesMeasure}
-    {@const measuring = isCharacter ? language.storageCharactersMeasuring : language.storageModulesMeasuring}
-    {@const done = isCharacter ? language.storageCharactersDone : language.storageModulesDone}
+    {const isCharacter = $derived(panel === characters)}
+    {const Icon = $derived(isCharacter ? UsersIcon : BlocksIcon)}
+    {const measure = $derived(isCharacter ? language.storageCharactersMeasure : language.storageModulesMeasure)}
+    {const measuring = $derived(isCharacter ? language.storageCharactersMeasuring : language.storageModulesMeasuring)}
+    {const done = $derived(isCharacter ? language.storageCharactersDone : language.storageModulesDone)}
     <SettingLayout variant="panel">
       <div class="flex items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2 text-maintext">
@@ -579,7 +580,7 @@
         </Alert>
       {/if}
       {#if panel.data}
-        {@const total = panel.rows.length}
+        {const total = $derived(panel.rows.length)}
         <div class="text-subtext text-xs mb-3 flex items-baseline justify-between gap-2 flex-wrap">
           <span>{done(panel.elapsed, total)}</span>
           {#if total}
@@ -616,7 +617,7 @@
             {/each}
           </div>
           {#if total > panel.shown}
-            <div class="flex justify-center" class:mb-3={isCharacter}>
+            <div class={['flex justify-center', { 'mb-3': isCharacter }]}>
               <Button variant="outline" size="sm" onclick={() => (panel.shown += PAGE_SIZE)}>
                 {language.storageLoadMore(total - panel.shown)}
               </Button>

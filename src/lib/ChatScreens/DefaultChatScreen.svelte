@@ -880,11 +880,11 @@
   const boundPersona = $derived(getChatBoundPersona(DBState.db, currentChatSlot))
   const persona = $derived(boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])
   const currentUsername = $derived(boundPersona?.name ?? DBState.db.username)
+  const standardTheme = $derived(DBState.db.theme === '')
 </script>
 
 <div
-  class="w-full h-full relative"
-  class:pocketrisu-standard-chat-surface={DBState.db.theme === '' && selIdState.selId >= 0}
+  class={['w-full h-full relative', standardTheme && selIdState.selId >= 0 && 'pocketrisu-standard-chat-surface']}
   style={customStyle}
   style:--chat-fixed-composer-height={DBState.db.fixedChatTextarea ? `${composerToolbarOffset}px` : '0px'}
 >
@@ -900,9 +900,10 @@
   {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
     <Portal>
       <div
-        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
-        class:opacity-0={!showScrollNav}
-        class:pointer-events-none={!showScrollNav}
+        class={[
+          'chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300',
+          { 'opacity-0 pointer-events-none': !showScrollNav },
+        ]}
       >
         {#each scrollNav as { icon: Icon, action }, index (Icon)}
           {#if index}<div class="border-t border-darkborderc border-opacity-30"></div>{/if}
@@ -933,7 +934,7 @@
     >
       <ArrowDownIcon size={circle ? 20 : vertical || newMessageStyle === 'top-bar' ? 12 : 16} />
       {#if !circle}
-        <span class:text-xs={vertical} class:writing-mode-vertical={vertical}>{language.newMessage}</span>
+        <span class={{ 'text-xs writing-mode-vertical': vertical }}>{language.newMessage}</span>
       {/if}
     </button>
   {/if}
@@ -973,13 +974,15 @@
     {/snippet}
 
     <div
-      class="h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen"
+      class={[
+        'h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen',
+        standardTheme && 'pocketrisu-standard',
+      ]}
       data-chat-scroll-root
       bind:this={chatScreenRoot}
       onclickcapture={handleChatScreenAction}
       onkeydowncapture={handleChatScreenAction}
       onerrorcapture={handleChatImageError}
-      class:pocketrisu-standard={DBState.db.theme === ''}
       onscroll={e => {
         if (DBState.db.scrollButtonType !== 'off') {
           bumpScrollNav()

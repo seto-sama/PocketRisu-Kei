@@ -616,9 +616,9 @@
               {/if}
             </div>
           {:else}
-            {@const latest = index === assistantState.turns.length - 1}
-            {@const applicable = turn.proposals?.filter(canApply) ?? []}
-            {@const reversible = turn.proposals?.filter(canRevert) ?? []}
+            {const latest = $derived(index === assistantState.turns.length - 1)}
+            {const applicable = $derived(turn.proposals?.filter(canApply) ?? [])}
+            {const reversible = $derived(turn.proposals?.filter(canRevert) ?? [])}
             <div class="min-w-0">
               {#if turn.reads?.length}
                 <details class="mb-1 text-xs text-subtext">
@@ -791,9 +791,10 @@
             {onkeydown}
             {onpaste}
             rows="1"
-            class="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-maintext outline-hidden"
-            class:overflow-y-auto={inputOverflow}
-            class:overflow-y-hidden={!inputOverflow}
+            class={[
+              'min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-maintext outline-hidden',
+              inputOverflow ? 'overflow-y-auto' : 'overflow-y-hidden',
+            ]}
             style:height={inputHeight}
             placeholder={codex && characterId
               ? language.assistant.mentionPlaceholder

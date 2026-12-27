@@ -183,7 +183,7 @@
 {#if !DBState.db.disableToggleBinding}
   <div class="text-[11px] text-subtext mt-4 px-1">{language.toggleBindingLabel}</div>
 {/if}
-<div class="flex gap-1 mt-1 items-stretch" class:justify-end={DBState.db.disableToggleBinding}>
+<div class={['flex gap-1 mt-1 items-stretch', { 'justify-end': DBState.db.disableToggleBinding }]}>
   {#if isPinned}
     <Button variant="primary" size="icon" title={language.togglePinUnbind} onclick={pinToChat}>
       <PinIcon />

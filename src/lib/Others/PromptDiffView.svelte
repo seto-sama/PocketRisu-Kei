@@ -94,29 +94,27 @@
 {/snippet}
 
 {#snippet line(part: DiffPart, side?: Side)}
+  {const stacked = $derived(part.k === 'modify' && !split)}
+  {const spacing = $derived({
+    'mt-5': part.role === 'name' && !(stacked && side === 'right'),
+    'mb-5': part.role === 'header' && !(stacked && side === 'left'),
+  })}
   {#if (side === 'left' && part.k === 'add') || (side === 'right' && part.k === 'remove')}
     <div
-      class="diff-empty-pattern pl-2 border-l-4 rounded-sm border-darkborderc/50 text-transparent select-none"
-      class:mt-5={part.role === 'name'}
-      class:mb-5={part.role === 'header'}
+      class={[
+        'diff-empty-pattern pl-2 border-l-4 rounded-sm border-darkborderc/50 text-transparent select-none',
+        spacing,
+      ]}
     >
       &nbsp;
     </div>
   {:else if part.k !== 'modify'}
-    <div
-      class="whitespace-pre-wrap {lineClasses[part.k]}"
-      class:mt-5={part.role === 'name'}
-      class:mb-5={part.role === 'header'}
-    >
+    <div class={['whitespace-pre-wrap', lineClasses[part.k], spacing]}>
       {#if part.role === 'body' && !part.text}<br />{:else}{part.text}{@render tag(part)}{/if}
     </div>
   {:else}
     {const kind = $derived(side === 'left' ? 'remove' : side === 'right' ? 'add' : 'modify')}
-    <div
-      class="whitespace-pre-wrap {lineClasses[kind]}"
-      class:mt-5={part.role === 'name' && (split || side !== 'right')}
-      class:mb-5={part.role === 'header' && (split || side !== 'left')}
-    >
+    <div class={['whitespace-pre-wrap', lineClasses[kind], spacing]}>
       {@render modifiedText(part, side)}{@render tag(part)}
     </div>
   {/if}
@@ -127,7 +125,7 @@
   {#each rows as row (row)}
     {#if row.k === 'divider'}
       {const hidden = $derived(row.range.from <= row.range.to)}
-      <div class="my-3 flex items-center gap-3 text-xs text-subtext/70" class:col-span-full={split}>
+      <div class={['my-3 flex items-center gap-3 text-xs text-subtext/70', { 'col-span-full': split }]}>
         <div class="h-px flex-1 bg-darkborderc/50"></div>
         <button
           type="button"
@@ -175,11 +173,11 @@
 
 {#snippet cardMeta(part: DiffPart, side?: Side)}
   {#if part.k !== 'modify'}
-    <div class="whitespace-pre-wrap" class:text-success={part.k === 'add'} class:text-danger={part.k === 'remove'}>
+    <div class={['whitespace-pre-wrap', { 'text-success': part.k === 'add', 'text-danger': part.k === 'remove' }]}>
       {part.text}
     </div>
   {:else if side || part.tokens}
-    <div class="whitespace-pre-wrap" class:text-danger={side === 'left'} class:text-success={side === 'right'}>
+    <div class={['whitespace-pre-wrap', { 'text-danger': side === 'left', 'text-success': side === 'right' }]}>
       {@render modifiedText(part, side)}
     </div>
   {:else}

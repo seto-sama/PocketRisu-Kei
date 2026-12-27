@@ -123,7 +123,7 @@
     >
       {#snippet display()}
         <span class="min-w-0 truncate">
-          <span class:isModuleGlobal={isGlobal(rmodule.id)}>{rmodule.name}</span>
+          <span class={{ isModuleGlobal: isGlobal(rmodule.id) }}>{rmodule.name}</span>
           {#if rmodule.description}
             <span class="text-subtext"> / {rmodule.description}</span>
           {/if}

@@ -92,6 +92,7 @@
     messageInput === '' && fileInput.length === 0 && currentChatSlot?.message?.at(-1)?.role === 'user',
   )
   const standardTheme = $derived(DBState.db.theme === '')
+  const fixed = $derived(DBState.db.fixedChatTextarea)
   let inputHeight = $state('auto')
   let inputOverflow = $state(false)
   let inputEle = $state<HTMLTextAreaElement>()
@@ -259,14 +260,13 @@
 {/snippet}
 
 <div
-  class="{DBState.db.fixedChatTextarea
-    ? 'chat-composer-fixed-layer fixed risu-layer-composer pt-2 pb-2 bottom-0 bg-transparent'
-    : 'mt-2 mb-2'} w-full"
-  class:chat-composer-sticky-backdrop={DBState.db.fixedChatTextarea &&
-    DBState.db.stickyChatToolbar &&
-    DBState.db.theme === ''}
-  style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
-  style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
+  class={[
+    'w-full',
+    fixed ? 'chat-composer-fixed-layer fixed risu-layer-composer py-2 bottom-0 bg-transparent' : 'my-2',
+    fixed && standardTheme && DBState.db.stickyChatToolbar && 'chat-composer-sticky-backdrop',
+  ]}
+  style:left={fixed ? `${fixedComposerLeft}px` : undefined}
+  style:width={fixed ? `${fixedComposerWidth}px` : undefined}
   data-chat-composer
   ondrop={async event => {
     const files = [...event.dataTransfer.files].filter(file =>
@@ -302,8 +302,10 @@
             <button
               {...props}
               aria-label={language.menu}
-              class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors"
-              class:pointer-events-auto={menuOpen}
+              class={[
+                'shrink-0 flex justify-center items-center w-9 h-9 rounded-full sm:rounded-md text-maintext risu-interactive-primary-soft transition-colors',
+                { 'pointer-events-auto': menuOpen },
+              ]}
               {@attach contextAction(toggleMenuEdit)}
             >
               <MenuIcon />
@@ -344,9 +346,10 @@
       </DropdownMenu.Root>
 
       <textarea
-        class="text-input-area outline-hidden text-maintext py-1.5 min-w-0 flex-1 bg-transparent input-text text-base resize-none overflow-x-hidden max-w-full"
-        class:overflow-y-auto={inputOverflow}
-        class:overflow-y-hidden={!inputOverflow}
+        class={[
+          'text-input-area outline-hidden text-maintext py-1.5 min-w-0 flex-1 bg-transparent input-text text-base resize-none overflow-x-hidden max-w-full',
+          inputOverflow ? 'overflow-y-auto' : 'overflow-y-hidden',
+        ]}
         placeholder={willResend ? language.resendLastMessage : language.enterMessageToPersona(activePersonaName)}
         bind:value={messageInput}
         bind:this={inputEle}

@@ -85,10 +85,11 @@
     aria-modal={fullscreen || undefined}
     tabindex={fullscreen ? -1 : undefined}
     aria-label={language.assistant.title}
-    class="fixed left-0 top-0 flex flex-col overflow-hidden bg-darkbg text-maintext outline-none {fullscreen
-      ? 'inset-0 h-dvh w-full'
-      : 'assistant-window rounded-xl border border-darkborderc shadow-2xl'}"
-    class:expanded={expanded && !fullscreen}
+    class={[
+      'fixed left-0 top-0 flex flex-col overflow-hidden bg-darkbg text-maintext outline-none',
+      fullscreen ? 'inset-0 h-dvh w-full' : 'assistant-window rounded-xl border border-darkborderc shadow-2xl',
+      { expanded: expanded && !fullscreen },
+    ]}
     style:z-index={overlayLayerMinimum - 1}
     style:--x={position ? position.x + 'px' : 'calc(100dvw - 100% - 1rem)'}
     style:--y={position
@@ -98,8 +99,10 @@
         : `calc(${composerTop}px - 100% - 0.5rem)`}
   >
     <header
-      class="flex h-11 shrink-0 items-center gap-2 border-darkborderc bg-darkbutton px-2 text-sm font-semibold"
-      class:border-b={expanded}
+      class={[
+        'flex h-11 shrink-0 items-center gap-2 border-darkborderc bg-darkbutton px-2 text-sm font-semibold',
+        { 'border-b': expanded },
+      ]}
     >
       {#if page && expanded}
         <IconButton
@@ -132,8 +135,10 @@
             <button
               {...mergeProps(props, { onpointerdown: start, onpointermove: move, onclick: toggle })}
               type="button"
-              class="flex h-full min-w-0 cursor-grab touch-none select-none items-center gap-2 active:cursor-grabbing"
-              class:flex-1={expanded}
+              class={[
+                'flex h-full min-w-0 cursor-grab touch-none select-none items-center gap-2 active:cursor-grabbing',
+                { 'flex-1': expanded },
+              ]}
               aria-label={expanded ? language.assistant.collapse : language.assistant.expand}
               aria-expanded={expanded}
               onlostpointercapture={() => (drag = undefined)}

@@ -104,8 +104,10 @@
   <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
     {#if mdViewport.current || settingsMenu.index === SettingsRoute.None}
       <div
-        class="flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0"
-        class:w-full={!mdViewport.current}
+        class={[
+          'flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0',
+          { 'w-full': !mdViewport.current },
+        ]}
       >
         <IconButtonGroup
           size="lg"
@@ -123,9 +125,10 @@
             {#each visibleSettingsMenuItems as item (item.key)}
               <button
                 data-sortable-key={item.key}
-                class="flex items-center risu-interactive-foreground"
-                class:text-maintext={settingsMenu.index === item.index}
-                class:text-subtext={settingsMenu.index !== item.index}
+                class={[
+                  'flex items-center risu-interactive-foreground',
+                  settingsMenu.index === item.index ? 'text-maintext' : 'text-subtext',
+                ]}
                 onclick={() => {
                   if (suppressMenuClick) return
                   if (item.index === null) overlayState.commandPalette = 'settings'

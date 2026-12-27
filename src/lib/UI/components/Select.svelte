@@ -58,7 +58,7 @@
 </script>
 
 {#if isTouchDevice.current}
-  <div class="risu-field relative rounded-md border border-darkborderc {className}" class:opacity-50={disabled}>
+  <div class={['risu-field relative rounded-md border border-darkborderc', className, { 'opacity-50': disabled }]}>
     <div
       class="flex items-center justify-between rounded-md bg-transparent text-maintext pointer-events-none select-none {sizeClasses[
         size

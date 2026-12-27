@@ -15,8 +15,10 @@
         DBState.db.hypaV3PresetId = i
         open = false
       }}
-      class="flex items-center text-maintext border-t-1 border-solid border-0 border-darkborderc p-2 cursor-pointer"
-      class:bg-selected={i === DBState.db.hypaV3PresetId}
+      class={[
+        'flex items-center text-maintext border-t-1 border-solid border-0 border-darkborderc p-2 cursor-pointer',
+        { 'bg-selected': i === DBState.db.hypaV3PresetId },
+      ]}
     >
       <span class="overflow-x-auto whitespace-nowrap w-full text-left">
         <span class="font-medium">{preset.name}</span>

@@ -120,8 +120,7 @@
       <button
         bind:this={card}
         type="button"
-        class="rs-card {accentClass(entry.phase)}"
-        class:rs-actionable={actionable}
+        class={['rs-card', accentClass(entry.phase), { 'rs-actionable': actionable }]}
         aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}
         onpointerdown={event => {
           pressX = event.clientX
@@ -132,11 +131,15 @@
         <div class="rs-body">
           <div class="rs-row1">
             <span
-              class="rs-dot"
-              class:rs-dot-success={entry.phase === 'done'}
-              class:rs-dot-danger={entry.phase === 'failed'}
-              class:rs-dot-muted={entry.phase === 'stalled' || entry.phase === 'aborted'}
-              class:rs-breathe={spinning}
+              class={[
+                'rs-dot',
+                {
+                  'rs-dot-success': entry.phase === 'done',
+                  'rs-dot-danger': entry.phase === 'failed',
+                  'rs-dot-muted': entry.phase === 'stalled' || entry.phase === 'aborted',
+                  'rs-breathe': spinning,
+                },
+              ]}
             ></span>
 
             {#if entry.phase === 'retrying'}
@@ -163,9 +166,10 @@
 
           {#each entry.badges as badge (badge.key)}
             <div
-              class="rs-badge-row"
-              class:rs-badge-success={badge.tone === 'success'}
-              class:rs-badge-warn={badge.tone === 'warn'}
+              class={[
+                'rs-badge-row',
+                { 'rs-badge-success': badge.tone === 'success', 'rs-badge-warn': badge.tone === 'warn' },
+              ]}
             >
               {badge.text}
             </div>

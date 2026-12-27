@@ -26,11 +26,11 @@
   <SettingTabs tabs={settingTabs(settingsPages.hotkey)} bind:selected={settingsMenu.hotkey} />
   <SettingSections tab={settingsPages.hotkey.tabs[settingsMenu.hotkey]} compact={settingsMenu.hotkey !== 2}>
     {#snippet control(id)}
-      {@const hotkey = DBState.db.hotkeys.find(({ action }) => id === `hotkey.${action}`)}
+      {const hotkey = $derived(DBState.db.hotkeys.find(({ action }) => id === `hotkey.${action}`))}
       {#if id === 'gesture.motionPermission'}
         <Button variant="outline" size="sm" onclick={allowMotion}>{language.motionPermissionAllow}</Button>
       {:else if hotkey}
-        {@const label = language.hotkeyDesc[hotkey.action as keyof typeof language.hotkeyDesc]}
+        {const label = $derived(language.hotkeyDesc[hotkey.action as keyof typeof language.hotkeyDesc])}
         {#if hotkey.disabled}
           <div class="flex h-8 items-center">
             <Switch reverse bind:checked={hotkey.disabled} ariaLabel={label} />
