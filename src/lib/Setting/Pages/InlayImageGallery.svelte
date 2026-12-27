@@ -2,9 +2,18 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { AudioLinesIcon, CopyIcon, DownloadIcon, LoaderCircleIcon, Trash2Icon, VideoIcon } from '@lucide/svelte'
+  import {
+    AudioLinesIcon,
+    CopyIcon,
+    DownloadIcon,
+    LoaderCircleIcon,
+    Trash2Icon,
+    TriangleAlertIcon,
+    VideoIcon,
+  } from '@lucide/svelte'
   import SelectOption from '../../UI/components/SelectOption.svelte'
   import Checkbox from '../../UI/components/Checkbox.svelte'
+  import Alert from '../../UI/components/Alert.svelte'
   import Button from '../../UI/components/Button.svelte'
   import ImageOverlayButton from '../../UI/components/ImageOverlayButton.svelte'
   import Select from '../../UI/components/Select.svelte'
@@ -41,6 +50,7 @@
   let allItems = $state<InlayExplorerItem[]>([])
   let characterIndex = $state<CharacterChatIndexItem[]>([])
   let loading = $state(true)
+  let loadError = $state('')
   let galleryScrollContainer: HTMLDivElement | null = $state(null)
   const selection = new SvelteSet<string>()
   const failedVideoThumbnails = new SvelteSet<string>()
@@ -303,10 +313,15 @@
   })
   const loadAssets = async () => {
     loading = true
-    const [items, index] = await Promise.all([listInlayExplorerItems(), Promise.resolve(getCharacterChatIndex())])
-    allItems = items
-    characterIndex = index
-    loading = false
+    loadError = ''
+    try {
+      allItems = await listInlayExplorerItems()
+      characterIndex = getCharacterChatIndex()
+    } catch (error) {
+      loadError = error instanceof Error ? error.message : String(error)
+    } finally {
+      loading = false
+    }
   }
   loadAssets()
 </script>
@@ -411,6 +426,14 @@
           <LoaderCircleIcon class="size-12 animate-spin text-primary" />
           <p class="text-subtext text-sm">{language.inlayGallery.inlayLoadingMore}</p>
         </div>
+      {:else if loadError}
+        <Alert variant="destructive">
+          {#snippet icon()}<TriangleAlertIcon />{/snippet}
+          <div class="flex items-center justify-between gap-2">
+            <span>{loadError}</span>
+            <Button variant="outline" size="sm" onclick={loadAssets}>{language.requestDiagnostics.retry}</Button>
+          </div>
+        </Alert>
       {:else if specialFilter === 'orphan-message' && scanning}
         <p class="text-subtext">{language.inlayGallery.inlayScanning}</p>
       {:else if specialFilter === 'orphan-message' && scanError}
