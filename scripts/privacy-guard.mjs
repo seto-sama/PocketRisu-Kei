@@ -17,13 +17,48 @@ const blockedPaths = [
     'data export, archive, log, or private key',
   ],
 ]
+const privateText = [
+  [
+    /\b(?:sk-[\w-]{20,}|sk_[A-Za-z0-9]{30,}|(?:xai|csk|pst)-[A-Za-z0-9]{30,}|AIza[\w-]{35}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{22,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}\b|ya29\.[\w-]{30,}|hf_[A-Za-z0-9]{30,}|nvapi-[\w-]{30,}|gsk_[A-Za-z0-9]{30,}|pplx-[A-Za-z0-9]{30,}|eyJ[\w-]{15,}\.eyJ[\w-]{15,}\.)/,
+    'API key or token',
+  ],
+  // A header alone on its line or followed by a real body, so quoted headers and truncated keys in tests pass.
+  [/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\s*$|(?:\\+[rn]|\s)*[A-Za-z0-9+/]{40})/, 'private key'],
+  // Reserved test domains, noreply addresses, SSH remotes and service accounts are not personal.
+  // The minimum lengths keep random bytes in images from matching.
+  [
+    /[\w.%+-]{3,}@(?!(?:[\w-]+\.)*(?:example(?:\.(?:com|net|org))?|test|invalid|noreply\.github\.com|gserviceaccount\.com)(?![\w-]|\.\w))(?!github\.com:)(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.[a-z]{2,}/i,
+    'email address',
+  ],
+  [
+    /(?<!\w)(?:\/(?:home|Users)\/|[A-Za-z]:[\\/]+Users[\\/]+)(?!(?:user|username|you|yourname|name|node|runner|ubuntu|pi|Shared|Public)(?![\w-]|\.\w))[\p{L}\p{N}_][\p{L}\p{N}_.-]*/u,
+    'home directory path',
+  ],
+]
+// Fixed so that Git attributes and user config cannot hide lines or shift their numbers.
+const patchOptions = [
+  '-p',
+  '-U0',
+  '--inter-hunk-context=0',
+  '--text',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--no-renames',
+  '--no-prefix',
+]
 const zeroOid = /^0+$/
 const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const checked = new Set()
 const failures = new Set()
+const patchCommands = []
 
 function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+  return execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
 }
 
 function getBlockReason(filename, oid, mode) {
@@ -45,6 +80,33 @@ function checkEntry(filename, oid, mode) {
   if (reason) failures.add(`${JSON.stringify(filename)}: ${reason}`)
 }
 
+// Reports where a match is, never the match itself, since CI logs are public.
+function checkPatch(patch) {
+  let commit = ''
+  let filename = ''
+  let line = 0
+  let added = 0
+  for (const text of patch.split('\n')) {
+    if (added > 0 && text.startsWith('+')) {
+      for (const [pattern, reason] of privateText) {
+        if (pattern.test(text.slice(1))) failures.add(`${filename}:${line}${commit}: ${reason}`)
+      }
+      line++
+      added--
+      continue
+    }
+    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(text)
+    if (hunk) {
+      line = Number(hunk[1])
+      added = Number(hunk[2] ?? 1)
+    } else if (text.startsWith('+++ ')) {
+      filename = text.slice(4).trim()
+    } else if (text.startsWith('commit ')) {
+      commit = ` (${text})`
+    }
+  }
+}
+
 function scanTree(ref) {
   const commit = git(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]).trim()
   for (const entry of git(['ls-tree', '-r', '-z', commit]).split('\0')) {
@@ -64,10 +126,11 @@ function scanStaged() {
     if (stage !== '0') throw new Error('Resolve index conflicts before running the privacy guard.')
     checkEntry(entry.slice(separator + 1), oid, mode)
   }
+  patchCommands.push(['diff', '--cached', ...patchOptions])
 }
 
 function scanChanges(commit, exclusions = []) {
-  // Raw diffs provide paths and object IDs only; never read database/log/blob contents.
+  // Raw diffs provide paths and object IDs only, so private files are rejected without being read.
   const entries = git([
     'log',
     '--format=',
@@ -89,6 +152,17 @@ function scanChanges(commit, exclusions = []) {
     const [, mode, , oid] = header.slice(1).split(' ')
     checkEntry(entries[++i], oid, mode)
   }
+  // Remerge diffs show only what a merge changed by hand.
+  patchCommands.push([
+    'log',
+    '--format=commit %h',
+    '--root',
+    '--remerge-diff',
+    ...patchOptions,
+    commit,
+    ...exclusions,
+    '--',
+  ])
 }
 
 function scanRange(base, head) {
@@ -154,16 +228,18 @@ try {
         'Usage: privacy-guard.mjs --staged | --tree [ref] | --range <base> [head] | --pre-push <remote> | --ci',
       )
   }
+  // Contents are read only once every path is known to be safe.
+  if (!failures.size) for (const args of patchCommands) checkPatch(git(args))
   if (failures.size) {
     console.error(
       'Privacy guard blocked potentially private files:\n' + [...failures].map(failure => `  ${failure}`).join('\n'),
     )
     console.error(
-      'Remove these files from the index and from every outgoing commit. Deleting them in a later commit does not remove them from history.',
+      'Remove these files or lines from the index and from every outgoing commit. Deleting them in a later commit does not remove them from history.',
     )
     process.exitCode = 1
   } else {
-    console.log('Privacy guard passed (Git paths and object IDs only).')
+    console.log(`Privacy guard passed (${patchCommands.length ? 'Git paths and added lines' : 'Git paths only'}).`)
   }
 } catch (error) {
   // Git stderr may contain local details; report a generic failure instead.
