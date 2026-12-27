@@ -1073,6 +1073,10 @@ export const languageEnglish = {
   preloadChatImages: 'Preload Images',
   popularityLevel: '{} Popularity',
   colorPicker: 'Color picker',
+  colorHue: 'Hue',
+  colorChroma: 'Chroma',
+  colorLightness: 'Lightness',
+  colorAlpha: 'Opacity',
   colorScheme: 'Color Scheme',
   colorSchemeDefault: 'Default',
   colorSchemeLabels: {

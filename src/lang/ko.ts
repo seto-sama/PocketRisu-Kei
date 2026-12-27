@@ -1069,6 +1069,10 @@ export const languageKorean = {
   preloadChatImages: '이미지 미리 로딩',
   popularityLevel: '인기도 {}',
   colorPicker: '색상 선택',
+  colorHue: '색상',
+  colorChroma: '채도',
+  colorLightness: '명도',
+  colorAlpha: '불투명도',
   colorScheme: '색상 팔레트',
   colorSchemeDefault: '기본값',
   colorSchemeLabels: {

@@ -1581,6 +1581,10 @@ export const languageChineseTraditional = {
   imageNotFound: '找不到圖片',
   preloadChatImages: '預先載入圖片',
   colorPicker: '選色器',
+  colorHue: '色相',
+  colorChroma: '彩度',
+  colorLightness: '明度',
+  colorAlpha: '不透明度',
   colorSchemeDefault: '預設',
   colorSchemeLabels: {
     lightbg: '淺色背景',
