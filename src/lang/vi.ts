@@ -118,7 +118,7 @@ export const languageVietnamese = {
       'Thêm vào biến mảng làm giá trị đầu tiên',
       'Thêm {{value}} làm giá trị đầu tiên của biến mảng {{var}}',
     ],
-    v2SpliceArrayVar: ['Thêm vào biến mảng tại chỉ số', 'Thêm {{value}} làm giá trị {{start}} của biến mảng {{var}}'],
+    v2SpliceArrayVar: ['Thêm vào biến mảng tại chỉ số', 'Thêm {{item}} làm giá trị {{start}} của biến mảng {{var}}'],
     v2SliceArrayVar: ['Cắt biến mảng', 'Cắt biến mảng {{var}} từ {{start}} đến {{end}} => {{outputVar}}'],
     v2GetIndexOfValueInArrayVar: [
       'Lấy chỉ số của giá trị trong biến mảng',

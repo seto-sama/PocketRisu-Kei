@@ -266,7 +266,7 @@ export const languageEnglish = {
       'Add to Array Variable as first value',
       'Add {{value}} as first value of Array Variable {{var}}',
     ],
-    v2SpliceArrayVar: ['Add to Array Variable in Index', 'Add {{value}} as {{start}} value of Array Variable {{var}}'],
+    v2SpliceArrayVar: ['Add to Array Variable in Index', 'Add {{item}} as {{start}} value of Array Variable {{var}}'],
     v2SliceArrayVar: [
       'Slice Array Variable',
       'Slice Array Variable {{var}} from {{start}} to {{end}} => {{outputVar}}',
