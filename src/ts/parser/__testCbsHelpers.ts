@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { vi } from 'vitest'
 import { DBState } from '../stores.svelte'
 

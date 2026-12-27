@@ -6,3 +6,7 @@ minimumReleaseAge: 4320
 allowBuilds:
   core-js: true
   msgpackr-extract: true
+
+# typography pins a vulnerable 6.0.10; match our direct dependency until it ships a patched range.
+overrides:
+  '@tailwindcss/typography>postcss-selector-parser': ^7.2.1

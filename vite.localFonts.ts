@@ -1,33 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { extname, relative, resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import * as fontkit from 'fontkit'
-
-interface FontkitAxis {
-  min: number
-  default: number
-  max: number
-}
-
-interface FontkitFont {
-  familyName?: string | null
-  fullName?: string | null
-  subfamilyName?: string | null
-  italicAngle?: number
-  variationAxes?: Record<string, FontkitAxis>
-  getName?: (key: string) => string | null
-  'OS/2'?: {
-    usWeightClass?: number
-    fsSelection?: {
-      italic?: boolean
-      oblique?: boolean
-    }
-  }
-}
-
-interface FontkitModule {
-  openSync: (path: string) => FontkitFont
-}
+import { openSync, type Font } from 'fontkit'
 
 interface LocalFontFace {
   family: string
@@ -49,8 +23,6 @@ interface LocalFontManifest {
   families: LocalFontFamily[]
   warnings: string[]
 }
-
-const { openSync } = fontkit as FontkitModule
 
 const FONT_FORMATS = new Map([
   ['.woff2', 'woff2'],
@@ -88,11 +60,11 @@ function listFontFiles(directory: string): string[] {
   }
 }
 
-function getPreferredName(font: FontkitFont, key: string): string | null {
-  return font.getName?.(key)?.trim() || null
+function getPreferredName(font: Font, key: string): string | null {
+  return font.getName(key)?.trim() || null
 }
 
-function resolveFamilyName(font: FontkitFont, hasWeightAxis: boolean): string {
+function resolveFamilyName(font: Font, hasWeightAxis: boolean): string {
   const preferredFamily = getPreferredName(font, 'preferredFamily') ?? getPreferredName(font, 'wwsFamilyName')
   const familyName = font.familyName?.trim()
 
@@ -110,7 +82,7 @@ function normalizeWeight(value: number | undefined, fallback: number): number {
   return Math.min(1000, Math.max(1, value as number))
 }
 
-function detectStyle(font: FontkitFont): 'normal' | 'italic' {
+function detectStyle(font: Font): 'normal' | 'italic' {
   const selection = font['OS/2']?.fsSelection
   const subfamily = getPreferredName(font, 'preferredSubfamily') ?? font.subfamilyName ?? ''
   if (selection?.italic || selection?.oblique || font.italicAngle || /\b(?:italic|oblique)\b/i.test(subfamily)) {
@@ -133,6 +105,7 @@ function publicFontUrl(fontDirectory: string, path: string): string {
 
 function createFontFace(fontDirectory: string, path: string): LocalFontFace {
   const font = openSync(path)
+  if ('fonts' in font) throw new Error('font collections are not supported')
   const weightAxis = font.variationAxes?.wght
   const family = resolveFamilyName(font, Boolean(weightAxis))
   if (!family) {

@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { echoVariableNames, validCBSArgProp } from './__testCbsHelpers'
 import { risuChatParser } from './cbsParser'

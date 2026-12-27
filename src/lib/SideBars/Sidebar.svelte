@@ -35,7 +35,7 @@
   import { addCharacter } from '../../ts/characterCreation'
   import CharConfig from './CharConfig.svelte'
   import { language } from '../../lang'
-  import isEqual from 'fast-deep-equal'
+  import { valuesEqual } from '../../../shared/guardedDelta.mjs'
   import SidebarAvatar from './SidebarAvatar.svelte'
   import Button from '../UI/components/Button.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
@@ -231,12 +231,12 @@
         })
       }
     }
-    if (!isEqual(previousCharImages, newCharImages)) previousCharImages = newCharImages
+    if (!valuesEqual(previousCharImages, newCharImages)) previousCharImages = newCharImages
     return previousCharImages
   })
   $effect(() => {
     const nextOrder = appendNewPluginMenuItems(sidebarMenuOrder, sidebarMenuPluginKeys)
-    if (!isEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
+    if (!valuesEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
   })
 
   function reorderSidebarMenu(orderedKeys: string[]) {

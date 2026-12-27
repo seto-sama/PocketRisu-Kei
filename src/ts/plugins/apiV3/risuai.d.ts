@@ -1567,7 +1567,7 @@ interface RisuaiPluginAPI {
    * }
    * ```
    */
-  getDatabase(includeOnly: string[] | 'all' = 'all'): Promise<DatabaseSubset | null>
+  getDatabase(includeOnly?: string[] | 'all'): Promise<DatabaseSubset | null>
 
   /**
    * Gets the database without heavy nested fields such as chats or lorebooks.

@@ -269,23 +269,5 @@
     "svelte/require-each-key": {
       "count": 2
     }
-  },
-  "src/ts/download.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "src/ts/plugins/apiV3/risuai.d.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 32
-    },
-    "@typescript-eslint/no-unsafe-function-type": {
-      "count": 2
-    }
-  },
-  "src/ts/process/processzip.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
   }
 }

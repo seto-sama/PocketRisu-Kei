@@ -1,5 +1,5 @@
 <script lang="ts">
-  import isEqual from 'fast-deep-equal'
+  import { valuesEqual } from '../../../shared/guardedDelta.mjs'
   import { getChatBackground } from './chatBackground'
   import { INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
   import { DBState } from 'src/ts/stores.svelte'
@@ -179,13 +179,13 @@
     let translationCacheKey =
       recoveryCacheKey ??
       activeTranslationCacheKey ??
-      (isEqual(ordinaryTranslationCacheKey?.identity, translationIdentity) ? ordinaryTranslationCacheKey.key : null)
+      (valuesEqual(ordinaryTranslationCacheKey?.identity, translationIdentity) ? ordinaryTranslationCacheKey.key : null)
     let renderTranslated = translated
     const invalidated = renderController.beginRender({
       streaming,
       translationPending: translationRecoveryPending,
     })
-    if (!invalidated && !retranslate && isEqual(completedRender?.identity, identity)) return completedRender.result
+    if (!invalidated && !retranslate && valuesEqual(completedRender?.identity, identity)) return completedRender.result
     const persistentRender =
       renderCacheKey && !retranslate && !translationRecoveryPending && !streaming
         ? getChatBodyRenderCache(
@@ -235,7 +235,7 @@
     const mode = 'notrim'
     let parsedOriginal: string | null = null
     try {
-      if (invalidated || !isEqual(lastInspection, inspection)) {
+      if (invalidated || !valuesEqual(lastInspection, inspection)) {
         try {
           let lastOutputAutoTranslationEligible = false
           if (lastOutputAutoTranslationCandidate && !translated && !autoTranslationSuppressed) {
@@ -331,7 +331,7 @@
   const markParsingResult = $derived.by(() => {
     const input = renderInput()
     const previous = currentRequest?.input
-    if (currentPromise && isEqual(previous, input)) return currentPromise
+    if (currentPromise && valuesEqual(previous, input)) return currentPromise
     const request: RenderRequest = {
       input,
       allowCachedTranslationStateRestore: !completedRender && (!previous || previous.translated === input.translated),

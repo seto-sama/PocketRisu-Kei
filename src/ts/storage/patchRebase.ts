@@ -1,5 +1,4 @@
-import isEqual from 'fast-deep-equal'
-import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
+import { applyDelta, createDelta, valuesEqual } from '../../../shared/guardedDelta.mjs'
 
 const identityKeys = ['chaId', 'id', 'chatId'] as const
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -13,8 +12,8 @@ export type ConflictChoice = 'local' | 'server'
 type ConflictResolver = (conflict: MergeConflict) => ConflictChoice
 
 function resolveValue(base: unknown, local: unknown, server: unknown, path: MergePath, resolve?: ConflictResolver) {
-  if (isEqual(base, local)) return server
-  if (isEqual(base, server) || isEqual(local, server)) return local
+  if (valuesEqual(base, local)) return server
+  if (valuesEqual(base, server) || valuesEqual(local, server)) return local
   return resolve?.({ path, base, local, server }) === 'server' ? server : local
 }
 
@@ -38,7 +37,7 @@ function resolveArrayOrder(
     const current = serverIds.filter(id => ordered.has(id))
     const oldOrder = change.before.filter(id => present.has(id))
     const newOrder = change.after.filter(id => present.has(id))
-    if (isEqual(current, oldOrder) || isEqual(current, newOrder)) return true
+    if (valuesEqual(current, oldOrder) || valuesEqual(current, newOrder)) return true
     if (resolve({ path, base: oldOrder, local: newOrder, server: current, kind: 'order' }) === 'server') return false
     change.before = [...current, ...change.before.filter(id => !present.has(id))]
     return true
@@ -55,8 +54,8 @@ function mergeLocalChanges(
   resolveConflict?: ConflictResolver,
   path: MergePath = [],
 ): unknown {
-  if (isEqual(base, local)) return server
-  if (resolveConflict && (isEqual(base, server) || isEqual(local, server))) return local
+  if (valuesEqual(base, local)) return server
+  if (resolveConflict && (valuesEqual(base, server) || valuesEqual(local, server))) return local
   if (Array.isArray(local) && Array.isArray(server) && (base === undefined || Array.isArray(base))) {
     const original = Array.isArray(base) ? base : []
     const lists = [original, local, server]
@@ -73,7 +72,7 @@ function mergeLocalChanges(
       const merged = new Map<string, unknown>()
       for (const [id, item] of ours) {
         // Preserve a server deletion unless this client edited the item.
-        if (before.has(id) && !theirs.has(id) && isEqual(before.get(id), item)) continue
+        if (before.has(id) && !theirs.has(id) && valuesEqual(before.get(id), item)) continue
         const itemPath = [...path, { key: identity, value: id }]
         const value =
           identity === 'chatId' && atomicMessages
@@ -83,7 +82,7 @@ function mergeLocalChanges(
       }
       if (resolveConflict) {
         for (const [id, item] of before) {
-          if (ours.has(id) || !theirs.has(id) || isEqual(item, theirs.get(id))) continue
+          if (ours.has(id) || !theirs.has(id) || valuesEqual(item, theirs.get(id))) continue
           if (
             resolveConflict({
               path: [...path, { key: identity, value: id }],
@@ -101,7 +100,7 @@ function mergeLocalChanges(
         if (!before.has(id) && !ours.has(id)) merged.set(id, item)
       }
       if (resolveConflict) return resolveArrayOrder(before, ours, theirs, merged, path, resolveConflict)
-      if (isEqual([...before.keys()], [...ours.keys()])) {
+      if (valuesEqual([...before.keys()], [...ours.keys()])) {
         // A field edit must not undo another client's reorder or reposition its new items.
         const order = [...theirs.keys(), ...merged.keys()]
         return [...new Set(order)].filter(id => merged.has(id)).map(id => merged.get(id))
@@ -114,7 +113,7 @@ function mergeLocalChanges(
     for (const key of new Set([...Object.keys(base ?? {}), ...Object.keys(local)])) {
       if (
         Object.hasOwn(isObject(base) ? base : {}, key) === Object.hasOwn(local, key) &&
-        isEqual(base?.[key], local[key])
+        valuesEqual(base?.[key], local[key])
       ) {
         continue
       }
