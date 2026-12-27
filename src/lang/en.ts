@@ -1923,8 +1923,21 @@ export const languageEnglish = {
     `Plugin ${pluginName} is requesting permission to use your embedding model for similarity search. Text may be sent to an external service and incur costs. Do you want to allow this?`,
   inlayPermissionConsent: (pluginName: string) =>
     `Plugin ${pluginName} is requesting permission to access inlay assets, which may expose files attached to chats. Do you want to allow this?`,
+  managePluginPermissions: 'Manage permissions',
+  pluginPermissionsEmpty: 'No features that need permission were found in the plugin code.',
+  pluginPermissionLabels: {
+    fetchLogs: 'Read API request and response logs',
+    db: 'Read the entire database',
+    dbWrite: 'Modify the database, including characters, chats and settings',
+    mainDom: 'Read and modify the app interface (DOM)',
+    replacer: 'Intercept and change chat content',
+    provider: 'Call AI model provider APIs',
+    sendChat: 'Send messages on your behalf and request AI responses',
+    inlay: 'Read and create chat attachments (inlays)',
+    embedding: 'Search with an embedding model (may send text externally and incur costs)',
+  },
   pluginPermissionDenyGuide:
-    'The permission request from plugin "{}" was denied and will not be asked again.\n\nTo change it, use the permission reset button for this plugin in Settings > Plugins.',
+    'The permission request from plugin "{}" was denied and will not be asked again.\n\nTo change it, select the shield icon for this plugin in Settings > Add-ons > Plugin.',
   resetPluginPermission: 'Reset permission responses',
   resetPluginPermissionConfirm:
     'Reset the permission responses (granted / denied) for plugin "{}"?\n\nThe plugin will be asked again the next time it requests permission.',

@@ -301,6 +301,8 @@ export const helpEn = {
     'Use the original parser instead of RapidCBS. Computation-heavy CBS templates, such as complex status panels, may become slower.',
   returnCSSError: 'When custom CSS contains an error, display the error details at the corresponding style location.',
   privacyGuardIdleLock: 'Returns to the password prompt after the set time passes without any input.',
+  pluginPermissions:
+    'Each click cycles through V (allow) > - (ask when requested) > empty (deny).\nSome permissions may not be listed if the plugin is obfuscated.',
   pluginStorageWarningThreshold:
     'Warn at startup when total plugin storage reaches this size (1 MB = 1,000,000 bytes). Saved only in this browser, applied on next page load. Default: 256 MB. Clear the input to disable; set 0 to always show. This is not a measured memory limit.',
   claude1HourCaching:

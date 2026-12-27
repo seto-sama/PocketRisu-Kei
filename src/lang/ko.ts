@@ -1948,8 +1948,21 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 임베딩 모델을 사용한 유사도 검색 권한을 요청합니다. 텍스트가 외부 서비스로 전송되고 비용이 발생할 수 있습니다. 허용하시겠습니까?`,
   inlayPermissionConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, '이/가')} 인레이 에셋 접근 권한을 요청합니다. 채팅에 첨부된 파일이 노출될 수 있습니다. 허용하시겠습니까?`,
+  managePluginPermissions: '권한 관리',
+  pluginPermissionsEmpty: '플러그인 코드에서 권한이 필요한 기능을 찾지 못했습니다.',
+  pluginPermissionLabels: {
+    db: '전체 데이터베이스 읽기',
+    dbWrite: '캐릭터, 채팅, 설정 등 데이터베이스 수정',
+    mainDom: '앱 화면(DOM) 읽기 및 수정',
+    replacer: '채팅 내용 가로채기 및 변경',
+    inlay: '인레이 파일 읽기 및 생성',
+    fetchLogs: 'API 요청 및 응답 로그 읽기',
+    provider: 'AI 모델 제공자 API 호출',
+    sendChat: '메시지 전송 및 AI 응답 요청',
+    embedding: '임베딩 모델로 유사도 검색',
+  },
   pluginPermissionDenyGuide:
-    '플러그인 "{}"의 권한 요청을 거부했습니다. 거부한 권한은 다시 묻지 않습니다.\n\n변경하려면 설정 > 플러그인에서 해당 플러그인의 권한 초기화 버튼을 누르세요.',
+    '플러그인 "{}"의 권한 요청을 거부했습니다. 거부한 권한은 다시 묻지 않습니다.\n\n변경하려면 설정 > 부가 기능 > 플러그인에서 해당 플러그인의 방패 아이콘을 누르세요.',
   resetPluginPermission: '권한 설정 초기화',
   resetPluginPermissionConfirm:
     '플러그인 "{}"의 권한 응답(허용 / 거부)을 초기화할까요?\n\n다음에 권한을 요청할 때 다시 묻게 됩니다.',

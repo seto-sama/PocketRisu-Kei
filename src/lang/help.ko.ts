@@ -234,6 +234,8 @@ export const helpKo = {
     'RapidCBS를 끄고 기존 파서를 사용합니다. 복잡한 상태창 등 연산량이 많은 CBS의 처리가 느려질 수 있습니다.',
   returnCSSError: '커스텀 CSS에 오류가 있으면 해당 스타일 위치에 오류 내용을 표시합니다.',
   privacyGuardIdleLock: '아무런 조작 없이 지정한 시간이 지나면 비밀번호 입력 창으로 돌아갑니다.',
+  pluginPermissions:
+    '체크박스를 누를 때마다 V(허용) > -(실행 시 묻기) > 빈칸(거부) 순으로 바뀝니다.\n플러그인이 난독화되어 있는 경우 일부 권한이 표시되지 않을 수 있습니다.',
   pluginStorageWarningThreshold:
     '전체 플러그인 저장 데이터가 이 용량 이상이면 클라이언트가 접속할 때 경고를 띄워줍니다. 0으로 해두면 항상 경고를 표시하고, 값을 비워두면 비활성화됩니다.',
   claude1HourCaching:

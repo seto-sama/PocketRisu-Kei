@@ -844,7 +844,7 @@ export const languageGerman = {
   dbWriteAllowedNextWrite: (pluginName: string) =>
     `Das Plugin „${pluginName}“ darf jetzt Ihre Daten ändern. Da sich die Daten während der Abfrage geändert haben könnten, wurde die ausstehende Änderung nicht übernommen. Das Plugin wurde aufgefordert, es erneut zu versuchen.`,
   pluginPermissionDenyGuide:
-    'Die Berechtigungsanfrage des Plugins "{}" wurde abgelehnt. Abgelehnte Berechtigungen werden nicht erneut abgefragt.\n\nFalls dies ein Versehen war, können Sie es unter [Einstellungen] > [Plugins] rückgängig machen, indem Sie die Berechtigungsantworten des Plugins zurücksetzen.',
+    'Die Berechtigungsanfrage des Plugins "{}" wurde abgelehnt. Abgelehnte Berechtigungen werden nicht erneut abgefragt.\n\nZum Ändern wählen Sie das Schildsymbol dieses Plugins in den Einstellungen.',
   keepSessionAlive: 'Sitzung aktiv halten',
   support: 'Unterstützen',
 } satisfies DeepPartial<typeof import('./en').languageEnglish>

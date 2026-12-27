@@ -880,7 +880,7 @@ export const languageSpanish = {
   dbWriteAllowedNextWrite: (pluginName: string) =>
     `El complemento «${pluginName}» ya puede modificar sus datos. Como los datos podrían haber cambiado durante la consulta, no se aplicó el cambio pendiente y se pidió al complemento que lo intentara de nuevo.`,
   pluginPermissionDenyGuide:
-    'Se ha denegado la solicitud de permiso del plugin "{}". Los permisos denegados no se volverán a preguntar.\n\nSi fue un error, puede deshacerlo en [Ajustes] > [Plugins] restableciendo las respuestas de permisos de ese plugin.',
+    'Se ha denegado la solicitud de permiso del plugin "{}". Los permisos denegados no se volverán a preguntar.\n\nPara cambiarlos, seleccione el icono del escudo de este plugin en Ajustes.',
   keepSessionAlive: 'Mantener la sesión activa',
   support: 'Apoyar',
 } satisfies DeepPartial<typeof import('./en').languageEnglish>
