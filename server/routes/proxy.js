@@ -102,11 +102,17 @@ function installProxyRoutes(
       if (realm) {
         response = await executeRealmRequest(realmPath, req, controller.signal)
       } else {
-        if (req.headers['risu-url']) url = decodeURIComponent(url)
-        if (!url) return res.status(400).json({ error: 'URL has no param' })
-        const headers = parseHeaderJson(req.headers['risu-header']) ?? {}
+        let headers, providerAuth
         try {
-          await resolveProviderAuth(parseHeaderJson(req.headers['risu-provider-auth']), headers, controller.signal)
+          if (req.headers['risu-url']) url = decodeURIComponent(url)
+          headers = parseHeaderJson(req.headers['risu-header']) ?? {}
+          providerAuth = parseHeaderJson(req.headers['risu-provider-auth'])
+        } catch {
+          return res.status(400).json({ error: 'Invalid proxy header' })
+        }
+        if (!url) return res.status(400).json({ error: 'URL has no param' })
+        try {
+          await resolveProviderAuth(providerAuth, headers, controller.signal)
         } catch (error) {
           if (controller.signal.aborted) throw error
           return res.status(401).json({ error: error?.message || 'Provider authentication failed' })

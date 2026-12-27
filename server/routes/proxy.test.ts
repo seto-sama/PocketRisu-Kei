@@ -200,6 +200,22 @@ describe('proxy routes', () => {
     expect(seen).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['risu-url', '%'],
+    ['risu-header', '%'],
+    ['risu-header', '{'],
+    ['risu-provider-auth', '{'],
+  ])('rejects a malformed %s header (%s) without contacting the target', async (name, value) => {
+    const seen = vi.fn()
+    handleUpstream = (_req, res) => {
+      seen()
+      res.end()
+    }
+    expect((await fetch(url, { headers: { [name]: value } })).status).toBe(400)
+    expect(seen).not.toHaveBeenCalled()
+    expect(errors).toEqual([])
+  })
+
   it('follows a trailing-slash redirect but not one to another path', async () => {
     const destinations: string[] = []
     let location = '/request/'
