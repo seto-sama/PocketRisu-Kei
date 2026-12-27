@@ -30,4 +30,6 @@ export interface LLMRequestInit extends RequestInit {
   serverProviderAuth?: ServerProviderAuth
   /** Marks a chat response that the server decodes for the adapter. */
   responseDecoder?: AdapterResponseDecoder
+  /** A follow-up to an earlier generation; it must not register as a generation itself. */
+  ephemeral?: true
 }

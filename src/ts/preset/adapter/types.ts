@@ -26,7 +26,8 @@ export interface AdapterResponseDecoder {
   replayReasoning?: boolean
   reasoning?: { includeNative: boolean; thinkTagFallback: boolean }
   imageGeneration?: boolean
-  batchCustomId?: string
+  /** The provider only accepts the batch here; its result comes from a later request. */
+  batch?: true
 }
 export interface AdapterPreparedRequest {
   serverProviderAuth?: ServerProviderAuth
@@ -118,6 +119,10 @@ export interface AdapterUsage {
   totalTokens?: number
   cachedTokens?: number
 }
+export interface AdapterBatch {
+  id: string
+  ended: boolean
+}
 export interface AdapterChatResponse {
   text: string
   media?: AdapterGeneratedMedia[]
@@ -126,6 +131,7 @@ export interface AdapterChatResponse {
   providerEcho?: unknown
   finishReason?: string
   usage?: AdapterUsage
+  batch?: AdapterBatch
   deferredUsageJobId?: string
   providerUsage?: unknown
 }

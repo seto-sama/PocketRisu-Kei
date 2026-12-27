@@ -124,7 +124,7 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
   })
   const providerArg = { prompt_chat: [] } as PluginProviderArgument
   Object.defineProperty(providerArg, pluginProviderRequestContextKey, {
-    value: { interceptor: 'host-owned-context' },
+    value: { chatId: 'host-owned-context' },
   })
   await expect(pluginRuntime.providers.get('provider')!(providerArg)).resolves.toMatchObject({
     success: true,

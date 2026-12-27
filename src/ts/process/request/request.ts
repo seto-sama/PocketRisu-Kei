@@ -610,7 +610,6 @@ async function requestPluginPresetProvider(
       chatId: arg.chatId,
       generationRequest: buildGenerationRequest(arg),
       llmExecutionPolicy: resolveLLMExecutionPolicy(arg),
-      interceptor: 'model_preset',
     },
     enumerable: false,
   })
@@ -656,7 +655,6 @@ function resolveLLMExecutionPolicy(arg: RequestDataArgumentExtended): LLMExecuti
 function makeModelTransportFetch(arg: RequestDataArgumentExtended, preset: ModelPreset): typeof fetch {
   const usageIdentity = modelsDevUsageIdentity(preset)
   return createLLMTransportFetch({
-    interceptor: 'model_preset',
     chatId: arg.chatId,
     getGenerationRequest: () => buildGenerationRequest(arg, usageIdentity),
     getExecutionPolicy: () => resolveLLMExecutionPolicy(arg),

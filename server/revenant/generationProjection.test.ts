@@ -162,6 +162,17 @@ describe('generation normalized projection', () => {
     expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
   })
 
+  it('waits for the result of an accepted Anthropic batch', async () => {
+    const rebuilt = await projectGenerationJournal(
+      {
+        responseStatus: 200,
+        responseDecoder: { adapterKind: 'anthropic-messages', stream: false, batch: true },
+      },
+      Buffer.from('{"id":"batch-1","processing_status":"in_progress"}'),
+    )
+    expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
+  })
+
   it.each(['interrupted', 'cancelled'])(
     'keeps a %s journal recoverable up to its last complete event',
     async status => {
