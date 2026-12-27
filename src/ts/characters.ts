@@ -28,7 +28,7 @@ import {
   requestImmediateSave,
   saveAsset,
 } from './globalApi.svelte'
-import { parseMarkdownSafe } from './parser/htmlSanitize'
+import { parseMarkdownSafe, sanitizeRenderedMarkdown } from './parser/htmlSanitize'
 import { translateHTML } from './translator/translator'
 import { pngTextEntries } from './media/pngText'
 import { PRODUCT_NAME } from './branding'
@@ -173,7 +173,7 @@ export async function exportChat(page: number) {
     const compatibleChat = bookmarkExport.chats[0]
     const htmlChatParse = async (v: string) => {
       v = parseMarkdownSafe(v)
-      if (doTranslate) v = await translateHTML(v, false, '', -1)
+      if (doTranslate) v = sanitizeRenderedMarkdown(await translateHTML(v, false, '', -1))
       if (anonymous && userName) {
         const escapedName = userName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
         const pattern = new RegExp(escapedName, 'gi')

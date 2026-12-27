@@ -226,13 +226,12 @@ function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfi
   })
 }
 
-export function parseMarkdownSafe(
-  data: string,
-  arg: {
-    forbidTags?: string[]
-  } = {},
-) {
-  return DOMPurify.sanitize(renderMarkdown(data), {
+export function parseMarkdownSafe(data: string, arg: { forbidTags?: string[] } = {}) {
+  return sanitizeRenderedMarkdown(renderMarkdown(data), arg)
+}
+
+export function sanitizeRenderedMarkdown(html: string, arg: { forbidTags?: string[] } = {}) {
+  return DOMPurify.sanitize(html, {
     ADD_ATTR: ['risu-mark'],
     FORBID_TAGS: ['a', 'style', ...(arg.forbidTags || [])],
     FORBID_ATTR: ['style', 'href', 'class'],
