@@ -999,10 +999,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
 
   function getChatProjection(characterId, chatId, field) {
-    if (field === 'inlays') {
-      if (!hasChat(characterId, chatId)) return undefined
-      return chatProjections.inlays({ message: iterateMessages(characterId, chatId) })
-    }
     const row = sql.get`
             SELECT content_payload FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
         `

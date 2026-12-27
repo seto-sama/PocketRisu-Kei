@@ -29,7 +29,7 @@ function* imageParts(data: Uint8Array, preserveMetadata: boolean) {
   }
 }
 
-type PngWriter = { write(data: Uint8Array): void | Promise<void>; close(): void | Promise<void> }
+type PngWriter = { write(data: Uint8Array): void }
 
 export class PngStreamWriter {
   private data: Uint8Array
@@ -39,14 +39,13 @@ export class PngStreamWriter {
     this.writer = writer
   }
   async init() {
-    for (const part of imageParts(this.data, true)) await this.writer.write(part)
+    for (const part of imageParts(this.data, true)) this.writer.write(part)
   }
   async write(key: string, value: string | Uint8Array) {
-    await this.writer.write(textChunk(key, value))
+    this.writer.write(textChunk(key, value))
   }
   async end() {
-    await this.writer.write(endChunk)
-    await this.writer.close()
+    this.writer.write(endChunk)
   }
 }
 

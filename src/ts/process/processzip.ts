@@ -1,4 +1,5 @@
-import { AppendableBuffer, type LocalWriter, type VirtualWriter } from '../globalApi.svelte'
+import { AppendableBuffer, type VirtualWriter } from '../util/byteWriters'
+import { utf8ToBytes } from '../util/bytes'
 import { zip } from './zip'
 import { encodeCanvasImage } from '../media/compressImage/lossyCompression'
 import { alertWait } from '../alert.svelte'
@@ -8,30 +9,19 @@ import { maxCardAssetBytes } from '../storage/charx'
 
 export class CharXWriter {
   private zip: zip.ZipWriter<unknown>
-  private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter
+  private writer: VirtualWriter
   #takenFilenames = new Set<string>()
-  constructor(writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
+  constructor(writer: VirtualWriter) {
     this.writer = writer
-    const output = new WritableStream<Uint8Array>({
-      write: data => this.writer.write(data),
-      close: () => this.writer.close(),
-    })
-    this.zip = new zip.ZipWriter(output)
+    this.zip = new zip.ZipWriter(new WritableStream<Uint8Array>({ write: data => writer.write(data) }))
   }
   async init() {}
   async writeJpeg(img: Uint8Array) {
     await this.writer.write(await encodeCanvasImage(img, 'image/jpeg'))
   }
-  async write(key: string, data: Uint8Array | string | Blob, level?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) {
-    const filename = this.#sanitizeZipFilename(key)
-    const reader =
-      data instanceof Blob
-        ? new zip.BlobReader(data)
-        : new zip.Uint8ArrayReader(typeof data === 'string' ? new TextEncoder().encode(data) : data)
-    await this.zip.add(filename, reader, {
-      compressionMethod: 8,
-      level: level ?? 0,
-    })
+  async write(key: string, data: Uint8Array | string, level: 0 | 6 = 0) {
+    const reader = new zip.Uint8ArrayReader(typeof data === 'string' ? utf8ToBytes(data) : data)
+    await this.zip.add(this.#sanitizeZipFilename(key), reader, { compressionMethod: 8, level })
   }
   #sanitizeZipFilename(filename: string) {
     let sanitized = filename.replace(/[<>:"\\|?*\x00-\x1F]/g, '_').replace(/[. ]+$/, '')

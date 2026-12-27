@@ -564,17 +564,15 @@ describe('relational chat content CAS', () => {
       ...sampleDatabase().characters[0].chats[0],
       modelBinding,
       hypaV3Data: { summaries: [{ text: 'summary' }] },
-      bindedPersona: 'p',
     }
     store.replaceFromProjection({ characters: [{ chaId: 'c', chats: [chat] }] })
     sqlite.prepare('UPDATE messages SET payload = ?').run(Buffer.from([0xd9]))
     const read = (field: string) => store.getChatProjection('c', chat.id, field)
     expect(read('hypaSummaries')).toEqual(['summary'])
-    expect(read('persona')).toEqual(['p'])
     const next = { modelBinding: { main: 'after' } }
     store.commitChatDelta('c', chat.id, createDelta(read('modelBinding'), next))
     expect(read('modelBinding')).toEqual(next)
-    expect(() => read('inlays')).toThrow()
+    expect(() => store.getChatState('c', chat.id)).toThrow()
   })
 
   it('updates one chat body without changing its independently stored list metadata', () => {

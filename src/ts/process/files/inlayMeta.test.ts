@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { getInlayMeta, setInlayMeta } from './inlayMeta'
+import { getInlayMeta } from './inlayMeta'
 import { getInlayInfo, getInlayInfosBatch } from './inlayInfo'
 
 const { storage } = vi.hoisted(() => ({
@@ -12,9 +12,6 @@ vi.mock('src/ts/storage/database.svelte', () => ({
 
 vi.mock('src/ts/storage/nodeStorage', () => ({
   NodeStorage: class {
-    async setItem(key: string, value: Uint8Array) {
-      storage.set(key, value)
-    }
     async getItem(key: string) {
       return storage.get(key) ?? null
     }
@@ -24,13 +21,14 @@ vi.mock('src/ts/storage/nodeStorage', () => ({
   },
 }))
 
+const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+
 beforeEach(() => {
   storage.clear()
 })
 
 describe('inlay image generation metadata', () => {
   test('decodes the same legacy fields in single and batch reads and skips malformed neighbors', async () => {
-    const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
     storage.set('inlay_info/clip', encode({ ext: '.MP4', type: 'video', meta: { createdAt: 5, chatId: 9 } }))
     storage.set('inlay_info/bad', encode({ type: 'unsupported' }))
     storage.set('inlay_info/broken', new Uint8Array([123]))
@@ -52,7 +50,7 @@ describe('inlay image generation metadata', () => {
         preset: { tagBundleNames: ['Miku', 'Stage Outfit'], sceneName: 'smile' },
       },
     }
-    await setInlayMeta('seeded', meta)
+    storage.set('inlay_info/seeded', encode({ ext: 'png', type: 'image', meta }))
     expect(await getInlayMeta('seeded')).toMatchObject(meta)
     expect(await getInlayInfosBatch(['seeded'])).toMatchObject({ seeded: { meta } })
   })

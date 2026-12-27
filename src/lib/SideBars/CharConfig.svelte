@@ -21,9 +21,7 @@
   import RegexList from './Scripts/RegexList.svelte'
   import TriggerList from './Scripts/TriggerList.svelte'
   import OnboardingEditor from './OnboardingEditor.svelte'
-  import Checkbox from '../UI/components/Checkbox.svelte'
   import MultiLangInput from '../UI/components/MultiLangInput.svelte'
-  import { exportCharacterPackage, importPackageToCharacter } from 'src/ts/characterPackage'
   import { exportRegex, importRegex } from 'src/ts/process/scripts'
   import Accordion from '../UI/components/Accordion.svelte'
   import SettingsList from '../UI/components/SettingsList.svelte'
@@ -41,10 +39,6 @@
   import TTSPresetBinding from '../UI/TTSPresetBinding.svelte'
   import { editListsWithUndo } from 'src/ts/listUndo'
   import RemoveAllButton from '../UI/components/RemoveAllButton.svelte'
-  let pkgIncludeCharacter = $state(true)
-  let pkgIncludeChats = $state(true)
-  let pkgIncludePersona = $state(true)
-  let pkgIncludeInlays = $state(false)
   let addingCreatorNotesLang = $state(false)
   let viewSubMenu = $state('icon')
   const licensed = $derived(
@@ -480,11 +474,9 @@
   {#if licenseRestricted}
     <div class="mt-6 mb-2 flex items-center gap-2 text-sm text-danger">
       <TriangleAlertIcon size={16} class="shrink-0" />
-      <span>{language.characterPackageLicenseWarning} ({DBState.db.characters[selIdState.selId].license})</span>
+      <span>{language.characterExportLicenseWarning} ({DBState.db.characters[selIdState.selId].license})</span>
     </div>
-  {/if}
-
-  {#if !licenseRestricted}
+  {:else}
     <Button
       onclick={async () => {
         await exportChar(selIdState.selId)
@@ -508,61 +500,6 @@
   >
     {language.convertToModule}
   </Button>
-
-  {#if DBState.db.characters[selIdState.selId].type === 'character'}
-    {const char = $derived(DBState.db.characters[selIdState.selId] as character)}
-    <div class="mt-6 border-t border-darkborderc pt-4">
-      <h3 class="risu-charconfig-title text-lg font-bold mb-3">{language.characterPackage}</h3>
-      {#key selIdState.selId}
-        <div class="flex items-center justify-between py-1">
-          <Checkbox
-            check={licenseRestricted ? false : pkgIncludeCharacter}
-            name={language.characterPackageCharacter + ' (charx)'}
-            margin={false}
-            onChange={v => {
-              pkgIncludeCharacter = v
-            }}
-            className={licenseRestricted ? 'opacity-50 pointer-events-none' : ''}
-          />
-          <span class="text-subtext text-sm ml-2 truncate shrink-0">{char.name}</span>
-        </div>
-        <div class="flex items-center justify-between py-1">
-          <Checkbox bind:check={pkgIncludeChats} name={language.characterPackageChats + ' (json)'} margin={false} />
-          <span class="text-subtext text-sm ml-2 shrink-0">
-            {char.chats.length}{language.characterPackageChatCount}
-          </span>
-        </div>
-        <div class="flex items-center py-1">
-          <Checkbox bind:check={pkgIncludePersona} name={language.characterPackagePersona} margin={false} />
-        </div>
-        <div class="flex items-center py-1">
-          <Checkbox bind:check={pkgIncludeInlays} name={language.characterPackageInlays} margin={false} />
-        </div>
-      {/key}
-      <Button
-        className="mt-2 w-full"
-        onclick={async () => {
-          await exportCharacterPackage(selIdState.selId, {
-            includeCharacter: licenseRestricted ? false : pkgIncludeCharacter,
-            includeChats: pkgIncludeChats,
-            includePersona: pkgIncludePersona,
-            includeInlays: pkgIncludeInlays,
-          })
-        }}
-      >
-        {language.characterPackageExport}
-      </Button>
-      <Button
-        className="mt-2 w-full"
-        data-file-picker
-        onclick={async () => {
-          await importPackageToCharacter(selIdState.selId)
-        }}
-      >
-        {language.characterPackageImportToChar}
-      </Button>
-    </div>
-  {/if}
 {:else if uiState.charConfigSubMenu === 2}
   <span class="text-maintext flex min-h-7 items-center">
     {language.translatorNote}<Help key="translatorNote" name={language.translatorNote} />

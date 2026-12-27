@@ -10,7 +10,6 @@ async function writeCard(image: Uint8Array, fields: Record<string, string>) {
     write(part) {
       parts.push(part)
     },
-    close() {},
   })
   await writer.init()
   for (const [key, value] of Object.entries(fields)) await writer.write(key, value)

@@ -297,9 +297,6 @@ importers:
       '@types/sortablejs':
         specifier: ^1.15.9
         version: 1.15.9
-      '@types/streamsaver':
-        specifier: ^2.0.5
-        version: 2.0.5
       bits-ui:
         specifier: ^2.24.3
         version: 2.24.3(@internationalized/date@3.12.4)(svelte@5.63.0)
@@ -363,9 +360,6 @@ importers:
       sortablejs:
         specifier: ^1.15.7
         version: 1.15.7
-      streamsaver:
-        specifier: ^2.0.6
-        version: 2.0.6
       sucrase:
         specifier: ^3.35.1
         version: 3.35.1
@@ -1045,9 +1039,6 @@ packages:
 
   '@types/sortablejs@1.15.9':
     resolution: {integrity: sha512-7HP+rZGE2p886PKV9c9OJzLBI6BBJu1O7lJGYnPyG3fS4/duUCcngkNCjsLwIMV+WMqANe3tt4irrXHSIe68OQ==}
-
-  '@types/streamsaver@2.0.5':
-    resolution: {integrity: sha512-93o0zjV8swEhR2YI57h/2ytbJF8bJh7sI9GNB02TLJHdM4fWDxZuChwfWhyD8vt2ub4kw4rsfZ0C0yAUX+3gcg==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -2269,9 +2260,6 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
-  streamsaver@2.0.6:
-    resolution: {integrity: sha512-LK4e7TfCV8HzuM0PKXuVUfKyCB1FtT9L0EGxsFk5Up8njj0bXK8pJM9+Wq2Nya7/jslmCQwRK39LFm55h7NBTw==}
-
   style-mod@4.1.5:
     resolution: {integrity: sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg==}
 
@@ -3110,8 +3098,6 @@ snapshots:
       undici-types: 8.9.0
 
   '@types/sortablejs@1.15.9': {}
-
-  '@types/streamsaver@2.0.5': {}
 
   '@types/trusted-types@2.0.7':
     optional: true
@@ -4239,8 +4225,6 @@ snapshots:
   statuses@2.0.2: {}
 
   std-env@4.3.0: {}
-
-  streamsaver@2.0.6: {}
 
   style-mod@4.1.5: {}
 

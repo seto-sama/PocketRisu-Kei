@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat } from './database.svelte'
-import { collectChatValues, exportChatRows, overwriteModelBindings } from './chatProjections'
+import { collectChatSummaries, exportChatRows, overwriteModelBindings } from './chatProjections'
 import { emptyModelBinding } from '../preset/types'
 import { ConflictError } from './storageRequest'
 import { saveConflictState, SaveConflictCancelledError } from './saveConflict.svelte'
@@ -357,7 +357,7 @@ describe('projected chat reads', () => {
     backend.fetchChatProjections.mockImplementation(async (_, targets: { chatId: string }[]) =>
       targets.map(target => [target.chatId]),
     )
-    const texts = await collectChatValues([owner(chats[0], live, ...chats.slice(1))], 'hypaSummaries')
+    const texts = await collectChatSummaries([owner(chats[0], live, ...chats.slice(1))])
     expect(texts).toEqual(['0', 'unsaved', ...chats.slice(1).map(chat => chat.id)])
     const batches = backend.fetchChatProjections.mock.calls
     expect(batches.length).toBeGreaterThan(1)
@@ -368,7 +368,7 @@ describe('projected chat reads', () => {
 
   it('fails closed if a summary batch is incomplete', async () => {
     backend.fetchChatProjections.mockResolvedValueOnce([])
-    await expect(collectChatValues([owner(placeholder())], 'hypaSummaries')).rejects.toThrow()
+    await expect(collectChatSummaries([owner(placeholder())])).rejects.toThrow()
   })
 
   it('changes only the selected binding on unloaded and live chats and skips unchanged writes', async () => {

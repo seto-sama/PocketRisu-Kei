@@ -36,14 +36,8 @@ import { checkNullish, isKnownUri, selectFileByDom, sleep } from './util'
 import { language } from 'src/lang'
 import { createEntityId } from 'src/ts/id'
 import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from './characters'
-import {
-  BlankWriter,
-  checkCharOrder,
-  type LocalWriter,
-  requestImmediateSave,
-  saveAsset,
-  VirtualWriter,
-} from './globalApi.svelte'
+import { checkCharOrder, requestImmediateSave, saveAsset } from './globalApi.svelte'
+import { BlankWriter, VirtualWriter } from './util/byteWriters'
 import { exportPresetFile, showExportAssetProgress } from './preset/export'
 import { compressImage, getImageType } from './media'
 import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from './routing'
@@ -799,19 +793,13 @@ export async function exportCharacterCard(
   char: character,
   type: 'png' | 'json' | 'charx' | 'charxJpeg' = 'png',
   arg: {
-    writer?: LocalWriter | VirtualWriter
     fileName?: string
     spec?: 'v2' | 'v3'
-    onProgress?: (msg: string, pct: number) => void
   } = {},
 ) {
   const spec: 'v2' | 'v3' = arg.spec ?? 'v2' //backward compatibility
   const fileName =
     arg.fileName ?? sanitizeFileName(char.name, 'character', `_export.${type === 'charxJpeg' ? 'jpeg' : type}`)
-  const onProgress = (msg: string, completed: number, total: number) => {
-    if (arg.onProgress) arg.onProgress(msg, total > 0 ? (completed / total) * 100 : 100)
-    else showExportAssetProgress(completed, total)
-  }
   migrateEmotionImagesToAssets(char)
   try {
     const avatar = char.image
@@ -837,12 +825,12 @@ export async function exportCharacterCard(
       if (serverZip && sizes.get(avatar)) avatarKey = avatar
     }
     const img = avatarKey && type === 'charx' ? new Uint8Array() : await readAvatarImageOrDefault(avatar)
-    const localWriter = arg.writer ?? new VirtualWriter()
+    const output = new VirtualWriter()
     const writer = archive
-      ? new CharXWriter(localWriter)
+      ? new CharXWriter(output)
       : type === 'json'
         ? new BlankWriter()
-        : new PngStreamWriter(await reencodeImage(img), localWriter)
+        : new PngStreamWriter(await reencodeImage(img), output)
     await writer.init()
     if (writer instanceof CharXWriter && type === 'charxJpeg') await writer.writeJpeg(img)
     if (spec === 'v2') {
@@ -852,7 +840,7 @@ export async function exportCharacterCard(
         await exportPresetFile(fileName, JSON.stringify(card, null, 4))
         return
       }
-      onProgress('Loading... (Writing)', 0, 0)
+      showExportAssetProgress(0, 0)
       await writer.write('chara', bytesToBase64(utf8ToBytes(JSON.stringify(card))))
     } else if (card) {
       const used = new Set<string>()
@@ -864,7 +852,7 @@ export async function exportCharacterCard(
           })
         : []
       let completed = 0
-      const progress = () => onProgress('Loading... (Adding Assets)', completed, keys.length)
+      const progress = () => showExportAssetProgress(completed, keys.length)
       progress()
       if (!serverZip) {
         const source = readCardAssets(keys, names, sizes)
@@ -912,14 +900,12 @@ export async function exportCharacterCard(
             card,
             module,
             avatarKey ? new Uint8Array() : img,
-            chunk => localWriter.write(chunk),
+            chunk => output.write(chunk),
             (done, total) => {
               const percent = total ? Math.floor((done / total) * 100) : 100
-              if (arg.onProgress) arg.onProgress(language.exportAssetsPreparing, percent)
-              else alertProgress(language.exportAssetsPreparing, percent)
+              alertProgress(language.exportAssetsPreparing, percent)
             },
           )
-          await localWriter.close()
         } else {
           await writer.write('module.risum', module)
           await writer.write('card.json', utf8ToBytes(JSON.stringify(card, null, 4)))
@@ -929,9 +915,8 @@ export async function exportCharacterCard(
       }
     }
     if (!serverZip) await writer.end()
-    if (!arg.writer) await exportPresetFile(fileName, (localWriter as VirtualWriter).blob)
+    await exportPresetFile(fileName, output.blob)
   } catch (e) {
-    if (arg.writer) throw e
     alertError(e)
   }
 }
