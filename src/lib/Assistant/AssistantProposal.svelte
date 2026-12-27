@@ -4,6 +4,7 @@
   import { assistantState, canApply, canRevert } from 'src/ts/assistant/assistantClient.svelte'
   import Checkbox from '../UI/components/Checkbox.svelte'
   import AssistantDiff from './AssistantDiff.svelte'
+  import AssistantTarget from './AssistantTarget.svelte'
 
   let { change, toggle }: { change: Proposal; toggle: (checked: boolean) => void } = $props()
 
@@ -33,6 +34,7 @@
       />
     {/if}
   </div>
+  <AssistantTarget at={change.at} />
   {#if change.swipeCount > 1}
     <p class="px-2 py-1 text-xs text-warning">{language.assistant.removeSwipes(change.swipeCount)}</p>
   {/if}

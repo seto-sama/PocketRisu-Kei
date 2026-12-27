@@ -13,9 +13,9 @@ import {
   generateImage,
   resumeSession,
   deleteSession,
-  type ImageRequest,
   type Turn,
 } from './assistantClient.svelte'
+import { targetName } from './context'
 import { listSessions, type SessionInfo } from './sessions'
 import type { StoredMask } from './structureMask'
 import { language } from 'src/lang'
@@ -47,6 +47,8 @@ vi.mock('../chatUndo', () => ({
 vi.mock('../process/revenant/workflow/imageWorkflow', () => ({
   generateImageThroughWorkflow: vi.fn(async () => '{{inlayed::sample}}'),
 }))
+const hydrate = vi.hoisted(() => vi.fn(async (owner: { chats: object[] }, index: number) => owner.chats[index]))
+vi.mock('../storage/chatStorage', () => ({ ensureChatHydrated: hydrate }))
 vi.mock('../storage/chatWorkingCopy', () => ({ markChatWorkingCopyDirty: vi.fn() }))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 
@@ -103,6 +105,7 @@ vi.mock('../storage/client', () => ({
 }))
 const makeDb = () => ({
   translatorType: 'llm',
+  characters: [] as object[],
   modules: [
     {
       name: 'Illustration',
@@ -145,6 +148,12 @@ vi.mock('../storage/database.svelte', () => ({
 vi.mock('../cbs', () => ({ getCBSDefinitions: () => [{ name: 'getvar' }] }))
 vi.mock('../process/luaCore', () => ({ registerLuaCoreApis: vi.fn(), registerLuaEffectApis: vi.fn() }))
 vi.mock('../process/revenant/postprocess/luaWrapper', () => ({ wrapRevenantLua: () => '' }))
+
+function openRoom(room: { id?: string; message: object[] }) {
+  room.id ??= 'room'
+  currentChat = room
+  card.chats = [room, ...card.chats.filter(other => (other as Chat).id !== room.id)]
+}
 
 beforeEach(async ({ task }) => {
   db = makeDb()
@@ -240,7 +249,7 @@ it('offers local message actions without returning text, IDs or summaries to Cod
   Object.assign(db, { hypaV3: true, hypaV3Presets: [{}], hypaV3PresetId: 0, translator: 'en' })
   const message = [0, 1, 2].map(i => ({ chatId: 'private-id-' + i, data: 'private', role: 'char' }))
   const current = { message, hypaV3Data: { summaries: [{ text: 'private', chatMemos: [message[0].chatId] }] } }
-  currentChat = current
+  openRoom(current)
   call('list', { section: 'message_index', offset: 0 })
   for (const [action, start, end] of [
     ['summarize', 0, 1],
@@ -271,8 +280,8 @@ it('offers local message actions without returning text, IDs or summaries to Cod
 it('copies only selected room state locally and refuses to undo over a later edit', async () => {
   const target = { id: 'a', message: [{ data: 'unchanged' }], note: 'old', scriptstate: { count: 1 } }
   const source = { id: 'b', message: [{ data: 'private' }], note: 'private', scriptstate: { count: 2 } }
-  currentChat = target
-  card.chats.push(target, source)
+  card.chats.push(source)
+  openRoom(target)
   call('list', { section: 'rooms', offset: 0 })
   call('propose_import_chat', { source: 1, fields: ['message'] })
   call('propose_import_chat', { source: 1, fields: ['scriptstate'] })
@@ -294,7 +303,7 @@ it('copies only selected room state locally and refuses to undo over a later edi
 })
 
 it('lets Codex propose a bookmark by message number without seeing its contents', async () => {
-  currentChat = { id: 'room', message: [{ role: 'char', chatId: 'private-id', data: 'private-text' }] }
+  openRoom({ message: [{ role: 'char', chatId: 'private-id', data: 'private-text' }] })
   call('list', { section: 'message_index', offset: 0 })
   call('propose_add', { kind: 'bookmark', value: JSON.stringify({ index: 0, name: 'Start' }) })
   chat.mockResolvedValueOnce(stream({ type: 'delta', text: 'pending' }))
@@ -342,10 +351,10 @@ it('routes raw context and typed input through the selected API preset only', as
   expect(assistantState.turns.at(-1).shown).toBe('raw response')
 })
 
-it('restricts message proposals to the API conversation and the original room', async () => {
+it('applies message proposals to the room they were made for, whichever is open', async () => {
   selectProvider('api')
   const original = { message: [{ chatId: 'sample', role: 'char', data: 'sample reply' }] }
-  currentChat = original
+  openRoom(original)
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
     await arg.localToolHandler('list', { section: 'history', offset: 0 })
     await arg.localToolHandler('propose_edit', { target: 'history.0.data', value: 'updated' })
@@ -354,24 +363,21 @@ it('restricts message proposals to the API conversation and the original room', 
   })
   await sendTurn('review', '')
   const [edit, removal] = assistantState.turns.at(-1).proposals
-  selectProvider('codex')
-  expect(await edit.apply()).toBeNull()
-  expect(await removal.apply()).toBeNull()
-  selectProvider('api')
-  currentChat = structuredClone(original)
-  expect(await edit.apply()).toBeNull()
-  expect(await removal.apply()).toBeNull()
-  expect(deleteMessages).not.toHaveBeenCalled()
-  expect(editMessageWithUndo).not.toHaveBeenCalled()
-  currentChat = original
+  // Another room with the same message is open by now.
+  const other = { id: 'other', message: structuredClone(original.message) }
+  openRoom(other)
+  await updateProposals([edit], 'apply')
+  expect(editMessageWithUndo).toHaveBeenCalledWith(card, original, original.message[0], 'updated')
   await updateProposals([removal], 'apply')
-  expect(deleteMessages).toHaveBeenCalledWith(expect.anything(), original, 0)
+  expect(removal.status).toBe('stale')
+  expect(deleteMessages).not.toHaveBeenCalled()
+  expect(other.message[0].data).toBe('sample reply')
 })
 
 async function proposeMessageEdits(fields: Record<string, string>) {
   selectProvider('api')
   const message = { role: 'char', data: 'original' }
-  currentChat = { message: [message] }
+  openRoom({ message: [message] })
   cache.set('original', 'old translation')
   vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
     await call('list', { section: 'history', offset: 0 })
@@ -452,7 +458,7 @@ it('keeps a proposed replacement local and keeps each provider conversation apar
   expect(assistantState.turns.at(-1).proposals[0]).toBe(proposal)
 })
 
-it('keeps conversations across reloads, with stale proposals and the Codex mapping', async () => {
+it('keeps conversations across reloads, with their proposals and the Codex mapping', async () => {
   await proposeProfileEdit()
   selectProvider('codex')
   await askAboutProfile()
@@ -460,9 +466,90 @@ it('keeps conversations across reloads, with stale proposals and the Codex mappi
   await echoMaskedReply()
   selectProvider('api')
   const [proposal] = assistantState.turns[1].proposals
-  expect(proposal).toMatchObject({ after: 'revised sample', status: 'stale' })
+  expect(proposal).toMatchObject({ after: 'revised sample', status: 'pending' })
   await updateProposals([proposal], 'apply')
-  expect(proposal.status).toBe('stale')
+  expect(card.desc).toBe('revised sample')
+  await reopen()
+  await updateProposals(assistantState.turns[1].proposals, 'revert')
+  expect(card.desc).toBe(description)
+})
+
+it('keeps what an unfinished answer had read and proposed when the page closes during it', async () => {
+  selectProvider('api')
+  let finish: () => void
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
+    await call('propose_patch', { target: 'profile.desc', edits: [{ find: 'synthetic', replace: 'patched' }] })
+    await new Promise<void>(resolve => (finish = resolve))
+    return { type: 'success', result: 'finished' }
+  })
+  const done = sendTurn('go on', '')
+  await expect.poll(() => [...saved.values()][0]?.turns[1].calls.length).toBe(1)
+  // Another tab opens what is stored so far.
+  vi.resetModules()
+  const reloaded = await import('./assistantClient.svelte')
+  await reloaded.openSessions()
+  const reply = reloaded.assistantState.turns[1]
+  expect(reply).toMatchObject({ error: language.assistant.interrupted, calls: [{ name: 'propose_patch' }] })
+  await reloaded.updateProposals(reply.proposals, 'apply')
+  expect(card.desc).toContain('patched words')
+  finish()
+  await done
+})
+
+it('asks for every room that has to be open when applying several changes', async () => {
+  const newRoom = (roomId: string) => ({
+    kind: 'add' as const,
+    target: 'chat',
+    before: '',
+    after: '',
+    status: 'pending' as const,
+    at: { characterId: 'other', roomId, scope: 'room' as const },
+    apply: vi.fn(async () => () => true),
+  })
+  const changes = ['a', 'b', 'c'].map(newRoom)
+  const open = vi.fn(async ({ roomId }: { roomId?: string }) => roomId !== 'c')
+  await updateProposals(changes, 'apply', open)
+  expect(open.mock.calls.map(([at]) => at.roomId)).toEqual(['a', 'b', 'c'])
+  expect(changes.map(change => change.status)).toEqual(['applied', 'applied', 'pending'])
+})
+
+it('works on another card and room without opening them, and saves them after applying', async () => {
+  const room = { id: 'far', name: 'Far', message: [], note: 'before', localLore: [] }
+  const other = {
+    chaId: 'other',
+    name: 'Other',
+    desc: 'plain',
+    alternateGreetings: [] as string[],
+    chats: [{ ...room, _placeholder: true }] as object[],
+  }
+  Object.assign(db, { characters: [card, other] })
+  openRoom({ message: [] })
+  hydrate.mockImplementation(async (owner, index) => (owner.chats[index] = room))
+  selectProvider('api')
+  vi.mocked(requestModelPresetData).mockImplementationOnce(async ({ localToolHandler: call }) => {
+    expect(String(await call('list', { section: 'characters', offset: 0 }))).toContain('Other')
+    expect(await call('select_target', { character: 5, room: -1 })).toContain('error')
+    expect(JSON.parse(String(await call('select_target', { character: 1, room: 0 })))).toEqual({
+      character: 'Other',
+      room: 'Far',
+    })
+    await call('list', { section: 'chat', offset: 0 })
+    await call('propose_edit', { target: 'chat.note', value: 'after' })
+    await call('propose_patch', { target: 'profile.desc', edits: [{ find: 'plain', replace: 'fancy' }] })
+    expect(await call('read_dom', { selector: 'p', styles: [] })).toContain('error')
+    return { type: 'success', result: 'pending' }
+  })
+  await sendTurn('change the other card', '')
+  const [note, desc] = assistantState.turns.at(-1).proposals
+  expect([note, desc].map(change => targetName(change.at))).toEqual(['Other · Far', 'Other'])
+  await updateProposals([note, desc], 'apply')
+  expect([room.note, other.desc, card.desc]).toEqual(['after', 'fancy', description])
+  const { requestImmediateSave } = await import('../globalApi.svelte')
+  await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledTimes(2))
+  expect(requestImmediateSave).toHaveBeenCalledWith({
+    characterIds: ['other'],
+    chatTargets: [{ characterId: 'other', chatId: 'far' }],
+  })
 })
 
 it('keeps past sessions per provider across reloads and resumes Codex ones with their own mask', async () => {
@@ -491,12 +578,12 @@ it('views only images referenced by the original room, including generated swipe
   selectProvider('api')
   db.assistantModelPresetId = 'other'
   vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }))
-  currentChat = {
+  openRoom({
     message: [
       { role: 'char', kind: 'imageGeneration', data: '{{inlayed::a}}', swipes: ['{{inlayed::b}}'] },
       { role: 'user', data: '{{inlay::c}}' },
     ],
-  }
+  })
   vi.mocked(requestModelPresetData).mockImplementationOnce(async arg => {
     expect(arg.tools.map(t => t.name)).toEqual(expect.arrayContaining(['view_asset', 'view_inlay']))
     const view = (index: number, id: string) => arg.localToolHandler('view_inlay', { index, id })
@@ -508,7 +595,7 @@ it('views only images referenced by the original room, including generated swipe
     expect(result.images).toMatchObject([{ kind: 'image', mime: 'image/jpeg' }])
     vi.mocked(getInlayMeta).mockResolvedValueOnce(null)
     expect(await view(1, 'c')).toMatchObject({ images: [{ mime: 'image/jpeg' }] })
-    currentChat = structuredClone(currentChat)
+    card.chats = []
     expect(await view(0, 'a')).toContain('error')
     return { type: 'success', result: 'reviewed' }
   })
@@ -578,7 +665,11 @@ it('expands API tag bundles for review and generates once into the open room wit
     await propose('')
     return { type: 'success', result: 'raw response' }
   })
+  const messages: object[] = []
+  openRoom({ message: messages })
   await sendTurn('draw something', '')
+  // Another room of the card is open by the time the image is generated.
+  currentChat = { id: 'later', message: [] }
   // Proposing only reads the presets.
   expect(db.modules[1]).toMatchObject({ lorebook: [{ secondkey: '' }] })
   const image = assistantState.turns.at(-1).images[0]
@@ -590,8 +681,6 @@ it('expands API tag bundles for review and generates once into the open room wit
     status: 'pending',
   })
   expect(generateImageThroughWorkflow).not.toHaveBeenCalled()
-  const messages: object[] = []
-  currentChat = { id: 'room', message: messages }
   // The wait fails, yet the server still adds the image; retrying reuses that message.
   vi.mocked(generateImageThroughWorkflow).mockRejectedValueOnce(new Error('lost'))
   await generateImage(image)
@@ -629,10 +718,10 @@ it('uses the requested reference presets for one image without changing the enab
     await propose([])
     return { type: 'success', result: 'proposed' }
   })
+  openRoom({ message: [] })
   await sendTurn('draw something', '')
   const [chosen, unspecified] = assistantState.turns.at(-1).images
   expect(chosen.references).toEqual([{ id: 'pose', name: 'Pose' }])
-  currentChat = { id: 'room', message: [] }
   // The current preset cannot send references, so nothing is generated without them.
   await generateImage(chosen)
   expect(chosen).toMatchObject({ status: 'failed', error: language.assistant.referenceUnavailable('Pose') })
@@ -676,11 +765,11 @@ it('saves each session on its own, only when it changed, and reopens the latest 
   resetConversation()
   await ask('second')
   await openSessions()
-  // Looking at sessions saves nothing: the first was saved when asked and when closed.
+  // Looking at sessions saves nothing: the first was saved when asked, answered and closed.
   expect(stored()).toMatchObject([
-    { title: 'first', open: false, revision: 2 },
+    { title: 'first', open: false, revision: 3 },
     { open: true, revision: 1 },
-    { title: 'second', open: true, revision: 1 },
+    { title: 'second', open: true, revision: 2 },
   ])
   expect(assistantState.history).toMatchObject({ codex: [{ title: 'first' }], api: [] })
 })
@@ -770,7 +859,8 @@ async function startSlowChange() {
   await ask('first')
   let finish: () => void
   const apply = () => new Promise<() => true>(resolve => (finish = () => resolve(() => true)))
-  const change = { kind: 'edit' as const, target: 'x', before: '', after: '', status: 'pending' as const, apply }
+  const at = { characterId: 'card' }
+  const change = { kind: 'edit' as const, target: 'x', before: '', after: '', status: 'pending' as const, at, apply }
   assistantState.turns[1].proposals.push(change)
   const done = updateProposals(assistantState.turns[1].proposals, 'apply')
   return async () => {
@@ -899,7 +989,8 @@ it('applies and undoes a batch in order with one save each', async () => {
     before: '',
     after: '',
     status: 'pending' as const,
-    apply: () => {
+    at: { characterId: 'card' },
+    apply: async () => {
       log.push('+' + target)
       return () => !!log.push('-' + target)
     },
@@ -1045,20 +1136,13 @@ it('applies and undoes a proposal on its own card while another is open, and sav
   Object.assign(db, { characters: [original, other] })
   card = other
   const { requestImmediateSave } = await import('../globalApi.svelte')
-  await updateProposals([proposal], 'apply', original.chaId)
+  await updateProposals([proposal], 'apply')
   expect([original.desc, other.desc]).toEqual(['revised sample', description])
   await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledWith({ characterIds: [original.chaId] }))
-  await updateProposals([proposal], 'revert', original.chaId)
+  await updateProposals([proposal], 'revert')
   expect(original.desc).toBe(description)
   await vi.waitFor(() => expect(requestImmediateSave).toHaveBeenCalledTimes(2))
-  original.chats = [{ id: 'own room', message: [] }]
-  currentChat = { id: 'open room', message: [] }
-  const image: ImageRequest = { prompt: 'sky', negative: '', messageId: 'image', status: 'pending' }
-  await generateImage(image, original.chaId)
-  expect(generateImageThroughWorkflow).toHaveBeenCalledWith(
-    expect.objectContaining({ characterId: original.chaId, roomId: 'own room' }),
-  )
   Object.assign(db, { characters: [other] })
-  await updateProposals([proposal], 'apply', original.chaId)
+  await updateProposals([proposal], 'apply')
   expect(proposal.status).toBe('stale')
 })

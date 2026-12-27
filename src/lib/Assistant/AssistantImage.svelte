@@ -4,13 +4,9 @@
   import { getFirstInlayId } from 'src/ts/util/inlayTokens'
   import { canGenerate, generateImage, rejectImage, type ImageRequest } from 'src/ts/assistant/assistantClient.svelte'
   import Button from '../UI/components/Button.svelte'
+  import AssistantTarget from './AssistantTarget.svelte'
 
-  let { image, characterId, allow }: { image: ImageRequest; characterId?: string; allow: () => Promise<boolean> } =
-    $props()
-
-  async function generate() {
-    if (await allow()) await generateImage(image, characterId)
-  }
+  let { image }: { image: ImageRequest } = $props()
   const inlayId = $derived(image.reference ? getFirstInlayId(image.reference) : undefined)
 </script>
 
@@ -18,6 +14,7 @@
   <div class="border-b border-darkborderc px-2 py-1.5 font-medium">
     {language.assistant.imagePrompt}{image.orientation ? ` · ${image.orientation}` : ''}
   </div>
+  <AssistantTarget at={image.at} />
   <div class="flex flex-col gap-1 px-2 py-1.5">
     {#if image.style}<p class="text-subtext">{language.imageStylePreset} · {image.style.name}</p>{/if}
     {#if image.references}
@@ -35,7 +32,7 @@
   <div class="flex flex-wrap items-center justify-end gap-2 border-t border-darkborderc px-2 py-1.5">
     {#if canGenerate(image)}
       <Button size="xs" variant="ghost" onclick={() => rejectImage(image)}>{language.cancel}</Button>
-      <Button size="xs" variant="primary" onclick={generate}>
+      <Button size="xs" variant="primary" onclick={() => generateImage(image)}>
         {language.assistant.generate}
       </Button>
     {:else if image.status === 'generating'}

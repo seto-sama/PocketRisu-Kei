@@ -130,6 +130,12 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       }
       break
     }
+    case 'characters':
+      // Names are masked here; only the card being worked on shows its own.
+      db.characters.forEach((other, i) => {
+        if (!other.trashTime) info.push({ prefix: 'characters.' + i, name: other.name, current: other === card })
+      })
+      break
     case 'rooms':
       card.chats.forEach((room, index) => {
         info.push({
@@ -334,6 +340,7 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
       const bound = getChatBoundPromptPreset(db, chat)
       readOnlyName(section, bound ?? db.botPresets.find(item => item.id === db.activePromptPresetId))
       const preset = bound && bound.id !== db.activePromptPresetId ? bound : db
+      const presetId = preset === db ? db.activePromptPresetId : bound.id
       for (const key of ['mainPrompt', 'globalNote', 'jailbreak'] as const) {
         add(section, preset, key, { preset: preset === db ? db.activePromptPresetId : undefined })
       }
@@ -346,9 +353,9 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
           role: 'role' in item ? item.role : undefined,
           range: item.type === 'chat' ? [item.rangeStart, item.rangeEnd] : undefined,
         })
-        if ('text' in item) add(prefix, item, 'text')
-        if ('innerFormat' in item) add(prefix, item, 'innerFormat')
-        if ('defaultText' in item) add(prefix, item, 'defaultText')
+        if ('text' in item) add(prefix, item, 'text', { preset: presetId })
+        if ('innerFormat' in item) add(prefix, item, 'innerFormat', { preset: presetId })
+        if ('defaultText' in item) add(prefix, item, 'defaultText', { preset: presetId })
       })
       break
     }
@@ -382,12 +389,13 @@ export function fields(ctx: Context, section: string, offset: number, items?: Ma
             const prefix = 'cbs.' + source + '.' + i
             info.push({ prefix, type: regexTypes.includes(script.type) ? script.type : undefined })
             if (source === 'card') items?.set(prefix, { kind: 'regex', item: script, index: i })
-            add(prefix, script, 'comment', { text: true })
-            add(prefix, script, 'flag', { text: true, mask: maskFlags })
-            add(prefix, script, 'ableFlag', { fallback: false })
-            add(prefix, script, 'type', { choices: regexTypes })
-            add(prefix, script, 'in', { mask: maskPattern })
-            add(prefix, script, 'out', { mask: maskHtml })
+            const preset = source === 'preset' ? db.activePromptPresetId : undefined
+            add(prefix, script, 'comment', { text: true, preset })
+            add(prefix, script, 'flag', { text: true, mask: maskFlags, preset })
+            add(prefix, script, 'ableFlag', { fallback: false, preset })
+            add(prefix, script, 'type', { choices: regexTypes, preset })
+            add(prefix, script, 'in', { mask: maskPattern, preset })
+            add(prefix, script, 'out', { mask: maskHtml, preset })
           })
         }
       }

@@ -1,10 +1,10 @@
-import type { Message } from '../storage/database.svelte'
+import type { Message, RisuPersona } from '../storage/database.svelte'
 import { contents, createProposal, itemObject, newItem } from './creation'
-import { pending, proposeBookmark, type ProposalEnv } from './proposals'
+import { bind, hashOf, pending, proposeBookmark, type ChangeEnv, type ProposalEnv } from './proposals'
 import { isBusy } from './room'
 import { findText, placeText, type TextPlace } from './textPlace'
 import { ToolError } from './toolError'
-import type { Context, Scalar } from './types'
+import type { Context, Revert, Scalar } from './types'
 
 // The only lists whose items may be added or removed; module items stay edit-only.
 const listsOf = ({ db, card, chat }: Context) => ({
@@ -22,12 +22,26 @@ type ListItem =
   | { kind: AddKind; item: unknown; index: number; place?: TextPlace }
   | { kind: 'asset'; item: [string, string, string]; index: number; snapshot: string; place?: undefined }
 export type Item = ListItem | { kind: 'variable'; item: Scalar; name: string } | { kind: 'message'; snapshot: string }
-type ItemKind = Item['kind']
-const roomKinds: ItemKind[] = ['local_lorebook', 'variable']
+
+// Where an item was, and its contents then.
+type Position = { index: number; hash: string; place?: TextPlace }
+
+// The stored item itself. After a reload, or once its list was replaced, only its contents tell it apart.
+type Live = { list: unknown[]; item: unknown }
+
+// Tells identical items apart by their order.
+function labelsOf(list: unknown[]) {
+  const seen = new Map<string, number>()
+  return list.map(item => {
+    const hash = hashOf(item)
+    seen.set(hash, (seen.get(hash) ?? 0) + 1)
+    return hash + '#' + seen.get(hash)
+  })
+}
 
 // Where a removed item goes back: beside the nearest neighbour it had when its removal was proposed, since several
-// removals may be undone in any order. Texts edited since are not found, so as many unknown items are stepped over.
-function returnIndex(list: unknown[], order: unknown[], index: number, fallback: number) {
+// removals may be undone in any order. Items edited since are not found, so as many unknown ones are stepped over.
+function returnIndex(list: string[], order: string[], index: number, fallback: number) {
   const edited = (from: number, step: 1 | -1, most: number) => {
     let count = 0
     for (let at = from; count < most && at >= 0 && at < list.length && !order.includes(list[at]); at += step) count++
@@ -44,35 +58,45 @@ function returnIndex(list: unknown[], order: unknown[], index: number, fallback:
   return Math.min(fallback, list.length)
 }
 
-function listFor(ctx: Context, kind: ListKind) {
+// Conversations that branched share their proposals, so a persona may already have been added from another one.
+function listFor(ctx: Context, kind: ListKind, adding?: unknown) {
+  if (kind === 'persona' && ctx.db.personas.some(({ id }) => id === (adding as RisuPersona)?.id)) return null
   if (kind === 'local_lorebook' && isBusy(ctx.chat)) return null
   return listsOf(ctx)[kind] ?? null
 }
 
-function touched(env: ProposalEnv, ctx: Context, kind: ItemKind) {
-  if (roomKinds.includes(kind)) env.dirty(ctx.card.chaId, ctx.chat.id)
-}
-
-function insert(env: ProposalEnv, ctx: Context, kind: ListKind, item: unknown, at: number) {
-  const list = listFor(ctx, kind)
-  if (!list) return false
+// The reactive list wraps inserted objects, so this returns the instance it actually stores.
+function insert(env: ChangeEnv, ctx: Context, kind: ListKind, list: unknown[], item: unknown, at: number): Live {
   list.splice(at, 0, item)
   if (kind === 'persona' && at <= ctx.db.selectedPersona) ctx.db.selectedPersona++
-  touched(env, ctx, kind)
-  return true
+  if (kind === 'local_lorebook') env.dirty(ctx.card.chaId, ctx.chat.id)
+  return { list, item: list[at] }
+}
+
+function findItem(list: unknown[], item: unknown, { index, hash, place }: Position, live?: Live) {
+  if (place) return findText(list, item, place)
+  if (live?.list === list) return list.indexOf(live.item)
+  const matches = list.flatMap((other, i) => (hashOf(other) === hash ? i : []))
+  return matches.includes(index) ? index : matches.length === 1 ? matches[0] : -1
 }
 
 // Removing refuses once the item changed since it was reviewed or added, so no later edit is lost.
-function extract(env: ProposalEnv, ctx: Context, kind: ListKind, record: ListItem, snapshot: string) {
+function extract(
+  env: ChangeEnv,
+  ctx: Context,
+  { kind, item }: AddChange | RemoveChange,
+  position: Position,
+  live?: Live,
+) {
   const list = listFor(ctx, kind)
   if (!list) return -1
-  const at = record.place ? findText(list, record.item, record.place) : list.indexOf(record.item)
-  if (at < 0 || contents(list[at]) !== snapshot) return -1
+  const at = findItem(list, item, position, live)
+  if (at < 0 || hashOf(list[at]) !== position.hash) return -1
   // The selected persona's text lives on the database copy, so it stays put.
   if (kind === 'persona' && at === ctx.db.selectedPersona) return -1
   list.splice(at, 1)
   if (kind === 'persona' && at < ctx.db.selectedPersona) ctx.db.selectedPersona--
-  touched(env, ctx, kind)
+  if (kind === 'local_lorebook') env.dirty(ctx.card.chaId, ctx.chat.id)
   return at
 }
 
@@ -89,6 +113,16 @@ function addVariable(env: ProposalEnv, raw: Record<string, unknown>, text: (valu
 }
 
 function variableChange(env: ProposalEnv, kind: 'add' | 'remove', target: string, name: string, value: Scalar) {
+  const label = name + ' = ' + String(value)
+  const shown = kind === 'remove' ? { before: label, after: '' } : { before: '', after: label }
+  env.propose({ kind, target, ...shown, ...bindVariable(env, { type: 'variable', kind, name, value }) })
+  return pending
+}
+
+type VariableChange = { type: 'variable'; kind: 'add' | 'remove'; name: string; value: Scalar }
+
+export function bindVariable(env: ChangeEnv, change: VariableChange) {
+  const { kind, name, value } = change
   const swap = (present: boolean) => {
     const ctx = env.context()
     if (isBusy(ctx.chat)) return false
@@ -96,19 +130,15 @@ function variableChange(env: ProposalEnv, kind: 'add' | 'remove', target: string
     if (name in variables !== present || (present && variables[name] !== value)) return false
     if (present) delete variables[name]
     else variables[name] = value
-    touched(env, ctx, 'variable')
+    env.dirty(ctx.card.chaId, ctx.chat.id)
     return true
   }
   const remove = kind === 'remove'
-  const label = name + ' = ' + String(value)
-  env.propose({
-    kind,
-    target,
-    before: remove ? label : '',
-    after: remove ? '' : label,
-    apply: () => (swap(remove) ? () => swap(!remove) : null),
-  })
-  return pending
+  return bind(
+    change,
+    () => swap(remove),
+    () => swap(!remove),
+  )
 }
 
 export function proposeAdd(env: ProposalEnv, kind: string, value: string) {
@@ -153,84 +183,127 @@ export function proposeAdd(env: ProposalEnv, kind: string, value: string) {
     target: kind,
     before: '',
     after: typeof item === 'string' ? item : JSON.stringify(item, null, 2),
-    apply() {
-      const ctx = context()
-      if (listKind === 'local_lorebook' && ctx.chat && !ctx.chat.localLore) ctx.chat.localLore = []
-      if (listKind === 'greeting' && !ctx.card.alternateGreetings) ctx.card.alternateGreetings = []
-      const list = listFor(ctx, listKind)
-      if (!list || (listKind === 'trigger' && list.length)) return null
-      const at = list.length
-      insert(env, ctx, listKind, item, at)
-      // The reactive list wraps inserted objects, so track the instance it actually stores.
-      const place = typeof item === 'string' ? placeText(list, at) : undefined
-      const record = { kind: listKind, item: list[at], index: at, place }
-      const snapshot = contents(record.item)
-      return () => extract(env, context(), listKind, record, snapshot) >= 0
-    },
+    ...bindAdd(env, { type: 'add', kind: listKind, item }),
   })
   return pending
 }
 
-function removeMessage({ context, propose }: ProposalEnv, target: string, snapshot: string) {
-  const { chatId, data, swipes } = JSON.parse(snapshot) as Message
-  propose({
-    kind: 'remove',
-    target,
-    before: data,
-    swipeCount: swipes?.length,
-    after: '',
-    apply() {
-      const ctx = context()
-      if (!ctx.history || isBusy(ctx.chat)) return null
-      const index = ctx.chat.message.findIndex(message => message.chatId === chatId)
-      if (index < 0 || JSON.stringify(ctx.chat.message[index]) !== snapshot) return null
-      const restore = ctx.history.remove(ctx.card, ctx.chat, index)
-      return () => {
-        const current = context()
-        return !!current.history && current.chat === ctx.chat && !isBusy(current.chat) && restore()
-      }
+type AddChange = { type: 'add'; kind: AddKind; item: unknown; added?: Position }
+
+export function bindAdd(env: ChangeEnv, change: AddChange) {
+  const { kind, item } = change
+  let live: Live | undefined
+  return bind(
+    change,
+    () => {
+      const ctx = env.context()
+      if (kind === 'greeting') ctx.card.alternateGreetings ??= []
+      const list = listFor(ctx, kind, item)
+      if (!list || (kind === 'trigger' && list.length)) return false
+      const index = list.length
+      live = insert(env, ctx, kind, list, item, index)
+      const place = typeof item === 'string' ? placeText(list, index) : undefined
+      change.added = { index, hash: hashOf(live.item), place }
+      return true
     },
-  })
-  return pending
+    () => extract(env, env.context(), change, change.added, live) >= 0,
+  )
+}
+
+// Only what users can change, since the app fills in other fields on its own.
+const hashMessage = ({ data, swipes, swipeId, role, disabled, isComment }: Message) =>
+  hashOf([data, swipes, swipeId, role, disabled, isComment])
+
+type MessageRemoval = { type: 'removeMessage'; messageId: string; hash: string; undoLost: true }
+
+export function bindMessageRemoval({ context }: ChangeEnv, change: MessageRemoval) {
+  let restore: Revert
+  return bind(
+    change,
+    () => {
+      const ctx = context()
+      if (!ctx.history || isBusy(ctx.chat)) return false
+      const index = ctx.chat.message.findIndex(message => message.chatId === change.messageId)
+      if (index < 0 || hashMessage(ctx.chat.message[index]) !== change.hash) return false
+      const putBack = ctx.history.remove(ctx.card, ctx.chat, index)
+      restore = () => {
+        const current = context()
+        return !!current.history && current.chat === ctx.chat && !isBusy(current.chat) && putBack()
+      }
+      return true
+    },
+    () => restore(),
+  )
+}
+
+type RemoveChange = {
+  type: 'remove'
+  kind: ListKind
+  item: unknown
+  from: Position
+  // Labels of the whole list, which tell where the item goes back.
+  order: string[]
+  // Where it was when it was removed, and where its path was among the assets left out of prompts.
+  at?: number
+  excludedAt?: number
+}
+
+export function bindRemove(env: ChangeEnv, change: RemoveChange, live?: Live) {
+  const { kind, item, from, order } = change
+  const path = kind === 'asset' ? (item as string[])[1] : undefined
+  return bind(
+    change,
+    () => {
+      const ctx = env.context()
+      const at = extract(env, ctx, change, from, live)
+      if (at < 0) return false
+      const { card } = ctx
+      const excluded = path === undefined ? -1 : (card.prebuiltAssetExclude?.indexOf(path) ?? -1)
+      const dropsPath = excluded >= 0 && !card.additionalAssets.some(asset => asset[1] === path)
+      if (dropsPath) card.prebuiltAssetExclude.splice(excluded, 1)
+      Object.assign(change, { at, excludedAt: dropsPath ? excluded : undefined })
+      return true
+    },
+    () => {
+      const ctx = env.context()
+      const { at, excludedAt } = change
+      const list = listFor(ctx, kind, item)
+      if (!list) return false
+      live = insert(env, ctx, kind, list, item, returnIndex(labelsOf(list), order, from.index, at))
+      if (excludedAt !== undefined) {
+        const paths = (ctx.card.prebuiltAssetExclude ??= [])
+        if (!paths.includes(path)) paths.splice(excludedAt, 0, path)
+      }
+      return true
+    },
+  )
 }
 
 export function proposeRemove(env: ProposalEnv, target: string, record: Item) {
   const { context, propose } = env
   if (record.kind === 'variable') return variableChange(env, 'remove', target, record.name, record.item)
-  if (record.kind === 'message') return removeMessage(env, target, record.snapshot)
-  const kind = record.kind
-  if (kind === 'persona' && record.index === context().db.selectedPersona) {
+  if (record.kind === 'message') {
+    const message = JSON.parse(record.snapshot) as Message
+    const { chatId: messageId, data, swipes } = message
+    const change: MessageRemoval = { type: 'removeMessage', messageId, hash: hashMessage(message), undoLost: true }
+    const shown = { target, before: data, after: '', swipeCount: swipes?.length }
+    propose({ kind: 'remove', ...shown, ...bindMessageRemoval(env, change) })
+    return pending
+  }
+  const { kind, item, index, place } = record
+  if (kind === 'persona' && index === context().db.selectedPersona) {
     throw new ToolError('The selected persona cannot be deleted')
   }
-  const snapshot = record.kind === 'asset' ? record.snapshot : contents(record.item)
-  const order = [...listsOf(context())[kind]]
-  const preview = record.kind === 'asset' ? record.item[0] : record.item
+  const list: unknown[] = listsOf(context())[kind]
+  const from = { index, hash: hashOf(item), place }
+  const change: RemoveChange = { type: 'remove', kind, item, from, order: labelsOf(list) }
+  const preview = record.kind === 'asset' ? record.item[0] : item
   propose({
     kind: 'remove',
     target,
     before: typeof preview === 'string' ? preview : JSON.stringify(preview, null, 2),
     after: '',
-    apply() {
-      const ctx = context()
-      const at = extract(env, ctx, kind, record, snapshot)
-      if (at < 0) return null
-      const restoreItem = () => {
-        const ctx = context()
-        return insert(env, ctx, kind, record.item, returnIndex(listsOf(ctx)[kind] ?? [], order, record.index, at))
-      }
-      if (record.kind !== 'asset') return restoreItem
-      const path = record.item[1]
-      const excluded = ctx.card.prebuiltAssetExclude
-      const index = excluded?.indexOf(path) ?? -1
-      if (index < 0 || ctx.card.additionalAssets.some(asset => asset[1] === path)) return restoreItem
-      excluded.splice(index, 1)
-      return () => {
-        if (!restoreItem()) return false
-        const paths = (ctx.card.prebuiltAssetExclude ??= [])
-        if (!paths.includes(path)) paths.splice(index, 0, path)
-        return true
-      }
-    },
+    ...bindRemove(env, change, { list, item }),
   })
   return pending
 }

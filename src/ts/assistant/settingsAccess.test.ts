@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { DBState, settingsMenu, uiState } from '../stores.svelte'
 import { describeScreen, listSettings } from './settingsAccess'
 import { createInspector } from './inspect'
@@ -9,6 +9,10 @@ import type { character } from '../storage/database.svelte'
 import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 
 const find = (id: string) => listSettings(DBState.db).find(field => field.id === id)
+
+beforeEach(() => {
+  Object.assign(DBState.db, { hypaV3Presets: [], ttsPresets: [], imageGenerationPresets: [] })
+})
 
 it('reads and writes settings rows the way their controls do', () => {
   const db = DBState.db

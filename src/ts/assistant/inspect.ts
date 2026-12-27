@@ -8,10 +8,12 @@ import {
   removeTool,
   searchTool,
   auditTool,
+  importChatTool,
 } from '../../../shared/assistantTool.mjs'
 import { unsummarizedStart } from '../process/memory/hypav3Data'
 import { auditCard } from './audit'
-import { contents } from './creation'
+import { scopeOf } from './changes'
+import { contents, importRoom } from './creation'
 import { proposeEdit, proposePatch } from './fieldProposals'
 import { fields, HISTORY_PAGE, searchSections } from './fields'
 import { proposeAdd, proposeRemove, type Item } from './itemProposals'
@@ -121,7 +123,9 @@ export function createInspector(
     reviewed,
     restore: restoreFor(session),
     propose(change) {
-      proposals.push({ ...change, status: 'pending' })
+      const { card, chat } = context()
+      const at = { characterId: card.chaId, roomId: chat?.id, scope: scopeOf(change.data()) }
+      proposals.push({ ...change, at, status: 'pending' })
       return proposals.at(-1)
     },
     messageEdits: new Map(),
@@ -404,6 +408,7 @@ export function createInspector(
       return proposeAdd(env, kind, value)
     }
     if (name === removeTool.name && typeof target === 'string') return remove(target)
+    if (name === importChatTool.name) return importRoom(env, args)
     throw new ToolError('Unknown Theseus tool')
   }
 }

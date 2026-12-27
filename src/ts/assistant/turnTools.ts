@@ -4,16 +4,15 @@ import {
   domTool,
   imageTagTool,
   imageTool,
-  importChatTool,
   messageActionTool,
   previewTool,
   searchTool,
   listTool,
+  targetTool,
   viewAssetTool,
   viewInlayTool,
 } from '../../../shared/assistantTool.mjs'
-import { bookmarkState, ensureBookmarkCatalog } from '../bookmarks/bookmarkService.svelte'
-import { deleteMessages, editMessageWithUndo } from '../chatUndo'
+import { ensureBookmarkCatalog } from '../bookmarks/bookmarkService.svelte'
 import { createEntityId } from '../id'
 import { fetchImageTags } from '../imageGeneration/imageTags'
 import { listImageStylePresets } from '../imageGeneration/stylePresets'
@@ -26,24 +25,16 @@ import {
 } from '../imageGeneration/tagBundles'
 import { getChatPage } from '../storage/chatSelection.svelte'
 import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
-import {
-  changeToPreset,
-  getCurrentCharacter,
-  getCurrentChat,
-  getDatabase,
-  getToggleTemplate,
-  type character,
-  type Chat,
-  type Database,
-} from '../storage/database.svelte'
+import { getDatabase, type character, type Chat, type Database } from '../storage/database.svelte'
 import { loadAssetImage, loadInlayImage } from './assetImage'
 import type { ImageRequest, Turn } from './assistantClient.svelte'
-import { importRoom, itemObject } from './creation'
+import { createContext, isOpenRoom, loadRoom, type Target } from './context'
 import { readDocs } from './docs'
 import { historyIndexes } from './fields'
+import { itemObject } from './creation'
 import { createInspector, searchQuery } from './inspect'
 import { messageAction } from './messageActions'
-import { pending, type Reviewed } from './proposals'
+import type { Reviewed } from './proposals'
 import { isLoaded, loadedRoom } from './room'
 import { readDom } from './screen'
 import { maskCbs, restoreFor, type MaskSession } from './structureMask'
@@ -52,7 +43,7 @@ import type { Context, ToolArgs } from './types'
 
 type Runtime = typeof import('./runtimeTools')
 
-// The tools of one turn, bound to the card and room that were open when it was asked.
+// The tools of one turn. They start at the card and room that were open when it was asked.
 export async function createTurnTools({
   card,
   chat,
@@ -61,7 +52,6 @@ export async function createTurnTools({
   question,
   reviewed,
   signal,
-  historyAllowed,
 }: {
   card: character
   chat: Chat | undefined
@@ -71,50 +61,46 @@ export async function createTurnTools({
   question: string
   reviewed: Reviewed
   signal: AbortSignal
-  historyAllowed: () => boolean
 }) {
-  const [{ listSettings }, runtime, { createMessageTranslations }] = await Promise.all([
-    import('./settingsAccess'),
-    import('./runtimeTools'),
-    import('./messageTranslations'),
-  ])
-  const translations = session ? undefined : createMessageTranslations()
-  // Card changes still apply from another room or card; room changes need their room selected on its card.
-  const context = (): Context => {
-    const db = getDatabase()
-    const isOpen = card === getCurrentCharacter()
-    if (!isOpen && !db.characters.includes(card)) throw new ToolError('The card no longer exists')
-    const room = chat === (isOpen ? getCurrentChat() : card.chats[getChatPage(card)]) ? chat : undefined
-    return {
-      db,
-      card,
-      chat: room,
-      bookmarks: bookmarkState.catalog.entries,
-      // Retained undo callbacks run later, when another card may be open.
-      activatePrompt: id => {
-        if (card === getCurrentCharacter()) changeToPreset(id)
-      },
-      // Live toggle values belong to the open card.
-      toggleTemplate: () => (isOpen ? getToggleTemplate(db, card, room) : ''),
-      history:
-        translations && historyAllowed()
-          ? { edit: editMessageWithUndo, remove: deleteMessages, translations }
-          : undefined,
-      settings: () => listSettings(db),
-      get assetExists() {
-        return runtime.assetChecker(db, card, room)
-      },
-    }
-  }
+  const runtime = await import('./runtimeTools')
   const onRead = (section: string) => {
     reply.reads.push(section)
   }
-  const { proposals } = reply
-  const inspector = createInspector(session, context, onRead, proposals, markChatWorkingCopyDirty, question, reviewed)
+  async function openTarget(target: Target) {
+    const context = await createContext(target, !session)
+    const { proposals } = reply
+    const inspect = createInspector(session, context, onRead, proposals, markChatWorkingCopyDirty, question, reviewed)
+    return { target, context, inspect }
+  }
+  let current = await openTarget({ characterId: card.chaId, roomId: chat?.id })
+  const context = () => current.context()
+
+  async function selectTarget({ character: cardIndex, room: roomIndex }: ToolArgs) {
+    if (!Number.isInteger(cardIndex) || !Number.isInteger(roomIndex)) throw new ToolError('Invalid tool arguments')
+    const ctx = context()
+    const card = cardIndex === -1 ? ctx.card : ctx.db.characters[Number(cardIndex)]
+    if (!card || card.trashTime) throw new ToolError('Use a number from characters')
+    const room = card.chats[roomIndex === -1 ? getChatPage(card) : Number(roomIndex)]
+    if (!room) throw new ToolError('Use a number from the rooms of that card')
+    const target = { characterId: card.chaId, roomId: room.id }
+    await loadRoom(target)
+    signal.throwIfAborted()
+    current = await openTarget(target)
+    // These lists belong to the card or room they were read from.
+    reviewed.roomIds = reviewed.summaries = undefined
+    onRead('target')
+    return JSON.stringify({ character: card.name, room: session ? session.name(room.name) : room.name })
+  }
+
+  // For what follows the user's screen, or can only be evaluated there.
+  function requireOpenRoom() {
+    if (!isOpenRoom(current.target)) throw new ToolError('Only works on the room the user has open')
+  }
+
   let tagBundles: ImageTagBundle[] | undefined
   const getBundles = () => {
+    requireOpenRoom()
     const { db, card } = context()
-    if (chat !== getCurrentChat()) throw new ToolError('Room changed')
     return (tagBundles ??= listImageTagBundles(db, card))
   }
 
@@ -135,22 +121,20 @@ export async function createTurnTools({
     const resolve = session
       ? restoreFor(session)
       : (text: string) => (text.includes('###') ? expandImageTagBundles(text, getBundles()).prompt : text)
-    return proposeImage(args, resolve, getDatabase(), image => reply.images.push(image))
+    return proposeImage(args, resolve, getDatabase(), image =>
+      reply.images.push({ ...image, at: { ...current.target, scope: 'room' } }),
+    )
   }
 
   function offerAction(args: ToolArgs) {
+    requireOpenRoom()
     reply.actions.push(messageAction(context(), args))
     return 'Button offered'
   }
 
-  async function importChat(args: ToolArgs) {
-    reply.proposals.push(await importRoom(context, reviewed.roomIds ?? [], args, markChatWorkingCopyDirty))
-    return pending
-  }
-
   function dom(args: ToolArgs) {
     if (session) throw new ToolError('Unknown Theseus tool')
-    if (card !== getCurrentCharacter() || chat !== getCurrentChat()) throw new ToolError('Room changed')
+    requireOpenRoom()
     const result = readDom(args)
     onRead('dom')
     return result
@@ -169,6 +153,7 @@ export async function createTurnTools({
     }
     // Keep placeholders intact. Even a numeric CBS result could otherwise reveal hidden text.
     const { card } = context()
+    if (!session) requireOpenRoom()
     return runtime.previewText(session ? null : card, { text, find, replace, flags })
   }
 
@@ -176,7 +161,6 @@ export async function createTurnTools({
     const ctx = context()
     const { cacheReport } = await import('./cache')
     const report = await cacheReport(ctx, offset)
-    if (context().chat !== ctx.chat) throw new ToolError('Room changed')
     onRead('cache')
     return JSON.stringify(report)
   }
@@ -193,23 +177,31 @@ export async function createTurnTools({
       if (section === 'history' && typeof offset === 'number') indexes.push(...historyIndexes(ctx.chat, offset))
       if (indexes.length) await ctx.history.translations.load(ctx, indexes)
     }
-    return inspector(name, args)
+    return current.inspect(name, args)
   }
 
   const handlers = new Map<string, (args: ToolArgs) => string | Promise<string>>([
     [imageTagTool.name, searchTags],
     [imageTool.name, requestImage],
     [messageActionTool.name, offerAction],
-    [importChatTool.name, importChat],
+    [targetTool.name, selectTarget],
     [docsTool.name, lookUpDocs],
     [previewTool.name, preview],
-    [activeLoreTool.name, () => activeLore(runtime, context(), session)],
+    [
+      activeLoreTool.name,
+      () => {
+        requireOpenRoom()
+        return activeLore(runtime, context(), session)
+      },
+    ],
     [domTool.name, dom],
   ])
 
   async function attempt<T>(args: unknown, run: (args: ToolArgs) => T | Promise<T>) {
     signal.throwIfAborted()
     try {
+      // The user may have left the room since, which can unload it.
+      await loadRoom(current.target)
       // Providers may leave out empty arguments.
       return await run(itemObject(args ?? {}))
     } catch (error) {
@@ -259,7 +251,7 @@ function proposeImage(
   { prompt, negative_prompt: negative, orientation, style, references: names }: ToolArgs,
   resolve: (text: string) => string,
   db: Database,
-  add: (image: ImageRequest) => void,
+  add: (image: Omit<ImageRequest, 'at'>) => void,
 ) {
   if (typeof prompt !== 'string' || !prompt.trim() || typeof negative !== 'string') {
     throw new ToolError('Invalid image request')

@@ -3,6 +3,7 @@ import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import { resolveChatVar } from '../parser/chatVarCore'
 import { emptyModelBinding } from '../preset/types'
 import { MaskSession } from './structureMask'
+import { locateProposals, reviveProposal } from './changes'
 import { assetPath } from './fields'
 import { createInspector } from './inspect'
 import { findLines } from './lineMatches'
@@ -58,6 +59,7 @@ function setup(session: MaskSession | null = null, history = false, question = '
     get: vi.fn<MessageTranslations['get']>(),
     set: vi.fn<MessageTranslations['set']>(async () => true),
     link: vi.fn<MessageTranslations['link']>(async () => undefined),
+    unlink: vi.fn<MessageTranslations['unlink']>(),
   }
   const dirty = vi.fn()
   // Stands in for a settings row; the real rows come from the settings screens.
@@ -88,7 +90,31 @@ function setup(session: MaskSession | null = null, history = false, question = '
   const read = (section: string, offset = 0) => JSON.parse(tool('list', { section, offset }))
   const search = (query: string): string[] => JSON.parse(tool('search', { query })).matches.map(hit => hit.key)
   const change = (target: string, value: string) => tool('propose_edit', { target, value })
-  return { card, chat, db, bookmarks, proposals, edit, remove, translations, dirty, tool, read, change, search }
+  const save = (changes = proposals) =>
+    JSON.stringify(changes.map(({ data, ...proposal }) => ({ ...proposal, change: data() })))
+  function load(saved: string) {
+    const loaded: Proposal[] = JSON.parse(saved)
+    for (const proposal of loaded) reviveProposal({ context, dirty }, proposal)
+    locateProposals(loaded)
+    return loaded
+  }
+  return {
+    card,
+    chat,
+    db,
+    bookmarks,
+    proposals,
+    edit,
+    remove,
+    translations,
+    dirty,
+    tool,
+    read,
+    change,
+    search,
+    save,
+    load,
+  }
 }
 
 it('only exposes masked fields and preserves cross-section references in Codex', () => {
@@ -181,6 +207,19 @@ it('shows names in their own fields without revealing the same words in masked c
   expect(JSON.stringify(active)).not.toMatch(/Live block|private/)
 })
 
+it('masks the names in the list of cards, marking one the question names', () => {
+  const [card, other] = ['Orchid', 'Iris'].map(name => ({ name }) as character)
+  const db = { characters: [card, other] } as Database
+  const context = () => ({ db, card })
+  const tool = createInspector(new MaskSession(), context, vi.fn(), [], vi.fn(), 'fix iris too') as SyncTool
+  const list = tool('list', { section: 'characters' })
+  expect(list).not.toMatch(/Orchid|Iris/)
+  expect(JSON.parse(list).info).toMatchObject([
+    { prefix: 'characters.0', current: true },
+    { prefix: 'characters.1', mentionedAt: 4 },
+  ])
+})
+
 it('keeps message numbers and bookmark positions available without granting access to chat text', () => {
   for (const session of [null, new MaskSession()]) {
     const { read, change, db, card, chat, tool, bookmarks } = setup(session, !session, 'find hidden title')
@@ -247,7 +286,7 @@ it.each<[string, (tools: ReturnType<typeof setup>) => unknown]>([
   expect(add).toThrow(/message_index/)
   look(tools)
   add()
-  expect(proposals[0]).toMatchObject({ target: 'bookmarks.1.name', after: 'mark' })
+  expect(proposals[0].data()).toMatchObject({ messageId: 'c' })
 })
 
 it('reviews room and global bindings by name, validates choices by id and keeps auxiliary slots independent', async () => {
@@ -562,6 +601,9 @@ it('checks the whole message for changes before deleting and follows shifted mes
   expect(await proposals[0].apply()).toBeNull()
   expect(remove).not.toHaveBeenCalled()
   first.swipes[1] = 'another'
+  first.disabled = true
+  expect(await proposals[0].apply()).toBeNull()
+  delete first.disabled
   const restore = vi.fn(() => true)
   remove.mockImplementationOnce(() => {
     chat.message.shift()
@@ -770,6 +812,109 @@ it('applies and undoes edits of items that approved removals shifted', async () 
   expect(card.alternateGreetings).toEqual(['manual', 'two', 'three'])
 })
 
+it('applies and undoes every kind of list and field change after reloads', async () => {
+  const { read, tool, change, card, chat, db, save, load } = setup()
+  const lore = ['a', 'b', 'c', 'd'].map(content => ({ comment: 'same', content, insertorder: 100 }))
+  card.globalLore = structuredClone(lore) as typeof card.globalLore
+  card.alternateGreetings = ['one', 'two', 'three']
+  chat.scriptstate = { $count: 1 }
+  card.prebuiltAssetExclude = ['assets/sample.png']
+  Object.assign(db, { selectedPersona: 0, personas: [{ id: 'p', name: 'p', personaPrompt: '', note: '' }] })
+  for (const section of ['lorebook', 'profile', 'chat', 'assets', 'lua', 'settings', 'cbs']) read(section)
+  const state = () => structuredClone([card, chat, db])
+  const before = state()
+  tool('propose_remove', { target: 'lorebook.card.0' })
+  tool('propose_remove', { target: 'lorebook.card.2' })
+  // Two edits of one entry, whose contents the first of them changes.
+  change('lorebook.card.1.comment', 'renamed')
+  change('lorebook.card.1.content', 'B')
+  // Same value on every entry, so only the entry itself tells them apart.
+  change('lorebook.card.3.insertorder', '7')
+  tool('propose_remove', { target: 'profile.alternateGreetings.0' })
+  change('profile.alternateGreetings.2', 'THREE')
+  change('chat.var.0.value', '2')
+  change('settings.retries', '5')
+  change('lua.module.0.0.code', 'local hiddenKey = 3')
+  tool('propose_remove', { target: 'cbs.card.0' })
+  tool('propose_remove', { target: 'assets.card.0' })
+  const add = (kind: string, value: object) => tool('propose_add', { kind, value: JSON.stringify(value) })
+  add('local_lorebook', { content: 'new' })
+  add('greeting', { text: 'four' })
+  add('persona', { name: 'q' })
+  add('variable', { name: 'fresh', value: true })
+  const pending = load(save())
+  for (const proposal of pending) {
+    locateProposals(pending)
+    expect(await proposal.apply(), proposal.target).toBeTypeOf('function')
+    proposal.status = 'applied'
+  }
+  expect(card.globalLore).toEqual([
+    { ...lore[1], comment: 'renamed', content: 'B' },
+    { ...lore[3], insertorder: 7 },
+  ])
+  expect(card.alternateGreetings).toEqual(['two', 'THREE', 'four'])
+  expect([card.additionalAssets, card.prebuiltAssetExclude, card.customscript]).toEqual([[], [], []])
+  expect([chat.scriptstate, db.requestRetrys, db.personas.length]).toEqual([{ $count: 2, $fresh: true }, 5, 2])
+  const applied = load(save(pending))
+  for (const proposal of applied.reverse()) {
+    locateProposals(applied)
+    expect(await proposal.revert(), proposal.target).toBe(true)
+  }
+  expect(state()).toEqual(before)
+})
+
+it('leaves a loaded change alone when its target changed or cannot be told apart', async () => {
+  const { read, change, card, save, load } = setup()
+  const entry = { comment: '', content: 'same', insertorder: 100 }
+  card.globalLore = [entry, entry, { ...entry, content: 'other' }].map(item => ({ ...item })) as typeof card.globalLore
+  read('lorebook')
+  change('lorebook.card.1.insertorder', '1')
+  change('lorebook.card.2.insertorder', '2')
+  const saved = save()
+  card.globalLore = structuredClone(card.globalLore)
+  // The first two are the same, so once they moved either could be meant.
+  const added = ['x', 'y'].map(content => ({ ...entry, content }))
+  card.globalLore.unshift(...(added as typeof card.globalLore))
+  card.globalLore[4].content = 'edited'
+  for (const proposal of load(saved)) expect(await proposal.apply()).toBeNull()
+  expect(card.globalLore.map(item => item.insertorder)).toEqual([100, 100, 100, 100, 100])
+})
+
+it('applies a loaded prompt edit only to its own preset, not to a copy of it', async () => {
+  const { read, change, db, save, load } = setup()
+  const template = () => [{ type: 'plain', text: 'same' }] as Database['promptTemplate']
+  Object.assign(db, {
+    activePromptPresetId: 'a',
+    botPresets: [{ id: 'a' }, { id: 'copy' }],
+    promptTemplate: template(),
+  })
+  read('prompt')
+  change('prompt.0.text', 'edited')
+  const saved = save()
+  Object.assign(db, { activePromptPresetId: 'copy', promptTemplate: template() })
+  const [proposal] = load(saved)
+  expect(await proposal.apply()).toBeNull()
+  Object.assign(db, { activePromptPresetId: 'a', promptTemplate: template() })
+  expect(await proposal.apply()).toBeTypeOf('function')
+  expect(db.promptTemplate).toMatchObject([{ text: 'edited' }])
+})
+
+it('never takes an identical item for the one it changed', async () => {
+  const { read, tool, card, proposals } = setup()
+  const script = (comment: string) => ({ comment, in: 'a', out: '', type: 'editinput', flag: '', ableFlag: false })
+  card.customscript = ['x', 'y', 'x', 'z'].map(script)
+  read('cbs')
+  tool('propose_remove', { target: 'cbs.card.3' })
+  const undoRemoval = await proposals[0].apply()
+  expect(await undoRemoval()).toBe(true)
+  expect(card.customscript.map(item => item.comment)).toEqual(['x', 'y', 'x', 'z'])
+  tool('propose_add', { kind: 'regex', value: JSON.stringify(script('x')) })
+  const undoAddition = await proposals[1].apply()
+  card.customscript.pop()
+  expect(await undoAddition()).toBe(false)
+  expect(card.customscript).toHaveLength(4)
+})
+
 it('keeps a persona edit on its persona when another one is selected', async () => {
   const { read, db, change, proposals } = setup()
   const personas = ['a', 'b'].map(id => ({ id, name: id, personaPrompt: 'same', note: '' }))
@@ -812,6 +957,27 @@ it('edits the selected persona through its live copy and never deletes it', asyn
   expect([db.personas.length, db.selectedPersona]).toEqual([1, 0])
   await undo()
   expect([db.personas[0].id, db.selectedPersona]).toEqual(['a', 1])
+})
+
+it('adds or returns a persona once when branched conversations share the proposal', async () => {
+  const { read, tool, db, proposals, save, load } = setup()
+  Object.assign(db, {
+    selectedPersona: 0,
+    personas: ['a', 'b'].map(id => ({ id, name: id })),
+  })
+  tool('propose_add', { kind: 'persona', value: JSON.stringify({ name: 'c' }) })
+  const added = save()
+  expect(await load(added)[0].apply()).toBeTypeOf('function')
+  expect(await load(added)[0].apply()).toBeNull()
+  expect(db.personas.map(persona => persona.name)).toEqual(['a', 'b', 'c'])
+  read('persona')
+  tool('propose_remove', { target: 'persona.1' })
+  await proposals[1].apply()
+  proposals[1].status = 'applied'
+  const removed = save([proposals[1]])
+  expect(await load(removed)[0].revert()).toBe(true)
+  expect(await load(removed)[0].revert()).toBe(false)
+  expect(db.personas.map(persona => persona.name)).toEqual(['a', 'b', 'c'])
 })
 
 it('patches only exact, unique text in the masked field', () => {

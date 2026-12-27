@@ -32,6 +32,7 @@ const makeListTool = history =>
           'presets',
           'toggles',
           'bookmarks',
+          'characters',
           'rooms',
           'message_index',
           'memory_index',
@@ -61,6 +62,12 @@ export const readTool = tool(
     keys: { type: 'array', items: { type: 'string' } },
     offset: { type: 'integer', minimum: 0 },
   },
+)
+
+export const targetTool = tool(
+  'select_target',
+  'Work on another card or room, which later keys and proposals then refer to. character is N of characters.N and room is N of its rooms.N, or -1 for the current card and its selected room. The user’s screen stays as it is, and each question starts at the card and room they have open.',
+  { character: { type: 'integer', minimum: -1 }, room: { type: 'integer', minimum: -1 } },
 )
 
 export const editTool = tool(
@@ -218,6 +225,7 @@ export const domTool = tool(
 )
 
 export const assistantTools = [
+  targetTool,
   listTool,
   readTool,
   searchTool,

@@ -541,12 +541,13 @@ it('keeps the checkbox in sync when undo fails and allows reapplying after undo'
   }
 })
 
-it('keeps the conversation on another card and asks before applying a proposal to its own', async () => {
+it('names the target of a proposal and opens its room only for changes that need it', async () => {
   const card = DBState.db.characters[0]
   card.name = 'Sample card'
   DBState.db.characters.push(createBlankChar())
-  const apply = vi.fn(() => () => true)
-  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, apply }
+  const apply = vi.fn(async () => () => true)
+  const at = { characterId: card.chaId, roomId: card.chats[0].id, scope: 'card' as const }
+  const change = { kind: 'edit' as const, before: '', after: 'y', status: 'pending' as const, at, apply }
   const target = await openDialog({
     role: 'assistant',
     sent: '',
@@ -564,20 +565,15 @@ it('keeps the conversation on another card and asks before applying a proposal t
   expect(target.textContent).toContain('reply')
   expect(input.value).toBe('draft')
   const [box, toggle] = target.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
-  const asked = alertState.confirmations.length
-  for (const confirmed of [false, true]) {
-    box.click()
-    await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
-    expect(apply).not.toHaveBeenCalled()
-    alertState.confirmations.at(-1).complete(confirmed)
-    await tick()
-  }
+  expect(target.textContent).toContain('Sample card')
+  box.click()
   await expect.poll(() => box.getAttribute('aria-checked')).toBe('true')
-  expect(apply).toHaveBeenCalledTimes(1)
   expect(getCurrentCharacter()).not.toBe(card)
-  // Live toggles belong to the open card, so this one opens its card first.
+  // Live toggles belong to the open room, so this one opens its room first.
+  const asked = alertState.confirmations.length
   toggle.click()
-  await tick()
+  await expect.poll(() => alertState.confirmations.length).toBeGreaterThan(asked)
+  expect(apply).toHaveBeenCalledTimes(1)
   alertState.confirmations.at(-1).complete(true)
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
   expect(getCurrentCharacter()).toBe(card)

@@ -1,8 +1,14 @@
+import { language } from 'src/lang'
 import { createEntityId } from '../id'
+import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
+import { getChatPage } from '../storage/chatSelection.svelte'
 import { forageStorage } from '../storage/client'
 import type { AssistantProvider, Turn } from './assistantClient.svelte'
-import { newReviewed, type Reviewed } from './proposals'
+import { locateProposals, reviveProposal } from './changes'
+import { createContext, findCard } from './context'
+import { newReviewed, type ChangeEnv, type Reviewed } from './proposals'
 import type { MaskSession, StoredMask } from './structureMask'
+import type { Proposal } from './types'
 
 // What the list of past sessions shows, without the conversation.
 export type SessionInfo = {
@@ -54,13 +60,32 @@ export const infoOf = (session: Session): SessionInfo => {
   return { id, characterId, provider, open, title, revision, savedAt: Date.now() }
 }
 
-// Proposal callbacks are dropped by JSON and cannot be restored. Full attached images would bloat every save.
+// Proposals are saved as data, since JSON drops their callbacks. Full attached images would bloat every save.
 function serialize({ characterId, provider, open, title, turns, mask, masker }: Session) {
-  const kept = turns.slice(-STORED_TURNS)
+  const kept = turns.slice(-STORED_TURNS).map(turn => ({
+    ...turn,
+    proposals: turn.proposals?.map(({ data, ...proposal }) => (data ? { ...proposal, change: data() } : proposal)),
+  }))
   return JSON.stringify(
     { characterId, provider, open, title, turns: kept, mask: masker?.export() ?? mask },
     (key, value) => (key === 'image' ? undefined : value),
   )
+}
+
+async function reviveProposals(proposals: Proposal[], provider: AssistantProvider) {
+  const contexts = new Map<string, ChangeEnv['context']>()
+  for (const proposal of proposals) {
+    const { at, change } = proposal
+    if (!change) {
+      // Saved by a version that did not keep the change itself.
+      if (proposal.status === 'pending') proposal.status = 'stale'
+      continue
+    }
+    const key = JSON.stringify([at.characterId, at.roomId])
+    if (!contexts.has(key)) contexts.set(key, await createContext(at, provider === 'api'))
+    reviveProposal({ context: contexts.get(key), dirty: markChatWorkingCopyDirty }, proposal)
+  }
+  locateProposals(proposals)
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -115,8 +140,18 @@ export function loadSession(id: string): Promise<Session> {
     const unnamed = !session.turns.some(turn => turn.characterId)
     for (const turn of session.turns) {
       if (unnamed && characterId) turn.characterId = characterId
-      for (const change of turn.proposals ?? []) if (change.status === 'pending') change.status = 'stale'
-      for (const image of turn.images ?? []) if (image.status === 'generating') image.status = 'failed'
+      if (turn.running) {
+        turn.running = undefined
+        turn.error = language.assistant.interrupted
+      }
+      await reviveProposals(turn.proposals ?? [], provider)
+      for (const image of turn.images ?? []) {
+        if (image.status === 'generating') image.status = 'failed'
+        if (image.at || (image.status !== 'pending' && image.status !== 'failed')) continue
+        // Images used to go to whatever room of the card was open.
+        const card = findCard(turn.characterId)
+        image.at = { characterId: turn.characterId, roomId: card?.chats[getChatPage(card)]?.id, scope: 'room' }
+      }
     }
     session.stored = serialize(session)
     return session

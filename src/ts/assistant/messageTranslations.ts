@@ -5,6 +5,7 @@ import type { Message } from '../storage/database.svelte'
 import { createSimpleCharacter } from '../stores.svelte'
 import { getMessageTranslationKey } from '../translator/messageTranslationKey'
 import { deleteLLMCache, getLLMCache, setLLMCache } from '../translator/translationCache'
+import { isOpenRoom } from './context'
 import { isLoaded } from './room'
 import type { Context, MessageTranslations } from './types'
 
@@ -26,8 +27,10 @@ export function createMessageTranslations(): MessageTranslations {
   const loaded = new WeakMap<Message, { data: string; key: string; text: string }>()
   return {
     async load(ctx, indexes) {
-      const { db, chat } = ctx
+      const { db, card, chat } = ctx
       if (db.translatorType !== 'llm' || !isLoaded(chat)) return
+      // Cached under what the message displays, which only the open room can tell.
+      if (!isOpenRoom({ characterId: card.chaId, roomId: chat.id })) return
       await Promise.all(
         indexes.map(async index => {
           const message = chat.message[index]
@@ -53,10 +56,11 @@ export function createMessageTranslations(): MessageTranslations {
       const key = await messageTranslationKey(ctx, ctx.chat.message.indexOf(message), data)
       const replaced = await getLLMCache(key)
       await setLLMCache(key, text)
-      return async () => {
-        if ((await getLLMCache(key)) !== text) return
-        await (replaced === null ? deleteLLMCache(key) : setLLMCache(key, replaced))
-      }
+      return { key, replaced }
+    },
+    async unlink({ key, replaced }, text) {
+      if ((await getLLMCache(key)) !== text) return
+      await (replaced === null ? deleteLLMCache(key) : setLLMCache(key, replaced))
     },
   }
 }
