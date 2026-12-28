@@ -24,24 +24,18 @@ export function coordinateRevenantGeneration<T>(
   start: (lifecycle: Required<RevenantGenerationLifecycle>) => Promise<T>,
   options: RevenantGenerationCoordinatorOptions<T> = {},
 ): CoordinatedRevenantGeneration<T> {
-  let registrationSettled = false
   let settleRegistration!: (jobId: string | undefined) => void
   const registered = new Promise<string | undefined>(resolve => {
     settleRegistration = resolve
   })
-  const settleOnce = (jobId: string | undefined) => {
-    if (registrationSettled) return
-    registrationSettled = true
-    settleRegistration(jobId)
-  }
   const result = Promise.resolve().then(() =>
     start({
       onJobCreated(jobId, createdAt) {
-        settleOnce(jobId)
+        settleRegistration(jobId)
         options.onJobCreated?.(jobId, createdAt)
       },
       onJobRegistrationUnavailable(error) {
-        settleOnce(undefined)
+        settleRegistration(undefined)
         options.onJobRegistrationUnavailable?.(error)
       },
       onProviderStarted(startedAt) {
@@ -56,9 +50,9 @@ export function coordinateRevenantGeneration<T>(
   // A live stream handle precedes registration; wait for its transport to report the outcome.
   void result.then(
     value => {
-      if (!options.resultKeepsRegistrationOpen?.(value)) settleOnce(undefined)
+      if (!options.resultKeepsRegistrationOpen?.(value)) settleRegistration(undefined)
     },
-    () => settleOnce(undefined),
+    () => settleRegistration(undefined),
   )
   return { registered, result }
 }

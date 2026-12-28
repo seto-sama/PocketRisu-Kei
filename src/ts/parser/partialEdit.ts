@@ -32,17 +32,7 @@ export interface FindRangeOptions {
   contextMaxChars?: number
 }
 
-function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
-  let html: string
-  if (typeof htmlOrFragment === 'string') {
-    html = htmlOrFragment
-  } else if (htmlOrFragment?.outerHTML) {
-    html = htmlOrFragment.outerHTML
-  } else if (htmlOrFragment?.innerHTML) {
-    html = htmlOrFragment.innerHTML
-  } else {
-    return ''
-  }
+function htmlToPlain(html: string): string {
   const div = document.createElement('div')
   div.innerHTML = html
   div.querySelectorAll('ruby').forEach(rb => {
@@ -330,7 +320,7 @@ export function findAllOriginalRangesFromText(
 
 export function findAllOriginalRangesFromHtml(
   originalMd: string,
-  replacedHtml: string | HTMLElement,
+  replacedHtml: string,
   opts: FindRangeOptions = {},
 ): RangeResultWithContext[] {
   const plain = htmlToPlain(replacedHtml)

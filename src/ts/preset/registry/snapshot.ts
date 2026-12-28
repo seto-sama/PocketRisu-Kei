@@ -84,14 +84,8 @@ function mergeSchemas(base: RegistryFieldSchema[], extension: RegistryFieldSchem
   // Malformed registries may contain null entries that would crash key access.
   const safeBase = (base ?? []).filter(Boolean)
   const safeExt = (extension ?? []).filter(Boolean)
-  if (safeExt.length === 0) return safeBase.slice()
-  const merged: RegistryFieldSchema[] = []
   const overrideKeys = new Set(safeExt.map(f => f.key))
-  for (const field of safeBase) {
-    if (!overrideKeys.has(field.key)) merged.push(field)
-  }
-  for (const field of safeExt) merged.push(field)
-  return merged
+  return safeBase.filter(field => !overrideKeys.has(field.key)).concat(safeExt)
 }
 
 function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): RegistryUiSchema {
@@ -99,9 +93,6 @@ function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): Re
   const baseFields = (base?.fields ?? []).filter(Boolean)
   const extGroups = (extension?.groups ?? []).filter(Boolean)
   const extFields = (extension?.fields ?? []).filter(Boolean)
-  if (extGroups.length === 0 && extFields.length === 0) {
-    return { groups: baseGroups.slice(), fields: baseFields.slice() }
-  }
   const groupIds = new Set(extGroups.map(g => g.id))
   const groups = baseGroups.filter(g => !groupIds.has(g.id)).concat(extGroups)
   const fieldKeys = new Set(extFields.map(f => f.key))

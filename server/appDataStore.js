@@ -379,15 +379,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     const result = {}
     for (const row of sql.all`
             SELECT storage_key, payload FROM plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
-        `) {
-      Object.defineProperty(result, row.storage_key, {
-        configurable: true,
-        enumerable: true,
-        writable: true,
-        value: decodeValue(row.payload),
-      })
-    }
-    return result
+        `
+    // fromEntries keeps a stored `__proto__` key as plain data.
+    return Object.fromEntries(rows.map(row => [row.storage_key, decodeValue(row.payload)]))
   }
 
   function pluginStorageFootprint() {

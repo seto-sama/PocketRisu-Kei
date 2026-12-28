@@ -1,6 +1,7 @@
 import { decodeJournalChunk, parseRevenantControlEvent, trimJournalReplay, type RevenantDoneEvent } from './protocol'
 
 const JOURNAL_QUEUE_BYTES = 256 * 1024
+const MAX_RECONNECT_ATTEMPTS = 5
 export interface RevenantJournalSocketOptions {
   jobId: string
   auth: string
@@ -16,16 +17,12 @@ export interface RevenantJournalSocketOptions {
   signalAction?: 'detach' | 'cancel_job'
   onDetached?: () => void
   onCancelRequested?: () => void
-  reconnectBaseMs?: number
-  maxReconnectAttempts?: number
 }
 
 // Reconnects resume at the next byte offset and trim replay overlap.
 export function openRevenantJournalSocket(options: RevenantJournalSocketOptions): ReadableStream<Uint8Array> {
   const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const wsBaseUrl = `${wsProtocol}//${location.host}/api/generation/kometes/${encodeURIComponent(options.jobId)}/journal/ws?risu-auth=${encodeURIComponent(options.auth)}`
-  const maxReconnectAttempts = options.maxReconnectAttempts ?? 5
-  const reconnectBaseMs = options.reconnectBaseMs ?? 1000
   let detachLocal = () => options.onDetached?.()
   let resumeLocal = () => {}
   return new ReadableStream<Uint8Array>(
@@ -83,11 +80,11 @@ export function openRevenantJournalSocket(options: RevenantJournalSocketOptions)
         }
         const scheduleReconnect = () => {
           if (disposed || options.signal?.aborted) return
-          if (reconnectAttempts >= maxReconnectAttempts) {
+          if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
             fail(new Error('Generation journal WebSocket reconnect limit exceeded'))
             return
           }
-          const delay = Math.min(reconnectBaseMs * 2 ** reconnectAttempts, 15_000)
+          const delay = Math.min(1000 * 2 ** reconnectAttempts, 15_000)
           reconnectAttempts += 1
           reconnectTimer = setTimeout(connect, delay)
         }
