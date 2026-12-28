@@ -30,7 +30,7 @@ function createGeneratedMessage(job, recipe, text, current = {}) {
   }
   if (Array.isArray(message.swipes) && Number.isInteger(message.swipeId)) {
     message.swipeMetadata = Array.isArray(message.swipeMetadata)
-      ? structuredClone(message.swipeMetadata.slice(0, message.swipes.length))
+      ? message.swipeMetadata.slice(0, message.swipes.length)
       : []
     while (message.swipeMetadata.length < message.swipes.length) {
       message.swipeMetadata.push({})

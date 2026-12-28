@@ -45,15 +45,7 @@ function writeUsage(arg, usage, details) {
 }
 
 function getUsageByJobIds(jobIds) {
-  const ids = [
-    ...new Set(
-      (Array.isArray(jobIds) ? jobIds : [])
-        .filter(id => typeof id === 'string' && id.length > 0)
-        .map(id => id.slice(0, 128)),
-    ),
-  ].slice(0, USAGE_LIST_LIMIT)
-  if (ids.length === 0) return []
-  return sql.all`SELECT * FROM usage WHERE komet_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`.map(
+  return sql.all`SELECT * FROM usage WHERE komet_id IN (SELECT value FROM json_each(${JSON.stringify(jobIds)}))`.map(
     toUsage,
   )
 }

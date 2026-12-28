@@ -5,7 +5,6 @@ import { formatLogArgs } from '../../shared/logEntry.mjs'
 
 const MAX_ROWS = 5000
 const MAX_DESCRIPTION_BYTES = 10 * 1024
-const MAX_BATCH_SIZE = 1000
 // Rotating in batches amortizes the DELETE cost.
 const ROTATE_EVERY_N_ROWS = 100
 const sql = db.createTagStore()
@@ -73,12 +72,10 @@ function addLog(entry) {
 }
 
 function addLogBatch(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return 0
-  const capped = entries.length > MAX_BATCH_SIZE ? entries.slice(entries.length - MAX_BATCH_SIZE) : entries
-  withTransaction(db, () => capped.forEach(insertEntry))
-  insertedSinceRotate += capped.length
+  withTransaction(db, () => entries.forEach(insertEntry))
+  insertedSinceRotate += entries.length
   maybeRotate()
-  return capped.length
+  return entries.length
 }
 
 function maybeRotate() {

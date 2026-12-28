@@ -104,7 +104,6 @@ async function fullRestoreHarness(
     isSafeInlayId: (id: string) => /^[a-zA-Z0-9_-]+$/.test(id),
     ensureInlayDir: () => mkdir(inlayDir, { recursive: true }),
     normalizeColdStorageStorageKey: coldStorage.normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer: coldStorage.normalizeColdStorageBackupBuffer,
     logger,
     ...overrides,
   })

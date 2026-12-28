@@ -1,6 +1,5 @@
 import crypto from 'node:crypto'
 import API_ERROR_CODES from '../shared/apiErrorCodes.json' with { type: 'json' }
-import { normalizeJSON } from '../src/ts/storage/normalizeJSON.ts'
 import { assertChatIdentity, optionalChatMetadataFields, runtimeOnlyChatFields } from '../shared/chatShape.mjs'
 import { EntityIdValidationError } from '../shared/entityIds.mjs'
 import { readChatCompatibility, stripChatCompatibility } from './bookmarkStore.js'
@@ -11,7 +10,7 @@ const MISSING_CHAT_ETAG = 'missing'
 
 function computeChatEtag(chat) {
   if (!chat) return MISSING_CHAT_ETAG
-  const encoded = JSON.stringify(normalizeJSON(chat))
+  const encoded = JSON.stringify(chat)
   return crypto.createHash('sha256').update(encoded).digest('hex')
 }
 

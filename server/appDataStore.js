@@ -83,7 +83,7 @@ function withoutKeys(value, keys) {
   return result
 }
 
-function normalizedProjection(value, onTriggerCodeRemoved) {
+function normalizedProjection(value) {
   const normalized = normalizeJSON(value ?? {})
   if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
     throw new TypeError('Database projection must be an object')
@@ -91,7 +91,6 @@ function normalizedProjection(value, onTriggerCodeRemoved) {
   normalized.characters ??= []
   ensureDatabaseIds(normalized)
   normalizePromptPresetSelection(normalized)
-  for (const removed of migrateDatabaseTriggers(normalized)) onTriggerCodeRemoved?.(removed)
   return normalized
 }
 
@@ -376,8 +375,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
 
   function readPluginStorage() {
-    const result = {}
-    for (const row of sql.all`
+    const rows = sql.all`
             SELECT storage_key, payload FROM plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
         `
     // fromEntries keeps a stored `__proto__` key as plain data.

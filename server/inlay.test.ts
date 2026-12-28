@@ -127,3 +127,12 @@ test.each([
   expect((await service.listInlayFiles()).map(({ id, ext }) => ({ id, ext }))).toEqual([{ id: 'image', ext: 'png' }])
   expect(await readdir(path.join(directory, '.staging'))).toEqual([])
 })
+
+test('leaves out unreadable and unsupported sidecars', async () => {
+  directory = await mkdtemp(path.join(tmpdir(), 'inlay-broken-info-'))
+  const service = createInlineCompressionService({ inlayDir: directory })
+  await fs.writeFile(service.getInlaySidecarPath('broken'), '{')
+  await fs.writeFile(service.getInlaySidecarPath('other'), JSON.stringify({ type: 'unsupported' }))
+  expect(await service.readInlayInfoPayload('broken')).toBeNull()
+  expect(await service.readInlayInfoPayload('other')).toBeNull()
+})

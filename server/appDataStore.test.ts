@@ -393,7 +393,11 @@ describe('relational app data projection', () => {
         },
       ],
     })
-    store.replaceFromProjection(database)
+    store.replaceFromProjection(sampleDatabase())
+    store.commitEntities([
+      { target: { kind: 'character', id: 'character-1' }, value: database.characters[0] },
+      { target: { kind: 'collection', field: 'modules' }, value: database.modules },
+    ])
     const stored = store.exportProjection({ includeMessages: false })
     expect(stored.characters[0].triggerscript).toEqual([trigger('triggerlua', 'lua')])
     expect(stored.modules[0].trigger).toMatchObject([
