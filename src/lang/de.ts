@@ -557,7 +557,7 @@ export const languageGerman = {
     'Dieser Inhalt verwendet Low-Level-Zugriff. Das bedeutet, dass dieser Inhalt direkt auf das KI-Modell und Ihren Speicher zugreifen kann. Möchten Sie diesen Inhalt wirklich importieren?',
   find: 'Suchen',
   search: 'Suche',
-  goCharacterOnImport: 'Nach Realm-Import zum Charakter gehen',
+  goCharacterOnImport: 'Nach Import zum Charakter gehen',
   format: 'Format',
   v2Warning: 'Warnung: V2-Karte wird nicht mehr unterstützt. Sie enthält möglicherweise nicht alle Daten.',
   font: 'Schriftart',

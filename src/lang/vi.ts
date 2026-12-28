@@ -547,7 +547,7 @@ export const languageVietnamese = {
     'Nội dung này sử dụng Truy cập cấp thấp. Điều đó có nghĩa là nội dung này có thể truy cập trực tiếp vào mô hình AI và bộ nhớ của bạn. Bạn có thực sự muốn nhập nội dung này không?',
   find: 'Tìm',
   search: 'Tìm kiếm',
-  goCharacterOnImport: 'Đi tới nhân vật khi nhập Realm',
+  goCharacterOnImport: 'Đi tới nhân vật khi nhập',
   format: 'Định dạng',
   v2Warning: 'Cảnh báo: Thẻ V2 không còn được hỗ trợ. Nó có thể không chứa tất cả dữ liệu.',
   font: 'Phông chữ',

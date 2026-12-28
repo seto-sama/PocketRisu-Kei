@@ -5,7 +5,7 @@ import { forageStorage } from './storage/client'
 import { JsonRecord, jsonObjectBlob } from './jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
-import { overlayState } from './stores.svelte'
+import { overlayState, uiState } from './stores.svelte'
 import {
   alertCardExport,
   alertClear,
@@ -111,7 +111,15 @@ function rejectUnsupportedImport(): false {
   return false
 }
 
-export async function importFile(name: string, data: Uint8Array | File): Promise<boolean> {
+function openImportedCharacter(characterId: string) {
+  if (getDatabase().goCharacterOnImport && changeChar(characterId)) uiState.settingsOpen = false
+}
+
+export async function importFile(
+  name: string,
+  data: Uint8Array | File,
+  onCharacterImported = openImportedCharacter,
+): Promise<boolean> {
   let type = getImportType(name)
   if (type === 'image' && /\.(png|jpe?g)$/i.test(name)) {
     const format = await getCharacterImageFormat(data)
@@ -135,8 +143,10 @@ export async function importFile(name: string, data: Uint8Array | File): Promise
   }
   if (type === 'character') {
     try {
-      await importCharacterProcess({ name, data })
+      const index = await importCharacterProcess({ name, data })
+      const characterId = getDatabase().characters[index]?.chaId
       checkCharOrder()
+      if (characterId) onCharacterImported(characterId)
     } catch (error) {
       alertError(error)
     }
@@ -155,14 +165,21 @@ let importQueue = Promise.resolve()
 
 export function importFiles(files: (File | Pick<FileSystemFileHandle, 'getFile'>)[]): Promise<void> {
   importQueue = importQueue.then(async () => {
+    let lastCharacterId: string | undefined
     for (const entry of files) {
       try {
         const file = 'getFile' in entry ? await entry.getFile() : entry
-        await importFile(file.name, file)
+        await importFile(file.name, file, id => (lastCharacterId = id))
       } catch (error) {
         alertError(error)
       }
       if (alertState.current.type === 'error') await waitAlert()
+    }
+    try {
+      if (lastCharacterId) openImportedCharacter(lastCharacterId)
+    } catch (error) {
+      alertError(error)
+      await waitAlert()
     }
   })
   return importQueue
@@ -396,10 +413,7 @@ export async function characterURLImport() {
     const data = await fetch('/sw/share/character')
     if (data.status !== 200) return
     const charx = new Uint8Array(await data.arrayBuffer())
-    await importCharacterProcess({
-      name: 'shared.charx',
-      data: charx,
-    })
+    await importFile('shared.charx', charx)
   }
   if (hash.startsWith('#share_module')) {
     const data = await fetch('/sw/share/module')
@@ -1016,17 +1030,16 @@ export async function downloadRisuHub(
     if (!importedCharacter) return null
     characterFormatUpdate(importedIndex)
     checkCharOrder()
-    const db = getDatabase()
-    const normalizedCharacter = db.characters[importedIndex]
+    const normalizedCharacter = getDatabase().characters[importedIndex]
     if (!normalizedCharacter?.chaId) return null
     const characterId = normalizedCharacter.chaId
     await requestImmediateSave({ characterIds: [characterId] })
-    return { db, characterId }
+    return characterId
   }
   const finishImport = async (importedIndex: number | null) => {
-    const persisted = await persistImportedCharacter(importedIndex)
-    if (!persisted) return false
-    if (persisted.db.goCharacterOnImport) changeChar(persisted.characterId)
+    const characterId = await persistImportedCharacter(importedIndex)
+    if (!characterId) return false
+    openImportedCharacter(characterId)
     alertClear()
     return true
   }

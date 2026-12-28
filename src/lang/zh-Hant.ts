@@ -590,7 +590,7 @@ export const languageChineseTraditional = {
   lowLevelAccessConfirm: '此內容使用低階存取，代表它能直接存取 AI 模型與您的儲存空間。確定要匯入此內容嗎？',
   find: '尋找',
   search: '搜尋',
-  goCharacterOnImport: '從 RisuRealm 匯入後開啟角色',
+  goCharacterOnImport: '匯入後開啟角色',
   format: '格式',
   v2Warning: '警告：已停止支援舊版 V2 角色卡，匯入時可能會遺失部分資料。',
   font: '字型',

@@ -90,8 +90,8 @@
 
   function toggleGlobalModule(event: MouseEvent, moduleId: string) {
     event.stopPropagation()
-    setGlobalModuleEnabled(DBState.db, moduleId, !DBState.db.enabledModules.includes(moduleId))
-    void requestImmediateSave()
+    const enabled = !DBState.db.enabledModules.includes(moduleId)
+    void requestImmediateSave({ characterIds: setGlobalModuleEnabled(DBState.db, moduleId, enabled) })
   }
   const visibleModules = $derived(filteredModules(DBState.db.modules, moduleSearch))
   const managedModuleCount = $derived(

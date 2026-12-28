@@ -1,4 +1,4 @@
-import { chatKey } from '../../../shared/chatShape.mjs'
+import { chatKey, chatToStub } from '../../../shared/chatShape.mjs'
 import { clearUndoHistory } from '../undo'
 import { getChatPage } from './chatSelection.svelte'
 import { sleep } from '../util'
@@ -283,12 +283,9 @@ export async function saveDb(onReady?: () => Promise<void>) {
       const currentCharacterIds = (DBState?.db?.characters ?? []).map(character => character?.chaId).filter(Boolean)
       deepTouch(currentCharacterIds)
       const currentCharacterIdSet = new Set<string>(currentCharacterIds)
-      for (const previousCharacterId of knownCharacterIds) {
-        if (!currentCharacterIdSet.has(previousCharacterId)) {
-          changeTracker.character = [
-            previousCharacterId,
-            ...changeTracker.character.filter(v => v !== previousCharacterId),
-          ]
+      for (const characterId of new Set([...knownCharacterIds, ...currentCharacterIds])) {
+        if (knownCharacterIds.has(characterId) !== currentCharacterIdSet.has(characterId)) {
+          changeTracker.character = [characterId, ...changeTracker.character.filter(v => v !== characterId)]
         }
       }
       knownCharacterIds = currentCharacterIdSet
@@ -298,14 +295,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
           // Chat bodies use their own save queue.
           if (key !== 'chats' && isClientWritableCharacterField(key)) deepTouch(activeCharacter[key])
         }
-        deepTouch(
-          activeCharacter.chats.map(c => ({
-            id: c.id,
-            name: c.name,
-            lastDate: c.lastDate,
-            folderId: c.folderId,
-          })),
-        )
+        deepTouch(activeCharacter.chats.map(chat => chatToStub(chat)))
         if (changeTracker.character[0] !== activeCharacter.chaId) changeTracker.character.unshift(activeCharacter.chaId)
         if (!syncApplying) {
           const knownChatIds = knownChatIdsByCharacter.get(activeCharacter.chaId) ?? new Set<string>()

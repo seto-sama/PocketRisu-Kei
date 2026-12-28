@@ -1229,7 +1229,7 @@ export const languageEnglish = {
     'This content uses Low Level Access. which means this content can access the AI model and your storage directly. do you really want to import this content?',
   find: 'Find',
   search: 'Search',
-  goCharacterOnImport: 'Go to Character on Realm Import',
+  goCharacterOnImport: 'Go to Character on Import',
   format: 'Format',
   v2Warning:
     'Character Card V2 is a legacy format for compatibility with older chatbot programs. It may not include newer features or some assets. Use V3 when possible.',
