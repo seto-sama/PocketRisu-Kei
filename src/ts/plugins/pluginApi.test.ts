@@ -13,12 +13,9 @@ vi.mock('src/lang', () => ({
 }))
 vi.mock('src/ts/storage/database.svelte', () => ({
   getDatabase: () => state.db,
-  setDatabase: (db: Record<string, unknown>) => {
-    state.db = db
-  },
-  setDatabaseLite: vi.fn(),
   getCurrentCharacter: vi.fn(),
 }))
+vi.mock('../storage/databaseDefaults', () => ({ applyDatabaseDefaults: vi.fn() }))
 vi.mock('src/ts/stores.svelte', () => ({
   DBState: {
     get db() {
@@ -75,10 +72,19 @@ describe('plugin API database writes', () => {
     expect(state.db.characters).toMatchObject([{ chats: [{ id: 'room', name: 'Renamed', _placeholder: true }] }])
   })
 
-  it('normalizes tag memberships on lightweight collection writes', () => {
-    createApi().setDatabaseLite({ modules: [{ folderId: 'a' }], personas: [{ tagIds: ['b', 'b', ''] }] })
-    expect(state.db.modules).toEqual([{ tagIds: ['a'] }])
-    expect(state.db.personas).toEqual([{ tagIds: ['b'] }])
+  it('assigns IDs, migrates triggers and normalizes tags on collection writes', () => {
+    const trigger = [
+      { type: 'manual', conditions: [], effect: [{ type: 'setvar', var: 'a', operator: '=', value: '1' }] },
+    ]
+    createApi().setDatabaseLite({
+      modules: [{ folderId: 'a', trigger }],
+      personas: [{ tagIds: ['b', 'b', ''] }],
+    } as never)
+    const id = expect.any(String)
+    expect(state.db.modules).toMatchObject([
+      { id, tagIds: ['a'], trigger: [{ effect: [{ type: 'v2Header' }] }, { effect: [{ type: 'v2SetVar' }] }] },
+    ])
+    expect(state.db.personas).toEqual([{ id, tagIds: ['b'] }])
   })
 
   it('preserves installed plugins and order while applying ordinary allowed settings writes', async () => {

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   normalizePersonaSelection,
   setDatabase,
-  setDatabaseLite,
   saveCurrentPreset,
   getCurrentChat,
   loadTogglesFromChat,
@@ -149,9 +148,9 @@ describe('database chat normalization', () => {
       ({
         characters: [{ chaId: 'selection-test', chats: ids.map(id => ({ id, _stub: true })) }],
       }) as unknown as Database
-    setDatabaseLite(database(['a', 'c', 'b']))
+    setDatabase(database(['a', 'c', 'b']))
     setChatPage(DBState.db.characters[0], 1)
-    setDatabaseLite(database(['b', 'a', 'c']))
+    setDatabase(database(['b', 'a', 'c']))
     expect(getCurrentChat().id).toBe('c')
     expect(DBState.db.characters[0]).not.toHaveProperty('chatPage')
   })
@@ -166,7 +165,7 @@ describe('database chat normalization', () => {
     const database = {
       characters: [{ chats: [stub, full] }],
     } as Database
-    setDatabaseLite(database)
+    setDatabase(database)
     expect(isChatStub(stub)).toBe(true)
     expect(stub).not.toHaveProperty('message')
     expect(full.message[0].chatId).toEqual(expect.any(String))

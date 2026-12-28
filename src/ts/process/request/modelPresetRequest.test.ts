@@ -28,7 +28,6 @@ vi.mock('src/ts/storage/database.svelte', () => ({
   getCurrentChat: () => null,
   getCurrentCharacter: () => null,
   setDatabase: vi.fn(),
-  setDatabaseLite: vi.fn(),
 }))
 vi.mock('src/ts/network/llmTransport', async () => {
   const { decodingFetch } = await import('src/ts/preset/adapter/__testDecodingFetch')

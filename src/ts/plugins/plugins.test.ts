@@ -4,7 +4,6 @@ const state = vi.hoisted(() => ({ db: { plugins: [] } as Record<string, unknown>
 vi.mock('src/lang', () => ({ language: { pluginApiUnsupported: 'API 3.0 required' } }))
 vi.mock('src/ts/storage/database.svelte', () => ({
   getDatabase: () => state.db,
-  setDatabaseLite: vi.fn(),
 }))
 vi.mock('src/ts/stores.svelte', () => ({ DBState: state }))
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn(async () => true), alertError: vi.fn() }))

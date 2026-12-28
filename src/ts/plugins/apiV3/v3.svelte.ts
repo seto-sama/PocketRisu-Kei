@@ -1,7 +1,7 @@
 import { createSerialQueue } from '../../util/serialQueue'
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
-import { allowedDbKeys, createPluginApis, saveWrittenCharacters } from '../pluginApi.svelte'
+import { allowedDbKeys, createPluginApis, normalizePluginWrite, saveWrittenCharacters } from '../pluginApi.svelte'
 import { omitPartialKeys, parseDatabasePatch, parseFieldFilter } from '../databaseFieldAccess'
 import {
   pluginProviderRequestContextKey,
@@ -17,11 +17,9 @@ import {
   type PluginInput,
 } from './factory'
 import { getCurrentCharacter, getDatabase, type character } from 'src/ts/storage/database.svelte'
-import { migrateDatabaseTriggers } from 'src/ts/process/triggerDeprecatedV2Migration'
-import { logRemovedTriggerCode } from 'src/ts/triggerCodeLog'
 import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
-import { getChatPage, initializeChatSelection, withChatSelection } from 'src/ts/storage/chatSelection.svelte'
+import { getChatPage, withChatSelection } from 'src/ts/storage/chatSelection.svelte'
 import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte'
 import { SafeLocalPluginStorage, tagWhitelist } from '../pluginSafeClass'
 import { recordOwner, removeOwner, clearOwners } from '../pluginStorageMeta'
@@ -54,8 +52,7 @@ import {
   rememberPluginMenuItem,
   removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
-import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id'
-import { normalizeCharacterChats } from 'src/ts/storage/chatNormalization'
+import { createEntityId } from 'src/ts/id'
 import { sleep } from 'src/ts/util'
 import { alertConfirm, alertError, alertNormal, alertNormalWait, doingAlert, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
@@ -114,17 +111,6 @@ const pluginChannels = new Map<string, Map<string, ChannelListener>>()
 
 function debugPlugin(name: string, message: string) {
   if (isDebugEnabled()) console.debug(`[RisuAI Plugin: ${name}] ${message}`)
-}
-
-function prepareDatabaseWrite(db: Record<string, unknown>): Record<string, unknown> {
-  const prepared = omitPartialKeys(db)
-  for (const field of ['modules', 'personas']) {
-    if (!Object.hasOwn(prepared, field)) continue
-    const items = $state.snapshot(prepared[field])
-    ensureUniqueEntityIds(items)
-    prepared[field] = items
-  }
-  return prepared
 }
 
 const pluginEventListeners = new Map<
@@ -957,11 +943,11 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     addRisuChatListener: registerHook(apis.addRisuChatListener, apis.removeRisuChatListener, 'replacer'),
     removeRisuChatListener: apis.removeRisuChatListener,
     setDatabaseLite: withDbWrite((db: Record<string, unknown>) => {
-      const prepared = prepareDatabaseWrite(db)
+      const prepared = omitPartialKeys(db)
       delete prepared.plugins
       return apis.setDatabaseLite(prepared)
     }),
-    setDatabase: withDbWrite((db: Record<string, unknown>) => apis.setDatabase(prepareDatabaseWrite(db))),
+    setDatabase: withDbWrite((db: Record<string, unknown>) => apis.setDatabase(omitPartialKeys(db))),
     loadPlugins: apis.loadPlugins,
     readImage: apis.readImage,
     readInlay: async (id: string) => {
@@ -1046,13 +1032,10 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
       return id ? withChatSelection($state.snapshot(DBState.db.characters[id])) : null
     },
     setCharacterToIndex: withDbWrite((index: number, char: character) => {
-      const id = Object.keys(DBState.db.characters)[index]
-      if (!id) return
-      ensureDatabaseIds({ characters: [char] })
-      normalizeCharacterChats(char)
-      initializeChatSelection(char, true)
-      logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
-      DBState.db.characters[id] = char
+      const { characters } = DBState.db
+      if (!characters[index]) return
+      normalizePluginWrite({ characters: [char] }, characters.with(index, char))
+      characters[index] = char
       saveWrittenCharacters([char])
     }),
     getChatFromIndex,
