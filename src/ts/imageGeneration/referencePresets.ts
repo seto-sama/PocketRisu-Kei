@@ -1,4 +1,4 @@
-import { createEntityId, ensureUniqueEntityIds } from '../id'
+import { createEntityId } from '../id'
 import {
   appendPresetItem,
   clonePresetWithNewId,
@@ -42,7 +42,6 @@ export function normalizeImageReferencePresetState(
   db.imageReferencePresets = (Array.isArray(db.imageReferencePresets) ? db.imageReferencePresets : [])
     .map((preset, index) => normalizeNAIReferencePreset(preset, fallbackName(index)))
     .filter((preset): preset is NAIReferencePreset => !!preset)
-  ensureUniqueEntityIds(db.imageReferencePresets, createEntityId)
   db.imageReferencePresetTags ??= []
   const ids = new Set(db.imageReferencePresets.map(preset => preset.id))
   db.imageReferencePresetIds = Array.isArray(db.imageReferencePresetIds)

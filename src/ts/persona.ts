@@ -24,7 +24,6 @@ export async function selectUserImg() {
     icon: db.userIcon,
     personaPrompt: db.personaPrompt,
     note: db.userNote,
-    id: db.personas[db.selectedPersona].id ?? createEntityId(),
   }
 }
 

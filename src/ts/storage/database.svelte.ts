@@ -102,12 +102,6 @@ export function getCharacterByIndex(
   return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
 }
 
-export function setCharacterByIndex(index: number, char: character) {
-  initializeChatSelection(char, true)
-  DBState.db.characters ??= []
-  DBState.db.characters[index] = char
-}
-
 export function getCurrentChat() {
   const char = getCurrentCharacter()
   return char?.chats[getChatPage(char)]

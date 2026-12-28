@@ -63,8 +63,8 @@ export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Pro
   if (options.chatId) params.set('chat_id', options.chatId)
   const json = await (await requestLogs(`?${params}`)).json()
   return {
-    content: (json.content ?? []) as FetchLogSummary[],
-    total: Number(json.total) || 0,
+    content: json.content,
+    total: json.total,
     storage: json.storage,
   }
 }

@@ -52,7 +52,6 @@ import { zip } from './process/zip'
 import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from './process/modules'
 import { readAvatarImageOrDefault } from './avatarImage'
 import { convertCharacterToModule, convertModuleToCharacter } from './interchangeability'
-import { normalizePresetTagFields } from './preset/tags'
 import { getImportType } from '../../shared/fileTypes.mjs'
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
@@ -471,7 +470,7 @@ async function importCharacterCardSpec(
   if (!card || (card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3')) return false
   if (isDebugEnabled()) console.debug(`Importing ${card.spec}, mode is ${mode}`)
   const data = card.data
-  const risuext = structuredClone(data.extensions.risuai)
+  const risuext = data.extensions.risuai
   if (risuext?.lowLevelAccess && !(await alertConfirm(language.lowLevelAccessConfirm))) {
     alertClear()
     return null
@@ -541,7 +540,7 @@ async function importCharacterCardSpec(
     await inlineAssets.flush()
   }
   const book = data.character_book ? convertCharbook(data.character_book) : undefined
-  const ext = structuredClone(data?.extensions ?? {})
+  const ext = { ...data.extensions }
   delete ext.risuai
   delete ext.depth_prompt
   const { triggers, removed } = removeTriggerCode(risuext?.triggerscript ?? [], `character "${data.name}"`)
@@ -596,8 +595,8 @@ async function importCharacterCardSpec(
     triggerscript: migrateStoredTriggers(triggers),
     additionalText: risuext?.additionalText ?? '',
     depth_prompt: {
-      depth: Number.isFinite(data?.extensions?.depth_prompt?.depth) ? data.extensions.depth_prompt.depth : 0,
-      prompt: typeof data?.extensions?.depth_prompt?.prompt === 'string' ? data.extensions.depth_prompt.prompt : '',
+      depth: Number.isFinite(data.extensions.depth_prompt?.depth) ? data.extensions.depth_prompt.depth : 0,
+      prompt: typeof data.extensions.depth_prompt?.prompt === 'string' ? data.extensions.depth_prompt.prompt : '',
     },
     extentions: ext,
     largePortrait: risuext?.largePortrait ?? !risuext,
@@ -658,10 +657,6 @@ export function convertCharbook(charbook: CharacterBook) {
     }
     if (typeof extensions.selectiveLogic === 'number' && book.secondary_keys && book.secondary_keys.length > 0) {
       switch (extensions.selectiveLogic) {
-        case 0: {
-          if (!book.secondary_keys || book.secondary_keys.length === 0) book.selective = false
-          break
-        }
         case 1: {
           book.selective = false
           content = `@@exclude_keys_all ${book.secondary_keys.join(',')}\n` + content
@@ -758,7 +753,7 @@ function createCardData(char: character, spec: 'v2' | 'v3'): CharacterCardV2Risu
       scan_depth: char.loreSettings?.scanDepth,
       token_budget: char.loreSettings?.tokenBudget,
       recursive_scanning: char.loreSettings?.recursiveScanning,
-      extensions: char.loreExt ?? {},
+      extensions: char.loreExt,
       entries,
     },
     tags: char.tags ?? [],
@@ -1183,7 +1178,7 @@ export async function importModule(input?: { name: string; data: Uint8Array | Fi
       const char = await importCharacterProcess({ name: f.name, data, returnCharacter: true })
       if (char === null) return false
       if (!char || typeof char === 'number') throw new Error('No character data in the module file')
-      module = normalizePresetTagFields(convertCharacterToModule(char))
+      module = convertCharacterToModule(char)
     } else {
       module = await readModule(data, prepareImportedModule)
       if (!module) return false

@@ -9,6 +9,7 @@ type KeyedProvider = 'elevenlabs' | 'fishspeech'
 
 export const ttsPresetSettings = (db: Database) => (db.ttsEnabled ? getActiveTTSPreset(db).settings : undefined)
 
+/** Read at request time so edits in the key pool take effect immediately. */
 export function ttsApiKey(settings: TTSSettings, provider: KeyedProvider) {
   const direct = provider === 'elevenlabs' ? settings.elevenLabsKey : settings.fishAudioKey
   return (getApiKey(settings.apiKeyRefs[provider])?.key ?? direct).trim()

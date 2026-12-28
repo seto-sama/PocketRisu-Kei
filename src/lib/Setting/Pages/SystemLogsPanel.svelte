@@ -103,7 +103,7 @@
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const json = await res.json()
-    return { content: (json.content ?? []) as LogEntry[], total: json.total ?? 0 }
+    return { content: json.content as LogEntry[], total: json.total as number }
   }
 
   async function handleClearAll() {

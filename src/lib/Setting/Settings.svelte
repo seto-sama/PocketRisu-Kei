@@ -68,9 +68,8 @@
   ])
   const ActivePage = $derived(settingsMenuItems.find(item => item.index === settingsMenu.index)?.page)
   const settingsMenuItemsByKey = $derived(new Map(settingsMenuItems.map(item => [item.key, item])))
-  const settingsMenuOrder = $derived(normalizeSettingsMenuOrder(DBState.db.settingsMenuOrder))
   const visibleSettingsMenuItems = $derived(
-    settingsMenuOrder.map(key => settingsMenuItemsByKey.get(key)).filter(item => item !== undefined),
+    DBState.db.settingsMenuOrder.map(key => settingsMenuItemsByKey.get(key)).filter(item => item !== undefined),
   )
 
   function selectMenu(index: number) {

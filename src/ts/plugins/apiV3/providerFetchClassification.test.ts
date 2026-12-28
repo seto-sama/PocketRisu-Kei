@@ -6,7 +6,7 @@ const dependencyPlaceholder = '__RISU_REVENANT_HYPA_123e4567-e89b__'
 describe('classifyPluginProviderFetch', () => {
   it('keeps an OAuth form POST outside generation transport', () => {
     const request = {
-      method: 'POST',
+      method: 'POST' as const,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'grant_type=client_credentials&assertion=jwt',
     }
@@ -52,7 +52,10 @@ describe('classifyPluginProviderFetch', () => {
     expect(
       classifyPluginProviderFetch('https://generativelanguage.googleapis.com/v1beta/cachedContents', {
         method: 'POST',
-        body: { model: 'models/gemini-test', contents: [{ role: 'user', parts: [{ text: 'cached' }] }] },
+        body: JSON.stringify({
+          model: 'models/gemini-test',
+          contents: [{ role: 'user', parts: [{ text: 'cached' }] }],
+        }),
       }),
     ).toEqual({ generation: false })
   })

@@ -98,12 +98,6 @@
     DBState.db.modules.filter(rmodule => (view === 'mcp' ? !!rmodule.mcp : !rmodule.mcp)).length,
   )
 
-  function ensurePersonaIds() {
-    for (const persona of DBState.db.personas) {
-      persona.id ??= createEntityId()
-    }
-  }
-
   function getPersonaEnabledModules() {
     DBState.db.personaEnabledModules ??= {}
     return DBState.db.personaEnabledModules
@@ -134,7 +128,6 @@
   function openPersonaModuleModal(rmodule: RisuModule, e: MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
-    ensurePersonaIds()
     const map = getPersonaEnabledModules()
     personaModuleTarget = rmodule
     personaFolder = 'all'
