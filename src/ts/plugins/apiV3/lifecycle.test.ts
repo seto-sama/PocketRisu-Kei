@@ -422,6 +422,7 @@ describe('partial database access', () => {
       modules: [{ id: 'module-a', name: 'Module', lorebook: [{ key: 'k' }] }],
       personas: [],
       pluginCustomStorage: { other: 'kept' },
+      allowedLocalUrls: [],
       temperature: 70,
     } as unknown as typeof DBState.db
     await loadPlugins()
@@ -446,11 +447,13 @@ describe('partial database access', () => {
         temperature: 70,
         __partialKeys: ['characters', 'modules'],
       })
-      await api[write]({ ...db, temperature: 80 })
+      const allowedLocalUrls = ['http://localhost:8200']
+      await api[write]({ ...db, temperature: 80, allowedLocalUrls })
+      expect(DBState.db.allowedLocalUrls).toEqual([])
       expect(cloneStoredValue(DBState.db.characters)).toEqual(before)
       expect(DBState.db.modules[0].lorebook).toHaveLength(1)
       expect(DBState.db.temperature).toBe(80)
-      expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept' })
+      expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept', allowedLocalUrls })
     },
   )
 
@@ -516,6 +519,7 @@ describe('partial database access', () => {
     { op: 'replace', path: ['characters', 2], value: {} },
     { op: 'replace', path: ['characters', 0, 'toString'], value: 'x' },
     { op: 'replace', path: ['language'], value: 'x' },
+    { op: 'replace', path: ['allowedLocalUrls'], value: ['http://localhost:8200'] },
     { op: 'replace', path: ['plugins', 0, 'script'], value: 'x' },
     { op: 'replace', path: ['temperature'] },
     { op: 'replace', path: ['modules'], value: [{ id: 'm' }, { id: 'm' }] },
@@ -659,6 +663,47 @@ it('edits and preapproves permissions through the shield', async ({ onTestFinish
   await restarted.requestPluginPermission('mainDom')
   await restarted.requestPluginPermission('inlay')
   expect(alertConfirm).toHaveBeenCalledTimes(5)
+})
+
+it('adds and revokes local URLs in plugin settings', async ({ onTestFinished }) => {
+  DBState.db.allowedLocalUrls = []
+  DBState.db.plugins = []
+  const component = mount(PluginSettings, { target: document.body, props: { embedded: true } })
+  onTestFinished(() => unmount(component))
+  await tick()
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${language.allowedLocalUrls}"]`).click()
+  const dialog = await vi.waitUntil(() => document.querySelector('[role="dialog"]'))
+  const input = dialog.querySelector('input')
+  const add = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')
+  const enter = async (value: string) => {
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+  }
+  const url = 'http://localhost:*/api'
+  await enter(url + '?key=1')
+  expect(input.getAttribute('aria-invalid')).toBe('false')
+  add.click()
+  await tick()
+  expect(dialog.textContent).toContain(language.invalidLocalUrl)
+  expect(DBState.db.allowedLocalUrls).toEqual([])
+  await enter(url + '/')
+  expect(dialog.textContent).toContain(language.allLocalPortsWarning)
+  add.click()
+  await tick()
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  await enter(url)
+  add.click()
+  await tick()
+  expect(dialog.textContent).toContain(language.duplicateLocalUrl)
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  dialog.querySelector<HTMLButtonElement>(`[aria-label="${language.remove} ${url}"]`).click()
+  expect(DBState.db.allowedLocalUrls).toEqual([])
+  add.click()
+  await tick()
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  expect(dialog.textContent).not.toContain(language.duplicateLocalUrl)
+  expect(requestImmediateSave).toHaveBeenCalledTimes(3)
 })
 
 it('preapproves a disabled plugin without starting it or applying a failed save', async () => {

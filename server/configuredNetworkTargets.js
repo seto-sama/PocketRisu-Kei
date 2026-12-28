@@ -3,22 +3,11 @@ import { resolveModelPresetCredential } from '../src/ts/preset/runtime/credentia
 import { resolveEndpointUrl } from '../src/ts/preset/adapter/buildRequest.ts'
 import { applyOpenAiApiModeEndpoint } from '../src/ts/preset/adapter/openaiApiMode.ts'
 import { createComfyUrl, COMFY_HTTP_ROUTES } from '../src/ts/network/comfyUrl.ts'
-
-function normalizeConfiguredHttpUrl(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return undefined
-  try {
-    const url = new URL(raw)
-    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return undefined
-    url.hash = ''
-    return url.toString()
-  } catch {
-    return undefined
-  }
-}
+import { normalizeAllowedLocalUrls, parseConfiguredHttpUrl } from '../src/ts/network/localNetwork.ts'
 
 function addConfiguredUrl(targets, raw) {
-  const normalized = normalizeConfiguredHttpUrl(raw)
-  if (normalized) targets.add(normalized)
+  const url = parseConfiguredHttpUrl(raw)
+  if (url) targets.add(url.href)
 }
 
 function addModelPresetTargets(targets, database) {
@@ -85,7 +74,7 @@ function addCurrentComfyTargets(targets, database) {
 
 function getConfiguredLocalUrls(database) {
   if (!database || typeof database !== 'object') return []
-  const targets = new Set()
+  const targets = new Set(normalizeAllowedLocalUrls(database.allowedLocalUrls))
   addModelPresetTargets(targets, database)
   addCustomEmbeddingTarget(targets, database)
   addTtsTargets(targets, database)
@@ -95,7 +84,13 @@ function getConfiguredLocalUrls(database) {
 
 function configuredLocalUrlInputs(appDataStore) {
   const database = {}
-  for (const field of ['apiKeyPool', 'hypaCustomSettings', 'ttsPresets', 'imageGenerationPresetId']) {
+  for (const field of [
+    'allowedLocalUrls',
+    'apiKeyPool',
+    'hypaCustomSettings',
+    'ttsPresets',
+    'imageGenerationPresetId',
+  ]) {
     const value = appDataStore.getRootValue(field)
     if (value !== undefined) database[field] = value
   }

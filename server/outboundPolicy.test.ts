@@ -90,7 +90,8 @@ describe('server outbound destination policy', () => {
 
   it('allows configured private endpoints only at their exact origin and path subtree', async () => {
     const base = 'http://127.0.0.1:8188/api/v1/chat/completions'
-    const policy = createOutboundPolicy({ getAllowedLocalUrls: () => [base] })
+    const undecodable = 'http://127.0.0.1:8188/%'
+    const policy = createOutboundPolicy({ getAllowedLocalUrls: () => [undecodable, base] })
     for (const url of [base, `${base}/extra`]) {
       const target = await policy.prepare(url)
       expect(target.url).toBe(url)
@@ -103,6 +104,24 @@ describe('server outbound destination policy', () => {
       'http://127.0.0.1:8189/api/v1/chat/completions',
     ]) {
       await expect(policy.prepare(url)).rejects.toMatchObject({ code: 'OUTBOUND_TARGET_BLOCKED' })
+    }
+  })
+
+  it('expands only explicit wildcard ports and preserves the protocol, host and path boundaries', async () => {
+    const policy = createOutboundPolicy({
+      getAllowedLocalUrls: () => ['http://[::1]:*/api', 'http://127.0.0.1'],
+    })
+    for (const url of ['http://[::1]/api', 'http://[::1]:8910/api/models', 'http://127.0.0.1:80/']) {
+      const target = await policy.prepare(url)
+      target.release()
+    }
+    for (const url of [
+      'https://[::1]:8910/api',
+      'http://[::1]:8910/api-other',
+      'http://[::1]:8910/api/%2e%2e%2fadmin',
+      'http://127.0.0.1:8910/api',
+    ]) {
+      await expect(policy.prepare(url), url).rejects.toMatchObject({ code: 'OUTBOUND_TARGET_BLOCKED' })
     }
   })
 
@@ -153,7 +172,7 @@ describe('server outbound destination policy', () => {
     const received = vi.fn((_req, res) => res.end('allowed'))
     const upstream = await startUpstream(received)
     const target = upstream.url + '/api'
-    let allowed = [target]
+    let allowed = ['http://127.0.0.1:*']
     const policy = createOutboundPolicy({ getAllowedLocalUrls: () => allowed })
     expect(await readUpstream(policy, target)).toBe('allowed')
     allowed = []

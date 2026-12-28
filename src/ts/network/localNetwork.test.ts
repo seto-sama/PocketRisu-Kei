@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { isLocalNetworkHost } from './localNetwork'
+import { isLocalNetworkHost, normalizeAllowedLocalUrls } from './localNetwork'
+
+it('normalizes wildcard ports separately from default ports and literal path text', () => {
+  expect(
+    normalizeAllowedLocalUrls([
+      ' HTTP://LocalHost:*/api/ ',
+      'http://localhost:*/api',
+      'http://localhost:80/api',
+      'http://localhost/api',
+      'https://[::1]:*',
+      'http://localhost/api:*',
+      'http://localhost:8080:*',
+      'http://localhost:*80',
+      'http://user@localhost:*',
+      'http://localhost:*/api?key=1',
+    ]),
+  ).toEqual(['http://localhost:*/api', 'http://localhost/api', 'https://[::1]:*', 'http://localhost/api:*'])
+})
 
 describe('isLocalNetworkHost', () => {
   it('accepts localhost and loopback hosts', () => {

@@ -57,6 +57,7 @@ export interface Database {
   language: string
   translator: string
   plugins: RisuPlugin[]
+  allowedLocalUrls: string[]
   currentPluginProvider: string
   zoomsize: number
   hiddenCharacterIds?: string[]

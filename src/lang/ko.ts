@@ -602,6 +602,13 @@ export const languageKorean = {
   importedCharacter: '성공적으로 임포트 됨',
   alwaysActive: '언제나 활성화',
   plugin: '플러그인',
+  allowedLocalUrls: '로컬 주소 접근 허용',
+  allowedLocalUrlsHelp:
+    '이 목록에 추가된 주소는 모든 플러그인이 접근할 수 있으므로, 플러그인이 읽거나 수정해도 괜찮은 주소만 추가해야 합니다.\n입력한 경로 및 하위 경로가 허용되며, 호스트 뒤에 :*를 입력하면 해당 호스트의 모든 포트를 허용할 수 있습니다.',
+  allLocalPortsWarning: '모든 포트를 허용하면 모든 플러그인이 이 호스트의 다른 서비스에도 접근할 수 있습니다.',
+  allowedLocalUrlsEmpty: '허용한 주소가 없습니다.',
+  invalidLocalUrl: 'http:// 또는 https://로 시작하는 주소를 입력하세요. 로그인 정보, ?, #은 쓸 수 없습니다.',
+  duplicateLocalUrl: '이미 등록된 주소입니다.',
   language: '언어',
   UiLanguage: 'UI 언어',
   createfromScratch: '새 캐릭터 만들기',

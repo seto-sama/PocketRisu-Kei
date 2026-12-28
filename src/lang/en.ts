@@ -608,6 +608,13 @@ export const languageEnglish = {
   importedCharacter: 'Imported Character',
   alwaysActive: 'Always Active',
   plugin: 'Plugin',
+  allowedLocalUrls: 'Allow local URL access',
+  allowedLocalUrlsHelp:
+    'All plugins can access the URLs in this list, so add only ones they may read from or change.\nEach URL includes its path and subpaths. Add :* after the host to allow all of its ports.',
+  allLocalPortsWarning: 'Allowing all ports can give every plugin access to other services on this host.',
+  allowedLocalUrlsEmpty: 'No allowed URLs.',
+  invalidLocalUrl: 'Enter a URL starting with http:// or https://, without credentials, ? or #.',
+  duplicateLocalUrl: 'This URL is already listed.',
   language: 'Language',
   UiLanguage: 'UI Language',
   createfromScratch: 'Create from Scratch',

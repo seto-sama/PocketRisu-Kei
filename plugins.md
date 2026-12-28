@@ -827,9 +827,11 @@ await Risuai.setChatToIndex(charIndex, chatIndex, chat);
 
 ### Network Requests
 
-#### Risuai Fetch (Recommended)
+#### Native Fetch
 
-Uses Risuai's fetch with CORS handling and proxy support:
+Kei routes external `Risuai.nativeFetch` requests through its server proxy by default. Local network addresses are blocked unless the user allows them under the globe icon in plugin settings.
+
+Each entry allows the specified path and its subpaths for all plugins. Omitting the port uses the protocol's default port. For example, `http://127.0.0.1:*/api` allows HTTP requests to `/api` and its subpaths on every port of the server's loopback address. Prefer a specific port when possible.
 
 ```javascript
 const response = await Risuai.nativeFetch('https://api.example.com/data', {
@@ -843,15 +845,6 @@ const response = await Risuai.nativeFetch('https://api.example.com/data', {
 
 const data = await response.json();
 console.log(`Received: ${JSON.stringify(data)}`);
-```
-
-#### Native Fetch
-
-Direct browser fetch (may have CORS issues):
-
-```javascript
-const response = await Risuai.nativeFetch('https://api.example.com/data');
-const data = await response.json();
 ```
 
 Like upstream RisuAI, requests to `risuai.xyz`, `risuai.net`, `sionyw.com` and their subdomains are blocked.

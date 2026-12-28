@@ -1,5 +1,6 @@
 import { normalizeInlayFormat, normalizeInlayQuality, normalizeInlaySize } from '../media/inlayImageSettings.ts'
 import { normalizeTrashRetentionDays } from '../trashRetention'
+import { normalizeAllowedLocalUrls } from '../network/localNetwork'
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
 import { additionalChatLoadPages, initialChatLoadPages } from '../chatLoadPages'
 import { createHypaV3Preset, normalizeHypaV3Settings } from '../process/memory/hypav3Preset'
@@ -235,6 +236,7 @@ export function applyDatabaseDefaults(data: Database) {
   data.personaPrompt ??= ''
   normalizePersonaSelection(data)
   data.plugins ??= []
+  data.allowedLocalUrls = normalizeAllowedLocalUrls(data.allowedLocalUrls)
   data.pluginCustomStorage ??= {}
   data.modules ??= []
   data.enabledModules ??= []

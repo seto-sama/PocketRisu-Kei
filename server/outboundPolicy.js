@@ -2,6 +2,7 @@ import dns from 'node:dns'
 import net from 'node:net'
 import { Pool } from 'undici'
 import ipaddr from 'ipaddr.js'
+import { allPortsPattern, parseConfiguredHttpUrl } from '../src/ts/network/localNetwork.ts'
 
 const CONFIGURABLE_LOCAL_RANGES = new Set(['private', 'loopback', 'uniqueLocal'])
 const POOL_CACHE_TARGET_SIZE = 32
@@ -32,30 +33,13 @@ function addressRange(address) {
   return parsed.range()
 }
 
-function parseHttpUrl(value, label = 'Outbound URL') {
-  if (typeof value !== 'string' && !(value instanceof URL)) throw blocked(`${label} must be an absolute HTTP(S) URL`)
-  let parsed
-  try {
-    parsed = new URL(value)
-  } catch {
-    throw blocked(`${label} must be an absolute HTTP(S) URL`)
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw blocked(`${label} must use HTTP or HTTPS`)
-  if (parsed.username || parsed.password) throw blocked(`${label} must not contain credentials`)
+function parseHttpUrl(value) {
+  const parsed = typeof value === 'string' || value instanceof URL ? URL.parse(value) : null
+  if (!parsed) throw blocked('Outbound URL must be an absolute HTTP(S) URL')
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw blocked('Outbound URL must use HTTP or HTTPS')
+  if (parsed.username || parsed.password) throw blocked('Outbound URL must not contain credentials')
   parsed.hash = ''
   return parsed
-}
-
-function configuredLocalUrls(getAllowedLocalUrls) {
-  const values = getAllowedLocalUrls()
-  if (!Array.isArray(values)) return []
-  return values.flatMap(value => {
-    try {
-      return [parseHttpUrl(value, 'Configured local URL')]
-    } catch {
-      return []
-    }
-  })
 }
 
 function normalizedPathname(pathname) {
@@ -83,16 +67,20 @@ function normalizedPathname(pathname) {
   return decoded.endsWith('/') && result !== '/' ? `${result}/` : result
 }
 
-function isWithinBasePath(targetPath, basePath) {
-  const target = normalizedPathname(targetPath)
-  const base = normalizedPathname(basePath).replace(/\/+$/, '')
-  return target === base || target.startsWith(`${base}/`)
-}
-
 function isConfiguredLocalUrl(target, allowedUrls) {
-  return allowedUrls.some(
-    allowed => target.origin === allowed.origin && isWithinBasePath(target.pathname, allowed.pathname),
-  )
+  const path = normalizedPathname(target.pathname)
+  const replacement = target.port ? `$1:${target.port}` : '$1'
+  return allowedUrls.some(value => {
+    const allowed = parseConfiguredHttpUrl(value.replace(allPortsPattern, replacement))
+    if (allowed?.origin !== target.origin) return false
+    try {
+      const base = normalizedPathname(allowed.pathname).replace(/\/+$/, '')
+      return path === base || path.startsWith(`${base}/`)
+    } catch {
+      // An undecodable path must not block other entries on this origin.
+      return false
+    }
+  })
 }
 
 function normalizeLookupRecords(records) {
@@ -171,7 +159,7 @@ function createOutboundPolicy({ getAllowedLocalUrls = () => [], lookup = dns.loo
       }
       needsLocalPermission = true
     }
-    if (needsLocalPermission && !isConfiguredLocalUrl(target, configuredLocalUrls(getAllowedLocalUrls))) {
+    if (needsLocalPermission && !isConfiguredLocalUrl(target, getAllowedLocalUrls())) {
       throw blocked('Outbound destination resolves to a restricted IP address')
     }
   }

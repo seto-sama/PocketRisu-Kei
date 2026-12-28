@@ -219,7 +219,7 @@ export const settingsPages = {
     label: () => language.addons,
     menuKey: 'addon',
     tabs: [
-      { label: () => language.plugin, keywords: ['plugin', '플러그인'] },
+      { label: () => language.plugin, keywords: ['plugin', '플러그인', 'local URL access', '로컬 주소'] },
       {
         label: () => language.module.plural,
         keywords: ['module', '모듈'],

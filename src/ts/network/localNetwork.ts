@@ -64,3 +64,32 @@ export function isLocalNetworkUrl(url: string): boolean {
     return false
   }
 }
+
+export function parseConfiguredHttpUrl(raw: unknown) {
+  if (typeof raw !== 'string') return undefined
+  try {
+    const url = new URL(raw)
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return undefined
+    url.hash = ''
+    return url
+  } catch {
+    return undefined
+  }
+}
+
+// Only the port may be a wildcard. Leave literal :* in paths alone.
+export const allPortsPattern = /^(https?:\/\/(?:\[[\da-f:.]+\]|[^:/\\@?#\s]+)):\*(?=\/|$)/i
+
+export function normalizeAllowedLocalUrl(raw: unknown) {
+  if (typeof raw !== 'string') return undefined
+  const input = raw.trim()
+  if (!/^https?:\/\/[^?#]*$/i.test(input)) return undefined
+  const literal = input.replace(allPortsPattern, '$1')
+  const url = parseConfiguredHttpUrl(literal)
+  if (!url) return undefined
+  return url.origin + (literal === input ? '' : ':*') + url.pathname.replace(/\/+$/, '')
+}
+
+export function normalizeAllowedLocalUrls(raw: unknown): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.flatMap(url => normalizeAllowedLocalUrl(url) ?? []))] : []
+}
