@@ -504,6 +504,16 @@ describe('partial database access', () => {
     expect(requestImmediateSave).not.toHaveBeenCalled()
   })
 
+  it('completes chats written by character index', async () => {
+    await bridge.apis[0].setCharacterToIndex(1, {
+      chaId: 'char-b',
+      chats: [{ message: [{ role: 'user', data: 'hi' }] }],
+    } as character)
+    expect(DBState.db.characters[1].chats).toMatchObject([
+      { id: expect.any(String), localLore: [], message: [{ chatId: expect.any(String) }] },
+    ])
+  })
+
   it('marks a chat for saving only when its messages change', async () => {
     const api = bridge.apis[0]
     await api.patchDatabase([{ op: 'replace', path: ['characters', 0, 'chats', 0, 'name'], value: 'Renamed' }])

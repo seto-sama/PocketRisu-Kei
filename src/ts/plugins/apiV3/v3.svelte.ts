@@ -54,7 +54,8 @@ import {
   rememberPluginMenuItem,
   removeSidebarMenuKeys,
 } from 'src/ts/sidebarMenuOrder'
-import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
+import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id'
+import { normalizeCharacterChats } from 'src/ts/storage/chatNormalization'
 import { sleep } from 'src/ts/util'
 import { alertConfirm, alertError, alertNormal, alertNormalWait, doingAlert, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
@@ -1047,6 +1048,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     setCharacterToIndex: withDbWrite((index: number, char: character) => {
       const id = Object.keys(DBState.db.characters)[index]
       if (!id) return
+      ensureDatabaseIds({ characters: [char] })
+      normalizeCharacterChats(char)
       initializeChatSelection(char, true)
       logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
       DBState.db.characters[id] = char
