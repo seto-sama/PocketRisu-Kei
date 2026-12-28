@@ -21,7 +21,6 @@
     chatPanelStore,
     selIdState,
     uiState,
-    renderRevision,
   } from '../../ts/stores.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -88,9 +87,8 @@
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import Portal from '../UI/components/overlay/Portal.svelte'
   import OnboardingDialog from '../Others/OnboardingDialog.svelte'
-  import { deepTouch } from 'src/ts/gui/deepTouch.svelte'
-  import { parseOnboardingHTML } from 'src/ts/parser/parser'
   import { getActiveOnboarding } from 'src/ts/onboarding'
+  import { createOnboardingRender } from 'src/ts/onboardingRender.svelte'
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
   import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice'
@@ -111,14 +109,6 @@
   let translationOpen = $state(false)
   let composer = $state<ReturnType<typeof ChatComposer>>()
   let onboardingOpen = $state(false)
-  const floatingHTML = $derived.by(() => {
-    const html = activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()
-    if (!html) return null
-    void renderRevision.display
-    void currentChatSlot.onboardingDone
-    deepTouch(currentChatSlot.scriptstate)
-    return parseOnboardingHTML(html, currentCharacter)
-  })
   let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
   let loadPages = $state(DBState.db.chatLoadInitialPages)
   let fileInput: string[] = $state([])
@@ -139,6 +129,14 @@
   let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
   let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
   let activeOnboarding = $derived(currentChatReady ? getActiveOnboarding(currentCharacter) : null)
+  const floatingSource = $derived(
+    (activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()) || '',
+  )
+  const floating = createOnboardingRender({
+    html: () => floatingSource,
+    character: () => currentCharacter,
+    chat: () => currentChatSlot,
+  })
   let currentChatHydrationFailure = $derived(
     currentCharacter?.chaId && currentChatSlot?.id
       ? chatHydrationFailures.get(chatKey(currentCharacter.chaId, currentChatSlot.id))
@@ -1184,7 +1182,7 @@
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
       {#if activeOnboarding?.floatingButton}
         <button
-          class={floatingHTML
+          class={floatingSource
             ? 'chattext max-w-[260px] max-h-[160px] overflow-hidden'
             : 'bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors'}
           title={activeOnboarding.title || language.onboarding}
@@ -1193,14 +1191,10 @@
             onboardingOpen = true
           }}
         >
-          {#if floatingHTML}
-            {#await floatingHTML then html}
-              {#if html}
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -- parseOnboardingHTML sanitizes card HTML after CBS expansion. -->
-                {@html html}
-              {:else}<CompassIcon size={20} />{/if}
-            {:catch}<CompassIcon size={20} />{/await}
-          {:else}<CompassIcon size={20} />{/if}
+          {#if floating.html}
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- createOnboardingRender sanitizes card HTML after CBS expansion. -->
+            {@html floating.html}
+          {:else if !floatingSource || floating.html === ''}<CompassIcon size={20} />{/if}
         </button>
       {/if}
       {#each additionalFloatingActionButtons as button (button.id)}

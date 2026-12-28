@@ -58,11 +58,8 @@
     }
   },
   "src/lib/Others/OnboardingDialog.svelte": {
-    "svelte/no-at-html-tags": {
-      "count": 1
-    },
     "svelte/prefer-svelte-reactivity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/Others/PluginDefinedIcon.svelte": {

@@ -187,16 +187,20 @@ const onboardingPurifyConfig = {
   ],
 }
 
-export function sanitizeOnboardingHtml(data: string) {
+export function sanitizeOnboardingHtml(data: string, parseCbs: (text: string) => string) {
   showImagesForOnboarding = true
   try {
-    return trimMarkdownUncached(encodeStyle(data), onboardingPurifyConfig)
+    return trimMarkdownUncached(encodeStyle(data), onboardingPurifyConfig, parseCbs)
   } finally {
     showImagesForOnboarding = false
   }
 }
 
-function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfig = trimPurifyConfig) {
+function trimMarkdownUncached(
+  data: string,
+  purifyConfig: typeof trimPurifyConfig = trimPurifyConfig,
+  parseCbs: (text: string) => string = risuChatParser,
+) {
   // Most messages have no custom styles; skip building a DOM for them.
   if (!data.includes('<risu-style')) return DOMPurify.sanitize(data, purifyConfig)
 
@@ -211,7 +215,7 @@ function trimMarkdownUncached(data: string, purifyConfig: typeof trimPurifyConfi
   const markerRegex = new RegExp(`(?:<span>)?${markerPrefix}(\\d{${indexWidth}})${markerSuffix}(?:</span>)?`, 'g')
   const replacements: ReturnType<typeof decodeStyleContent>[] = []
   for (const element of styleElements) {
-    replacements.push(decodeStyleContent(element.textContent ?? ''))
+    replacements.push(decodeStyleContent(element.textContent ?? '', parseCbs))
     // An inline wrapper keeps DOMPurify from dropping a leading marker.
     const placeholder = sourceRoot.ownerDocument.createElement('span')
     placeholder.textContent = `${markerPrefix}${(replacements.length - 1).toString().padStart(indexWidth, '0')}${markerSuffix}`
@@ -276,16 +280,24 @@ function decodeStyleRule<T extends CssAtRuleAST | CssDeclarationAST>(rule: T): T
   return rule
 }
 
-function decodeStyleContent(hexText: string): { css?: string; fallback?: string } {
-  try {
-    let text = bytesToUtf8(hexToBytes(hexText))
-    text = risuChatParser(text)
+const styleSheetCache = new Map<string, string>()
+const STYLE_SHEET_CACHE_MAX = 50
+
+function scopeStyleSheet(text: string) {
+  let sheet = styleSheetCache.get(text)
+  if (sheet === undefined) {
     const ast = css.parse(text)
-    const rules = ast.stylesheet.rules
-    for (let i = 0; i < rules.length; i++) {
-      rules[i] = decodeStyleRule(rules[i])
-    }
-    const sheet = css.stringify(ast, { indent: '', compress: true })
+    for (const rule of ast.stylesheet.rules) decodeStyleRule(rule)
+    sheet = css.stringify(ast, { indent: '', compress: true })
+    if (styleSheetCache.size >= STYLE_SHEET_CACHE_MAX) styleSheetCache.delete(styleSheetCache.keys().next().value!)
+    styleSheetCache.set(text, sheet)
+  }
+  return sheet
+}
+
+function decodeStyleContent(hexText: string, parseCbs: (text: string) => string): { css?: string; fallback?: string } {
+  try {
+    const sheet = scopeStyleSheet(parseCbs(bytesToUtf8(hexToBytes(hexText))))
     return { css: shouldHideImages() ? hideCssImageUrls(sheet) : sheet }
   } catch (error) {
     return {

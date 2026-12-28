@@ -2,7 +2,7 @@ import type { character, CharacterOnboarding, Chat, OnboardingQuestion } from '.
 import type { ChatWorkingCopyTarget } from './storage/chatWorkingCopy'
 import { createEntityId } from './id'
 import { getChatVarOf, setChatVarOf } from './parser/chatVar.svelte'
-import { commitTriggerChat, resolveTriggerOrigin } from './process/triggerOrigin'
+import { resolveTriggerOrigin, saveTriggerChat } from './process/triggerOrigin'
 import { invalidateDisplay } from './stores.svelte'
 
 export const onboardingVarNameAttr = 'risu-change-var-name'
@@ -43,7 +43,7 @@ export function getActiveOnboarding(char: character | undefined): CharacterOnboa
 
 export function readOnboardingVar(char: character, chat: Chat, varName: string): string | undefined {
   const value = getChatVarOf(chat, varName, char.defaultVariables)
-  return value === '' || value === 'null' ? undefined : value
+  return value === 'null' ? undefined : value
 }
 
 /** Multiple-choice answers are stored as a JSON array, the same format CBS array functions use. */
@@ -69,7 +69,7 @@ export function readFormAnswers(char: character, chat: Chat, questions: Onboardi
   for (const question of questions) {
     if (!question.varName) continue
     const value = readOnboardingVar(char, chat, question.varName)
-    if (value !== undefined) answers[question.varName] = value
+    if (value) answers[question.varName] = value
   }
   return answers
 }
@@ -80,22 +80,23 @@ export function isQuestionAnswered(question: OnboardingQuestion, answers: Record
   return !!value && value.trim() !== ''
 }
 
+/** Resolves to false when the chat is gone or not loaded. Unchanged answers cost no save or render. */
 export async function applyOnboardingAnswers(
   target: ChatWorkingCopyTarget,
   answers: Record<string, string>,
   done = true,
 ): Promise<boolean> {
-  const origin = resolveTriggerOrigin(target)
-  if (!origin || origin.chat._placeholder) return false
-  const chat: Chat = { ...origin.chat, scriptstate: { ...origin.chat.scriptstate } }
-  if (done) chat.onboardingDone = true
-  const entries = Object.entries(answers).filter(([varName]) => varName)
-  for (const [varName, value] of entries) {
-    setChatVarOf(chat, varName, value)
+  const chat = resolveTriggerOrigin(target)?.chat
+  if (!chat || chat._placeholder) return false
+  let varsChanged = false
+  for (const [varName, value] of Object.entries(answers)) {
+    if (varName && setChatVarOf(chat, varName, value)) varsChanged = true
   }
-  if (!(await commitTriggerChat(target, chat))) return false
+  const completed = done && !chat.onboardingDone
+  if (completed) chat.onboardingDone = true
   // Rendered messages and background HTML may read the new variables.
-  if (entries.length > 0) invalidateDisplay()
+  if (varsChanged) invalidateDisplay()
+  if (varsChanged || completed) await saveTriggerChat(target)
   return true
 }
 

@@ -3,9 +3,8 @@ import type { character } from '../storage/database.svelte'
 import { processScriptFull } from '../process/scripts'
 import { findCharacterbyId } from '../util'
 import type { CbsConditions } from './cbsCore'
-import { risuChatParser } from './cbsParser'
 import { parseAdditionalAssets, resolveAssetPromptTags } from './chatAssets.svelte'
-import { encodeStyle, sanitizeOnboardingHtml, trimMarkdown } from './htmlSanitize'
+import { encodeStyle, trimMarkdown } from './htmlSanitize'
 import { parseInlayAssets, resolveInlaySizes } from './inlayRender'
 import { renderHighlightableMarkdown } from './markdownRender'
 import type { MarkdownRenderMode, simpleCharacterArgument } from './types'
@@ -90,13 +89,6 @@ export async function ParseMarkdown(
   options: { inlineThoughts?: boolean } = {},
 ) {
   return renderPreparedMarkdown(await prepareMarkdownSource(data, charArg, mode, chatID, cbsConditions, options), mode)
-}
-
-// Scoped styles are prefixed with `.chattext`, so callers must render inside one.
-export async function parseOnboardingHTML(data: string, char: character) {
-  data = await parseAdditionalAssets(data ?? '', char, 'normal', { ch: -1, showImages: true })
-  data = parseInlayAssets(risuChatParser(data, { chara: char }), false)
-  return data ? sanitizeOnboardingHtml(data) : ''
 }
 
 export function postTranslationParse(data: string) {
