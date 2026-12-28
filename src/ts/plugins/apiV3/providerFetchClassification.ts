@@ -1,66 +1,25 @@
+import type { FetchNativeArgs } from '../../network/nativeFetch'
 import type { AdapterResponseDecoder } from '../../preset/adapter/types'
+import { isRecord } from '../../util/isRecord'
 
-export interface PluginProviderFetchOptions {
-  method?: string
-  body?: unknown
-  headers?: unknown
-}
 export interface PluginProviderFetchClassification {
   generation: boolean
   /** Best-effort wire format so the server can project the plugin's response. */
   responseDecoder?: AdapterResponseDecoder
 }
 
-function requestBodyText(body: unknown): string | undefined {
+function requestBodyText(body: FetchNativeArgs['body']): string | undefined {
   if (typeof body === 'string') return body
-  if (body instanceof Uint8Array) return new TextDecoder().decode(body)
-  if (body instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(body))
-  if (!body || typeof body !== 'object') return undefined
-  try {
-    return JSON.stringify(body)
-  } catch {
-    return undefined
-  }
+  return body && new TextDecoder().decode(body)
 }
 
-function requestBodyObject(body: unknown, text: string | undefined): Record<string, unknown> | undefined {
-  if (
-    body &&
-    typeof body === 'object' &&
-    !Array.isArray(body) &&
-    !(body instanceof Uint8Array) &&
-    !(body instanceof ArrayBuffer)
-  ) {
-    return body as Record<string, unknown>
-  }
+function requestBodyObject(text: string | undefined): Record<string, unknown> | undefined {
   if (!text) return undefined
   try {
     const parsed: unknown = JSON.parse(text)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined
+    return isRecord(parsed) ? parsed : undefined
   } catch {
     return undefined
-  }
-}
-
-function requestUrl(url: string): { hostname: string; pathname: string } {
-  try {
-    const parsed = new URL(url, 'https://plugin.invalid')
-    return {
-      hostname: parsed.hostname.toLowerCase(),
-      pathname: parsed.pathname.toLowerCase(),
-    }
-  } catch {
-    return { hostname: '', pathname: url.toLowerCase().split('?')[0] }
-  }
-}
-
-function requestHeaders(headers: unknown): Record<string, string> {
-  try {
-    return Object.fromEntries(new Headers(headers as HeadersInit).entries())
-  } catch {
-    return {}
   }
 }
 
@@ -122,23 +81,24 @@ function inferAdapterKind(
 // auth, model-list, cache and usage calls stay normal network requests.
 export function classifyPluginProviderFetch(
   url: string,
-  options: PluginProviderFetchOptions | undefined,
+  options: Pick<FetchNativeArgs, 'method' | 'body' | 'headers'>,
   workflowDependencyPlaceholder?: string,
 ): PluginProviderFetchClassification {
-  const method = (options?.method ?? (options?.body === undefined ? 'GET' : 'POST')).toUpperCase()
-  if (method !== 'POST') return { generation: false }
-  const { hostname, pathname } = requestUrl(url)
+  if (options.method !== 'POST') return { generation: false }
+  const parsedUrl = new URL(url)
+  const hostname = parsedUrl.hostname
+  const pathname = parsedUrl.pathname.toLowerCase()
   const generationEndpoint = isGenerationEndpoint(pathname)
   if (!workflowDependencyPlaceholder && !generationEndpoint && isAncillaryEndpoint(pathname)) {
     return { generation: false }
   }
-  const text = requestBodyText(options?.body)
+  const text = requestBodyText(options.body)
   if (workflowDependencyPlaceholder && !text?.includes(workflowDependencyPlaceholder)) return { generation: false }
-  const body = requestBodyObject(options?.body, text)
+  const body = requestBodyObject(text)
   if (!workflowDependencyPlaceholder && !generationEndpoint && !hasGenerationBodyShape(body)) {
     return { generation: false }
   }
-  const headers = requestHeaders(options?.headers)
+  const headers = options.headers ?? {}
   const stream =
     body?.['stream'] === true ||
     pathname.endsWith(':streamgeneratecontent') ||

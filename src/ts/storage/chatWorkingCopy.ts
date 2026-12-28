@@ -94,7 +94,7 @@ export function createChatCommitSnapshot(
 }
 
 export function acknowledgeChatCommit(snapshot: ChatCommitSnapshot, committedEtag?: string) {
-  recordChatServerState(snapshot.characterId, snapshot.chat, committedEtag)
+  adoptChatServerState(snapshot.characterId, snapshot.chat, committedEtag)
   const key = chatKey(snapshot.characterId, snapshot.chatId)
   const projection = serverProjections.get(key)
   if (projection && snapshot.projection?.messageChatId === projection.messageChatId) {
@@ -105,7 +105,7 @@ export function acknowledgeChatCommit(snapshot: ChatCommitSnapshot, committedEta
   if (current?.revision === snapshot.revision) {
     dirtyChats.delete(key)
   } else if (current && committedEtag) {
-    dirtyChats.set(key, { ...current, baseEtag: committedEtag, baseChat: cloneChatValue(snapshot.chat) })
+    dirtyChats.set(key, { ...current, baseEtag: committedEtag, baseChat: snapshot.chat })
   }
 }
 
@@ -126,11 +126,7 @@ export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseE
   }
 }
 
-export function recordChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
-  return adoptChatServerState(characterId, cloneChatValue(chat), etag, sync)
-}
-
-/** Like recordChatServerState, but keeps `chat` itself; the caller must not touch it again. */
+/** Keeps `chat` itself as the baseline; the caller must not touch it again. */
 export function adoptChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
   const key = chatKey(characterId, chat.id)
   const state = { chat, etag, sync }

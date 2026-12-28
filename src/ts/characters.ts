@@ -1,7 +1,7 @@
 import { allChatsBlob } from './storage/chatExport'
 import { JsonRecord, jsonObjectBlob } from 'src/ts/jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
-import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
+import { getChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
 import { escapeHtml } from './util/html'
@@ -9,7 +9,6 @@ import {
   type character,
   getDatabase,
   getCharacterByIndex,
-  setCharacterByIndex,
   getCurrentChat,
   loadTogglesFromChat,
 } from './storage/database.svelte'
@@ -18,7 +17,6 @@ import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notify
 import { dismissClaimedLoadingOverlay, uiState, selectCharacter, selIdState } from './stores.svelte'
 import { language } from '../lang'
 import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from './util'
-import { createEntityId } from 'src/ts/id'
 import { getImageType } from './media'
 import { checkCharOrder, hydrateSelectedChat } from './globalApi.svelte'
 import { downloadFile } from './download'
@@ -394,13 +392,9 @@ export async function exportAllChats() {
   }
 }
 
-export function characterFormatUpdate(indexOrCharacter: number | character) {
-  const cha = ensureCharacterDefaults(
-    typeof indexOrCharacter === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter,
-  )
+export function characterFormatUpdate(index: number) {
+  const cha = ensureCharacterDefaults(getCharacterByIndex(index))
   initializeChatSelection(cha)
-  if (!cha.chats[getChatPage(cha)]) setChatPage(cha, 0)
-  if (!cha.chats[getChatPage(cha)].message) cha.chats[getChatPage(cha)].message = []
   if (cha.postHistoryInstructions) {
     cha.chats[getChatPage(cha)].note += '\n' + cha.postHistoryInstructions
     cha.chats[getChatPage(cha)].note = cha.chats[getChatPage(cha)].note.trim()
@@ -408,14 +402,7 @@ export function characterFormatUpdate(indexOrCharacter: number | character) {
   }
   cha.globalLore = updateLorebooks(cha.globalLore)
   migrateEmotionImagesToAssets(cha)
-  if (typeof indexOrCharacter === 'number') setCharacterByIndex(indexOrCharacter, cha)
-  for (let i = 0; i < cha.chats.length; i++) {
-    const chat = cha.chats[i]
-    chat.fmIndex ??= cha.firstMsgIndex ?? -1
-    if (!chat.id) chat.id = createEntityId()
-    if (!chat.localLore) chat.localLore = []
-  }
-  return cha
+  for (const chat of cha.chats) chat.fmIndex ??= cha.firstMsgIndex
 }
 type LegacyEmotionCharacter = character & { viewScreen?: string; inlayViewScreen?: boolean; newGenData?: unknown }
 

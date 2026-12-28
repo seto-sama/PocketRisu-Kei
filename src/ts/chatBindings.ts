@@ -1,4 +1,3 @@
-import { createEntityId } from 'src/ts/id'
 import { language } from 'src/lang'
 import { ensureModelBinding } from './chatBindingState'
 import { notifySuccess } from './alert.svelte'
@@ -37,7 +36,6 @@ export function bindPersonaToCurrentChat(personaIndex: number): boolean {
   }
   const persona = getDatabase().personas[personaIndex]
   if (!persona) return false
-  persona.id ||= createEntityId()
   chat.bindedPersona = persona.id
   notifySuccess(language.personaBindedSuccess)
   return true

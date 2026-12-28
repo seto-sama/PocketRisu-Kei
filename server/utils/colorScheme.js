@@ -115,8 +115,7 @@ function exportColorSchemeWithAliases(input) {
     }
   }
   if (repaired.type !== 'light' && repaired.type !== 'dark') repaired.type = defaultColorScheme.type
-  const normalized = normalizeColorScheme(repaired)
-  return withLegacyColorSchemeAliases({ ...source, ...normalized })
+  return withLegacyColorSchemeAliases(repaired)
 }
 
 export function withExportColorSchemes(data) {

@@ -23,7 +23,6 @@ import {
   getChatServerState,
   getChatCommitBase,
   adoptChatServerState,
-  recordChatServerState,
   releaseUnchangedChat,
   shouldPersistTrackedChat,
   markChatWorkingCopyDirty,
@@ -151,10 +150,7 @@ export async function fetchChatFromServer(chaId: string, chatId: string): Promis
   if (state) {
     // Keep a newer baseline accepted from a save or another read.
     if (baseline === getChatServerState(chaId, chatId)) {
-      // The storage layer hands over a private baseline copy, so it needs no second clone.
-      baseline = state.baseline
-        ? adoptChatServerState(chaId, state.baseline, state.etag, state.sync)
-        : recordChatServerState(chaId, state.chat, state.etag, state.sync)
+      baseline = adoptChatServerState(chaId, state.baseline, state.etag, state.sync)
     }
     fetchedChats.set(state.chat, {
       etag: state.etag,
@@ -197,13 +193,13 @@ export async function saveChatToServer(
         const before = cloneChatValue(local)
         const fetched = await forageStorage.fetchChatState(chaId, chatId)
         if (!fetched) throw error
-        const canonical = fetched.baseline ?? fetched.chat
+        const canonical = fetched.baseline
         const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
         const live = getChat()
         if (!live || live._placeholder) return
         // Replay only edits made during the fetch or dialog, including edits not yet tracked.
         const merged = mergeWithConflictChoices(before, cloneChatValue(live), resolved, () => 'local')
-        recordChatServerState(chaId, canonical, fetched.etag, fetched.sync)
+        adoptChatServerState(chaId, canonical, fetched.etag, fetched.sync)
         rebaseChatWorkingCopy(chaId, chatId, fetched.etag)
         const excluded = new Set([...chatMetadataFields, ...runtimeOnlyChatFields])
         for (const field of new Set([...Object.keys(live), ...Object.keys(merged)])) {
@@ -235,12 +231,12 @@ export async function prepareGenerationCommit(characterId: string, chat: Chat) {
     // Without a known revision, only a matching history plus local appends is safe.
     const state = await forageStorage.fetchChatState(characterId, chat.id)
     if (!state?.etag) return null
-    const base = state.baseline ?? state.chat
+    const base = state.baseline
     const prefix = { ...chat, message: chat.message.slice(0, base.message.length) }
     if (createDelta(base, prefix, { ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields] }).length) {
       return null
     }
-    recordChatServerState(characterId, base, state.etag, state.sync)
+    adoptChatServerState(characterId, base, state.etag, state.sync)
     rebaseChatWorkingCopy(characterId, chat.id, state.etag)
   }
   const snapshot = createChatCommitSnapshot(characterId, chat)

@@ -28,20 +28,8 @@ export function collectGlobalBookmarks(db: Database, catalog: BookmarkCatalog): 
 
 export function applyBookmarkCompatibility(chat: Chat, data?: BookmarkCompatibilityData): Chat {
   const compatible = { ...chat }
-  compatible.bookmarks = [...(data?.bookmarks ?? [])]
-  if (data?.bookmarkNames && Object.keys(data.bookmarkNames).length > 0) {
-    compatible.bookmarkNames = { ...data.bookmarkNames }
-  } else {
-    delete compatible.bookmarkNames
-  }
-  if (data?.bookmarkTagIds && Object.keys(data.bookmarkTagIds).length > 0) {
-    compatible.bookmarkTagIds = Object.fromEntries(
-      Object.entries(data.bookmarkTagIds).map(([id, tagIds]) => [id, [...tagIds]]),
-    )
-  } else {
-    delete compatible.bookmarkTagIds
-  }
-  return compatible
+  stripBookmarkCompatibility(compatible)
+  return Object.assign(compatible, data ?? { bookmarks: [] })
 }
 
 export function remapBookmarkTags(chat: Chat, idMap: Record<string, string>): void {

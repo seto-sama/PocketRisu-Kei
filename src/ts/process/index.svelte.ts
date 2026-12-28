@@ -212,13 +212,9 @@ async function applyWorkflowCanonicalChat(characterId: string, chatId: string, m
 }
 
 function requestsResend(workflow: { steps: { key: string; metadata?: Record<string, unknown> }[] }) {
-  const effects = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects
-  return (
-    Array.isArray(effects) &&
-    effects.some(
-      effect => effect && typeof effect === 'object' && (effect as { kind?: unknown }).kind === 'chat.resend',
-    )
-  )
+  const effects = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects as
+    { kind: string }[] | undefined
+  return effects?.some(effect => effect.kind === 'chat.resend') ?? false
 }
 export interface MultiModal {
   type: 'image' | 'video' | 'audio'
@@ -410,7 +406,6 @@ export async function sendChat(
   const findTarget = () => resolveTriggerOrigin(origin)
   const promptDb = () => getChatDatabase(outgoingChat)
   initializeToggleValues(promptDb(), currentChar, outgoingChat)
-  for (const message of outgoingChat.message) message.chatId ??= createEntityId()
   const messageChatId = arg.reroll?.messageChatId ?? createEntityId()
   const workflowSession = createChatGenerationSession({ characterId: currentChar.chaId, roomId: outgoingChat.id })
   const durableInputChat = arg.reroll?.originalChat
@@ -618,7 +613,7 @@ export async function sendChat(
   if (triggerResult) {
     const target = findTarget()
     if (target) {
-      target.character.chats[target.index] = normalizeChat(triggerResult.chat)
+      target.character.chats[target.index] = triggerResult.chat
       currentChat = target.character.chats[target.index]
     }
     if (!target || triggerResult.stopSending) {
@@ -798,7 +793,6 @@ export async function sendChat(
   if (!arg.previewPrompt && compiledMainPreset) {
     let startedProjection = false
     try {
-      if (!outgoingChat.id) throw new Error('Cannot start generation because the chat has no id.')
       const mainProvider = {
         backend: compiledMainPreset.backend,
         modelPreset: structuredClone(compiledMainPreset.sourcePreset),

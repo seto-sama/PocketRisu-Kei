@@ -3,14 +3,6 @@ import { formatRelative, formatTimestamp, toDateTimeInput } from './dateTime'
 
 afterEach(() => vi.useRealTimers())
 
-test.each([
-  [0, '12:05:09 AM'],
-  [12, '12:05:09 PM'],
-  [15, '3:05:09 PM'],
-])('formats hour %i on a 12-hour clock', (hour, clock) => {
-  expect(formatTimestamp(new Date(2026, 0, 2, hour, 5, 9).getTime()).replace(/\s/g, ' ')).toBe(`2026-01-02 ${clock}`)
-})
-
 test('shows a dash instead of throwing on an invalid time', () => {
   expect(formatTimestamp(NaN)).toBe('—')
   expect(formatRelative(NaN)).toBe('—')

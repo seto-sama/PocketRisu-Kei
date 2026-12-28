@@ -51,7 +51,6 @@ function createHarness(source?: unknown) {
         kv.delete(key)
       },
       decodeLegacyBlob,
-      normalizeProjection: (value: unknown) => JSON.parse(JSON.stringify(value)),
       ...overrides,
     })
   return { db, kv, appDataStore, decodeLegacyBlob, migrate }

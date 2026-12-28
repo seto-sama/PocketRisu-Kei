@@ -1,7 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { bytesToUtf8 } from '../util/bytes'
 import { language } from '../../lang'
-import { getDatabase, setDatabaseLite } from '../storage/database.svelte'
+import { getDatabase } from '../storage/database.svelte'
 import { alertConfirm, alertError } from '../alert.svelte'
 import { selectSingleImportFile } from '../util'
 import { requestImmediateSave } from '../storage/databaseSave.svelte'
@@ -312,7 +312,6 @@ export async function importPlugin(
       db.plugins[oldPluginIndex] = pluginData
     } else if (!isUpdate) db.plugins.push(pluginData)
     if (isDebugEnabled()) console.debug(`Imported plugin: ${pluginData.name} (API v${apiVersion})`)
-    setDatabaseLite(db)
     void requestImmediateSave()
     if (
       isUpdate &&

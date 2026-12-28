@@ -130,7 +130,7 @@
   },
   "src/lib/Setting/Pages/SystemLogsPanel.svelte": {
     "svelte/prefer-svelte-reactivity": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/Setting/Pages/TTSSettings.svelte": {

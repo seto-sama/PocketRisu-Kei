@@ -1,7 +1,6 @@
 import { convertInterfaceToSchemaCore } from './jsonSchemaCore'
 import { risuChatParser } from 'src/ts/parser/cbsParser'
 import { getDatabase } from 'src/ts/storage/database.svelte'
-import { jsonOutputTrimmer } from 'src/ts/util'
 
 export function convertInterfaceToSchema(int: string, parse: (text: string) => string = risuChatParser) {
   return convertInterfaceToSchemaCore(int, parse)
@@ -30,34 +29,4 @@ export function getGeneralJSONSchema(schema?: string, excludes: string[] = [], p
   }
   const d = convertInterfaceToSchema(schema ?? db.jsonSchema, parse)
   return process(d)
-}
-
-export function extractJSON(data: string, format: string) {
-  const extract = (data: unknown, format: string) => {
-    try {
-      if (data === undefined || data === null) return ''
-      const fp = format.split('.')
-      const current = data[fp[0]]
-      if (current === undefined) {
-        return ''
-      } else if (fp.length === 1) {
-        return `${current ?? ''}`
-      } else if (typeof current === 'object') {
-        return extractJSON(current, fp.slice(1).join('.'))
-      } else if (Array.isArray(current)) {
-        const index = parseInt(fp[1])
-        return extractJSON(current[index], fp.slice(1).join('.'))
-      } else {
-        return `${current ?? ''}`
-      }
-    } catch {
-      return ''
-    }
-  }
-  try {
-    format = risuChatParser(format)
-    data = data.trim()
-    if (data.startsWith('{')) return extract(JSON.parse(jsonOutputTrimmer(data)), format)
-  } catch {}
-  return data
 }

@@ -1,10 +1,10 @@
 import { Buffer } from 'buffer'
 import { notifyError } from '../alert.svelte'
-import { getCurrentCharacter, getDatabase, type character, type TTSApiKeyProvider } from '../storage/database.svelte'
+import { getCurrentCharacter, getDatabase, type character } from '../storage/database.svelte'
 import { translateVox } from '../translator/translator'
 import { globalFetch } from '../network/globalFetch'
 import { language } from 'src/lang'
-import { getApiKey } from '../preset/apiKeyPool'
+import { ttsApiKey } from '../setting/ttsSettingsData'
 import { getActiveTTSPreset, getBoundTTSPreset, type TTSPresetSettings } from '../tts/presets'
 import {
   getTTSPreprocessors,
@@ -19,17 +19,7 @@ let sourceNode: AudioBufferSourceNode | null = null
 let playbackContext: AudioContext | null = null
 
 function getTTSPlaybackVolume(): number {
-  const value = getDatabase().ttsVolume ?? 100
-  return Math.min(1, Math.max(0, value / 100))
-}
-
-/** Resolve a saved TTS key at request time so edits in the key pool take effect immediately. */
-export function getTTSApiKey(provider: TTSApiKeyProvider, directKey = '', settings?: TTSPresetSettings): string {
-  const db = getDatabase()
-  const current = settings ?? getActiveTTSPreset(db)?.settings
-  const ref = current?.apiKeyRefs?.[provider]
-  const presetKey = provider === 'elevenlabs' ? current?.elevenLabsKey : current?.fishAudioKey
-  return (getApiKey(ref)?.key ?? presetKey ?? directKey).trim()
+  return Math.min(1, Math.max(0, getDatabase().ttsVolume / 100))
 }
 
 function getTTSVoicevoxUrl(settings?: TTSPresetSettings): string {
@@ -170,7 +160,7 @@ export async function sayTTS(character: character, text: string) {
       }
       case 'elevenlab': {
         const voiceId = settings.voice.trim()
-        const apiKey = getTTSApiKey('elevenlabs', '', settings)
+        const apiKey = ttsApiKey(settings, 'elevenlabs')
         if (!apiKey) throw new Error(language.ttsApiKeyMissing('ElevenLabs'))
         if (!voiceId) throw new Error(language.ttsVoiceNotSelected('ElevenLabs'))
         const da = await fetch(
@@ -268,7 +258,7 @@ export async function sayTTS(character: character, text: string) {
       }
       case 'fishspeech': {
         const config = settings.fishAudio
-        const apiKey = getTTSApiKey('fishspeech', '', settings)
+        const apiKey = ttsApiKey(settings, 'fishspeech')
         const referenceId = config.model._id.trim()
         if (!apiKey) throw new Error(language.ttsApiKeyMissing('Fish Audio'))
         if (!referenceId) throw new Error(language.ttsVoiceNotSelected('Fish Audio'))
@@ -315,7 +305,7 @@ export function getWebSpeechTTSVoices() {
   })
 }
 
-export async function getElevenTTSVoices(apiKey = getTTSApiKey('elevenlabs')) {
+export async function getElevenTTSVoices(apiKey: string) {
   if (!apiKey) return []
   const data = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': apiKey } })
   if (!data.ok) throw new Error(language.ttsRequestFailed(language.ttsElevenLabsVoicesTarget, data.status))

@@ -40,7 +40,11 @@ vi.mock('./storage/client', () => ({
       initialized: true,
       entries: [{ target: { kind: 'character', id: 'character' }, value: { chaId: 'character', chats: [chat] } }],
     }),
-    fetchChatState: async () => ({ chat: structuredClone(chat), etag: `etag-${etag}` }),
+    fetchChatState: async () => ({
+      chat: structuredClone(chat),
+      baseline: structuredClone(chat),
+      etag: `etag-${etag}`,
+    }),
     getChatEtag: () => `etag-${etag}`,
     patchChatContent: async (_characterId, _chatId, request) => {
       chat = applyDelta(chat, request.changes)

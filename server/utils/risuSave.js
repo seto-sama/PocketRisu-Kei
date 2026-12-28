@@ -50,42 +50,13 @@ async function decompressBuffer(input) {
  * @returns {string|false}
  */
 function checkHeader(data) {
-  let header = 'raw'
   if (data.length < magicHeader.length) return false
-  for (let i = 0; i < magicHeader.length; i++) {
-    if (data[i] !== magicHeader[i]) {
-      header = 'none'
-      break
-    }
-  }
-  if (header === 'none') {
-    header = 'compressed'
-    for (let i = 0; i < magicCompressedHeader.length; i++) {
-      if (data[i] !== magicCompressedHeader[i]) {
-        header = 'none'
-        break
-      }
-    }
-  }
-  if (header === 'none') {
-    header = 'stream'
-    for (let i = 0; i < magicStreamCompressedHeader.length; i++) {
-      if (data[i] !== magicStreamCompressedHeader[i]) {
-        header = 'none'
-        break
-      }
-    }
-  }
-  if (header === 'none') {
-    header = 'risusave'
-    for (let i = 0; i < magicRisuSaveHeader.length; i++) {
-      if (data[i] !== magicRisuSaveHeader[i]) {
-        header = 'none'
-        break
-      }
-    }
-  }
-  return header
+  const startsWith = magic => magic.every((byte, index) => data[index] === byte)
+  if (startsWith(magicHeader)) return 'raw'
+  if (startsWith(magicCompressedHeader)) return 'compressed'
+  if (startsWith(magicStreamCompressedHeader)) return 'stream'
+  if (startsWith(magicRisuSaveHeader)) return 'risusave'
+  return 'none'
 }
 
 // CHAT blocks can precede their owner. Only the payload identifies the chat.

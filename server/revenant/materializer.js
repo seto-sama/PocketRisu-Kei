@@ -32,7 +32,7 @@ function completedServerMutationPatch(steps) {
     const step = steps.get(key)
     if (step?.status === 'completed') mergeStageMutations(patch, step.metadata?.mutations)
   }
-  return Object.keys(patch).length > 0 ? structuredClone(patch) : undefined
+  return Object.keys(patch).length > 0 ? patch : undefined
 }
 
 function buildPostprocessedResult(job, workflow) {
@@ -50,7 +50,7 @@ function buildPostprocessedResult(job, workflow) {
   const memoryStep = steps.get('memory.hypav3')
   const hypaMemory = memoryStep?.status === 'completed' ? memoryStep.metadata?.hypaMemory : undefined
   if (hypaMemory && typeof hypaMemory === 'object' && Array.isArray(hypaMemory.summaries)) {
-    chat.hypaV3Data = structuredClone(hypaMemory)
+    chat.hypaV3Data = hypaMemory
   }
   return { chat, message, mutationPatch: completedServerMutationPatch(steps) }
 }

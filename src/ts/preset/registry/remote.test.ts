@@ -1,49 +1,27 @@
 import type { ModelsDevCatalog } from './modelsDev'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const storeStub = vi.hoisted(() => ({ DBState: { db: {} as RemoteRegistryDependencies['db'] } }))
-vi.mock('src/ts/stores.svelte', () => storeStub)
+const NOW = 1_800_000_000_000
+const { store, state } = vi.hoisted(() => ({
+  store: { db: {} as { modelProfileVisibleProviderIds?: string[] } },
+  state: { body: '', fetchCount: 0, persistent: null as unknown },
+}))
+vi.mock('src/ts/stores.svelte', () => ({ DBState: store }))
 vi.mock('src/ts/network/nativeFetch', () => ({
-  fetchNative: () => Promise.reject(new Error('default fetch must not be used in this test')),
+  fetchNative: async () => {
+    state.fetchCount += 1
+    return new Response(state.body)
+  },
 }))
 vi.mock('src/ts/storage/persistentKv', () => ({
-  readPersistentJson: () => Promise.reject(new Error('default cache must not be used in this test')),
-  writePersistentJson: () => Promise.reject(new Error('default cache must not be used in this test')),
+  readPersistentJson: async () => state.persistent,
+  writePersistentJson: async (_key: string, value: unknown) => {
+    state.persistent = value
+  },
 }))
 
-import {
-  getModelsDevCatalog,
-  getOfficialRegistry,
-  resetModelsDevRuntimeForTests,
-  syncRemoteRegistry,
-  type RemoteRegistryDependencies,
-} from './remote'
+import { getModelsDevCatalog, getOfficialRegistry, resetModelsDevRuntimeForTests, syncRemoteRegistry } from './remote'
 import { getOfficialRegistryId } from './loader'
-
-const NOW = 1_800_000_000_000
-let testDb: RemoteRegistryDependencies['db']
-const state = {
-  body: '',
-  status: 200,
-  fetchCount: 0,
-  persistent: null as unknown,
-}
-
-function dependencies(overrides: RemoteRegistryDependencies = {}): RemoteRegistryDependencies {
-  return {
-    db: testDb,
-    now: () => NOW,
-    fetchImpl: async () => {
-      state.fetchCount += 1
-      return new Response(state.body, { status: state.status })
-    },
-    readCache: async <T>() => state.persistent as T,
-    writeCache: async (_key, value) => {
-      state.persistent = value
-    },
-    ...overrides,
-  }
-}
 
 function catalog() {
   return {
@@ -75,9 +53,9 @@ function catalog() {
 }
 
 beforeEach(() => {
-  testDb = {}
+  vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  store.db = {}
   state.body = JSON.stringify(catalog())
-  state.status = 200
   state.fetchCount = 0
   state.persistent = null
   resetModelsDevRuntimeForTests()
@@ -85,17 +63,16 @@ beforeEach(() => {
 
 describe('syncRemoteRegistry', () => {
   it('downloads models.dev into the separate cache and exposes profiles', async () => {
-    const deps = dependencies()
-    const result = await syncRemoteRegistry(false, deps)
+    const result = await syncRemoteRegistry()
     expect(result).toMatchObject({ ok: true, changed: true, downloaded: true })
     expect(state.fetchCount).toBe(1)
     expect(state.persistent).toMatchObject({ catalog: { demo: { models: { chat: expect.any(Object) } } } })
-    expect((await getModelsDevCatalog(deps))?.demo.models.chat.cost).toEqual({
+    expect((await getModelsDevCatalog())?.demo.models.chat.cost).toEqual({
       input: 1,
       output: 4,
       cache_read: 0.1,
     })
-    expect(testDb).not.toHaveProperty('modelProfileRegistryCache')
+    expect(store.db).not.toHaveProperty('modelProfileRegistryCache')
     const entry = getOfficialRegistry().registries[getOfficialRegistryId()]
     expect(entry?.profiles?.['demo:chat']).toBeTruthy()
     expect(entry?.profiles?.['developer:echo']).toBeTruthy()
@@ -109,15 +86,15 @@ describe('syncRemoteRegistry', () => {
       contentHash: 'cached',
       catalog: catalog(),
     }
-    const result = await syncRemoteRegistry(false, dependencies())
+    const result = await syncRemoteRegistry()
     expect(result).toMatchObject({ ok: true, changed: false, downloaded: false })
     expect(state.fetchCount).toBe(0)
     expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
   })
 
   it('leaves providers added by later catalogs off', async () => {
-    testDb = { modelProfileVisibleProviderIds: ['demo'] }
-    await syncRemoteRegistry(false, dependencies())
+    store.db = { modelProfileVisibleProviderIds: ['demo'] }
+    await syncRemoteRegistry()
     const updated: ModelsDevCatalog = catalog()
     updated.newcomer = {
       ...updated.demo,
@@ -125,7 +102,7 @@ describe('syncRemoteRegistry', () => {
       name: 'Newcomer',
     }
     state.body = JSON.stringify(updated)
-    await syncRemoteRegistry(true, dependencies())
-    expect(testDb.modelProfileVisibleProviderIds).toEqual(['demo'])
+    await syncRemoteRegistry(true)
+    expect(store.db.modelProfileVisibleProviderIds).toEqual(['demo'])
   })
 })

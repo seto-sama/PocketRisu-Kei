@@ -43,6 +43,7 @@ beforeEach(() => {
   setChatPage(DBState.db.characters[0], 0)
   storage.fetchChatState.mockImplementation(async () => ({
     chat: structuredClone(serverChat),
+    baseline: structuredClone(serverChat),
     etag: 'base',
   }))
   storage.patchChatContent.mockImplementation(async (_characterId, _chatId, request) => {

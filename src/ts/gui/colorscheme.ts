@@ -247,7 +247,7 @@ export const colorSchemeList = Object.keys(colorSchemes) as (keyof typeof colorS
 export function changeColorScheme(colorScheme: string) {
   try {
     const db = getDatabase()
-    if (colorScheme !== 'custom') db.colorScheme = structuredClone(colorSchemes[colorScheme].colors)
+    if (colorScheme !== 'custom') db.colorScheme = normalizeColorScheme(colorSchemes[colorScheme].colors)
     db.colorSchemeName = colorScheme
     updateColorScheme()
   } catch {}
@@ -256,19 +256,7 @@ export function changeColorScheme(colorScheme: string) {
 export function updateColorScheme() {
   try {
     const db = getDatabase()
-    let colorScheme = db.colorScheme
-    if (colorScheme == null) {
-      colorScheme = structuredClone(defaultColorScheme)
-      db.colorScheme = colorScheme
-    }
-    colorScheme.highlight ??= defaultColorScheme.highlight
-    colorScheme.warning ??= defaultColorScheme.warning
-    colorScheme.success ??= defaultColorScheme.success
-    colorScheme.primary ??= defaultColorScheme.primary
-    colorScheme.accent ??= defaultColorScheme.accent
-    colorScheme.scoped ??= defaultColorScheme.scoped
-    colorScheme.white ??= defaultColorScheme.white
-    colorScheme.black ??= defaultColorScheme.black
+    const colorScheme = db.colorScheme
     document.documentElement.style.setProperty('--risu-theme-lightbg', colorScheme.lightbg)
     document.documentElement.style.setProperty('--risu-theme-darkbg', colorScheme.darkbg)
     document.documentElement.style.setProperty('--risu-theme-lightborderc', colorScheme.lightborderc)

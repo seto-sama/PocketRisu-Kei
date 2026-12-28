@@ -1,4 +1,3 @@
-import { stripThoughts } from '../../shared/thoughts.mjs'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
@@ -460,12 +459,6 @@ export function simplifySchema(
   if (schema.description) result.description = schema.description
   if (schema.anyOf && schema.anyOf.length > 0) result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
   return result
-}
-
-export const jsonOutputTrimmer = (data: string) => {
-  data = stripThoughts(data).trim()
-  if (data.startsWith('```json') && data.endsWith('```')) data = data.slice(7, -3).trim()
-  return data.trim()
 }
 
 export function asBuffer(arr: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer>

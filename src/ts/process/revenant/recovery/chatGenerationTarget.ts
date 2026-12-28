@@ -67,43 +67,34 @@ export function ensureGenerationMessageTarget(
 ): { message: Message; index: number } {
   const existingIndex = chat.message.findIndex(message => message?.chatId === options.messageChatId)
   if (existingIndex >= 0) return { message: chat.message[existingIndex], index: existingIndex }
-  let placeholder: Message
-  let insertIndex = chat.message.length
-  if (options.rerollSnapshot) {
-    const snapshot = options.rerollSnapshot
-    const target = snapshot.targetMessage
-    const previousSwipes = Array.isArray(target.swipes) ? [...target.swipes] : [target.data]
-    placeholder = {
-      ...structuredClone(target),
-      role: 'char',
-      data: '',
-      saying: options.characterId,
-      time: Date.now(),
-      chatId: options.messageChatId,
-      generationInfo: options.generationInfo,
-      promptInfo: options.promptInfo,
-      swipes: [...previousSwipes, ''],
-      swipeId: previousSwipes.length,
-      swipeMetadata: buildRerollSwipeMetadata(target, {
-        chatId: options.messageChatId,
-        time: Date.now(),
-        generationInfo: options.generationInfo,
-        promptInfo: options.promptInfo,
-      }),
-    }
-    insertIndex = Math.min(Math.max(0, snapshot.targetIndex), chat.message.length)
-    chat.message.splice(insertIndex, Math.max(0, chat.message.length - insertIndex), placeholder)
-  } else {
-    placeholder = {
-      role: 'char',
-      data: '',
-      saying: options.characterId,
-      time: Date.now(),
-      generationInfo: options.generationInfo,
-      promptInfo: options.promptInfo,
-      chatId: options.messageChatId,
-    }
-    chat.message.push(placeholder)
+  const blank: Message = {
+    role: 'char',
+    data: '',
+    saying: options.characterId,
+    time: Date.now(),
+    chatId: options.messageChatId,
+    generationInfo: options.generationInfo,
+    promptInfo: options.promptInfo,
   }
+  if (!options.rerollSnapshot) {
+    chat.message.push(blank)
+    return { message: blank, index: chat.message.length - 1 }
+  }
+  const { targetMessage: target, targetIndex } = options.rerollSnapshot
+  const previousSwipes = Array.isArray(target.swipes) ? [...target.swipes] : [target.data]
+  const placeholder: Message = {
+    ...structuredClone(target),
+    ...blank,
+    swipes: [...previousSwipes, ''],
+    swipeId: previousSwipes.length,
+    swipeMetadata: buildRerollSwipeMetadata(target, {
+      chatId: options.messageChatId,
+      time: blank.time,
+      generationInfo: options.generationInfo,
+      promptInfo: options.promptInfo,
+    }),
+  }
+  const insertIndex = Math.min(Math.max(0, targetIndex), chat.message.length)
+  chat.message.splice(insertIndex, chat.message.length, placeholder)
   return { message: placeholder, index: insertIndex }
 }

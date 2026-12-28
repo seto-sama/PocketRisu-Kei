@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { language } from 'src/lang'
 import PluginSettings from 'src/lib/Setting/Pages/PluginSettings.svelte'
-import type { character } from '../../storage/chatTypes'
+import type { character, Chat } from '../../storage/chatTypes'
 import type { PluginHostApi } from './v3.svelte'
 
 const bridge = vi.hoisted(() => ({
@@ -58,7 +58,8 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
   }
 })
 
-import { DBState } from '../../stores.svelte'
+import { DBState, selectCharacter } from '../../stores.svelte'
+import { getChatPage, setChatPage } from '../../storage/chatSelection.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import * as request from '../../process/request/request'
 import { hypaVectorCache } from '../../process/memory/hypamemory'
@@ -88,6 +89,7 @@ beforeEach(() => {
 afterEach(async () => {
   await loadV3Plugins([])
   await resetAllPluginPermissions()
+  selectCharacter(-1)
   document.body.replaceChildren()
   localStorage.clear()
   discardAllChatWorkingCopies()
@@ -502,6 +504,44 @@ describe('partial database access', () => {
     vi.mocked(requestImmediateSave).mockClear()
     await api.setDatabase({ temperature: 1 })
     expect(requestImmediateSave).not.toHaveBeenCalled()
+  })
+
+  it.each(['setChar', 'setDatabase'] as const)(
+    'keeps a new chat without an ID selected after %s, even when chats are reordered',
+    async write => {
+      const api = bridge.apis[0]
+      selectCharacter(0)
+      setChatPage(DBState.db.characters[0], 0)
+      const { characters } = await api.getDatabase(['characters'])
+      const written = write === 'setChar' ? await api.getChar() : characters[0]
+      written.chats.push({ name: 'added', message: [] } as Chat)
+      Object.assign(written, { chatPage: 2 })
+      await (write === 'setChar' ? api.setChar(written) : api[write]({ characters }))
+      const [character] = DBState.db.characters
+      expect(character.chats[getChatPage(character)].name).toBe('added')
+      character.chats = character.chats.toReversed()
+      expect(character.chats[getChatPage(character)].name).toBe('added')
+    },
+  )
+
+  it('keeps the open chat when a write is rejected', async () => {
+    const api = bridge.apis[0]
+    setChatPage(DBState.db.characters[0], 0)
+    const { characters } = await api.getDatabase(['characters'])
+    Object.assign(characters[0], { chatPage: 1 })
+    const modules = [{ id: 'm' }, { id: 'm' }]
+    await expect(api.setDatabaseLite({ characters, modules })).rejects.toThrow('Duplicate entity ID')
+    expect(getChatPage(DBState.db.characters[0])).toBe(0)
+  })
+
+  it('completes chats written by character index', async () => {
+    await bridge.apis[0].setCharacterToIndex(1, {
+      chaId: 'char-b',
+      chats: [{ message: [{ role: 'user', data: 'hi' }] }],
+    } as character)
+    expect(DBState.db.characters[1].chats).toMatchObject([
+      { id: expect.any(String), localLore: [], message: [{ chatId: expect.any(String) }] },
+    ])
   })
 
   it('marks a chat for saving only when its messages change', async () => {

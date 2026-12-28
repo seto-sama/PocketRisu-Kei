@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import type { Chat, character } from '../storage/database.svelte'
 import type { triggerEffectV2, triggerscript } from './triggerTypes'
-import { runTrigger } from './triggers'
+import { hasTriggerForMode, runTrigger } from './triggers'
 import { DBState, triggerRuntime } from '../stores.svelte'
 
 function setup(type: triggerscript['type'], effect: triggerEffectV2[]) {
@@ -81,4 +81,12 @@ it('restores the trigger id when a display-only effect aborts an ordinary run', 
   await expect(runTrigger(character, 'output', { chat, triggerId: 'inner' })).resolves.toBeUndefined()
   expect(triggerRuntime.currentTriggerId).toBe('outer')
   expect(chat.scriptstate).toEqual({})
+})
+
+it('returns nothing when no trigger runs in the requested mode, but always runs Lua triggers', async () => {
+  const { chat, character } = setup('output', [])
+  expect(await runTrigger(character, 'start', { chat })).toBeNull()
+  expect(hasTriggerForMode(character, chat, 'request')).toBe(false)
+  character.triggerscript[0].effect = [{ type: 'triggerlua', code: '' }]
+  expect(hasTriggerForMode(character, chat, 'request')).toBe(true)
 })

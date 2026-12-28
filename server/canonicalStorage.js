@@ -45,8 +45,7 @@ function createCanonicalStorage(options) {
     normalizeLegacyDatabaseProjection,
     syncTrashRetention,
   })
-  const { normalizeColdStorageStorageKey, normalizeColdStorageBackupBuffer, restoreColdStorageInDb } =
-    createLegacyRestoreService({ kvGet, logger })
+  const { normalizeColdStorageStorageKey, restoreColdStorageInDb } = createLegacyRestoreService({ kvGet, logger })
 
   function normalizeLegacyDatabaseProjection(dbObj, options) {
     const normalized = normalizeJSON(dbObj)
@@ -132,7 +131,6 @@ function createCanonicalStorage(options) {
   }
   return {
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     normalizeLegacyDatabaseProjection,
     readTrashRetentionDays,
     syncTrashRetention,

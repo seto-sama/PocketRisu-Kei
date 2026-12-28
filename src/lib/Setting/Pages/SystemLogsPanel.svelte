@@ -103,7 +103,7 @@
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const json = await res.json()
-    return { content: (json.content ?? []) as LogEntry[], total: json.total ?? 0 }
+    return { content: json.content as LogEntry[], total: json.total as number }
   }
 
   async function handleClearAll() {
@@ -156,16 +156,8 @@
     return e.source ?? '(none)'
   }
   const availableSources = $derived.by(() => {
-    const seen: string[] = []
-    const set = new Set<string>()
-    for (const e of pager.entries) {
-      const k = sourceKey(e)
-      if (!set.has(k)) {
-        set.add(k)
-        seen.push(k)
-      }
-    }
-    return explicitOnly ? seen.filter(s => !BACKGROUND_SOURCES.has(s)) : seen
+    const sources = [...new Set(pager.entries.map(sourceKey))]
+    return explicitOnly ? sources.filter(s => !BACKGROUND_SOURCES.has(s)) : sources
   })
   const availableDevices = $derived.by(() => {
     const seen: Array<{ key: string; entry: LogEntry }> = []

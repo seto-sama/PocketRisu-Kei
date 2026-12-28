@@ -44,7 +44,6 @@ describe('openRevenantJournalSocket', () => {
     const stream = openRevenantJournalSocket({
       jobId: 'job-1',
       auth: 'auth',
-      reconnectBaseMs: 1,
     })
     const reader = stream.getReader()
     const first = FakeWebSocket.instances[0]
@@ -53,7 +52,7 @@ describe('openRevenantJournalSocket', () => {
     first.emitChunk(0, 'abc')
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('abc')
     first.close()
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1000)
     const second = FakeWebSocket.instances[1]
     expect(second.url).toContain('offset=3')
     second.emitChunk(1, 'bcde')
@@ -63,17 +62,17 @@ describe('openRevenantJournalSocket', () => {
   })
 
   it('reattaches without advancing the offset after malformed data or a journal gap', async () => {
-    const stream = openRevenantJournalSocket({ jobId: 'gap', auth: 'auth', reconnectBaseMs: 1 })
+    const stream = openRevenantJournalSocket({ jobId: 'gap', auth: 'auth' })
     const reader = stream.getReader()
     const first = FakeWebSocket.instances[0]
     first.emitChunk(0, '한글')
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('한글')
     first.emitChunk(9, 'gap')
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1000)
     const second = FakeWebSocket.instances[1]
     expect(second.url).toContain('offset=6')
     second.onmessage?.({ data: Uint8Array.of(0, 1).buffer })
-    await vi.advanceTimersByTimeAsync(2)
+    await vi.advanceTimersByTimeAsync(2000)
     const third = FakeWebSocket.instances[2]
     expect(third.url).toContain('offset=6')
     third.emitChunk(6, '끝')

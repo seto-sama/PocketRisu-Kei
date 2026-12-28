@@ -70,7 +70,6 @@ function installBackupRoutes(
     snapshots,
     normalizeLegacyDatabaseProjection,
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     syncTrashRetention,
   } = storage
   const { bookmarkStore } = appDataStore
@@ -165,7 +164,6 @@ function installBackupRoutes(
     ensureInlayDir,
     isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     logger,
   })
 

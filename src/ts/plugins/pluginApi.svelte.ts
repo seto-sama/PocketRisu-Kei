@@ -1,6 +1,9 @@
 import type { character, Chat, Database } from '../storage/database.svelte'
-import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
-import { ensureDatabaseIds, ensureUniqueEntityIds } from '../id'
+import { getCurrentCharacter, getDatabase } from '../storage/database.svelte'
+import { applyDatabaseDefaults } from '../storage/databaseDefaults'
+import { ensureUniqueEntityIds } from '../id'
+import { migrateDatabaseTriggers } from '../process/triggerDeprecatedV2Migration'
+import { logRemovedTriggerCode } from '../triggerCodeLog'
 import { normalizeCharacterChats } from '../storage/chatNormalization'
 import { normalizePresetTags } from '../preset/tags'
 import { mergeWithConflictChoices } from '../storage/patchRebase'
@@ -13,7 +16,7 @@ import { fetchNative } from '../network/nativeFetch'
 import { globalFetch } from '../network/globalFetch'
 import { readImage, saveAsset } from '../storage/assets'
 import { requestImmediateSave } from '../storage/databaseSave.svelte'
-import { DBState, selIdState } from '../stores.svelte'
+import { selIdState } from '../stores.svelte'
 import { SafeLocalStorage } from './pluginSafeClass'
 import { pluginRuntime, type EditFunction, type ReplacerFunction, type ChatOutputListener } from './pluginRuntime'
 import { handlePluginInstallViaPlugin, loadPlugins } from './plugins.svelte'
@@ -28,6 +31,8 @@ import {
 
 type PluginDatabase = Record<string, unknown> & {
   characters?: character[]
+  modules?: Database['modules']
+  personas?: Database['personas']
   plugins?: (Pick<Database['plugins'][number], 'name' | 'script'> & {
     version?: string | number
     enabled?: boolean
@@ -120,16 +125,36 @@ export function saveWrittenCharacters(characters: character[]) {
   void requestImmediateSave({ characterIds: characters.map(character => character.chaId) })
 }
 
-function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null, lite = false) {
+/** Normalizes only what a plugin wrote; everything else was normalized when the database was installed. */
+export function normalizePluginWrite(
+  { characters = [], modules, personas }: Pick<PluginDatabase, 'characters' | 'modules' | 'personas'>,
+  allCharacters = characters,
+) {
+  ensureUniqueEntityIds(allCharacters, undefined, 'chaId')
+  for (const character of characters) {
+    normalizeCharacterChats(character)
+    ensureUniqueEntityIds(character.chats)
+  }
+  for (const items of [modules, personas]) {
+    if (items === undefined) continue
+    ensureUniqueEntityIds(items)
+    normalizePresetTags(items)
+  }
+  logRemovedTriggerCode(migrateDatabaseTriggers({ characters, modules }))
+  // Selecting a chat takes effect at once, so it waits until the write is valid and chats have IDs.
+  for (const character of characters) initializeChatSelection(character, true)
+}
+
+function applyDatabaseWrite(newDb: PluginDatabase, baseline: character[] | null) {
   const db = getDatabase()
-  if (Object.hasOwn(newDb, 'characters')) {
-    for (const character of newDb.characters) initializeChatSelection(character, true)
+  const { modules, personas } = newDb
+  let characters: character[] | undefined
+  if (newDb.characters) {
+    characters = mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters).map(withChatSelection))
+  }
+  normalizePluginWrite({ characters, modules, personas })
+  if (characters) {
     const current = new Map(db.characters.map(character => [character.chaId, character] as const))
-    const characters = mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters))
-    if (lite) {
-      ensureDatabaseIds({ characters })
-      for (const character of characters) normalizeCharacterChats(character)
-    }
     markPluginChatChanges(current, characters)
     db.characters = characters
     saveWrittenCharacters(characters)
@@ -177,9 +202,15 @@ export const createPluginApis = (pluginName: string) => {
       const characters = applyDatabasePatch(db, writes, () => {
         const characters = writtenCharacters()
         assertUnloadedChatsKept(current, characters)
-        if (writes.some(({ path }) => path[0] === 'modules')) ensureUniqueEntityIds(db.modules)
-        for (const character of characters) initializeChatSelection(character, true)
-        setDatabaseLite(db)
+        const written = (key: string) => writes.some(({ path }) => path[0] === key)
+        normalizePluginWrite(
+          {
+            characters,
+            modules: written('modules') ? db.modules : undefined,
+            personas: written('personas') ? db.personas : undefined,
+          },
+          db.characters,
+        )
         markPluginChatChanges(current, characters)
         return characters
       })
@@ -201,14 +232,14 @@ export const createPluginApis = (pluginName: string) => {
       return character
     },
     setChar: (char: character) => {
-      initializeChatSelection(char, true)
       const db = getDatabase()
-      const charid = selIdState.selId
-      const current = cloneChatValue(db.characters[charid])
+      const index = selIdState.selId
+      const current = withChatSelection(cloneChatValue(db.characters[index]))
       const baseline = characterReads.get(char.chaId)
-      db.characters[charid] = mergePluginCharacters(baseline ? [baseline] : null, [char], [current])[0]
-      markPluginChatChanges(new Map([[current.chaId, current]]), [db.characters[charid]])
-      setDatabaseLite(db)
+      const [merged] = mergePluginCharacters(baseline ? [baseline] : null, [char], [current])
+      normalizePluginWrite({ characters: [merged] }, db.characters.with(index, merged))
+      markPluginChatChanges(new Map([[current.chaId, current]]), [merged])
+      db.characters[index] = merged
     },
     addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
       if (pluginRuntime['edit' + name]) {
@@ -281,9 +312,7 @@ export const createPluginApis = (pluginName: string) => {
       },
     },
     setDatabaseLite: (newDb: PluginDatabase) => {
-      normalizePresetTags(newDb.modules)
-      normalizePresetTags(newDb.personas)
-      DBState.db = applyDatabaseWrite(newDb, characterSnapshot, true)
+      applyDatabaseWrite(newDb, characterSnapshot)
     },
     setDatabase: async (newDb: PluginDatabase) => {
       if (Object.hasOwn(newDb, 'plugins')) {
@@ -299,7 +328,7 @@ export const createPluginApis = (pluginName: string) => {
         }
         newDb.plugins = mergedPlugins
       }
-      setDatabase(applyDatabaseWrite(newDb, characterSnapshot))
+      applyDatabaseDefaults(applyDatabaseWrite(newDb, characterSnapshot))
     },
     loadPlugins: loadPlugins,
     readImage: (path: string) => {

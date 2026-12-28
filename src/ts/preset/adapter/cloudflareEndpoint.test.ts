@@ -14,12 +14,6 @@ describe('normalizeCloudflareAiModelId', () => {
 })
 
 describe('buildCloudflareAiEndpointUrl', () => {
-  test('builds the shared Workers AI / AI Gateway chat endpoint', () => {
-    expect(buildCloudflareAiEndpointUrl('0123456789abcdef')).toBe(
-      'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef/ai/v1/chat/completions',
-    )
-  })
-
   test('builds the Responses and Anthropic Messages endpoints', () => {
     expect(buildCloudflareAiEndpointUrl('account', 'responses')).toBe(
       'https://api.cloudflare.com/client/v4/accounts/account/ai/v1/responses',

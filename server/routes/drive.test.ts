@@ -376,60 +376,21 @@ it('moves files and folder subtrees across destination folders and reports moves
   expect(await readdir(join(root, 'source'))).toEqual([])
 })
 
-it('merges across destination folders while leaving skipped incoming conflicts at the source', async () => {
-  await json('/directory', { name: 'source-parent' })
-  await json('/directory', { name: 'target-parent' })
-  await json('/directory', { path: 'source-parent', name: 'folder' })
-  await json('/directory', { path: 'target-parent', name: 'folder' })
-  await writeFile(join(root, 'source-parent', 'folder', 'same.txt'), 'incoming')
-  await writeFile(join(root, 'source-parent', 'folder', 'fresh.txt'), 'fresh')
-  await writeFile(join(root, 'target-parent', 'folder', 'same.txt'), 'existing')
+it('preflights folder merge choices and leaves skipped conflicts in the source', async () => {
+  const [source, target] = ['source-parent/folder', 'target-parent/folder']
+  await mkdir(join(root, source, 'nested', 'empty'), { recursive: true })
+  await mkdir(join(root, target, 'nested', 'empty'), { recursive: true })
+  await writeFile(join(root, source, 'same.txt'), 'incoming root')
+  await writeFile(join(root, source, 'fresh.txt'), 'fresh')
+  await writeFile(join(root, source, 'nested', 'same.txt'), 'incoming nested')
+  await writeFile(join(root, target, 'same.txt'), 'existing root')
+  await writeFile(join(root, target, 'nested', 'same.txt'), 'existing nested')
+  await writeFile(join(root, target, 'nested', 'destination-only.txt'), 'keep')
   const first = await json(
     '/rename',
-    {
-      path: 'source-parent/folder',
-      name: 'folder',
-      destination: 'target-parent',
-      conflict: 'overwrite',
-    },
+    { path: source, name: 'folder', destination: 'target-parent', conflict: 'overwrite' },
     'PATCH',
   )
-  expect(first.status).toBe(409)
-  const plan = await first.json()
-  expect(plan.details.conflicts).toEqual([expect.objectContaining({ path: 'target-parent/folder/same.txt' })])
-  const merged = await json(
-    '/rename',
-    {
-      path: 'source-parent/folder',
-      name: 'folder',
-      destination: 'target-parent',
-      conflict: 'overwrite',
-      merge: { revision: plan.details.revision, choices: { 'target-parent/folder/same.txt': 'server' } },
-    },
-    'PATCH',
-  )
-  expect(merged.status).toBe(200)
-  expect(await merged.json()).toMatchObject({
-    entry: { path: 'target-parent/folder' },
-    moves: expect.arrayContaining([{ from: 'source-parent/folder/fresh.txt', to: 'target-parent/folder/fresh.txt' }]),
-  })
-  expect(await readFile(join(root, 'source-parent', 'folder', 'same.txt'), 'utf8')).toBe('incoming')
-  expect(await readFile(join(root, 'target-parent', 'folder', 'same.txt'), 'utf8')).toBe('existing')
-  expect(await readFile(join(root, 'target-parent', 'folder', 'fresh.txt'), 'utf8')).toBe('fresh')
-})
-
-it('preflights folder merge choices and leaves skipped conflicts in the source', async () => {
-  await json('/directory', { name: 'source' })
-  await json('/directory', { name: 'destination' })
-  await mkdir(join(root, 'source', 'nested', 'empty'), { recursive: true })
-  await mkdir(join(root, 'destination', 'nested', 'empty'), { recursive: true })
-  await writeFile(join(root, 'source', 'same.txt'), 'incoming root')
-  await writeFile(join(root, 'source', 'fresh.txt'), 'fresh')
-  await writeFile(join(root, 'source', 'nested', 'same.txt'), 'incoming nested')
-  await writeFile(join(root, 'destination', 'same.txt'), 'existing root')
-  await writeFile(join(root, 'destination', 'nested', 'same.txt'), 'existing nested')
-  await writeFile(join(root, 'destination', 'nested', 'destination-only.txt'), 'keep')
-  const first = await json('/rename', { path: 'source', name: 'destination', conflict: 'overwrite' }, 'PATCH')
   expect(first.status).toBe(409)
   const plan = await first.json()
   expect(plan).toMatchObject({
@@ -437,26 +398,27 @@ it('preflights folder merge choices and leaves skipped conflicts in the source',
     details: {
       revision: expect.any(String),
       conflicts: [
-        { path: 'destination/nested/same.txt', existing: { type: 'file' }, incoming: { type: 'file' } },
-        { path: 'destination/same.txt', existing: { type: 'file' }, incoming: { type: 'file' } },
+        { path: `${target}/nested/same.txt`, existing: { type: 'file' }, incoming: { type: 'file' } },
+        { path: `${target}/same.txt`, existing: { type: 'file' }, incoming: { type: 'file' } },
       ],
     },
   })
-  expect(await readFile(join(root, 'source', 'same.txt'), 'utf8')).toBe('incoming root')
-  expect(await readFile(join(root, 'source', 'nested', 'same.txt'), 'utf8')).toBe('incoming nested')
-  expect(await readFile(join(root, 'destination', 'same.txt'), 'utf8')).toBe('existing root')
-  expect(await readFile(join(root, 'destination', 'nested', 'same.txt'), 'utf8')).toBe('existing nested')
-  expect((await readdir(join(root, 'source', 'nested'))).sort()).toEqual(['empty', 'same.txt'])
+  expect(await readFile(join(root, source, 'same.txt'), 'utf8')).toBe('incoming root')
+  expect(await readFile(join(root, source, 'nested', 'same.txt'), 'utf8')).toBe('incoming nested')
+  expect(await readFile(join(root, target, 'same.txt'), 'utf8')).toBe('existing root')
+  expect(await readFile(join(root, target, 'nested', 'same.txt'), 'utf8')).toBe('existing nested')
+  expect((await readdir(join(root, source, 'nested'))).sort()).toEqual(['empty', 'same.txt'])
   const merge = (choice: string) =>
     json(
       '/rename',
       {
-        path: 'source',
-        name: 'destination',
+        path: source,
+        name: 'folder',
+        destination: 'target-parent',
         conflict: 'overwrite',
         merge: {
           revision: plan.details.revision,
-          choices: { 'destination/nested/same.txt': null, 'destination/same.txt': choice },
+          choices: { [`${target}/nested/same.txt`]: null, [`${target}/same.txt`]: choice },
         },
       },
       'PATCH',
@@ -465,18 +427,18 @@ it('preflights folder merge choices and leaves skipped conflicts in the source',
   const merged = await merge('server')
   expect(merged.status).toBe(200)
   const result = await merged.json()
-  expect(result.entry).toMatchObject({ path: 'destination', type: 'directory' })
+  expect(result.entry).toMatchObject({ path: target, type: 'directory' })
   expect(result.moves).toEqual(
     expect.arrayContaining([
-      { from: 'source/fresh.txt', to: 'destination/fresh.txt' },
-      { from: 'source/nested/empty', to: 'destination/nested/empty' },
+      { from: `${source}/fresh.txt`, to: `${target}/fresh.txt` },
+      { from: `${source}/nested/empty`, to: `${target}/nested/empty` },
     ]),
   )
-  expect(await readFile(join(root, 'destination', 'fresh.txt'), 'utf8')).toBe('fresh')
-  expect(await readFile(join(root, 'destination', 'nested', 'destination-only.txt'), 'utf8')).toBe('keep')
-  expect((await readdir(join(root, 'source', 'nested'))).sort()).toEqual(['same.txt'])
-  expect(await readFile(join(root, 'source', 'same.txt'), 'utf8')).toBe('incoming root')
-  expect(await readFile(join(root, 'source', 'nested', 'same.txt'), 'utf8')).toBe('incoming nested')
+  expect(await readFile(join(root, target, 'fresh.txt'), 'utf8')).toBe('fresh')
+  expect(await readFile(join(root, target, 'nested', 'destination-only.txt'), 'utf8')).toBe('keep')
+  expect((await readdir(join(root, source, 'nested'))).sort()).toEqual(['same.txt'])
+  expect(await readFile(join(root, source, 'same.txt'), 'utf8')).toBe('incoming root')
+  expect(await readFile(join(root, source, 'nested', 'same.txt'), 'utf8')).toBe('incoming nested')
 })
 
 it('rejects stale merge choices without changing either tree', async () => {

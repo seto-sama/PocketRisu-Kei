@@ -28,7 +28,6 @@ vi.mock('src/ts/storage/database.svelte', () => ({
   getCurrentChat: () => null,
   getCurrentCharacter: () => null,
   setDatabase: vi.fn(),
-  setDatabaseLite: vi.fn(),
 }))
 vi.mock('src/ts/network/llmTransport', async () => {
   const { decodingFetch } = await import('src/ts/preset/adapter/__testDecodingFetch')
@@ -231,7 +230,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
           formated: [{ role: 'user', content: 'A' }],
           bias: {},
           tools: [],
-          currentChar: {} as never,
+          currentChar: { triggerscript: [{ type: 'request', effect: [] }] } as never,
           currentChat: { id: 'origin', modelBinding: { main: preset.id, sub: preset.id } } as never,
         },
         'memory',

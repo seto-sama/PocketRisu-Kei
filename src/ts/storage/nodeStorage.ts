@@ -172,8 +172,14 @@ export type PluginStorageRequest =
   | { op: 'list' }
   | { op: 'import'; entries: Array<{ key: string; value: Uint8Array; owner?: string }> }
 
-export type PluginStorageResponse =
-  { value: Uint8Array | null } | { success: true } | { entries: Array<{ key: string; owner?: string }> }
+export type PluginStorageResponse<Op extends PluginStorageRequest['op'] = PluginStorageRequest['op']> = {
+  get: { value: Uint8Array | null }
+  list: { entries: Array<{ key: string; owner?: string }> }
+  set: { success: true }
+  remove: { success: true }
+  clear: { success: true }
+  import: { success: true }
+}[Op]
 export interface ExportBackupOptions {
   target?: 'upstream'
   mode?: 'settings' | 'partial'
@@ -331,14 +337,8 @@ export class NodeStorage {
     const da = await this.authFetch(`/api/assets${query ? `?${query}` : ''}`)
     if (da.status < 200 || da.status >= 300) throw await storageRequestError('listItem', da)
     const data = await da.json()
-    if (data.error) throw data.error
-    return {
-      keys: data.content,
-      total: typeof data.total === 'number' ? data.total : data.content.length,
-      ...(Array.isArray(data.sizes) ? { sizes: data.sizes } : {}),
-      ...(typeof data.bytes === 'number' ? { bytes: data.bytes } : {}),
-      ...(typeof data.matched === 'number' ? { matched: data.matched } : {}),
-    }
+    const { content, total = content.length, sizes, bytes, matched } = data
+    return { keys: content, total, sizes, bytes, matched }
   }
   async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>): Promise<string[]> {
     return (await this.keyPage(prefix, options)).keys
@@ -346,8 +346,6 @@ export class NodeStorage {
   async removeItem(key: string) {
     const da = await this.authFetch(getAssetUrl(key), { method: 'DELETE' })
     if (da.status < 200 || da.status >= 300) throw await storageRequestError('removeItem', da)
-    const data = await da.json()
-    if (data.error) throw data.error
   }
   private async checkAuth() {
     if (NodeStorage.cachedJwt && NodeStorage.cachedJwt.expiresAt > Date.now()) return
@@ -416,17 +414,17 @@ export class NodeStorage {
     if (!response.ok) throw new Error(`Plugin storage startup stats failed (${response.status})`)
     return (await response.json()) as PluginStorageStartupStats
   }
-  async pluginStorageRequest(
+  async pluginStorageRequest<Request extends PluginStorageRequest>(
     namespace: PluginStorageNamespace,
-    request: PluginStorageRequest,
-  ): Promise<PluginStorageResponse> {
+    request: Request,
+  ): Promise<PluginStorageResponse<Request['op']>> {
     const response = await this.authFetch(`/api/plugin-storage/${namespace}`, {
       method: 'POST',
       headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE, accept: BINARY_MESSAGE_CONTENT_TYPE },
       body: encode(request),
     })
     if (!response.ok) throw await storageRequestError('pluginStorageRequest', response)
-    return decode(new Uint8Array(await response.arrayBuffer())) as PluginStorageResponse
+    return decode(new Uint8Array(await response.arrayBuffer())) as PluginStorageResponse<Request['op']>
   }
 
   // Cleanup reads must not advance the autosave baseline.
@@ -547,16 +545,7 @@ export class NodeStorage {
       jsonInit('POST', keys),
     )
     if (!response.ok) throw await storageRequestError('cardAssetInfo', response)
-    const { sizes, needsCompression } = await response.json()
-    if (
-      typeof needsCompression !== 'boolean' ||
-      !Array.isArray(sizes) ||
-      sizes.length !== keys.length ||
-      sizes.some(size => size !== null && (!Number.isSafeInteger(size) || size < 0))
-    ) {
-      throw new Error('Invalid card asset sizes')
-    }
-    return { sizes, needsCompression }
+    return response.json()
   }
   async saveCardAssets(entries: AssetEntry[]) {
     const body = encodeAssetBatch(entries)

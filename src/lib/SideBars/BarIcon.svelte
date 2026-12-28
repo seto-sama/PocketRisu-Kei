@@ -1,41 +1,15 @@
 <script lang="ts">
-  import AvatarFallback from '../UI/AvatarFallback.svelte'
-
   interface Props {
-    onClick?: (event: MouseEvent) => void
-    additionalStyle?: string | Promise<string>
-    interactive?: boolean
+    onClick: () => void
     label?: string
-    children?: import('svelte').Snippet
+    children: import('svelte').Snippet
   }
-  let { onClick = () => {}, additionalStyle = '', interactive = true, label, children }: Props = $props()
+  let { onClick, label, children }: Props = $props()
 </script>
 
-{#await additionalStyle}
-  {#if interactive}
-    <button type="button" onclick={onClick} class="ico" aria-label={label}>
-      {@render children?.()}
-    </button>
-  {:else}
-    <div class="ico noninteractive">{@render children?.()}</div>
-  {/if}
-{:then as}
-  {#if interactive}
-    <button type="button" onclick={onClick} class="ico" style={as} aria-label={label}>
-      {#if as || children}{@render children?.()}{:else}<AvatarFallback
-          className="h-full w-full rounded-md"
-          iconSize={30}
-        />{/if}
-    </button>
-  {:else}
-    <div class="ico noninteractive" style={as}>
-      {#if as || children}{@render children?.()}{:else}<AvatarFallback
-          className="h-full w-full rounded-md"
-          iconSize={30}
-        />{/if}
-    </div>
-  {/if}
-{/await}
+<button type="button" onclick={onClick} class="ico" aria-label={label}>
+  {@render children()}
+</button>
 
 <style>
   .ico {
@@ -59,11 +33,7 @@
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  .ico:not(.noninteractive):is(:hover, :focus-visible, :global(.risu-chosen-item) *) {
+  .ico:is(:hover, :focus-visible, :global(.risu-chosen-item) *) {
     background-color: var(--risu-theme-lightborderc);
-  }
-
-  .ico.noninteractive {
-    cursor: default;
   }
 </style>

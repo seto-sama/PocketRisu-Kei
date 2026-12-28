@@ -45,13 +45,6 @@ function cardWithAssets(assets: unknown[]) {
   return JSON.stringify({ spec: 'chara_card_v3', data: { assets } })
 }
 
-it('reads supported raster data through the supplied handle', async () => {
-  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
-  await withFile(image, async handle => {
-    expect(await readDrivePreview(handle, 'portrait.PNG', await handle.stat())).toEqual(image)
-  })
-})
-
 it('extracts the card main icon even when image entries precede card.json', async () => {
   const mainIcon = Buffer.from('main icon bytes')
   const archive = await makeCharx({

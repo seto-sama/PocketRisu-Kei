@@ -13,9 +13,6 @@ vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
   getDatabase: () => mocks.db,
   getCharacterByIndex: (index: number) => mocks.db.characters[index],
-  setCharacterByIndex: (index: number, character: character) => {
-    mocks.db.characters[index] = character
-  },
   getCurrentChat: () => null,
   newChatModelDefaults: () => ({}),
 }))
