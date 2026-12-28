@@ -27,6 +27,7 @@
     type MenuCommand,
     type MenuDef,
     overlayState,
+    openCommandPalette,
     showPopupEditor,
   } from 'src/ts/stores.svelte'
   import type { character, Chat } from 'src/ts/storage/database.svelte'
@@ -35,7 +36,7 @@
   import { createFrameScheduler } from 'src/ts/util'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
   import { chatCardClass } from './chatLayout'
-  import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte'
+  import { keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte'
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
@@ -173,7 +174,7 @@
       DBState.db.hypaV3 && menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)),
       ...tools,
       keiClipboardEnabled() &&
-        menuCommand('clipboardHistory', ClipboardListIcon, () => openKeiClipboardPicker(inputEle)),
+        menuCommand('clipboardHistory', ClipboardListIcon, () => openCommandPalette({ scope: 'clipboard' }, inputEle)),
       menuCommand('reroll', RefreshCcwIcon, reroll),
     ].filter(Boolean),
   )

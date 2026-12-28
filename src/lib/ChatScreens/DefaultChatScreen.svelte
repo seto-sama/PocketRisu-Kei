@@ -85,7 +85,7 @@
   import Button from '../UI/components/Button.svelte'
   import Alert from '../UI/components/Alert.svelte'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
-  import Portal from '../UI/components/overlay/Portal.svelte'
+  import { Portal } from 'bits-ui'
   import OnboardingDialog from '../Others/OnboardingDialog.svelte'
   import { getActiveOnboarding } from 'src/ts/onboarding'
   import { createOnboardingRender } from 'src/ts/onboardingRender.svelte'
@@ -896,7 +896,7 @@
   {/if}
 
   {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
-    <Portal>
+    <Portal to="body">
       <div
         class={[
           'chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300',
@@ -1170,7 +1170,7 @@
     </div>
 
     {#if DBState.db.fixedChatTextarea}
-      <Portal target={portalTarget ?? undefined}>
+      <Portal to={portalTarget ?? 'body'}>
         {@render composerCluster()}
       </Portal>
     {/if}
@@ -1178,7 +1178,7 @@
 </div>
 
 {#if additionalFloatingActionButtons.length > 0 || activeOnboarding?.floatingButton}
-  <Portal target={portalTarget ?? undefined}>
+  <Portal to={portalTarget ?? 'body'}>
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
       {#if activeOnboarding?.floatingButton}
         <button

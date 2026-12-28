@@ -27,7 +27,7 @@
   import AdvancedSettings from './Pages/AdvancedSettings.svelte'
   import StorageManagementSettings from './Pages/StorageManagementSettings.svelte'
   import AdminStatsSettings from './Pages/AdminStatsSettings.svelte'
-  import { additionalSettingsMenu, overlayState, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
+  import { additionalSettingsMenu, openCommandPalette, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
   import LanguageSettings from './Pages/LanguageSettings.svelte'
   import AccessibilitySettings from './Pages/AccessibilitySettings.svelte'
   import HotkeySettings from './Pages/HotkeySettings.svelte'
@@ -131,7 +131,7 @@
                 ]}
                 onclick={() => {
                   if (suppressMenuClick) return
-                  if (item.index === null) overlayState.commandPalette = 'settings'
+                  if (item.index === null) openCommandPalette({ scope: 'settings' })
                   else selectMenu(item.index)
                 }}
               >

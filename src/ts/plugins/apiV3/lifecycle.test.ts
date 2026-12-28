@@ -72,6 +72,7 @@ import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../stora
 import { alertConfirm } from 'src/ts/alert.svelte'
 import { globalFetch } from 'src/ts/network/globalFetch'
 import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
+import { dismissPluginOverlay } from './dismiss'
 
 beforeEach(() => {
   bridge.apis.length = 0
@@ -549,6 +550,33 @@ describe('partial database access', () => {
     expect(await api.patchDatabase([write])).toBe(true)
     expect(DBState.db.temperature).toBe(1)
   })
+})
+
+it('collapses only visible plugin widgets, starting with the highest layer', async () => {
+  await loadPlugins()
+  const root = await bridge.apis[0].getRootDocument()
+  const body = root.querySelector('body')
+  const widget = async (layer: number, label: string) => {
+    const panel = root.createElement('section')
+    panel.setStyleAttribute(`position:fixed;z-index:${layer}`)
+    const button = root.createElement('button')
+    button.setTextContent(label)
+    const close = vi.fn(() => panel.setStyle('display', 'none'))
+    await button.addEventListener('click', close)
+    panel.appendChild(button)
+    body.appendChild(panel)
+    return close
+  }
+  const top = await widget(3, '×')
+  const bottom = await widget(1, '접기')
+  const launcher = await widget(4, 'Open')
+  expect(dismissPluginOverlay()).toBe(true)
+  expect(top).toHaveBeenCalledOnce()
+  expect(bottom).not.toHaveBeenCalled()
+  expect(dismissPluginOverlay()).toBe(true)
+  expect(bottom).toHaveBeenCalledOnce()
+  expect(dismissPluginOverlay()).toBe(false)
+  expect(launcher).not.toHaveBeenCalled()
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {

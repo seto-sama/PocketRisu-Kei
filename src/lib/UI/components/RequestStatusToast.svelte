@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import { setOverlayLayer } from 'src/ts/gui/overlayStack'
+  import { setOverlayLayer, toastLayer } from 'src/ts/gui/overlayStack'
   import * as ContextMenu from './context-menu'
   import { language } from 'src/lang'
   import { RotateCwIcon } from '@lucide/svelte'
@@ -81,12 +81,7 @@
   })
   const spinning = $derived(entry ? !isTerminalPhase(entry.phase) && entry.phase !== 'stalled' : false)
   const actionable = $derived(hasRequestStatusAction(id) || !!entry?.chatId)
-  let card = $state<HTMLButtonElement>()
-  setOverlayLayer(() => {
-    const toaster = card?.closest('[data-sonner-toaster]')
-    const layer = toaster && Number(getComputedStyle(toaster).zIndex)
-    return layer ? layer + 1 : undefined
-  })
+  setOverlayLayer(() => toastLayer)
   let cancelling = $state(false)
   const cancel = $derived(entry && !isTerminalPhase(entry.phase) ? getRequestCancellation(id) : undefined)
 
@@ -118,7 +113,6 @@
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       <button
-        bind:this={card}
         type="button"
         class={['rs-card', accentClass(entry.phase), { 'rs-actionable': actionable }]}
         aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}

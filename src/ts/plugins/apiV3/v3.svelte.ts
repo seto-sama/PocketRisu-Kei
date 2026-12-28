@@ -9,7 +9,13 @@ import {
   type PluginProviderRequestContext,
   type PluginProviderFunction,
 } from '../pluginRuntime'
-import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from './factory'
+import {
+  getRpcAbortSignalMetadata,
+  SandboxHost,
+  setRpcAbortSignalMetadata,
+  type PluginBindings,
+  type PluginInput,
+} from './factory'
 import { getCurrentCharacter, getDatabase, type character } from 'src/ts/storage/database.svelte'
 import { migrateDatabaseTriggers } from 'src/ts/process/triggerDeprecatedV2Migration'
 import { logRemovedTriggerCode } from 'src/ts/triggerCodeLog'
@@ -29,16 +35,19 @@ import {
   chatPanelStore,
   DBState,
   type MenuDef,
+  overlayState,
+  openCommandPalette,
   selIdState,
 } from 'src/ts/stores.svelte'
 import {
+  addKeiClipboardText,
   keiClipboard,
   keiClipboardEnabled,
-  openKeiClipboardPickerFor,
   resolveKeiClipboardPaste,
 } from 'src/ts/clipboard/keiClipboard.svelte'
-import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes'
-import { defaultHotkeys } from 'src/ts/defaulthotkeys'
+import { fingerTapActions, hotkeyMatches } from 'src/ts/defaulthotkeys'
+import { paletteScope } from 'src/ts/hotkey'
+import { pluginElements, pluginFrames } from './dismiss'
 import {
   automaticPluginSidebarMenuKey,
   pluginSidebarMenuKey,
@@ -47,7 +56,7 @@ import {
 } from 'src/ts/sidebarMenuOrder'
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id'
 import { sleep } from 'src/ts/util'
-import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from 'src/ts/alert.svelte'
+import { alertConfirm, alertError, alertNormal, alertNormalWait, doingAlert, notifyInfo } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
 import { checkCharOrder } from 'src/ts/globalApi.svelte'
 import { getFetchLogs } from 'src/ts/requestLogStore'
@@ -61,7 +70,8 @@ import {
   type LegacyColorScheme,
 } from 'src/ts/gui/colorscheme'
 import { normalizeTextTheme, type TextThemeColors } from 'src/ts/gui/textTheme'
-import { layerZIndexes } from 'src/ts/gui/layers'
+import { overlayLayerMinimum } from 'src/ts/gui/overlayStack'
+import { suspendPopovers } from 'src/ts/gui/nativePopovers'
 import { registerMCPModule, unregisterMCPModule } from 'src/ts/process/mcp/pluginmcp'
 import { getLLMCache, searchLLMCache } from 'src/ts/translator/translationCache'
 import { risuChatParser } from 'src/ts/parser/cbsParser'
@@ -387,7 +397,9 @@ class SafeDocument extends SafeElement {
           ' Use .createAnchorElement(href: string) to create safe anchor elements.',
       )
     }
-    return new SafeElement(document.createElement(tagName), this.pluginName)
+    const element = document.createElement(tagName)
+    pluginElements.add(element)
+    return new SafeElement(element, this.pluginName)
   }
   createAnchorElement(href: string): SafeElement {
     const anchor = document.createElement('a')
@@ -744,11 +756,56 @@ function storageAliases(name: 'PluginStorage' | 'SafeLocalStorage') {
   }
 }
 
+function connectPluginInput(iframe: HTMLIFrameElement, port: MessagePort) {
+  pluginFrames.set(iframe, port)
+  const hotkeys = () => DBState.db.hotkeys.filter(key => paletteScope(key.action))
+  const taps = () => fingerTapActions(DBState.db.mobileGestures)
+  const dispose = $effect.root(() => {
+    $effect(() => {
+      port.postMessage({
+        enabled: keiClipboardEnabled(),
+        hasText: keiClipboard.entries.length > 0,
+        hotkeys: $state.snapshot(hotkeys()),
+        taps: Object.fromEntries(Object.entries(taps()).filter(([, action]) => paletteScope(action))),
+      } satisfies PluginBindings)
+    })
+  })
+  port.onmessage = async ({ data, ports: [reply] }: MessageEvent<PluginInput>) => {
+    const respond = (text: string | null) => {
+      reply?.postMessage(text)
+      reply?.close()
+    }
+    if (document.activeElement !== iframe) return respond(null)
+    if ('copy' in data) {
+      if (keiClipboardEnabled()) addKeiClipboardText(data.copy)
+      return
+    }
+    if ('paste' in data) return respond(await resolveKeiClipboardPaste(data.paste))
+    const { input } = data
+    const action = typeof input === 'number' ? taps()[input] : hotkeys().find(key => hotkeyMatches(key, input))?.action
+    const scope = paletteScope(action)
+    if (!scope || doingAlert() || overlayState.commandPalette) return respond(null)
+    openCommandPalette({ scope }, reply ? respond : null)
+  }
+  return () => {
+    pluginFrames.delete(iframe)
+    dispose()
+    port.close()
+  }
+}
+
 export type PluginHostApi = ReturnType<typeof makeRisuaiAPIV3>
 
 function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload: (callback: UnloadCallback) => void) {
   const { name: pluginName, script: pluginScript } = plugin
   const apis = createPluginApis(pluginName)
+  let restorePopovers: (() => void) | undefined
+  const hideContainer = () => {
+    iframe.style.display = 'none'
+    restorePopovers?.()
+    restorePopovers = undefined
+  }
+  onUnload(hideContainer)
   let hasPanelCleanup = false
   let scriptHash: Promise<string> | undefined
   const getPermissionDecision = async (permission: PluginPermissionDesc) => {
@@ -1046,6 +1103,7 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     showContainer: (type: 'fullscreen' = 'fullscreen') => {
       iframe.style.display = 'block'
       if (type !== 'fullscreen') return
+      restorePopovers ??= suspendPopovers()
       if (iframe.parentElement !== document.body) document.body.appendChild(iframe)
       Object.assign(iframe.style, {
         position: 'fixed',
@@ -1054,12 +1112,10 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
         width: '100%',
         height: '100%',
         border: 'none',
-        zIndex: layerZIndexes.overlay,
+        zIndex: overlayLayerMinimum - 1,
       })
     },
-    hideContainer: () => {
-      iframe.style.display = 'none'
-    },
+    hideContainer,
     getRootDocument: async () => ((await getPermission('mainDom')) ? new SafeDocument(document, plugin.name) : null),
     registerSetting: (
       name: string,
@@ -1163,26 +1219,8 @@ function makeRisuaiAPIV3(iframe: HTMLIFrameElement, plugin: RisuPlugin, onUnload
     getLocalPluginStorage: () => new SafeLocalPluginStorage(plugin.name),
     checkCharOrder,
     requestPluginPermission: getPermission,
-    _subscribeKeiClipboard: (callback: (state: PluginClipboardState) => Promise<unknown>) => {
-      const dispose = $effect.root(() => {
-        $effect(() => {
-          void callback({
-            enabled: keiClipboardEnabled(),
-            hasText: keiClipboard.entries.length > 0,
-            hotkey: $state.snapshot((DBState.db.hotkeys ?? defaultHotkeys).find(key => key.action === 'keiClipboard')),
-          }).catch(() => {})
-        })
-      })
-      onUnload(dispose)
-    },
-    _resolveKeiClipboardPaste: (osText: string) =>
-      document.activeElement === iframe ? resolveKeiClipboardPaste(osText) : null,
-    _openKeiClipboardPicker: () =>
-      new Promise<string | null>(resolve => {
-        if (document.activeElement !== iframe || !openKeiClipboardPickerFor(resolve)) resolve(null)
-      }),
     _getPropertiesForInitialization: () => {
-      const props = { apiVersion: '3.0', apiVersionCompatibleWith: ['3.0'], _supportsKeiClipboard: true }
+      const props = { apiVersion: '3.0', apiVersionCompatibleWith: ['3.0'] }
       return { ...props, list: Object.keys(props) }
     },
     _getPluginStorage: apis.pluginStorage.getItem,
@@ -1341,7 +1379,7 @@ async function executePluginV3(plugin: RisuPlugin) {
   }
   const host = new SandboxHost(makeRisuaiAPIV3(iframe, plugin, onUnload))
   v3PluginInstances.set(plugin.name, { host, callbacks })
-  host.run(iframe, plugin.script)
+  host.run(iframe, plugin.script, port => onUnload(connectPluginInput(iframe, port)))
   debugPlugin(plugin.name, 'Loaded API V3 plugin.')
 }
 

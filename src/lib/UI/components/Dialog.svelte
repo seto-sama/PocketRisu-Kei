@@ -170,12 +170,7 @@
       return
     }
     const target = event.target
-    if (target instanceof Element && target.closest('[data-sonner-toaster]')) {
-      // Keep portaled toasts interactive while the dialog is open.
-      event.preventDefault()
-      return
-    }
-    if (target instanceof Element && target.closest('[data-risu-dialog-interactive]')) {
+    if (target instanceof Element && target.closest('[data-sonner-toaster], [data-risu-dialog-interactive]')) {
       event.preventDefault()
       return
     }

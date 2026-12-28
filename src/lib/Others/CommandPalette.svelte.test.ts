@@ -1,34 +1,40 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { tick } from 'svelte'
+import { cleanupMounted, mountTest } from 'src/lib/__testMount'
+import type { ClipboardTarget } from 'src/ts/gui/inputHandlers'
+import { keiClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
 import { runHotkeyAction } from 'src/ts/hotkey'
 import { forageStorage } from 'src/ts/storage/client'
 import { applyDatabaseDefaults } from 'src/ts/storage/databaseDefaults'
 import type { Database, Message } from 'src/ts/storage/database.svelte'
-import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
+import { DBState, openCommandPalette, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import CommandPalette from './CommandPalette.svelte'
 
 const shell = { chatCovered: false, openGrid: vi.fn(), openDrive: vi.fn(), onNavigate: vi.fn() }
-let component: ReturnType<typeof mount>
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.restoreAllMocks()
+  vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: clips })
   vi.spyOn(forageStorage, 'searchMessages').mockResolvedValue({ hits: [], more: false })
   const chats = [{ id: 'room', name: 'Room', message: [], note: '', localLore: [] }]
   const db = { characters: [{ chaId: 'hero', name: 'Hero', chats }] } as unknown as Database
   applyDatabaseDefaults(db)
   DBState.db = db
   selectCharacter(-1)
-  component = mount(CommandPalette, { target: document.body, props: shell })
-  overlayState.commandPalette = 'all'
-  await tick()
+  mountTest(CommandPalette, { target: document.body, props: shell })
 })
 
 afterEach(async () => {
   overlayState.commandPalette = null
-  await unmount(component)
-  document.body.replaceChildren()
+  keiClipboard.entries = []
+  await cleanupMounted()
 })
+
+function open(scope: 'all' | 'clipboard' = 'all', target?: ClipboardTarget) {
+  openCommandPalette({ scope }, target)
+  return tick()
+}
 
 const input = () => document.querySelector<HTMLInputElement>('input')!
 const highlighted = () => document.querySelector('[role="option"][data-selected]')?.textContent
@@ -41,14 +47,16 @@ async function fill(field: HTMLInputElement, text: string) {
 const type = (text: string) => fill(input(), text)
 
 it('runs the best match on Enter after closing', async () => {
+  await open()
   await type('server dr')
-  await vi.waitFor(() => expect(highlighted()).toContain('Server Drive'))
-  input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await expect.poll(highlighted).toContain('Server Drive')
+  await press('Enter')
   await vi.waitFor(() => expect(shell.openDrive).toHaveBeenCalledOnce())
   expect(overlayState.commandPalette).toBeNull()
 })
 
 it('customizes its background without leaving the palette', async () => {
+  await open()
   const button = [...document.querySelectorAll('button')].find(item => item.textContent?.includes('Customize'))!
   button.click()
   await tick()
@@ -68,65 +76,102 @@ const hit = (index: number) => ({
   match: 'lantern',
   after: ` number ${index}`,
 })
-const options = () => [...document.querySelectorAll('[role="option"]')].map(option => option.textContent ?? '')
+const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+const option = (label: string) => options().find(item => item.textContent?.includes(label))
 
 const clips = ['Amber', 'Silver'].map((text, i) => ({ id: String(i), text, createdAt: Date.now(), pinned: false }))
 
-async function openHistory() {
-  vi.spyOn(forageStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: clips })
-  const command = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item =>
-    item.textContent?.includes('Keiboard'),
-  )!
-  command.click()
-  await vi.waitFor(() => expect(options()[0]).toContain('Amber'))
+async function press(key: string, init: KeyboardEventInit = {}) {
+  input().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
+  await tick()
 }
 
-it('searches clipboard history in place and pastes into the original selection', async () => {
-  overlayState.commandPalette = null
+it('keeps the opening target through settings search and back to the palette', async () => {
+  const paste = vi.fn()
+  await open('all', paste)
+  const dialog = document.querySelector('[role="dialog"]')
+  option('Search settings')!.click()
   await tick()
-  const field = document.createElement('textarea')
-  document.body.appendChild(field)
+  expect(input().placeholder).toBe('Search settings...')
+  await type('regenerate')
+  expect(options().length).toBeGreaterThan(0)
+  await type('')
+  await press('Backspace')
+  expect(document.querySelector('[role="dialog"]')).toBe(dialog)
+  option('Keiboard')!.click()
+  await waitForHistory()
+  options()[1].dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  await press('Enter')
+  await vi.waitFor(() => expect(paste).toHaveBeenCalledExactlyOnceWith('Amber'))
+})
+
+const waitForHistory = () => expect.poll(() => option('Amber')).toBeDefined()
+
+async function openHistoryDirectly() {
+  const paste = vi.fn()
+  await open('clipboard', paste)
+  await waitForHistory()
+  return paste
+}
+
+it('removes the highlighted entry with Shift+Delete and keeps a pasteable highlight', async () => {
+  vi.spyOn(forageStorage, 'deleteKeiClipboardEntry').mockResolvedValue({ entries: clips.slice(1) })
+  const paste = await openHistoryDirectly()
+  await press('ArrowDown')
+  await press('Delete', { shiftKey: true })
+  expect(options()).toHaveLength(1)
+  await press('Enter')
+  await vi.waitFor(() => expect(paste).toHaveBeenCalledWith('Silver'))
+})
+
+it('resolves a direct paste request on cancellation after returning to commands', async () => {
+  const paste = await openHistoryDirectly()
+  await press('Backspace')
+  expect(option('Keiboard')).toBeDefined()
+  runHotkeyAction('quickMenu', input())
+  await vi.waitFor(() => expect(paste).toHaveBeenCalledExactlyOnceWith(null))
+})
+
+it('searches clipboard history in place and pastes into the original selection', async () => {
+  const field = document.body.appendChild(document.createElement('textarea'))
   field.value = 'one two three'
   field.focus()
   field.setSelectionRange(4, 7)
   document.execCommand = vi.fn(() => false)
-  overlayState.commandPalette = 'all'
-  await tick()
-  await openHistory()
+  await open()
+  expect(runHotkeyAction('keiClipboard', input())).toBe(true)
+  await waitForHistory()
   expect(document.activeElement).toBe(input())
   expect(runHotkeyAction('keiClipboard', input())).toBe(true)
   await tick()
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
   await type('silv')
   expect(options()).toHaveLength(1)
-  input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-  await vi.waitFor(() => expect(field.value).toBe('one Silver three'))
+  await press('Enter')
+  await expect.poll(() => field.value).toBe('one Silver three')
   expect(document.activeElement).toBe(field)
 })
 
-it('returns from history with Backspace and copies a choice to Keiboard without a paste target', async () => {
+it('copies a choice to Keiboard without a paste target', async () => {
+  await open()
   const copy = vi.spyOn(forageStorage, 'addKeiClipboardEntry').mockResolvedValue({ entries: [...clips].reverse() })
-  await openHistory()
-  input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }))
-  await tick()
-  expect(document.activeElement).toBe(input())
-  expect(copy).not.toHaveBeenCalled()
-  await openHistory()
-  document.querySelectorAll<HTMLElement>('[role="option"]')[1].click()
+  option('Keiboard')!.click()
+  await waitForHistory()
+  options()[1].click()
   await vi.waitFor(() => expect(copy).toHaveBeenCalledWith('Silver', expect.any(Boolean)))
   expect(overlayState.commandPalette).toBeNull()
 })
 
 it('previews matching messages and opens the full list on request', async () => {
+  await open()
   const search = vi
     .spyOn(forageStorage, 'searchMessages')
     .mockResolvedValue({ hits: Array.from({ length: 8 }, (_, index) => hit(index)), more: true })
   await type('lantern')
-  await vi.waitFor(() => expect(options()).toHaveLength(6))
+  await expect.poll(options).toHaveLength(6)
   expect(highlighted()).toContain('number 0')
-  const all = [...document.querySelectorAll<HTMLElement>('[role="option"]')].at(-1)!
-  all.click()
-  await vi.waitFor(() => expect(options()).toHaveLength(8))
+  options().at(-1)!.click()
+  await expect.poll(options).toHaveLength(8)
   expect(input().value).toBe('lantern')
   expect(document.body.textContent).toContain('Some matches are not shown')
   expect(search).toHaveBeenCalledOnce()
@@ -135,6 +180,7 @@ it('previews matching messages and opens the full list on request', async () => 
 })
 
 it('cancels a search the user has typed past and reports a failed one', async () => {
+  await open()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const search = vi
     .mocked(forageStorage.searchMessages)
@@ -148,6 +194,7 @@ it('cancels a search the user has typed past and reports a failed one', async ()
 })
 
 it('previews replacements in the open chat and applies only the checked messages', async () => {
+  await open()
   const message = ['Rose waves. Rose, Rose, Rose!', 'Rose waits.'].map((data, index) => ({
     chatId: `m${index}`,
     role: 'char',
@@ -156,7 +203,7 @@ it('previews replacements in the open chat and applies only the checked messages
   DBState.db.characters[0].chats[0].message = message as Message[]
   selectCharacter(0)
   await type('find and replace')
-  document.querySelector<HTMLElement>('[role="option"]')!.click()
+  options()[0].click()
   await vi.waitFor(() => expect(document.querySelectorAll('input')).toHaveLength(2))
   const [find, replacement] = document.querySelectorAll('input')
   expect(document.activeElement).toBe(find)

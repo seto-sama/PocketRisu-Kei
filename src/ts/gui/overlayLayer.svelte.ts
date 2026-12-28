@@ -6,13 +6,13 @@ import {
   setOverlayLayer,
 } from './overlayStack'
 
-export function provideOverlayLayer(isActive: () => boolean = () => true) {
+export function provideOverlayLayer(isActive = () => true) {
   const parentLayer = hasOverlayLayer() ? getOverlayLayer() : undefined
   let allocatedZIndex = $state<number>()
   setOverlayLayer(() => allocatedZIndex ?? parentLayer?.())
   $effect(() => {
     if (!isActive()) return
-    const lease = acquireOverlayLayer({ parent: parentLayer?.() })
+    const lease = acquireOverlayLayer(parentLayer?.())
     allocatedZIndex = lease.zIndex
     return () => {
       allocatedZIndex = undefined

@@ -30,6 +30,7 @@ import {
   RefreshCwIcon,
   ReplaceIcon,
   ScrollTextIcon,
+  SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -53,7 +54,7 @@ import { navigateToChatMessage, navigateToStoredMessage } from './chatMessageNav
 import { keiClipboardEnabled } from './clipboard/keiClipboard.svelte'
 import type { Hotkey } from './defaulthotkeys'
 import { createNewChat } from './globalApi.svelte'
-import { runHotkeyAction } from './hotkey'
+import { paletteScope, runHotkeyAction } from './hotkey'
 import type { ModelSlot } from './preset/types'
 import { openSetting, searchSettings } from './setting/searchIndex'
 import { getChatPage } from './storage/chatSelection.svelte'
@@ -76,6 +77,10 @@ import {
 import { canUndo } from './undo'
 
 export type PaletteScope = 'all' | 'settings' | 'messages' | 'replace' | 'clipboard'
+export interface PalettePage {
+  scope: PaletteScope
+  query?: string
+}
 
 interface PaletteEntryBase {
   id: string
@@ -90,7 +95,7 @@ interface PaletteEntryBase {
   excerpt?: MessageExcerpt
 }
 export type PaletteEntry = PaletteEntryBase &
-  ({ run: () => unknown; page?: undefined } | { page: { scope: PaletteScope; query?: string }; run?: undefined })
+  ({ run: () => unknown; page?: undefined } | { page: PalettePage; run?: undefined })
 interface PaletteGroup {
   id: string
   title: string
@@ -143,24 +148,25 @@ function commandEntries(
   card: character | undefined,
   searching: boolean,
 ): PaletteEntry[] {
-  const shortcut = (action: keyof typeof language.hotkeyDesc, icon: Component): PaletteEntry => {
-    const entry = {
-      id: `hotkey:${action}`,
-      label: language.hotkeyDesc[action],
-      alias: languageEnglish.hotkeyDesc[action],
-      icon,
-      hotkey: db.hotkeys.find(key => key.action === action && !key.disabled),
-    }
-    if (action === 'keiClipboard') return { ...entry, page: { scope: 'clipboard' } }
-    return {
-      ...entry,
-      run: () => {
-        if (action === 'popupEditor') field.focus()
-        if (action === 'home') leaveScreens(shell)
-        runHotkeyAction(action, field)
-      },
-    }
-  }
+  const pageCommand = (scope: PaletteScope, icon: Component, label: (t: typeof language) => string): PaletteEntry => ({
+    id: `open:${scope}`,
+    label: label(language),
+    alias: label(languageEnglish),
+    icon,
+    page: { scope },
+    hotkey: db.hotkeys.find(key => !key.disabled && paletteScope(key.action) === scope),
+  })
+  const shortcut = (action: keyof typeof language.hotkeyDesc, icon: Component): PaletteEntry => ({
+    id: `hotkey:${action}`,
+    label: language.hotkeyDesc[action],
+    alias: languageEnglish.hotkeyDesc[action],
+    icon,
+    hotkey: db.hotkeys.find(key => key.action === action && !key.disabled),
+    run: () => {
+      if (action === 'home') leaveScreens(shell)
+      runHotkeyAction(action, field)
+    },
+  })
 
   const bindsModel = card && db.showModelInSidebar !== false
   const openModelList = (slot: ModelSlot) => {
@@ -200,21 +206,16 @@ function commandEntries(
     if (db.hypaV3) {
       entries.push(menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)))
     }
-    entries.push({
-      id: 'open:replace',
-      label: language.commandPalette.replaceInChat,
-      alias: languageEnglish.commandPalette.replaceInChat,
-      icon: ReplaceIcon,
-      page: { scope: 'replace' },
-    })
+    entries.push(pageCommand('replace', ReplaceIcon, t => t.commandPalette.replaceInChat))
   }
-  if (keiClipboardEnabled()) entries.push(shortcut('keiClipboard', ClipboardIcon))
+  if (keiClipboardEnabled()) entries.push(pageCommand('clipboard', ClipboardIcon, t => t.hotkeyDesc.keiClipboard))
   entries.push(
     menuCommand('characters', LayoutGridIcon, () => {
       leaveScreens(shell)
       shell.openGrid()
     }),
     shortcut('settings', SettingsIcon),
+    pageCommand('settings', SearchIcon, t => t.searchSettingsButton),
   )
   if (!searching) return entries
 
@@ -265,13 +266,7 @@ function commandEntries(
   entries.push(
     shortcut('home', HomeIcon),
     shortcut('toggleCSS', PaintbrushIcon),
-    {
-      id: 'open:messages',
-      label: language.commandPalette.searchMessages,
-      alias: languageEnglish.commandPalette.searchMessages,
-      icon: TextSearchIcon,
-      page: { scope: 'messages' },
-    },
+    pageCommand('messages', TextSearchIcon, t => t.commandPalette.searchMessages),
     menuCommand('addCharacter', UserPlusIcon, () => {
       leaveScreens(shell)
       return addCharacter()

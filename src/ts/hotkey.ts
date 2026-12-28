@@ -1,96 +1,86 @@
 import { alertConfirm, alertRequestData, doingAlert, requestDiagnosticsTabs } from './alert.svelte'
 import { getCurrentChat, getDatabase } from './storage/database.svelte'
 import { changeChar } from './characters'
-import { QuickSettings, uiState, overlayState, selectCharacter, selIdState } from './stores.svelte'
+import { QuickSettings, uiState, overlayState, openCommandPalette, selectCharacter, selIdState } from './stores.svelte'
 import { language } from 'src/lang'
 import { updateTextThemeAndCSS } from './gui/colorscheme'
-import { defaultHotkeys, defaultMobileGestures, hotkeyMatches, isSupportedHotkey } from './defaulthotkeys'
+import { fingerTapActions, hotkeyMatches } from './defaulthotkeys'
 import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
 import { resolveRequestDiagnosticContext } from './requestDiagnostics'
-import { copySelectionToSystemClipboard, openKeiClipboardPicker } from './clipboard/keiClipboard.svelte'
-import { editableFieldFor, requestPopupEditor } from './gui/editableField'
-import { installMultiFingerTap } from './gui/multiFingerTap'
+import {
+  copySelectionToSystemClipboard,
+  keiClipboardActions,
+  keiClipboardEnabled,
+} from './clipboard/keiClipboard.svelte'
+import { requestPopupEditor } from './gui/editableField'
+import { editableFieldFor, installInputHandlers } from './gui/inputHandlers'
 import { installShakeGesture } from './gui/shakeGesture'
 import { handleTextEntryEscape, isTextEntryElement, requestDialogCloseAction } from './gui/escapeKey'
+import { dismissPopover } from './gui/nativePopovers'
+import { isTopOverlayLayer } from './gui/overlayStack'
+import { dismissPluginOverlay } from './plugins/apiV3/dismiss'
 import { canUndo, undoLastAction } from './undo'
+import type { PaletteScope } from './commandPalette'
 
-let hotkeyInitialized = false
+export function installAppInput() {
+  const controller = new AbortController()
+  const { signal } = controller
+  const hotkeys = () => getDatabase().hotkeys
 
-export function initHotkey() {
-  if (hotkeyInitialized) return
-  hotkeyInitialized = true
-
-  // Capture app Undo even when a toolbar stops bubbling; text fields retain native Undo.
+  // Toolbars can stop bubbling. Editors keep native Undo.
   window.addEventListener(
     'keydown',
     event => {
-      const hotkeys = getDatabase()?.hotkeys ?? defaultHotkeys
-      const undoHotkey = hotkeys.find(hotkey => hotkey.action === 'undo')
-      if (hotkeyMatches(undoHotkey, event)) {
-        if (
-          !event.defaultPrevented &&
-          !isTextEntryElement(document.activeElement) &&
-          !event.isComposing &&
-          !event.repeat &&
-          runHotkeyAction('undo', event.target)
-        ) {
+      if (event.defaultPrevented || event.isComposing) return
+      const field = isTextEntryElement(document.activeElement) ? document.activeElement : null
+      const undo = hotkeys().find(key => key.action === 'undo')
+      if (hotkeyMatches(undo, event)) {
+        if (!event.repeat && !field && runHotkeyAction('undo', event.target)) {
           event.preventDefault()
           event.stopPropagation()
         }
         return
       }
-      if (event.key !== 'Escape' || event.isComposing) return
-      const activeElement = document.activeElement as HTMLElement | null
-      if (!isTextEntryElement(activeElement)) return
-      const focusReturnTarget = activeElement.closest<HTMLElement>('[role="dialog"][tabindex]')
+      if (event.key !== 'Escape') return
+      const consumed =
+        event.repeat || (isTopOverlayLayer(0) && !doingAlert() && (dismissPopover() || dismissPluginOverlay()))
+      if (!consumed && !field) return
       event.preventDefault()
       event.stopImmediatePropagation()
-      if (handleTextEntryEscape(activeElement)) return
-      activeElement.blur()
+      if (consumed || handleTextEntryEscape(field)) return
+      const focusReturnTarget = field.closest<HTMLElement>('[role="dialog"][tabindex]')
+      field.blur()
       focusReturnTarget?.focus({ preventScroll: true })
     },
-    true,
+    { capture: true, signal },
   )
-  document.addEventListener('keydown', async event => {
-    const activeElement = document.activeElement as HTMLElement | null
-    const focusedTextEntry = isTextEntryElement(activeElement)
-    if (event.defaultPrevented) return
-    // Shift alone only types capitals, so it never turns text entry into a hotkey.
-    if (!event.ctrlKey && !event.altKey && !event.metaKey && focusedTextEntry) return
-    const database = getDatabase()
-    const hotkeys = database?.hotkeys ?? defaultHotkeys
-    let handled = false
-    for (const hotkey of hotkeys) {
-      if (!isSupportedHotkey(hotkey) || hotkey.action === 'undo') continue
-      if (!hotkeyMatches(hotkey, event)) continue
-      handled = runHotkeyAction(hotkey.action, event.target)
-      if (handled) break
-    }
-    if (handled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    if (event.key === 'Escape') {
-      if (doingAlert() || document.querySelector('[aria-modal="true"][data-state="open"]')) {
+  installInputHandlers({
+    signal,
+    ...keiClipboardActions(signal),
+    hotkeys,
+    tap: fingers => fingerTapActions(getDatabase().mobileGestures)[fingers],
+    run: runHotkeyAction,
+  })
+  document.addEventListener(
+    'keydown',
+    event => {
+      if (event.defaultPrevented || event.key !== 'Escape') return
+      if (
+        doingAlert() ||
+        document.querySelector('[aria-modal="true"][data-state="open"]') ||
+        requestDialogCloseAction()
+      ) {
         event.preventDefault()
-        return
       }
-      if (requestDialogCloseAction()) event.preventDefault()
-    }
-  })
-
-  // Touch gestures stay available even when the matching keyboard hotkey is disabled.
-  installMultiFingerTap((fingers, target) => {
-    const gestures = getDatabase()?.mobileGestures ?? defaultMobileGestures
-    const action = { 2: gestures.twoFingerTap, 3: gestures.threeFingerTap, 4: gestures.fourFingerTap }[fingers]
-    return !!action && runHotkeyAction(action, target)
-  })
-  installShakeGesture(() => void runShakeGesture())
+    },
+    { signal },
+  )
+  installShakeGesture(() => void runShakeGesture(), signal)
+  return () => controller.abort()
 }
 
 async function runShakeGesture() {
-  const { shake, shakeConfirm } = getDatabase()?.mobileGestures ?? defaultMobileGestures
+  const { shake, shakeConfirm } = getDatabase().mobileGestures
   if (!shake || doingAlert() || (shake === 'undo' && !canUndo())) return
   // The confirmation steals focus, so resolve the field the action targets first.
   const target = document.activeElement
@@ -98,7 +88,19 @@ async function runShakeGesture() {
   runHotkeyAction(shake, target)
 }
 
+export function paletteScope(action: string): PaletteScope | undefined {
+  if (action === 'quickMenu') return 'all'
+  if (action === 'keiClipboard' && keiClipboardEnabled()) return 'clipboard'
+}
+
 export function runHotkeyAction(action: string, target: EventTarget | null): boolean {
+  const scope = paletteScope(action)
+  if (scope) {
+    if (doingAlert()) return true
+    if (scope === 'all' && overlayState.commandPalette) overlayState.commandPalette = null
+    else openCommandPalette({ scope }, editableFieldFor(target))
+    return true
+  }
   switch (action) {
     case 'reroll':
     case 'unreroll':
@@ -142,9 +144,6 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
       return selectAdjacentCharacter(-1)
     case 'nextChar':
       return selectAdjacentCharacter(1)
-    case 'quickMenu':
-      if (!doingAlert()) overlayState.commandPalette = overlayState.commandPalette ? null : 'all'
-      return true
     case 'previewRequest':
       overlayState.requestPreviewOpen = true
       return true
@@ -175,8 +174,6 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
     case 'scrollToActiveChar':
       window.dispatchEvent(new CustomEvent('scrollToActiveCharacter'))
       return true
-    case 'keiClipboard':
-      return openKeiClipboardPicker(editableFieldFor(target))
     case 'systemCopy':
       return copySelectionToSystemClipboard()
     case 'popupEditor':

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forageStorage } from '../storage/client'
+import { installAppInput } from '../hotkey'
 import { DBState } from '../stores.svelte'
 import * as service from './keiClipboard.svelte'
 import type { KeiClipboardCatalog } from './keiClipboardTypes'
@@ -29,7 +30,7 @@ beforeEach(() => {
   localStorage.clear()
   document.execCommand = vi.fn(() => false)
   vi.useFakeTimers({ toFake: ['Date'], now: 1_000 })
-  uninstall = service.installKeiClipboard()
+  uninstall = installAppInput()
 })
 
 afterEach(() => {
@@ -46,7 +47,7 @@ describe('Kei clipboard', () => {
     const reload = async () => {
       uninstall()
       vi.advanceTimersByTime(1000)
-      uninstall = service.installKeiClipboard()
+      uninstall = installAppInput()
       await service.refreshKeiClipboard()
     }
     await reload()
@@ -67,11 +68,14 @@ describe('Kei clipboard', () => {
     first.focus()
     expect(first.dispatchEvent(trustedPaste('system'))).toBe(false)
     await Promise.resolve()
+    second.value = 'a b c'
     second.focus()
+    second.setSelectionRange(2, 3)
     expect(second.dispatchEvent(trustedPaste('system'))).toBe(false)
+    second.setSelectionRange(0, 1)
     pending.resolve({ entries })
     await refresh
-    await expect.poll(() => second.value).toBe(expected)
+    await expect.poll(() => second.value).toBe(`a ${expected} c`)
     expect(first.value).toBe('')
   })
 

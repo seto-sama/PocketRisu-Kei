@@ -7,7 +7,9 @@ import { tick } from 'svelte'
 import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import CBSCodeEditor from './CBSCodeEditor.svelte'
 import { createImageTagCompletionSource } from 'src/ts/imageGeneration/imageTags'
-import { installKeiClipboard, keiClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+import { defaultHotkeys } from 'src/ts/defaulthotkeys'
+import { installAppInput } from 'src/ts/hotkey'
+import { keiClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 
 beforeAll(() => {
@@ -66,9 +68,10 @@ describe('CBSCodeEditor', () => {
         }
       },
     )
+    DBState.db.hotkeys = defaultHotkeys
     DBState.db.keiClipboard = true
     keiClipboard.entries = [{ id: 'synthetic', text: 'Kei text', createdAt: 1, pinned: false }]
-    const uninstall = installKeiClipboard()
+    const uninstall = installAppInput()
     try {
       const { content, editor, onValueChange } = await render('before selected after')
       editor.dispatch({ selection: { anchor: 7, head: 15 } })

@@ -8,7 +8,7 @@
   import { language } from 'src/lang'
   import { iconButtonSizeValues } from '../UI/components/IconButton.svelte'
   import Tooltip from '../UI/components/Tooltip.svelte'
-  import Portal from '../UI/components/overlay/Portal.svelte'
+  import { Portal } from 'bits-ui'
   import Button from '../UI/components/Button.svelte'
   import Badge, { type BadgeVariant } from '../UI/components/Badge.svelte'
   import Dialog from '../UI/components/Dialog.svelte'
@@ -702,12 +702,12 @@
 {/snippet}
 
 {#if blockButtonWrapper}
-  <Portal target={blockButtonWrapper}>
+  <Portal to={blockButtonWrapper}>
     {@render editButtons(action => findAndProcessMatches(action, currentHoveredBlock))}
   </Portal>
 {/if}
 {#if dragButtonWrapper}
-  <Portal target={dragButtonWrapper}>
+  <Portal to={dragButtonWrapper}>
     {@render editButtons(action => findAndProcessMatches(action, currentDragSelection ?? currentDragSelectedText))}
   </Portal>
 {/if}

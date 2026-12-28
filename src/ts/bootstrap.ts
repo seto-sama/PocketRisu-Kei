@@ -24,7 +24,6 @@ import { startObserveDom } from './observer.svelte'
 import { updateGuisize } from './gui/guisize'
 import { loadRapidCBS } from './parser/cbsParser'
 import { updateLorebooks } from './process/lorebookUpgrade'
-import { initHotkey } from './hotkey'
 import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
 import { moduleUpdate } from './process/modules'
 import { startModuleSync } from './process/moduleSync.svelte'
@@ -128,7 +127,6 @@ export async function loadData() {
       updateAnimationDurationMultiplier()
       updateErrorHandling()
       updateGuisize()
-      initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
       if (!db.useLegacyCBS) await loadRapidCBS()
       try {

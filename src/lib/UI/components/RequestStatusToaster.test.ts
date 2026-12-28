@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { toast } from 'svelte-sonner'
 import { language } from 'src/lang'
+import { toastLayer } from 'src/ts/gui/overlayStack'
 import {
   clearStatus,
   endStatus,
@@ -69,7 +70,11 @@ it('cancels the live request through its context menu without activating the toa
   await tick()
   const menuItem = (label: string) =>
     [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes(label))
-  menuItem(language.requestStatus.cancelRequest)!.click()
+  const cancel = menuItem(language.requestStatus.cancelRequest)!
+  expect(Number(cancel.closest<HTMLElement>('[data-risu-overlay-layer]')!.dataset.risuOverlayLayer)).toBeGreaterThan(
+    toastLayer,
+  )
+  cancel.click()
   await tick()
   expect(onCancel).toHaveBeenCalledOnce()
   expect(onActivate).not.toHaveBeenCalled()

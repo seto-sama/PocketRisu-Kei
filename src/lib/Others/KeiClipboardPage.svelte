@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import PaletteSearch from './PaletteSearch.svelte'
   import { formatRelative } from 'src/ts/util/dateTime'
-  import { ClipboardCopyIcon, PinIcon, PinOffIcon, Trash2Icon, XIcon } from '@lucide/svelte'
+  import { ClipboardCopyIcon, PinIcon, PinOffIcon, Trash2Icon } from '@lucide/svelte'
   import { Command } from 'bits-ui'
   import { language } from 'src/lang'
   import {
@@ -24,7 +24,7 @@
 
   interface Props {
     canPaste: boolean
-    onBack?: () => void
+    onBack: () => void
     onChoose: (entry: KeiClipboardEntry | null) => void
   }
   let { canPaste, onBack, onChoose }: Props = $props()
@@ -72,7 +72,6 @@
 </script>
 
 <PaletteSearch
-  data-kei-clipboard-picker
   bind:highlightedId
   bind:query
   label={language.keiClipboardHistory}
@@ -81,11 +80,6 @@
   onClose={() => onChoose(null)}
   onkeydown={handleSearchKeydown}
 >
-  {#snippet actions()}
-    {#if !onBack}
-      <IconButton icon={XIcon} aria-label={language.close} data-risu-dialog-close onclick={() => onChoose(null)} />
-    {/if}
-  {/snippet}
   <Command.List
     class="min-h-0 flex-1 overflow-y-auto p-2"
     onpointermove={() => (keyboardNavigating = false)}
