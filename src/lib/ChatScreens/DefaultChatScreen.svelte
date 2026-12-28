@@ -783,12 +783,12 @@
     return attempt
   }
 
-  function moveSwipe(direction: -1 | 1, idx?: number) {
+  function selectSwipe(index: number, idx?: number) {
     const message = getSwipeTargetMsg(idx)
-    if (!message?.swipes?.length || message.swipeId === undefined) return
-    const count = message.swipes.length
-    message.swipeId = (message.swipeId + direction + count) % count
-    message.data = message.swipes[message.swipeId]
+    const data = message?.swipes?.[index]
+    if (data === undefined) return
+    message.swipeId = index
+    message.data = data
     invalidateSwipeMessage(message, idx)
   }
 
@@ -1077,15 +1077,8 @@
               disabled={currentChatSlot.firstMessageDisabled === true}
               largePortrait={currentCharacter.largePortrait}
               firstMessage={true}
-              onReroll={() => {
-                if (!currentChatReady) return
-                currentChatSlot.fmIndex =
-                  currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1 ? -1 : currentChatFmIndex + 1
-              }}
-              unReroll={() => {
-                if (!currentChatReady) return
-                currentChatSlot.fmIndex =
-                  currentChatFmIndex === -1 ? currentCharacter.alternateGreetings.length - 1 : currentChatFmIndex - 1
+              onSelectSwipe={index => {
+                if (currentChatReady) currentChatSlot.fmIndex = index - 1
               }}
               currentPage={currentChatFmIndex + 2}
               totalPages={currentCharacter.alternateGreetings.length + 1}
@@ -1125,9 +1118,8 @@
           messageIndexOffset={currentChatPreview?.offset ?? 0}
           {loadPages}
           onReroll={reroll}
-          onNextSwipe={idx => moveSwipe(1, idx)}
+          onSelectSwipe={selectSwipe}
           onDeleteSwipe={deleteSwipe}
-          unReroll={idx => moveSwipe(-1, idx)}
           {currentCharacter}
           {currentUsername}
           userIcon={persona?.icon}

@@ -5,8 +5,10 @@
   import {
     messageGroups,
     paletteGroups,
+    swipeEntryId,
+    swipeGroups,
     type PaletteEntry,
-    type PaletteScope,
+    type PalettePage,
     type PaletteShell,
   } from 'src/ts/commandPalette'
   import { applyKeiClipboardChoice } from 'src/ts/clipboard/keiClipboard.svelte'
@@ -45,31 +47,37 @@
   let highlightedId = $state('')
   // Keep the opening selection and page through the closing animation.
   let palette = $state.raw<typeof overlayState.commandPalette>(null)
-  const scope = $derived<PaletteScope>(palette?.page.scope ?? 'all')
-  const messageQuery = $derived(scope !== 'settings' && query.trim().length >= minimumMessageQuery ? query.trim() : '')
+  const page = $derived<PalettePage>(palette?.page ?? { scope: 'all' })
+  const scope = $derived(page.scope)
+  const messageQuery = $derived(
+    scope !== 'settings' && scope !== 'swipes' && query.trim().length >= minimumMessageQuery ? query.trim() : '',
+  )
   let messages = $state.raw<MessageSearchResult>(noMessages)
   let messageSearch = $state<'idle' | 'busy' | 'failed'>('idle')
   let customizing = $state(false)
   let viewportRef = $state<HTMLElement | null>(null)
   let chosen: (() => unknown) | KeiClipboardEntry | null = null
-  const groups = $derived([
-    ...paletteGroups(query, scope, DBState.db, shell, palette?.field),
-    ...(messageQuery ? messageGroups(messages.hits, messageQuery, scope, DBState.db, shell) : []),
-  ])
-  const label = $derived(
-    scope === 'clipboard'
-      ? language.keiClipboardHistory
-      : scope === 'settings'
-        ? language.searchSettingsButton
-        : language.hotkeyDesc.quickMenu,
+  const groups = $derived(
+    page.scope === 'swipes'
+      ? swipeGroups(query, page.swipes)
+      : [
+          ...paletteGroups(query, page.scope, DBState.db, shell, palette?.field),
+          ...(messageQuery ? messageGroups(messages.hits, messageQuery, page.scope, DBState.db, shell) : []),
+        ],
   )
-  const placeholder = $derived(
-    scope === 'settings'
-      ? language.searchSettingsPlaceholder
-      : scope === 'messages'
-        ? language.commandPalette.messagesPlaceholder
-        : language.commandPalette.placeholder,
-  )
+  const [label, placeholder] = $derived.by(() => {
+    const { commandPalette: text, hotkeyDesc } = language
+    switch (scope) {
+      case 'settings':
+        return [language.searchSettingsButton, language.searchSettingsPlaceholder]
+      case 'swipes':
+        return [text.swipes, text.swipesPlaceholder]
+      case 'messages':
+        return [hotkeyDesc.quickMenu, text.messagesPlaceholder]
+      default:
+        return [scope === 'clipboard' ? language.keiClipboardHistory : hotkeyDesc.quickMenu, text.placeholder]
+    }
+  })
 
   $effect.pre(() => {
     const current = overlayState.commandPalette
@@ -88,7 +96,8 @@
   $effect.pre(() => {
     if (!open) return
     if (groups.some(group => group.entries.some(entry => entry.id === highlightedId))) return
-    highlightedId = groups[0]?.entries[0]?.id ?? ''
+    highlightedId =
+      page.scope === 'swipes' && !query ? swipeEntryId(page.swipes.current) : (groups[0]?.entries[0]?.id ?? '')
   })
   $effect(() => {
     const text = messageQuery
@@ -232,7 +241,9 @@
                             {entry.excerpt.match}
                           </mark>{entry.excerpt.after}
                         </span>
-                        <span class="block truncate text-xs text-subtext">{entry.label} · {entry.detail}</span>
+                        <span class="block truncate text-xs text-subtext">
+                          {entry.label}{entry.detail ? ` · ${entry.detail}` : ''}
+                        </span>
                       </span>
                     {:else}
                       <span class="flex min-w-0 flex-1 items-baseline gap-3">

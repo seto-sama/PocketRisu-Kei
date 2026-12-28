@@ -7,6 +7,7 @@ import {
   BookOpenIcon,
   BotIcon,
   BrainIcon,
+  CheckIcon,
   ClipboardIcon,
   CompassIcon,
   CrosshairIcon,
@@ -22,6 +23,7 @@ import {
   MaximizeIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
+  MessagesSquareIcon,
   PaintbrushIcon,
   PaletteIcon,
   PanelLeftIcon,
@@ -42,6 +44,7 @@ import {
   UserIcon,
   UserPlusIcon,
 } from '@lucide/svelte'
+import { messageExcerpt } from '../../shared/messageExcerpt.mjs'
 import { language } from 'src/lang'
 import { languageEnglish } from 'src/lang/en'
 import { hangulPattern } from './util/hangulSearch'
@@ -54,7 +57,7 @@ import { navigateToChatMessage, navigateToStoredMessage } from './chatMessageNav
 import { keiClipboardEnabled } from './clipboard/keiClipboard.svelte'
 import type { Hotkey } from './defaulthotkeys'
 import { createNewChat } from './globalApi.svelte'
-import { paletteScope, runHotkeyAction } from './hotkey'
+import { paletteScope, runHotkeyAction, visibleMessageAction } from './hotkey'
 import type { ModelSlot } from './preset/types'
 import { openSetting, searchSettings } from './setting/searchIndex'
 import { getChatPage } from './storage/chatSelection.svelte'
@@ -74,13 +77,19 @@ import {
   uiState,
   type MenuDef,
 } from './stores.svelte'
+import type { SwipeText } from './swipeText'
+import { escapeRegExp } from './textReplace'
 import { canUndo } from './undo'
 
 export type PaletteScope = 'all' | 'settings' | 'messages' | 'replace' | 'clipboard'
-export interface PalettePage {
-  scope: PaletteScope
-  query?: string
+interface PaletteSwipes {
+  originals: SwipeText[]
+  translations: (SwipeText | null)[]
+  current: number
+  select: (index: number) => unknown
 }
+export type PalettePage =
+  { scope: PaletteScope; query?: string } | { scope: 'swipes'; query?: undefined; swipes: PaletteSwipes }
 
 interface PaletteEntryBase {
   id: string
@@ -244,6 +253,11 @@ function commandEntries(
       shortcut('remove', Trash2Icon),
       shortcut('reroll', RefreshCwIcon),
       shortcut('unreroll', Undo2Icon),
+      menuCommand('swipes', MessagesSquareIcon, () =>
+        visibleMessageAction('.swipe-counter[data-context-action]')?.dispatchEvent(
+          new MouseEvent('contextmenu', { cancelable: true }),
+        ),
+      ),
       shortcut('previewRequest', EyeIcon),
       shortcut('toggleLog', ScrollTextIcon),
       shortcut('prevChar', ArrowLeftIcon),
@@ -404,6 +418,34 @@ export function messageGroups(
     })
   }
   return entries.length ? [{ id: 'message', title: language.commandPalette.messages, entries }] : []
+}
+
+export const swipeEntryId = (index: number) => `swipe:${index}`
+
+export function swipeGroups(
+  rawQuery: string,
+  { originals, translations, current, select }: PaletteSwipes,
+): PaletteGroup[] {
+  const query = rawQuery.trim()
+  const numbered = /^#?\d+$/.test(query) ? Number(query.replace('#', '')) - 1 : -1
+  const pattern = query && new RegExp(escapeRegExp(query), 'iu')
+  const excerptOf = (text?: string) => (pattern && text ? messageExcerpt(text, pattern) : null)
+  const entries: PaletteEntry[] = []
+  for (const [index, original] of originals.entries()) {
+    const translation = translations[index]
+    const excerpt = excerptOf(translation?.text) ?? excerptOf(original.text)
+    if (query && !excerpt && index !== numbered) continue
+    const entry = {
+      id: swipeEntryId(index),
+      label: `#${index + 1}`,
+      icon: index === current ? CheckIcon : MessageSquareIcon,
+      excerpt: excerpt ?? { before: (translation ?? original).preview, match: '', after: '' },
+      run: () => select(index),
+    }
+    if (index === numbered) entries.unshift(entry)
+    else entries.push(entry)
+  }
+  return entries.length ? [{ id: 'swipe', title: language.commandPalette.swipes, entries }] : []
 }
 
 export function paletteGroups(

@@ -1980,6 +1980,8 @@ export const languageChineseTraditional = {
     messagesTruncated: '僅顯示部分結果，請輸入更多文字以縮小範圍。',
     messagesFailed: '訊息搜尋失敗。',
     messageMissing: '找不到該訊息。',
+    swipes: '滑動回應列表',
+    swipesPlaceholder: '依編號或內容搜尋...',
     replaceInChat: '在此對話中尋找並取代',
     replaceWith: '取代為（留空則刪除）',
     replaceCase: '區分大小寫',

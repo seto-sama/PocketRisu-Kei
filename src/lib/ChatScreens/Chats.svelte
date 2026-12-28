@@ -22,8 +22,7 @@
     messageIndexOffset = 0,
     currentCharacter,
     onReroll,
-    onNextSwipe = () => {},
-    unReroll,
+    onSelectSwipe = () => {},
     onDeleteSwipe = () => {},
     currentUsername,
     userIcon,
@@ -41,8 +40,7 @@
     messageIndexOffset?: number
     currentCharacter: character
     onReroll: (idx?: number) => void
-    onNextSwipe?: (idx?: number) => void
-    unReroll: (idx?: number) => void
+    onSelectSwipe?: (index: number, idx?: number) => void
     onDeleteSwipe?: (idx?: number) => void
     currentUsername: string
     userIcon: string
@@ -160,8 +158,7 @@
         totalLengthPointer,
         messageImage,
         onReroll,
-        onNextSwipe,
-        unReroll,
+        onSelectSwipe,
         onDeleteSwipe,
         rerollIcon,
         showHistoricalSwipes,
@@ -203,8 +200,7 @@
           totalLength: totalLengthPointer,
           img: messageImage,
           onReroll: () => onReroll(isImageGeneration ? idx : undefined),
-          onNextSwipe: showSwipeControls ? () => onNextSwipe(isRerollTarget ? undefined : idx) : noop,
-          unReroll: showSwipeControls ? () => unReroll(isRerollTarget ? undefined : idx) : noop,
+          onSelectSwipe: showSwipeControls ? index => onSelectSwipe(index, isRerollTarget ? undefined : idx) : noop,
           onDeleteSwipe: showSwipeControls ? () => onDeleteSwipe(isRerollTarget ? undefined : idx) : noop,
           rerollIcon: showSwipeControls,
           swipeNavigationOnly,

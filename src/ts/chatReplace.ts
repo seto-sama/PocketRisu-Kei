@@ -1,14 +1,17 @@
 import { language } from 'src/lang'
 import { cacheBatches } from '../../shared/cacheStorage.mjs'
-import { valuesEqual } from '../../shared/guardedDelta.mjs'
 import { messageTranslationKey } from './assistant/messageTranslations'
 import { isBusy } from './assistant/room'
 import { editMessagesWithUndo } from './chatUndo'
 import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { isUsableTranslationResult } from './process/revenant/recovery/translationRecovery'
-import { sleep } from './sleep'
-import { cloneChatValue } from './storage/chatWorkingCopy'
 import { getCurrentChat, type character, type Chat, type Database, type Message } from './storage/database.svelte'
+import {
+  hasCachedTranslations,
+  keepingVariables,
+  readCachedTranslations,
+  renderBatchSize,
+} from './translator/cachedTranslations'
 import { copyLLMCache, editLLMCacheEntries, getLLMCache } from './translator/translationCache'
 
 interface ReplaceRoom {
@@ -25,24 +28,10 @@ export interface ReplaceSource {
 }
 type ReplaceEdit = ReplaceSource & { after: string }
 
-const renderBatchSize = 20
-
-export const hasCachedTranslations = (db: Database) => !!db.translator && db.translatorType === 'llm'
-
 export function messageSources(chat: Chat): ReplaceSource[] {
   return chat.message.flatMap((message, index) =>
     message.kind ? [] : [{ index, message, data: message.data, text: message.data }],
   )
-}
-
-// Rendering off-screen messages can run display scripts that change chat variables.
-async function keepingVariables<T>(chat: Chat, render: () => Promise<T>): Promise<T> {
-  const before = cloneChatValue(chat.scriptstate)
-  try {
-    return await render()
-  } finally {
-    if (!valuesEqual(chat.scriptstate, before)) chat.scriptstate = before
-  }
 }
 
 export async function translationSources(
@@ -51,18 +40,15 @@ export async function translationSources(
   onProgress: (done: number, total: number) => void,
 ): Promise<ReplaceSource[]> {
   const messages = messageSources(room.chat).filter(({ message }) => !message.isComment)
+  const found = await readCachedTranslations(
+    room.chat,
+    messages,
+    ({ index, data }) => messageTranslationKey(room, index, data),
+    { signal, onProgress },
+  )
   const sources = new Map<string, ReplaceSource>()
-  for (const { batch, processed } of cacheBatches(messages, renderBatchSize)) {
-    const keys = await keepingVariables(room.chat, () =>
-      Promise.all(batch.map(({ index, data }) => messageTranslationKey(room, index, data))),
-    )
-    const texts = await Promise.all(keys.map(getLLMCache))
-    for (const [i, translationKey] of keys.entries()) {
-      if (texts[i] !== null) sources.set(translationKey, { ...batch[i], text: texts[i], translationKey })
-    }
-    onProgress(processed, messages.length)
-    await sleep(0)
-    signal.throwIfAborted()
+  for (const [i, { key: translationKey, text }] of found.entries()) {
+    if (text !== null) sources.set(translationKey, { ...messages[i], text, translationKey })
   }
   return [...sources.values()].sort((a, b) => a.index - b.index)
 }

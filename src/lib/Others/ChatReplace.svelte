@@ -6,18 +6,13 @@
   import { language } from 'src/lang'
   import { notifyError } from 'src/ts/alert.svelte'
   import { isBusy } from 'src/ts/assistant/room'
-  import {
-    applyReplacement,
-    hasCachedTranslations,
-    messageSources,
-    translationSources,
-    type ReplaceSource,
-  } from 'src/ts/chatReplace'
+  import { applyReplacement, messageSources, translationSources, type ReplaceSource } from 'src/ts/chatReplace'
   import { messageSender } from 'src/ts/assistant/messageTranslations'
   import { registerTextEntryEscapeHandler } from 'src/ts/gui/escapeKey'
   import { getCurrentCharacter, getCurrentChat } from 'src/ts/storage/database.svelte'
   import { DBState } from 'src/ts/stores.svelte'
   import { createRangeFinder, excerptRanges, replaceRanges } from 'src/ts/textReplace'
+  import { hasCachedTranslations } from 'src/ts/translator/cachedTranslations'
   import Button from '../UI/components/Button.svelte'
   import Checkbox from '../UI/components/Checkbox.svelte'
   import ChoiceGroup from '../UI/components/ChoiceGroup.svelte'

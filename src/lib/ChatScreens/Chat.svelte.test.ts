@@ -4,7 +4,7 @@ import { requestImmediateSave } from '../../ts/storage/databaseSave.svelte'
 import { setChatPage } from '../../ts/storage/chatSelection.svelte'
 import { deleteSwipeWithUndo } from '../../ts/chatUndo'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const scriptMocks = vi.hoisted(() => ({
   previewOutputScripts: vi.fn(async (_char: unknown, value: string) => value),
@@ -154,7 +154,13 @@ import Chat from './Chat.svelte'
 import { chatBackgroundKey } from './chatBackground'
 import BackgroundDom from './BackgroundDom.svelte'
 import Chats from './Chats.svelte'
-import { DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
+import {
+  DBState,
+  invalidateChatMessageRender,
+  invalidateDisplay,
+  overlayState,
+  selectCharacter,
+} from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
 import { displayChatTextItems } from 'src/ts/setting/displaySettingsData.svelte'
 import { normalizeMessageActions } from 'src/ts/messageActions'
@@ -273,7 +279,6 @@ function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
       currentCharacter: DBState.db.characters[0] as character,
       chatRoomId: DBState.db.characters[0].chats[0].id!,
       onReroll: () => {},
-      unReroll: () => {},
       currentUsername: 'User',
       userIcon: 'user.png',
       ...props,
@@ -866,7 +871,7 @@ describe('Chat and Chats', () => {
       swipeId: 0,
     }
     const cache = useTranslationCache([['First swipe', 'Translated first swipe']])
-    const onNextSwipe = vi.fn()
+    const onSelectSwipe = vi.fn()
     const { target } = mountChat({
       message: 'First swipe',
       name: 'Character',
@@ -875,7 +880,7 @@ describe('Chat and Chats', () => {
       rerollIcon: true,
       currentPage: 1,
       totalPages: 2,
-      onNextSwipe,
+      onSelectSwipe,
       renderCacheKey: 'room:swipe-edit',
     })
     await waitForText(target, 'First swipe')
@@ -890,7 +895,7 @@ describe('Chat and Chats', () => {
     expect(translationButton.disabled).toBe(true)
     nextSwipeButton.click()
     translationButton.click()
-    expect(onNextSwipe).not.toHaveBeenCalled()
+    expect(onSelectSwipe).not.toHaveBeenCalled()
     expect(editor.value).toBe('Edited first translation')
     target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
     await vi.waitFor(() => {
@@ -899,6 +904,41 @@ describe('Chat and Chats', () => {
     })
     expect(cache.has('Second swipe')).toBe(false)
     expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
+  })
+
+  it('steps through swipes with wraparound and lists them with cached translations', async () => {
+    useLlmTranslator()
+    useTranslationCache([['one', '하나']])
+    onTestFinished(() => {
+      overlayState.commandPalette = null
+    })
+    const messages: Message[] = [
+      {
+        role: 'char',
+        data: 'one',
+        chatId: 'swiped',
+        swipes: ['one', '<Thoughts>plan</Thoughts><b>two</b>', '<img src="three.png">'],
+        swipeId: 0,
+      },
+    ]
+    setMessages(messages)
+    const onSelectSwipe = vi.fn()
+    const { target } = mountChats(DBState.db.characters[0].chats[0].message, { onSelectSwipe })
+    await waitForText(target, 'one')
+    target.querySelector<HTMLButtonElement>('.button-icon-unreroll')!.click()
+    expect(onSelectSwipe).toHaveBeenLastCalledWith(2, undefined)
+    target.querySelector<HTMLButtonElement>('.button-icon-reroll')!.click()
+    expect(onSelectSwipe).toHaveBeenLastCalledWith(1, undefined)
+    target
+      .querySelector('.swipe-counter')!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(overlayState.commandPalette?.page).toMatchObject({
+      scope: 'swipes',
+      swipes: { originals: [{ text: 'one' }, { text: 'two' }, { text: '<img src="three.png">' }], current: 0 },
+    })
+    await expect
+      .poll(() => overlayState.commandPalette?.page)
+      .toMatchObject({ swipes: { translations: [{ text: '하나' }, null, null] } })
   })
 
   it('waits for module styles before showing inlays while text renders independently', async () => {

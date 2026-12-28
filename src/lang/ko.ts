@@ -2068,6 +2068,8 @@ export const languageKorean = {
     messagesTruncated: '검색 결과가 많아 일부만 표시합니다. 검색어를 더 구체적으로 입력하세요.',
     messagesFailed: '채팅 본문을 검색하지 못했습니다.',
     messageMissing: '메시지를 찾을 수 없습니다.',
+    swipes: '스와이프 목록',
+    swipesPlaceholder: '번호나 내용으로 검색...',
     replaceInChat: '찾아 바꾸기',
     replaceWith: '바꾸기',
     replaceCase: '대소문자 구분',

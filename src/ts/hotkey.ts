@@ -240,9 +240,13 @@ export function findMostVisibleMessage(
   return fullyVisibleMessage ?? bestMessage
 }
 
-function clickVisibleMessageAction(selector: string): boolean {
+export function visibleMessageAction(selector: string): HTMLElement | null {
   const root = document.querySelector<HTMLElement>('[data-chat-scroll-root]')
-  const element = root ? findMostVisibleMessageAction(root, selector) : null
+  return root ? findMostVisibleMessageAction(root, selector) : null
+}
+
+function clickVisibleMessageAction(selector: string): boolean {
+  const element = visibleMessageAction(selector)
   if (!element) return false
   element.click()
   return true

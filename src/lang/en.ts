@@ -2068,6 +2068,8 @@ export const languageEnglish = {
     messagesTruncated: 'Some matches are not shown. Type more to narrow them down.',
     messagesFailed: 'Message search failed.',
     messageMissing: 'The message could not be found.',
+    swipes: 'Swipes',
+    swipesPlaceholder: 'Search by number or text...',
     replaceInChat: 'Find and replace in this chat',
     replaceWith: 'Replace with (leave empty to remove)',
     replaceCase: 'Match case',

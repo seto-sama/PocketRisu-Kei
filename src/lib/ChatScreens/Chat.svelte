@@ -23,8 +23,17 @@
   import { runTrigger } from 'src/ts/process/triggers'
   import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
   import { sayTTS } from 'src/ts/process/tts'
-  import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, uiState } from 'src/ts/stores.svelte'
+  import {
+    DBState,
+    invalidateChatMessageRender,
+    openCommandPalette,
+    renderRevision,
+    triggerRuntime,
+    uiState,
+  } from 'src/ts/stores.svelte'
+  import { swipeText, type SwipeText } from 'src/ts/swipeText'
   import { mdViewport } from 'src/ts/gui/breakpoints'
+  import { contextAction } from 'src/ts/gui/longtouch'
   import { devicePixelRatio } from 'svelte/reactivity/window'
   import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
   import { getUserIcon, getUserName, sleep } from 'src/ts/util'
@@ -43,6 +52,7 @@
   import { ParseMarkdown } from '../../ts/parser/parser'
   import type { CbsConditions } from '../../ts/parser/cbsCore'
   import type { simpleCharacterArgument } from '../../ts/parser/types'
+  import { hasCachedTranslations, readCachedTranslations } from '../../ts/translator/cachedTranslations'
   import { copyLLMCache, getLLMCache, setLLMCache } from '../../ts/translator/translationCache'
   import { stripTranslationPlaceholders } from '../../ts/translator/translationMask'
   import { getMessageTranslationKey } from '../../ts/translator/messageTranslationKey'
@@ -117,8 +127,7 @@
     role?: string
     totalLength?: number
     onReroll?: () => void
-    onNextSwipe?: () => void
-    unReroll?: () => void
+    onSelectSwipe?: (index: number) => void
     onDeleteSwipe?: () => void
     character?: simpleCharacterArgument | string | null
     firstMessage?: boolean
@@ -151,8 +160,7 @@
     role = null,
     totalLength = 0,
     onReroll = () => {},
-    onNextSwipe = () => {},
-    unReroll = () => {},
+    onSelectSwipe = () => {},
     onDeleteSwipe = () => {},
     character = null,
     firstMessage = false,
@@ -559,9 +567,35 @@
   }
 
   function navigateSwipe(direction: -1 | 1) {
-    if (altGreeting) return changeSwipe(direction === -1 ? unReroll : onReroll)
-    if (totalPages > 1) return changeSwipe(direction === -1 ? unReroll : onNextSwipe)
+    if (totalPages > 1) return selectSwipe((currentPage - 1 + direction + totalPages) % totalPages)
     if (!swipeNavigationOnly) return confirmReroll()
+  }
+
+  function selectSwipe(index: number) {
+    return changeSwipe(() => onSelectSwipe(index))
+  }
+
+  async function openSwipeList(event: MouseEvent) {
+    event.preventDefault()
+    const owner = getCurrentCharacter()
+    const chat = getCurrentChat()
+    const sources = firstMessage ? owner && [owner.firstMessage, ...owner.alternateGreetings] : selectedMessage?.swipes
+    if (!sources) return
+    const displays = sources.map(getDisplayMessage)
+    const swipes = $state({
+      originals: displays.map(swipeText),
+      translations: [] as (SwipeText | null)[],
+      current: currentPage - 1,
+      select: selectSwipe,
+    })
+    openCommandPalette({ scope: 'swipes', swipes })
+    if (!hasCachedTranslations(DBState.db)) return
+    try {
+      const found = await readCachedTranslations(chat, displays, getTranslationCacheKey)
+      swipes.translations = found.map(({ text }) => (text === null ? null : swipeText(text)))
+    } catch (error) {
+      console.error('[chat] Could not load swipe translations', error)
+    }
   }
 
   async function toggleCurrentTextEdit() {
@@ -1091,7 +1125,10 @@
       <IconButton size="lg" className="button-icon-unreroll" onclick={() => navigateSwipe(-1)}>
         <ArrowLeftIcon />
       </IconButton>
-      <span class="flex items-center text-xs text-subtext shrink overflow-hidden whitespace-nowrap min-w-0">
+      <span
+        class="swipe-counter flex items-center text-xs text-subtext shrink overflow-hidden whitespace-nowrap min-w-0 select-none"
+        {@attach totalPages > 1 && !controlDisabled.messageChange && contextAction(openSwipeList)}
+      >
         {currentPage}/{totalPages}
       </span>
       <IconButton size="lg" className="button-icon-reroll" onclick={() => navigateSwipe(1)}>

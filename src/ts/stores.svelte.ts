@@ -258,6 +258,7 @@ const menuLabels = {
   onboarding: t => t.onboarding,
   clipboardHistory: t => t.keiClipboardHistory,
   reroll: t => t.reroll,
+  swipes: t => t.commandPalette.swipes,
 } satisfies Record<string, (t: typeof language) => string>
 
 export function menuCommand(id: keyof typeof menuLabels, icon: Component, run: () => unknown, filePicker?: boolean) {
