@@ -10,7 +10,8 @@ import { getChatDatabase } from '../storage/chatPromptState.svelte'
 import { pickHashRand, selectSingleImportFile } from '../util'
 import { alertError, notifySuccess } from '../alert.svelte'
 import { language } from '../../lang'
-import { downloadFile, requestImmediateSave } from '../globalApi.svelte'
+import { downloadFile } from '../download'
+import { requestImmediateSave } from '../storage/databaseSave.svelte'
 import { ensureChatHydrated, getChatServerEtag } from '../storage/chatStorage'
 import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy'
 import { getModuleLorebooks } from './modules'
@@ -95,7 +96,7 @@ export async function loadLoreBookV3Prompt(
       matches?: LorebookMatch[]
     },
   ) => {
-    const sliced = messages.slice(messages.length - arg.searchDepth, messages.length)
+    const sliced = messages.slice(Math.max(0, messages.length - arg.searchDepth))
     const keys: string[] = []
     for (const key of arg.keys) {
       const trimmed = key.trim()

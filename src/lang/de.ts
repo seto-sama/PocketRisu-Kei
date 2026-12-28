@@ -124,7 +124,7 @@ export const languageGerman = {
     ],
     v2SpliceArrayVar: [
       'Zu Array-Variable an Index hinzufügen',
-      '{{value}} als {{start}}-ten Wert der Array-Variable {{var}} hinzufügen',
+      '{{item}} als {{start}}-ten Wert der Array-Variable {{var}} hinzufügen',
     ],
     v2SliceArrayVar: [
       'Array-Variable schneiden',
@@ -557,7 +557,7 @@ export const languageGerman = {
     'Dieser Inhalt verwendet Low-Level-Zugriff. Das bedeutet, dass dieser Inhalt direkt auf das KI-Modell und Ihren Speicher zugreifen kann. Möchten Sie diesen Inhalt wirklich importieren?',
   find: 'Suchen',
   search: 'Suche',
-  goCharacterOnImport: 'Nach Realm-Import zum Charakter gehen',
+  goCharacterOnImport: 'Nach Import zum Charakter gehen',
   format: 'Format',
   v2Warning: 'Warnung: V2-Karte wird nicht mehr unterstützt. Sie enthält möglicherweise nicht alle Daten.',
   font: 'Schriftart',
@@ -687,7 +687,6 @@ export const languageGerman = {
     connectedMessageLoadingError: 'Fehler beim Laden der verbundenen Nachricht: {0}',
     connectedMessageTranslationLabel: 'Übersetzung',
     nextSummarizationFirstMessageLabel: 'Erste Nachricht',
-    nextSummarizationNoMessageIdLabel: 'Keine Nachrichten-ID',
     nextSummarizationLabel: 'HypaV3 wird [{0}] zusammenfassen',
     nextSummarizationNoMessagesFoundLabel: 'WARNUNG: Keine Nachrichten gefunden',
     nextSummarizationLoadingError: 'Fehler beim Laden des nächsten Zusammenfassungsziels: {0}',

@@ -44,7 +44,7 @@
       >
         {#snippet child({ props })}
           <div {...props} role="menuitemcheckbox" aria-checked={shown}>
-            <span class="flex items-center gap-2" class:text-subtext={!shown}>
+            <span class={['flex items-center gap-2', { 'text-subtext': !shown }]}>
               {@render item(key)}
             </span>
           </div>

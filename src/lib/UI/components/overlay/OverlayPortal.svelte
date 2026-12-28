@@ -3,7 +3,7 @@
   import { provideOverlayLayer } from 'src/ts/gui/overlayLayer.svelte'
   import { listenForOverlayEscape } from 'src/ts/gui/overlayDismiss'
   import OverlayLayerRoot from './OverlayLayerRoot.svelte'
-  import Portal from './Portal.svelte'
+  import { Portal } from 'bits-ui'
 
   interface Props {
     target?: HTMLElement
@@ -19,7 +19,7 @@
   })
 </script>
 
-<Portal {target}>
+<Portal to={target}>
   <OverlayLayerRoot interactive>
     {@render children()}
   </OverlayLayerRoot>

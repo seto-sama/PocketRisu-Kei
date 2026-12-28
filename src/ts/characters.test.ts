@@ -7,15 +7,12 @@ const mocks = vi.hoisted(() => ({
   alertAddCharacter: vi.fn(),
   selectFileByDom: vi.fn(),
   importCharacterProcess: vi.fn(),
-  importCharacterPackage: vi.fn(),
 }))
 
+vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
   getDatabase: () => mocks.db,
   getCharacterByIndex: (index: number) => mocks.db.characters[index],
-  setCharacterByIndex: (index: number, character: character) => {
-    mocks.db.characters[index] = character
-  },
   getCurrentChat: () => null,
   newChatModelDefaults: () => ({}),
 }))
@@ -35,9 +32,7 @@ vi.mock('./util', () => ({
   selectFileByDom: mocks.selectFileByDom,
   checkNullish: (value: unknown) => value === null || value === undefined,
 }))
-vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./characterCards', () => ({ importCharacterProcess: mocks.importCharacterProcess }))
-vi.mock('./characterPackage', () => ({ importCharacterPackage: mocks.importCharacterPackage }))
 vi.mock('./translator/translator', () => ({}))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))
 vi.mock('./chatImport', () => ({}))
@@ -64,21 +59,15 @@ it.each([-1, 0])(
   },
 )
 
-it.each(['invalid.json', 'cancelled.zip'])(
-  'keeps the current screen when importing %s adds no character',
-  async name => {
-    mocks.selectFileByDom.mockResolvedValue([new File([''], name)])
-    await addCharacter()
-    expect(selIdState.selId).toBe(-1)
-  },
-)
+it('keeps the current screen when an import adds no character', async () => {
+  mocks.selectFileByDom.mockResolvedValue([new File([''], 'invalid.json')])
+  await addCharacter()
+  expect(selIdState.selId).toBe(-1)
+})
 
-it('selects the last new character after importing character and package files', async () => {
-  mocks.selectFileByDom.mockResolvedValue([new File([''], 'card.charx'), new File([''], 'package.zip')])
+it('selects the last new character after importing several files', async () => {
+  mocks.selectFileByDom.mockResolvedValue([new File([''], 'card.charx'), new File([''], 'card.png')])
   mocks.importCharacterProcess.mockImplementation(async () => {
-    mocks.db.characters.push(createBlankChar())
-  })
-  mocks.importCharacterPackage.mockImplementation(async () => {
     mocks.db.characters.push(createBlankChar())
   })
   await addCharacter()

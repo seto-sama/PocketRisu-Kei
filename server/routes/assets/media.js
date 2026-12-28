@@ -3,6 +3,8 @@ import { kvGet, kvGetUpdatedAt } from '../../db.js'
 import { getMimeFromExt } from '../../utils/mime.js'
 import { decodeAssetKey } from '../../assetStore.js'
 
+const IMMUTABLE_CACHE = 'private, max-age=31536000, immutable'
+
 function installAssetMediaRoutes(app, { sessionAuthMiddleware, inlayService }) {
   const { getInlayFileInfo, ensureThumbnail } = inlayService
 
@@ -68,7 +70,7 @@ function installAssetMediaRoutes(app, { sessionAuthMiddleware, inlayService }) {
           const etag = `"${Math.floor(file.mtimeMs)}"`
           const cacheHeaders = {
             'Content-Type': getMimeFromExt(file.ext),
-            'Cache-Control': 'public, max-age=31536000, immutable',
+            'Cache-Control': IMMUTABLE_CACHE,
             ETag: etag,
             'Accept-Ranges': 'bytes',
           }
@@ -119,7 +121,7 @@ function installAssetMediaRoutes(app, { sessionAuthMiddleware, inlayService }) {
         const etagPrefix = isVideo ? 'video-thumb' : 'thumb'
         const cacheHeaders = {
           'Content-Type': 'image/webp',
-          'Cache-Control': isVideo ? 'public, max-age=86400' : 'public, max-age=31536000, immutable',
+          'Cache-Control': isVideo ? 'private, max-age=86400' : IMMUTABLE_CACHE,
           ETag: `"${etagPrefix}-${Math.floor(thumbnail.stat.mtimeMs)}"`,
           'Content-Length': String(thumbnail.stat.size),
         }
@@ -132,14 +134,14 @@ function installAssetMediaRoutes(app, { sessionAuthMiddleware, inlayService }) {
       if (updatedAt === null) return res.status(404).set('Cache-Control', 'no-store').end()
       const etag = `"${updatedAt}"`
       if (req.headers['if-none-match'] === etag) {
-        return res.status(304).set('Cache-Control', 'public, max-age=31536000, immutable').end()
+        return res.status(304).set('Cache-Control', IMMUTABLE_CACHE).end()
       }
       const data = kvGet(key)
       if (!data) return res.status(404).set('Cache-Control', 'no-store').end()
       if (download) res.attachment(filename || key.split('/').pop())
       res.set({
         'Content-Type': getMimeFromExt(key.split('.').pop(), data),
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': IMMUTABLE_CACHE,
         ETag: etag,
       })
       res.send(data)

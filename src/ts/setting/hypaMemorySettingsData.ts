@@ -4,18 +4,14 @@ import {
   HYPA_CHAT_COUNT_MIN,
   HYPA_CONCURRENT_REQUEST_MAX,
   HYPA_CONCURRENT_REQUEST_MIN,
-} from '../process/memory/hypav3'
+} from '../process/memory/hypav3Preset'
+import { embeddingProvider } from '../process/memory/embeddingModels'
 import type { Database } from '../storage/database.svelte'
 import type { SettingContext, SettingItem, SettingMeta } from './types'
 
 type Items = (SettingItem | SettingMeta)[]
 
 export const hypaPresetSettings = (db: Database) => db.hypaV3Presets?.[db.hypaV3PresetId]?.settings
-
-export function embeddingProvider(model: string) {
-  if (model === 'custom') return 'custom'
-  return ['voyage4large', 'voyageContext3', 'voyageContext4'].includes(model) ? 'voyage' : 'openai'
-}
 
 export const hypaActive = ({ db, target }: SettingContext) => db.hypaV3 && !!target
 const provider =
@@ -108,6 +104,14 @@ export const hypaMemoryItems: Items = [
     labelKey: 'hypaV3Settings.preserveOrphanedMemoryLabel',
     helpKey: 'hypaV3PreserveOrphanedMemory',
     bindPath: 'preserveOrphanedMemory',
+  },
+  {
+    id: 'hypa.preserveOnlyEarlierMemory',
+    type: 'check',
+    labelKey: 'hypaV3Settings.preserveOnlyEarlierMemoryLabel',
+    helpKey: 'hypaV3PreserveOnlyEarlierMemory',
+    bindPath: 'preserveOnlyEarlierMemory',
+    condition: ctx => (ctx.target as ReturnType<typeof hypaPresetSettings>).preserveOrphanedMemory,
   },
 ]
 

@@ -1,7 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention'
-import { createEntityId } from 'src/ts/id'
 import {
   setDatabase,
   getDatabase,
@@ -24,12 +23,13 @@ import { startObserveDom } from './observer.svelte'
 import { updateGuisize } from './gui/guisize'
 import { loadRapidCBS } from './parser/cbsParser'
 import { updateLorebooks } from './process/lorebookUpgrade'
-import { initHotkey } from './hotkey'
 import { syncMobileBackNavigationGuard } from './mobileBackNavigation'
 import { moduleUpdate } from './process/modules'
 import { startModuleSync } from './process/moduleSync.svelte'
 import { startPromptPresetSync } from './storage/chatPromptState.svelte'
-import { forageStorage, saveDb, setEntitySyncBaseline, requestImmediateSave, checkCharOrder } from './globalApi.svelte'
+import { forageStorage } from './storage/client'
+import { saveDb, setEntitySyncBaseline, requestImmediateSave } from './storage/databaseSave.svelte'
+import { checkCharOrder } from './globalApi.svelte'
 import { convertStubsToPlaceholders, saveChatToServer } from './storage/chatStorage'
 import { markChatWorkingCopyDirty } from './storage/chatWorkingCopy'
 import { startSyncReceiver } from './syncReceiver.svelte'
@@ -126,7 +126,6 @@ export async function loadData() {
       updateAnimationDurationMultiplier()
       updateErrorHandling()
       updateGuisize()
-      initHotkey()
       syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
       if (!db.useLegacyCBS) await loadRapidCBS()
       try {
@@ -277,7 +276,6 @@ function updateErrorHandling() {
 // New chat bodies must wait until saveDb installs dirty tracking.
 async function checkNewFormat(): Promise<string[]> {
   const db = getDatabase()
-  db.characters = db.characters.filter(Boolean)
   const chatless = db.characters.filter(character => !character.chats?.length)
   db.characters = db.characters.map(ensureCharacterDefaults)
   const removedGroupChats = purgeUnsupportedGroupChats(db)
@@ -287,8 +285,8 @@ async function checkNewFormat(): Promise<string[]> {
     )
   }
   db.modules = await Promise.all(
-    (db.modules ?? []).map(async v => {
-      if (v?.lorebook) {
+    db.modules.map(async v => {
+      if (v.lorebook) {
         if (!Array.isArray(v.lorebook)) {
           console.error('Critical: Invalid lorebook format detected in module')
           console.error('Module data:', JSON.stringify(v, null, 2))
@@ -329,17 +327,6 @@ async function checkNewFormat(): Promise<string[]> {
       return v
     }),
   )
-  db.modules = db.modules.filter(v => {
-    return v !== null && v !== undefined
-  })
-  db.personas = (db.personas ?? [])
-    .map(v => {
-      v.id ??= createEntityId()
-      return v
-    })
-    .filter(v => {
-      return v !== null && v !== undefined
-    })
   if (!db.formatversion) {
     function checkClean(data: string) {
       if (data.startsWith('assets') || data.length < 3) {
@@ -377,7 +364,6 @@ async function checkNewFormat(): Promise<string[]> {
   db.characters = db.characters.filter(
     character => !isTrashExpired(character.trashTime, db.trashRetentionDays, trashCleanupTime),
   )
-  setDatabase(db)
   checkCharOrder()
   const validDraftKeys = new Set<string>()
   for (const char of db.characters) {

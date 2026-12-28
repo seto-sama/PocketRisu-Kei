@@ -14,7 +14,7 @@ import { finishRevenantWorkflow } from '../workflow/workflow'
 import { recoverRevenantGenerationsForChat } from './chatRecovery.svelte'
 import { FAILED_JOB_RETRY_GRACE_MS } from './chatRecoveryPolicy'
 
-vi.mock('../../memory/hypav3', () => ({}))
+vi.mock('../../memory/hypav3Recovery', () => ({}))
 vi.mock('../../scriptings', () => ({}))
 vi.mock('../auxiliary', () => ({ listRecoverableAuxiliaryGenerations: async () => [] }))
 vi.mock('../workflow/clientActions.svelte', () => ({}))

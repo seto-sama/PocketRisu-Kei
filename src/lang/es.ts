@@ -126,7 +126,7 @@ export const languageSpanish = {
     ],
     v2SpliceArrayVar: [
       'Agregar a Variable de Matriz en Índice',
-      'Agregar {{value}} como valor {{start}} de Variable de Matriz {{var}}',
+      'Agregar {{item}} como valor {{start}} de Variable de Matriz {{var}}',
     ],
     v2SliceArrayVar: [
       'Rebanar Variable de Matriz',
@@ -594,7 +594,7 @@ export const languageSpanish = {
     'Este contenido usa Acceso de Bajo Nivel. lo que significa que este contenido puede acceder al modelo de IA y a tu almacenamiento directamente. ¿Realmente deseas importar este contenido?',
   find: 'Buscar',
   search: 'Buscar',
-  goCharacterOnImport: 'Ir al Personaje al Importar desde Realm',
+  goCharacterOnImport: 'Ir al Personaje al Importar',
   format: 'Formato',
   v2Warning: 'Advertencia: La tarjeta V2 ya no es compatible. puede que no contenga todos los datos.',
   font: 'Fuente',
@@ -725,7 +725,6 @@ export const languageSpanish = {
     connectedMessageLoadingError: 'Error al cargar mensaje conectado: {0}',
     connectedMessageTranslationLabel: 'Traducción',
     nextSummarizationFirstMessageLabel: 'Primer Mensaje',
-    nextSummarizationNoMessageIdLabel: 'Sin ID de Mensaje',
     nextSummarizationLabel: 'HypaV3 resumirá [{0}]',
     nextSummarizationNoMessagesFoundLabel: 'ADVERTENCIA: No se encontraron mensajes',
     nextSummarizationLoadingError: 'Error al cargar el siguiente objetivo de resumen: {0}',

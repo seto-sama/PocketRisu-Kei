@@ -39,11 +39,21 @@ export function listSettings(db: Database): SettingField[] {
   return fields
 }
 
-// Rows kept on the database root although they belong to the preset selected there.
+// The preset a row belongs to, whether it is kept in the preset or on the database root.
 function presetOf(item: SettingItem, { db, target }: SettingContext) {
   if (item.id === 'lang.llmPrompt') return db.translatorPresets[db.translatorPresetId].id
+  if (target) {
+    // Rows with their own setter write elsewhere.
+    if (item.setValue) return
+    const presets: { id: string; settings: object }[] = [
+      ...db.hypaV3Presets,
+      ...db.ttsPresets,
+      ...db.imageGenerationPresets,
+    ]
+    return presets.find(({ settings }) => settings === target)?.id
+  }
   const root = item.bindPath?.split('.')[0] ?? item.bindKey
-  return !target && promptPresetFieldPairs.some(([, key]) => key === root) ? db.activePromptPresetId : undefined
+  return promptPresetFieldPairs.some(([, key]) => key === root) ? db.activePromptPresetId : undefined
 }
 
 function toField(item: SettingItem, ctx: SettingContext, location: string): SettingField | null {

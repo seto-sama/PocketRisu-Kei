@@ -2,14 +2,15 @@
   import type { Snippet } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
 
+  const MIN_COLUMN_WIDTH = 104
+  const GAP = 8
+
   interface Props {
     itemCount: number
-    minColumnWidth?: number
-    gap?: number
     className?: string
     children: Snippet<[number]>
   }
-  let { itemCount, minColumnWidth = 104, gap = 8, className = '', children }: Props = $props()
+  let { itemCount, className = '', children }: Props = $props()
   let containerWidth = $state(0)
   const measureWidth: Attachment<HTMLElement> = node => {
     let animationFrame = 0
@@ -30,7 +31,7 @@
     }
   }
   const columnCount = $derived(
-    Math.min(Math.max(itemCount, 1), Math.max(1, Math.floor((containerWidth + gap) / (minColumnWidth + gap)))),
+    Math.min(Math.max(itemCount, 1), Math.max(1, Math.floor((containerWidth + GAP) / (MIN_COLUMN_WIDTH + GAP)))),
   )
   const columns = $derived.by(() => {
     const result = Array.from({ length: columnCount }, () => [] as number[])
@@ -41,10 +42,10 @@
   })
 </script>
 
-<div class="flex w-full items-start {className}" style:gap={`${gap}px`} {@attach measureWidth}>
+<div class="flex w-full items-start {className}" style:gap={`${GAP}px`} {@attach measureWidth}>
   {#if containerWidth > 0}
     {#each columns as column, i (i)}
-      <div class="flex min-w-0 flex-1 flex-col" style:gap={`${gap}px`}>
+      <div class="flex min-w-0 flex-1 flex-col" style:gap={`${GAP}px`}>
         {#each column as index (index)}
           {@render children(index)}
         {/each}

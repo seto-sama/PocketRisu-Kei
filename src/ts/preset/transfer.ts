@@ -2,7 +2,8 @@ import { Buffer } from 'buffer'
 import { language } from 'src/lang'
 import { withExportColorSchemes } from '../../../server/utils/colorScheme.js'
 import { alertError, notifySuccess } from '../alert.svelte'
-import { forageStorage, readImage, saveAsset } from '../globalApi.svelte'
+import { forageStorage } from '../storage/client'
+import { readImage, saveAsset } from '../storage/assets'
 import { createEntityId } from '../id'
 import {
   decodeImageGenerationPresetFile,

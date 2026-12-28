@@ -1,7 +1,7 @@
 import { chatProjectionBatchSize, chatProjections } from '../../../shared/chatProjections.mjs'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { emptyModelBinding, type ModelBindingSet } from '../preset/types'
-import { TaskConcurrencyLimiter } from '../process/memory/taskConcurrencyLimiter'
+import { runConcurrently } from '../util/runConcurrently'
 import { forageStorage } from './client'
 import { mergeHydratedChatWithMetadata, withChatCommitQueue } from './chatStorage'
 import type { Chat } from './database.svelte'
@@ -69,17 +69,17 @@ export async function* exportChatRows<T extends Owner>(owners: T[]) {
   }
 }
 
-export async function collectChatValues(owners: Owner[], field: Exclude<keyof ChatProjection, 'modelBinding'>) {
-  const values: string[] = []
-  for await (const batch of projectedBatches(chatTargets(owners), field)) {
+export async function collectChatSummaries(owners: Owner[]) {
+  const summaries: string[] = []
+  for await (const batch of projectedBatches(chatTargets(owners), 'hypaSummaries')) {
     for (const { target, row } of batch) {
       const chat = liveChat(target)
-      const value = chat._placeholder ? row : chatProjections[field](chat)
+      const value = chat._placeholder ? row : chatProjections.hypaSummaries(chat)
       if (!Array.isArray(value)) throw new Error('Incomplete chat projection')
-      for (const item of value) values.push(item)
+      for (const item of value) summaries.push(item)
     }
   }
-  return values
+  return summaries
 }
 type Binding = ChatProjection['modelBinding']
 
@@ -108,7 +108,6 @@ export async function overwriteModelBindings(
   const targets = chatTargets(owners)
   let count = 0
   progress(count, targets.length)
-  const limiter = new TaskConcurrencyLimiter({ maxConcurrentTasks: 4 })
   const update = (current?: ModelBindingSet) => {
     const binding = current ?? emptyModelBinding()
     return scope === 'main'
@@ -116,7 +115,7 @@ export async function overwriteModelBindings(
       : { ...binding, sub: source.sub ?? '', separateAux: true, aux: { ...source.aux } }
   }
   for await (const batch of projectedBatches(targets, 'modelBinding')) {
-    const { results } = await limiter.executeBatch(
+    await runConcurrently(
       batch.map(({ target, row }) => async () => {
         const { chaId } = target.owner
         const apply = async () => {
@@ -132,8 +131,7 @@ export async function overwriteModelBindings(
         else await apply()
         progress(++count, targets.length)
       }),
+      4,
     )
-    const failed = results.find(result => !result.success)
-    if (failed) throw failed.error
   }
 }

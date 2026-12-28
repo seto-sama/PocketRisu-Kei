@@ -31,12 +31,18 @@ export function isTextEntryElement(element: Element | null): element is HTMLElem
   return TEXT_INPUT_TYPES.has(element.type)
 }
 
-export function requestDialogCloseAction(scope: ParentNode = document): boolean {
-  const actions = scope.querySelectorAll<HTMLButtonElement>('[data-risu-dialog-close]')
-  // Portaled layers follow their parents, so search backward for the topmost usable action.
+// Plugin buttons lack the app marker. Use their visible close action so cleanup still runs.
+export function requestDialogCloseAction(scope: ParentNode = document, plugin?: 'frame' | 'widget'): boolean {
+  const selector = plugin ? 'button' : '[data-risu-dialog-close]'
+  const actions = scope.querySelectorAll<HTMLButtonElement>(`${selector}:not(:disabled)`)
   for (let index = actions.length - 1; index >= 0; index--) {
     const action = actions[index]
-    if (action.disabled || action.closest('[hidden], [inert], [aria-hidden="true"]')) continue
+    if (action.closest('[hidden], [inert], [aria-hidden="true"]')) continue
+    if (plugin) {
+      const label = (action.getAttribute('aria-label') || action.title || action.textContent).trim()
+      if (!/^(닫기|close)$/i.test(label) && !(plugin === 'widget' && /^(접기|collapse|×|✕|✖)$/i.test(label))) continue
+      if (!(action.checkVisibility?.({ visibilityProperty: true }) ?? action.getClientRects().length)) continue
+    }
     action.click()
     return true
   }

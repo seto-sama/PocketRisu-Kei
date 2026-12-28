@@ -1,14 +1,12 @@
 import { forageStorage } from './storage/client'
-import { TaskConcurrencyLimiter } from './process/memory/taskConcurrencyLimiter'
+import { runConcurrently } from './util/runConcurrently'
 
 // Plugins may read only requests started in this session.
 export const sessionRequestIds = new Set<string>()
 
 export async function getFetchLogs() {
-  const { results } = await new TaskConcurrencyLimiter({ failFast: false }).executeBatch(
-    [...sessionRequestIds].reverse().map(id => () => getServerFetchLogById(id)),
-  )
-  return results.flatMap(result => (result.data ? [result.data] : []))
+  const requests = [...sessionRequestIds].reverse().map(id => () => getServerFetchLogById(id).catch(() => null))
+  return (await runConcurrently(requests, 5)).filter(Boolean)
 }
 
 export interface FetchLogSummary {
@@ -65,8 +63,8 @@ export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Pro
   if (options.chatId) params.set('chat_id', options.chatId)
   const json = await (await requestLogs(`?${params}`)).json()
   return {
-    content: (json.content ?? []) as FetchLogSummary[],
-    total: Number(json.total) || 0,
+    content: json.content,
+    total: json.total,
     storage: json.storage,
   }
 }

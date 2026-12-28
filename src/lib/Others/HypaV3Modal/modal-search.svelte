@@ -8,17 +8,13 @@
 
   interface Props {
     searchState: SearchSession
-    onSearch: (event: KeyboardEvent) => void
+    onSearch: (backward: boolean) => void
   }
   let { searchState, onSearch }: Props = $props()
 
   function resetResults() {
     searchState.results = []
     searchState.currentResultIndex = -1
-  }
-
-  function navigate(backward = false) {
-    onSearch({ key: 'Enter', shiftKey: backward } as KeyboardEvent)
   }
 </script>
 
@@ -28,7 +24,7 @@
       class="w-full"
       onsubmit={event => {
         event.preventDefault()
-        navigate()
+        onSearch(false)
       }}
     >
       <Input
@@ -36,7 +32,11 @@
         placeholder={language.hypaV3Modal.searchPlaceholder}
         bind:value={searchState.query}
         oninput={resetResults}
-        onkeydown={onSearch}
+        onkeydown={event => {
+          if (event.key !== 'Enter' || !event.shiftKey) return
+          event.preventDefault()
+          onSearch(true)
+        }}
       />
     </form>
 
@@ -50,7 +50,7 @@
   </div>
 
   <IconButtonGroup>
-    <IconButton tabindex={-1} aria-label="Previous result" onclick={() => navigate(true)} icon={ChevronUpIcon} />
-    <IconButton tabindex={-1} aria-label="Next result" onclick={() => navigate()} icon={ChevronDownIcon} />
+    <IconButton tabindex={-1} aria-label="Previous result" onclick={() => onSearch(true)} icon={ChevronUpIcon} />
+    <IconButton tabindex={-1} aria-label="Next result" onclick={() => onSearch(false)} icon={ChevronDownIcon} />
   </IconButtonGroup>
 </div>

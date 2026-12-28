@@ -8,15 +8,7 @@
     leadingInset?: 'none' | 'border' | 'row'
     className?: string
   }
-  let {
-    value = $bindable(),
-    size = 'compact',
-    leadingInset = 'none',
-    className = '',
-    type = 'text',
-    autocomplete = 'off',
-    ...rest
-  }: Props = $props()
+  let { value = $bindable(), size = 'compact', leadingInset = 'none', className = '', ...rest }: Props = $props()
   const classes = $derived(
     cn(
       'risu-field-border w-full min-w-0 bg-transparent px-0 py-1 text-maintext shadow-xs',
@@ -32,7 +24,7 @@
   )
 </script>
 
-<input {type} {autocomplete} bind:value class={classes} {...rest} />
+<input type="text" autocomplete="off" bind:value class={classes} {...rest} />
 
 <style>
   .inline-name-inset-border {

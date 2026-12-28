@@ -5,11 +5,9 @@ import { DBState } from '../stores.svelte'
 import { hashText } from '../hash'
 import { isPrivacyGuardActive } from '../platform'
 import type { KeiClipboardCatalog, KeiClipboardEntry } from './keiClipboardTypes'
-import { captureClipboardTarget, focusedEditableField, textInputOf } from '../gui/editableField'
+import { selectedText, type ClipboardTarget } from '../gui/inputHandlers'
 
 export const keiClipboard = $state({ entries: [] as KeiClipboardEntry[] })
-type ClipboardTarget = ReturnType<typeof captureClipboardTarget>
-export const keiClipboardPicker = $state({ open: false, target: null as ClipboardTarget })
 let requestQueue = Promise.resolve()
 let queuedRefresh: Promise<void> | null = null
 let activeRefresh: Promise<void> | null = null
@@ -135,15 +133,6 @@ export function clearKeiClipboard() {
   mutate(() => forageStorage.deleteKeiClipboardEntry())
 }
 
-function selectedText(): string {
-  const input = textInputOf(document.activeElement)
-  if (input) {
-    const { selectionStart: start, selectionEnd: end } = input
-    return start !== null && end !== null && end > start ? input.value.slice(start, end) : ''
-  }
-  return window.getSelection()?.toString() ?? ''
-}
-
 function copyNativeSelection(text: string) {
   nativeClipboardPassthrough = true
   try {
@@ -197,55 +186,12 @@ export function copySelectionToSystemClipboard(): boolean {
   return true
 }
 
-export function openKeiClipboardPicker(element: HTMLElement | null = focusedEditableField()): boolean {
-  if (!keiClipboardEnabled()) return false
-  // Reopening would retarget the paste at the picker's own search field.
-  if (keiClipboardPicker.open || document.activeElement?.closest('[data-kei-clipboard-picker]')) return true
-  return openKeiClipboardPickerFor(captureClipboardTarget(element))
-}
-
-export function openKeiClipboardPickerFor(target: ClipboardTarget): boolean {
-  if (!keiClipboardEnabled() || keiClipboardPicker.open) return false
-  keiClipboardPicker.target = target
-  keiClipboardPicker.open = true
-  return true
-}
-
 export function applyKeiClipboardChoice(entry: KeiClipboardEntry | null, target: ClipboardTarget) {
   if (target) target(entry?.text ?? null)
   else if (entry) {
     addKeiClipboardText(entry.text)
     notifySuccess(language.copied)
   }
-}
-
-function handleCopy(event: ClipboardEvent) {
-  if (nativeClipboardPassthrough || !keiClipboardEnabled() || !event.clipboardData) return
-  const text = event.defaultPrevented ? event.clipboardData.getData('text/plain') : selectedText()
-  if (!text) return
-  // Keep editor-supplied transfers off the OS clipboard too.
-  if (event.defaultPrevented) event.clipboardData.clearData()
-  else {
-    event.preventDefault()
-    if (event.type === 'cut' && focusedEditableField()) document.execCommand('delete')
-  }
-  addKeiClipboardText(text)
-}
-
-async function handlePaste(event: ClipboardEvent) {
-  // Let the synthetic paste reach the editor without intercepting it again.
-  if (!event.isTrusted) return
-  const data = event.clipboardData
-  if (data && Array.from(data.items).some(item => item.kind === 'file')) return
-  const target = focusedEditableField()
-  if (!target) return
-  const osText = data?.getData('text/plain') ?? ''
-  const paste = resolveKeiClipboardPaste(osText)
-  if (paste === null) return
-  event.preventDefault()
-  event.stopImmediatePropagation()
-  const text = typeof paste === 'string' ? paste : ((await paste) ?? osText)
-  if (text && focusedEditableField() === target) captureClipboardTarget(target)?.(text)
 }
 
 export function resolveKeiClipboardPaste(osText: string) {
@@ -263,15 +209,14 @@ function notePageLeft() {
   if (document.visibilityState === 'hidden' || !document.hasFocus()) lastLeftPageAt = Date.now()
 }
 
-export function installKeiClipboard(): () => void {
+export function keiClipboardActions(signal: AbortSignal) {
   // Without a previous hash, reloading says nothing about when the OS text changed.
   lastLeftPageAt = readSeen(EXTERNAL_SEEN_KEY) ? Date.now() : 0
-  const controller = new AbortController()
-  const { signal } = controller
   window.addEventListener('blur', notePageLeft, { signal })
   document.addEventListener('visibilitychange', notePageLeft, { signal })
-  window.addEventListener('copy', handleCopy, { signal })
-  window.addEventListener('cut', handleCopy, { signal })
-  window.addEventListener('paste', handlePaste, { signal, capture: true })
-  return () => controller.abort()
+  return {
+    clipboardEnabled: () => !nativeClipboardPassthrough && keiClipboardEnabled(),
+    copy: addKeiClipboardText,
+    paste: resolveKeiClipboardPaste,
+  }
 }

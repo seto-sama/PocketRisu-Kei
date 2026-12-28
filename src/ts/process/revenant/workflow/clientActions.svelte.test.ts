@@ -16,7 +16,7 @@ vi.mock('./workflow', async importOriginal => ({
 vi.mock('../../../alert.svelte', () => ({
   alertInput: mocks.alertInput,
 }))
-vi.mock(import('../../../globalApi.svelte'), async importOriginal => ({
+vi.mock(import('../../../storage/databaseSave.svelte'), async importOriginal => ({
   ...(await importOriginal()),
   requestImmediateSave: mocks.save,
 }))

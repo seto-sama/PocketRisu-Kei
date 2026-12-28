@@ -33,7 +33,7 @@
     SettingsIcon,
   } from '@lucide/svelte'
   import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { language } from 'src/lang'
   import { formatTimestamp } from 'src/ts/util/dateTime'
   import {
@@ -573,8 +573,8 @@
     </Alert>
   {/if}
   {#each snapshotKinds as kind (kind)}
-    {@const entries = allSnapshots.filter(snapshot => snapshot.kind === kind)}
-    <div class="flex items-center gap-2 text-maintext mb-2" class:mt-4={kind === 'manual'}>
+    {const entries = $derived(allSnapshots.filter(snapshot => snapshot.kind === kind))}
+    <div class={['flex items-center gap-2 text-maintext mb-2', { 'mt-4': kind === 'manual' }]}>
       <span class="text-sm font-medium">
         {kind === 'automatic' ? language.backupSnapshotAutomatic : language.backupSnapshotManual}
       </span>

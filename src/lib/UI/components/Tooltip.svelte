@@ -12,8 +12,6 @@
     children?: Snippet<[close: () => void]>
     className?: string
     delayDuration?: number
-    sideOffset?: number
-    collisionPadding?: number
     side?: 'top' | 'right' | 'bottom' | 'left'
     arrow?: boolean
     disabled?: boolean
@@ -27,8 +25,6 @@
     children,
     className = '',
     delayDuration = 300,
-    sideOffset = 4,
-    collisionPadding = 8,
     side,
     arrow,
     disabled = false,
@@ -138,8 +134,8 @@
         <Tooltip.Content
           bind:ref={contentNode}
           class={contentClass}
-          {sideOffset}
-          {collisionPadding}
+          sideOffset={4}
+          collisionPadding={8}
           {side}
           onEscapeKeydown={event => {
             event.preventDefault()

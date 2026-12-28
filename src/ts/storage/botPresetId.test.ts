@@ -3,7 +3,8 @@ import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import * as databaseModule from './database.svelte'
 import { exportPreset } from '../preset/transfer'
 import { DBState } from '../stores.svelte'
-import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
+import { forageStorage } from './client'
+import { requestImmediateSave } from './databaseSave.svelte'
 import { downloadFile } from '../download'
 import { notifySuccess } from '../alert.svelte'
 
@@ -12,15 +13,10 @@ vi.mock('../stores.svelte', () => ({
   selIdState: { selId: -1 },
 }))
 
-vi.mock('../globalApi.svelte', () => ({
-  forageStorage: { encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) },
-  requestImmediateSave: vi.fn(async () => {}),
-  saveAsset: () => Promise.resolve(''),
-}))
-
+vi.mock('./databaseSave.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 
-vi.mock('./client', () => ({ forageStorage: {} }))
+vi.mock('./client', () => ({ forageStorage: { encodeFile: vi.fn(async () => Uint8Array.of(1, 2)) } }))
 
 vi.mock('../alert.svelte', () => ({
   notifySuccess: vi.fn(),
@@ -39,7 +35,6 @@ const {
   getActiveBotPreset,
   saveCurrentPreset,
   setDatabase,
-  setDatabaseLite,
   setPreset,
 } = databaseModule
 
@@ -198,10 +193,7 @@ describe('prompt preset Hypa integration', () => {
 })
 
 describe('prompt preset selection normalization', () => {
-  test.each([
-    { kind: 'full', install: setDatabase },
-    { kind: 'lite', install: setDatabaseLite },
-  ])('$kind install normalizes absent, empty, and dangling selection IDs', ({ install }) => {
+  test('normalizes absent, empty, and dangling selection IDs', () => {
     const makeDatabase = (selection?: string) =>
       ({
         botPresets: [makePreset('id-a', 'A'), makePreset('id-b', 'B')],
@@ -209,14 +201,14 @@ describe('prompt preset selection normalization', () => {
       }) as databaseModule.Database
     const missingSelection = makeDatabase()
     Object.assign(missingSelection, { botPresetsId: 1 })
-    install(missingSelection)
+    setDatabase(missingSelection)
     expect(missingSelection.activePromptPresetId).toBe('id-a')
     expect(missingSelection).not.toHaveProperty('botPresetsId')
     const noSelection = makeDatabase('')
-    install(noSelection)
+    setDatabase(noSelection)
     expect(noSelection.activePromptPresetId).toBe('')
     const danglingSelection = makeDatabase('deleted-id')
-    install(danglingSelection)
+    setDatabase(danglingSelection)
     expect(danglingSelection.activePromptPresetId).toBe('')
     expect(danglingSelection.botPresets.map(preset => preset.id)).toEqual(['id-a', 'id-b'])
   })

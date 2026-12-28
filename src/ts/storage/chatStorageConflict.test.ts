@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat } from './database.svelte'
-import { collectChatValues, exportChatRows, overwriteModelBindings } from './chatProjections'
+import { collectChatSummaries, exportChatRows, overwriteModelBindings } from './chatProjections'
 import { emptyModelBinding } from '../preset/types'
 import { ConflictError } from './storageRequest'
 import { saveConflictState, SaveConflictCancelledError } from './saveConflict.svelte'
@@ -80,7 +80,11 @@ beforeEach(() => {
   backend.getChatEtag.mockReset().mockImplementation(() => `etag-${backend.version}`)
   backend.fetchChatState.mockReset().mockImplementation(async () => {
     await backend.beforeFetch?.()
-    return { chat: structuredClone(backend.chat), etag: `etag-${backend.version}` }
+    return {
+      chat: structuredClone(backend.chat),
+      baseline: structuredClone(backend.chat),
+      etag: `etag-${backend.version}`,
+    }
   })
   backend.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
     await backend.beforeSave?.()
@@ -189,7 +193,7 @@ describe('guarded chat saves', () => {
 
   it('does not adopt an older fetch baseline after a save has acknowledged', async () => {
     const live = await fetchChatFromServer('character', 'room')
-    const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
+    const old = { chat: structuredClone(backend.chat), baseline: structuredClone(backend.chat), etag: 'etag-0' }
     const gate = deferred()
     backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.promise
@@ -209,7 +213,7 @@ describe('guarded chat saves', () => {
 
   it('keeps the newer baseline when overlapping read responses arrive out of order', async () => {
     const gate = deferred()
-    const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
+    const old = { chat: structuredClone(backend.chat), baseline: structuredClone(backend.chat), etag: 'etag-0' }
     backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.wait()
       return old
@@ -357,7 +361,7 @@ describe('projected chat reads', () => {
     backend.fetchChatProjections.mockImplementation(async (_, targets: { chatId: string }[]) =>
       targets.map(target => [target.chatId]),
     )
-    const texts = await collectChatValues([owner(chats[0], live, ...chats.slice(1))], 'hypaSummaries')
+    const texts = await collectChatSummaries([owner(chats[0], live, ...chats.slice(1))])
     expect(texts).toEqual(['0', 'unsaved', ...chats.slice(1).map(chat => chat.id)])
     const batches = backend.fetchChatProjections.mock.calls
     expect(batches.length).toBeGreaterThan(1)
@@ -368,7 +372,7 @@ describe('projected chat reads', () => {
 
   it('fails closed if a summary batch is incomplete', async () => {
     backend.fetchChatProjections.mockResolvedValueOnce([])
-    await expect(collectChatValues([owner(placeholder())], 'hypaSummaries')).rejects.toThrow()
+    await expect(collectChatSummaries([owner(placeholder())])).rejects.toThrow()
   })
 
   it('changes only the selected binding on unloaded and live chats and skips unchanged writes', async () => {

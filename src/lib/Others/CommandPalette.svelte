@@ -1,32 +1,33 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { Command } from 'bits-ui'
   import { ArrowLeftIcon, CornerDownLeftIcon, LoaderCircleIcon, PaletteIcon } from '@lucide/svelte'
   import { language } from 'src/lang'
   import {
     messageGroups,
     paletteGroups,
+    swipeEntryId,
+    swipeGroups,
     type PaletteEntry,
-    type PaletteScope,
+    type PalettePage,
     type PaletteShell,
   } from 'src/ts/commandPalette'
   import { applyKeiClipboardChoice } from 'src/ts/clipboard/keiClipboard.svelte'
+  import type { KeiClipboardEntry } from 'src/ts/clipboard/keiClipboardTypes'
   import { hotkeyLabels } from 'src/ts/defaulthotkeys'
-  import { getFileSrc } from 'src/ts/globalApi.svelte'
-  import { captureClipboardTarget, focusedEditableField } from 'src/ts/gui/editableField'
+  import { getFileSrc } from 'src/ts/storage/assets'
   import { isMobile } from 'src/ts/platform'
   import { commandPaletteItems } from 'src/ts/setting/displaySettingsData.svelte'
   import { forageStorage } from 'src/ts/storage/client'
   import type { MessageSearchResult } from 'src/ts/storage/nodeStorage'
-  import { DBState, overlayState } from 'src/ts/stores.svelte'
+  import { DBState, openCommandPalette, overlayState } from 'src/ts/stores.svelte'
   import SettingRenderer from '../Setting/SettingRenderer.svelte'
   import AvatarFallback from '../UI/AvatarFallback.svelte'
   import Button from '../UI/components/Button.svelte'
+  import Dialog from '../UI/components/Dialog.svelte'
   import EmptyState from '../UI/components/EmptyState.svelte'
   import IconButton from '../UI/components/IconButton.svelte'
   import ChatReplace from './ChatReplace.svelte'
   import KeiClipboardPage from './KeiClipboardPage.svelte'
-  import PaletteDialog from './PaletteDialog.svelte'
   import PaletteSearch from './PaletteSearch.svelte'
   import PluginDefinedIcon from './PluginDefinedIcon.svelte'
 
@@ -35,53 +36,68 @@
   const noMessages: MessageSearchResult = { hits: [], more: false }
 
   let shell: PaletteShell = $props()
+  const appearance = $derived(DBState.db.commandPalette)
+  const surfaceStyle = $derived(
+    `background-color: color-mix(in srgb, var(--risu-theme-darkbg) ${appearance.panelOpacity}%, transparent);` +
+      `-webkit-backdrop-filter: blur(${appearance.backdropBlur}px); backdrop-filter: blur(${appearance.backdropBlur}px);`,
+  )
+
+  const open = $derived(overlayState.commandPalette !== null)
   let query = $state('')
   let highlightedId = $state('')
-  // Separate from overlayState so the contents survive the closing animation.
-  let scope = $state<PaletteScope>('all')
-  const messageQuery = $derived(scope !== 'settings' && query.trim().length >= minimumMessageQuery ? query.trim() : '')
+  // Keep the opening selection and page through the closing animation.
+  let palette = $state.raw<typeof overlayState.commandPalette>(null)
+  const page = $derived<PalettePage>(palette?.page ?? { scope: 'all' })
+  const scope = $derived(page.scope)
+  const messageQuery = $derived(
+    scope !== 'settings' && scope !== 'swipes' && query.trim().length >= minimumMessageQuery ? query.trim() : '',
+  )
   let messages = $state.raw<MessageSearchResult>(noMessages)
   let messageSearch = $state<'idle' | 'busy' | 'failed'>('idle')
   let customizing = $state(false)
-  let field = $state.raw<HTMLElement | null>(null)
   let viewportRef = $state<HTMLElement | null>(null)
-  let chosen: (() => unknown) | undefined
-  let clipboardTarget = $state.raw<ReturnType<typeof captureClipboardTarget>>(null)
-  const groups = $derived([
-    ...paletteGroups(query, scope, DBState.db, shell, field),
-    ...(messageQuery ? messageGroups(messages.hits, messageQuery, scope, DBState.db, shell) : []),
-  ])
-  const placeholder = $derived(
-    scope === 'settings'
-      ? language.searchSettingsPlaceholder
-      : scope === 'messages'
-        ? language.commandPalette.messagesPlaceholder
-        : language.commandPalette.placeholder,
+  let chosen: (() => unknown) | KeiClipboardEntry | null = null
+  const groups = $derived(
+    page.scope === 'swipes'
+      ? swipeGroups(query, page.swipes)
+      : [
+          ...paletteGroups(query, page.scope, DBState.db, shell, palette?.field),
+          ...(messageQuery ? messageGroups(messages.hits, messageQuery, page.scope, DBState.db, shell) : []),
+        ],
   )
+  const [label, placeholder] = $derived.by(() => {
+    const { commandPalette: text, hotkeyDesc } = language
+    switch (scope) {
+      case 'settings':
+        return [language.searchSettingsButton, language.searchSettingsPlaceholder]
+      case 'swipes':
+        return [text.swipes, text.swipesPlaceholder]
+      case 'messages':
+        return [hotkeyDesc.quickMenu, text.messagesPlaceholder]
+      default:
+        return [scope === 'clipboard' ? language.keiClipboardHistory : hotkeyDesc.quickMenu, text.placeholder]
+    }
+  })
 
   $effect.pre(() => {
-    const opened = overlayState.commandPalette
-    if (!opened) return
-    untrack(() => {
-      query = ''
-      scope = opened
-      customizing = false
-      chosen = undefined
-      field = focusedEditableField()
-      clipboardTarget = captureClipboardTarget(field)
-    })
+    const current = overlayState.commandPalette
+    if (!current) return
+    palette = current
+    query = current.page.query ?? ''
+    customizing = false
   })
   $effect.pre(() => {
     void query
-    if (!overlayState.commandPalette) return
+    if (!open) return
     highlightedId = ''
     if (viewportRef) viewportRef.scrollTop = 0
   })
   // Late message matches must not move the highlight.
   $effect.pre(() => {
-    if (!overlayState.commandPalette) return
+    if (!open) return
     if (groups.some(group => group.entries.some(entry => entry.id === highlightedId))) return
-    highlightedId = groups[0]?.entries[0]?.id ?? ''
+    highlightedId =
+      page.scope === 'swipes' && !query ? swipeEntryId(page.swipes.current) : (groups[0]?.entries[0]?.id ?? '')
   })
   $effect(() => {
     const text = messageQuery
@@ -107,43 +123,58 @@
     }
   })
 
-  function close() {
+  function close(choice: typeof chosen = null) {
+    chosen = choice
     overlayState.commandPalette = null
   }
 
   function back() {
-    scope = 'all'
-    query = ''
+    openCommandPalette({ scope: 'all' })
   }
 
   function choose(entry: PaletteEntry) {
-    if (entry.page) {
-      scope = entry.page.scope
-      query = entry.page.query ?? ''
-      return
-    }
-    chosen = entry.run
-    close()
+    if (entry.page) openCommandPalette(entry.page)
+    else close(entry.run)
   }
 
-  // Run after this dialog restores focus.
-  function runChosen() {
-    if (chosen) setTimeout(chosen)
-    chosen = undefined
-    clipboardTarget = null
+  function runChosen(event: Event) {
+    if (palette.target) event.preventDefault()
+    if (typeof chosen === 'function') {
+      palette.target?.(null)
+      setTimeout(chosen)
+    } else applyKeiClipboardChoice(chosen, palette.target)
+    chosen = null
+    palette = null
   }
 </script>
 
-<PaletteDialog
-  bind:open={
-    () => overlayState.commandPalette !== null,
-    open => {
-      if (!open) close()
-    }
-  }
-  ariaLabel={language.hotkeyDesc.quickMenu}
+<Dialog
+  bind:open={() => open, () => close()}
+  size="lg"
+  closable={false}
+  ariaLabel={label}
+  onOpenAutoFocus={event => event.preventDefault()}
   onCloseAutoFocus={runChosen}
+  overlayClass="bg-themeblack/25!"
+  contentClass="top-[10dvh]! h-[min(32rem,76dvh)] translate-y-0 gap-0 overflow-hidden rounded-xl p-0"
+  contentStyle={surfaceStyle}
+  bodyClass="flex min-h-0 flex-1 flex-col"
 >
+  {#if appearance.background}
+    {#await getFileSrc(appearance.background) then src}
+      <div class="pointer-events-none absolute inset-0 overflow-hidden" style:opacity="{appearance.backgroundOpacity}%">
+        <img
+          {src}
+          alt=""
+          class="absolute max-w-none object-cover"
+          style:inset="-{appearance.backgroundBlur * 2}px"
+          style:width="calc(100% + {appearance.backgroundBlur * 4}px)"
+          style:height="calc(100% + {appearance.backgroundBlur * 4}px)"
+          style:filter={appearance.backgroundBlur ? `blur(${appearance.backgroundBlur}px)` : undefined}
+        />
+      </div>
+    {/await}
+  {/if}
   {#if customizing}
     <div class="relative flex min-h-0 flex-1 flex-col">
       <div class="flex h-14 shrink-0 items-center gap-3 border-b border-darkborderc/50 px-4">
@@ -155,22 +186,14 @@
       </div>
     </div>
   {:else if scope === 'clipboard'}
-    <KeiClipboardPage
-      canPaste={!!clipboardTarget}
-      onBack={back}
-      onChoose={entry => {
-        const target = clipboardTarget
-        chosen = () => applyKeiClipboardChoice(entry, target)
-        close()
-      }}
-    />
+    <KeiClipboardPage canPaste={!!palette.target} onBack={back} onChoose={close} />
   {:else if scope === 'replace'}
     <ChatReplace onBack={back} onClose={close} />
   {:else}
     <PaletteSearch
       bind:highlightedId
       bind:query
-      label={language.hotkeyDesc.quickMenu}
+      {label}
       {placeholder}
       onBack={scope === 'all' ? undefined : back}
       onClose={close}
@@ -218,7 +241,9 @@
                             {entry.excerpt.match}
                           </mark>{entry.excerpt.after}
                         </span>
-                        <span class="block truncate text-xs text-subtext">{entry.label} · {entry.detail}</span>
+                        <span class="block truncate text-xs text-subtext">
+                          {entry.label}{entry.detail ? ` · ${entry.detail}` : ''}
+                        </span>
                       </span>
                     {:else}
                       <span class="flex min-w-0 flex-1 items-baseline gap-3">
@@ -272,4 +297,4 @@
       {/if}
     </div>
   {/if}
-</PaletteDialog>
+</Dialog>

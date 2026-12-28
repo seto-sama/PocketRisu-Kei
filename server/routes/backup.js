@@ -70,7 +70,6 @@ function installBackupRoutes(
     snapshots,
     normalizeLegacyDatabaseProjection,
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     syncTrashRetention,
   } = storage
   const { bookmarkStore } = appDataStore
@@ -165,7 +164,6 @@ function installBackupRoutes(
     ensureInlayDir,
     isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     logger,
   })
 
@@ -204,6 +202,7 @@ function installBackupRoutes(
   function partialBackup(database, assetRows, pluginStorage) {
     const imageDatabase = {
       customBackground: database.customBackground,
+      themePresets: database.themePresets,
       commandPalette: database.commandPalette,
       userIcon: database.userIcon,
       characters: (database.characters ?? []).map(character => ({

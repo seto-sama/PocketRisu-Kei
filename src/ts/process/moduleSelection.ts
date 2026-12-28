@@ -17,28 +17,34 @@ export function setModuleScope(card: character, chat: Chat, id: string, scope: '
   }
 }
 
-export function clearCharacterModuleConnections(db: Pick<Database, 'characters'>, moduleId: string): void {
+/** Returns the changed character IDs, since autosave only watches the open character. */
+export function clearCharacterModuleConnections(db: Pick<Database, 'characters'>, moduleId: string): string[] {
+  const changed = new Set<string>()
   for (const char of db.characters) {
-    if (char.modules?.includes(moduleId)) char.modules = char.modules.filter(id => id !== moduleId)
-    for (const chat of char.chats) {
-      if (chat.modules?.includes(moduleId)) chat.modules = chat.modules.filter(id => id !== moduleId)
+    for (const owner of [char, ...char.chats]) {
+      if (!owner.modules?.includes(moduleId)) continue
+      owner.modules = owner.modules.filter(id => id !== moduleId)
+      changed.add(char.chaId)
     }
   }
+  return [...changed]
 }
 
 export function setGlobalModuleEnabled(
   db: Pick<Database, 'enabledModules' | 'characters'>,
   moduleId: string,
   enabled: boolean,
-): void {
+): string[] {
   const ids = new Set(db.enabledModules)
+  let changedCharacterIds: string[] = []
   if (enabled) {
     ids.add(moduleId)
-    clearCharacterModuleConnections(db, moduleId)
+    changedCharacterIds = clearCharacterModuleConnections(db, moduleId)
   } else {
     ids.delete(moduleId)
   }
   db.enabledModules = [...ids]
+  return changedCharacterIds
 }
 
 export function getEnabledModules(db: Database, char: character | undefined, chat: Chat | undefined): RisuModule[] {

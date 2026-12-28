@@ -8,7 +8,7 @@
   import PresetPickerActions from 'src/lib/UI/PresetPickerActions.svelte'
   import InlineEditableName from '../../../UI/components/InlineEditableName.svelte'
   import Switch from '../../../UI/components/Switch.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { AddonSettingsTab, openAddonSettings } from 'src/ts/routing'
   import { DBState, invalidateDisplay, selIdState } from 'src/ts/stores.svelte'
   import { movePresetItem } from 'src/ts/preset/collection'
@@ -123,7 +123,7 @@
     >
       {#snippet display()}
         <span class="min-w-0 truncate">
-          <span class:isModuleGlobal={isGlobal(rmodule.id)}>{rmodule.name}</span>
+          <span class={{ isModuleGlobal: isGlobal(rmodule.id) }}>{rmodule.name}</span>
           {#if rmodule.description}
             <span class="text-subtext"> / {rmodule.description}</span>
           {/if}

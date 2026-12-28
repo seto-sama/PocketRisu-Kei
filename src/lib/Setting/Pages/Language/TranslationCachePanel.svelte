@@ -41,12 +41,13 @@
     subscribeLLMTranslationCache,
     type LLMCacheEntry,
   } from 'src/ts/translator/translationCache'
-  import { downloadFile } from 'src/ts/globalApi.svelte'
+  import { downloadFile } from 'src/ts/download'
+  import { textareaScale } from 'src/ts/gui/guisize'
   import { selectFileByDom } from 'src/ts/util'
   import { DBState } from 'src/ts/stores.svelte'
   import { untrack } from 'svelte'
   const CACHE_PAGE_SIZE = 100
-  const cacheEditorHeight = $derived(`${(10 + DBState.db.textAreaSize) * 2}rem`)
+  const cacheEditorHeight = $derived(`${20 * textareaScale(DBState.db.textAreaSize)}rem`)
   let cacheAllEntries = $state<LLMCacheEntry[]>([])
   let cacheSearch = $state('')
   let cacheLoading = $state<'first' | 'more' | null>('first')
@@ -237,6 +238,12 @@
   )
 </script>
 
+{#snippet cacheText(text: string)}
+  <pre
+    class="overflow-auto whitespace-pre-wrap break-all bg-lightbg/50 border border-darkborderc/50 rounded px-4 py-2 text-maintext font-mono"
+    style:height={cacheEditorHeight}>{text}</pre>
+{/snippet}
+
 <div class="flex flex-col w-full">
   <SettingLayout variant="panel" className="mt-2">
     <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
@@ -323,25 +330,19 @@
 
             <Collapsible.Content class="bg-darkbg/60">
               <div class="p-3 text-xs text-subtext space-y-3">
-                {#if originalVisibleCacheEntries[entry.key]}
-                  <pre
-                    class="overflow-auto whitespace-pre-wrap break-all bg-lightbg/50 border border-darkborderc/50 rounded px-4 py-2 text-maintext font-mono"
-                    style:height={cacheEditorHeight}>{entry.key}</pre>
-                {/if}
+                {#if originalVisibleCacheEntries[entry.key]}{@render cacheText(entry.key)}{/if}
                 {#if editingCacheKey === entry.key}
                   <Textarea
                     bind:value={editingCacheValue}
                     commitMode="input"
                     fullwidth
-                    actionBar={true}
+                    actionBar
                     className="bg-lightbg/50"
                     contentClassName="font-mono whitespace-pre-wrap break-all"
                     style={`height:${cacheEditorHeight};min-height:${cacheEditorHeight}`}
                   />
                 {:else}
-                  <pre
-                    class="overflow-auto whitespace-pre-wrap break-all bg-lightbg/50 border border-darkborderc/50 rounded px-4 py-2 text-maintext font-mono"
-                    style:height={cacheEditorHeight}>{entry.value}</pre>
+                  {@render cacheText(entry.value)}
                 {/if}
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap gap-2">

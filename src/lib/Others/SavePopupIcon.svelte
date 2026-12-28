@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SaveIcon } from '@lucide/svelte'
-  import { saving } from 'src/ts/globalApi.svelte'
+  import { saving } from 'src/ts/storage/databaseSave.svelte'
   import { DBState } from 'src/ts/stores.svelte'
 </script>
 

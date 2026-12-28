@@ -112,11 +112,11 @@ export function normalizeTTSPresetState(
     state.ttsPresets = [createTTSPreset(labels.defaultName, createDefaultTTSSettings())]
   } else {
     state.ttsPresets = state.ttsPresets.map((preset, index) => {
-      const legacyProvider = (preset as TTSPreset & { provider?: unknown })?.provider
+      const legacyProvider = (preset as TTSPreset & { provider?: unknown }).provider
       return {
-        id: typeof preset?.id === 'string' && preset.id ? preset.id : createEntityId(),
-        name: typeof preset?.name === 'string' && preset.name ? preset.name : labels.fallbackName(index),
-        settings: normalizeSettings(preset?.settings, legacyProvider),
+        id: preset.id,
+        name: typeof preset.name === 'string' && preset.name ? preset.name : labels.fallbackName(index),
+        settings: normalizeSettings(preset.settings, legacyProvider),
       }
     })
   }

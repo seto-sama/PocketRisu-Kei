@@ -1,27 +1,11 @@
 import { setImmediate } from 'node:timers/promises'
 import { chatKey } from '../shared/chatShape.mjs'
+import { messageExcerpt } from '../shared/messageExcerpt.mjs'
 import { findTranslations } from './translationSearch.js'
 
 const HIT_LIMIT = 50
 const CHAT_HIT_LIMIT = 10
-const BEFORE_LENGTH = 24
-const AFTER_LENGTH = 120
 const BATCH_SIZE = 200
-
-const oneLine = text => text.replace(/\s+/g, ' ')
-
-function excerpt(text, pattern) {
-  const match = pattern.exec(text)
-  if (!match) return null
-  const { index } = match
-  const start = Math.max(0, index - BEFORE_LENGTH)
-  const end = index + match[0].length
-  return {
-    before: (start > 0 ? '…' : '') + oneLine(text.slice(start, index)),
-    match: oneLine(match[0]),
-    after: oneLine(text.slice(end, end + AFTER_LENGTH)),
-  }
-}
 
 // Imported chats can share a revision.
 function searchableChats(appDataStore, characters) {
@@ -49,7 +33,8 @@ async function searchMessages(
   // Only caseless queries can prefilter stored bytes without missing case variants.
   const literal = query.toLowerCase() === query.toUpperCase() ? query : null
   const translation =
-    kvPage && (await findTranslations(kvPage, literal, text => excerpt(text, pattern), exactTranslations, isCancelled))
+    kvPage &&
+    (await findTranslations(kvPage, literal, text => messageExcerpt(text, pattern), exactTranslations, isCancelled))
   const required = literal && !translation ? Buffer.from(literal) : null
   const hits = []
   let more = false
@@ -66,7 +51,7 @@ async function searchMessages(
         required,
       )) {
         if (typeof data !== 'string') continue
-        const match = excerpt(data, pattern) ?? translation?.(data)
+        const match = messageExcerpt(data, pattern) ?? translation?.(data)
         if (match) chatHits.set(messageId, { characterId, chatId, messageId, ...match })
         if (chatHits.size > CHAT_HIT_LIMIT) break
       }

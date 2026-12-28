@@ -22,9 +22,10 @@
   <button
     onclick={toggleSidebar}
     aria-label={language.hotkeyDesc.toggleSidebar}
-    class="risu-layer-composer absolute top-3 left-0 h-12 w-12 border-r border-b border-t border-darkborderc rounded-r-md bg-darkbg risu-interactive-border transition-colors flex items-center justify-center text-maintext"
-    class:opacity-50={!uiState.sideBarOpen}
-    class:hover:opacity-90={!uiState.sideBarOpen}
+    class={[
+      'risu-layer-composer absolute top-3 left-0 h-12 w-12 border-r border-b border-t border-darkborderc rounded-r-md bg-darkbg risu-interactive-border transition-colors flex items-center justify-center text-maintext',
+      { 'opacity-50 hover:opacity-90': !uiState.sideBarOpen },
+    ]}
   >
     {#if uiState.sideBarOpen}
       <ArrowLeftIcon />

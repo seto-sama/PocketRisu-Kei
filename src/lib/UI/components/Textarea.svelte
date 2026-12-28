@@ -1,7 +1,33 @@
+<script lang="ts" module>
+  import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte'
+
+  const textClasses = { xs: 'text-xs', sm: 'text-sm', md: 'text-md', lg: 'text-lg', xl: 'text-xl' }
+  const textSizes = ['xs', 'sm', 'md', 'lg'] as const
+  type TextareaSize = keyof typeof textClasses | 'default'
+  export function textareaTextClass(size: TextareaSize = 'default') {
+    return textClasses[size === 'default' ? textSizes[DBState.db.textAreaTextSize] : size]
+  }
+
+  const heightClasses = {
+    20: 'h-20 min-h-20',
+    24: 'h-24 min-h-24',
+    28: 'h-28 min-h-28',
+    32: 'h-32 min-h-32',
+    36: 'h-36 min-h-36',
+    40: 'h-40 min-h-40',
+    48: 'h-48 min-h-48',
+    56: 'h-56 min-h-56',
+    64: 'h-64 min-h-64',
+    72: 'h-72 min-h-72',
+    80: 'h-80 min-h-80',
+    full: 'h-full',
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, untrack, type Snippet } from 'svelte'
   import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-  import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte'
+  import { textareaScale } from 'src/ts/gui/guisize'
   import { Maximize2Icon, CopyIcon, CheckIcon, EraserIcon } from '@lucide/svelte'
   import { alertConfirm } from 'src/ts/alert.svelte'
   import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
@@ -13,25 +39,20 @@
   import { longpress } from 'src/ts/gui/longtouch'
   import { onPopupEditorRequest } from 'src/ts/gui/editableField'
   import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence'
-  import { INPUT_COMMIT_DEBOUNCE_MS, resolveInputCommitMode, type InputCommitMode } from 'src/ts/inputCommit'
+  import { INPUT_COMMIT_DEBOUNCE_MS, type InputCommitMode } from 'src/ts/inputCommit'
   interface BaseProps {
-    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'default'
-    autocomplete?: 'on' | 'off'
+    size?: TextareaSize
     placeholder?: string
     value: string
-    id?: string
     padding?: boolean
     margin?: 'none' | 'top' | 'bottom' | 'both'
     onInput?: () => void
     fullwidth?: boolean
     height?: '20' | '24' | '28' | '32' | '36' | 'full' | 'default'
     className?: string
-    optimaizedInput?: boolean
     commitMode?: InputCommitMode
-    debounceMs?: number
     oncommit?: (value: string) => void
     ondraft?: (value: string) => void
-    onchange?: () => void
     actionBar?: boolean
     readonly?: boolean
     tabindex?: number
@@ -52,22 +73,17 @@
     )
   let {
     size = 'default',
-    autocomplete = 'off',
     placeholder = '',
     value = $bindable(),
-    id = undefined,
     padding = true,
     margin = 'none',
     onInput = () => {},
     fullwidth = false,
     height = 'default',
     className = '',
-    optimaizedInput = true,
-    commitMode = undefined,
-    debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
+    commitMode = 'debounce',
     oncommit = () => {},
     ondraft = () => {},
-    onchange = () => {},
     actionBar = undefined,
     actionBarVariant = 'default',
     customActionBar = undefined,
@@ -83,7 +99,6 @@
     imageTags = false,
   }: Props = $props()
   const showActionBar = $derived(actionBar ?? DBState.db.showInputActionBar ?? true)
-  const resolvedCommitMode = $derived(resolveInputCommitMode(commitMode, optimaizedInput))
   let copied = $state(false)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
   let draftValue = $state(untrack(() => value ?? ''))
@@ -101,17 +116,14 @@
     onInput()
     oncommit(nextValue)
   }
-  const commitWriter = createDebouncedDraftWriter<string>(
-    nextValue => {
-      if (!composing) commitDraft(nextValue)
-    },
-    untrack(() => debounceMs),
-  )
+  const commitWriter = createDebouncedDraftWriter<string>(nextValue => {
+    if (!composing) commitDraft(nextValue)
+  }, INPUT_COMMIT_DEBOUNCE_MS)
 
   function scheduleCommit() {
     if (composing) return
-    if (resolvedCommitMode === 'input') commitDraft()
-    else if (resolvedCommitMode === 'debounce') commitWriter.schedule(draftValue)
+    if (commitMode === 'input') commitDraft()
+    else if (commitMode === 'debounce') commitWriter.schedule(draftValue)
   }
 
   function revertDraft() {
@@ -122,7 +134,7 @@
   }
 
   function handleBlur() {
-    if (resolvedCommitMode !== 'input') commitDraft()
+    if (commitMode !== 'input') commitDraft()
   }
   const labelText = (element: Element | null) => {
     const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -224,50 +236,29 @@
 
 <div
   bind:this={containerRef}
-  class={'risu-field risu-field-border risu-local-stack risu-local-stack-focus relative flex flex-col n-scroll rounded-md shadow-xs text-maintext focus-within:outline-hidden' +
-    (margin === 'top' ? ' mt-4' : margin === 'bottom' ? ' mb-4' : margin === 'both' ? ' mt-2 mb-2' : '') +
-    (className ? ' ' + className : '')}
-  class:text-sm={size === 'sm' || (size === 'default' && DBState.db.textAreaTextSize === 1)}
-  class:text-md={size === 'md' || (size === 'default' && DBState.db.textAreaTextSize === 2)}
-  class:text-lg={size === 'lg' || (size === 'default' && DBState.db.textAreaTextSize === 3)}
-  class:text-xl={size === 'xl'}
-  class:text-xs={size === 'xs' || (size === 'default' && DBState.db.textAreaTextSize === 0)}
-  class:w-full={fullwidth}
-  class:h-20={height === '20' || (height === 'default' && DBState.db.textAreaSize === -5)}
-  class:h-24={height === '24' || (height === 'default' && DBState.db.textAreaSize === -4)}
-  class:h-28={height === '28' || (height === 'default' && DBState.db.textAreaSize === -3)}
-  class:h-32={height === '32' || (height === 'default' && DBState.db.textAreaSize === -2)}
-  class:h-36={height === '36' || (height === 'default' && DBState.db.textAreaSize === -1)}
-  class:h-40={height === 'default' && DBState.db.textAreaSize === 0}
-  class:h-44={height === 'default' && DBState.db.textAreaSize === 1}
-  class:h-48={height === 'default' && DBState.db.textAreaSize === 2}
-  class:h-52={height === 'default' && DBState.db.textAreaSize === 3}
-  class:h-56={height === 'default' && DBState.db.textAreaSize === 4}
-  class:h-60={height === 'default' && DBState.db.textAreaSize === 5}
-  class:h-full={height === 'full'}
-  class:min-h-20={height === '20' || (height === 'default' && DBState.db.textAreaSize === -5)}
-  class:min-h-24={height === '24' || (height === 'default' && DBState.db.textAreaSize === -4)}
-  class:min-h-28={height === '28' || (height === 'default' && DBState.db.textAreaSize === -3)}
-  class:min-h-32={height === '32' || (height === 'default' && DBState.db.textAreaSize === -2)}
-  class:min-h-36={height === '36' || (height === 'default' && DBState.db.textAreaSize === -1)}
-  class:min-h-40={height === 'default' && DBState.db.textAreaSize === 0}
-  class:min-h-48={height === 'default' && DBState.db.textAreaSize === 1}
-  class:min-h-56={height === 'default' && DBState.db.textAreaSize === 2}
-  class:min-h-64={height === 'default' && DBState.db.textAreaSize === 3}
-  class:min-h-72={height === 'default' && DBState.db.textAreaSize === 4}
-  class:min-h-80={height === 'default' && DBState.db.textAreaSize === 5}
+  class={[
+    'risu-field risu-field-border risu-local-stack risu-local-stack-focus relative flex flex-col n-scroll rounded-md shadow-xs text-maintext focus-within:outline-hidden',
+    { 'mt-4': margin === 'top', 'mb-4': margin === 'bottom', 'my-2': margin === 'both' },
+    className,
+    textareaTextClass(size),
+    { 'w-full': fullwidth },
+    heightClasses[height === 'default' ? 40 * textareaScale(DBState.db.textAreaSize) : height],
+  ]}
   style={autoResize ? `${style};height:auto;min-height:0` : style || undefined}
 >
-  <div class="relative min-h-0 w-full" class:flex-1={!autoResize} style:height={autoResize ? autoHeight : undefined}>
+  <div
+    class={['relative min-h-0 w-full', { 'flex-1': !autoResize }]}
+    style:height={autoResize ? autoHeight : undefined}
+  >
     <textarea
-      class="risu-layer-local-content w-full h-full bg-transparent resize-none absolute top-0 left-0 {autoResize
-        ? 'overflow-y-hidden'
-        : 'overflow-y-auto'} {contentClassName}"
-      class:risu-textarea-padding-x={padding}
-      class:py-2={padding}
-      {autocomplete}
+      class={[
+        'risu-layer-local-content w-full h-full bg-transparent resize-none absolute top-0 left-0',
+        autoResize ? 'overflow-y-hidden' : 'overflow-y-auto',
+        contentClassName,
+        { 'risu-textarea-padding-x py-2': padding },
+      ]}
+      autocomplete="off"
       {placeholder}
-      {id}
       {readonly}
       {tabindex}
       bind:this={textareaRef}
@@ -281,8 +272,7 @@
         scheduleCommit()
       }}
       onchange={() => {
-        if (resolvedCommitMode !== 'input') commitDraft()
-        onchange()
+        if (commitMode !== 'input') commitDraft()
       }}
       onkeydown={e => {
         if (!composing && e.key === 'Escape' && dirty) {

@@ -2,11 +2,10 @@ import { describe, expect, test } from 'vitest'
 import type { triggerEffect, triggerEffectV2 } from 'src/ts/process/triggerTypes'
 import {
   appendTriggerV2Effect,
+  ensureTriggerV2ElseBlocks,
   getTriggerV2BlockRange,
-  getTriggerV2ElseBlock,
   moveTriggerV2Effect,
   removeTriggerV2Effect,
-  toggleTriggerV2Else,
 } from './triggerV2EffectTree'
 const effect = (type: string, indent = 0, fields: Record<string, unknown> = {}) =>
   ({
@@ -31,9 +30,9 @@ describe('Trigger V2 effect tree', () => {
     ])
   })
 
-  test('adds and removes an else branch without changing the if body', () => {
+  test('adds a missing else branch once without changing the if body', () => {
     const initial = [effect('v2IfAdvanced', 0), effect('v2SetVar', 1), effect('v2EndIndent', 1)]
-    const withElse = toggleTriggerV2Else(initial, 0, true)
+    const withElse = ensureTriggerV2ElseBlocks(initial)
     expect(shape(withElse)).toEqual([
       { type: 'v2IfAdvanced', indent: 0 },
       { type: 'v2SetVar', indent: 1 },
@@ -41,12 +40,7 @@ describe('Trigger V2 effect tree', () => {
       { type: 'v2Else', indent: 0 },
       { type: 'v2EndIndent', indent: 1 },
     ])
-    expect(getTriggerV2ElseBlock(withElse, 0)).toEqual({
-      endIndentIndex: 2,
-      elseIndex: 3,
-      elseEndIndex: 4,
-    })
-    expect(toggleTriggerV2Else(withElse, 0, false)).toEqual(initial)
+    expect(ensureTriggerV2ElseBlocks(withElse)).toBe(withElse)
   })
 
   test('removes a control block while preserving and unindenting its bodies', () => {

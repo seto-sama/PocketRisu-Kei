@@ -1,9 +1,12 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { createEntityId } from 'src/ts/id'
-import { captureClipboardTarget, textInputOf } from 'src/ts/gui/editableField'
-import { hotkeyMatches } from 'src/ts/defaulthotkeys'
+import { createInputHandlers, type ClipboardTarget } from 'src/ts/gui/inputHandlers'
+import { requestDialogCloseAction, requestEscapeAction } from 'src/ts/gui/escapeKey'
+import { installMultiFingerTap } from 'src/ts/gui/multiFingerTap'
+import { hotkeyMatches, type Hotkey, type KeyInput } from 'src/ts/defaulthotkeys'
 
 type MsgType =
+  | 'CONNECT_INPUT'
   | 'CALL_ROOT'
   | 'CALL_INSTANCE'
   | 'INVOKE_CALLBACK'
@@ -209,6 +212,72 @@ function reconstructStreamsFromPorts(obj: unknown, ports: readonly MessagePort[]
   }
   if ('__type' in obj && obj.__type === 'STREAM_PORT') return reconstruct(obj)
   return Object.fromEntries(Object.entries(obj).map(([key, val]) => [key, reconstruct(val)]))
+}
+
+export type PluginInput = { copy: string } | { paste: string } | { input: KeyInput | number }
+export interface PluginBindings {
+  enabled: boolean
+  hasText: boolean
+  hotkeys: Hotkey[]
+  taps: Record<number, string>
+}
+
+// Only the input listeners keep this port after plugin startup.
+function installPluginInput(
+  port: MessagePort,
+  handlers: ReturnType<typeof createInputHandlers>,
+  escape: typeof requestEscapeAction,
+  close: () => void,
+) {
+  const post = port.postMessage.bind(port)
+  let bindings: PluginBindings = { enabled: false, hasText: false, hotkeys: [], taps: {} }
+  let forwardingEscape = false
+  port.onmessage = event => {
+    if (event.data === 'escape') {
+      forwardingEscape = true
+      escape()
+      forwardingEscape = false
+      return
+    }
+    bindings = event.data
+  }
+  // Let plugin dialogs and later window listeners consume Escape first.
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || event.repeat || (!event.isTrusted && !forwardingEscape)) return
+    setTimeout(() => {
+      if (!event.defaultPrevented) close()
+    })
+  })
+  function request(message: PluginInput, apply: ClipboardTarget = null) {
+    if (!apply) return post(message)
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = event => {
+      port1.close()
+      apply(event.data)
+    }
+    post(message, [port2])
+  }
+
+  handlers.installInputHandlers({
+    capture: true,
+    clipboardEnabled: () => bindings.enabled,
+    copy: copy => request({ copy }),
+    paste: paste => (bindings.hasText ? new Promise(resolve => request({ paste }, resolve)) : null),
+    hotkeys: () => bindings.hotkeys,
+    tap: fingers => bindings.taps[fingers],
+    run(_action, target, input) {
+      const apply = handlers.captureClipboardTarget(handlers.editableFieldFor(target))
+      if (typeof input === 'number') {
+        // Multi-touch doesn't focus the frame with a click.
+        window.focus()
+        request({ input }, apply)
+      } else {
+        const { key, ctrlKey, altKey, shiftKey, metaKey } = input
+        request({ input: { key, ctrlKey, altKey, shiftKey, metaKey } }, apply)
+      }
+      return true
+    },
+  })
 }
 
 const GUEST_BRIDGE_SCRIPT = `
@@ -427,39 +496,15 @@ await (async function() {
     window.Risuai = window.risuai;
 
     try {
-        const propsToInit = await window.risuai._getPropertiesForInitialization();
-        if (propsToInit._supportsKeiClipboard) {
-            let clipboard = { enabled: false, hasText: false };
-            const captureTarget = element => (${captureClipboardTarget.toString()})(element, (${textInputOf.toString()})(element));
-            const matchesHotkey = ${hotkeyMatches.toString()};
-            void window.risuai._subscribeKeiClipboard(state => { clipboard = state; }).catch(() => {});
-
-            window.addEventListener('paste', event => {
-                if (!event.isTrusted || !clipboard.enabled || !clipboard.hasText) return;
-                if (Array.from(event.clipboardData?.items ?? []).some(item => item.kind === 'file')) return;
-                const element = document.activeElement;
-                const apply = captureTarget(element);
-                if (!apply) return;
-                const osText = event.clipboardData?.getData('text/plain') ?? '';
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                void window.risuai._resolveKeiClipboardPaste(osText)
-                    .catch(() => null)
-                    .then(text => {
-                        if (document.activeElement === element) apply(text ?? osText);
-                    });
-            }, true);
-
-            window.addEventListener('keydown', event => {
-                if (!event.isTrusted || !clipboard.enabled || event.isComposing || event.repeat
-                    || !matchesHotkey(clipboard.hotkey, event)) return;
-                const apply = captureTarget(document.activeElement);
-                if (!apply) return;
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                void window.risuai._openKeiClipboardPicker().then(apply).catch(() => {});
-            }, true);
+        if (hasInput) {
+            const { port1, port2 } = new MessageChannel();
+            const handlers = (${createInputHandlers.toString()})(${hotkeyMatches.toString()}, ${installMultiFingerTap.toString()});
+            (${installPluginInput.toString()})(port1, handlers, ${requestEscapeAction.toString()}, () => {
+                if (!(${requestDialogCloseAction.toString()})(document, 'frame')) window.risuai.hideContainer();
+            });
+            send({ type: 'CONNECT_INPUT' }, [port2]);
         }
+        const propsToInit = await window.risuai._getPropertiesForInitialization();
         ${isDebugEnabled() ? "console.debug('Initializing risuai properties:', propsToInit.list);" : ''}
         for (let i = 0; i < propsToInit.list.length; i++) {
             const key = propsToInit.list[i];
@@ -502,6 +547,11 @@ function quietSandboxTerminated(): Promise<never> {
   const failed = Promise.reject(new Error('Sandbox terminated'))
   failed.catch(() => {})
   return failed
+}
+
+// Both sequences change where the HTML parser ends the script. These escapes keep strings and regexes equal.
+function escapeInlineScript(code: string): string {
+  return code.replace(/<\/(?=script)/gi, '<\\/').replace(/<!--/g, '<!-\\x2d')
 }
 
 export class SandboxHost {
@@ -668,7 +718,7 @@ export class SandboxHost {
     }
     this.activeStreamCleanups.clear()
   }
-  public run(container: HTMLElement | HTMLIFrameElement, userCode: string) {
+  public run(container: HTMLElement | HTMLIFrameElement, userCode: string, connectInput?: (port: MessagePort) => void) {
     if (container instanceof HTMLIFrameElement) {
       this.iframe = container
     } else {
@@ -688,6 +738,11 @@ export class SandboxHost {
     const messageHandler = async (event: MessageEvent) => {
       if (event.source !== this.iframe.contentWindow) return
       const data = event.data as RpcMessage
+      if (data.type === 'CONNECT_INPUT' && connectInput && event.ports[0]) {
+        connectInput(event.ports[0])
+        connectInput = undefined
+        return
+      }
       if (data.type === 'CALLBACK_RETURN') {
         const req = this.pendingCallbacks.get(data.reqId!)
         if (req) {
@@ -796,11 +851,12 @@ export class SandboxHost {
         <script nonce="${this.nonce}">
             document.querySelector('meta#csp-meta')?.remove();
             (async () => {
+                const hasInput = ${!!connectInput};
                 const methods = new Set(${JSON.stringify(methods).replace(/</g, '\\u003c')});
                 ${GUEST_BRIDGE_SCRIPT}
                     
                 (async () => {
-                    ${userCode}
+                    ${escapeInlineScript(userCode)}
                 })()
             })();
         </script>

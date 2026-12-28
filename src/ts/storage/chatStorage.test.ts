@@ -19,7 +19,7 @@ import {
   forgetDeletedChatState,
   getChatServerState,
   markChatWorkingCopyDirty,
-  recordChatServerState,
+  adoptChatServerState,
 } from './chatWorkingCopy'
 import { isChatStub, type ChatStub } from './chatStub'
 
@@ -28,12 +28,12 @@ const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail:
 vi.mock('./client', () => ({ forageStorage: storageMocks }))
 
 function deferChatFetch() {
-  let resolve!: (state: { chat: Chat }) => void
-  const promise = new Promise<{ chat: Chat }>(done => {
+  let resolve!: (state: { chat: Chat; baseline: Chat }) => void
+  const promise = new Promise<{ chat: Chat; baseline: Chat }>(done => {
     resolve = done
   })
   storageMocks.fetchChatState.mockReturnValueOnce(promise)
-  return (chat: Chat) => resolve({ chat })
+  return (chat: Chat) => resolve({ chat, baseline: structuredClone(chat) })
 }
 
 beforeEach(() => {
@@ -91,12 +91,12 @@ describe('inactive chat release', () => {
 
   test('keeps the metadata and fetches the latest body when revisited', async () => {
     const owner = { chaId, chats: [structuredClone(chat)] }
-    recordChatServerState(chaId, chat, 'v1')
+    adoptChatServerState(chaId, chat, 'v1')
     unloadInactiveChat(owner, chat.id)
     expect(owner.chats[0]).toEqual(stubToPlaceholder(chatToStub(chat)))
     expect(getChatServerState(chaId, chat.id)).toBeUndefined()
     const updated = { ...chat, note: 'updated' }
-    storageMocks.fetchChatState.mockResolvedValueOnce({ chat: updated, etag: 'v2' })
+    storageMocks.fetchChatState.mockResolvedValueOnce({ chat: updated, baseline: structuredClone(updated), etag: 'v2' })
     await ensureChatHydrated(owner, 0)
     expect(owner.chats[0]).toEqual(updated)
   })
@@ -104,7 +104,7 @@ describe('inactive chat release', () => {
   test.each(['untracked edit', 'dirty', 'generation', 'commit'])('retains a chat during %s', async reason => {
     const live = structuredClone(chat)
     const owner = { chaId, chats: [live] }
-    recordChatServerState(chaId, chat, 'v1')
+    adoptChatServerState(chaId, chat, 'v1')
     if (reason === 'untracked edit') live.message[0].data = 'edited'
     if (reason === 'dirty') markChatWorkingCopyDirty(chaId, chat.id)
     if (reason === 'generation') beginChatGenerationProjection(chaId, chat, { messageChatId: 'next' })
@@ -143,6 +143,14 @@ describe('chat body hydration failures', () => {
     await expect(retry).resolves.toBe(hydrated)
     expect(chats[0]).toBe(hydrated)
     expect(failureFor()).toBeUndefined()
+  })
+
+  test('loads a chat in a hidden tab, where animation frames never run', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
+    const hydrated = makeTestChat({ id: 'c1' })
+    storageMocks.fetchChatState.mockResolvedValue({ chat: hydrated, baseline: structuredClone(hydrated) })
+    await expect(ensureChatHydrated({ chaId: 'character-1', chats }, 0)).resolves.toBe(hydrated)
   })
 
   test('keeps a tail preview only while the full chat is loading', async () => {

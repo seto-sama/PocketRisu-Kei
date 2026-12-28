@@ -24,6 +24,6 @@
       <XIcon />
     </IconButton>
     <!-- Block layout lets the text flow under the floating button. -->
-    <MultiLangDisplay className="block" value={quote} markdown={true} />
+    <MultiLangDisplay className="block" value={quote} />
   </div>
 </div>

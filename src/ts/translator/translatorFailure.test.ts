@@ -21,7 +21,7 @@ vi.mock('../stores.svelte', () => ({
   selIdState: { selId: 0 },
 }))
 vi.mock('../alert.svelte', () => ({ notifyError: mocks.notifyError, notifySuccess: vi.fn() }))
-vi.mock('../globalApi.svelte', () => ({ globalFetch: vi.fn() }))
+vi.mock('../network/globalFetch', () => ({ globalFetch: vi.fn() }))
 vi.mock('../process/index.svelte', () => ({}))
 vi.mock('../process/request/request', () => ({
   requestChatData: mocks.requestChatData,

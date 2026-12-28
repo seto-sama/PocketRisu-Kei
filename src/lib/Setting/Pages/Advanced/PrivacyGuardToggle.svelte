@@ -1,7 +1,7 @@
 <script lang="ts">
   import { language } from 'src/lang'
   import { alertConfirm, alertError, alertPassword } from 'src/ts/alert.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { isPrivacyGuardActive } from 'src/ts/platform'
   import {
     enableKeiClipboardForPrivacyGuard,

@@ -4,9 +4,9 @@ import { mount, tick, unmount } from 'svelte'
 import ConfirmationDialogs from './ConfirmationDialogs.svelte'
 import { alertConfirm, alertState } from 'src/ts/alert.svelte'
 
+vi.mock('src/ts/globalApi.svelte', () => ({ openURL: vi.fn() }))
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
 vi.mock('src/ts/log-capture', () => ({ nativeConsoleError: vi.fn() }))
-vi.mock('src/ts/globalApi.svelte', () => ({ openURL: vi.fn() }))
 
 let component: ReturnType<typeof mount>
 

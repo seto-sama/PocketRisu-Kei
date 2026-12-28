@@ -353,7 +353,6 @@ describe('revenant workflow validation', () => {
       maxContextTokens: 1000,
       availableMemoryTokens: 200,
       memoryTokens: 250,
-      shouldReserveMemoryTokens: true,
     }
     expect(normalizeRevenantHypaExecutionRecipe(recipe)).toEqual(recipe)
     expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, summaryRequests: undefined })).toBeUndefined()

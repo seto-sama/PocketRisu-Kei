@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CompassIcon } from '@lucide/svelte'
-  import { tick, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { language } from 'src/lang'
   import Badge from '../UI/components/Badge.svelte'
   import Button from '../UI/components/Button.svelte'
@@ -8,6 +8,7 @@
   import Dialog from '../UI/components/Dialog.svelte'
   import EmptyState from '../UI/components/EmptyState.svelte'
   import Input from '../UI/components/Input.svelte'
+  import OnboardingHtml from './OnboardingHtml.svelte'
   import { alertError } from 'src/ts/alert.svelte'
   import type { character as Character, Chat, OnboardingQuestion } from 'src/ts/storage/database.svelte'
   import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
@@ -16,14 +17,10 @@
     getActiveOnboarding,
     getOptionValue,
     isQuestionAnswered,
-    onboardingVarNameAttr,
-    onboardingVarValueAttr,
     parseMultipleValue,
     readFormAnswers,
-    readOnboardingVar,
     stringifyMultipleValue,
   } from 'src/ts/onboarding'
-  import { parseOnboardingHTML } from 'src/ts/parser/parser'
 
   interface Props {
     open?: boolean
@@ -38,59 +35,27 @@
 
   const fullscreen = $derived(onboarding?.mode === 'html' && onboarding.fullCustomHTML)
   let customActions = $state(false)
-  let revision = 0
   let answers: Record<string, string> = $state({})
-  let renderedHTML = $state('')
-  let htmlContainer: HTMLDivElement | undefined = $state()
+  let htmlForm: ReturnType<typeof OnboardingHtml> | undefined = $state()
   let showRequiredError = $state(false)
   let submitting = $state(false)
   // Captured on open so switching chats cannot redirect the answers.
-  let target: ChatWorkingCopyTarget | null = null
-  const htmlBindings = new Map<string, HTMLElement[]>()
+  let session = $state.raw<{ character: Character; html: string; target: ChatWorkingCopyTarget | null } | null>(null)
   const missingRequired = $derived(
     onboarding?.mode === 'form' && questions.some(q => q.required && !isQuestionAnswered(q, answers)),
   )
-  $effect(() => {
+  $effect.pre(() => {
     if (!open) return
-    customActions = false
     untrack(() => {
-      target = chat?.id ? { characterId: character.chaId, chatId: chat.id } : null
-      answers = chat ? readFormAnswers(character, chat, questions) : {}
-      showRequiredError = false
-      renderedHTML = ''
-      if (onboarding?.mode === 'html') void renderHTML()
-    })
-    return () => {
-      revision++
-      htmlBindings.clear()
-    }
-  })
-
-  async function renderHTML() {
-    const request = ++revision
-    const html = onboarding.html ?? ''
-    const rendered = await parseOnboardingHTML(html, character)
-    if (revision !== request) return
-    renderedHTML = rendered
-    await tick()
-    if (revision !== request) return
-    customActions = !!htmlContainer?.querySelector(
-      '[risu-onboarding-action="done" i],[risu-onboarding-action="skip" i],[risu-onboarding-action="close" i]',
-    )
-    htmlBindings.clear()
-    for (const el of htmlContainer?.querySelectorAll<HTMLElement>(`[${onboardingVarNameAttr}]`) ?? []) {
-      const varName = el.getAttribute(onboardingVarNameAttr)
-      const elements = htmlBindings.get(varName)
-      if (elements) {
-        elements.push(el)
-      } else {
-        htmlBindings.set(varName, [el])
+      session = {
+        character,
+        html: onboarding?.html ?? '',
+        target: chat?.id ? { characterId: character.chaId, chatId: chat.id } : null,
       }
-    }
-    for (const varName of htmlBindings.keys()) {
-      syncHTMLState(true, varName)
-    }
-  }
+      answers = chat && onboarding?.mode === 'form' ? readFormAnswers(character, chat, questions) : {}
+      showRequiredError = false
+    })
+  })
 
   function choiceOptions(question: OnboardingQuestion) {
     const seen = new Set<string>()
@@ -102,85 +67,11 @@
     })
   }
 
-  function isFormControl(el: Element): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
-    return el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
-  }
-
-  function getStagedValue(varName: string): string | undefined {
-    if (varName in answers) return answers[varName]
-    return chat ? readOnboardingVar(character, chat, varName) : undefined
-  }
-
-  function syncHTMLState(fillInputs: boolean, varName: string) {
-    const current = getStagedValue(varName)
-    for (const el of htmlBindings.get(varName) ?? []) {
-      if (isFormControl(el)) {
-        if (!fillInputs || current === undefined) continue
-        if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
-          const onValue = el.getAttribute(onboardingVarValueAttr) ?? (el.type === 'checkbox' ? '1' : el.value)
-          el.checked = current === onValue
-        } else {
-          el.value = current
-        }
-        continue
-      }
-      const value = el.getAttribute(onboardingVarValueAttr) ?? ''
-      const selected =
-        el.getAttribute('risu-change-var-mode') === 'toggle'
-          ? parseMultipleValue(current).includes(value)
-          : current === value
-      el.classList.toggle('x-risu-selected', selected)
-    }
-  }
-
-  function updateHTML(varName: string, value: string, refresh = true) {
-    answers[varName] = value
-    syncHTMLState(false, varName)
-    if (target) void applyOnboardingAnswers(target, { [varName]: value }, false).catch(alertError)
-    if (refresh) void renderHTML()
-  }
-
-  function onHTMLClick(e: MouseEvent) {
-    const element = e.target as Element
-    const choice = element.closest(`[${onboardingVarNameAttr}]`)
-    const action = element.closest('[risu-onboarding-action]')?.getAttribute('risu-onboarding-action')?.toLowerCase()
-    const key = choice?.getAttribute(onboardingVarNameAttr)
-    if (key && !isFormControl(choice)) {
-      e.preventDefault()
-      let value = choice.getAttribute(onboardingVarValueAttr) ?? ''
-      if (choice.getAttribute('risu-change-var-mode') === 'toggle') {
-        const values = parseMultipleValue(getStagedValue(key))
-        value = stringifyMultipleValue(values.includes(value) ? values.filter(v => v !== value) : [...values, value])
-      }
-      updateHTML(key, value, !action)
-    }
-    if (!action) return
-    e.preventDefault()
-    if (action === 'close') open = false
-    if (action === 'done' || action === 'skip') void complete({})
-  }
-
-  function onHTMLInput(e: Event) {
-    const control = e.target as Element
-    const key = control.getAttribute(onboardingVarNameAttr)
-    if (!key || !isFormControl(control)) return
-    const fixed = control.getAttribute(onboardingVarValueAttr)
-    let value = control.value
-    if (control instanceof HTMLInputElement) {
-      if (control.type === 'checkbox') value = control.checked ? (fixed ?? '1') : '0'
-      if (control.type === 'radio') {
-        if (!control.checked) return
-        value = fixed ?? control.value
-      }
-    }
-    if (answers[key] !== value) updateHTML(key, value, false)
-    if (e.type === 'change') void renderHTML()
-  }
-
-  async function complete(staged: Record<string, string>) {
+  async function complete(formAnswers: Record<string, string> = {}) {
+    const { target } = session
     submitting = true
     try {
-      if (target) await applyOnboardingAnswers(target, staged)
+      if (target) await applyOnboardingAnswers(target, htmlForm?.takePending() ?? formAnswers)
       open = false
     } catch (error) {
       alertError(error)
@@ -194,7 +85,7 @@
       showRequiredError = true
       return
     }
-    return complete(onboarding.mode === 'html' ? {} : $state.snapshot(answers))
+    return complete(answers)
   }
 </script>
 
@@ -226,16 +117,18 @@
     {#if !onboarding}
       <EmptyState title={language.noData} layout="section" density="compact" />
     {:else if onboarding.mode === 'html'}
-      <div
-        class="chattext {fullscreen ? 'min-h-dvh' : 'prose max-w-full'} wrap-break-word risu-rich-text text-maintext"
-        bind:this={htmlContainer}
-        onclick={onHTMLClick}
-        oninput={onHTMLInput}
-        onchange={onHTMLInput}
-        onsubmit={e => e.preventDefault()}
-      >
-        {@html renderedHTML}
-      </div>
+      {#key session}
+        <OnboardingHtml
+          bind:this={htmlForm}
+          bind:customActions
+          {...session}
+          {fullscreen}
+          onClose={() => {
+            open = false
+          }}
+          onComplete={complete}
+        />
+      {/key}
     {:else}
       {#if onboarding.description}
         <p class="text-sm text-subtext whitespace-pre-wrap">{onboarding.description}</p>
@@ -289,6 +182,6 @@
   </div>
 </Dialog>
 {#snippet actions()}
-  <Button variant="outline" disabled={submitting} onclick={() => complete({})}>{language.onboardingSkip}</Button>
+  <Button variant="outline" disabled={submitting} onclick={() => complete()}>{language.onboardingSkip}</Button>
   <Button variant="primary" disabled={submitting} onclick={finish}>{language.onboardingDone}</Button>
 {/snippet}

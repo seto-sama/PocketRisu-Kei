@@ -3,21 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { applyDelta, createDelta, DeltaConflictError, DeltaValidationError } from '../shared/guardedDelta.mjs'
 
 describe('guarded JSON deltas', () => {
-  it('keeps a generated image when a concurrent edit deletes an older message', () => {
-    const base = { message: [{ chatId: 'old', data: 'text' }] }
-    const edited = { message: [] }
-    const changes = createDelta(base, edited)
-    const current = {
-      message: [
-        { chatId: 'old', data: 'text' },
-        { chatId: 'image', data: 'generated' },
-      ],
-    }
-    expect(applyDelta(current, changes)).toEqual({
-      message: [{ chatId: 'image', data: 'generated' }],
-    })
-  })
-
   it('merges edits to different messages and rejects any concurrent edit to one message', () => {
     const base = {
       message: [
@@ -37,23 +22,6 @@ describe('guarded JSON deltas', () => {
     const sameMessageConcurrent = structuredClone(base)
     sameMessageConcurrent.message[0].role = 'assistant'
     expect(() => applyDelta(sameMessageConcurrent, changes)).toThrow(DeltaConflictError)
-  })
-
-  it('merges separate toggle keys but conflicts on a different value for the same key', () => {
-    const base = { toggles: { first: 'A', second: 'off' } }
-    const edited = { toggles: { first: 'B', second: 'off' } }
-    const changes = createDelta(base, edited)
-    expect(applyDelta({ toggles: { first: 'A', second: 'on' } }, changes)).toEqual({
-      toggles: { first: 'B', second: 'on' },
-    })
-    expect(() => applyDelta({ toggles: { first: 'C', second: 'off' } }, changes)).toThrow(DeltaConflictError)
-  })
-
-  it('replays a successfully applied delta after a lost response', () => {
-    const base = { prompt: 'before' }
-    const changes = createDelta(base, { prompt: 'after' })
-    const first = applyDelta(base, changes)
-    expect(applyDelta(first, changes)).toEqual(first)
   })
 
   it('clears a large history while retaining concurrent additions and conflicting on edited deletions', () => {

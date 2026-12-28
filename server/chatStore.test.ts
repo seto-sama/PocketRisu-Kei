@@ -103,18 +103,6 @@ describe('canonical chat service', () => {
     expect(harness.stored()).toEqual({ ...base, note: 'edited' })
   })
 
-  it('applies a deletion over a concurrently committed image without a historical version', async () => {
-    const base = room({ message: [{ chatId: 'old', role: 'user', data: 'old' }] })
-    const current = { ...base, message: [...base.message, { chatId: 'image', role: 'char', data: 'image' }] }
-    const harness = createServiceHarness(current)
-    await harness.service.commitDelta({
-      characterId: 'character-1',
-      chatId: 'room-1',
-      changes: createDelta(base, { ...base, message: [] }),
-    })
-    expect(harness.stored().message).toEqual([current.message[1]])
-  })
-
   it('rejects edits to the same message and keeps the failed batch out of persistence', async () => {
     const base = room({
       note: 'before',

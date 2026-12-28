@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   loadPlugins: vi.fn(async () => {}),
 }))
 vi.mock('./stores.svelte', () => ({ DBState: mocks.DBState }))
-vi.mock('./globalApi.svelte', () => ({ requestImmediateSave: mocks.save }))
+vi.mock('./storage/databaseSave.svelte', () => ({ requestImmediateSave: mocks.save }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 vi.mock('./plugins/plugins.svelte', () => ({ loadPlugins: mocks.loadPlugins }))

@@ -72,6 +72,15 @@ const displayOnlyEffects = new Set([...displayStateEffects, ...requestStateEffec
 export const displayAllowList = [...displayStateEffects, ...safeSubset]
 export const requestAllowList = [...requestStateEffects, ...safeSubset]
 
+const isLuaTrigger = (trigger: triggerscript) => trigger.effect[0]?.type === 'triggerlua'
+// Lua triggers can run in any mode.
+const runsInMode = (trigger: triggerscript, mode: triggerscript['type']) =>
+  isLuaTrigger(trigger) || trigger.type === mode
+
+export function hasTriggerForMode(char: character, chat: Chat, mode: triggerscript['type']) {
+  return [...char.triggerscript, ...getModuleTriggers(char, chat)].some(trigger => runsInMode(trigger, mode))
+}
+
 export async function runTrigger(
   char: character,
   mode: triggerscript['type'],
@@ -88,17 +97,13 @@ export async function runTrigger(
   },
 ) {
   arg.recursiveCount ??= 0
-  char = arg.displayMode
-    ? char
-    : {
-        ...char,
-        globalLore: char.globalLore === undefined ? undefined : structuredClone(char.globalLore),
-      }
   const triggers: triggerscript[] = [
     ...char.triggerscript.map(trigger => ({ ...trigger, lowLevelAccess: char.lowLevelAccess ?? false })),
     ...getModuleTriggers(char, arg.chat),
   ]
-  if (triggers.length === 0) return null
+  // An unmatched manual run still publishes its trigger ID to display triggers.
+  if (triggers.length === 0 || (mode !== 'manual' && !triggers.some(trigger => runsInMode(trigger, mode)))) return null
+  if (!arg.displayMode) char = { ...char, globalLore: structuredClone(char.globalLore) }
   let varChanged = false
   let stopSending = arg.stopSending ?? false
   let sendAIprompt = false
@@ -204,11 +209,9 @@ export async function runTrigger(
     }
   }
   for (const trigger of triggers) {
-    if (trigger.effect[0]?.type === 'triggerlua') {
-      // Code triggers can run in any mode.
-    } else if (arg.manualName) {
-      if (trigger.comment !== arg.manualName) continue
-    } else if (mode !== trigger.type) continue
+    if (arg.manualName ? !isLuaTrigger(trigger) && trigger.comment !== arg.manualName : !runsInMode(trigger, mode)) {
+      continue
+    }
     const pass = evaluateTriggerConditions({
       conditions: trigger.conditions as unknown as TriggerConditionLike[],
       getVar,
@@ -277,9 +280,9 @@ export async function runTrigger(
         if (arg.displayMode) return
         const currentCharacter = resolveTriggerOrigin(origin)?.character
         if (mutations.character && currentCharacter) {
-          Object.assign(currentCharacter, structuredClone(mutations.character))
+          Object.assign(currentCharacter, mutations.character)
         }
-        if (mutations.database) Object.assign(db, structuredClone(mutations.database))
+        if (mutations.database) Object.assign(db, mutations.database)
       },
       onLoopYield: async () => {
         await sleep(1)

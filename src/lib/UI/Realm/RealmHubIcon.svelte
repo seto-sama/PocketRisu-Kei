@@ -55,8 +55,7 @@
           {:else}
             <div class="relative w-20 min-w-20 h-20 sm:h-28 sm:w-28 shrink-0" aria-busy={imageState === 'loading'}>
               <img
-                class="h-full w-full rounded-md object-top object-cover"
-                class:invisible={imageState === 'loading'}
+                class={['h-full w-full rounded-md object-top object-cover', { invisible: imageState === 'loading' }]}
                 alt={chara.name}
                 src={imageSrc}
                 onload={() => {

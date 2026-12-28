@@ -1,11 +1,12 @@
 // Comments state only a non-obvious reason; a longer explanation belongs in the commit message.
 const MAX_LINES = 2
 // Tool directives, licenses and JSDoc type annotations are not prose.
-const EXEMPT = /^\s*(eslint|@ts-|@vitest-environment|prettier-ignore|global |#!)|copyright|@license|spdx-license/i
+const EXEMPT =
+  /^\s*(eslint|oxlint|@ts-|@vitest-environment|prettier-ignore|global |#!)|copyright|@license|spdx-license/i
 const TYPE_TAG = /@(param|returns?|typedef|template|type|property|callback|satisfies)\b/
 
 /** @type {import('eslint').Rule.RuleModule} */
-export default {
+const commentLines = {
   meta: {
     type: 'suggestion',
     messages: { tooLong: `Comment has {{lines}} lines; keep it to ${MAX_LINES} and state only the reason.` },
@@ -47,3 +48,5 @@ export default {
     }
   },
 }
+
+export default { meta: { name: 'kei' }, rules: { 'comment-lines': commentLines } }

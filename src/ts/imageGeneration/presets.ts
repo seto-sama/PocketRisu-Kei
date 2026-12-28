@@ -202,9 +202,8 @@ export function normalizeImageGenerationPresetState(
     db.imageGenerationPresets = db.imageGenerationPresets.map((preset, index) =>
       normalizePresetTagFields({
         ...preset,
-        id: typeof preset?.id === 'string' && preset.id ? preset.id : createEntityId(),
-        name: typeof preset?.name === 'string' && preset.name ? preset.name : labels.fallbackName(index),
-        settings: cloneStoredValue(mergeImageGenerationSettings(preset?.settings, currentSettings)),
+        name: typeof preset.name === 'string' && preset.name ? preset.name : labels.fallbackName(index),
+        settings: cloneStoredValue(mergeImageGenerationSettings(preset.settings, currentSettings)),
       }),
     )
   }

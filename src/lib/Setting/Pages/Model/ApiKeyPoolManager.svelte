@@ -137,8 +137,10 @@
       {#each entries as entry (entry.id)}
         <div
           data-sortable-key={entry.id}
-          class="flex items-center border border-darkborderc rounded-md p-3 gap-2 risu-interactive-surface transition-colors"
-          class:hidden={formOpen && editId === entry.id}
+          class={[
+            'flex items-center border border-darkborderc rounded-md p-3 gap-2 risu-interactive-surface transition-colors',
+            { hidden: formOpen && editId === entry.id },
+          ]}
           role="listitem"
         >
           <div class="flex flex-col min-w-0 grow">

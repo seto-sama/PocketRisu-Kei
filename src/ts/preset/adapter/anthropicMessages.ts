@@ -6,12 +6,14 @@ import {
   streamPreparedChatRequest,
   parseResponseJson,
   sendPreparedChatRequest,
+  sendPreparedRequest,
 } from './httpTransport.ts'
 import { readDecodedChatResponse } from './decodedEvents.ts'
 import type { LLMRequestInit } from '../../network/transportTypes.ts'
 import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
 import type {
+  AdapterBatch,
   AdapterChatMessage,
   AdapterChatOptions,
   AdapterChatResponse,
@@ -64,8 +66,7 @@ export async function sendAnthropicChatRequest(
   credential?: AdapterCredential,
 ): Promise<AdapterChatResponse> {
   const prepared = await prepareAnthropicBody(preset, options, credential, false)
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch
-  if (isAnthropicBatchingEnabled(preset)) return sendAnthropicBatch(prepared, options, fetchImpl)
+  if (isAnthropicBatchingEnabled(preset)) return sendAnthropicBatch(prepared, options)
   return sendPreparedChatRequest(prepared, options, { adapterKind: 'anthropic-messages', stream: false })
 }
 
@@ -84,15 +85,8 @@ export async function* streamAnthropicChatRequest(
 }
 
 export function decodeAnthropicResponse(body: string, decoder: AdapterResponseDecoder): AdapterChatResponse {
-  if (decoder.batchCustomId === undefined) {
-    return parseAnthropicMessage(parseResponseJson(body, 'Failed to parse Anthropic JSON response'))
-  }
-  const result = parseBatchResult(body, decoder.batchCustomId)
-  if (result.type !== 'succeeded') throw new ModelPresetAdapterError('server', extractBatchFailureMessage(result))
-  const message = parseAnthropicMessage(result.message)
-  return isRecord(result.message) && result.message.usage !== undefined
-    ? { ...message, providerUsage: result.message.usage }
-    : message
+  const raw = parseResponseJson(body, 'Failed to parse Anthropic JSON response')
+  return decoder.batch ? { text: '', batch: parseBatch(raw) } : parseAnthropicMessage(raw)
 }
 
 export async function* decodeAnthropicStream(
@@ -288,66 +282,42 @@ function toAssistantBlocks(message: AdapterChatMessage): AnthropicContentBlock[]
 async function sendAnthropicBatch(
   prepared: AdapterPreparedRequest,
   options: AdapterChatOptions,
-  fetchImpl: typeof fetch,
 ): Promise<AdapterChatResponse> {
   const collectionUrl = toBatchCollectionUrl(prepared.url)
   const customId = `pocketrisu-${Date.now()}-${Math.random().toString(36).slice(2)}`
   const params = { ...prepared.body }
   delete params.stream
-  let batchId: string | undefined
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch
+  const followUp = (url: string, init: LLMRequestInit) =>
+    fetchImpl(url, { method: 'GET', headers: prepared.headers, ephemeral: true, ...init } as LLMRequestInit)
+  const signal = options.abortSignal
+  let batchUrl: string | undefined
   try {
-    const createResponse = await fetchImpl(collectionUrl, {
-      method: 'POST',
-      headers: prepared.headers,
-      body: JSON.stringify({
-        requests: [{ custom_id: customId, params }],
-      }),
-      signal: options.abortSignal,
-    })
-    if (!createResponse.ok) throw await deriveAdapterHttpError(createResponse)
+    const createResponse = await sendPreparedRequest(
+      { ...prepared, url: collectionUrl, body: { requests: [{ custom_id: customId, params }] } },
+      options,
+      { responseDecoder: { adapterKind: 'anthropic-messages', stream: false, batch: true } },
+    )
     const deferredUsageJobId = createResponse.headers.get('x-risu-generation-job-id') ?? undefined
-    const created = await readJsonObject(createResponse, 'Anthropic batch creation response')
-    if (typeof created.id !== 'string' || created.id.length === 0) {
-      throw new ModelPresetAdapterError('parse', 'Anthropic batch response has no id')
-    }
-    batchId = created.id
-    const batchUrl = `${collectionUrl}/${encodeURIComponent(batchId)}`
+    let { batch } = await readDecodedChatResponse(createResponse)
+    batchUrl = `${collectionUrl}/${encodeURIComponent(batch.id)}`
     const startedAt = Date.now()
-    let status = typeof created.processing_status === 'string' ? created.processing_status : undefined
-    while (status !== 'ended') {
+    while (!batch.ended) {
       if (Date.now() - startedAt > ANTHROPIC_BATCH_TIMEOUT_MS) {
         throw new ModelPresetAdapterError('timeout', 'Anthropic batch request timed out after 24 hours')
       }
-      await abortableDelay(ANTHROPIC_BATCH_POLL_MS, options.abortSignal)
-      const statusResponse = await fetchImpl(batchUrl, {
-        method: 'GET',
-        headers: prepared.headers,
-        signal: options.abortSignal,
-      })
+      await abortableDelay(ANTHROPIC_BATCH_POLL_MS, signal)
+      const statusResponse = await followUp(batchUrl, { signal })
       if (!statusResponse.ok) throw await deriveAdapterHttpError(statusResponse)
-      const statusBody = await readJsonObject(statusResponse, 'Anthropic batch status response')
-      status = typeof statusBody.processing_status === 'string' ? statusBody.processing_status : undefined
+      batch = parseBatch(parseResponseJson(await statusResponse.text(), 'Failed to parse Anthropic batch status'))
     }
-    const resultsInit: LLMRequestInit = {
-      method: 'GET',
-      headers: prepared.headers,
-      signal: options.abortSignal,
-      responseDecoder: { adapterKind: 'anthropic-messages', stream: false, batchCustomId: customId },
-    }
-    const resultsResponse = await fetchImpl(`${batchUrl}/results`, resultsInit)
+    const resultsResponse = await followUp(`${batchUrl}/results`, { signal })
     if (!resultsResponse.ok) throw await deriveAdapterHttpError(resultsResponse)
-    return {
-      ...(await readDecodedChatResponse(resultsResponse)),
-      deferredUsageJobId,
-    }
+    return { ...parseBatchResults(await resultsResponse.text(), customId), deferredUsageJobId }
   } catch (err) {
-    if (batchId && options.abortSignal?.aborted) {
+    if (batchUrl && signal?.aborted) {
       try {
-        await fetchImpl(`${collectionUrl}/${encodeURIComponent(batchId)}/cancel`, {
-          method: 'POST',
-          headers: prepared.headers,
-          body: '{}',
-        })
+        await followUp(`${batchUrl}/cancel`, { method: 'POST', body: '{}' })
       } catch {
         // Best effort: preserve the original abort error.
       }
@@ -361,18 +331,23 @@ function toBatchCollectionUrl(messagesUrl: string): string {
   return `${withoutTrailingSlash}/batches`
 }
 
-async function readJsonObject(response: Response, label: string): Promise<Record<string, unknown>> {
-  let raw: unknown
-  try {
-    raw = await response.json()
-  } catch (err) {
-    throw new ModelPresetAdapterError('parse', `${label} is not valid JSON`, { cause: err })
+function parseBatch(raw: unknown): AdapterBatch {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0) {
+    throw new ModelPresetAdapterError('parse', 'Anthropic batch response has no id')
   }
-  if (!isRecord(raw)) throw new ModelPresetAdapterError('parse', `${label} is not an object`)
-  return raw
+  return { id: raw.id, ended: raw.processing_status === 'ended' }
 }
 
-function parseBatchResult(text: string, customId: string): Record<string, unknown> {
+function parseBatchResults(text: string, customId: string): AdapterChatResponse {
+  const result = findBatchResult(text, customId)
+  if (result.type !== 'succeeded') throw new ModelPresetAdapterError('server', extractBatchFailureMessage(result))
+  const message = parseAnthropicMessage(result.message)
+  return isRecord(result.message) && result.message.usage !== undefined
+    ? { ...message, providerUsage: result.message.usage }
+    : message
+}
+
+function findBatchResult(text: string, customId: string): Record<string, unknown> {
   for (const line of text.split('\n')) {
     if (line.trim().length === 0) continue
     let entry: unknown

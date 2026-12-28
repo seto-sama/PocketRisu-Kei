@@ -13,7 +13,7 @@ import {
   type Chat,
 } from '../storage/database.svelte'
 import { getChatDatabase } from '../storage/chatPromptState.svelte'
-import { downloadFile } from '../globalApi.svelte'
+import { downloadFile } from '../download'
 import { alertError, notifySuccess } from '../alert.svelte'
 import { language } from 'src/lang'
 import { findCharacterbyId, selectSingleImportFile } from '../util'

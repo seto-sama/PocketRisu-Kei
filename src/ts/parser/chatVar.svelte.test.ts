@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { beforeEach, expect, test } from 'vitest'
 import { resetChatVariables } from './__testCbsHelpers'
 import { DBState, selectCharacter } from '../stores.svelte'

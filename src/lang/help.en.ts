@@ -185,7 +185,7 @@ export const helpEn = {
   summarizationPrompt:
     'The prompt that is used for summarization. if it is blank, it will use the default prompt. you can also use ChatML formating with {{slot}} for the chat data. The summary output is split by double newlines (\\n\\n) into chunks for similarity search.',
   translatorPrompt:
-    'The prompt that is used for translation. if it is blank, it will use the default prompt. you can also use ChatML formating with {{slot}} for the dest language, {{solt::content}} for the content, and {{slot::tnote}} for the translator note.',
+    'The prompt that is used for translation. if it is blank, it will use the default prompt. you can also use ChatML formating with {{slot}} for the dest language, {{slot::content}} for the content, and {{slot::tnote}} for the translator note.',
   translateBeforeHTMLFormatting:
     'If enabled, it will translate the text before Regex scripts and HTML formatting. this could make the token lesser but could break the formatting.',
   autoTranslateCachedOnly:
@@ -235,6 +235,8 @@ export const helpEn = {
   hypaV3RandomMemoryRatio: 'Randomly filled from summaries not already selected by other categories.',
   hypaV3PreserveOrphanedMemory:
     'If enabled, summaries that reference deleted chat messages will be preserved. If disabled, summaries whose source messages no longer exist are automatically removed.',
+  hypaV3PreserveOnlyEarlierMemory:
+    'Removes only summaries of what came after the last remaining message and preserves the rest.',
   hypaV3ProcessRegexScript:
     'If enabled, regex scripts will be applied to the input chat messages when regenerating summaries in the HypaV3 modal.',
   hypaV3DoNotSummarizeUserMessage: 'If enabled, user messages are excluded from the max messages per summary count.',

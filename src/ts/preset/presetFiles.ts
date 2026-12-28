@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id'
-import { forageStorage } from '../globalApi.svelte'
+import { forageStorage } from '../storage/client'
 import type { botPreset, themePreset } from '../storage/databaseTypes'
 import { normalizePromptTemplate, presetTemplate } from '../storage/promptPresets'
 import { normalizeThemeSettings, themePresetFields, themePresetTemplate } from '../storage/themePresets'

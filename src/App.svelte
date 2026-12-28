@@ -18,7 +18,6 @@
   import ServerDrive from './lib/Others/ServerDrive.svelte'
   import Dialog from './lib/UI/components/Dialog.svelte'
   import BookmarkList from './lib/Others/BookmarkList.svelte'
-  import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte'
   import CommandPalette from './lib/Others/CommandPalette.svelte'
   import Settings from './lib/Setting/Settings.svelte'
   import { importFiles } from './ts/characterCards'
@@ -42,14 +41,13 @@
   import PluginMemoryPrompt from './lib/Others/PluginMemoryPrompt.svelte'
   import PopupMenuHost from './lib/UI/PopupMenuHost.svelte'
   import LoadingOverlay from './lib/Others/LoadingOverlay.svelte'
-  import Toaster from './lib/UI/components/Toaster.svelte'
-  import RequestStatusToaster from './lib/UI/components/RequestStatusToaster.svelte'
   import { onDestroy } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import { createKeepAliveAudio } from './ts/keepAliveAudio'
   import { PRODUCT_NAME } from './ts/branding'
   import { ensureBookmarkCatalog } from './ts/bookmarks/bookmarkService.svelte'
-  import { installKeiClipboard, refreshKeiClipboard } from './ts/clipboard/keiClipboard.svelte'
+  import { installAppInput } from './ts/hotkey'
+  import { refreshKeiClipboard } from './ts/clipboard/keiClipboard.svelte'
   import { mdViewport } from './ts/gui/breakpoints'
   import { requestDialogCloseAction } from './ts/gui/escapeKey'
   import { initializePwaInstall } from './ts/pwaInstall.svelte'
@@ -69,7 +67,6 @@
   })
   $effect(() => initializePwaInstall())
   $effect(() => installFilePickerContextMenu())
-  $effect(() => installKeiClipboard())
 
   function openCharacterGrid() {
     gridOpen = true
@@ -108,6 +105,7 @@
       void refreshKeiClipboard().catch(error => {
         console.error('[kei-clipboard] Initial load failed', error)
       })
+      return installAppInput()
     }
   })
   $effect(() => {
@@ -222,11 +220,11 @@
 
     {#if DynamicGUI.current}
       <div
-        class="risu-sidebar-overlay risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
+        class={[
+          'risu-sidebar-overlay risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center',
+          uiState.sideBarOpen ? 'fixed flex' : 'hidden',
+        ]}
         inert={assistantFullscreen}
-        class:fixed={uiState.sideBarOpen}
-        class:flex={uiState.sideBarOpen}
-        class:hidden={!uiState.sideBarOpen}
       >
         <Sidebar
           openGrid={openCharacterGrid}
@@ -274,7 +272,6 @@
     <ListedHypaV3Preset bind:open={overlayState.hypaV3PresetListOpen} />
   {/if}
   {#if uiState.loaded}
-    <KeiClipboardPicker />
     <CommandPalette
       chatCovered={gridOpen || driveOpen}
       openGrid={openCharacterGrid}
@@ -304,8 +301,8 @@
   {/if}
   <AssistantDialog />
   <SavePopupIconComp />
-  {#if overlayState.hypaV3Progress.open}
-    <HypaV3Progress />
+  {#if overlayState.hypaV3Progress}
+    <HypaV3Progress {...overlayState.hypaV3Progress} />
   {/if}
   <LoadingOverlay />
   <UpdatePopup />
@@ -315,6 +312,4 @@
     <PopupEditor />
   {/if}
   <PopupMenuHost />
-  <Toaster />
-  <RequestStatusToaster />
 </main>

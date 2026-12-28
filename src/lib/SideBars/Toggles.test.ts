@@ -7,7 +7,6 @@ import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
 
-vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/storage/client', () => ({ forageStorage: {} }))
 vi.mock('src/ts/alert.svelte', () => ({
   alertConfirm: async () => true,

@@ -1,14 +1,12 @@
 <script lang="ts">
   import { ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
   import { language } from 'src/lang'
   import { alertNormalWait } from 'src/ts/alert.svelte'
   import type { OpenAIChat } from 'src/ts/process/index.svelte'
-  import { getCurrentHypaV3Preset, summarize, type SerializableHypaV3Data } from 'src/ts/process/memory/hypav3'
-  import { manualSummaryStart } from 'src/ts/process/memory/manualSummary'
-  import { type Message } from 'src/ts/storage/database.svelte'
-  import { DBState, selIdState } from 'src/ts/stores.svelte'
+  import { getCurrentHypaV3Preset, summarize } from 'src/ts/process/memory/hypav3Summarize'
+  import { unsummarizedStart, type SerializableHypaV3Data } from 'src/ts/process/memory/hypav3Data'
+  import { getCurrentChat, type Message } from 'src/ts/storage/database.svelte'
   import SummaryResult from './summary-result.svelte'
   import type { SummaryResultState } from './types'
   import { getFirstMessage, processHypaV3Message, processMessageCBS, translateChatMessage } from './utils'
@@ -16,14 +14,7 @@
   import Button from '../../UI/components/Button.svelte'
   import Checkbox from '../../UI/components/Checkbox.svelte'
 
-  type ManualSummaryMessage = {
-    index: number
-    chatMemo?: string
-    role: Message['role']
-    data: string
-    displayData: string
-    disabled: boolean
-  }
+  type ManualSummaryMessage = Pick<Message, 'chatId' | 'role' | 'data'> & { index: number; displayData: string }
 
   interface Props {
     enabled: boolean
@@ -54,9 +45,8 @@
   }
 
   const manualMessages = $derived.by((): ManualSummaryMessage[] => {
-    const char = DBState.db.characters[selIdState.selId]
-    const chat = char.chats[getChatPage(char)]
-    const firstIndex = manualSummaryStart(chat)
+    const chat = getCurrentChat()
+    const firstIndex = unsummarizedStart(chat)
     const firstMessage = getFirstMessage()
     const messages: ManualSummaryMessage[] = []
     if (firstMessage && firstIndex < 0) {
@@ -65,18 +55,16 @@
         role: 'char',
         data: firstMessage,
         displayData: processMessageCBS({ role: 'char', data: firstMessage }, -1).data,
-        disabled: false,
       })
     }
     chat.message.forEach((message, index) => {
       if (index < firstIndex) return
       messages.push({
         index,
-        chatMemo: message.chatId,
+        chatId: message.chatId,
         role: message.role,
         data: message.data,
         displayData: processMessageCBS(message, index).data,
-        disabled: !message.chatId,
       })
     })
     return messages
@@ -88,12 +76,12 @@
       message =>
         message.index.toString().includes(query) ||
         message.role.toLowerCase().includes(query) ||
-        (message.chatMemo ?? '').toLowerCase().includes(query) ||
+        (message.chatId ?? '').toLowerCase().includes(query) ||
         message.displayData.toLowerCase().includes(query),
     )
   })
 
-  function resetManualSummaryState(clearSelection: boolean = false) {
+  function resetManualSummaryState(clearSelection = false) {
     manualSummaryState = null
     manualMessageTranslations = {}
     manualMessageTranslating.clear()
@@ -106,7 +94,6 @@
   }
 
   function handleToggleManualMessageSelection(message: ManualSummaryMessage) {
-    if (message.disabled || manualSummaryState?.isProcessing) return
     if (!manualSelectedMessageIndices.delete(message.index)) manualSelectedMessageIndices.add(message.index)
   }
 
@@ -134,16 +121,10 @@
 
   async function buildManualSummaryInput() {
     const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript
-    const selectedMessages = manualMessages.filter(
-      message => manualSelectedMessageIndices.has(message.index) && !message.disabled,
-    )
+    const selectedMessages = manualMessages.filter(message => manualSelectedMessageIndices.has(message.index))
     const oaiMessages: OpenAIChat[] = []
     for (const message of selectedMessages) {
-      const processed = await processHypaV3Message(
-        { role: message.role, data: message.data, chatId: message.chatMemo },
-        message.index,
-        shouldProcess,
-      )
+      const processed = await processHypaV3Message(message, message.index, shouldProcess)
       oaiMessages.push({
         role: processed.role === 'char' ? 'assistant' : processed.role,
         content: processed.data,
@@ -151,7 +132,7 @@
     }
     return {
       oaiMessages,
-      chatMemos: selectedMessages.map(message => message.chatMemo ?? null),
+      chatMemos: selectedMessages.map(message => message.chatId ?? null),
       selectedIndices: selectedMessages.map(message => message.index),
     }
   }
@@ -190,18 +171,12 @@
     await runManualSummary('Manual summarize failed')
   }
 
-  async function rerollManualSummary() {
-    if (!manualSummaryState) return
-    await runManualSummary('Manual summarize retry failed')
-  }
-
   function applyManualSummary() {
     if (!manualSummaryState?.result) return
     hypaV3Data.summaries.push({
       text: manualSummaryState.result,
       chatMemos: manualSummaryState.mergedChatMemos,
       isImportant: false,
-      categoryId: undefined,
     })
     resetManualSummaryState(true)
     enabled = false
@@ -227,7 +202,7 @@
           <Button
             variant="primary"
             className="w-full sm:w-24"
-            disabled={manualSummaryState?.isProcessing || manualSelectedMessageIndices.size === 0}
+            disabled={manualSelectedMessageIndices.size === 0}
             onclick={summarizeManualSelected}
           >
             {language.hypaV3Modal.manualSummarizeGenerate}
@@ -246,7 +221,7 @@
             class="flex min-h-0 flex-1 flex-col divide-y divide-darkborderc/50 overflow-hidden overflow-y-auto rounded-md border border-darkborderc bg-lightbg/50"
           >
             {#each filteredManualMessages as message (message.index)}
-              <details class="group" class:opacity-50={message.disabled}>
+              <details class="group">
                 <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2 risu-interactive-surface">
                   <Checkbox
                     check={manualSelectedMessageIndices.has(message.index)}
@@ -265,18 +240,8 @@
                   <ChevronDownIcon size={16} class="shrink-0 text-subtext transition-transform group-open:rotate-180" />
                 </summary>
                 <div class="bg-darkbg/40 p-3">
-                  {#if message.disabled}
-                    <div class="mb-2 text-xs text-danger">
-                      {language.hypaV3Modal.manualSummarizeNoMessageId}
-                    </div>
-                  {/if}
                   <div class="flex flex-wrap gap-2 mb-2">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={message.disabled || manualSummaryState?.isProcessing}
-                      onclick={() => handleToggleManualMessageSelection(message)}
-                    >
+                    <Button size="xs" variant="outline" onclick={() => handleToggleManualMessageSelection(message)}>
                       {manualSelectedMessageIndices.has(message.index) ? language.cancel : language.select}
                     </Button>
                     <Button
@@ -319,8 +284,7 @@
     summaryResultState={manualSummaryState}
     title={language.hypaV3Modal.manualSummarizeResult}
     processingTitle={language.hypaV3Modal.manualSummarizing}
-    fillHeight={enabled}
-    onReroll={rerollManualSummary}
+    onReroll={() => runManualSummary('Manual summarize retry failed')}
     onApply={applyManualSummary}
     onCancel={() => resetManualSummaryState()}
   />

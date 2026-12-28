@@ -24,15 +24,7 @@ function semanticProjectionHash(value) {
 }
 
 // 2.0.2 kept the whole database as one kv blob; relational rows always win over a leftover copy.
-async function migrateLegacyDatabaseBlob({
-  db,
-  appDataStore,
-  kvGet,
-  kvSetChunked,
-  kvDel,
-  decodeLegacyBlob,
-  normalizeProjection,
-}) {
+async function migrateLegacyDatabaseBlob({ db, appDataStore, kvGet, kvSetChunked, kvDel, decodeLegacyBlob }) {
   const stored = kvGet(LEGACY_DATABASE_KEY)
   if (!stored) return
   if (!appDataStore.getState().initialized) {
@@ -41,11 +33,11 @@ async function migrateLegacyDatabaseBlob({
     // Keep the exact pre-relational bytes for recovery.
     const backupKey = `migration-backup/pre-relational-${sha256(blob).slice(0, 16)}.bin`
     if (!kvGet(backupKey)) kvSetChunked(backupKey, blob)
-    const projection = normalizeProjection(await decodeLegacyBlob(new Uint8Array(blob)))
+    const projection = await decodeLegacyBlob(new Uint8Array(blob))
     const expectedHash = semanticProjectionHash(projection)
     withTransaction(db, () => {
       appDataStore.replaceFromProjection(projection)
-      const installed = normalizeProjection(appDataStore.exportProjection({ includeMessages: true }))
+      const installed = appDataStore.exportProjection({ includeMessages: true })
       if (semanticProjectionHash(installed) !== expectedHash) {
         throw new Error('Relational app data did not match the legacy database blob')
       }

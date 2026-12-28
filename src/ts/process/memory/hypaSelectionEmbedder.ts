@@ -3,24 +3,23 @@ import { chunkEmbeddingInputs, groupSummaryChunks } from './embeddingModels'
 import { countTokens } from '../../tokenizer'
 import type { HypaSelectionEmbedder } from '../../../../shared/hypaSelection.mjs'
 import { HypaProcesser, getPersistedHypaVectors, setPersistedHypaVector, type VectorArray } from './hypamemory'
-import { TaskConcurrencyLimiter, TaskCanceledError } from './taskConcurrencyLimiter'
+import { runConcurrently } from '../../util/runConcurrently'
 
 type HypaChunk = Parameters<HypaSelectionEmbedder['documents']>[0][number]
 
-export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter, tokenizer: string): HypaSelectionEmbedder {
+export function createClientHypaEmbedder(
+  tokenizer: string,
+  maxConcurrent: number,
+  onQueueChange?: (queued: number) => void,
+): HypaSelectionEmbedder {
   const count = (text: string) => countTokens(text, tokenizer)
   const processor = new HypaProcesser()
   const { contextual } = processor
 
   async function embedBatches(inputs: string[], inputType: 'query' | 'document'): Promise<VectorArray[]> {
-    const batchResult = await limiter.executeBatch(
-      (await chunkEmbeddingInputs(inputs, count)).map(batch => () => processor.getEmbeds(batch, inputType)),
-    )
-    const failures = batchResult.results.filter(result => !result.success)
-    if (failures.length > 0) {
-      throw (failures.find(result => !(result.error instanceof TaskCanceledError)) ?? failures[0]).error
-    }
-    return batchResult.results.flatMap(result => result.data)
+    const batches = await chunkEmbeddingInputs(inputs, count)
+    const tasks = batches.map(batch => () => processor.getEmbeds(batch, inputType))
+    return (await runConcurrently(tasks, maxConcurrent, onQueueChange)).flat()
   }
 
   async function documents(chunks: HypaChunk[]): Promise<VectorArray[]> {
@@ -76,7 +75,7 @@ export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter, tokeni
     return vectors
   }
 
-  // Serialize queries and documents so the limiter bounds the full selection.
+  // Serialize queries and documents so maxConcurrent bounds the full selection.
   const serialized = createSerialQueue()
   return {
     documents: chunks => serialized(() => documents(chunks)),

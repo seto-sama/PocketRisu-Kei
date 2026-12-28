@@ -35,7 +35,6 @@ function createBackupRestoreService({
   ensureInlayDir,
   isInlayCompressionRunning,
   normalizeColdStorageStorageKey,
-  normalizeColdStorageBackupBuffer,
   logger,
 }) {
   async function importBackupFromSource(dataSource, options = {}) {
@@ -144,7 +143,7 @@ function createBackupRestoreService({
           )
           hasPluginStorageEntries = true
         } else if (name.startsWith('coldstorage/') || name.startsWith('coldstorage_')) {
-          stageColdStorage.run(normalizeColdStorageStorageKey(name), normalizeColdStorageBackupBuffer(data, name))
+          stageColdStorage.run(normalizeColdStorageStorageKey(name), data)
         } else {
           if (isInvalidPathSegment(name) || name !== path.basename(name)) {
             throw new Error(`Invalid asset backup entry name: ${name}`)

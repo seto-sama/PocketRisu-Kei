@@ -121,9 +121,12 @@ export function createDecodedChatProjection() {
         reasoning = (response.reasoning ?? []).map(part => ({ ...part }))
         text = response.text
         usage = response.usage ?? usage
-        // The browser executes tools and stores media before posting the final result.
+        // The browser executes tools, stores media and polls batches before posting the final result.
         awaitingProviderResult ||=
-          !!response.toolCalls?.length || !!response.media?.length || isToolFinish(response.finishReason)
+          !!response.toolCalls?.length ||
+          !!response.media?.length ||
+          !!response.batch ||
+          isToolFinish(response.finishReason)
         return
       }
       const delta = event.delta

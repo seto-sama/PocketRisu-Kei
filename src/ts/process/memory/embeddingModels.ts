@@ -10,6 +10,11 @@ export const remoteHypaModels = [
 export type HypaModel = (typeof remoteHypaModels)[number]
 export const DEFAULT_HYPA_MODEL: HypaModel = 'openai3small'
 
+export function embeddingProvider(model: string) {
+  if (model === 'custom') return 'custom'
+  return model === 'voyage4large' || model in voyageContextModels ? 'voyage' : 'openai'
+}
+
 export const openAIEmbeddingModels = {
   ada: 'text-embedding-ada-002',
   openai3small: 'text-embedding-3-small',

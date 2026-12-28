@@ -28,7 +28,7 @@
 {/snippet}
 
 {#snippet cards(charas: hubType[] | null)}
-  {@const items = charas ?? Array<hubType | undefined>(REALM_PREVIEW_COUNT)}
+  {const items = $derived(charas ?? Array<hubType | undefined>(REALM_PREVIEW_COUNT))}
   <div aria-busy={charas === null}>
     {#if charas === null}
       <span role="status" class="sr-only">{language.loading}</span>
@@ -53,7 +53,7 @@
   {@render cards(null)}
 {:then charas}
   {#if charas.length > 0}
-    {@const visibleCharas = filterMutedRealmCharacters(charas, getRealmMutes()).slice(0, REALM_PREVIEW_COUNT)}
+    {const visibleCharas = $derived(filterMutedRealmCharacters(charas, getRealmMutes()).slice(0, REALM_PREVIEW_COUNT))}
     {@html hubAdditionalHTML}
     {@render cards(visibleCharas)}
   {:else}

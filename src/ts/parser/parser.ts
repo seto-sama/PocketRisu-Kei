@@ -1,12 +1,10 @@
 import { language } from 'src/lang'
 import type { character } from '../storage/database.svelte'
-import { aiWatermarkingLawApplies } from '../globalApi.svelte'
 import { processScriptFull } from '../process/scripts'
 import { findCharacterbyId } from '../util'
 import type { CbsConditions } from './cbsCore'
-import { risuChatParser } from './cbsParser'
 import { parseAdditionalAssets, resolveAssetPromptTags } from './chatAssets.svelte'
-import { encodeStyle, sanitizeOnboardingHtml, trimMarkdown } from './htmlSanitize'
+import { encodeStyle, trimMarkdown } from './htmlSanitize'
 import { parseInlayAssets, resolveInlaySizes } from './inlayRender'
 import { renderHighlightableMarkdown } from './markdownRender'
 import type { MarkdownRenderMode, simpleCharacterArgument } from './types'
@@ -91,36 +89,6 @@ export async function ParseMarkdown(
   options: { inlineThoughts?: boolean } = {},
 ) {
   return renderPreparedMarkdown(await prepareMarkdownSource(data, charArg, mode, chatID, cbsConditions, options), mode)
-}
-
-// Scoped styles are prefixed with `.chattext`, so callers must render inside one.
-export async function parseOnboardingHTML(data: string, char: character) {
-  data = await parseAdditionalAssets(data ?? '', char, 'normal', { ch: -1, showImages: true })
-  data = parseInlayAssets(risuChatParser(data, { chara: char }), false)
-  return data ? sanitizeOnboardingHtml(data) : ''
-}
-
-const metaCodes = ['\u200B', '\u200C', '\u200D', '\uFEFF', '\u2060', '\u180E']
-const encodedMetadataCache = new Map<string, string>()
-
-function encodeMetadata(modelShortName: string) {
-  const metadata = '{' + ['risuai', modelShortName.toLocaleLowerCase().replace(/[^a-z]/g, '')].join('|') + '}'
-  const cached = encodedMetadataCache.get(metadata)
-  if (cached !== undefined) return cached
-  let encodedMetaCode = ''
-  for (let i = 0; i < metadata.length; i++) {
-    for (const digit of (metadata.charCodeAt(i) - 97).toString(6).padStart(2, '0')) {
-      encodedMetaCode += metaCodes[Number(digit)]
-    }
-  }
-  encodedMetadataCache.set(metadata, encodedMetaCode)
-  return encodedMetaCode
-}
-
-export function addMetadataToElement(data: string, modelShortName: string, appendTerminalMetadata = true) {
-  if (!aiWatermarkingLawApplies()) return data
-  const encodedMetaCode = encodeMetadata(modelShortName)
-  return data.replaceAll('<p>', '<p>' + encodedMetaCode) + (appendTerminalMetadata ? encodedMetaCode : '')
 }
 
 export function postTranslationParse(data: string) {

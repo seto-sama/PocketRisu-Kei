@@ -1,7 +1,8 @@
 import { getDatabase } from './storage/database.svelte'
 import { selectSingleImageFile, selectSingleImportFile } from './util'
 import { alertConfirm, alertError, notifySuccess, notifyError } from './alert.svelte'
-import { requestImmediateSave, saveAsset } from './globalApi.svelte'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
+import { saveAsset } from './storage/assets'
 import { exportPresetFile } from './preset/export'
 import { language } from 'src/lang'
 import { reencodeImage } from './process/files/inlays'
@@ -23,7 +24,6 @@ export async function selectUserImg() {
     icon: db.userIcon,
     personaPrompt: db.personaPrompt,
     note: db.userNote,
-    id: db.personas[db.selectedPersona].id ?? createEntityId(),
   }
 }
 

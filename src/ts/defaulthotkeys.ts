@@ -10,6 +10,8 @@ export interface Hotkey {
   action: string
 }
 
+export type KeyInput = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>
+
 export const hotkeyActionGroups = {
   chatInput: ['focusInput'],
   toolbar: ['translate', 'edit', 'remove', 'reroll', 'unreroll'],
@@ -28,7 +30,7 @@ export const hotkeyActionGroups = {
   ],
 } as const
 
-export function hotkeyMatches(hotkey: Hotkey | undefined, event: KeyboardEvent): boolean {
+export function hotkeyMatches(hotkey: Hotkey | undefined, event: KeyInput): boolean {
   if (!hotkey?.key || hotkey.disabled) return false
   if ((hotkey.ctrl ?? false) !== event.ctrlKey) return false
   if ((hotkey.alt ?? false) !== event.altKey) return false
@@ -36,12 +38,10 @@ export function hotkeyMatches(hotkey: Hotkey | undefined, event: KeyboardEvent):
   if ((hotkey.meta ?? false) !== event.metaKey) return false
   if (hotkey.key.toLowerCase() !== event.key.toLowerCase()) return false
 
-  // Shift alone only types capitals, so a Shift-only hotkey must not swallow text entry.
-  if (!hotkey.ctrl && !hotkey.alt && !hotkey.meta) {
-    const activeElement = document.activeElement as HTMLElement | null
-    if (activeElement?.tagName === 'INPUT' || activeElement?.tagName === 'TEXTAREA') return false
-  }
-  return true
+  // Shift alone still types text.
+  if (event.ctrlKey || event.altKey || event.metaKey) return true
+  const field = document.activeElement as HTMLElement | null
+  return !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field?.isContentEditable)
 }
 
 export const defaultHotkeys: Hotkey[] = [
@@ -89,11 +89,7 @@ export function hotkeyLabels(hotkey: Hotkey): string[] {
 }
 
 export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
-const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)
 
-export function isSupportedHotkey(hotkey: Hotkey): boolean {
-  return supportedHotkeyActions.has(hotkey.action)
-}
 export interface MobileGestures {
   twoFingerTap: string
   threeFingerTap: string
@@ -108,4 +104,8 @@ export const defaultMobileGestures: MobileGestures = {
   fourFingerTap: 'popupEditor',
   shake: 'undo',
   shakeConfirm: true,
+}
+
+export function fingerTapActions(gestures: MobileGestures): Record<number, string> {
+  return { 2: gestures.twoFingerTap, 3: gestures.threeFingerTap, 4: gestures.fourFingerTap }
 }

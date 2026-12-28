@@ -4,7 +4,7 @@
   import { formatTimestamp } from 'src/ts/util/dateTime'
   import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
   import SettingPage from '../../UI/components/SettingPage.svelte'
-  import { forageStorage } from 'src/ts/globalApi.svelte'
+  import { forageStorage } from 'src/ts/storage/client'
   import { getSyncClientId } from 'src/ts/storage/nodeStorage'
   import { alertConfirm, alertError } from 'src/ts/alert.svelte'
   import Tooltip from '../../UI/components/Tooltip.svelte'

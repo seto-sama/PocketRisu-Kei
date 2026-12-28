@@ -9,7 +9,7 @@ import { settingGroup } from './boundSetting'
 import type { SettingContext, SettingItem } from './types'
 import { normalizeThemeScale, themeScaleMax } from '../storage/themePresets'
 import { updateAnimationDurationMultiplier } from '../gui/animation'
-import { updateGuisize } from '../gui/guisize'
+import { textareaScale, updateGuisize } from '../gui/guisize'
 import { languageEnglish } from 'src/lang/en'
 import { changeColorSchemeType, updateTextThemeAndCSS } from '../gui/colorscheme'
 import type { CommandPaletteAppearance } from '../gui/commandPaletteAppearance'
@@ -271,7 +271,7 @@ function themeScale(key: keyof typeof themeScaleMax, keywords: string[], onChang
 
 export const displaySizeItems: SettingItem[] = [
   setting('slider', 'textAreaSize', {
-    options: { min: -5, max: 5, customText: value => '×' + (1 + value * 0.1).toFixed(1) },
+    options: { min: -5, max: 5, customText: value => '×' + textareaScale(value).toFixed(1) },
     keywords: ['textarea', 'input', 'size'],
   }),
   sizeStepItem('textAreaTextSize', { keywords: ['textarea', 'text', 'size'] }),

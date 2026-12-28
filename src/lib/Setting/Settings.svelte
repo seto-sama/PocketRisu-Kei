@@ -27,7 +27,7 @@
   import AdvancedSettings from './Pages/AdvancedSettings.svelte'
   import StorageManagementSettings from './Pages/StorageManagementSettings.svelte'
   import AdminStatsSettings from './Pages/AdminStatsSettings.svelte'
-  import { additionalSettingsMenu, overlayState, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
+  import { additionalSettingsMenu, openCommandPalette, settingsMenu, uiState, DBState } from 'src/ts/stores.svelte'
   import LanguageSettings from './Pages/LanguageSettings.svelte'
   import AccessibilitySettings from './Pages/AccessibilitySettings.svelte'
   import HotkeySettings from './Pages/HotkeySettings.svelte'
@@ -68,9 +68,8 @@
   ])
   const ActivePage = $derived(settingsMenuItems.find(item => item.index === settingsMenu.index)?.page)
   const settingsMenuItemsByKey = $derived(new Map(settingsMenuItems.map(item => [item.key, item])))
-  const settingsMenuOrder = $derived(normalizeSettingsMenuOrder(DBState.db.settingsMenuOrder))
   const visibleSettingsMenuItems = $derived(
-    settingsMenuOrder.map(key => settingsMenuItemsByKey.get(key)).filter(item => item !== undefined),
+    DBState.db.settingsMenuOrder.map(key => settingsMenuItemsByKey.get(key)).filter(item => item !== undefined),
   )
 
   function selectMenu(index: number) {
@@ -104,8 +103,10 @@
   <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
     {#if mdViewport.current || settingsMenu.index === SettingsRoute.None}
       <div
-        class="flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0"
-        class:w-full={!mdViewport.current}
+        class={[
+          'flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0',
+          { 'w-full': !mdViewport.current },
+        ]}
       >
         <IconButtonGroup
           size="lg"
@@ -123,12 +124,13 @@
             {#each visibleSettingsMenuItems as item (item.key)}
               <button
                 data-sortable-key={item.key}
-                class="flex items-center risu-interactive-foreground"
-                class:text-maintext={settingsMenu.index === item.index}
-                class:text-subtext={settingsMenu.index !== item.index}
+                class={[
+                  'flex items-center risu-interactive-foreground',
+                  settingsMenu.index === item.index ? 'text-maintext' : 'text-subtext',
+                ]}
                 onclick={() => {
                   if (suppressMenuClick) return
-                  if (item.index === null) overlayState.commandPalette = 'settings'
+                  if (item.index === null) openCommandPalette({ scope: 'settings' })
                   else selectMenu(item.index)
                 }}
               >

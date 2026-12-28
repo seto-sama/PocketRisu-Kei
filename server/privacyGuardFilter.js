@@ -1,4 +1,4 @@
-import { DeltaConflictError, valuesEqual } from '../shared/guardedDelta.mjs'
+import { DeltaConflictError } from '../shared/guardedDelta.mjs'
 
 // Rebuild changed levels without mutating the exported projection.
 
@@ -156,36 +156,20 @@ function collectHiddenIds(dbObj) {
   return hiddenIds
 }
 
-// Deltas are ID-addressed, so hidden entries already stay in place. A guarded client never saw
-// hidden IDs, and its deletes target filtered characters that never match the stored ones.
+// Deltas are ID-addressed, so hidden entries already stay in place, and a guarded client never saw
+// hidden IDs. A delta naming one is a conflict.
 function guardHiddenDelta(dbObj, changes) {
   const hiddenIds = collectHiddenIds(dbObj)
-  const charactersById = new Map((dbObj?.characters ?? []).map(char => [char?.chaId, char]))
   const conflicts = []
-  const guarded = changes.map(change => {
-    const path = Array.isArray(change?.path) ? change.path : []
+  for (const change of changes) {
     const named = [
-      ...path.map(part => part?.value),
+      ...(Array.isArray(change?.path) ? change.path : []).map(part => part?.value),
       ...(change?.kind === 'order' && Array.isArray(change.before) ? change.before : []),
       ...(change?.kind === 'order' && Array.isArray(change.after) ? change.after : []),
     ]
-    if (named.some(id => hiddenIds.has(id))) {
-      conflicts.push({ change, current: { exists: false } })
-      return change
-    }
-    const stored =
-      path.length === 2 &&
-      path[0] === 'characters' &&
-      change.before?.exists &&
-      !change.after?.exists &&
-      charactersById.get(path[1]?.value)
-    if (stored && valuesEqual(change.before.value, visibleCharacter(stored))) {
-      return { ...change, before: { exists: true, value: stored } }
-    }
-    return change
-  })
+    if (named.some(id => hiddenIds.has(id))) conflicts.push({ change, current: { exists: false } })
+  }
   if (conflicts.length > 0) throw new DeltaConflictError(conflicts)
-  return guarded
 }
 
 function createHiddenChatFilter(dbObj) {

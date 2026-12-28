@@ -102,7 +102,7 @@ export const languageChinese = {
     v2PopArrayVar: ['移除并获取数组变量最后一个元素', '移除数组变量 {{var}} 的最后一个元素 => {{outputVar}}'],
     v2ShiftArrayVar: ['移除并获取数组变量第一个元素', '移除数组变量 {{var}} 的第一个元素 => {{outputVar}}'],
     v2UnshiftArrayVar: ['添加到数组变量开头', '将 {{value}} 添加到数组变量 {{var}} 的开头'],
-    v2SpliceArrayVar: ['在指定索引处添加到数组变量', '将 {{value}} 添加到数组变量 {{var}} 的 {{start}} 处'],
+    v2SpliceArrayVar: ['在指定索引处添加到数组变量', '将 {{item}} 添加到数组变量 {{var}} 的 {{start}} 处'],
     v2SliceArrayVar: ['截取数组变量', '截取数组变量 {{var}} 从 {{start}} 到 {{end}} => {{outputVar}}'],
     v2GetIndexOfValueInArrayVar: [
       '获取值在数组变量中的索引',
@@ -630,7 +630,6 @@ export const languageChinese = {
     connectedMessageLoadingError: '加载关联消息时出错：{0}',
     connectedMessageTranslationLabel: '翻译',
     nextSummarizationFirstMessageLabel: '第一条消息',
-    nextSummarizationNoMessageIdLabel: '无消息 ID',
     nextSummarizationLabel: 'HypaV3 将总结 [{0}]',
     nextSummarizationNoMessagesFoundLabel: '警告：未找到消息',
     nextSummarizationLoadingError: '加载下一个总结目标时出错：{0}',

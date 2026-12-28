@@ -1,4 +1,4 @@
-export const HYPA_MEMORY_PROMPT_TAG = 'Past Events Summary'
+const HYPA_MEMORY_PROMPT_TAG = 'Past Events Summary'
 const SUMMARY_SEPARATOR = '\n\n'
 
 /**
@@ -21,7 +21,6 @@ const SUMMARY_SEPARATOR = '\n\n'
  *   availableMemoryTokens: number,
  *   currentTokens: number,
  *   memoryTokens: number,
- *   shouldReserveMemoryTokens: boolean,
  *   maxContextTokens: number,
  * }} HypaSelectionRecipe
  * @typedef {{
@@ -46,6 +45,17 @@ export function splitBySeparator(text, separator) {
   }
 }
 
+/** @param {HypaQueryChat} chat */
+export function isHypaChat(chat) {
+  return (
+    chat.memo !== 'NewChat' &&
+    chat.memo !== 'NewChatExample' &&
+    chat.name !== 'example_user' &&
+    chat.name !== 'example_assistant' &&
+    !!String(chat.content || '').trim()
+  )
+}
+
 /**
  * @template {HypaQueryChat} T
  * @param {T[]} chats
@@ -53,21 +63,7 @@ export function splitBySeparator(text, separator) {
  * @returns {T[]}
  */
 export function getRecentHypaQueryChats(chats, count) {
-  const recentChats = []
-  for (let index = chats.length - 1; index >= 0 && recentChats.length < count; index--) {
-    const chat = chats[index]
-    if (
-      chat.memo === 'NewChat' ||
-      chat.memo === 'NewChatExample' ||
-      chat.name === 'example_user' ||
-      chat.name === 'example_assistant' ||
-      !String(chat.content || '').trim()
-    ) {
-      continue
-    }
-    recentChats.unshift(chat)
-  }
-  return recentChats
+  return count > 0 ? chats.filter(isHypaChat).slice(-count) : []
 }
 
 /**
@@ -224,10 +220,8 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
       .map(index => summaries[index].text)
       .join(SUMMARY_SEPARATOR),
   )
-  let currentTokens = recipe.currentTokens
-  if (recipe.shouldReserveMemoryTokens) currentTokens -= recipe.memoryTokens
   const promptTokens = await tokenize(memoryText)
-  currentTokens += promptTokens
+  const currentTokens = recipe.currentTokens - recipe.memoryTokens + promptTokens
   if (currentTokens > recipe.maxContextTokens) {
     throw new Error(`Hypa selection exceeds context size: ${currentTokens} > ${recipe.maxContextTokens}`)
   }

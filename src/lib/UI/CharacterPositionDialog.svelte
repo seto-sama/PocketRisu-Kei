@@ -59,8 +59,10 @@
     <div class="grid grid-cols-9 gap-0.5" role="group" aria-label={language.characterPosition}>
       {#each rows as row (row)}
         {#each columns as column (column)}
-          {@const position = `${column}${row}`}
-          {@const occupants = positions.flatMap((occupied, index) => (occupied === position ? [index + 1] : []))}
+          {const position = $derived(`${column}${row}`)}
+          {const occupants = $derived(
+            positions.flatMap((occupied, index) => (occupied === position ? [index + 1] : [])),
+          )}
           <button
             type="button"
             title={position}

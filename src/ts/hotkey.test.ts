@@ -5,13 +5,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('./alert.svelte', () => ({ doingAlert: vi.fn(() => false) }))
 vi.mock('./storage/database.svelte', () => ({
   getCurrentChat: vi.fn(() => undefined),
-  getDatabase: vi.fn(() => ({})),
+  getDatabase: vi.fn(() => ({ hotkeys: defaultHotkeys })),
 }))
 vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
-import { hotkeyMatches, type Hotkey } from './defaulthotkeys'
+import { tap } from './gui/__testTouch'
+import { defaultHotkeys, defaultMobileGestures, hotkeyMatches, type Hotkey } from './defaulthotkeys'
 import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
-import { findMostVisibleMessageAction, initHotkey, runHotkeyAction } from './hotkey'
+import { findMostVisibleMessageAction, installAppInput, runHotkeyAction } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
@@ -22,7 +23,7 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.clearAllMocks()
-  vi.mocked(getDatabase).mockReturnValue({} as ReturnType<typeof getDatabase>)
+  vi.mocked(getDatabase).mockReset()
 })
 
 describe('hotkeyMatches', () => {
@@ -74,9 +75,7 @@ describe('binding hotkeys', () => {
 })
 
 describe('application hotkeys', () => {
-  beforeAll(() => {
-    initHotkey()
-  })
+  beforeAll(installAppInput)
 
   function press(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document) {
     const event = new KeyboardEvent('keydown', {
@@ -108,6 +107,17 @@ describe('application hotkeys', () => {
     expect(undoLastAction).toHaveBeenCalledOnce()
     hotkey.disabled = true
     expect(press(hotkey.key, { metaKey: true }, button).defaultPrevented).toBe(false)
+    expect(undoLastAction).toHaveBeenCalledOnce()
+  })
+
+  it('keeps tap assignments independent of the keyboard Undo binding', () => {
+    const mobileGestures = { ...defaultMobileGestures, threeFingerTap: 'undo' }
+    const hotkeys = [{ action: 'undo', key: 'z', ctrl: true, disabled: true }]
+    vi.mocked(getDatabase).mockReturnValue({ mobileGestures, hotkeys } as Database)
+    expect(press('z', { ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(tap(3)).toBe(true)
+    mobileGestures.threeFingerTap = ''
+    expect(tap(3)).toBe(false)
     expect(undoLastAction).toHaveBeenCalledOnce()
   })
 
@@ -154,18 +164,6 @@ describe('application hotkeys', () => {
     }
   })
 
-  it('routes Escape through the shared dialog close action', () => {
-    const closeButton = document.createElement('button')
-    closeButton.dataset.risuDialogClose = ''
-    const close = vi.fn()
-    closeButton.addEventListener('click', close)
-    document.body.appendChild(closeButton)
-    expect(requestEscapeAction()).toBe(true)
-    expect(close).toHaveBeenCalledOnce()
-    closeButton.remove()
-    expect(requestEscapeAction()).toBe(false)
-  })
-
   it('dismisses a field overlay, then blurs the input before closing its parent', () => {
     const layer = document.createElement('div')
     const input = document.createElement('input')
@@ -192,6 +190,8 @@ describe('application hotkeys', () => {
     expect(close).not.toHaveBeenCalled()
     expect(requestEscapeAction()).toBe(true)
     expect(close).toHaveBeenCalledOnce()
+    closeButton.remove()
+    expect(requestEscapeAction()).toBe(false)
   })
 
   it('leaves settings open while a modal handles Escape', () => {

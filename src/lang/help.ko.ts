@@ -183,6 +183,7 @@ export const helpKo = {
   hypaV3RandomMemoryRatio: '이미 선택된 요약본을 제외한 나머지 중에서 무작위로 채워집니다.',
   hypaV3PreserveOrphanedMemory:
     '삭제된 채팅 메시지를 참조하는 요약본이 보존됩니다. 비활성화하면 원본 메시지가 없어진 요약본이 자동으로 제거됩니다.',
+  hypaV3PreserveOnlyEarlierMemory: '마지막 메시지보다 이후 시점을 요약한 요약본만 제거하고 나머지를 보존합니다.',
   hypaV3ProcessRegexScript: 'HypaV3 모달에서 요약을 재생성할 때 입력되는 원본 채팅에 정규식 스크립트가 적용됩니다.',
   hypaV3DoNotSummarizeUserMessage: '유저 메시지를 제외한 나머지 메시지만 요약에 사용합니다.',
   hypaV3EnableSimilarityCorrection:

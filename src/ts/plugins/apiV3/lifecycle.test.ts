@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import { language } from 'src/lang'
 import PluginSettings from 'src/lib/Setting/Pages/PluginSettings.svelte'
-import type { character } from '../../storage/chatTypes'
+import type { character, Chat } from '../../storage/chatTypes'
 import type { PluginHostApi } from './v3.svelte'
 
 const bridge = vi.hoisted(() => ({
@@ -35,9 +35,12 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
     }),
   }
 })
-vi.mock('src/ts/globalApi.svelte', async importOriginal => ({
-  ...(await importOriginal<typeof import('src/ts/globalApi.svelte')>()),
+vi.mock(import('src/ts/storage/databaseSave.svelte'), async importOriginal => ({
+  ...(await importOriginal()),
   requestImmediateSave: vi.fn(),
+}))
+vi.mock(import('src/ts/network/globalFetch'), async importOriginal => ({
+  ...(await importOriginal()),
   globalFetch: vi.fn(),
 }))
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
@@ -55,7 +58,8 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
   }
 })
 
-import { DBState } from '../../stores.svelte'
+import { DBState, selectCharacter } from '../../stores.svelte'
+import { getChatPage, setChatPage } from '../../storage/chatSelection.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import * as request from '../../process/request/request'
 import { hypaVectorCache } from '../../process/memory/hypamemory'
@@ -67,7 +71,9 @@ import { writePersistentJson } from '../../storage/persistentKv'
 import { cloneStoredValue } from '../../storage/cloneStoredValue'
 import { discardAllChatWorkingCopies, isChatWorkingCopyDirty } from '../../storage/chatWorkingCopy'
 import { alertConfirm } from 'src/ts/alert.svelte'
-import { globalFetch, requestImmediateSave } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
+import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
+import { dismissPluginOverlay } from './dismiss'
 
 beforeEach(() => {
   bridge.apis.length = 0
@@ -83,6 +89,7 @@ beforeEach(() => {
 afterEach(async () => {
   await loadV3Plugins([])
   await resetAllPluginPermissions()
+  selectCharacter(-1)
   document.body.replaceChildren()
   localStorage.clear()
   discardAllChatWorkingCopies()
@@ -124,7 +131,7 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
   })
   const providerArg = { prompt_chat: [] } as PluginProviderArgument
   Object.defineProperty(providerArg, pluginProviderRequestContextKey, {
-    value: { interceptor: 'host-owned-context' },
+    value: { chatId: 'host-owned-context' },
   })
   await expect(pluginRuntime.providers.get('provider')!(providerArg)).resolves.toMatchObject({
     success: true,
@@ -418,6 +425,7 @@ describe('partial database access', () => {
       modules: [{ id: 'module-a', name: 'Module', lorebook: [{ key: 'k' }] }],
       personas: [],
       pluginCustomStorage: { other: 'kept' },
+      allowedLocalUrls: [],
       temperature: 70,
     } as unknown as typeof DBState.db
     await loadPlugins()
@@ -442,11 +450,13 @@ describe('partial database access', () => {
         temperature: 70,
         __partialKeys: ['characters', 'modules'],
       })
-      await api[write]({ ...db, temperature: 80 })
+      const allowedLocalUrls = ['http://localhost:8200']
+      await api[write]({ ...db, temperature: 80, allowedLocalUrls })
+      expect(DBState.db.allowedLocalUrls).toEqual([])
       expect(cloneStoredValue(DBState.db.characters)).toEqual(before)
       expect(DBState.db.modules[0].lorebook).toHaveLength(1)
       expect(DBState.db.temperature).toBe(80)
-      expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept' })
+      expect(DBState.db.pluginCustomStorage).toEqual({ other: 'kept', allowedLocalUrls })
     },
   )
 
@@ -496,6 +506,44 @@ describe('partial database access', () => {
     expect(requestImmediateSave).not.toHaveBeenCalled()
   })
 
+  it.each(['setChar', 'setDatabase'] as const)(
+    'keeps a new chat without an ID selected after %s, even when chats are reordered',
+    async write => {
+      const api = bridge.apis[0]
+      selectCharacter(0)
+      setChatPage(DBState.db.characters[0], 0)
+      const { characters } = await api.getDatabase(['characters'])
+      const written = write === 'setChar' ? await api.getChar() : characters[0]
+      written.chats.push({ name: 'added', message: [] } as Chat)
+      Object.assign(written, { chatPage: 2 })
+      await (write === 'setChar' ? api.setChar(written) : api[write]({ characters }))
+      const [character] = DBState.db.characters
+      expect(character.chats[getChatPage(character)].name).toBe('added')
+      character.chats = character.chats.toReversed()
+      expect(character.chats[getChatPage(character)].name).toBe('added')
+    },
+  )
+
+  it('keeps the open chat when a write is rejected', async () => {
+    const api = bridge.apis[0]
+    setChatPage(DBState.db.characters[0], 0)
+    const { characters } = await api.getDatabase(['characters'])
+    Object.assign(characters[0], { chatPage: 1 })
+    const modules = [{ id: 'm' }, { id: 'm' }]
+    await expect(api.setDatabaseLite({ characters, modules })).rejects.toThrow('Duplicate entity ID')
+    expect(getChatPage(DBState.db.characters[0])).toBe(0)
+  })
+
+  it('completes chats written by character index', async () => {
+    await bridge.apis[0].setCharacterToIndex(1, {
+      chaId: 'char-b',
+      chats: [{ message: [{ role: 'user', data: 'hi' }] }],
+    } as character)
+    expect(DBState.db.characters[1].chats).toMatchObject([
+      { id: expect.any(String), localLore: [], message: [{ chatId: expect.any(String) }] },
+    ])
+  })
+
   it('marks a chat for saving only when its messages change', async () => {
     const api = bridge.apis[0]
     await api.patchDatabase([{ op: 'replace', path: ['characters', 0, 'chats', 0, 'name'], value: 'Renamed' }])
@@ -512,6 +560,7 @@ describe('partial database access', () => {
     { op: 'replace', path: ['characters', 2], value: {} },
     { op: 'replace', path: ['characters', 0, 'toString'], value: 'x' },
     { op: 'replace', path: ['language'], value: 'x' },
+    { op: 'replace', path: ['allowedLocalUrls'], value: ['http://localhost:8200'] },
     { op: 'replace', path: ['plugins', 0, 'script'], value: 'x' },
     { op: 'replace', path: ['temperature'] },
     { op: 'replace', path: ['modules'], value: [{ id: 'm' }, { id: 'm' }] },
@@ -541,6 +590,33 @@ describe('partial database access', () => {
     expect(await api.patchDatabase([write])).toBe(true)
     expect(DBState.db.temperature).toBe(1)
   })
+})
+
+it('collapses only visible plugin widgets, starting with the highest layer', async () => {
+  await loadPlugins()
+  const root = await bridge.apis[0].getRootDocument()
+  const body = root.querySelector('body')
+  const widget = async (layer: number, label: string) => {
+    const panel = root.createElement('section')
+    panel.setStyleAttribute(`position:fixed;z-index:${layer}`)
+    const button = root.createElement('button')
+    button.setTextContent(label)
+    const close = vi.fn(() => panel.setStyle('display', 'none'))
+    await button.addEventListener('click', close)
+    panel.appendChild(button)
+    body.appendChild(panel)
+    return close
+  }
+  const top = await widget(3, '×')
+  const bottom = await widget(1, '접기')
+  const launcher = await widget(4, 'Open')
+  expect(dismissPluginOverlay()).toBe(true)
+  expect(top).toHaveBeenCalledOnce()
+  expect(bottom).not.toHaveBeenCalled()
+  expect(dismissPluginOverlay()).toBe(true)
+  expect(bottom).toHaveBeenCalledOnce()
+  expect(dismissPluginOverlay()).toBe(false)
+  expect(launcher).not.toHaveBeenCalled()
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {
@@ -655,6 +731,47 @@ it('edits and preapproves permissions through the shield', async ({ onTestFinish
   await restarted.requestPluginPermission('mainDom')
   await restarted.requestPluginPermission('inlay')
   expect(alertConfirm).toHaveBeenCalledTimes(5)
+})
+
+it('adds and revokes local URLs in plugin settings', async ({ onTestFinished }) => {
+  DBState.db.allowedLocalUrls = []
+  DBState.db.plugins = []
+  const component = mount(PluginSettings, { target: document.body, props: { embedded: true } })
+  onTestFinished(() => unmount(component))
+  await tick()
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${language.allowedLocalUrls}"]`).click()
+  const dialog = await vi.waitUntil(() => document.querySelector('[role="dialog"]'))
+  const input = dialog.querySelector('input')
+  const add = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')
+  const enter = async (value: string) => {
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+  }
+  const url = 'http://localhost:*/api'
+  await enter(url + '?key=1')
+  expect(input.getAttribute('aria-invalid')).toBe('false')
+  add.click()
+  await tick()
+  expect(dialog.textContent).toContain(language.invalidLocalUrl)
+  expect(DBState.db.allowedLocalUrls).toEqual([])
+  await enter(url + '/')
+  expect(dialog.textContent).toContain(language.allLocalPortsWarning)
+  add.click()
+  await tick()
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  await enter(url)
+  add.click()
+  await tick()
+  expect(dialog.textContent).toContain(language.duplicateLocalUrl)
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  dialog.querySelector<HTMLButtonElement>(`[aria-label="${language.remove} ${url}"]`).click()
+  expect(DBState.db.allowedLocalUrls).toEqual([])
+  add.click()
+  await tick()
+  expect(DBState.db.allowedLocalUrls).toEqual([url])
+  expect(dialog.textContent).not.toContain(language.duplicateLocalUrl)
+  expect(requestImmediateSave).toHaveBeenCalledTimes(3)
 })
 
 it('preapproves a disabled plugin without starting it or applying a failed save', async () => {

@@ -12,7 +12,6 @@ export interface ImageStylePresetEntry {
   lorebookIndex: number
   name: string
   content: string
-  lorebookFolder?: string
 }
 interface ImageGenerationBindingDatabase {
   imageGenerationPresets: { id: string }[]
@@ -31,7 +30,7 @@ function isImageStylePresetLorebook(lorebook: loreBook): boolean {
   return (
     lorebook.mode !== 'folder' &&
     comment.startsWith(IMAGE_STYLE_PRESET_PREFIX) &&
-    (/\[Positive\]/i.test(lorebook.content ?? '') || /\[Negative\]/i.test(lorebook.content ?? ''))
+    /\[(Positive|Negative)\]/i.test(lorebook.content ?? '')
   )
 }
 
@@ -47,7 +46,7 @@ function ensureImageStylePresetIds(db: ImageStylePresetDatabase): void {
   }
 }
 
-export function getImageStylePresetId(module: RisuModule, lorebook: loreBook): string {
+function getImageStylePresetId(module: RisuModule, lorebook: loreBook): string {
   const secondaryKey = (lorebook.secondkey ?? '').trim()
   return JSON.stringify([module.id, secondaryKey || lorebook.comment])
 }
@@ -72,7 +71,6 @@ export function listImageStylePresets(db: ImageStylePresetDatabase): ImageStyleP
           lorebookIndex,
           name: comment.slice(IMAGE_STYLE_PRESET_PREFIX.length).trim() || comment,
           content: lorebook.content,
-          lorebookFolder: lorebook.folder,
         },
       ]
     }),
@@ -118,10 +116,9 @@ export function createImageStylePreset(
   name: string,
   positive: string,
   negative: string,
-  target: { moduleId?: string; lorebookFolder?: string; imageGenerationPresetId?: string; preamble?: string } = {},
+  target: { imageGenerationPresetId?: string; preamble?: string } = {},
 ): ImageStylePresetEntry {
-  const module = db.modules.find(item => item.id === target.moduleId) ?? ensureImageStylePresetModule(db)
-  module.lorebook ??= []
+  const module = ensureImageStylePresetModule(db)
   const trimmedName = normalizeImageStylePresetName(name)
   if (!trimmedName) throw new Error('Image style preset name is required')
   const lorebook: loreBook = {
@@ -134,7 +131,6 @@ export function createImageStylePreset(
     alwaysActive: false,
     selective: false,
     useRegex: false,
-    folder: target.lorebookFolder,
   }
   module.lorebook.push(lorebook)
   return {
@@ -144,33 +140,7 @@ export function createImageStylePreset(
     lorebookIndex: module.lorebook.length - 1,
     name: trimmedName,
     content: lorebook.content,
-    lorebookFolder: lorebook.folder,
   }
-}
-
-export function createImageStyleLorebookFolder(
-  db: ImageStylePresetDatabase,
-  moduleId: string,
-  name: string,
-): string | undefined {
-  const module = db.modules.find(item => item.id === moduleId)
-  if (!module) return undefined
-  const trimmedName = name.trim()
-  if (!trimmedName) return undefined
-  module.lorebook ??= []
-  const key = `\uf000folder:${createEntityId()}`
-  module.lorebook.push({
-    key,
-    secondkey: '',
-    insertorder: 1000,
-    comment: trimmedName,
-    content: '',
-    mode: 'folder',
-    alwaysActive: false,
-    selective: false,
-    useRegex: false,
-  })
-  return key
 }
 
 export function parseImageStylePresetContent(content: string): {
@@ -204,23 +174,12 @@ export function joinImagePrompts(prefix: string, input: string): string {
   return `${prefix.trim()}${prefix.trimEnd().endsWith(',') ? '\n' : ',\n'}${input.trim()}`
 }
 
-function fillPositiveTemplate(template: string, input: string): string {
-  const hasInputSlot = template.includes('{prompt}') || template.includes('{setup}')
+// `{setup}` stands for the prompt, so only the positive template fills it.
+function fillTemplate(template: string, input: string, fillSetup: boolean): string {
+  const hasInputSlot = template.includes('{prompt}') || (fillSetup && template.includes('{setup}'))
   let result = template
     .replaceAll('{prompt}', input.trim())
-    .replaceAll('{setup}', input.trim())
-    .replaceAll('{char}', '')
-    .replaceAll('{supplement}', '')
-    .trim()
-  if (!hasInputSlot) result = joinImagePrompts(result, input)
-  return result.replace(/\n{3,}/g, '\n\n')
-}
-
-function fillNegativeTemplate(template: string, input: string): string {
-  const hasInputSlot = template.includes('{prompt}')
-  let result = template
-    .replaceAll('{prompt}', input.trim())
-    .replaceAll('{setup}', '')
+    .replaceAll('{setup}', fillSetup ? input.trim() : '')
     .replaceAll('{char}', '')
     .replaceAll('{supplement}', '')
     .trim()
@@ -235,7 +194,7 @@ export function applyImageStylePreset(
 ): { prompt: string; negativePrompt: string } {
   const parsed = parseImageStylePresetContent(content)
   return {
-    prompt: fillPositiveTemplate(parsed.positive, prompt),
-    negativePrompt: fillNegativeTemplate(parsed.negative, negativePrompt),
+    prompt: fillTemplate(parsed.positive, prompt, true),
+    negativePrompt: fillTemplate(parsed.negative, negativePrompt, false),
   }
 }

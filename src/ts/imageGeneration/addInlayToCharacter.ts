@@ -1,4 +1,4 @@
-import { saveAsset } from '../globalApi.svelte'
+import { saveAsset } from '../storage/assets'
 import { sha256Hex } from '../hash'
 import { archiveCurrentCharacterIcon } from '../characterAssets'
 import { getInlayAssetBlob, getInlayMeta } from '../process/files/inlays'

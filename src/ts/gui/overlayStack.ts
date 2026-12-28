@@ -1,35 +1,31 @@
 import { createContext } from 'svelte'
-import type { Attachment } from 'svelte/attachments'
+import { keepPopoversOpen } from './nativePopovers'
 
 export type OverlayLayerGetter = () => number | undefined
 export const [getOverlayLayer, setOverlayLayer, hasOverlayLayer] = createContext<OverlayLayerGetter>()
-// Leaves ample room above static application chrome and common local z-indexes.
-export const overlayLayerMinimum = 1000
-const activeLayers = new Map<symbol, number>()
+// Leave room for widgets that plugins mount directly on document.body.
+export const overlayLayerMinimum = 1_000_000
+export const toastLayer = 999_999_999 // Sonner default
+
+const activeLayers = new Set<number>()
+let restorePopovers: (() => void) | undefined
+const topLayer = () => Math.max(0, ...activeLayers)
 
 export function isTopOverlayLayer(zIndex: number | undefined) {
-  if (zIndex === undefined) return false
-  return zIndex === Math.max(0, ...activeLayers.values())
+  return zIndex === topLayer()
 }
-export type OverlayLayerLease = { zIndex: number; release: () => void }
 
-// Releasing leases keeps layer values from growing indefinitely.
-export function acquireOverlayLayer(options: { minimum?: number; parent?: number } = {}): OverlayLayerLease {
-  const id = Symbol('risu-overlay')
-  const highestActive = Math.max(0, ...activeLayers.values())
-  const zIndex = Math.max(options.minimum ?? overlayLayerMinimum, highestActive + 1, (options.parent ?? 0) + 1)
-  activeLayers.set(id, zIndex)
+export function acquireOverlayLayer(parent = 0) {
+  const zIndex = Math.max(overlayLayerMinimum, topLayer() + 1, parent + 1)
+  activeLayers.add(zIndex)
+  restorePopovers ??= keepPopoversOpen()
   return {
     zIndex,
     release() {
-      activeLayers.delete(id)
+      activeLayers.delete(zIndex)
+      if (activeLayers.size) return
+      restorePopovers?.()
+      restorePopovers = undefined
     },
   }
-}
-
-export const overlayLayer: Attachment<HTMLElement> = node => {
-  const lease = acquireOverlayLayer()
-  node.style.setProperty('--risu-overlay-z', lease.zIndex.toString())
-  node.dataset.risuOverlayLayer = lease.zIndex.toString()
-  return lease.release
 }

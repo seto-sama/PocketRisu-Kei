@@ -1,7 +1,7 @@
 import { tokenize } from '../../tokenizer'
 import { hypaVectorCachePrefix } from '../../../../shared/cacheStorage.mjs'
 import { forageStorage } from 'src/ts/storage/client'
-import { globalFetch } from 'src/ts/globalApi.svelte'
+import { globalFetch } from 'src/ts/network/globalFetch'
 import { appendLastPath } from 'src/ts/util'
 import { getDatabase } from 'src/ts/storage/database.svelte'
 import {
@@ -16,7 +16,6 @@ import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
 import { chunkEmbeddingInputs, openAIEmbeddingModels } from './embeddingModels'
 
 export const hypaVectorCache = new Map<string, memoryVector>()
-export { hypaVectorCachePrefix }
 const MAX_CACHED_VECTORS = 512
 
 export async function prepareUnusedHypaCleanup(summaries: string[]) {

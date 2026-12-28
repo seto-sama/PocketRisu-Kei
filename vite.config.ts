@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import wasm from 'vite-plugin-wasm'
 import tailwindcss from '@tailwindcss/vite'
 import { localFontsPlugin } from './vite.localFonts.ts'
 import { readFileSync } from 'node:fs'
@@ -53,7 +52,6 @@ export default defineConfig({
     },
     svelte(),
     tailwindcss(),
-    wasm(),
   ],
   clearScreen: false,
   build: {

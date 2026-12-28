@@ -1,4 +1,5 @@
 {
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "compilerOptions": {
     /* Language & Environment */
     "target": "es2023",
@@ -27,6 +28,7 @@
 
     /* Type Checking */
     "strict": false,
+    "noUnusedLocals": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
@@ -35,6 +37,5 @@
     "sourceMap": true
   },
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
-  "exclude": ["src/**/web/*.ts"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "exclude": ["src/**/web/*.ts"]
 }

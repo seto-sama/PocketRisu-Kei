@@ -1,4 +1,4 @@
-import { fetchNative } from 'src/ts/globalApi.svelte'
+import { fetchNative } from 'src/ts/network/nativeFetch'
 import { readPersistentJson, writePersistentJson } from 'src/ts/storage/persistentKv'
 import { DBState } from 'src/ts/stores.svelte'
 import { hashText } from 'src/ts/hash'
@@ -22,24 +22,6 @@ interface PersistedModelsDevCache {
   contentHash: string
   catalog: ModelsDevCatalog
 }
-interface RemoteRegistryDb {
-  modelProfileVisibleProviderIds?: string[]
-  modelProfileRegistryLastFetched?: number
-}
-export interface RemoteRegistryDependencies {
-  fetchImpl?: typeof fetchNative
-  readCache?: <T>(key: string) => Promise<T | null>
-  writeCache?: <T>(key: string, value: T) => Promise<void>
-  now?: () => number
-  db?: RemoteRegistryDb
-}
-interface ResolvedRemoteRegistryDependencies {
-  fetchImpl: typeof fetchNative
-  readCache: <T>(key: string) => Promise<T | null>
-  writeCache: <T>(key: string, value: T) => Promise<void>
-  now: () => number
-  db: RemoteRegistryDb
-}
 export interface SyncResult {
   ok: boolean
   changed: boolean
@@ -62,21 +44,11 @@ export function isOfficialRegistryId(registryId: string | undefined): boolean {
   return registryId === getOfficialRegistryId() || registryId === LEGACY_OFFICIAL_REGISTRY_ID
 }
 
-function resolveDependencies(dependencies: RemoteRegistryDependencies): ResolvedRemoteRegistryDependencies {
-  return {
-    fetchImpl: dependencies.fetchImpl ?? fetchNative,
-    readCache: dependencies.readCache ?? readPersistentJson,
-    writeCache: dependencies.writeCache ?? writePersistentJson,
-    now: dependencies.now ?? Date.now,
-    db: dependencies.db ?? DBState.db,
-  }
-}
-
-async function hydrateRuntimeCache(dependencies: ResolvedRemoteRegistryDependencies): Promise<void> {
+async function hydrateRuntimeCache(): Promise<void> {
   if (!hydratePromise) {
     hydratePromise = (async () => {
       try {
-        const cached = await dependencies.readCache<PersistedModelsDevCache>(MODELS_DEV_CACHE_KEY)
+        const cached = await readPersistentJson<PersistedModelsDevCache>(MODELS_DEV_CACHE_KEY)
         if (
           !cached ||
           cached.schemaVersion !== 1 ||
@@ -86,7 +58,7 @@ async function hydrateRuntimeCache(dependencies: ResolvedRemoteRegistryDependenc
         ) {
           return
         }
-        adoptCatalog(cached.catalog, cached.fetchedAt, cached.contentHash, dependencies)
+        adoptCatalog(cached.catalog, cached.fetchedAt, cached.contentHash)
       } catch {
         // Cache failures must not hide Developer profiles or prevent a fresh fetch.
       }
@@ -95,12 +67,8 @@ async function hydrateRuntimeCache(dependencies: ResolvedRemoteRegistryDependenc
   await hydratePromise
 }
 
-function adoptCatalog(
-  catalog: ModelsDevCatalog,
-  fetchedAt: number,
-  contentHash: string,
-  dependencies: ResolvedRemoteRegistryDependencies,
-): void {
+function adoptCatalog(catalog: ModelsDevCatalog, fetchedAt: number, contentHash: string): void {
+  const db = DBState.db
   runtimeCatalog = catalog
   runtimeRegistry = buildModelsDevRegistry(catalog, fetchedAt)
   runtimeFetchedAt = fetchedAt
@@ -108,17 +76,11 @@ function adoptCatalog(
   const providerIds = listFilterableProviderGroups(runtimeRegistry, getOfficialRegistryId()).map(
     provider => provider.id,
   )
-  const visibleProviderIds = resolveProviderFilterVisibleIds(
-    providerIds,
-    dependencies.db.modelProfileVisibleProviderIds,
-  )
-  dependencies.db.modelProfileVisibleProviderIds = [...visibleProviderIds].sort()
+  const visibleProviderIds = resolveProviderFilterVisibleIds(providerIds, db.modelProfileVisibleProviderIds)
+  db.modelProfileVisibleProviderIds = [...visibleProviderIds].sort()
 
   // Persist only a reactive revision marker; the catalog belongs in the KV cache.
-  dependencies.db.modelProfileRegistryLastFetched = Math.max(
-    dependencies.now(),
-    (dependencies.db.modelProfileRegistryLastFetched ?? 0) + 1,
-  )
+  db.modelProfileRegistryLastFetched = Math.max(Date.now(), (db.modelProfileRegistryLastFetched ?? 0) + 1)
 }
 
 function mergeWithSpecial(registry: RegistryCache | undefined): RegistryCache {
@@ -145,20 +107,16 @@ function mergeWithSpecial(registry: RegistryCache | undefined): RegistryCache {
   }
 }
 
-export async function syncRemoteRegistry(
-  force = false,
-  dependencyOverrides: RemoteRegistryDependencies = {},
-): Promise<SyncResult> {
-  const dependencies = resolveDependencies(dependencyOverrides)
+export async function syncRemoteRegistry(force = false): Promise<SyncResult> {
   try {
-    await hydrateRuntimeCache(dependencies)
-    if (!force && runtimeRegistry && isRefetchGuarded(runtimeFetchedAt, dependencies.now())) {
+    await hydrateRuntimeCache()
+    if (!force && runtimeRegistry && isRefetchGuarded(runtimeFetchedAt)) {
       return { ok: true, changed: false, downloaded: false }
     }
     const token = ++syncToken
     let response: Response
     try {
-      response = await dependencies.fetchImpl(MODELS_DEV_API_URL, { method: 'GET' })
+      response = await fetchNative(MODELS_DEV_API_URL, { method: 'GET' })
     } catch (error) {
       return {
         ok: false,
@@ -191,18 +149,14 @@ export async function syncRemoteRegistry(
       }
     }
     if (token !== syncToken) return { ok: true, changed: false, downloaded: false }
-    const fetchedAt = dependencies.now()
+    const fetchedAt = Date.now()
     // This hash gates UI refreshes; catalog validation is the trust boundary.
     const contentHash = hashText(raw)
     const changed = runtimeHash !== contentHash
-    adoptCatalog(catalog, fetchedAt, contentHash, dependencies)
+    adoptCatalog(catalog, fetchedAt, contentHash)
     try {
-      await dependencies.writeCache<PersistedModelsDevCache>(MODELS_DEV_CACHE_KEY, {
-        schemaVersion: 1,
-        fetchedAt,
-        contentHash,
-        catalog,
-      })
+      const cache: PersistedModelsDevCache = { schemaVersion: 1, fetchedAt, contentHash, catalog }
+      await writePersistentJson(MODELS_DEV_CACHE_KEY, cache)
     } catch {
       // Cache write failures must not discard the usable in-memory catalog.
     }
@@ -224,10 +178,8 @@ export function getOfficialRegistry(): RegistryCache {
 }
 
 // Pricing stays in the runtime catalog to avoid persisting it in preset snapshots.
-export async function getModelsDevCatalog(
-  dependencies: RemoteRegistryDependencies = {},
-): Promise<ModelsDevCatalog | undefined> {
-  await syncRemoteRegistry(false, dependencies)
+export async function getModelsDevCatalog(): Promise<ModelsDevCatalog | undefined> {
+  await syncRemoteRegistry()
   return runtimeCatalog
 }
 

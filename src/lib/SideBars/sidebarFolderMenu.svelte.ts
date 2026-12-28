@@ -1,4 +1,4 @@
-import { saveAsset } from 'src/ts/globalApi.svelte'
+import { saveAsset } from 'src/ts/storage/assets'
 import { DBState } from 'src/ts/stores.svelte'
 import type { ChatFolder, folder } from 'src/ts/storage/database.svelte'
 import { selectSingleImageFile } from 'src/ts/util'

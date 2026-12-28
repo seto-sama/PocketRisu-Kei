@@ -4,7 +4,7 @@ import { createBlankChar } from '../blankCharacter'
 import type { BookmarkCatalogEntry } from '../bookmarks/bookmarkTypes'
 import { DBState, selectCharacter } from '../stores.svelte'
 import { getCurrentChat } from '../storage/database.svelte'
-import * as globalApi from '../globalApi.svelte'
+import * as databaseSave from '../storage/databaseSave.svelte'
 import * as storage from '../storage/chatStorage'
 import { createProposal } from './creation'
 
@@ -102,7 +102,7 @@ it('creates a character without elevated privileges and only trashes it if uncha
     { context: () => ({ db, card }), dirty: vi.fn() },
   )
   expect(db.characters).toHaveLength(1)
-  const save = vi.spyOn(globalApi, 'requestImmediateSave').mockResolvedValue(undefined)
+  const save = vi.spyOn(databaseSave, 'requestImmediateSave').mockResolvedValue(undefined)
   const undo = await proposal.apply()
   const created = db.characters[1]
   expect(db.characterOrder).toContain(created.chaId)

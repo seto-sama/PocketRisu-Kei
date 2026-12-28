@@ -1,5 +1,5 @@
-import { activeRegexScriptTypes } from 'src/ts/process/regexScriptCore'
-import type { customscript } from 'src/ts/storage/database.svelte'
+import { activeRegexScriptTypes } from './regexScriptCore'
+import type { customscript } from '../storage/database.svelte'
 
 export type ActiveRegexScriptType = (typeof activeRegexScriptTypes)[number]
 export interface RegexScriptGroup {
@@ -9,7 +9,7 @@ export interface RegexScriptGroup {
 
 const activeTypeSet = new Set<string>(activeRegexScriptTypes)
 
-export function isActiveRegexScriptType(type: string): type is ActiveRegexScriptType {
+function isActiveRegexScriptType(type: string): type is ActiveRegexScriptType {
   return activeTypeSet.has(type)
 }
 
@@ -47,15 +47,11 @@ export function groupRegexScripts(scripts: customscript[]): RegexScriptGroup[] {
   return groups
 }
 
-export function syncRegexScriptGroup(group: RegexScriptGroup): void {
-  const [primary, ...rest] = group.scripts
-  if (!primary) return
-  const sharedEntries = Object.entries(primary).filter(([key]) => key !== 'type')
+export function syncRegexScriptGroup({ scripts: [primary, ...rest] }: RegexScriptGroup): void {
   for (const member of rest) {
-    for (const key of Object.keys(member)) {
-      if (key !== 'type') delete (member as unknown as Record<string, unknown>)[key]
-    }
-    Object.assign(member, Object.fromEntries(sharedEntries))
+    // A flag kept only here would split the group once flags are enabled.
+    if (!('flag' in primary)) delete member.flag
+    Object.assign(member, { ...primary, type: member.type })
   }
 }
 
@@ -64,44 +60,41 @@ function removeScripts(scripts: customscript[], removed: Set<customscript>): cus
 }
 
 // Preserve the primary object so open/edit UI state survives type changes.
+export function setRegexScriptTypes(
+  scripts: customscript[],
+  { scripts: members }: RegexScriptGroup,
+  types: string[],
+): customscript[] {
+  const [primary, ...others] = members
+  const kept = others.filter(script => types.includes(script.type))
+  const missing = types.filter(type => members.every(script => script.type !== type))
+  if (!types.includes(primary.type)) primary.type = missing.shift() ?? kept.shift()!.type
+  const next = removeScripts(scripts, new Set(others.filter(script => !kept.includes(script))))
+  const last = next.findLastIndex(script => script === primary || kept.includes(script))
+  next.splice(last + 1, 0, ...missing.map(type => ({ ...primary, type })))
+  return next
+}
+
 export function toggleRegexScriptType(
   scripts: customscript[],
   group: RegexScriptGroup,
   type: ActiveRegexScriptType | 'disabled',
 ): customscript[] {
-  const primary = group.scripts[0]
-  if (!primary) return scripts
-  if (type === 'disabled') {
-    primary.type = 'disabled'
-    return removeScripts(scripts, new Set(group.scripts.slice(1)))
-  }
-  const selected = group.scripts.find(script => script.type === type)
-  if (selected) {
-    if (group.scripts.length === 1) {
-      primary.type = 'disabled'
-      return [...scripts]
-    }
-    if (selected === primary) {
-      const replacement = group.scripts.find(script => script !== primary)
-      primary.type = replacement!.type
-      return removeScripts(scripts, new Set([replacement!]))
-    }
-    return removeScripts(scripts, new Set([selected]))
-  }
-  if (!isActiveRegexScriptType(primary.type)) {
-    primary.type = type
-    return [...scripts]
-  }
-  const duplicate = { ...primary, type }
-  const memberSet = new Set(group.scripts)
-  let insertAt = -1
-  scripts.forEach((script, index) => {
-    if (memberSet.has(script)) insertAt = index
-  })
-  const next = [...scripts]
-  next.splice(insertAt + 1, 0, duplicate)
-  return next
+  const active = group.scripts.map(script => script.type).filter(isActiveRegexScriptType)
+  const types = active.includes(type as ActiveRegexScriptType)
+    ? active.filter(item => item !== type)
+    : [...active, type]
+  return setRegexScriptTypes(scripts, group, type === 'disabled' || !types.length ? ['disabled'] : types)
 }
+
+// The types of a group as one comma-separated value, always in the same order.
+export const regexScriptGroupType = ({ scripts }: RegexScriptGroup) =>
+  scripts.length === 1
+    ? scripts[0].type
+    : activeRegexScriptTypes.filter(type => scripts.some(script => script.type === type)).join(',')
+
+export const splitRegexScriptTypes = (script: customscript): customscript[] =>
+  script.type.split(',').map(type => ({ ...script, type }))
 
 export function removeRegexScriptGroup(scripts: customscript[], group: RegexScriptGroup): customscript[] {
   return removeScripts(scripts, new Set(group.scripts))

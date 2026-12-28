@@ -8,62 +8,37 @@
   import { showPopupEditor } from 'src/ts/stores.svelte'
 
   type InputEvent = Event & { currentTarget: EventTarget & HTMLInputElement }
-  type InputFocusEvent = globalThis.FocusEvent & { currentTarget: EventTarget & HTMLInputElement }
 
   interface Props extends Omit<
     HTMLInputAttributes,
-    'class' | 'value' | 'size' | 'ref' | 'oninput' | 'onchange' | 'onfocus' | 'onblur' | 'onkeydown'
+    'class' | 'value' | 'size' | 'ref' | 'oninput' | 'onchange' | 'onblur' | 'onkeydown'
   > {
     ref?: HTMLInputElement | null
     value?: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
     className?: string
-    padding?: boolean
-    marginBottom?: boolean
-    marginTop?: boolean
     fullwidth?: boolean
-    fullh?: boolean
     hideText?: boolean
     commitMode?: InputCommitMode
-    debounceMs?: number
     oncommit?: (value: string) => void
-    ondraft?: (value: string) => void
     oninput?: (event: InputEvent) => void
     onchange?: (event: InputEvent) => void
-    onfocus?: (event: InputFocusEvent) => void
-    onblur?: (event: InputFocusEvent) => void
     onkeydown?: (event: KeyboardEvent) => void
-    ariaControls?: string
-    ariaExpanded?: 'true' | 'false'
-    ariaAutocomplete?: 'none' | 'inline' | 'list' | 'both'
-    ariaActiveDescendant?: string
   }
   let {
     ref = $bindable(null),
     value = $bindable(),
     size = 'md',
     className = '',
-    padding = true,
-    marginBottom = false,
-    marginTop = false,
     fullwidth = true,
-    fullh = false,
     hideText = false,
     type = 'text',
     autocomplete,
     commitMode = 'input',
-    debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
     oncommit = () => {},
-    ondraft = () => {},
     oninput,
     onchange,
-    onfocus,
-    onblur,
     onkeydown,
-    ariaControls,
-    ariaExpanded,
-    ariaAutocomplete,
-    ariaActiveDescendant,
     ...rest
   }: Props = $props()
   let draftValue = $state(untrack(() => value ?? ''))
@@ -77,13 +52,9 @@
   }
   const classes = $derived(
     cn(
-      'risu-field risu-field-border min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
-      padding && 'px-2.5 py-1',
+      'risu-field risu-field-border min-w-0 rounded-md bg-transparent px-2.5 py-1 text-maintext disabled:cursor-not-allowed disabled:opacity-50',
       sizeClasses[size],
       fullwidth && 'w-full',
-      fullh && 'h-full',
-      marginBottom && 'mb-4',
-      marginTop && 'mt-4',
       className,
     ),
   )
@@ -96,12 +67,9 @@
     value = nextValue
     oncommit(nextValue)
   }
-  const writer = createDebouncedDraftWriter<string>(
-    nextValue => {
-      if (!composing) commit(nextValue)
-    },
-    untrack(() => debounceMs),
-  )
+  const writer = createDebouncedDraftWriter<string>(nextValue => {
+    if (!composing) commit(nextValue)
+  }, INPUT_COMMIT_DEBOUNCE_MS)
 
   function scheduleCommit() {
     if (composing) return
@@ -112,7 +80,6 @@
   function handleInput(event: InputEvent) {
     draftValue = event.currentTarget.value
     dirty = draftValue !== (value ?? '')
-    ondraft(draftValue)
     scheduleCommit()
     oninput?.(event)
   }
@@ -122,9 +89,8 @@
     onchange?.(event)
   }
 
-  function handleBlur(event: InputFocusEvent) {
+  function handleBlur() {
     if (commitMode !== 'input') commit()
-    onblur?.(event)
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -134,7 +100,6 @@
       writer.cancel()
       draftValue = value ?? ''
       dirty = false
-      ondraft(draftValue)
     }
     onkeydown?.(event)
   }
@@ -143,7 +108,6 @@
     composing = false
     draftValue = event.currentTarget.value
     dirty = draftValue !== (value ?? '')
-    ondraft(draftValue)
     scheduleCommit()
   }
 
@@ -179,15 +143,10 @@
   data-slot="input"
   oninput={handleInput}
   onchange={handleChange}
-  {onfocus}
   onblur={handleBlur}
   onkeydown={handleKeydown}
   oncompositionstart={() => (composing = true)}
   oncompositionend={handleCompositionEnd}
-  aria-controls={ariaControls}
-  aria-expanded={ariaExpanded}
-  aria-autocomplete={ariaAutocomplete}
-  aria-activedescendant={ariaActiveDescendant}
   {...rest}
   {@attach onPopupEditorRequest(openPopupEditor)}
 />

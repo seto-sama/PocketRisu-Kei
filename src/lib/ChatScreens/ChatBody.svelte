@@ -1,11 +1,11 @@
 <script lang="ts">
-  import isEqual from 'fast-deep-equal'
+  import { valuesEqual } from '../../../shared/guardedDelta.mjs'
   import { getChatBackground } from './chatBackground'
   import { INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
   import { DBState } from 'src/ts/stores.svelte'
   import { alertError } from '../../ts/alert.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
-  import { addMetadataToElement, prepareMarkdownSource, renderPreparedMarkdown } from '../../ts/parser/parser'
+  import { prepareMarkdownSource, renderPreparedMarkdown } from '../../ts/parser/parser'
   import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from '../../ts/parser/chatImagePreload'
   import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from '../../ts/parser/inlayRender'
   import { replaceBrokenChatImage } from '../../ts/parser/imageNotice'
@@ -40,7 +40,6 @@
     onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
     onBodyReplace?: (followLayout: boolean) => (() => void) | null
     bodyRoot?: HTMLElement | null
-    modelShortName: string
     translationRevision?: number
     isStreamingDisplay?: boolean
     renderRevision?: string
@@ -67,7 +66,6 @@
     onTranslationCancelAvailabilityChange = () => {},
     onBodyReplace = () => null,
     bodyRoot,
-    modelShortName = '',
     translationRevision = 0,
     isStreamingDisplay = false,
     renderRevision = '',
@@ -179,13 +177,13 @@
     let translationCacheKey =
       recoveryCacheKey ??
       activeTranslationCacheKey ??
-      (isEqual(ordinaryTranslationCacheKey?.identity, translationIdentity) ? ordinaryTranslationCacheKey.key : null)
+      (valuesEqual(ordinaryTranslationCacheKey?.identity, translationIdentity) ? ordinaryTranslationCacheKey.key : null)
     let renderTranslated = translated
     const invalidated = renderController.beginRender({
       streaming,
       translationPending: translationRecoveryPending,
     })
-    if (!invalidated && !retranslate && isEqual(completedRender?.identity, identity)) return completedRender.result
+    if (!invalidated && !retranslate && valuesEqual(completedRender?.identity, identity)) return completedRender.result
     const persistentRender =
       renderCacheKey && !retranslate && !translationRecoveryPending && !streaming
         ? getChatBodyRenderCache(
@@ -235,7 +233,7 @@
     const mode = 'notrim'
     let parsedOriginal: string | null = null
     try {
-      if (invalidated || !isEqual(lastInspection, inspection)) {
+      if (invalidated || !valuesEqual(lastInspection, inspection)) {
         try {
           let lastOutputAutoTranslationEligible = false
           if (lastOutputAutoTranslationCandidate && !translated && !autoTranslationSuppressed) {
@@ -331,7 +329,7 @@
   const markParsingResult = $derived.by(() => {
     const input = renderInput()
     const previous = currentRequest?.input
-    if (currentPromise && isEqual(previous, input)) return currentPromise
+    if (currentPromise && valuesEqual(previous, input)) return currentPromise
     const request: RenderRequest = {
       input,
       allowCachedTranslationStateRestore: !completedRender && (!previous || previous.translated === input.translated),
@@ -360,10 +358,6 @@
       root.removeAttribute('data-chat-translation-loading')
     }
   })
-
-  function mountedHtml(html: string, appendTerminalMetadata = true) {
-    return addMetadataToElement(trimMarkdown(html, true), modelShortName, appendTerminalMetadata)
-  }
 
   async function replaceBody(result: RenderedBody, isPreview = false) {
     const previous = displayed
@@ -413,7 +407,7 @@
 
 {#if displayed}
   {#each displayed.stableBlocks ?? [] as block (block.key)}
-    {@html mountedHtml(block.html, false)}
+    {@html trimMarkdown(block.html, true)}
   {/each}
-  {@html mountedHtml(displayed.tail ?? displayed.html)}
+  {@html trimMarkdown(displayed.tail ?? displayed.html, true)}
 {/if}

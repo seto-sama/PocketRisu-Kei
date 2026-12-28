@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from '../branding'
-import { getFileSrc } from '../globalApi.svelte'
+import { getFileSrc } from '../storage/assets'
 import { escapeHtml } from '../util/html'
 import { addKeiClipboardText, keiClipboardEnabled, writeSystemClipboard } from './keiClipboard.svelte'
 

@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { readImage } from '../globalApi.svelte'
+import { readImage } from './assets'
 import { sha256Hex } from '../hash'
 import { forageStorage } from './client'
 import { cardBatchBytes, cardBatchCount, isStoredCardAsset } from './charx'

@@ -27,9 +27,9 @@ const mocks = vi.hoisted(() => ({
 
 const selection = vi.hoisted(() => ({ selId: -1 }))
 
+vi.mock('./globalApi.svelte', () => ({ changeChatTo: mocks.changeChatTo }))
 vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: async (card, index) => card.chats[index] }))
 vi.mock('./characters', () => ({ changeChar: mocks.changeChar }))
-vi.mock('./globalApi.svelte', () => ({ changeChatTo: mocks.changeChatTo }))
 vi.mock('./stores.svelte', () => ({
   DBState: { db: mocks.db },
   selIdState: selection,

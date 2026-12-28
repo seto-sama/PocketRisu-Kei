@@ -30,6 +30,5 @@ export async function getOwners(backend: PluginStorageBackend): Promise<Record<s
     )
   }
   const response = await forageStorage.pluginStorageRequest(backend, { op: 'list' })
-  if (!('entries' in response)) throw new Error('Invalid plugin storage list response')
   return Object.fromEntries(response.entries.filter(entry => entry.owner).map(entry => [entry.key, entry.owner!]))
 }

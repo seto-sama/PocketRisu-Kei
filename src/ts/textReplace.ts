@@ -30,7 +30,7 @@ function markupRanges(text: string): TextRange[] {
   return ranges
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export function createRangeFinder({ find, caseSensitive, protectMarkup }: FindOptions) {
   const pattern = new RegExp(escapeRegExp(find), caseSensitive ? 'gu' : 'giu')
@@ -64,6 +64,8 @@ export function replaceRanges(text: string, ranges: TextRange[], replacement: st
   }
   return result + text.slice(copiedUntil)
 }
+
+export const stripMarkup = (text: string) => replaceRanges(text, markupRanges(text), ' ')
 
 interface ReplacerOptions {
   find: string

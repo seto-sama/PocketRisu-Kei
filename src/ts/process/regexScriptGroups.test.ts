@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import type { customscript } from 'src/ts/storage/database.svelte'
+import type { customscript } from '../storage/database.svelte'
 import {
   groupRegexScripts,
   removeRegexScriptGroup,
   reorderRegexScriptGroups,
+  setRegexScriptTypes,
   syncRegexScriptGroup,
   toggleRegexScriptType,
 } from './regexScriptGroups'
@@ -45,8 +46,17 @@ describe('regex script type groups', () => {
     const original = script('editinput')
     const result = toggleRegexScriptType([original], groupRegexScripts([original])[0], 'editdisplay')
     expect(result).toEqual([original, { ...original, type: 'editdisplay' }])
-    expect(result.every(item => typeof item.type === 'string')).toBe(true)
-    expect(result.every(item => !('types' in item))).toBe(true)
+  })
+
+  test('changes several types at once around the first record', () => {
+    const [input, output] = [script('editinput'), script('editoutput')]
+    const other = script('editinput', { comment: 'other' })
+    const set = (scripts: customscript[], types: string[]) =>
+      setRegexScriptTypes(scripts, groupRegexScripts(scripts)[0], types)
+    const changed = set([input, output, other], ['editoutput', 'editdisplay'])
+    expect(changed.map(item => item.type)).toEqual(['editdisplay', 'editoutput', 'editinput'])
+    expect(changed.every((item, i) => item === [input, output, other][i])).toBe(true)
+    expect(set(changed, ['disabled']).map(item => item.type)).toEqual(['disabled', 'editinput'])
   })
 
   test('keeps shared fields synchronized across type records', () => {

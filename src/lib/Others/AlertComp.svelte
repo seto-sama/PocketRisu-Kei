@@ -224,7 +224,7 @@
       data-file-picker
       onclick={() => setAlert({ type: 'none', msg: 'importCharacter' })}
     >
-      <span>{language.importCharacterAndPackage}</span>
+      <span>{language.importCharacter}</span>
       <ChevronRightIcon size={18} />
     </button>
 

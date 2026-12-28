@@ -40,23 +40,13 @@ export {
 } from './themePresets'
 
 export function setDatabase(data: Database) {
-  installDatabase(data, true)
-}
-
-export function setDatabaseLite(data: Database) {
-  installDatabase(data, false)
-}
-
-function installDatabase(data: Database, full: boolean) {
   ensureDatabaseIds(data)
   normalizePresetTagState(data)
-  if (full) {
-    applyDatabaseDefaults(data)
-    changeLanguage(data.language)
-  }
+  applyDatabaseDefaults(data)
+  changeLanguage(data.language)
   logRemovedTriggerCode(migrateDatabaseTriggers(data))
   normalizePromptPresetSelection(data)
-  for (const character of data.characters ?? []) {
+  for (const character of data.characters) {
     initializeChatSelection(character)
     normalizeCharacterChats(character)
   }
@@ -100,12 +90,6 @@ export function getCharacterByIndex(
   const char = getDatabase().characters?.[index]
   if (!options.snapshot || !char) return char
   return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
-}
-
-export function setCharacterByIndex(index: number, char: character) {
-  initializeChatSelection(char, true)
-  DBState.db.characters ??= []
-  DBState.db.characters[index] = char
 }
 
 export function getCurrentChat() {

@@ -4,7 +4,7 @@ import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
 import UsagePanel from './UsagePanel.svelte'
 import { language } from 'src/lang'
 
-vi.mock('src/ts/globalApi.svelte', () => ({ forageStorage: { createAuth: async () => 'auth' } }))
+vi.mock('src/ts/storage/client', () => ({ forageStorage: { createAuth: async () => 'auth' } }))
 vi.mock('src/ts/stores.svelte', () => ({ DBState: { db: { statics: {} } } }))
 vi.mock('src/ts/preset/registry/remote', () => ({ getModelsDevCatalog: async () => undefined }))
 vi.mock('src/ts/alert.svelte', () => ({

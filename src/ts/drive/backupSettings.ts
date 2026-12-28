@@ -1,4 +1,4 @@
-import { forageStorage } from '../globalApi.svelte'
+import { forageStorage } from '../storage/client'
 import { apiRequestError } from '../network/apiError'
 import { readProgressiveJson } from '../network/ndjson'
 import { saveRequestPolicy } from '../storage/storageRequest'

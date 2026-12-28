@@ -21,7 +21,6 @@
     chatPanelStore,
     selIdState,
     uiState,
-    renderRevision,
   } from '../../ts/stores.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -86,11 +85,10 @@
   import Button from '../UI/components/Button.svelte'
   import Alert from '../UI/components/Alert.svelte'
   import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
-  import Portal from '../UI/components/overlay/Portal.svelte'
+  import { Portal } from 'bits-ui'
   import OnboardingDialog from '../Others/OnboardingDialog.svelte'
-  import { deepTouch } from 'src/ts/gui/deepTouch.svelte'
-  import { parseOnboardingHTML } from 'src/ts/parser/parser'
   import { getActiveOnboarding } from 'src/ts/onboarding'
+  import { createOnboardingRender } from 'src/ts/onboardingRender.svelte'
   import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
   import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
   import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice'
@@ -111,14 +109,6 @@
   let translationOpen = $state(false)
   let composer = $state<ReturnType<typeof ChatComposer>>()
   let onboardingOpen = $state(false)
-  const floatingHTML = $derived.by(() => {
-    const html = activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()
-    if (!html) return null
-    void renderRevision.display
-    void currentChatSlot.onboardingDone
-    deepTouch(currentChatSlot.scriptstate)
-    return parseOnboardingHTML(html, currentCharacter)
-  })
   let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
   let loadPages = $state(DBState.db.chatLoadInitialPages)
   let fileInput: string[] = $state([])
@@ -139,6 +129,14 @@
   let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
   let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
   let activeOnboarding = $derived(currentChatReady ? getActiveOnboarding(currentCharacter) : null)
+  const floatingSource = $derived(
+    (activeOnboarding?.floatingButton && activeOnboarding.floatingButtonHTML?.trim()) || '',
+  )
+  const floating = createOnboardingRender({
+    html: () => floatingSource,
+    character: () => currentCharacter,
+    chat: () => currentChatSlot,
+  })
   let currentChatHydrationFailure = $derived(
     currentCharacter?.chaId && currentChatSlot?.id
       ? chatHydrationFailures.get(chatKey(currentCharacter.chaId, currentChatSlot.id))
@@ -785,12 +783,12 @@
     return attempt
   }
 
-  function moveSwipe(direction: -1 | 1, idx?: number) {
+  function selectSwipe(index: number, idx?: number) {
     const message = getSwipeTargetMsg(idx)
-    if (!message?.swipes?.length || message.swipeId === undefined) return
-    const count = message.swipes.length
-    message.swipeId = (message.swipeId + direction + count) % count
-    message.data = message.swipes[message.swipeId]
+    const data = message?.swipes?.[index]
+    if (data === undefined) return
+    message.swipeId = index
+    message.data = data
     invalidateSwipeMessage(message, idx)
   }
 
@@ -880,11 +878,11 @@
   const boundPersona = $derived(getChatBoundPersona(DBState.db, currentChatSlot))
   const persona = $derived(boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])
   const currentUsername = $derived(boundPersona?.name ?? DBState.db.username)
+  const standardTheme = $derived(DBState.db.theme === '')
 </script>
 
 <div
-  class="w-full h-full relative"
-  class:pocketrisu-standard-chat-surface={DBState.db.theme === '' && selIdState.selId >= 0}
+  class={['w-full h-full relative', standardTheme && selIdState.selId >= 0 && 'pocketrisu-standard-chat-surface']}
   style={customStyle}
   style:--chat-fixed-composer-height={DBState.db.fixedChatTextarea ? `${composerToolbarOffset}px` : '0px'}
 >
@@ -898,11 +896,12 @@
   {/if}
 
   {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
-    <Portal>
+    <Portal to="body">
       <div
-        class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
-        class:opacity-0={!showScrollNav}
-        class:pointer-events-none={!showScrollNav}
+        class={[
+          'chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg risu-glass-lightbg border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300',
+          { 'opacity-0 pointer-events-none': !showScrollNav },
+        ]}
       >
         {#each scrollNav as { icon: Icon, action }, index (Icon)}
           {#if index}<div class="border-t border-darkborderc border-opacity-30"></div>{/if}
@@ -933,7 +932,7 @@
     >
       <ArrowDownIcon size={circle ? 20 : vertical || newMessageStyle === 'top-bar' ? 12 : 16} />
       {#if !circle}
-        <span class:text-xs={vertical} class:writing-mode-vertical={vertical}>{language.newMessage}</span>
+        <span class={{ 'text-xs writing-mode-vertical': vertical }}>{language.newMessage}</span>
       {/if}
     </button>
   {/if}
@@ -973,13 +972,15 @@
     {/snippet}
 
     <div
-      class="h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen"
+      class={[
+        'h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen',
+        standardTheme && 'pocketrisu-standard',
+      ]}
       data-chat-scroll-root
       bind:this={chatScreenRoot}
       onclickcapture={handleChatScreenAction}
       onkeydowncapture={handleChatScreenAction}
       onerrorcapture={handleChatImageError}
-      class:pocketrisu-standard={DBState.db.theme === ''}
       onscroll={e => {
         if (DBState.db.scrollButtonType !== 'off') {
           bumpScrollNav()
@@ -1076,15 +1077,8 @@
               disabled={currentChatSlot.firstMessageDisabled === true}
               largePortrait={currentCharacter.largePortrait}
               firstMessage={true}
-              onReroll={() => {
-                if (!currentChatReady) return
-                currentChatSlot.fmIndex =
-                  currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1 ? -1 : currentChatFmIndex + 1
-              }}
-              unReroll={() => {
-                if (!currentChatReady) return
-                currentChatSlot.fmIndex =
-                  currentChatFmIndex === -1 ? currentCharacter.alternateGreetings.length - 1 : currentChatFmIndex - 1
+              onSelectSwipe={index => {
+                if (currentChatReady) currentChatSlot.fmIndex = index - 1
               }}
               currentPage={currentChatFmIndex + 2}
               totalPages={currentCharacter.alternateGreetings.length + 1}
@@ -1124,9 +1118,8 @@
           messageIndexOffset={currentChatPreview?.offset ?? 0}
           {loadPages}
           onReroll={reroll}
-          onNextSwipe={idx => moveSwipe(1, idx)}
+          onSelectSwipe={selectSwipe}
           onDeleteSwipe={deleteSwipe}
-          unReroll={idx => moveSwipe(-1, idx)}
           {currentCharacter}
           {currentUsername}
           userIcon={persona?.icon}
@@ -1169,7 +1162,7 @@
     </div>
 
     {#if DBState.db.fixedChatTextarea}
-      <Portal target={portalTarget ?? undefined}>
+      <Portal to={portalTarget ?? 'body'}>
         {@render composerCluster()}
       </Portal>
     {/if}
@@ -1177,11 +1170,11 @@
 </div>
 
 {#if additionalFloatingActionButtons.length > 0 || activeOnboarding?.floatingButton}
-  <Portal target={portalTarget ?? undefined}>
+  <Portal to={portalTarget ?? 'body'}>
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
       {#if activeOnboarding?.floatingButton}
         <button
-          class={floatingHTML
+          class={floatingSource
             ? 'chattext max-w-[260px] max-h-[160px] overflow-hidden'
             : 'bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors'}
           title={activeOnboarding.title || language.onboarding}
@@ -1190,14 +1183,10 @@
             onboardingOpen = true
           }}
         >
-          {#if floatingHTML}
-            {#await floatingHTML then html}
-              {#if html}
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -- parseOnboardingHTML sanitizes card HTML after CBS expansion. -->
-                {@html html}
-              {:else}<CompassIcon size={20} />{/if}
-            {:catch}<CompassIcon size={20} />{/await}
-          {:else}<CompassIcon size={20} />{/if}
+          {#if floating.html}
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- createOnboardingRender sanitizes card HTML after CBS expansion. -->
+            {@html floating.html}
+          {:else if !floatingSource || floating.html === ''}<CompassIcon size={20} />{/if}
         </button>
       {/if}
       {#each additionalFloatingActionButtons as button (button.id)}

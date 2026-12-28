@@ -1,7 +1,6 @@
 import { databaseToEntities } from '../../shared/entities.mjs'
 import { removeRuntimeCharacterFields } from '../persistenceShape.js'
 import { decodeRisuSave } from '../utils/risuSave.js'
-import { normalizeJSON } from '../../src/ts/storage/normalizeJSON.ts'
 import { importPromptPresetSelection } from '../../shared/promptPresetSelection.mjs'
 import { migrateDatabaseTriggers } from '../../src/ts/process/triggerDeprecatedV2Migration.ts'
 import { migrateLegacyDatabaseBlob, runOnce } from './appDataMigration.js'
@@ -67,7 +66,6 @@ export async function migrateAppData({
       for (const char of database.characters ?? []) removeRuntimeCharacterFields(char)
       return database
     },
-    normalizeProjection: normalizeJSON,
   })
   runOnce(sqliteDb, 'released-data-upgrade', upgradeReleasedData)
   runOnce(sqliteDb, 'bookmark-tags-to-settings', () => {

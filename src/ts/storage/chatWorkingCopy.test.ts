@@ -12,7 +12,7 @@ import {
   discardAllChatGenerationProjections,
   resolveChatGenerationCanonical,
   pruneChatServerStates,
-  recordChatServerState,
+  adoptChatServerState,
   prepareChatGenerationInput,
 } from './chatWorkingCopy'
 
@@ -105,7 +105,7 @@ describe('chat working copies', () => {
         ],
         scriptstate: { $state: 'input' },
       })
-      recordChatServerState('character', base, 'input')
+      adoptChatServerState('character', base, 'input')
       const submitted = { ...structuredClone(base), note: 'submitted note' }
       const input = createChatCommitSnapshot('character', submitted)
       const prepared = structuredClone(submitted)
@@ -142,7 +142,7 @@ describe('chat working copies', () => {
     // Lua start hooks can reorder serialized state keys.
     const prepared = structuredClone(input)
     prepared.scriptstate.$state = '{"days":2,"turn":1}'
-    recordChatServerState('character', prepared, 'prepared')
+    adoptChatServerState('character', prepared, 'prepared')
     beginChatGenerationProjection('character', prepared, { messageChatId: 'generated' })
     const local = structuredClone(prepared)
     local.message.push({ chatId: 'generated', role: 'char', data: 'preview' })
@@ -173,7 +173,7 @@ describe('chat working copies', () => {
       scriptstate: { $state: 'prepared', $display: 'full' },
     })
     const initialServer = structuredClone(server)
-    recordChatServerState('character', server, 'input')
+    adoptChatServerState('character', server, 'input')
     const prepared = structuredClone(server)
     if (reroll) prepared.message = prepared.message.slice(0, 1)
     beginChatGenerationProjection('character', prepared, {
@@ -212,7 +212,7 @@ describe('chat working copies', () => {
 
   it('retains a same-message conflict through terminal generation handoff', () => {
     const base = room({ message: [{ chatId: 'earlier', role: 'user', data: 'before' }] })
-    recordChatServerState('character', base, 'base')
+    adoptChatServerState('character', base, 'base')
     beginChatGenerationProjection('character', base, { messageChatId: 'generated' })
     const local = structuredClone(base)
     local.message[0].data = 'local edit'

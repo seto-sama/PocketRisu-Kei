@@ -9,7 +9,6 @@ export type PluginProviderRequestContext = {
   chatId?: string
   generationRequest?: RevenantGenerationRequest
   llmExecutionPolicy?: LLMExecutionPolicy
-  interceptor: string
 }
 export type PluginProviderArgument = {
   prompt_chat: OpenAIChat[]

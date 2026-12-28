@@ -3,7 +3,6 @@
   import { EyeIcon, EyeOffIcon } from '@lucide/svelte'
   import Input from './Input.svelte'
   import type { ComponentProps } from 'svelte'
-  import type { InputCommitMode } from 'src/ts/inputCommit'
 
   interface Props {
     value: string
@@ -11,26 +10,12 @@
     fullwidth?: boolean
     className?: string
     size?: ComponentProps<typeof Input>['size']
-    disabled?: boolean
-    commitMode?: InputCommitMode
-    debounceMs?: number
-    oncommit?: (value: string) => void
   }
-  let {
-    value = $bindable(),
-    placeholder = '',
-    fullwidth = false,
-    className = '',
-    size = 'md',
-    disabled = false,
-    commitMode = 'blur',
-    debounceMs = undefined,
-    oncommit = () => {},
-  }: Props = $props()
+  let { value = $bindable(), placeholder = '', fullwidth = false, className = '', size = 'md' }: Props = $props()
   let revealed = $state(false)
 </script>
 
-<div class="relative" class:w-full={fullwidth}>
+<div class={['relative', { 'w-full': fullwidth }]}>
   <Input
     {size}
     className={`pr-10 w-full ${className}`}
@@ -38,10 +23,7 @@
     {placeholder}
     hideText={!revealed}
     bind:value
-    {disabled}
-    {commitMode}
-    {debounceMs}
-    {oncommit}
+    commitMode="blur"
     fullwidth
   />
   <button

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { changeToThemePreset, getDatabase, setDatabase, type Database } from './database.svelte'
 
 vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
-vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, saveAsset: async () => '' }))
 vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))

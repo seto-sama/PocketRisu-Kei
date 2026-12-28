@@ -45,8 +45,8 @@ export function createTranslatorPreset(
   existing: Partial<TranslatorPreset> & { folderId?: unknown } = {},
 ): TranslatorPreset {
   return normalizePresetTagFields({
+    id: createEntityId(),
     ...existing,
-    id: typeof existing.id === 'string' && existing.id.length > 0 ? existing.id : createEntityId(),
     name,
     prompt: typeof existing.prompt === 'string' ? existing.prompt : '',
   })

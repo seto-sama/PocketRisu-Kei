@@ -17,14 +17,23 @@
   } from '@lucide/svelte'
   import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo'
   import { changeChatTo, foldChatToMessage } from 'src/ts/globalApi.svelte'
-  import { DEFAULT_TEXT_SCREEN_COLOR } from 'src/ts/gui/textOutline'
+  import { getTextScreenBackground } from 'src/ts/gui/textOutline'
   import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
   import { parseChatDisplayMessage, previewOutputScripts } from 'src/ts/process/scripts'
   import { runTrigger } from 'src/ts/process/triggers'
   import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
   import { sayTTS } from 'src/ts/process/tts'
-  import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, uiState } from 'src/ts/stores.svelte'
+  import {
+    DBState,
+    invalidateChatMessageRender,
+    openCommandPalette,
+    renderRevision,
+    triggerRuntime,
+    uiState,
+  } from 'src/ts/stores.svelte'
+  import { swipeText, type SwipeText } from 'src/ts/swipeText'
   import { mdViewport } from 'src/ts/gui/breakpoints'
+  import { contextAction } from 'src/ts/gui/longtouch'
   import { devicePixelRatio } from 'svelte/reactivity/window'
   import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
   import { getUserIcon, getUserName, sleep } from 'src/ts/util'
@@ -43,6 +52,7 @@
   import { ParseMarkdown } from '../../ts/parser/parser'
   import type { CbsConditions } from '../../ts/parser/cbsCore'
   import type { simpleCharacterArgument } from '../../ts/parser/types'
+  import { hasCachedTranslations, readCachedTranslations } from '../../ts/translator/cachedTranslations'
   import { copyLLMCache, getLLMCache, setLLMCache } from '../../ts/translator/translationCache'
   import { stripTranslationPlaceholders } from '../../ts/translator/translationMask'
   import { getMessageTranslationKey } from '../../ts/translator/messageTranslationKey'
@@ -97,7 +107,7 @@
   const stickyChatToolbarVariant = $derived(getStickyChatToolbarVariant(DBState.db.theme))
   const generationInfoAlignsLeft = $derived(DBState.db.theme === '')
   const floatingToolbarBackground = $derived(
-    DBState.db.theme === 'waifu' ? `${DBState.db.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR}80` : undefined,
+    DBState.db.theme === 'waifu' ? getTextScreenBackground(DBState.db.textScreenColor) : undefined,
   )
   let activeTranslationTasks = $state(0)
   let cancelTranslationRequest: (() => void) | null = $state(null)
@@ -117,8 +127,7 @@
     role?: string
     totalLength?: number
     onReroll?: () => void
-    onNextSwipe?: () => void
-    unReroll?: () => void
+    onSelectSwipe?: (index: number) => void
     onDeleteSwipe?: () => void
     character?: simpleCharacterArgument | string | null
     firstMessage?: boolean
@@ -151,8 +160,7 @@
     role = null,
     totalLength = 0,
     onReroll = () => {},
-    onNextSwipe = () => {},
-    unReroll = () => {},
+    onSelectSwipe = () => {},
     onDeleteSwipe = () => {},
     character = null,
     firstMessage = false,
@@ -559,9 +567,35 @@
   }
 
   function navigateSwipe(direction: -1 | 1) {
-    if (altGreeting) return changeSwipe(direction === -1 ? unReroll : onReroll)
-    if (totalPages > 1) return changeSwipe(direction === -1 ? unReroll : onNextSwipe)
+    if (totalPages > 1) return selectSwipe((currentPage - 1 + direction + totalPages) % totalPages)
     if (!swipeNavigationOnly) return confirmReroll()
+  }
+
+  function selectSwipe(index: number) {
+    return changeSwipe(() => onSelectSwipe(index))
+  }
+
+  async function openSwipeList(event: MouseEvent) {
+    event.preventDefault()
+    const owner = getCurrentCharacter()
+    const chat = getCurrentChat()
+    const sources = firstMessage ? owner && [owner.firstMessage, ...owner.alternateGreetings] : selectedMessage?.swipes
+    if (!sources) return
+    const displays = sources.map(getDisplayMessage)
+    const swipes = $state({
+      originals: displays.map(swipeText),
+      translations: [] as (SwipeText | null)[],
+      current: currentPage - 1,
+      select: selectSwipe,
+    })
+    openCommandPalette({ scope: 'swipes', swipes })
+    if (!hasCachedTranslations(DBState.db)) return
+    try {
+      const found = await readCachedTranslations(chat, displays, getTranslationCacheKey)
+      swipes.translations = found.map(({ text }) => (text === null ? null : swipeText(text)))
+    } catch (error) {
+      console.error('[chat] Could not load swipe translations', error)
+    }
   }
 
   async function toggleCurrentTextEdit() {
@@ -838,10 +872,14 @@
 
 {#snippet stickyChatFooter()}
   <div
-    class="chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer"
-    class:chat-toolbar-above-fixed-composer={DBState.db.fixedChatTextarea}
-    class:chat-toolbar-stable-origin={// Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
-    !isMobile}
+    class={[
+      'chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer',
+      {
+        'chat-toolbar-above-fixed-composer': DBState.db.fixedChatTextarea,
+        // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
+        'chat-toolbar-stable-origin': !isMobile,
+      },
+    ]}
   >
     <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
       <div class="chat-toolbar-sticky-footer-content chat-toolbar-row">
@@ -941,7 +979,6 @@
         {lastOutputAutoTranslationCandidate}
         {showTranslationSource}
         {adjacentSwipeMessages}
-        modelShortName={messageGenerationInfo?.model ?? ''}
         role={role ?? null}
         onTranslationTaskChange={updateTranslationTasks}
         onTranslationCancelAvailabilityChange={cancel => (cancelTranslationRequest = cancel)}
@@ -966,7 +1003,7 @@
 {/snippet}
 
 {#snippet iconButtons(compactComment = false)}
-  <div class="flex items-center justify-end text-subtext" class:grow={!compactComment}>
+  <div class={['flex items-center justify-end text-subtext', { grow: !compactComment }]}>
     {#if isComment}
       <IconButton
         size={compactComment ? 'default' : 'lg'}
@@ -1088,7 +1125,10 @@
       <IconButton size="lg" className="button-icon-unreroll" onclick={() => navigateSwipe(-1)}>
         <ArrowLeftIcon />
       </IconButton>
-      <span class="flex items-center text-xs text-subtext shrink overflow-hidden whitespace-nowrap min-w-0">
+      <span
+        class="swipe-counter flex items-center text-xs text-subtext shrink overflow-hidden whitespace-nowrap min-w-0 select-none"
+        {@attach totalPages > 1 && !controlDisabled.messageChange && contextAction(openSwipeList)}
+      >
         {currentPage}/{totalPages}
       </span>
       <IconButton size="lg" className="button-icon-reroll" onclick={() => navigateSwipe(1)}>
@@ -1127,8 +1167,7 @@
   <div class="w-full border-t-2 border-dashed border-primary"></div>
 {/if}
 <div
-  class="flex max-w-full justify-center risu-chat"
-  class:chat-toolbar-container={stickyChatToolbarVariant !== null}
+  class={['flex max-w-full justify-center risu-chat', { 'chat-toolbar-container': stickyChatToolbarVariant !== null }]}
   bind:this={partialEditRoot}
   data-chat-index={idx}
   data-chat-id={selectedMessage?.chatId ?? ''}
@@ -1139,17 +1178,15 @@
   onsubmitcapture={handleFormSubmitWithin}
 >
   {#if DBState.db.theme === ''}
-    <div
-      class="text-maintext grow max-w-full sm:px-4"
-      class:py-2={isBranchedFromComment}
-      class:py-4={!isBranchedFromComment}
-    >
+    <div class={['text-maintext grow max-w-full sm:px-4', isBranchedFromComment ? 'py-2' : 'py-4']}>
       {#if !blankMessage}
         <div
-          class="chat-message-shell flex flex-col min-w-0 {chatCardClass(
-            DBState.db.standardChatWidth,
-          )} md:[--chat-shell-inline-padding:2rem]"
-          class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
+          class={[
+            'chat-message-shell flex flex-col min-w-0',
+            chatCardClass(DBState.db.standardChatWidth),
+            'md:[--chat-shell-inline-padding:2rem]',
+            { 'chat-message-shell-sticky': DBState.db.stickyChatToolbar },
+          ]}
           style:--chat-toolbar-row-height={chatToolbarRowHeight}
           style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
           style:--chat-toolbar-pixel={`${getPhysicalPixelQuantum(devicePixelRatio.current ?? 1)}px`}
@@ -1195,10 +1232,11 @@
     </div>
   {:else}
     <div
-      class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"
-      class:min-w-0={stickyChatToolbarVariant === 'floating'}
-      class:py-1={isBranchedFromComment}
-      class:py-2={!isBranchedFromComment}
+      class={[
+        'text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full',
+        isBranchedFromComment ? 'py-1' : 'py-2',
+        { 'min-w-0': stickyChatToolbarVariant === 'floating' },
+      ]}
     >
       {#if DBState.db.theme === 'mobilechat' && !blankMessage}
         <div class={role === 'user' ? 'flex items-start w-full justify-end' : 'flex items-start'}>
@@ -1206,9 +1244,10 @@
             {@render senderIcon()}
           {/if}
           <div
-            class="bg-darkbg rounded-lg p-3 max-w-[70%] mx-2"
-            class:rounded-tl-none={role !== 'user'}
-            class:rounded-tr-none={role === 'user'}
+            class={[
+              'bg-darkbg rounded-lg p-3 max-w-[70%] mx-2',
+              role === 'user' ? 'rounded-tr-none' : 'rounded-tl-none',
+            ]}
           >
             <p class="text-maintext">{@render textBox()}</p>
             {#if selectedMessage?.time}

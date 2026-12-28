@@ -37,7 +37,9 @@
     XIcon,
   } from '@lucide/svelte'
   import { language } from 'src/lang'
-  import { checkCharOrder, getFileSrc, requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { checkCharOrder } from 'src/ts/globalApi.svelte'
+  import { getFileSrc } from 'src/ts/storage/assets'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import IconButton, { iconButtonSizeValues } from '../UI/components/IconButton.svelte'
   import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
   import { formatRelative } from 'src/ts/util/dateTime'

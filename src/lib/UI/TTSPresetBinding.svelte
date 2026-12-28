@@ -39,7 +39,6 @@
     showCreateFolder={false}
     showUncategorized={false}
     folderReadOnly
-    allowItemReorder={false}
     bind:open
     {configure}
     selectedItemIndex={selectedIndex}

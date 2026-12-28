@@ -22,7 +22,7 @@ vi.mock('src/ts/stores.svelte', () => ({
   selIdState: { selId: 0 },
 }))
 
-vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: state.downloadFile }))
+vi.mock('src/ts/download', () => ({ downloadFile: state.downloadFile }))
 
 vi.mock('src/ts/process/memory/hypamemory', () => ({
   HypaProcesser: class {

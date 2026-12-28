@@ -1,11 +1,16 @@
+import { bodyInterceptorType } from './bodyInterceptors'
 import { fetchNative } from './nativeFetch'
 import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../../shared/requestTimeout.mjs'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import { isLocalNetworkUrl } from './localNetwork'
-import { SINGLE_LLM_EXECUTION, type LLMExecutionPolicy, type LLMRequestInit } from './transportTypes'
+import {
+  EPHEMERAL_SERVER_LLM_EXECUTION,
+  SINGLE_LLM_EXECUTION,
+  type LLMExecutionPolicy,
+  type LLMRequestInit,
+} from './transportTypes'
 
 export interface LLMTransportFetchOptions {
-  interceptor?: string
   /** Resolve at dispatch time so streaming/workflow metadata is not stale. */
   getGenerationRequest: () => RevenantGenerationRequest | undefined
   /** Resolve at dispatch time so a request cannot silently change durability. */
@@ -33,19 +38,22 @@ export function createLLMTransportFetch(options: LLMTransportFetchOptions): type
     const body = init?.body ?? (input instanceof Request ? await input.clone().arrayBuffer() : undefined)
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
     const localNetwork = isLocalNetworkUrl(url)
-    const generationRequest = options.getGenerationRequest()
-    const executionPolicy = options.getExecutionPolicy?.() ?? SINGLE_LLM_EXECUTION
+    const { serverProviderAuth, responseDecoder, ephemeral } = (init ?? {}) as LLMRequestInit
+    const generationRequest = ephemeral ? undefined : options.getGenerationRequest()
+    const executionPolicy = ephemeral
+      ? EPHEMERAL_SERVER_LLM_EXECUTION
+      : (options.getExecutionPolicy?.() ?? SINGLE_LLM_EXECUTION)
     return fetchNative(url, {
       method,
       headers: requestHeaders(input, init),
       body: body as string | Uint8Array | ArrayBuffer | undefined,
       signal: signal ?? undefined,
       chatId: options.chatId ?? generationRequest?.job.chatId,
-      interceptor: options.interceptor,
+      interceptor: responseDecoder && bodyInterceptorType(responseDecoder),
       generationRequest,
       llmExecutionPolicy: executionPolicy,
-      serverProviderAuth: (init as LLMRequestInit)?.serverProviderAuth,
-      responseDecoder: (init as LLMRequestInit)?.responseDecoder,
+      serverProviderAuth,
+      responseDecoder,
       networkRoute: localNetwork ? 'local_network' : 'auto',
       requestTimeoutMs: localNetwork ? (options.localNetworkTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS) : undefined,
     })

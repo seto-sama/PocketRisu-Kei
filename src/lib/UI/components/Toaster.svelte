@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Toaster as SonnerToaster, type ToasterProps } from 'svelte-sonner'
   import { isTouchDevice } from 'src/ts/gui/breakpoints'
+  import { toastLayer } from 'src/ts/gui/overlayStack'
   import { DBState } from 'src/ts/stores.svelte'
   let { ...rest }: ToasterProps = $props()
   const position = $derived<ToasterProps['position']>(isTouchDevice.current ? 'top-center' : 'top-right')
@@ -9,6 +10,7 @@
 <SonnerToaster
   theme={DBState.db.colorScheme?.type ?? 'dark'}
   class="risu-toaster"
+  style="z-index: {toastLayer}"
   {position}
   swipeDirections={['top', 'right']}
   richColors

@@ -1119,9 +1119,13 @@
                             {...entry.type === 'directory' ? dropProps(entry.path) : {}}
                             type="button"
                             tabindex="0"
-                            class="risu-interactive-surface drive-entry flex min-h-24 min-w-0 select-none flex-col items-center gap-2 rounded-md border border-transparent px-2 py-3 text-[11px]"
-                            class:opacity-50={cutPaths.has(entry.path) ||
-                              (pick && entry.type === 'file' && !canPick(entry))}
+                            class={[
+                              'risu-interactive-surface drive-entry flex min-h-24 min-w-0 select-none flex-col items-center gap-2 rounded-md border border-transparent px-2 py-3 text-[11px]',
+                              {
+                                'opacity-50':
+                                  cutPaths.has(entry.path) || (pick && entry.type === 'file' && !canPick(entry)),
+                              },
+                            ]}
                             data-selected={selectedPathSet.has(entry.path) || dropPath === entry.path}
                             data-drive-entry={entry.path}
                             aria-label={entry.name}

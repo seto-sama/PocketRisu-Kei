@@ -50,14 +50,15 @@
     {#await actives}
       <EmptyState title={language.devToolTokens.loading} description="" size="sm" className="min-h-72" />
     {:then lorebooks}
-      {@const shown =
-        filter === 'all' ? lorebooks : lorebooks.filter(lore => lore.matches.length > 0 === (filter === 'matched'))}
+      {const shown = $derived(
+        filter === 'all' ? lorebooks : lorebooks.filter(lore => lore.matches.length > 0 === (filter === 'matched')),
+      )}
       {#if shown.length === 0}
         <EmptyState title={language.devToolPreview.activeEmpty} description="" size="sm" className="min-h-72" />
       {:else}
         <div class="grid gap-3">
           {#each shown as lore, index (index)}
-            {@const position = insertPosition(lore)}
+            {const position = $derived(insertPosition(lore))}
             <article class="flex flex-col gap-2 rounded-md border border-darkborderc bg-lightbg p-3">
               <div class="flex min-w-0 flex-col gap-0.5">
                 <h3 class="text-base text-maintext [overflow-wrap:anywhere]">{lore.source}</h3>

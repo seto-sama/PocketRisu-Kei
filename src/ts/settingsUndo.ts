@@ -1,6 +1,6 @@
 import { language } from 'src/lang'
 import { DBState } from './stores.svelte'
-import { requestImmediateSave } from './globalApi.svelte'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { cloneChatValue } from './storage/chatWorkingCopy'
 import { clearCharacterModuleConnections } from './process/moduleSelection'
 import { removePresetItem } from './preset/collection'
@@ -29,16 +29,13 @@ export function deleteModuleWithUndo(id: string): void {
   const result = removePresetItem(db.modules, -1, id, 0)
   if (!result.changed) return
   const before = moduleState()
-  const affectedCharacters = before.characters
-    .filter(character => character.modules?.includes(id) || character.chats.some(chat => chat.modules?.includes(id)))
-    .map(character => character.chaId)
   db.enabledModules = db.enabledModules.filter(moduleId => moduleId !== id)
   for (const [personaId, modules] of Object.entries(db.personaEnabledModules ?? {})) {
     db.personaEnabledModules[personaId] = modules.filter(moduleId => moduleId !== id)
     if (!db.personaEnabledModules[personaId].length) delete db.personaEnabledModules[personaId]
   }
   if (db.moduleModelBindings) delete db.moduleModelBindings[id]
-  clearCharacterModuleConnections(db, id)
+  const affectedCharacters = clearCharacterModuleConnections(db, id)
   db.modules = result.items
   recordPatchUndo({
     before,

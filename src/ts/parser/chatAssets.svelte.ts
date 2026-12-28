@@ -1,6 +1,6 @@
 import { getCurrentCharacter, type character } from '../storage/database.svelte'
 import { DBState, selIdState } from '../stores.svelte'
-import { getFileSrc } from '../globalApi.svelte'
+import { getFileSrc } from '../storage/assets'
 import { getUserIcon, pickHashRand, replaceAsync } from '../util'
 import { getModuleAssets } from '../process/modules'
 import { emotionImageToAsset, imageAssetExtensions } from '../characterAssets'

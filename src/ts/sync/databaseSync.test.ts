@@ -23,7 +23,7 @@ import {
   discardAllChatGenerationProjections,
   markChatWorkingCopyDirty,
   pruneChatServerStates,
-  recordChatServerState,
+  adoptChatServerState,
 } from '../storage/chatWorkingCopy'
 const chat = (): Chat => ({
   id: 'room',
@@ -47,7 +47,7 @@ beforeEach(() => {
 it('preserves pending edits and their original conflict guards when installing a fetched body', async () => {
   const base = chat()
   const sync = { revision: 1, epoch: 'session' }
-  recordChatServerState('character', base, 'base', sync)
+  adoptChatServerState('character', base, 'base', sync)
   const remote = structuredClone(base)
   remote.message[0].role = 'char'
   remote.message.push({ chatId: 'image', role: 'char', data: 'new image' })
@@ -55,7 +55,12 @@ it('preserves pending edits and their original conflict guards when installing a
   live.message[0].data = 'edited after fetch'
   state.database = database(live)
   markChatWorkingCopyDirty('character', 'room', 'base')
-  state.fetchChatState.mockResolvedValueOnce({ chat: remote, etag: 'remote', sync: { ...sync, revision: 2 } })
+  state.fetchChatState.mockResolvedValueOnce({
+    chat: remote,
+    baseline: structuredClone(remote),
+    etag: 'remote',
+    sync: { ...sync, revision: 2 },
+  })
   const fetched = await fetchChatFromServer('character', 'room')
   expect(state.fetchChatState.mock.calls[0][2]).toMatchObject({ chat: base, sync })
   const incoming = database(fetched)
@@ -68,8 +73,8 @@ it('preserves pending edits and their original conflict guards when installing a
 it('keeps a newer acknowledged save when an older fetched body arrives', async () => {
   const base = chat()
   const sync = { revision: 1, epoch: 'session' }
-  recordChatServerState('character', base, 'base', sync)
-  state.fetchChatState.mockResolvedValueOnce({ chat: base, etag: 'base', sync })
+  adoptChatServerState('character', base, 'base', sync)
+  state.fetchChatState.mockResolvedValueOnce({ chat: base, baseline: structuredClone(base), etag: 'base', sync })
   const fetched = await fetchChatFromServer('character', 'room')
   const read = getFetchedChatState(fetched)
   const live = { ...base, note: 'saved while fetching' }
@@ -84,7 +89,7 @@ it('keeps a newer acknowledged save when an older fetched body arrives', async (
     expect(incoming.characters[0].chats[0].note).toBe('saved while fetching')
     expect(refresh).toHaveBeenCalledOnce()
     expect(refresh.mock.calls[0][0].detail.terminalCanonical).toBe(true)
-    state.fetchChatState.mockResolvedValueOnce({ chat: live, etag: 'saved' })
+    state.fetchChatState.mockResolvedValueOnce({ chat: live, baseline: structuredClone(live), etag: 'saved' })
     await fetchChatFromServer('character', 'room')
     expect(state.fetchChatState.mock.calls[1][2].sync).toBeUndefined()
   } finally {
@@ -146,7 +151,10 @@ it.each([true, false])('only fetches changed chat bodies already in use (placeho
     initialized: true,
     entries: [{ target: { kind: 'character', id: 'character' }, value: { chaId: 'character', chats: [stub] } }],
   })
-  state.fetchChatState.mockResolvedValueOnce({ chat: { ...chat(), note: 'updated' } })
+  state.fetchChatState.mockResolvedValueOnce({
+    chat: { ...chat(), note: 'updated' },
+    baseline: { ...chat(), note: 'updated' },
+  })
   await reconcileServerDatabase(new Set(['character\u0000room']), false, new Set(), { entities: [] })
   expect(state.fetchChatState).toHaveBeenCalledTimes(placeholder ? 0 : 1)
   const installed = state.syncedDatabase.mock.calls[0][0].characters[0].chats[0]

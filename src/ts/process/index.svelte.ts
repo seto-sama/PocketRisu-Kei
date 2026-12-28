@@ -72,7 +72,8 @@ import { observeRevenantServerImageActions } from './revenant/workflow/imageWork
 import { observeRevenantWorkflowRequests } from './revenant/workflow/requestStatus'
 import { createChatGenerationSession, restoreFailedReroll, type PreparedChatReroll } from './revenant/chatGeneration'
 import { finishRevenantJobRequestStatus, registerRevenantRequestStatus } from './revenant/jobStatus'
-import { hypaMemoryV3, type SerializableHypaV3Data } from './memory/hypav3'
+import { hypaMemoryV3 } from './memory/hypav3'
+import type { SerializableHypaV3Data } from './memory/hypav3Data'
 import { getModuleRegexScripts, getModules, getModuleTriggers } from './modules'
 import { LUA_AX_LLM_MODES } from './luaLlmCore'
 import type { ModelModeExtended, RevenantProviderSnapshot } from './revenant/types'
@@ -211,13 +212,9 @@ async function applyWorkflowCanonicalChat(characterId: string, chatId: string, m
 }
 
 function requestsResend(workflow: { steps: { key: string; metadata?: Record<string, unknown> }[] }) {
-  const effects = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects
-  return (
-    Array.isArray(effects) &&
-    effects.some(
-      effect => effect && typeof effect === 'object' && (effect as { kind?: unknown }).kind === 'chat.resend',
-    )
-  )
+  const effects = workflow.steps.find(step => step.key === 'postprocess')?.metadata?.foregroundEffects as
+    { kind: string }[] | undefined
+  return effects?.some(effect => effect.kind === 'chat.resend') ?? false
 }
 export interface MultiModal {
   type: 'image' | 'video' | 'audio'
@@ -409,7 +406,6 @@ export async function sendChat(
   const findTarget = () => resolveTriggerOrigin(origin)
   const promptDb = () => getChatDatabase(outgoingChat)
   initializeToggleValues(promptDb(), currentChar, outgoingChat)
-  for (const message of outgoingChat.message) message.chatId ??= createEntityId()
   const messageChatId = arg.reroll?.messageChatId ?? createEntityId()
   const workflowSession = createChatGenerationSession({ characterId: currentChar.chaId, roomId: outgoingChat.id })
   const durableInputChat = arg.reroll?.originalChat
@@ -617,7 +613,7 @@ export async function sendChat(
   if (triggerResult) {
     const target = findTarget()
     if (target) {
-      target.character.chats[target.index] = normalizeChat(triggerResult.chat)
+      target.character.chats[target.index] = triggerResult.chat
       currentChat = target.character.chats[target.index]
     }
     if (!target || triggerResult.stopSending) {
@@ -655,7 +651,6 @@ export async function sendChat(
     if (isDebugEnabled()) console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
     const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, currentChar, tokenizer, {
       preview,
-      planServerExecution: !!compiledMainPreset,
       signal: abortSignal,
       deferredMemoryPrompt: deferredHypaMemoryPrompt,
     })
@@ -671,15 +666,12 @@ export async function sendChat(
     summaryPending = !!sp.summaryPending
     plannedHypaExecution = sp.serverExecution
     chats = sp.chats
-    if (sp.deferredRemoteSelection && deferredHypaMemoryPrompt) {
-      revenantMainDependency = {
-        kind: 'hypav3-selection',
-        placeholder: deferredHypaMemoryPrompt,
-      }
+    if (sp.serverExecution) {
+      revenantMainDependency = { kind: 'hypav3-selection', placeholder: deferredHypaMemoryPrompt }
     }
     if (isDebugEnabled()) console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
     stageTimings.stage2Duration = Date.now() - stageTimings.stage2Start
-    if (!sp.deferredRemoteSelection) chatProcessState.stage = 1
+    if (!sp.serverExecution) chatProcessState.stage = 1
   } else {
     stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
     const trimmed = trimOldestHistory(chats, chatTokens, currentTokens, maxContextTokens)
@@ -801,7 +793,6 @@ export async function sendChat(
   if (!arg.previewPrompt && compiledMainPreset) {
     let startedProjection = false
     try {
-      if (!outgoingChat.id) throw new Error('Cannot start generation because the chat has no id.')
       const mainProvider = {
         backend: compiledMainPreset.backend,
         modelPreset: structuredClone(compiledMainPreset.sourcePreset),

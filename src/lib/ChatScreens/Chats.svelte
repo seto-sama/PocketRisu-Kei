@@ -22,8 +22,7 @@
     messageIndexOffset = 0,
     currentCharacter,
     onReroll,
-    onNextSwipe = () => {},
-    unReroll,
+    onSelectSwipe = () => {},
     onDeleteSwipe = () => {},
     currentUsername,
     userIcon,
@@ -41,8 +40,7 @@
     messageIndexOffset?: number
     currentCharacter: character
     onReroll: (idx?: number) => void
-    onNextSwipe?: (idx?: number) => void
-    unReroll: (idx?: number) => void
+    onSelectSwipe?: (index: number, idx?: number) => void
     onDeleteSwipe?: (idx?: number) => void
     currentUsername: string
     userIcon: string
@@ -62,9 +60,7 @@
     inputs: Readonly<Record<string, unknown>>
   }
   const renderEntryCache = new Map<string, ChatRenderEntry>()
-  const fallbackMessageKeys = new WeakMap<Message, string>()
   const noop = () => {}
-  let nextFallbackMessageKey = 0
   const translationRecoveryContext = createRevenantChatTranslationRecoveryContext()
 
   function hasSameInputs(previous: Readonly<Record<string, unknown>>, next: Readonly<Record<string, unknown>>) {
@@ -74,15 +70,6 @@
     return true
   }
 
-  function getMessageKey(chatRoomId: string, message: Message): string {
-    if (message.chatId) return `${chatRoomId}:${message.chatId}`
-    let fallbackKey = fallbackMessageKeys.get(message)
-    if (!fallbackKey) {
-      fallbackKey = `fallback:${nextFallbackMessageKey++}`
-      fallbackMessageKeys.set(message, fallbackKey)
-    }
-    return `${chatRoomId}:${fallbackKey}`
-  }
   const getChatRenderEntries = (): ChatRenderEntry[] => {
     const entries: ChatRenderEntry[] = []
     const visibleKeys = new Set<string>()
@@ -144,7 +131,7 @@
               (swipe): swipe is string => typeof swipe === 'string' && swipe !== displayMessage,
             )
           : []
-      const key = getMessageKey(roomKey, message)
+      const key = `${roomKey}:${message.chatId}`
       visibleKeys.add(key)
       const totalLengthPointer = idx > totalLength - 6 ? totalLength : 0
       const messageImage = message.role === 'user' ? userImage : charImage
@@ -160,8 +147,7 @@
         totalLengthPointer,
         messageImage,
         onReroll,
-        onNextSwipe,
-        unReroll,
+        onSelectSwipe,
         onDeleteSwipe,
         rerollIcon,
         showHistoricalSwipes,
@@ -203,8 +189,7 @@
           totalLength: totalLengthPointer,
           img: messageImage,
           onReroll: () => onReroll(isImageGeneration ? idx : undefined),
-          onNextSwipe: showSwipeControls ? () => onNextSwipe(isRerollTarget ? undefined : idx) : noop,
-          unReroll: showSwipeControls ? () => unReroll(isRerollTarget ? undefined : idx) : noop,
+          onSelectSwipe: showSwipeControls ? index => onSelectSwipe(index, isRerollTarget ? undefined : idx) : noop,
           onDeleteSwipe: showSwipeControls ? () => onDeleteSwipe(isRerollTarget ? undefined : idx) : noop,
           rerollIcon: showSwipeControls,
           swipeNavigationOnly,
@@ -272,7 +257,7 @@
     const lastMsg = messages[messages.length - 1]
     const snapshot: ChatResponseSnapshot = {
       roomKey,
-      messageKey: lastMsg ? getMessageKey(roomKey, lastMsg) : null,
+      messageKey: lastMsg ? `${roomKey}:${lastMsg.chatId}` : null,
       messageCount: messageIndexOffset + messages.length,
       isCharacterResponse: lastMsg?.role === 'char',
       hasContent: (lastMsg?.recoveryDisplayData ?? lastMsg?.data ?? '').length > 0,
@@ -306,9 +291,8 @@
 </script>
 
 <div
-  class="flex flex-col"
+  class={['flex flex-col', { 'chat-preview': messageIndexOffset > 0 }]}
   data-chat-message-list
-  class:chat-preview={messageIndexOffset > 0}
   inert={messageIndexOffset > 0}
   bind:this={chatBody}
 >

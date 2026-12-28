@@ -17,13 +17,12 @@ function createLegacyRestoreService({ kvGet, logger }) {
     return `coldstorage/${key}`
   }
 
-  function parseColdStorageJsonBuffer(buffer, sourceLabel, options = {}) {
-    const { allowPlainJson = false } = options
+  // Backups can hold plain JSON instead of gzip.
+  function parseColdStorageJsonBuffer(buffer, sourceLabel) {
     try {
       const decompressed = zlib.gunzipSync(buffer)
       return { coldData: JSON.parse(decompressed.toString('utf-8')) }
     } catch (gzipError) {
-      if (!allowPlainJson) throw gzipError
       try {
         return { coldData: JSON.parse(buffer.toString('utf-8')) }
       } catch (jsonError) {
@@ -31,23 +30,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
           `[ColdStorage] failed to parse ${sourceLabel}: ` + `gzip=${gzipError.message}; json=${jsonError.message}`,
         )
       }
-    }
-  }
-
-  function encodeColdStorageCanonicalBuffer(coldData) {
-    return Buffer.from(zlib.gzipSync(Buffer.from(JSON.stringify(coldData), 'utf-8')))
-  }
-
-  function normalizeColdStorageBackupBuffer(buffer, sourceLabel) {
-    try {
-      const { coldData } = parseColdStorageJsonBuffer(buffer, sourceLabel, {
-        allowPlainJson: true,
-      })
-      return encodeColdStorageCanonicalBuffer(coldData)
-    } catch (error) {
-      // Keep unreadable bytes so the referencing domain can report them on restore.
-      logger.warn?.(`[ColdStorage] unreadable backup entry ${sourceLabel}:`, error.message)
-      return Buffer.from(buffer)
     }
   }
 
@@ -178,7 +160,6 @@ function createLegacyRestoreService({ kvGet, logger }) {
   }
   return {
     normalizeColdStorageStorageKey,
-    normalizeColdStorageBackupBuffer,
     restoreColdStorageInDb,
   }
 }

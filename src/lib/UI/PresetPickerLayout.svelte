@@ -17,7 +17,6 @@
     DownloadIcon,
     FolderIcon,
     FolderPlusIcon,
-    PackageIcon,
     PencilIcon,
     SearchIcon,
     SettingsIcon,
@@ -50,15 +49,12 @@
     type PresetTagFields,
     type TaggedPresetList,
   } from 'src/ts/preset/tags'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { DBState } from 'src/ts/stores.svelte'
 
   interface PresetFolder {
     id: string
     name: string
-    depth?: number
-    kind?: 'folder' | 'module'
-    sortable?: boolean
   }
 
   interface Props {
@@ -75,33 +71,23 @@
     onRequestClose?: () => void
     configure?: () => void
     onFoldersChange?: (folders: PresetFolder[]) => void
-    onMoveFolder?: (orderedIds: string[], draggedId: string) => void
     onAssignItem?: (index: number, folderId: string | undefined) => void
     onDeleteFolder?: (folderId: string) => void
-    onFolderDragOver?: () => void
     itemNames?: string[]
     itemSearchTexts?: string[]
     searchPlaceholder?: string
     organizationKind?: 'folder' | 'tag'
     organizationUndoKeys?: (keyof Database)[]
     folderReadOnly?: boolean
-    folderReorderable?: boolean
-    folderEditable?: boolean
     itemRenameable?: boolean
-    allowItemDropOnReadOnlyFolders?: boolean
     folderEmptyMessage?: string
     folderEmptySize?: ComponentProps<typeof EmptyState>['size']
     folderNamePrompt?: string
     folderRenamePrompt?: string
     folderDeleteConfirm?: string
-    newFolderLabel?: string
     showCreateFolder?: boolean
-    createFolderDisabled?: boolean
     showUncategorized?: boolean
-    onCreateFolder?: (name: string) => string | void
-    sidebarFooterActions?: Snippet
     allowFolderAssignmentDrag?: boolean
-    allowItemReorder?: boolean
     selectedItemIndex?: number
     onMoveItem?: (fromIndex: number, toIndex: number) => void
     onSelectItem?: (index: number) => void
@@ -133,20 +119,15 @@
     searchQuery = $bindable(''),
     configure,
     onFoldersChange = setTags,
-    onMoveFolder,
     onAssignItem = (index, tagId) => setTaggedItems(items => toggleItemTag(items, index, tagId)),
     onDeleteFolder = tagId => setTaggedItems(items => removeTagFromItems(items, tagId)),
-    onFolderDragOver = () => {},
     itemNames = collection ? DBState.db[collection].map(item => item.name ?? '') : [],
     itemSearchTexts = itemNames,
     searchPlaceholder = language.presetSearch,
     organizationKind = collection ? 'tag' : 'folder',
     organizationUndoKeys = collection ? [collection, presetTagKeys[collection]] : [],
     folderReadOnly = false,
-    folderReorderable = !folderReadOnly,
-    folderEditable = !folderReadOnly,
     itemRenameable = false,
-    allowItemDropOnReadOnlyFolders = false,
     folderEmptyMessage = organizationKind === 'tag' ? language.presetTagEmpty : language.presetFolderEmpty,
     folderEmptySize = 'default',
     folderNamePrompt = organizationKind === 'tag' ? language.presetTagNamePrompt : language.presetFolderNamePrompt,
@@ -154,14 +135,9 @@
     folderDeleteConfirm = organizationKind === 'tag'
       ? language.presetTagDeleteConfirm
       : language.presetFolderDeleteConfirm,
-    newFolderLabel = organizationKind === 'tag' ? language.presetNewTag : language.presetNewFolder,
     showCreateFolder = true,
-    createFolderDisabled = false,
     showUncategorized = true,
-    onCreateFolder,
-    sidebarFooterActions,
     allowFolderAssignmentDrag = false,
-    allowItemReorder = true,
     selectedItemIndex = -1,
     onMoveItem,
     onSelectItem,
@@ -192,6 +168,7 @@
     void requestImmediateSave()
   }
 
+  const newFolderLabel = $derived(organizationKind === 'tag' ? language.presetNewTag : language.presetNewFolder)
   let draggingFolderId = $state<string | null>(null)
   let itemDropTarget = $state<string | null>(null)
   let itemDroppedOnFolder = false
@@ -245,18 +222,16 @@
     noneSelected ? -1 : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0],
   )
 
-  function folderCount(id: string) {
-    return folderCounts.get(id) ?? 0
+  function folderClass(id: string) {
+    return [
+      'risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext',
+      itemDropTarget === id && 'folder-drop-target',
+    ]
   }
 
   async function createFolder() {
     const name = (await alertInput(folderNamePrompt))?.trim()
     if (!name) return
-    if (onCreateFolder) {
-      const id = onCreateFolder(name)
-      if (id) selectedFolder = id
-      return
-    }
     const id = createEntityId()
     onFoldersChange([...folders, { id, name }])
     selectedFolder = id
@@ -330,10 +305,6 @@
     } else if (selected === 1) onDeleteItem(index)
   }
 
-  function canDropOnFolders() {
-    return !folderReadOnly || allowItemDropOnReadOnlyFolders
-  }
-
   function assignItemToFolder(index: number, folderId: string) {
     itemDroppedOnFolder = true
     const assignmentId = folderId === 'all' || folderId === 'uncategorized' ? undefined : folderId
@@ -343,7 +314,7 @@
   }
 
   function dropOnFolder(folderId: string, e: DragEvent) {
-    if (!canDropOnFolders()) return
+    if (folderReadOnly) return
     e.preventDefault()
     e.stopPropagation()
     if (draggingFolderId) return
@@ -358,7 +329,7 @@
   let stopTouchDragTracking: (() => void) | null = null
 
   function folderAtPoint(point: { x: number; y: number } | null) {
-    if (!point || !canDropOnFolders()) return null
+    if (!point || folderReadOnly) return null
     return (
       document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-preset-folder-drop]')?.dataset
         .presetFolderDrop ?? null
@@ -396,16 +367,15 @@
   }
 
   function dragItemOverFolder(folderId: string, e: DragEvent) {
-    if (!canDropOnFolders()) return
+    if (folderReadOnly) return
     e.preventDefault()
     e.stopPropagation()
     restoreItemDragPosition()
-    onFolderDragOver()
     if (!draggingFolderId) itemDropTarget = folderId
   }
 
   function reorderItems(orderedKeys: string[], draggedKey: string) {
-    if (!allowItemReorder || !onMoveItem) {
+    if (!onMoveItem) {
       restoreItemDragPosition()
       return
     }
@@ -413,9 +383,20 @@
     const newPosition = orderedKeys.indexOf(draggedKey)
     const nextKey = orderedKeys[newPosition + 1]
     const target = nextKey === undefined ? itemNames.length : Number(nextKey)
-    if (Number.isInteger(source) && Number.isInteger(target)) onMoveItem?.(source, target)
+    if (Number.isInteger(source) && Number.isInteger(target)) onMoveItem(source, target)
   }
 </script>
+
+{#snippet folderLabel(folder: PresetFolder, editable = false)}
+  {#if organizationKind === 'tag'}
+    {const Icon = $derived(folder.id === 'all' ? TagsIcon : TagIcon)}
+    <Icon size={18} class="shrink-0" />
+  {:else}
+    <FolderIcon size={18} class="shrink-0" />
+  {/if}
+  <span class="truncate grow text-left">{folder.name}</span>
+  <span class={['text-xs text-subtext', editable && 'group-hover:hidden']}>{folderCounts.get(folder.id) ?? 0}</span>
+{/snippet}
 
 <Dialog
   bind:open
@@ -449,10 +430,9 @@
         <div class="flex flex-col gap-1">
           {#each [{ id: 'all', name: language.presetAll }, ...(showUncategorized ? [{ id: 'uncategorized', name: organizationKind === 'tag' ? language.presetUntagged : language.presetUncategorized }] : [])] as folder (folder.id)}
             <button
-              class="risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
+              class={folderClass(folder.id)}
               data-selected={selectedFolder === folder.id}
               data-preset-folder-drop={folder.id}
-              class:folder-drop-target={itemDropTarget === folder.id}
               ondragover={e => dragItemOverFolder(folder.id, e)}
               ondragleave={() => {
                 itemDropTarget = null
@@ -460,30 +440,16 @@
               ondrop={e => dropOnFolder(folder.id, e)}
               onclick={() => (selectedFolder = folder.id)}
             >
-              {#if organizationKind === 'tag'}
-                {#if folder.id === 'all'}<TagsIcon size={18} class="shrink-0" />{:else}<TagIcon
-                    size={18}
-                    class="shrink-0"
-                  />{/if}
-              {:else}
-                <FolderIcon size={18} class="shrink-0" />
-              {/if}
-              <span class="truncate grow text-left">{folder.name}</span>
-              <span class="text-xs text-subtext">{folderCount(folder.id)}</span>
+              {@render folderLabel(folder)}
             </button>
           {/each}
         </div>
         <div class="my-3 border-t border-darkborderc"></div>
         <SortableList
           className="flex flex-col gap-1"
-          disabled={!folderReorderable}
+          disabled={folderReadOnly}
           dataTransferKey="presetFolderId"
-          onReorder={(orderedIds, event) => {
-            const draggedId = event.item.getAttribute('data-sortable-key') ?? ''
-            if (onMoveFolder) {
-              onMoveFolder(orderedIds, draggedId)
-              return
-            }
+          onReorder={orderedIds => {
             const byId = new Map(folders.map(folder => [folder.id, folder]))
             onFoldersChange(orderedIds.map(id => byId.get(id)).filter((folder): folder is PresetFolder => !!folder))
           }}
@@ -496,13 +462,11 @@
         >
           {#each folders as folder (folder.id)}
             <div
-              class="risu-interactive-surface group w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
-              data-sortable-key={folder.sortable === false ? undefined : folder.id}
+              class={['group', folderClass(folder.id)]}
+              data-sortable-key={folder.id}
               data-sortable-no-scale
               data-selected={selectedFolder === folder.id}
               data-preset-folder-drop={folder.id}
-              style:padding-left={`${8 + (folder.depth ?? 0) * 16}px`}
-              class:folder-drop-target={itemDropTarget === folder.id}
               role="button"
               tabindex="0"
               ondragover={e => {
@@ -521,15 +485,8 @@
                 selectedFolder = folder.id
               }}
             >
-              {#if folder.kind === 'module'}
-                <PackageIcon size={18} class="shrink-0" />
-              {:else if organizationKind === 'tag'}
-                <TagIcon size={18} class="shrink-0" />
-              {:else}
-                <FolderIcon size={18} class="shrink-0" />
-              {/if}<span class="truncate grow">{folder.name}</span>
-              {#if folderEditable}
-                <span class="text-xs text-subtext group-hover:hidden">{folderCount(folder.id)}</span>
+              {@render folderLabel(folder, !folderReadOnly)}
+              {#if !folderReadOnly}
                 <IconButtonGroup size="sm" className="no-sort hidden shrink-0 group-hover:flex">
                   <IconButton
                     aria-label={language.togglePresetMenuRename}
@@ -549,33 +506,25 @@
                     <TrashIcon />
                   </IconButton>
                 </IconButtonGroup>
-              {:else}
-                <span class="text-xs text-subtext">{folderCount(folder.id)}</span>
               {/if}
             </div>
           {/each}
         </SortableList>
       </div>
-      {#if showCreateFolder || sidebarFooterActions}
+      {#if showCreateFolder}
         <ActionBar mode="inline" className="shrink-0">
-          <IconButtonGroup className="min-w-0 grow gap-1">
-            {#if showCreateFolder}
-              <IconButton
-                expanded
-                className="min-w-0 grow justify-start"
-                disabled={createFolderDisabled}
-                onclick={createFolder}
-                aria-label={newFolderLabel}
-              >
-                {#if organizationKind === 'tag'}<TagIcon size={18} />{:else}<FolderPlusIcon size={18} />{/if}<span
-                  class="truncate text-sm"
-                >
-                  {newFolderLabel}
-                </span>
-              </IconButton>
-            {/if}
-            {@render sidebarFooterActions?.()}
-          </IconButtonGroup>
+          <IconButton
+            expanded
+            className="min-w-0 grow justify-start"
+            onclick={createFolder}
+            aria-label={newFolderLabel}
+          >
+            {#if organizationKind === 'tag'}<TagIcon size={18} />{:else}<FolderPlusIcon size={18} />{/if}<span
+              class="truncate text-sm"
+            >
+              {newFolderLabel}
+            </span>
+          </IconButton>
         </ActionBar>
       {/if}
     </aside>
@@ -631,10 +580,12 @@
               data-sortable-key={String(index)}
               data-sortable-no-scale
               data-inline-rename-row={itemRenameable ? '' : undefined}
-              class="risu-interactive-surface preset-picker-item w-full h-9 min-w-0 flex items-center rounded-md text-left text-maintext px-2"
+              class={[
+                'risu-interactive-surface preset-picker-item w-full h-9 min-w-0 flex items-center rounded-md text-left text-maintext px-2',
+                { 'cursor-grab': !!onMoveItem || allowFolderAssignmentDrag },
+              ]}
               data-selected={index === selectedItemIndex}
               data-risu-dialog-autofocus={index === autofocusIndex || undefined}
-              class:cursor-grab={!!onMoveItem || allowFolderAssignmentDrag}
               onclick={() => onSelectItem?.(index)}
               onkeydown={e => {
                 if (isEventFromInteractiveChild(e)) return

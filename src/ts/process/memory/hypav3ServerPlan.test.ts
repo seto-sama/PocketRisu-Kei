@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import type { Chat, character } from '../../storage/database.svelte'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { hypaMemoryV3 } from './hypav3'
+import { unsummarizedStart } from './hypav3Data'
 import { createHypaV3Preset } from './hypav3Preset'
 import { requestChatData } from '../request/request'
 import { reissueMessageIds } from '../../chatClone'
@@ -40,7 +41,7 @@ vi.mock('src/ts/parser/cbsParser', () => ({
   risuChatParser: (text: string) => text,
   chatCbsParser: (_character: character, chat: Chat) => (text: string) => text.replaceAll('{{room}}', chat.id!),
 }))
-vi.mock('src/ts/stores.svelte', () => ({ overlayState: { hypaV3Progress: {} } }))
+vi.mock('src/ts/stores.svelte', () => ({ overlayState: {} }))
 vi.mock('src/ts/storage/chatStorage', () => ({ saveChatToServer: vi.fn() }))
 vi.mock('../revenant/auxiliary', () => ({
   resolveRecoverableAuxiliaryGenerations: async () => [],
@@ -57,8 +58,6 @@ vi.mock('./hypaSelectionEmbedder', () => ({
     queries: state.embedQueries,
   }),
 }))
-
-afterEach(() => vi.restoreAllMocks())
 
 describe('Hypa planning before durable main registration', () => {
   it.each([
@@ -117,7 +116,6 @@ describe('Hypa planning before durable main registration', () => {
   it.each([false, true])(
     'reuses branched memory when selected responses retain their provider IDs (experimental=%s)',
     async experimental => {
-      vi.spyOn(console, 'log').mockImplementation(() => {})
       state.db = {
         hypaModel: 'openai3small',
         supaMemoryKey: 'test-key',
@@ -171,7 +169,6 @@ describe('Hypa planning before durable main registration', () => {
       }))
       const tokenizer = fixedTokenizer(10)
       const result = await hypaMemoryV3(chats, 70, 50, room, { chaId: 'character' } as character, tokenizer, {
-        planServerExecution: true,
         deferredMemoryPrompt: '__memory__',
       })
       expect(result.error).toBeUndefined()
@@ -189,7 +186,6 @@ describe('Hypa planning before durable main registration', () => {
   )(
     'plans every summary without starting requests ($model, experimental=$experimental)',
     async ({ experimental, model }) => {
-      vi.spyOn(console, 'log').mockImplementation(() => {})
       const hypaPreset = createHypaV3Preset('Test', {
         useExperimentalImpl: experimental,
         maxChatsPerSummary: 2,
@@ -231,12 +227,11 @@ describe('Hypa planning before durable main registration', () => {
         { chaId: 'character' } as character,
         tokenizer,
         {
-          planServerExecution: true,
           deferredMemoryPrompt: '__memory__',
         },
       )
       expect(result.error).toBeUndefined()
-      expect(result.deferredRemoteSelection).toBe(true)
+
       expect(result.serverExecution?.summaryDispatch).toEqual({ maxConcurrent: 3 })
       expect(result.serverExecution).toMatchObject({
         embedding: { model },
@@ -254,10 +249,30 @@ describe('Hypa planning before durable main registration', () => {
     },
   )
 
+  it('sends an experimental room that needs no memory as is', async () => {
+    state.db = { hypaV3PresetId: 0, hypaV3Presets: [createHypaV3Preset('Test', { useExperimentalImpl: true })] }
+    const chats = [{ role: 'user' as const, content: 'hello', memo: 'm1' }]
+    const room = { id: 'empty', message: [] } as unknown as Chat
+    const result = await hypaMemoryV3(chats, 100, 100, room, { chaId: 'character' } as character, fixedTokenizer(5), {
+      deferredMemoryPrompt: '__memory__',
+    })
+    expect(result).toMatchObject({ chats, currentTokens: 100 })
+    expect(result.serverExecution).toBeUndefined()
+  })
+
+  it.each([
+    { memos: [['a'], ['b', 'gone'], ['gone']], start: 2 },
+    { memos: [[null, 'gone']], start: 0 },
+    { memos: [['gone']], start: -1 },
+  ])('starts after the last message that $memos still cover', ({ memos, start }) => {
+    const message = ['a', 'b', 'c'].map(chatId => ({ chatId, role: 'user' as const, data: chatId }))
+    const summaries = memos.map(chatMemos => ({ text: '', chatMemos, isImportant: false }))
+    expect(unsummarizedStart({ message, hypaV3Data: { summaries } } as unknown as Chat)).toBe(start)
+  })
+
   it.each([false, true])(
     'selects memory in the browser through the shared selection (experimental=%s)',
     async experimental => {
-      vi.spyOn(console, 'log').mockImplementation(() => {})
       state.db = {
         hypaModel: 'openai3small',
         hypaV3PresetId: 0,

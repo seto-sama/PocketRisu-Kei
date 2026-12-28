@@ -23,10 +23,7 @@ vi.mock(import('../storage/database.svelte'), () => ({
   getDatabase: () => mocks.DBState.db,
 }))
 
-vi.mock(import('../globalApi.svelte'), () => ({
-  aiWatermarkingLawApplies: () => false,
-  getFileSrc: async (path: string) => `/resolved/${path}`,
-}))
+vi.mock(import('../storage/assets'), () => ({ getFileSrc: async (path: string) => `/resolved/${path}` }))
 
 vi.mock(import('../stores.svelte'), () => ({
   DBState: mocks.DBState,
@@ -41,7 +38,7 @@ vi.mock(import('../process/scripts'), () => ({
 //#endregion
 
 import { IMAGE_NOTICE_ATTRIBUTE } from './imageNotice'
-import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from './parser'
+import { prepareMarkdownSource, renderPreparedMarkdown } from './parser'
 import { trimMarkdown } from './htmlSanitize'
 import { language } from 'src/lang'
 import AdditionalAssetsEditor from 'src/lib/UI/AdditionalAssetsEditor.svelte'
@@ -163,19 +160,6 @@ describe('image notices', () => {
     const notice = body.querySelector(`button [${IMAGE_NOTICE_ATTRIBUTE}="hidden"]`)
     expect(notice?.querySelector('[role="button"][tabindex="0"]')?.textContent).toBe(language.hideAllImages)
     expect(notice?.querySelector('button')).toBeNull()
-  })
-
-  it('leaves onboarding images visible', async () => {
-    const html = await parseOnboardingHTML(
-      '{{img::shared}}<img src="https://example.com/a.png"><div style="background:url(b.png)" risu-change-var-mode="toggle" risu-onboarding-action="done"></div>',
-      char as unknown as character,
-    )
-    expect(html).toContain('/resolved/shared.png')
-    expect(html).toContain('https://example.com/a.png')
-    expect(html).toContain('url(b.png)')
-    expect(html).toContain('risu-onboarding-action="done"')
-    expect(html).toContain('risu-change-var-mode="toggle"')
-    expect(html).not.toContain(hiddenImageSrc)
   })
 })
 

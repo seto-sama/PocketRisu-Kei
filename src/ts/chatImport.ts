@@ -3,11 +3,11 @@ import { reissueChatIds } from './chatClone'
 import type { ChatFolder, character } from './storage/chatTypes'
 import { normalizeChatFields } from './storage/chatNormalization'
 import { isRecord } from './util/isRecord'
-import { requestImmediateSave } from './globalApi.svelte'
+import { requestImmediateSave } from './storage/databaseSave.svelte'
 import { remapBookmarkTags } from './bookmarks/bookmarkData'
 import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmarks/bookmarkService.svelte'
 
-export function prepareChatImport(data: unknown, existingFolders: ChatFolder[] = []) {
+function prepareChatImport(data: unknown, existingFolders: ChatFolder[] = []) {
   if (!isRecord(data) || data.ver !== 2 || (data.type !== 'risuAllChats' && data.type !== 'risuChat')) return
   const source = Array.isArray(data.data) ? data.data : [data.data]
   if (!source.every(isRecord)) return

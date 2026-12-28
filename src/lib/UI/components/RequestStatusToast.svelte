@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import { setOverlayLayer } from 'src/ts/gui/overlayStack'
+  import { setOverlayLayer, toastLayer } from 'src/ts/gui/overlayStack'
   import * as ContextMenu from './context-menu'
   import { language } from 'src/lang'
   import { RotateCwIcon } from '@lucide/svelte'
@@ -81,12 +81,7 @@
   })
   const spinning = $derived(entry ? !isTerminalPhase(entry.phase) && entry.phase !== 'stalled' : false)
   const actionable = $derived(hasRequestStatusAction(id) || !!entry?.chatId)
-  let card = $state<HTMLButtonElement>()
-  setOverlayLayer(() => {
-    const toaster = card?.closest('[data-sonner-toaster]')
-    const layer = toaster && Number(getComputedStyle(toaster).zIndex)
-    return layer ? layer + 1 : undefined
-  })
+  setOverlayLayer(() => toastLayer)
   let cancelling = $state(false)
   const cancel = $derived(entry && !isTerminalPhase(entry.phase) ? getRequestCancellation(id) : undefined)
 
@@ -118,10 +113,8 @@
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       <button
-        bind:this={card}
         type="button"
-        class="rs-card {accentClass(entry.phase)}"
-        class:rs-actionable={actionable}
+        class={['rs-card', accentClass(entry.phase), { 'rs-actionable': actionable }]}
         aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}
         onpointerdown={event => {
           pressX = event.clientX
@@ -132,11 +125,15 @@
         <div class="rs-body">
           <div class="rs-row1">
             <span
-              class="rs-dot"
-              class:rs-dot-success={entry.phase === 'done'}
-              class:rs-dot-danger={entry.phase === 'failed'}
-              class:rs-dot-muted={entry.phase === 'stalled' || entry.phase === 'aborted'}
-              class:rs-breathe={spinning}
+              class={[
+                'rs-dot',
+                {
+                  'rs-dot-success': entry.phase === 'done',
+                  'rs-dot-danger': entry.phase === 'failed',
+                  'rs-dot-muted': entry.phase === 'stalled' || entry.phase === 'aborted',
+                  'rs-breathe': spinning,
+                },
+              ]}
             ></span>
 
             {#if entry.phase === 'retrying'}
@@ -163,9 +160,10 @@
 
           {#each entry.badges as badge (badge.key)}
             <div
-              class="rs-badge-row"
-              class:rs-badge-success={badge.tone === 'success'}
-              class:rs-badge-warn={badge.tone === 'warn'}
+              class={[
+                'rs-badge-row',
+                { 'rs-badge-success': badge.tone === 'success', 'rs-badge-warn': badge.tone === 'warn' },
+              ]}
             >
               {badge.text}
             </div>

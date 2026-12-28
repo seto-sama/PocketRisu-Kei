@@ -7,7 +7,7 @@ import {
   isChatGenerationProjectionActive,
 } from '../../../storage/chatWorkingCopy'
 import { endStatus, requestStatusIdForJob } from '../../../status/requestStatus'
-import { recoverHypaV3SummaryJobs } from '../../memory/hypav3'
+import { recoverHypaV3SummaryJobs } from '../../memory/hypav3Recovery'
 import { recoverRevenantLuaJobsForChat } from '../../scriptings'
 import { listRecoverableAuxiliaryGenerations } from '../auxiliary'
 import {

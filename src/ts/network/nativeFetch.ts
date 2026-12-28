@@ -7,8 +7,9 @@ import { isLocalNetworkUrl } from './localNetwork'
 import type { LLMExecutionPolicy } from './transportTypes'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import { fetchViaGenerationJob } from '../process/revenant/transport'
-import { DBState, bodyIntercepterStore } from '../stores.svelte'
+import { DBState } from '../stores.svelte'
 import { sessionRequestIds } from '../requestLogStore'
+import { interceptRequestBody } from './bodyInterceptors'
 import { fetchServerProxy } from './proxy'
 
 export interface FetchNativeArgs {
@@ -45,17 +46,7 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
   if (arg.method === 'GET' || arg.method === 'HEAD' || arg.method === 'DELETE') {
     realBody = undefined
   } else if (typeof arg.body === 'string') {
-    let body = arg.body
-    if (arg.interceptor) {
-      for (const interceptor of bodyIntercepterStore) {
-        try {
-          const transformed = await interceptor.callback(body, arg.interceptor)
-          if (typeof transformed === 'string' && transformed) body = transformed
-        } catch (error) {
-          console.error(error)
-        }
-      }
-    }
+    const body = arg.interceptor ? await interceptRequestBody(arg.body, arg.interceptor) : arg.body
     realBody = new TextEncoder().encode(body)
   } else if (arg.body instanceof Uint8Array) {
     realBody = arg.body
@@ -92,7 +83,7 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
     })
   try {
     const revenantRequest = arg.generationRequest
-    const useRevenantGenerationJob = !!revenantRequest && !!arg.interceptor && arg.method === 'POST'
+    const useRevenantGenerationJob = !!revenantRequest && arg.method === 'POST'
     if (revenantRequest && !arg.llmExecutionPolicy) {
       throw new Error('LLM generation requests require an explicit execution policy')
     }
@@ -107,7 +98,7 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
       !!revenantRequest?.job.dispatchPolicy ||
       !!revenantRequest?.workflow?.dependency
     if (durableRequired && !useRevenantGenerationJob) {
-      throw new Error('Durable LLM transport requires a POST request with generation context and interceptor')
+      throw new Error('Durable LLM transport requires a POST request with generation context')
     }
     if (useRevenantGenerationJob && durableRequired) {
       try {

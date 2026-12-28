@@ -14,7 +14,6 @@ const storage = vi.hoisted(() => ({
 }))
 
 vi.mock('src/ts/storage/client', () => ({ forageStorage: storage }))
-vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 
 let serverChat: Chat
@@ -44,6 +43,7 @@ beforeEach(() => {
   setChatPage(DBState.db.characters[0], 0)
   storage.fetchChatState.mockImplementation(async () => ({
     chat: structuredClone(serverChat),
+    baseline: structuredClone(serverChat),
     etag: 'base',
   }))
   storage.patchChatContent.mockImplementation(async (_characterId, _chatId, request) => {

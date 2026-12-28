@@ -140,7 +140,7 @@
     {:else if previewMode === 'chat' && messages !== null}
       <div class="grid gap-3">
         {#each messages as message, index (index)}
-          {@const messageSources = sources[index] ?? []}
+          {const messageSources = $derived(sources[index] ?? [])}
           <article class="flex flex-col gap-2 rounded-md border border-darkborderc bg-lightbg p-3">
             <div class="flex min-w-0 flex-col gap-0.5">
               <h3 class="text-base text-maintext [overflow-wrap:anywhere]">

@@ -69,7 +69,6 @@
     updateProposals,
     completeLogin,
     deleteSession,
-    needsOpenCard,
     noteFocusedSetting,
     openSessions,
     readAttachment,
@@ -91,6 +90,8 @@
   } from 'src/ts/assistant/assistantClient.svelte'
   import type { SessionInfo } from 'src/ts/assistant/sessions'
   import type { Proposal } from 'src/ts/assistant/types'
+  import { targetName, type Target } from 'src/ts/assistant/context'
+  import { changeChatTo } from 'src/ts/globalApi.svelte'
 
   let loginUrl = $state('')
   let callbackUrl = $state('')
@@ -136,26 +137,21 @@
   const characterName = (id: string) => DBState.db.characters.find(card => card.chaId === id)?.name
 
   // Waits for the room, since loading it puts its saved toggles over the live ones.
-  async function openCard(id: string) {
-    if (!changeChar(id)) return false
+  async function openRoom({ characterId, roomId }: Target) {
+    if (characterId !== getCurrentCharacter()?.chaId && !changeChar(characterId)) return false
     const card = getCurrentCharacter()
+    if (!card.chats.some(chat => chat.id === roomId)) return false
+    if (roomId !== getCurrentChat()?.id) changeChatTo(roomId)
     const chat = await ensureChatHydrated(card, getChatPage(card)).catch((): null => null)
     await tick()
     return !!chat
   }
 
-  // A proposal goes to the card it was made for, so ask first when that is not the open one.
-  async function allowOn(turn: Turn, changes: Proposal[], undo = false) {
-    const card = DBState.db.characters.find(card => card.chaId === turn.characterId)
-    if (!card || card.chaId === characterId) return true
-    if (changes.some(needsOpenCard)) {
-      return (await alertConfirm(language.assistant.confirmOpenCharacter(card.name, undo))) && openCard(card.chaId)
-    }
-    return undo || alertConfirm(language.assistant.confirmOtherCharacter(card.name))
-  }
-
-  async function review(turn: Turn, changes: Proposal[], action: 'apply' | 'revert') {
-    if (await allowOn(turn, changes, action === 'revert')) await updateProposals(changes, action, turn.characterId)
+  async function review(changes: Proposal[], action: 'apply' | 'revert') {
+    await updateProposals(changes, action, async at => {
+      const question = language.assistant.confirmOpenRoom(targetName({ ...at, scope: 'room' }), action === 'revert')
+      return (await alertConfirm(question)) && openRoom(at)
+    })
   }
 
   const emptyDraft = () => ({ question: '', attachments: [] as PendingAttachment[], mentions: [] as Mention[] })
@@ -620,9 +616,9 @@
               {/if}
             </div>
           {:else}
-            {@const latest = index === assistantState.turns.length - 1}
-            {@const applicable = turn.proposals?.filter(canApply) ?? []}
-            {@const reversible = turn.proposals?.filter(canRevert) ?? []}
+            {const latest = $derived(index === assistantState.turns.length - 1)}
+            {const applicable = $derived(turn.proposals?.filter(canApply) ?? [])}
+            {const reversible = $derived(turn.proposals?.filter(canRevert) ?? [])}
             <div class="min-w-0">
               {#if turn.reads?.length}
                 <details class="mb-1 text-xs text-subtext">
@@ -662,10 +658,10 @@
                 {/if}
               {/each}
               {#each turn.proposals ?? [] as change, changeIndex (changeIndex)}
-                <AssistantProposal {change} toggle={checked => review(turn, [change], checked ? 'apply' : 'revert')} />
+                <AssistantProposal {change} toggle={checked => review([change], checked ? 'apply' : 'revert')} />
               {/each}
               {#each turn.images ?? [] as image, imageIndex (imageIndex)}
-                <AssistantImage {image} characterId={turn.characterId} allow={() => allowOn(turn, [])} />
+                <AssistantImage {image} />
               {/each}
               {#if applicable.length > 1 || reversible.length > 1}
                 <div class="mt-2 flex justify-end gap-2">
@@ -674,7 +670,7 @@
                       size="xs"
                       variant="outline"
                       disabled={assistantState.streaming}
-                      onclick={() => review(turn, reversible, 'revert')}
+                      onclick={() => review(reversible, 'revert')}
                     >
                       {language.assistant.revertAll}
                     </Button>
@@ -684,7 +680,7 @@
                       size="xs"
                       variant="primary"
                       disabled={assistantState.streaming}
-                      onclick={() => review(turn, applicable, 'apply')}
+                      onclick={() => review(applicable, 'apply')}
                     >
                       {language.assistant.applyAll}
                     </Button>
@@ -795,9 +791,10 @@
             {onkeydown}
             {onpaste}
             rows="1"
-            class="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-maintext outline-hidden"
-            class:overflow-y-auto={inputOverflow}
-            class:overflow-y-hidden={!inputOverflow}
+            class={[
+              'min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-maintext outline-hidden',
+              inputOverflow ? 'overflow-y-auto' : 'overflow-y-hidden',
+            ]}
             style:height={inputHeight}
             placeholder={codex && characterId
               ? language.assistant.mentionPlaceholder

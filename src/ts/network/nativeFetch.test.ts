@@ -147,7 +147,6 @@ it('respects a longer request timeout for a response body that stops sending dat
 function generate() {
   return fetchNative('https://provider.example/generate', {
     body: '{}',
-    interceptor: 'model_preset',
     llmExecutionPolicy: WORKFLOW_LLM_EXECUTION,
     generationRequest: {
       job: { chatId: 'g', jobType: 'model' },

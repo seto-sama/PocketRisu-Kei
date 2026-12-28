@@ -2,6 +2,7 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import {
     DownloadIcon,
+    GlobeIcon,
     PlusIcon,
     TrashIcon,
     LinkIcon,
@@ -24,8 +25,9 @@
     updatePlugin,
     type RisuPlugin,
   } from 'src/ts/plugins/plugins.svelte'
-  import { downloadFile, requestImmediateSave } from 'src/ts/globalApi.svelte'
-  import { sanitizeFileName } from 'src/ts/download'
+  import { downloadFile, sanitizeFileName } from 'src/ts/download'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
+  import { allPortsPattern, normalizeAllowedLocalUrl } from 'src/ts/network/localNetwork'
   import Button from '../../UI/components/Button.svelte'
   import Dialog from '../../UI/components/Dialog.svelte'
   import SettingsList from '../../UI/components/SettingsList.svelte'
@@ -55,6 +57,26 @@
 
   function pluginTitle(plugin: RisuPlugin) {
     return plugin.displayName ?? plugin.name
+  }
+
+  let localUrlsOpen = $state(false)
+  let localUrlInput = $state('')
+  let localUrlError = $state('')
+
+  function updateLocalUrls(urls: string[]) {
+    DBState.db.allowedLocalUrls = urls
+    void requestImmediateSave()
+  }
+
+  function addLocalUrl(event: SubmitEvent) {
+    event.preventDefault()
+    const url = normalizeAllowedLocalUrl(localUrlInput)
+    if (!url) localUrlError = language.invalidLocalUrl
+    else if (DBState.db.allowedLocalUrls.includes(url)) localUrlError = language.duplicateLocalUrl
+    else {
+      updateLocalUrls([...DBState.db.allowedLocalUrls, url])
+      localUrlInput = localUrlError = ''
+    }
   }
 
   let permissionEditor = $state<Awaited<ReturnType<typeof editPluginPermissions>>>()
@@ -191,6 +213,14 @@
           onclick={() => void importPlugin()}
           data-file-picker
           icon={UploadIcon}
+        />
+        <IconButton
+          title={language.allowedLocalUrls}
+          icon={GlobeIcon}
+          onclick={() => {
+            localUrlInput = localUrlError = ''
+            localUrlsOpen = true
+          }}
         />
       </IconButtonGroup>
     {/snippet}
@@ -459,6 +489,56 @@
     {@render content()}
   </SettingPage>
 {/if}
+
+<Dialog bind:open={localUrlsOpen} bodyClass="flex flex-col gap-4">
+  {#snippet title()}{language.allowedLocalUrls}{/snippet}
+  {#snippet description()}<span class="whitespace-pre-line">{language.allowedLocalUrlsHelp}</span>{/snippet}
+  <form onsubmit={addLocalUrl}>
+    <div class="flex gap-2">
+      <Input
+        inputmode="url"
+        className={localUrlError ? 'border-danger!' : ''}
+        aria-label={language.allowedLocalUrls}
+        aria-describedby="local-url-message"
+        aria-invalid={!!localUrlError}
+        placeholder="http://127.0.0.1:8188"
+        bind:value={localUrlInput}
+        oninput={() => (localUrlError = '')}
+      />
+      <Button type="submit" variant="primary" disabled={!localUrlInput.trim()}>{language.add}</Button>
+    </div>
+    <p
+      id="local-url-message"
+      aria-live="polite"
+      class={['text-xs not-empty:mt-1.5', localUrlError ? 'text-danger' : 'text-warning']}
+    >
+      {#if localUrlError}
+        {localUrlError}
+      {:else if allPortsPattern.test(localUrlInput.trim())}
+        {language.allLocalPortsWarning}
+      {/if}
+    </p>
+  </form>
+  <SettingLayout variant="list" className="max-h-72 overflow-y-auto! overscroll-contain">
+    <!-- Newest first, so an added URL appears next to the input. -->
+    {#each DBState.db.allowedLocalUrls.toReversed() as url (url)}
+      <SettingLayout variant="item">
+        <span class="min-w-0 flex-1 wrap-anywhere text-sm">{url}</span>
+        {#snippet control()}
+          <IconButton
+            title={language.remove}
+            aria-label={`${language.remove} ${url}`}
+            tone="destructive"
+            icon={TrashIcon}
+            onclick={() => updateLocalUrls(DBState.db.allowedLocalUrls.filter(item => item !== url))}
+          />
+        {/snippet}
+      </SettingLayout>
+    {:else}
+      <EmptyState title={language.allowedLocalUrlsEmpty} description="" layout="inline" density="compact" />
+    {/each}
+  </SettingLayout>
+</Dialog>
 
 <Dialog
   bind:open={permissionOpen}

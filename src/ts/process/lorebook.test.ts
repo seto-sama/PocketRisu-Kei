@@ -28,7 +28,6 @@ vi.mock('../../lang', () => ({
     loreBook: 'Lorebook',
   },
 }))
-vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn(), requestImmediateSave: vi.fn() }))
 vi.mock(import('../storage/chatStorage'), () => ({ ensureChatHydrated: vi.fn(), getChatServerEtag: vi.fn() }))
 vi.mock(import('../storage/chatWorkingCopy'), () => ({ markChatWorkingCopyDirty: vi.fn() }))
 vi.mock(import('./modules'), () => ({ getModuleLorebooks: () => [] }))
@@ -107,5 +106,25 @@ describe('lorebook prompt regressions', () => {
         }),
       ]),
     )
+  })
+
+  it.each([
+    { scanDepth: 5, matched: ['first', 'last'] },
+    { scanDepth: 3, matched: ['last'] },
+    { scanDepth: 0, matched: [] },
+  ])('scans the latest $scanDepth of four messages', async ({ scanDepth, matched }) => {
+    const character = makeCharacter([
+      lore({ comment: 'first', key: 'one', content: 'first body' }),
+      lore({ comment: 'last', key: 'four', content: 'last body' }),
+    ])
+    character.loreSettings.scanDepth = scanDepth
+    const chat = makeChat(['one', 'two', 'three', 'four'].map(data => ({ role: 'user', data })))
+    const result = await loadLoreBookV3Prompt({
+      character,
+      chat,
+      includeModuleLorebooks: false,
+      updateActivationState: false,
+    })
+    expect(result.actives.map(({ source }) => source).sort()).toEqual(matched)
   })
 })

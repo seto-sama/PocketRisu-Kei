@@ -29,7 +29,8 @@
   import Input from '../../../UI/components/Input.svelte'
   import { builtInMCPs, importMCPModule } from 'src/ts/process/mcp/mcp'
   import { convertModuleToCharacter } from 'src/ts/interchangeability'
-  import { checkCharOrder, requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { checkCharOrder } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { getCharImage } from 'src/ts/characters'
   import IconButton from '../../../UI/components/IconButton.svelte'
   import IconButtonGroup from '../../../UI/components/IconButtonGroup.svelte'
@@ -89,19 +90,13 @@
 
   function toggleGlobalModule(event: MouseEvent, moduleId: string) {
     event.stopPropagation()
-    setGlobalModuleEnabled(DBState.db, moduleId, !DBState.db.enabledModules.includes(moduleId))
-    void requestImmediateSave()
+    const enabled = !DBState.db.enabledModules.includes(moduleId)
+    void requestImmediateSave({ characterIds: setGlobalModuleEnabled(DBState.db, moduleId, enabled) })
   }
   const visibleModules = $derived(filteredModules(DBState.db.modules, moduleSearch))
   const managedModuleCount = $derived(
     DBState.db.modules.filter(rmodule => (view === 'mcp' ? !!rmodule.mcp : !rmodule.mcp)).length,
   )
-
-  function ensurePersonaIds() {
-    for (const persona of DBState.db.personas) {
-      persona.id ??= createEntityId()
-    }
-  }
 
   function getPersonaEnabledModules() {
     DBState.db.personaEnabledModules ??= {}
@@ -133,7 +128,6 @@
   function openPersonaModuleModal(rmodule: RisuModule, e: MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
-    ensurePersonaIds()
     const map = getPersonaEnabledModules()
     personaModuleTarget = rmodule
     personaFolder = 'all'

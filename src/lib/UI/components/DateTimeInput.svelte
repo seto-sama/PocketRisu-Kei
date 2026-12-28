@@ -7,10 +7,9 @@
 
   interface Props {
     value?: string
-    className?: string
     onchange?: () => void
   }
-  let { value = $bindable(''), className = '', onchange }: Props = $props()
+  let { value = $bindable(''), onchange }: Props = $props()
   const segments: DatePart[] = ['year', 'month', 'day', 'period', 'hour', 'minute']
   const periods = [0, 12].map(
     hour =>
@@ -113,7 +112,7 @@
 <div
   bind:this={trigger}
   class="risu-field-border datetime-field flex h-8 min-h-8 w-full min-w-0 items-center rounded-md px-[3px]
-           text-sm text-maintext tabular-nums select-none {className}"
+           text-sm text-maintext tabular-nums select-none"
 >
   {#each segments as part (part)}
     {#if part === 'month' || part === 'day'}
@@ -125,10 +124,10 @@
     {/if}
     <button
       type="button"
-      class="segment"
-      class:segment-period={part === 'period'}
-      class:segment-year={part === 'year'}
-      class:active={openPart === part}
+      class={[
+        'segment',
+        { 'segment-period': part === 'period', 'segment-year': part === 'year', active: openPart === part },
+      ]}
       onclick={event => open(part, event.currentTarget)}
       onkeydown={event => handleSegmentKeydown(event, part)}
       aria-label={part === 'period' ? periods.join('/') : part}

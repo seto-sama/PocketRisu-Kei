@@ -4,7 +4,8 @@ import { makeTestChat } from '../../storage/__testChat'
 import type { character, Chat, Database } from '../../storage/database.svelte'
 import { DBState, selectCharacter } from '../../stores.svelte'
 import { MCPClient } from './mcplib'
-import { fetchNative, openURL } from '../../globalApi.svelte'
+import { fetchNative } from '../../network/nativeFetch'
+import { openURL } from '../../globalApi.svelte'
 import { callTool, getTools } from './mcp'
 import { registeredCustomPluginMCPs, registerMCPModule } from './pluginmcp'
 
@@ -12,10 +13,10 @@ vi.mock('src/ts/alert.svelte', () => ({
   alertTOS: async () => true,
   alertInput: async () => 'synthetic',
 }))
-vi.mock(import('../../globalApi.svelte'), async importOriginal => ({
+vi.mock(import('../../globalApi.svelte'), async importOriginal => ({ ...(await importOriginal()), openURL: vi.fn() }))
+vi.mock(import('../../network/nativeFetch'), async importOriginal => ({
   ...(await importOriginal()),
   fetchNative: vi.fn(),
-  openURL: vi.fn(),
 }))
 
 const plugin = 'plugin:open'
@@ -145,22 +146,89 @@ it('uses a refreshed MCP token without reopening login', async () => {
   expect(openURL).not.toHaveBeenCalled()
 })
 
-it.each(['missing', 'wrong', 'matching'])('checks a %s OAuth state before exchanging the code', async mode => {
+it.each([
+  { state: 'missing', token: { access_token: 'token' }, error: /state/ },
+  { state: 'wrong', token: { access_token: 'token' }, error: /state/ },
+  { state: 'matching', token: { refresh_token: 'next' }, error: /no access token/ },
+  { state: 'matching', token: { access_token: 'token' }, error: null },
+])('handles a $state OAuth state and a token response of $token', async ({ state, token, error }) => {
   const client = new MCPClient('https://mcp.test')
-  const exchange = vi.fn(() => Response.json({ access_token: 'token' }))
+  const exchange = vi.fn(() => Response.json(token))
+  client.registerRefreshToken = vi.fn()
   vi.mocked(fetchNative).mockImplementation(async url => {
     if (url.endsWith('/register')) return Response.json({ client_id: 'client' }, { status: 201 })
     if (url.endsWith('/token')) return exchange()
     if (!url.endsWith('/api')) return new Response(null, { status: 404 })
     const sent = new URL(String(vi.mocked(openURL).mock.calls[0][0])).searchParams.get('state')
-    const state = mode === 'matching' ? sent : mode === 'wrong' ? 'other' : undefined
-    return Response.json({ success: true, payload: { code: 'code', state } })
+    const returned = { missing: undefined, wrong: 'other', matching: sent }[state]
+    return Response.json({ success: true, payload: { code: 'code', state: returned } })
   })
-  if (mode === 'matching') {
-    await client.oauthLogin()
-    expect(client.accessToken).toBe('token')
-  } else {
-    await expect(client.oauthLogin()).rejects.toThrow(/state/)
-    expect(exchange).not.toHaveBeenCalled()
-  }
+  if (error) await expect(client.oauthLogin()).rejects.toThrow(error)
+  else await client.oauthLogin()
+  expect(client.accessToken).toBe(error ? null : 'token')
+  expect(exchange).toHaveBeenCalledTimes(state === 'matching' ? 1 : 0)
+  expect(client.registerRefreshToken).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['https://mcp.test/send', ['https://mcp.test/send']],
+  ['send?session=1', ['https://mcp.test/v1/send?session=1']],
+  ['@other.test/send', ['https://mcp.test/v1/@other.test/send']],
+  ['https://other.test/send', []],
+])('sends requests for the SSE endpoint %s only to its own server', async (endpoint, posted) => {
+  const client = new MCPClient('https://mcp.test/v1/sse')
+  const body = new ReadableStream({
+    start: controller => controller.enqueue(new TextEncoder().encode(`event: endpoint\ndata: ${endpoint}\n\n`)),
+  })
+  vi.mocked(fetchNative)
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(body))
+    .mockResolvedValue(new Response(null, { status: 500 }))
+  await client.handshake().catch(() => {})
+  expect(
+    vi
+      .mocked(fetchNative)
+      .mock.calls.slice(2)
+      .map(([url]) => url),
+  ).toEqual(posted)
+})
+
+it('fills in OAuth URLs that the server metadata leaves out', async () => {
+  const client = new MCPClient('https://mcp.test')
+  vi.mocked(fetchNative)
+    .mockResolvedValueOnce(Response.json({ token_endpoint: 'https://auth.test/token' }))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+  await expect(client.oauthLogin()).rejects.toThrow(/register/)
+  expect(vi.mocked(fetchNative).mock.lastCall![0]).toBe('https://mcp.test/register')
+})
+
+it('does not open or call OAuth URLs that are not HTTP', async () => {
+  const client = new MCPClient('https://mcp.test')
+  vi.mocked(fetchNative).mockResolvedValueOnce(Response.json({ authorization_endpoint: 'javascript:alert(1)' }))
+  await expect(client.oauthLogin()).rejects.toThrow(/Invalid OAuth URL/)
+  expect(fetchNative).toHaveBeenCalledOnce()
+  expect(openURL).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['repeats a cursor', () => 'same', 2],
+  ['never runs out of cursors', (page: number) => `page-${page}`, 100],
+])('stops listing tools when the server %s', async (_, nextCursor, requests) => {
+  const client = new MCPClient('https://mcp.test')
+  let pages = 0
+  vi.mocked(fetchNative).mockImplementation(async (_url, { body }) => {
+    const { id, method } = JSON.parse(String(body))
+    const info = {
+      protocolVersion: '2025-03-26',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'test', version: '1' },
+    }
+    const list = () => ({
+      tools: [{ name: 'only', description: '', inputSchema: {} }],
+      nextCursor: nextCursor(++pages),
+    })
+    return Response.json({ jsonrpc: '2.0', id, result: method === 'tools/list' ? list() : info })
+  })
+  expect((await client.getToolList()).map(tool => tool.name)).toEqual(['only'])
+  expect(pages).toBe(requests)
 })

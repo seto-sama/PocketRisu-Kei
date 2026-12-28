@@ -1,4 +1,4 @@
-import { fetchNative } from '../globalApi.svelte'
+import { fetchNative } from '../network/nativeFetch'
 
 // Upstream's Lua request() limits: 5 calls a minute, short HTTPS URLs, no Risu service hosts.
 const BANNED_URLS = ['https://realm.risuai.net', 'https://risuai.net', 'https://risuai.xyz']

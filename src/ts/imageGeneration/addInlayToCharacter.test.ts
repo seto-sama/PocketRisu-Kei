@@ -13,7 +13,7 @@ vi.mock('../process/files/inlays', () => ({
   getInlayAssetBlob: mocks.getInlayAssetBlob,
   getInlayMeta: mocks.getInlayMeta,
 }))
-vi.mock('../globalApi.svelte', () => ({ saveAsset: mocks.saveAsset }))
+vi.mock('../storage/assets', () => ({ saveAsset: mocks.saveAsset }))
 
 function createCharacter(name = 'generated-image'): character {
   return {

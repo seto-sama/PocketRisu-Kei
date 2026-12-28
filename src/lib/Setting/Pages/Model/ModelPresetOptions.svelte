@@ -7,7 +7,7 @@
   import SettingSections from '../../SettingSections.svelte'
   import { settingsPages } from 'src/ts/setting/settingsMap'
   import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
-  import { requestImmediateSave } from 'src/ts/globalApi.svelte'
+  import { requestImmediateSave } from 'src/ts/storage/databaseSave.svelte'
   import { overwriteModelBindings } from 'src/ts/storage/chatProjections'
 
   const defaultBinding = ensureModelBinding(DBState.db)
@@ -46,7 +46,7 @@
         <Button variant="outline" size="sm" onclick={() => overwriteChatBindings('sub')}>{language.submodel}</Button>
       </div>
     {:else}
-      {@const aux = id.slice('modelPreset.binding.'.length) as keyof typeof defaultBinding.aux}
+      {const aux = $derived(id.slice('modelPreset.binding.'.length) as keyof typeof defaultBinding.aux)}
       <ModelPresetList compact blankable bind:value={defaultBinding.aux[aux]} />
     {/if}
   {/snippet}

@@ -2,11 +2,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRawSnippet, tick } from 'svelte'
+import { toast } from 'svelte-sonner'
 import { cleanupMounted, mountTest, createTarget } from 'src/lib/__testMount'
+import { toastLayer } from 'src/ts/gui/overlayStack'
 import Dialog from './Dialog.svelte'
-import OverlayStackHarness from './overlay/OverlayStackHarness.test.svelte'
+import Root from 'src/Root.svelte'
 import OverlaySiblingDialogHarness from './overlay/OverlaySiblingDialogHarness.test.svelte'
 import DialogStackHarness from './overlay/DialogStackHarness.test.svelte'
+
+vi.mock('src/App.svelte', () => import('./overlay/OverlayStackHarness.test.svelte'))
 
 afterEach(cleanupMounted)
 
@@ -187,20 +191,28 @@ describe('Dialog', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   })
 
-  it('places a select opened from a dialog above its parent dialog', async () => {
+  it('stacks a select above its dialog in the same host as toasts', async () => {
     const target = createTarget()
-    mountTest(OverlayStackHarness, { target })
+    mountTest(Root, { target })
     await tick()
+    toast('Saved')
     document
       .querySelector<HTMLElement>('[data-slot="select-trigger"]')!
       .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await tick()
-    const dialogLayer = Number(document.querySelector<HTMLElement>('[role="dialog"]')?.dataset.risuOverlayLayer)
-    const selectLayerRoot = document
+    const host = target.querySelector('#risu-overlays')!
+    expect(host.querySelector('[data-sonner-toaster]')).not.toBeNull()
+    toast.dismiss()
+    const dialogLayer = Number(host.querySelector<HTMLElement>('[role="dialog"]')?.dataset.risuOverlayLayer)
+    const selectLayerRoot = host
       .querySelector<HTMLElement>('[role="listbox"]')
       ?.closest<HTMLElement>('[data-risu-overlay-layer]')
     const selectLayer = Number(selectLayerRoot?.dataset.risuOverlayLayer)
+    expect(
+      Number(host.querySelector<HTMLElement>('.risu-modal-backdrop')!.style.getPropertyValue('--risu-overlay-z')),
+    ).toBe(dialogLayer)
     expect(selectLayer).toBeGreaterThan(dialogLayer)
+    expect(selectLayer).toBeLessThan(toastLayer)
     expect(Number(selectLayerRoot?.style.zIndex)).toBe(selectLayer)
   })
 })

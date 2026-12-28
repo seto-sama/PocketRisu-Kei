@@ -7,6 +7,7 @@ import {
   BookOpenIcon,
   BotIcon,
   BrainIcon,
+  CheckIcon,
   ClipboardIcon,
   CompassIcon,
   CrosshairIcon,
@@ -22,6 +23,7 @@ import {
   MaximizeIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
+  MessagesSquareIcon,
   PaintbrushIcon,
   PaletteIcon,
   PanelLeftIcon,
@@ -30,6 +32,7 @@ import {
   RefreshCwIcon,
   ReplaceIcon,
   ScrollTextIcon,
+  SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -41,6 +44,7 @@ import {
   UserIcon,
   UserPlusIcon,
 } from '@lucide/svelte'
+import { messageExcerpt } from '../../shared/messageExcerpt.mjs'
 import { language } from 'src/lang'
 import { languageEnglish } from 'src/lang/en'
 import { hangulPattern } from './util/hangulSearch'
@@ -53,7 +57,7 @@ import { navigateToChatMessage, navigateToStoredMessage } from './chatMessageNav
 import { keiClipboardEnabled } from './clipboard/keiClipboard.svelte'
 import type { Hotkey } from './defaulthotkeys'
 import { createNewChat } from './globalApi.svelte'
-import { runHotkeyAction } from './hotkey'
+import { paletteScope, runHotkeyAction, visibleMessageAction } from './hotkey'
 import type { ModelSlot } from './preset/types'
 import { openSetting, searchSettings } from './setting/searchIndex'
 import { getChatPage } from './storage/chatSelection.svelte'
@@ -73,9 +77,19 @@ import {
   uiState,
   type MenuDef,
 } from './stores.svelte'
+import type { SwipeText } from './swipeText'
+import { escapeRegExp } from './textReplace'
 import { canUndo } from './undo'
 
 export type PaletteScope = 'all' | 'settings' | 'messages' | 'replace' | 'clipboard'
+interface PaletteSwipes {
+  originals: SwipeText[]
+  translations: (SwipeText | null)[]
+  current: number
+  select: (index: number) => unknown
+}
+export type PalettePage =
+  { scope: PaletteScope; query?: string } | { scope: 'swipes'; query?: undefined; swipes: PaletteSwipes }
 
 interface PaletteEntryBase {
   id: string
@@ -90,7 +104,7 @@ interface PaletteEntryBase {
   excerpt?: MessageExcerpt
 }
 export type PaletteEntry = PaletteEntryBase &
-  ({ run: () => unknown; page?: undefined } | { page: { scope: PaletteScope; query?: string }; run?: undefined })
+  ({ run: () => unknown; page?: undefined } | { page: PalettePage; run?: undefined })
 interface PaletteGroup {
   id: string
   title: string
@@ -143,24 +157,25 @@ function commandEntries(
   card: character | undefined,
   searching: boolean,
 ): PaletteEntry[] {
-  const shortcut = (action: keyof typeof language.hotkeyDesc, icon: Component): PaletteEntry => {
-    const entry = {
-      id: `hotkey:${action}`,
-      label: language.hotkeyDesc[action],
-      alias: languageEnglish.hotkeyDesc[action],
-      icon,
-      hotkey: db.hotkeys.find(key => key.action === action && !key.disabled),
-    }
-    if (action === 'keiClipboard') return { ...entry, page: { scope: 'clipboard' } }
-    return {
-      ...entry,
-      run: () => {
-        if (action === 'popupEditor') field.focus()
-        if (action === 'home') leaveScreens(shell)
-        runHotkeyAction(action, field)
-      },
-    }
-  }
+  const pageCommand = (scope: PaletteScope, icon: Component, label: (t: typeof language) => string): PaletteEntry => ({
+    id: `open:${scope}`,
+    label: label(language),
+    alias: label(languageEnglish),
+    icon,
+    page: { scope },
+    hotkey: db.hotkeys.find(key => !key.disabled && paletteScope(key.action) === scope),
+  })
+  const shortcut = (action: keyof typeof language.hotkeyDesc, icon: Component): PaletteEntry => ({
+    id: `hotkey:${action}`,
+    label: language.hotkeyDesc[action],
+    alias: languageEnglish.hotkeyDesc[action],
+    icon,
+    hotkey: db.hotkeys.find(key => key.action === action && !key.disabled),
+    run: () => {
+      if (action === 'home') leaveScreens(shell)
+      runHotkeyAction(action, field)
+    },
+  })
 
   const bindsModel = card && db.showModelInSidebar !== false
   const openModelList = (slot: ModelSlot) => {
@@ -200,21 +215,16 @@ function commandEntries(
     if (db.hypaV3) {
       entries.push(menuCommand('hypa', BrainIcon, () => (overlayState.hypaV3ModalOpen = true)))
     }
-    entries.push({
-      id: 'open:replace',
-      label: language.commandPalette.replaceInChat,
-      alias: languageEnglish.commandPalette.replaceInChat,
-      icon: ReplaceIcon,
-      page: { scope: 'replace' },
-    })
+    entries.push(pageCommand('replace', ReplaceIcon, t => t.commandPalette.replaceInChat))
   }
-  if (keiClipboardEnabled()) entries.push(shortcut('keiClipboard', ClipboardIcon))
+  if (keiClipboardEnabled()) entries.push(pageCommand('clipboard', ClipboardIcon, t => t.hotkeyDesc.keiClipboard))
   entries.push(
     menuCommand('characters', LayoutGridIcon, () => {
       leaveScreens(shell)
       shell.openGrid()
     }),
     shortcut('settings', SettingsIcon),
+    pageCommand('settings', SearchIcon, t => t.searchSettingsButton),
   )
   if (!searching) return entries
 
@@ -243,6 +253,11 @@ function commandEntries(
       shortcut('remove', Trash2Icon),
       shortcut('reroll', RefreshCwIcon),
       shortcut('unreroll', Undo2Icon),
+      menuCommand('swipes', MessagesSquareIcon, () =>
+        visibleMessageAction('.swipe-counter[data-context-action]')?.dispatchEvent(
+          new MouseEvent('contextmenu', { cancelable: true }),
+        ),
+      ),
       shortcut('previewRequest', EyeIcon),
       shortcut('toggleLog', ScrollTextIcon),
       shortcut('prevChar', ArrowLeftIcon),
@@ -265,13 +280,7 @@ function commandEntries(
   entries.push(
     shortcut('home', HomeIcon),
     shortcut('toggleCSS', PaintbrushIcon),
-    {
-      id: 'open:messages',
-      label: language.commandPalette.searchMessages,
-      alias: languageEnglish.commandPalette.searchMessages,
-      icon: TextSearchIcon,
-      page: { scope: 'messages' },
-    },
+    pageCommand('messages', TextSearchIcon, t => t.commandPalette.searchMessages),
     menuCommand('addCharacter', UserPlusIcon, () => {
       leaveScreens(shell)
       return addCharacter()
@@ -409,6 +418,34 @@ export function messageGroups(
     })
   }
   return entries.length ? [{ id: 'message', title: language.commandPalette.messages, entries }] : []
+}
+
+export const swipeEntryId = (index: number) => `swipe:${index}`
+
+export function swipeGroups(
+  rawQuery: string,
+  { originals, translations, current, select }: PaletteSwipes,
+): PaletteGroup[] {
+  const query = rawQuery.trim()
+  const numbered = /^#?\d+$/.test(query) ? Number(query.replace('#', '')) - 1 : -1
+  const pattern = query && new RegExp(escapeRegExp(query), 'iu')
+  const excerptOf = (text?: string) => (pattern && text ? messageExcerpt(text, pattern) : null)
+  const entries: PaletteEntry[] = []
+  for (const [index, original] of originals.entries()) {
+    const translation = translations[index]
+    const excerpt = excerptOf(translation?.text) ?? excerptOf(original.text)
+    if (query && !excerpt && index !== numbered) continue
+    const entry = {
+      id: swipeEntryId(index),
+      label: `#${index + 1}`,
+      icon: index === current ? CheckIcon : MessageSquareIcon,
+      excerpt: excerpt ?? { before: (translation ?? original).preview, match: '', after: '' },
+      run: () => select(index),
+    }
+    if (index === numbered) entries.unshift(entry)
+    else entries.push(entry)
+  }
+  return entries.length ? [{ id: 'swipe', title: language.commandPalette.swipes, entries }] : []
 }
 
 export function paletteGroups(

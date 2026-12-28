@@ -58,11 +58,8 @@
     }
   },
   "src/lib/Others/OnboardingDialog.svelte": {
-    "svelte/no-at-html-tags": {
-      "count": 1
-    },
     "svelte/prefer-svelte-reactivity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/Others/PluginDefinedIcon.svelte": {
@@ -133,7 +130,7 @@
   },
   "src/lib/Setting/Pages/SystemLogsPanel.svelte": {
     "svelte/prefer-svelte-reactivity": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/Setting/Pages/TTSSettings.svelte": {
@@ -268,24 +265,6 @@
     },
     "svelte/require-each-key": {
       "count": 2
-    }
-  },
-  "src/ts/download.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "src/ts/plugins/apiV3/risuai.d.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 32
-    },
-    "@typescript-eslint/no-unsafe-function-type": {
-      "count": 2
-    }
-  },
-  "src/ts/process/processzip.ts": {
-    "no-control-regex": {
-      "count": 1
     }
   }
 }

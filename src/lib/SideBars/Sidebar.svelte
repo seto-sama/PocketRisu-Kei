@@ -6,6 +6,7 @@
   import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
   import { onDestroy } from 'svelte'
   import {
+    DBState,
     DynamicGUI,
     QuickSettings,
     additionalHamburgerMenu,
@@ -14,7 +15,6 @@
     selIdState,
     overlayState,
   } from '../../ts/stores.svelte'
-  import { DBState } from 'src/ts/stores.svelte'
   import BarIcon from './BarIcon.svelte'
   import {
     SettingsIcon,
@@ -35,7 +35,7 @@
   import { addCharacter } from '../../ts/characterCreation'
   import CharConfig from './CharConfig.svelte'
   import { language } from '../../lang'
-  import isEqual from 'fast-deep-equal'
+  import { valuesEqual } from '../../../shared/guardedDelta.mjs'
   import SidebarAvatar from './SidebarAvatar.svelte'
   import Button from '../UI/components/Button.svelte'
   import SortableList from '../UI/components/SortableList.svelte'
@@ -43,7 +43,8 @@
   import { getCharacterIndexObject } from 'src/ts/util'
   import { formatRelative } from 'src/ts/util/dateTime'
   import { createEntityId } from 'src/ts/id'
-  import { checkCharOrder, getFileSrc } from 'src/ts/globalApi.svelte'
+  import { checkCharOrder } from 'src/ts/globalApi.svelte'
+  import { getFileSrc } from 'src/ts/storage/assets'
   import SideChatList from './SideChatList.svelte'
   import { openSidebarFolderMenu } from './sidebarFolderMenu.svelte'
   import {
@@ -231,12 +232,12 @@
         })
       }
     }
-    if (!isEqual(previousCharImages, newCharImages)) previousCharImages = newCharImages
+    if (!valuesEqual(previousCharImages, newCharImages)) previousCharImages = newCharImages
     return previousCharImages
   })
   $effect(() => {
     const nextOrder = appendNewPluginMenuItems(sidebarMenuOrder, sidebarMenuPluginKeys)
-    if (!isEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
+    if (!valuesEqual(nextOrder, sidebarMenuOrder)) DBState.db.sidebarMenuOrder = nextOrder
   })
 
   function reorderSidebarMenu(orderedKeys: string[]) {
@@ -383,15 +384,31 @@
   let suppressNextClick = false
 </script>
 
+{#snippet modeButton(mode: 'chat' | 'character')}
+  {const botMaker = $derived(mode === 'character')}
+  {const active = $derived(botMaker ? uiState.botMakerMode : !uiState.botMakerMode && !uiState.sidebarDevTool)}
+  <button
+    type="button"
+    class={['sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs', { active }]}
+    aria-current={active ? 'page' : undefined}
+    onclick={() => {
+      uiState.sidebarDevTool = false
+      if (!botMaker) QuickSettings.open = false
+      uiState.botMakerMode = botMaker
+    }}
+  >
+    {#if botMaker}<User2Icon />{:else}<MessageSquareIcon />{/if}
+    <span>{botMaker ? language.character : language.Chat}</span>
+  </button>
+{/snippet}
+
 <div
-  class="sidebar-layout-slot h-full shrink-0"
-  class:overflow-hidden={!editMode}
-  class:overflow-visible={editMode}
-  class:sidebar-menu-edit-active={editMode}
-  class:dynamic-sidebar-slot={DynamicGUI.current}
-  class:risu-sidebar-slot={!uiState.sideBarClosing}
-  class:risu-sidebar-slot-close={uiState.sideBarClosing}
-  class:hidden
+  class={[
+    'sidebar-layout-slot h-full shrink-0',
+    editMode ? 'overflow-visible sidebar-menu-edit-active' : 'overflow-hidden',
+    uiState.sideBarClosing ? 'risu-sidebar-slot-close' : 'risu-sidebar-slot',
+    { 'dynamic-sidebar-slot': DynamicGUI.current, hidden },
+  ]}
   onanimationend={event => {
     if (event.currentTarget !== event.target || !uiState.sideBarClosing) {
       return
@@ -401,24 +418,30 @@
   }}
 >
   <div
-    class="sidebar-motion-panel h-full flex shrink-0"
-    class:dynamic-sidebar-panel={DynamicGUI.current}
-    class:sidebar-menu-editing={editMode}
+    class={[
+      'sidebar-motion-panel h-full flex shrink-0',
+      { 'dynamic-sidebar-panel': DynamicGUI.current, 'sidebar-menu-editing': editMode },
+    ]}
   >
     <div
-      class="h-full w-20 min-w-20 relative bg-lightbg text-maintext shadow-lg rs-sidebar"
-      class:risu-layer-chrome={!editMode}
-      class:sidebar-menu-bottom={DBState.db.hamburgerButtonBottom}
-      class:max-md:hidden={uiState.leftBarCollapsed}
-      class:grid={!hidden}
+      class={[
+        'h-full w-20 min-w-20 relative bg-lightbg text-maintext shadow-lg rs-sidebar',
+        {
+          'risu-layer-chrome': !editMode,
+          'sidebar-menu-bottom': DBState.db.hamburgerButtonBottom,
+          'max-md:hidden': uiState.leftBarCollapsed,
+          grid: !hidden,
+        },
+      ]}
     >
-      <div class="sidebar-controls" class:risu-layer-blocking={editMode} class:bg-lightbg={editMode}>
+      <div class={['sidebar-controls', { 'risu-layer-blocking bg-lightbg': editMode }]}>
         <IconButtonGroup size="xl" direction="vertical" className="sidebar-control-buttons w-full">
           <button
-            class="risu-sidebar-menu flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc"
-            class:cursor-pointer={!editMode}
-            class:cursor-default={editMode}
-            class:max-md:hidden={uiState.leftBarCollapsed}
+            class={[
+              'risu-sidebar-menu flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc',
+              editMode ? 'cursor-default' : 'cursor-pointer',
+              { 'max-md:hidden': uiState.leftBarCollapsed },
+            ]}
             onclick={() => {
               if (editMode) return
               menuMode = 1 - menuMode
@@ -463,8 +486,10 @@
           {#each displayedSidebarMenuOrder as menuKey (menuKey)}
             {#if isSidebarMenuDivider(menuKey)}
               <div
-                class="flex h-3 min-h-3 w-full shrink-0 items-center justify-center"
-                class:sidebar-menu-edit-item={editMode}
+                class={[
+                  'flex h-3 min-h-3 w-full shrink-0 items-center justify-center',
+                  { 'sidebar-menu-edit-item': editMode },
+                ]}
                 role="separator"
                 aria-orientation="horizontal"
                 data-sidebar-menu-key={menuKey}
@@ -493,13 +518,13 @@
                     : language.sidebarMenuHideIcon,
               )}
               <div
-                class:sidebar-menu-edit-item={editMode}
+                class={{ 'sidebar-menu-edit-item': editMode }}
                 role="listitem"
                 data-sidebar-menu-key={menuKey}
                 data-sortable-no-scale
                 oncontextmenu={preventMenuInEditor}
               >
-                <div class:opacity-40={editMode && isSidebarMenuHidden(menuKey)}>
+                <div class={{ 'opacity-40': editMode && isSidebarMenuHidden(menuKey) }}>
                   {#if menuKey === SIDEBAR_MENU_HOME}
                     <BarIcon label={editLabel} onClick={() => clickSidebarMenuItem(menuKey, openHome)}>
                       <HomeIcon />
@@ -672,31 +697,16 @@
     </div>
 
     <div
-      class="setting-area risu-layer-chrome risu-list-action-scroll-root risu-surface-dark h-full max-md:relative flex-col overflow-y-auto overflow-x-hidden py-6 text-maintext max-h-full"
+      class={[
+        'setting-area risu-layer-chrome risu-list-action-scroll-root risu-surface-dark h-full max-md:relative flex-col overflow-y-auto overflow-x-hidden py-6 text-maintext max-h-full',
+        ['w-96', 'w-110', 'w-124', 'w-138'][DBState.db.sideBarSize],
+        !DynamicGUI.current && ['min-w-96', 'min-w-110', 'min-w-124', 'min-w-138'][DBState.db.sideBarSize],
+        DynamicGUI.current ? 'px-2' : 'px-4',
+        hidden ? 'hidden' : 'flex',
+      ]}
       bind:this={sidebarScrollElement}
-      class:w-96={DBState.db.sideBarSize === 0}
-      class:w-110={DBState.db.sideBarSize === 1}
-      class:w-124={DBState.db.sideBarSize === 2}
-      class:w-138={DBState.db.sideBarSize === 3}
-      class:min-w-96={!DynamicGUI.current && DBState.db.sideBarSize === 0}
-      class:min-w-110={!DynamicGUI.current && DBState.db.sideBarSize === 1}
-      class:min-w-124={!DynamicGUI.current && DBState.db.sideBarSize === 2}
-      class:min-w-138={!DynamicGUI.current && DBState.db.sideBarSize === 3}
-      class:px-2={DynamicGUI.current}
-      class:px-4={!DynamicGUI.current}
-      class:hidden
-      class:flex={!hidden}
     >
-      <button
-        class="flex w-full justify-end text-maintext"
-        onclick={async () => {
-          if (uiState.sideBarClosing) {
-            return
-          }
-          uiState.sideBarClosing = true
-        }}
-      >
-      </button>
+      <button class="flex w-full justify-end text-maintext" onclick={() => (uiState.sideBarClosing = true)}></button>
       {#if uiState.leftBarCollapsed}
         <button
           class="hidden max-md:flex absolute top-3 left-0 h-12 w-12 border-r border-b border-t border-darkborderc rounded-r-md bg-darkbg risu-interactive-border transition-colors items-center justify-center text-maintext opacity-50 hover:opacity-90 z-20"
@@ -761,33 +771,8 @@
         {:else}
           <nav class="sidebar-mode-switch risu-sidebar-tabs" aria-label={language.sidebarView}>
             <IconButtonGroup size="sm" className="contents">
-              <button
-                type="button"
-                class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-                class:active={!uiState.botMakerMode && !uiState.sidebarDevTool}
-                aria-current={!uiState.botMakerMode && !uiState.sidebarDevTool ? 'page' : undefined}
-                onclick={() => {
-                  uiState.sidebarDevTool = false
-                  QuickSettings.open = false
-                  uiState.botMakerMode = false
-                }}
-              >
-                <MessageSquareIcon />
-                <span>{language.Chat}</span>
-              </button>
-              <button
-                type="button"
-                class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-                class:active={uiState.botMakerMode}
-                aria-current={uiState.botMakerMode ? 'page' : undefined}
-                onclick={() => {
-                  uiState.sidebarDevTool = false
-                  uiState.botMakerMode = true
-                }}
-              >
-                <User2Icon />
-                <span>{language.character}</span>
-              </button>
+              {@render modeButton('chat')}
+              {@render modeButton('character')}
             </IconButtonGroup>
           </nav>
           {#if uiState.botMakerMode && QuickSettings.open}
@@ -832,21 +817,17 @@
   <div
     role="button"
     tabindex="0"
-    class="risu-modal-backdrop sidebar-dismiss-area"
-    class:hidden
-    onclick={() => {
-      if (uiState.sideBarClosing) {
-        return
-      }
-      uiState.sideBarClosing = true
-    }}
+    class={[
+      'risu-modal-backdrop sidebar-dismiss-area',
+      uiState.sideBarClosing ? 'sidebar-dark-close-animation' : 'sidebar-dark-animation',
+      { hidden },
+    ]}
+    onclick={() => (uiState.sideBarClosing = true)}
     onkeydown={e => {
       if (e.key === 'Enter') {
         e.currentTarget.click()
       }
     }}
-    class:sidebar-dark-animation={!uiState.sideBarClosing}
-    class:sidebar-dark-close-animation={uiState.sideBarClosing}
   ></div>
 {/if}
 

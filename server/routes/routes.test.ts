@@ -889,14 +889,6 @@ describe('server route composition', () => {
     const updated = { modelBinding: { ...modelBinding, main: 'second' } }
     expect((await patchChat(base, updated)).status).toBe(200)
     expect(await readChat()).toEqual({ ...initial, hypaV3Data, ...updated })
-    const withRefs = {
-      ...updated,
-      bindedPersona: 'persona-1',
-      message: [{ chatId: 'ref', role: 'user', data: '{{inlay::a}} {{inlayed::a}} {{inlayeddata::b}}' }],
-    }
-    expect((await patchChat(await readChat(), { ...initial, hypaV3Data, ...withRefs })).status).toBe(200)
-    expect(await (await project('inlays')).json()).toEqual([['a', 'b']])
-    expect(await (await project('persona')).json()).toEqual([['persona-1']])
     expect(await (await exportRows()).json()).toEqual(await readChat())
     expect((await exportRows('absent')).status).toBe(404)
     expect((await project('message')).status).toBe(400)

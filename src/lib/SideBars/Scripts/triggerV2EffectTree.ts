@@ -4,7 +4,6 @@ const blockStartTypes = new Set(['v2IfAdvanced', 'v2Loop', 'v2LoopNTimes'])
 const structuralStartTypes = new Set([...blockStartTypes, 'v2Else'])
 const asV2 = (effect: triggerEffect | undefined) => effect as triggerEffectV2 | undefined
 export type TriggerV2BlockRange = { start: number; end: number }
-export type TriggerV2ElseBlock = { endIndentIndex: number; elseIndex: number; elseEndIndex: number }
 
 export function getTriggerV2BlockRange(effects: triggerEffect[], startIndex: number): TriggerV2BlockRange {
   const startEffect = asV2(effects[startIndex])
@@ -44,52 +43,24 @@ export function getTriggerV2TopLevelDividerIndexes(effects: triggerEffect[]): Se
   return new Set(groupEnds.slice(0, -1))
 }
 
-export function getTriggerV2ElseBlock(effects: triggerEffect[], effectIndex: number): TriggerV2ElseBlock | null {
-  const effect = asV2(effects[effectIndex])
-  if (!effect || effect.type !== 'v2IfAdvanced') return null
-  const endIndentIndex = effects.findIndex((candidate, index) => {
-    const candidateV2 = asV2(candidate)
-    return index > effectIndex && candidateV2?.type === 'v2EndIndent' && candidateV2.indent === effect.indent + 1
-  })
-  if (endIndentIndex === -1) return { endIndentIndex, elseIndex: -1, elseEndIndex: -1 }
-  const possibleElse = asV2(effects[endIndentIndex + 1])
-  const elseIndex = possibleElse?.type === 'v2Else' && possibleElse.indent === effect.indent ? endIndentIndex + 1 : -1
-  const elseEndIndex =
-    elseIndex === -1
-      ? -1
-      : effects.findIndex((candidate, index) => {
-          const candidateV2 = asV2(candidate)
-          return index > elseIndex && candidateV2?.type === 'v2EndIndent' && candidateV2.indent === effect.indent + 1
-        })
-  return { endIndentIndex, elseIndex, elseEndIndex }
-}
-
-export function toggleTriggerV2Else(effects: triggerEffect[], effectIndex: number, enabled: boolean): triggerEffect[] {
-  const effect = asV2(effects[effectIndex])
-  const block = getTriggerV2ElseBlock(effects, effectIndex)
-  if (!effect || !block) return effects
-  const next = [...effects]
-  if (enabled && block.elseIndex === -1 && block.endIndentIndex !== -1) {
-    next.splice(
-      block.endIndentIndex + 1,
-      0,
-      { type: 'v2Else', indent: effect.indent },
-      { type: 'v2EndIndent', indent: effect.indent + 1 },
-    )
-  } else if (!enabled && block.elseIndex !== -1 && block.elseEndIndex !== -1) {
-    next.splice(block.elseIndex, block.elseEndIndex - block.elseIndex + 1)
-  }
-  return next
-}
-
 export function ensureTriggerV2ElseBlocks(effects: triggerEffect[]): triggerEffect[] {
   let next = effects
   for (let index = effects.length - 1; index >= 0; index--) {
     const effect = asV2(next[index])
     if (effect?.type !== 'v2IfAdvanced') continue
-    const block = getTriggerV2ElseBlock(next, index)
-    if (!block || block.elseIndex !== -1 || block.endIndentIndex === -1) continue
-    next = toggleTriggerV2Else(next, index, true)
+    const bodyEnd = next.findIndex((candidate, candidateIndex) => {
+      const candidateV2 = asV2(candidate)
+      return candidateIndex > index && candidateV2?.type === 'v2EndIndent' && candidateV2.indent === effect.indent + 1
+    })
+    if (bodyEnd === -1) continue
+    const following = asV2(next[bodyEnd + 1])
+    if (following?.type === 'v2Else' && following.indent === effect.indent) continue
+    next = next.toSpliced(
+      bodyEnd + 1,
+      0,
+      { type: 'v2Else', indent: effect.indent },
+      { type: 'v2EndIndent', indent: effect.indent + 1 },
+    )
   }
   return next
 }

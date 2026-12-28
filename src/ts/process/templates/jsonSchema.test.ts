@@ -5,7 +5,6 @@ vi.mock('src/ts/parser/cbsParser', () => ({ risuChatParser: (text: string) => te
 vi.mock('src/ts/storage/database.svelte', () => ({
   getDatabase: () => ({ jsonSchema: '{"type":"object","properties":{}}' }),
 }))
-vi.mock('src/ts/util', () => ({ jsonOutputTrimmer: (text: string) => text }))
 
 test('converts an interface after resolving its CBS template', () => {
   const schema = convertInterfaceToSchema('interface Output {\n{{field}}: string;\n}')

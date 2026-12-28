@@ -5,7 +5,7 @@ import {
   markChatWorkingCopyDirty,
   type ChatWorkingCopyTarget,
 } from '../storage/chatWorkingCopy'
-import { requestImmediateSave } from '../globalApi.svelte'
+import { requestImmediateSave } from '../storage/databaseSave.svelte'
 
 export function resolveTriggerOrigin(target: ChatWorkingCopyTarget) {
   const character = getDatabase().characters.find(character => character.chaId === target.characterId)

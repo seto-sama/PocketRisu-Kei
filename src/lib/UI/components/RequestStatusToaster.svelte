@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
   import { requestStatuses, isTerminalPhase, clearStatus } from 'src/ts/status/requestStatus'
+  import { toastLayer } from 'src/ts/gui/overlayStack'
   import { language } from 'src/lang'
   import RequestStatusToast, { phaseColor } from './RequestStatusToast.svelte'
   const RETENTION_MS = 4000
@@ -69,6 +70,7 @@
   <button
     type="button"
     class="edge-handle"
+    style:z-index={toastLayer}
     data-risu-dialog-interactive
     aria-label={language.requestStatus.unfold}
     onclick={event => {
@@ -77,18 +79,17 @@
     }}
   >
     {#each requestStatuses as [id, entry] (id)}
-      <span class="edge-bar {phaseColor(entry.phase)}" class:edge-live={!isTerminalPhase(entry.phase)}></span>
+      <span class={['edge-bar', phaseColor(entry.phase), { 'edge-live': !isTerminalPhase(entry.phase) }]}></span>
     {/each}
   </button>
 {/if}
 
 <style>
-  /* Below the top-right close buttons, on the toaster's layer. */
+  /* Leave room for the top-right close buttons. */
   .edge-handle {
     position: fixed;
     top: 40px;
     right: 0;
-    z-index: 999999999;
     display: flex;
     flex-direction: column;
     gap: 3px;

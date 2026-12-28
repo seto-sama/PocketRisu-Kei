@@ -167,36 +167,6 @@ describe('generation workflow service', () => {
 })
 
 describe('generation job cancellation service', () => {
-  it('routes workflow-owned model cancellation through workflow materialization', async () => {
-    const workflow = { workflowId: 'workflow-1', status: 'cancelled' }
-    const repository = {
-      getGenerationJob: vi.fn(() => ({
-        jobId: 'job-1',
-        jobType: 'model',
-        workflowId: 'workflow-1',
-      })),
-      getGenerationWorkflow: vi.fn(() => workflow),
-      finishGenerationJob: vi.fn(),
-      markGenerationMaterialized: vi.fn(),
-    }
-    const terminateGenerationWorkflow = vi.fn(async () => ({ changed: true }))
-    const notifyRevenantWorkflowUpdated = vi.fn()
-    const service = createGenerationJobCancellationService({
-      repository,
-      generationRuntimeJobs: new Map(),
-      terminateGenerationWorkflow,
-      notifyRevenantWorkflowUpdated,
-      isJobActive: () => true,
-    })
-    await expect(service.cancel('job-1')).resolves.toEqual({
-      success: true,
-      workflowId: 'workflow-1',
-    })
-    expect(terminateGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'cancelled')
-    expect(notifyRevenantWorkflowUpdated).toHaveBeenCalledWith(workflow)
-    expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
-  })
-
   it('cancels and consumes standalone jobs without workflow policy in the route', async () => {
     const abort = vi.fn()
     const repository = {

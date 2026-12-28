@@ -138,7 +138,7 @@
     <EmptyState title={language.modelPresetSnapshotEmpty} description="" layout="section" density="compact" />
   {/if}
 {:else}
-  <div class="flex flex-col" class:gap-6={!showGroupLabels}>
+  <div class={['flex flex-col', { 'gap-6': !showGroupLabels }]}>
     {#each groupedRendered as group, index}
       <SettingLayout
         variant="section"

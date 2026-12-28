@@ -8,7 +8,6 @@
   import IconButton from '../UI/components/IconButton.svelte'
 
   interface Props {
-    'data-kei-clipboard-picker'?: boolean
     label: string
     placeholder: string
     query: string
@@ -30,7 +29,6 @@
     onkeydown,
     actions,
     children,
-    ...attributes
   }: Props = $props()
   let input = $state<HTMLElement | null>(null)
   let root = $state<HTMLElement | null>(null)
@@ -48,7 +46,6 @@
 </script>
 
 <Command.Root
-  {...attributes}
   bind:ref={root}
   shouldFilter={false}
   loop

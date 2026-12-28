@@ -6,8 +6,6 @@ vi.mock('../stores.svelte', () => ({
   selIdState: { selId: -1 },
 }))
 
-vi.mock('../globalApi.svelte', () => ({ forageStorage: {}, downloadFile: () => {}, saveAsset: async () => '' }))
-
 vi.mock('./client', () => ({ forageStorage: {} }))
 vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))

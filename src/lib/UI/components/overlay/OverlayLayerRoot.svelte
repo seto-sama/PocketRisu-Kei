@@ -15,7 +15,7 @@
 <div
   data-risu-overlay-layer={zIndex}
   data-risu-dialog-interactive={interactive || undefined}
-  class:pointer-events-auto={interactive}
+  class={{ 'pointer-events-auto': interactive }}
   style="position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: {zIndex}; --risu-overlay-z: {zIndex};"
 >
   {@render children()}

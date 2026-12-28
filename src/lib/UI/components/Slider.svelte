@@ -10,7 +10,6 @@
     step?: number
     fixed?: number
     disabled?: boolean
-    showInput?: boolean
     inputWidth?: string
     placeholder?: string
     className?: string
@@ -24,7 +23,6 @@
     step = 1,
     fixed,
     disabled = false,
-    showInput = true,
     inputWidth = 'w-20',
     placeholder,
     className = '',
@@ -143,7 +141,7 @@
     <span class={cn('shrink-0 text-sm text-subtext text-right tabular-nums', inputWidth)}>
       {format(value ?? min)}
     </span>
-  {:else if showInput}
+  {:else}
     <input
       bind:this={inputEl}
       type="number"

@@ -25,7 +25,7 @@
   import * as DropdownMenu from '../UI/components/dropdown-menu'
   import CBSCodeEditor from '../UI/components/CBSCodeEditor.svelte'
   import Input from '../UI/components/Input.svelte'
-  import Textarea from '../UI/components/Textarea.svelte'
+  import Textarea, { textareaTextClass } from '../UI/components/Textarea.svelte'
   import SettingsList from '../UI/components/SettingsList.svelte'
   import Switch from '../UI/components/Switch.svelte'
   import Select from '../UI/components/Select.svelte'
@@ -64,6 +64,8 @@
   }
   let busy = $state(false)
   let wordWrap = $state(true)
+  const textClass = $derived(textareaTextClass())
+  const wrapClass = $derived(wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')
   let previewing = $state(false)
   let previewVariables: PreviewVariable[] = $state([])
   const previewVariableOverrides = new Map<string, Pick<PreviewVariable, 'value' | 'dirty'>>()
@@ -410,7 +412,7 @@
   description={popUpEditorStore.description ? editorDescription : undefined}
 >
   {#snippet title()}
-    <span class:font-mono={popUpEditorStore.title !== ''} class:break-all={popUpEditorStore.title !== ''}>
+    <span class={{ 'font-mono break-all': popUpEditorStore.title !== '' }}>
       {popUpEditorStore.title || language.hotkeyDesc.popupEditor}
     </span>{#if popUpEditorStore.helpKey}<Help key={popUpEditorStore.helpKey} name={popUpEditorStore.title} />{/if}
   {/snippet}
@@ -504,20 +506,17 @@
               <EmptyState title={language.popupEditorPreviewEmpty} description="" />
             {:else}
               <pre
-                class="m-0 font-mono leading-relaxed text-maintext"
-                class:text-xs={DBState.db.textAreaTextSize === 0}
-                class:text-sm={DBState.db.textAreaTextSize === 1}
-                class:text-md={DBState.db.textAreaTextSize === 2}
-                class:text-lg={DBState.db.textAreaTextSize === 3}
-                class:min-w-0={wordWrap}
-                class:min-w-max={!wordWrap}
-                class:whitespace-pre-wrap={wordWrap}
-                class:break-all={wordWrap}
-                class:whitespace-pre={!wordWrap}>{#each previewSearchChunks as chunk}{#if chunk.matchIndex !== undefined}<mark
+                class={[
+                  'm-0 font-mono leading-relaxed text-maintext',
+                  textClass,
+                  wordWrap ? 'min-w-0' : 'min-w-max',
+                  wrapClass,
+                ]}>{#each previewSearchChunks as chunk}{#if chunk.matchIndex !== undefined}<mark
                       data-preview-search-match={chunk.matchIndex}
-                      class="rounded-[1px] bg-primary/20 text-inherit"
-                      class:ring-1={chunk.matchIndex === previewSearchIndex}
-                      class:ring-primary={chunk.matchIndex === previewSearchIndex}>{chunk.text}</mark
+                      class={[
+                        'rounded-[1px] bg-primary/20 text-inherit',
+                        { 'ring-1 ring-primary': chunk.matchIndex === previewSearchIndex },
+                      ]}>{chunk.text}</mark
                     >{:else}{chunk.text}{/if}{/each}</pre>
             {/if}
           </div>
@@ -610,13 +609,7 @@
         </aside>
       </div>
     {:else if popUpEditorStore.mode === 'cbs' && popUpEditorStore.onCommit}
-      <div
-        class="min-h-0 w-full flex-1 font-mono"
-        class:text-xs={DBState.db.textAreaTextSize === 0}
-        class:text-sm={DBState.db.textAreaTextSize === 1}
-        class:text-md={DBState.db.textAreaTextSize === 2}
-        class:text-lg={DBState.db.textAreaTextSize === 3}
-      >
+      <div class={['min-h-0 w-full flex-1 font-mono', textClass]}>
         <CBSCodeEditor
           value={popUpEditorStore.value}
           completionSource={imageTagCompletion}
@@ -632,14 +625,11 @@
         bind:value={popUpEditorStore.value}
         readonly={!popUpEditorStore.onCommit}
         wrap={wordWrap ? 'soft' : 'off'}
-        class="risu-field-border min-h-0 w-full flex-1 resize-none overflow-auto rounded-md bg-lightbg p-3 font-mono leading-relaxed text-maintext outline-none"
-        class:text-xs={DBState.db.textAreaTextSize === 0}
-        class:text-sm={DBState.db.textAreaTextSize === 1}
-        class:text-md={DBState.db.textAreaTextSize === 2}
-        class:text-lg={DBState.db.textAreaTextSize === 3}
-        class:whitespace-pre-wrap={wordWrap}
-        class:break-all={wordWrap}
-        class:whitespace-pre={!wordWrap}
+        class={[
+          'risu-field-border min-h-0 w-full flex-1 resize-none overflow-auto rounded-md bg-lightbg p-3 font-mono leading-relaxed text-maintext outline-none',
+          textClass,
+          wrapClass,
+        ]}
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"

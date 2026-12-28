@@ -1,4 +1,6 @@
 import type { Component } from 'svelte'
+import type { PalettePage } from './commandPalette'
+import { captureClipboardTarget, editableFieldFor, type ClipboardTarget } from './gui/inputHandlers'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from './storage/database.svelte'
 import type { MessageExcerpt } from './storage/nodeStorage'
@@ -75,7 +77,7 @@ export const overlayState = $state({
   personaSelectCallback: null as ((index: number) => void) | null,
   hypaV3PresetListOpen: false,
   bookmarkListOpen: false,
-  commandPalette: null as 'all' | 'settings' | null,
+  commandPalette: null as { page: PalettePage; field: HTMLElement | null; target: ClipboardTarget } | null,
   hypaV3ModalOpen: false,
   manualSummaryRange: null as { start: number; end: number } | null,
   assistantOpen: false,
@@ -84,15 +86,17 @@ export const overlayState = $state({
   },
   // Separate state lets child alertConfirm/alertInput overlays open without overwriting the selector.
   togglePresetsOpen: false,
-  hypaV3Progress: {
-    open: false,
-    miniMsg: '',
-    msg: '',
-    subMsg: '',
-  },
+  hypaV3Progress: null as { message: string; queued: number } | null,
   bootBackupPrompt: null as BootBackupPromptData | null,
   loadingOverlay: { active: false, text: '', onCancel: null } as LoadingOverlayData,
 })
+
+export function openCommandPalette(page: PalettePage, source: HTMLElement | ClipboardTarget = editableFieldFor()) {
+  const current = overlayState.commandPalette
+  if (current) current.page = page
+  else if (typeof source === 'function') overlayState.commandPalette = { page, field: null, target: source }
+  else overlayState.commandPalette = { page, field: source, target: captureClipboardTarget(source) }
+}
 
 // Shared state rather than component state so routing and settings search can open a page on a given tab.
 export const settingsMenu = $state({
@@ -254,6 +258,7 @@ const menuLabels = {
   onboarding: t => t.onboarding,
   clipboardHistory: t => t.keiClipboardHistory,
   reroll: t => t.reroll,
+  swipes: t => t.commandPalette.swipes,
 } satisfies Record<string, (t: typeof language) => string>
 
 export function menuCommand(id: keyof typeof menuLabels, icon: Component, run: () => unknown, filePicker?: boolean) {

@@ -26,7 +26,7 @@ import { chatCbsParser } from '../../parser/cbsParser'
 import { getTools, callTool, encodeToolCall, decodeToolCall } from '../mcp/mcp'
 import type { MCPTool, RPCToolCallContent } from '../mcp/mcplib'
 import { getGeneralJSONSchema, resolveRequestedJSONSchema } from '../templates/jsonSchema'
-import { runTrigger } from '../triggers'
+import { hasTriggerForMode, runTrigger } from '../triggers'
 import {
   buildGenerationRequest,
   collectStreamingText,
@@ -66,7 +66,12 @@ import { buildEchoRequest } from 'src/ts/preset/runtime/echo'
 import { cancelOnOutputRepetition, normalizeOutputRepetitionLimit } from './repetitionDetector'
 import { requestRetryDelayMs } from './retryPolicy'
 import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from './modelPresetBinding'
-import { expandAdapterMessages, getPromptResponseId, toolResponseText } from './modelPresetMessages'
+import {
+  expandAdapterMessages,
+  getPromptResponseId,
+  toolResponseText,
+  type DecodeToolCall,
+} from './modelPresetMessages'
 import { pluginArgumentValues, pluginProviderName } from 'src/ts/preset/pluginModels'
 import { createLLMTransportFetch } from 'src/ts/network/llmTransport'
 import {
@@ -131,6 +136,8 @@ export interface requestDataArgument {
   escape?: boolean
   tools?: MCPTool[]
   localToolHandler?: (name: string, args: unknown) => Promise<string | { text: string; images: AdapterImagePart[] }>
+  // Reads tool call markers in the messages from somewhere other than the chat's own records.
+  decodeToolCall?: DecodeToolCall
   onToolStep?: (text: string) => void
   rememberToolUsage?: boolean
   forceStreaming?: boolean
@@ -225,10 +232,11 @@ export async function requestChatData(
     }
     try {
       const currentChar = arg.currentChar ?? getCurrentCharacter()
-      if (currentChar) {
+      const currentChat = arg.currentChat ?? getCurrentChat()
+      if (currentChar && hasTriggerForMode(currentChar, currentChat, 'request')) {
         const perf = isDebugEnabled() ? performance.now() : 0
         const d = await runTrigger(currentChar, 'request', {
-          chat: arg.currentChat ?? getCurrentChat(),
+          chat: currentChat,
           displayMode: true,
           displayData: JSON.stringify(formated),
         })
@@ -466,7 +474,7 @@ async function requestPluginPreset(
   }
   const db = getChatDatabase(arg.currentChat)
   try {
-    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, db)
+    arg.formated = formatPresetMessages(arg.formated, compiled.behavior, db)
   } catch (err) {
     return {
       type: 'fail',
@@ -603,7 +611,6 @@ async function requestPluginPresetProvider(
       chatId: arg.chatId,
       generationRequest: buildGenerationRequest(arg),
       llmExecutionPolicy: resolveLLMExecutionPolicy(arg),
-      interceptor: 'model_preset',
     },
     enumerable: false,
   })
@@ -649,7 +656,6 @@ function resolveLLMExecutionPolicy(arg: RequestDataArgumentExtended): LLMExecuti
 function makeModelTransportFetch(arg: RequestDataArgumentExtended, preset: ModelPreset): typeof fetch {
   const usageIdentity = modelsDevUsageIdentity(preset)
   return createLLMTransportFetch({
-    interceptor: 'model_preset',
     chatId: arg.chatId,
     getGenerationRequest: () => buildGenerationRequest(arg, usageIdentity),
     getExecutionPolicy: () => resolveLLMExecutionPolicy(arg),
@@ -869,10 +875,9 @@ async function requestModelPreset(
     }
   }
 
-  // Clone before folding so retries cannot merge text into the original history.
   try {
     arg.formated = formatPresetMessages(
-      structuredClone(arg.formated),
+      arg.formated,
       compiled.behavior,
       getChatDatabase(arg.currentChat),
       new Set(contexts.map(context => context.responseId)),
@@ -882,12 +887,16 @@ async function requestModelPreset(
   }
   let messages = await expandAdapterMessages(
     arg.formated,
-    tools ? decodeToolCall : undefined,
+    arg.decodeToolCall ?? (tools ? decodeToolCall : undefined),
     supportsVision,
     tools && kind === 'openai-compatible' && isDeepSeek(preset) ? 'all' : compiled.behavior.reasoningInput,
     supportsAudioInput,
     supportsVideoInput,
   )
+  // Providers reject tool messages in a request without tools.
+  if (arg.decodeToolCall && !tools) {
+    messages = messages.filter(message => message.role !== 'tool' && !message.toolCalls)
+  }
   messages = restoreThoughtSignatures(messages, contexts)
   if (compiled.behavior.developerRole) {
     for (const message of messages) {
@@ -1192,6 +1201,7 @@ async function runModelPresetToolLoop(
   promptCacheKey?: string,
 ): Promise<{ result: string; toolsExecuted: boolean }> {
   let toolsExecuted = false
+  const toolDefs = tools.map(toAdapterToolDef)
   const result = await runToolLoop(messages, {
     maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
     formatReasoning: formatAdapterReasoning,
@@ -1202,8 +1212,7 @@ async function runModelPresetToolLoop(
         preset,
         {
           messages: convo,
-          // A local handler can enable additional tools between rounds.
-          tools: tools.map(toAdapterToolDef),
+          tools: toolDefs,
           structuredOutput,
           promptCacheKey,
           abortSignal: abortSignal ?? undefined,

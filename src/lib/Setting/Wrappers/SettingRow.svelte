@@ -33,11 +33,10 @@
 </script>
 
 <div
-  class={cn('py-3 border-t border-darkborderc', compact && !stacked && 'max-md:flex-wrap max-md:gap-y-2', className)}
-  class:flex={!stacked}
-  class:items-center={!stacked}
-  class:justify-between={!stacked}
-  class:gap-3={!stacked}
+  class={[
+    cn('py-3 border-t border-darkborderc', compact && !stacked && 'max-md:flex-wrap max-md:gap-y-2', className),
+    { 'flex items-center justify-between gap-3': !stacked },
+  ]}
   data-setting-id={settingId}
 >
   <div class="flex flex-col min-w-0">

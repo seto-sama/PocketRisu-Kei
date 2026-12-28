@@ -83,7 +83,7 @@ function withoutKeys(value, keys) {
   return result
 }
 
-function normalizedProjection(value, onTriggerCodeRemoved) {
+function normalizedProjection(value) {
   const normalized = normalizeJSON(value ?? {})
   if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
     throw new TypeError('Database projection must be an object')
@@ -91,7 +91,6 @@ function normalizedProjection(value, onTriggerCodeRemoved) {
   normalized.characters ??= []
   ensureDatabaseIds(normalized)
   normalizePromptPresetSelection(normalized)
-  for (const removed of migrateDatabaseTriggers(normalized)) onTriggerCodeRemoved?.(removed)
   return normalized
 }
 
@@ -376,18 +375,11 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
 
   function readPluginStorage() {
-    const result = {}
-    for (const row of sql.all`
+    const rows = sql.all`
             SELECT storage_key, payload FROM plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
-        `) {
-      Object.defineProperty(result, row.storage_key, {
-        configurable: true,
-        enumerable: true,
-        writable: true,
-        value: decodeValue(row.payload),
-      })
-    }
-    return result
+        `
+    // fromEntries keeps a stored `__proto__` key as plain data.
+    return Object.fromEntries(rows.map(row => [row.storage_key, decodeValue(row.payload)]))
   }
 
   function pluginStorageFootprint() {
@@ -999,10 +991,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
   }
 
   function getChatProjection(characterId, chatId, field) {
-    if (field === 'inlays') {
-      if (!hasChat(characterId, chatId)) return undefined
-      return chatProjections.inlays({ message: iterateMessages(characterId, chatId) })
-    }
     const row = sql.get`
             SELECT content_payload FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
         `

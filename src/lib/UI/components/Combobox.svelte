@@ -11,8 +11,6 @@
     size?: 'sm' | 'md' | 'lg' | 'xl'
     className?: string
     containerClassName?: string
-    marginBottom?: boolean
-    disabled?: boolean
     oncommit?: (value: string) => void
   }
   let {
@@ -22,8 +20,6 @@
     size = 'md',
     className = '',
     containerClassName = 'w-full',
-    marginBottom = false,
-    disabled = false,
     oncommit = () => {},
   }: Props = $props()
   let open = $state(false)
@@ -56,13 +52,12 @@
   }
 </script>
 
-<div class={cn('relative', containerClassName, marginBottom && 'mb-4')} onfocusin={() => (open = true)}>
+<div class={cn('relative', containerClassName)} onfocusin={() => (open = true)}>
   <Combobox.Root
     type="single"
     value={uniqueOptions.includes(value) ? value : ''}
     inputValue={value}
     {items}
-    {disabled}
     bind:open
     onValueChange={handleValueChange}
   >
@@ -73,7 +68,7 @@
       oninput={handleInput}
       onblur={() => oncommit(value)}
       class={cn(
-        'risu-field risu-field-border w-full min-w-0 rounded-md bg-transparent text-maintext disabled:cursor-not-allowed disabled:opacity-50',
+        'risu-field risu-field-border w-full min-w-0 rounded-md bg-transparent text-maintext',
         sizeClasses[size],
         className,
       )}

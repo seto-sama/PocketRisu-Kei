@@ -266,7 +266,7 @@ describe('revenant headless Lua executor', () => {
     expect(completed.chat.scriptstate).toEqual({ $result: 'client result', $ranked: 'second,first' })
   })
 
-  it('selects each snapshotted auxiliary provider mode from a real Lua axLLM call', async () => {
+  it('selects each snapshotted auxiliary provider mode, or the module provider, from a real Lua axLLM call', async () => {
     const modes = ['memory', 'submodel', 'translate'] as const
     const input = recipe('plugin') as any
     input.auxProviders = Object.fromEntries(
@@ -278,7 +278,12 @@ describe('revenant headless Lua executor', () => {
         },
       ]),
     )
-    for (const mode of modes) {
+    input.moduleProviders = { 'module-1': { backend: 'plugin', modelPreset: { id: 'module-preset' } } }
+    const cases = [
+      ...modes.map(mode => ({ mode, moduleId: undefined, presetId: `${mode}-preset` })),
+      { mode: 'memory', moduleId: 'module-1', presetId: 'module-preset' },
+    ]
+    for (const { mode, moduleId, presetId } of cases) {
       const waiting = await executeRevenantLua({
         code: `
                     onOutput = async(function(id)
@@ -289,46 +294,17 @@ describe('revenant headless Lua executor', () => {
         data: '',
         recipe: input,
         chat: input.chat,
+        moduleId,
       })
       expect(waiting.action).toMatchObject({
         kind: 'provider.axllm',
         payload: {
           backend: 'plugin',
-          modelPreset: { id: `${mode}-preset` },
+          modelPreset: { id: presetId },
           mode,
         },
       })
     }
-  })
-
-  it('prefers a module provider snapshot over the selected auxiliary provider', async () => {
-    const input = recipe('plugin') as any
-    input.auxProviders = {
-      memory: { backend: 'plugin', modelPreset: { id: 'memory-preset' } },
-    }
-    input.moduleProviders = {
-      'module-1': { backend: 'plugin', modelPreset: { id: 'module-preset' } },
-    }
-    const waiting = await executeRevenantLua({
-      code: `
-                onOutput = async(function(id)
-                    axLLM(id, {{ role = 'user', content = 'judge' }}, false, { mode = 'memory' })
-                end)
-            `,
-      mode: 'output',
-      data: '',
-      recipe: input,
-      chat: input.chat,
-      moduleId: 'module-1',
-    })
-    expect(waiting.action).toMatchObject({
-      kind: 'provider.axllm',
-      payload: {
-        mode: 'memory',
-        backend: 'plugin',
-        modelPreset: { id: 'module-preset' },
-      },
-    })
   })
 
   it.each([
