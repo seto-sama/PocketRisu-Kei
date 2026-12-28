@@ -26,7 +26,7 @@ import { chatCbsParser } from '../../parser/cbsParser'
 import { getTools, callTool, encodeToolCall, decodeToolCall } from '../mcp/mcp'
 import type { MCPTool, RPCToolCallContent } from '../mcp/mcplib'
 import { getGeneralJSONSchema, resolveRequestedJSONSchema } from '../templates/jsonSchema'
-import { runTrigger } from '../triggers'
+import { hasTriggerForMode, runTrigger } from '../triggers'
 import {
   buildGenerationRequest,
   collectStreamingText,
@@ -232,10 +232,11 @@ export async function requestChatData(
     }
     try {
       const currentChar = arg.currentChar ?? getCurrentCharacter()
-      if (currentChar) {
+      const currentChat = arg.currentChat ?? getCurrentChat()
+      if (currentChar && hasTriggerForMode(currentChar, currentChat, 'request')) {
         const perf = isDebugEnabled() ? performance.now() : 0
         const d = await runTrigger(currentChar, 'request', {
-          chat: arg.currentChat ?? getCurrentChat(),
+          chat: currentChat,
           displayMode: true,
           displayData: JSON.stringify(formated),
         })
@@ -473,7 +474,7 @@ async function requestPluginPreset(
   }
   const db = getChatDatabase(arg.currentChat)
   try {
-    arg.formated = formatPresetMessages(structuredClone(arg.formated), compiled.behavior, db)
+    arg.formated = formatPresetMessages(arg.formated, compiled.behavior, db)
   } catch (err) {
     return {
       type: 'fail',
@@ -874,10 +875,9 @@ async function requestModelPreset(
     }
   }
 
-  // Clone before folding so retries cannot merge text into the original history.
   try {
     arg.formated = formatPresetMessages(
-      structuredClone(arg.formated),
+      arg.formated,
       compiled.behavior,
       getChatDatabase(arg.currentChat),
       new Set(contexts.map(context => context.responseId)),

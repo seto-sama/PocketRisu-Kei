@@ -2,7 +2,6 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { setMessageContent } from 'src/ts/storage/messageContent'
 import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
-import { normalizeChat } from '../storage/database.svelte'
 import { setChatVarOf } from '../parser/chatVarCore'
 import { alertInput, alertMd, alertNormal, alertSelect } from '../alert.svelte'
 import { sayTTS } from './tts'
@@ -138,7 +137,7 @@ async function processCommand(command: string, pipe: string, target: ChatWorking
     case 'trigger': {
       const result = await runTrigger(currentChar, 'manual', { chat: currentChat, manualName: arg })
       const live = resolveTriggerOrigin(target)
-      if (live && result) live.character.chats[live.index] = normalizeChat(result.chat)
+      if (live && result) live.character.chats[live.index] = result.chat
       return ''
     }
     case '?': {

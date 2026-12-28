@@ -60,9 +60,7 @@
     inputs: Readonly<Record<string, unknown>>
   }
   const renderEntryCache = new Map<string, ChatRenderEntry>()
-  const fallbackMessageKeys = new WeakMap<Message, string>()
   const noop = () => {}
-  let nextFallbackMessageKey = 0
   const translationRecoveryContext = createRevenantChatTranslationRecoveryContext()
 
   function hasSameInputs(previous: Readonly<Record<string, unknown>>, next: Readonly<Record<string, unknown>>) {
@@ -72,15 +70,6 @@
     return true
   }
 
-  function getMessageKey(chatRoomId: string, message: Message): string {
-    if (message.chatId) return `${chatRoomId}:${message.chatId}`
-    let fallbackKey = fallbackMessageKeys.get(message)
-    if (!fallbackKey) {
-      fallbackKey = `fallback:${nextFallbackMessageKey++}`
-      fallbackMessageKeys.set(message, fallbackKey)
-    }
-    return `${chatRoomId}:${fallbackKey}`
-  }
   const getChatRenderEntries = (): ChatRenderEntry[] => {
     const entries: ChatRenderEntry[] = []
     const visibleKeys = new Set<string>()
@@ -142,7 +131,7 @@
               (swipe): swipe is string => typeof swipe === 'string' && swipe !== displayMessage,
             )
           : []
-      const key = getMessageKey(roomKey, message)
+      const key = `${roomKey}:${message.chatId}`
       visibleKeys.add(key)
       const totalLengthPointer = idx > totalLength - 6 ? totalLength : 0
       const messageImage = message.role === 'user' ? userImage : charImage
@@ -268,7 +257,7 @@
     const lastMsg = messages[messages.length - 1]
     const snapshot: ChatResponseSnapshot = {
       roomKey,
-      messageKey: lastMsg ? getMessageKey(roomKey, lastMsg) : null,
+      messageKey: lastMsg ? `${roomKey}:${lastMsg.chatId}` : null,
       messageCount: messageIndexOffset + messages.length,
       isCharacterResponse: lastMsg?.role === 'char',
       hasContent: (lastMsg?.recoveryDisplayData ?? lastMsg?.data ?? '').length > 0,

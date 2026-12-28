@@ -80,7 +80,11 @@ beforeEach(() => {
   backend.getChatEtag.mockReset().mockImplementation(() => `etag-${backend.version}`)
   backend.fetchChatState.mockReset().mockImplementation(async () => {
     await backend.beforeFetch?.()
-    return { chat: structuredClone(backend.chat), etag: `etag-${backend.version}` }
+    return {
+      chat: structuredClone(backend.chat),
+      baseline: structuredClone(backend.chat),
+      etag: `etag-${backend.version}`,
+    }
   })
   backend.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
     await backend.beforeSave?.()
@@ -189,7 +193,7 @@ describe('guarded chat saves', () => {
 
   it('does not adopt an older fetch baseline after a save has acknowledged', async () => {
     const live = await fetchChatFromServer('character', 'room')
-    const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
+    const old = { chat: structuredClone(backend.chat), baseline: structuredClone(backend.chat), etag: 'etag-0' }
     const gate = deferred()
     backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.promise
@@ -209,7 +213,7 @@ describe('guarded chat saves', () => {
 
   it('keeps the newer baseline when overlapping read responses arrive out of order', async () => {
     const gate = deferred()
-    const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
+    const old = { chat: structuredClone(backend.chat), baseline: structuredClone(backend.chat), etag: 'etag-0' }
     backend.fetchChatState.mockImplementationOnce(async () => {
       await gate.wait()
       return old

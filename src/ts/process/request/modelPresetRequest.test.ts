@@ -231,7 +231,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
           formated: [{ role: 'user', content: 'A' }],
           bias: {},
           tools: [],
-          currentChar: {} as never,
+          currentChar: { triggerscript: [{ type: 'request', effect: [] }] } as never,
           currentChat: { id: 'origin', modelBinding: { main: preset.id, sub: preset.id } } as never,
         },
         'memory',
